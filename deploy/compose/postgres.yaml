@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: docker.io/library/postgres:17
+    container_name: mc609-postgres
+    environment:
+      POSTGRES_USER: mc609
+      POSTGRES_PASSWORD: mc609
+      POSTGRES_DB: mc609
+    ports:
+      - "5432:5432"
+    volumes:
+      - mc609-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mc609 -d mc609"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  mc609-pgdata:
