@@ -1,13 +1,17 @@
 using System.Net.Mail;
+using Mc609.IdP.Security;
 using Mc609.Management.Contracts;
+using Mc609.Platform;
 
 namespace Mc609.Management.Infrastructure;
 
+/// <summary>输入格式校验。业务规则（密码策略、唯一性、权限）不在这里。</summary>
 public static class Validation
 {
-    private const int UserNameMinLength = 3;
-    private const int UserNameMaxLength = 64;
-    private const int PasswordMinLength = 10;
+    public const int UserNameMinLength = 3;
+    public const int UserNameMaxLength = 64;
+    public const int DisplayNameMaxLength = 128;
+    public const int GroupNameMaxLength = 64;
 
     public static Dictionary<string, string[]> ValidateSetup(CompleteSetupRequest request)
     {
@@ -17,7 +21,7 @@ public static class Validation
         Add(errors, "publicBaseUrl", ValidateAbsoluteUrl(request.PublicBaseUrl));
         Add(errors, "userName", ValidateUserName(request.UserName));
         Add(errors, "email", ValidateOptionalEmail(request.Email));
-        Add(errors, "password", ValidatePassword(request.Password));
+        Add(errors, "password", PasswordPolicy.Validate(request.Password, new PasswordPolicySettings()));
 
         if (request.Smtp is { Enabled: true })
         {
@@ -91,6 +95,34 @@ public static class Validation
         return null;
     }
 
+    public static string? ValidateDisplayName(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        return value.Trim().Length > DisplayNameMaxLength
+            ? $"显示名称不能超过 {DisplayNameMaxLength} 个字符。"
+            : null;
+    }
+
+    public static string? ValidateGroupName(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return "组名不能为空。";
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.Length > GroupNameMaxLength)
+        {
+            return $"组名不能超过 {GroupNameMaxLength} 个字符。";
+        }
+
+        return trimmed.Contains('\n') || trimmed.Contains('\r') ? "组名不能包含换行。" : null;
+    }
+
     public static string? ValidateOptionalEmail(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -101,24 +133,14 @@ public static class Validation
         return MailAddress.TryCreate(value.Trim(), out _) ? null : "邮箱格式不正确。";
     }
 
-    public static string? ValidatePassword(string? value)
+    public static string? ValidateRequiredEmail(string? value)
     {
-        if (string.IsNullOrEmpty(value))
+        if (string.IsNullOrWhiteSpace(value))
         {
-            return "密码不能为空。";
+            return "邮箱不能为空。";
         }
 
-        if (value.Length < PasswordMinLength)
-        {
-            return $"密码至少需要 {PasswordMinLength} 个字符。";
-        }
-
-        if (!value.Any(char.IsLetter))
-        {
-            return "密码需要包含字母。";
-        }
-
-        return value.Any(char.IsDigit) ? null : "密码需要包含数字。";
+        return ValidateOptionalEmail(value);
     }
 
     public static string? ValidateSmtpInput(SmtpSettingsInput smtp)
@@ -136,7 +158,7 @@ public static class Validation
         return string.IsNullOrWhiteSpace(smtp.From) ? "启用邮件服务时必须填写发件人地址。" : null;
     }
 
-    private static void Add(Dictionary<string, string[]> errors, string field, string? error)
+    public static void Add(Dictionary<string, string[]> errors, string field, string? error)
     {
         if (error is not null)
         {

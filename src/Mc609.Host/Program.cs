@@ -3,11 +3,15 @@ using Mc609.Host.Infrastructure;
 using Mc609.Management;
 using Mc609.Shared;
 using Mc609.Shared.Abstractions;
-using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// 数据库统一使用 snake_case，Dapper 需要显式开启下划线列名到属性的匹配。
+Dapper.DefaultTypeMap.MatchNamesWithUnderscores = true;
 
 var connectionString = builder.Configuration.GetConnectionString("Default");
 if (string.IsNullOrWhiteSpace(connectionString))
@@ -23,33 +27,23 @@ builder.Services.AddDbContext<Mc609DbContext>((serviceProvider, options) =>
     options.UseSnakeCaseNamingConvention();
 });
 
-builder.Services.AddSingleton<IClock, SystemClock>();
+builder.Services.AddSingleton<IClock, Mc609.Shared.Abstractions.SystemClock>();
+
+// TOTP 密钥等需要加密的数据依赖 Data Protection，密钥环必须落在持久目录。
+builder.Services
+    .AddDataProtection()
+    .SetApplicationName("mc609")
+    .PersistKeysToFileSystem(ResolveKeysDirectory(builder));
+
 builder.Services.AddManagement();
+builder.Services.AddMc609RateLimiting();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 
 builder.Services
-    .AddAuthentication(Mc609Defaults.CookieScheme)
-    .AddCookie(Mc609Defaults.CookieScheme, options =>
-    {
-        options.Cookie.Name = Mc609Defaults.CookieName;
-        options.Cookie.HttpOnly = true;
-        options.Cookie.SameSite = SameSiteMode.Strict;
-        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-        options.ExpireTimeSpan = TimeSpan.FromHours(8);
-        options.SlidingExpiration = true;
-
-        options.Events.OnRedirectToLogin = context =>
-        {
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return Task.CompletedTask;
-        };
-
-        options.Events.OnRedirectToAccessDenied = context =>
-        {
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            return Task.CompletedTask;
-        };
-    });
+    .AddAuthentication(Mc609Defaults.SessionScheme)
+    .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(
+        Mc609Defaults.SessionScheme,
+        _ => { });
 
 builder.Services.AddAuthorization(options =>
 {
@@ -62,18 +56,34 @@ var app = builder.Build();
 
 await ApplyMigrationsAsync(app);
 
+app.UseMiddleware<BusinessErrorMiddleware>();
 app.UseMiddleware<RequestGuardMiddleware>();
-app.UseAuthentication();
-app.UseAuthorization();
 
+// 静态文件在鉴权前处理，避免每个资源请求都查一次会话。
 app.UseDefaultFiles();
 app.UseStaticFiles();
+
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapManagement();
 app.MapHealthChecks("/health");
 app.MapFallbackToFile("index.html");
 
 app.Run();
+
+static DirectoryInfo ResolveKeysDirectory(WebApplicationBuilder builder)
+{
+    var configured = builder.Configuration["DataProtection:KeysPath"];
+    var directory = new DirectoryInfo(
+        string.IsNullOrWhiteSpace(configured)
+            ? Path.Combine(builder.Environment.ContentRootPath, "data", "keys")
+            : configured);
+
+    directory.Create();
+    return directory;
+}
 
 static async Task ApplyMigrationsAsync(WebApplication app)
 {

@@ -1,4 +1,3 @@
-using System.Globalization;
 using Mc609.Data;
 using Mc609.Data.Entities;
 using Mc609.Shared.Abstractions;
@@ -23,7 +22,7 @@ public sealed class PlatformSettingsStore(Mc609DbContext db, IMemoryCache cache,
             .AsNoTracking()
             .ToDictionaryAsync(x => x.Key, x => x.Value, cancellationToken);
 
-        var snapshot = Build(rows);
+        var snapshot = PlatformSettingsBuilder.Build(rows);
         cache.Set(CacheKey, snapshot, CacheTtl);
         return snapshot;
     }
@@ -81,38 +80,5 @@ public sealed class PlatformSettingsStore(Mc609DbContext db, IMemoryCache cache,
 
         await db.SaveChangesAsync(cancellationToken);
         cache.Remove(CacheKey);
-    }
-
-    private static PlatformSettingsSnapshot Build(IReadOnlyDictionary<string, string> rows)
-    {
-        string? Get(string key)
-            => rows.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : null;
-
-        var initializedAtRaw = Get(PlatformSettingKeys.InitializedAt);
-        DateTimeOffset? initializedAt = DateTimeOffset.TryParse(
-            initializedAtRaw,
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.RoundtripKind,
-            out var parsed)
-            ? parsed
-            : null;
-
-        return new PlatformSettingsSnapshot
-        {
-            PlatformName = Get(PlatformSettingKeys.PlatformName) ?? "MC609",
-            PublicBaseUrl = Get(PlatformSettingKeys.PublicBaseUrl),
-            IsInitialized = initializedAt is not null,
-            InitializedAt = initializedAt,
-            Smtp = new SmtpSettings
-            {
-                Enabled = bool.TryParse(Get(PlatformSettingKeys.SmtpEnabled), out var enabled) && enabled,
-                Host = Get(PlatformSettingKeys.SmtpHost),
-                Port = int.TryParse(Get(PlatformSettingKeys.SmtpPort), out var port) ? port : 587,
-                User = Get(PlatformSettingKeys.SmtpUser),
-                Password = Get(PlatformSettingKeys.SmtpPassword),
-                From = Get(PlatformSettingKeys.SmtpFrom),
-                UseStartTls = !bool.TryParse(Get(PlatformSettingKeys.SmtpUseStartTls), out var tls) || tls,
-            },
-        };
     }
 }

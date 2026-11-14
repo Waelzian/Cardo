@@ -3,68 +3,28 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Mc609.Data;
 
+/// <summary>
+/// 管理面数据上下文。运行面表（sessions、令牌等）由 Dapper 独占，不在此映射，
+/// 归属规则见 docs/数据访问约定.md。
+/// </summary>
 public sealed class Mc609DbContext(DbContextOptions<Mc609DbContext> options) : DbContext(options)
 {
     public DbSet<User> Users => Set<User>();
 
     public DbSet<Credential> Credentials => Set<Credential>();
 
+    public DbSet<Passkey> Passkeys => Set<Passkey>();
+
+    public DbSet<UserGroup> UserGroups => Set<UserGroup>();
+
+    public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
+
+    public DbSet<OneTimeToken> OneTimeTokens => Set<OneTimeToken>();
+
     public DbSet<PlatformSetting> PlatformSettings => Set<PlatformSetting>();
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        modelBuilder.Entity<User>(entity =>
-        {
-            entity.ToTable("users", "identity");
-            entity.HasKey(x => x.Id);
-            entity.Property(x => x.UserName).HasMaxLength(64).IsRequired();
-            entity.Property(x => x.NormalizedUserName).HasMaxLength(64).IsRequired();
-            entity.Property(x => x.Email).HasMaxLength(256);
-            entity.Property(x => x.NormalizedEmail).HasMaxLength(256);
-            entity.Property(x => x.DisplayName).HasMaxLength(128).IsRequired();
-            entity.HasIndex(x => x.NormalizedUserName).IsUnique();
-            entity.HasIndex(x => x.NormalizedEmail).IsUnique().HasFilter("normalized_email IS NOT NULL");
-            entity.HasOne(x => x.PasswordCredential)
-                .WithOne(x => x.User)
-                .HasForeignKey<Credential>(x => x.UserId)
-                .OnDelete(DeleteBehavior.Cascade);
-            entity.Property<uint>("xmin").IsRowVersion();
-        });
-
-        modelBuilder.Entity<Credential>(entity =>
-        {
-            entity.ToTable("credentials", "identity");
-            entity.HasKey(x => x.Id);
-            entity.Property(x => x.Type).HasMaxLength(32).IsRequired();
-            entity.Property(x => x.Secret).IsRequired();
-            entity.HasIndex(x => new { x.UserId, x.Type }).IsUnique();
-            entity.Property<uint>("xmin").IsRowVersion();
-        });
-
-        modelBuilder.Entity<PlatformSetting>(entity =>
-        {
-            entity.ToTable("platform_settings", "platform");
-            entity.HasKey(x => x.Key);
-            entity.Property(x => x.Key).HasMaxLength(128);
-            entity.Property(x => x.Value).IsRequired();
-            entity.Property<uint>("xmin").IsRowVersion();
-        });
-
-        modelBuilder.Entity<AuditLog>(entity =>
-        {
-            entity.ToTable("audit_logs", "platform");
-            entity.HasKey(x => x.Id);
-            entity.Property(x => x.Id).UseIdentityAlwaysColumn();
-            entity.Property(x => x.Action).HasMaxLength(64).IsRequired();
-            entity.Property(x => x.ActorName).HasMaxLength(128);
-            entity.Property(x => x.TargetType).HasMaxLength(64);
-            entity.Property(x => x.TargetId).HasMaxLength(128);
-            entity.Property(x => x.Detail).HasColumnType("jsonb");
-            entity.Property(x => x.IpAddress).HasMaxLength(64);
-            entity.HasIndex(x => x.OccurredAt);
-            entity.HasIndex(x => new { x.Action, x.OccurredAt });
-        });
-    }
+        => modelBuilder.ApplyConfigurationsFromAssembly(typeof(Mc609DbContext).Assembly);
 }

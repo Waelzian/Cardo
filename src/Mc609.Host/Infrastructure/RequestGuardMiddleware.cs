@@ -31,7 +31,8 @@ public sealed class RequestGuardMiddleware(RequestDelegate next)
             return;
         }
 
-        if (!context.Request.Path.StartsWithSegments("/api/setup"))
+        if (!context.Request.Path.StartsWithSegments("/api/setup")
+            && !context.Request.Path.StartsWithSegments("/api/public"))
         {
             bool initialized;
 

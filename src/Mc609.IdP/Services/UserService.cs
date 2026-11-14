@@ -1,6 +1,7 @@
 using Mc609.Data;
 using Mc609.Data.Entities;
 using Mc609.IdP.Security;
+using Mc609.Platform;
 using Mc609.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,9 +23,7 @@ public sealed class UserService(Mc609DbContext db, Argon2PasswordHasher hasher, 
     public Task<User?> FindByUserNameAsync(string userName, CancellationToken cancellationToken)
     {
         var normalized = Normalize(userName);
-        return db.Users
-            .Include(x => x.PasswordCredential)
-            .FirstOrDefaultAsync(x => x.NormalizedUserName == normalized, cancellationToken);
+        return db.Users.FirstOrDefaultAsync(x => x.NormalizedUserName == normalized, cancellationToken);
     }
 
     public Task<bool> UserNameExistsAsync(string userName, CancellationToken cancellationToken)
@@ -39,38 +38,84 @@ public sealed class UserService(Mc609DbContext db, Argon2PasswordHasher hasher, 
         return db.Users.AnyAsync(x => x.NormalizedEmail == normalized, cancellationToken);
     }
 
-    public async Task<User> CreateAsync(
+    /// <summary>创建已激活用户（初始化向导、管理员直接建号）。</summary>
+    public Task<User> CreateAsync(
         string userName,
         string? email,
         string displayName,
         string password,
         bool isPlatformAdmin,
         CancellationToken cancellationToken)
+        => CreateInternalAsync(
+            userName,
+            email,
+            displayName,
+            password,
+            UserStatuses.Active,
+            isPlatformAdmin,
+            markEmailVerified: true,
+            cancellationToken);
+
+    /// <summary>
+    /// 创建待激活用户。邀请建号不需要密码；自助注册带密码，但要等邮箱验证后激活。
+    /// </summary>
+    public Task<User> CreatePendingAsync(
+        string userName,
+        string? email,
+        string displayName,
+        string? password,
+        CancellationToken cancellationToken)
+        => CreateInternalAsync(
+            userName,
+            email,
+            displayName,
+            password,
+            UserStatuses.Pending,
+            isPlatformAdmin: false,
+            markEmailVerified: false,
+            cancellationToken);
+
+    private async Task<User> CreateInternalAsync(
+        string userName,
+        string? email,
+        string displayName,
+        string? password,
+        string status,
+        bool isPlatformAdmin,
+        bool markEmailVerified,
+        CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
+        var hasEmail = !string.IsNullOrWhiteSpace(email);
+
         var user = new User
         {
             Id = Guid.CreateVersion7(),
             UserName = userName.Trim(),
             NormalizedUserName = Normalize(userName),
-            Email = string.IsNullOrWhiteSpace(email) ? null : email.Trim(),
-            NormalizedEmail = string.IsNullOrWhiteSpace(email) ? null : Normalize(email),
+            Email = hasEmail ? email!.Trim() : null,
+            NormalizedEmail = hasEmail ? Normalize(email!) : null,
             DisplayName = string.IsNullOrWhiteSpace(displayName) ? userName.Trim() : displayName.Trim(),
-            IsEnabled = true,
+            Status = status,
             IsPlatformAdmin = isPlatformAdmin,
+            EmailVerifiedAt = markEmailVerified && hasEmail ? now : null,
+            ActivatedAt = status == UserStatuses.Active ? now : null,
             CreatedAt = now,
             UpdatedAt = now,
         };
 
-        user.PasswordCredential = new Credential
+        if (!string.IsNullOrEmpty(password))
         {
-            Id = Guid.CreateVersion7(),
-            UserId = user.Id,
-            Type = CredentialTypes.Password,
-            Secret = hasher.Hash(password),
-            CreatedAt = now,
-            UpdatedAt = now,
-        };
+            user.Credentials.Add(new Credential
+            {
+                Id = Guid.CreateVersion7(),
+                UserId = user.Id,
+                Type = CredentialTypes.Password,
+                Secret = hasher.Hash(password),
+                CreatedAt = now,
+                UpdatedAt = now,
+            });
+        }
 
         db.Users.Add(user);
         await db.SaveChangesAsync(cancellationToken);
@@ -86,8 +131,11 @@ public sealed class UserService(Mc609DbContext db, Argon2PasswordHasher hasher, 
         string password,
         CancellationToken cancellationToken)
     {
-        var credential = user.PasswordCredential;
-        if (credential is null || credential.Type != CredentialTypes.Password)
+        var credential = await db.Credentials.FirstOrDefaultAsync(
+            x => x.UserId == user.Id && x.Type == CredentialTypes.Password,
+            cancellationToken);
+
+        if (credential is null)
         {
             return PasswordVerificationResult.Failed;
         }
@@ -109,4 +157,52 @@ public sealed class UserService(Mc609DbContext db, Argon2PasswordHasher hasher, 
         user.UpdatedAt = clock.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
     }
+
+    public Task<bool> HasTotpAsync(Guid userId, CancellationToken cancellationToken)
+        => db.Credentials.AnyAsync(
+            x => x.UserId == userId && x.Type == CredentialTypes.Totp,
+            cancellationToken);
+
+    public Task<bool> HasPasskeyAsync(Guid userId, CancellationToken cancellationToken)
+        => db.Passkeys.AnyAsync(x => x.UserId == userId, cancellationToken);
+
+    public Task<Credential?> FindTotpCredentialAsync(Guid userId, CancellationToken cancellationToken)
+        => db.Credentials.FirstOrDefaultAsync(
+            x => x.UserId == userId && x.Type == CredentialTypes.Totp,
+            cancellationToken);
+
+    /// <summary>
+    /// 记录一次密码错误：累加失败次数，达到阈值时写入锁定截止时间。
+    /// </summary>
+    public async Task<LoginLockoutState> RegisterFailedAttemptAsync(
+        User user,
+        LockoutSettings settings,
+        CancellationToken cancellationToken)
+    {
+        user.FailedLoginCount += 1;
+        user.UpdatedAt = clock.UtcNow;
+
+        if (user.FailedLoginCount >= settings.MaxAttempts)
+        {
+            user.LockedUntil = clock.UtcNow + settings.Duration;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        return new LoginLockoutState(user.FailedLoginCount, user.LockedUntil);
+    }
+
+    public async Task ResetFailedAttemptsAsync(User user, CancellationToken cancellationToken)
+    {
+        if (user.FailedLoginCount == 0 && user.LockedUntil is null)
+        {
+            return;
+        }
+
+        user.FailedLoginCount = 0;
+        user.LockedUntil = null;
+        user.UpdatedAt = clock.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+    }
 }
+
+public sealed record LoginLockoutState(int FailedCount, DateTimeOffset? LockedUntil);

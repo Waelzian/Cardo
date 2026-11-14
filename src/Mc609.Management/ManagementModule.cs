@@ -1,5 +1,7 @@
 using Mc609.IdP.Security;
+using Mc609.IdP.Security.WebAuthn;
 using Mc609.IdP.Services;
+using Mc609.IdP.Stores;
 using Mc609.Management.Endpoints;
 using Mc609.Management.Infrastructure;
 using Mc609.Platform;
@@ -14,12 +16,34 @@ public static class ManagementModule
     public static IServiceCollection AddManagement(this IServiceCollection services)
     {
         services.AddMemoryCache();
+
+        // 无状态工具与进程内存储
         services.AddSingleton<Argon2PasswordHasher>();
+        services.AddSingleton<TotpAuthenticator>();
+        services.AddSingleton<TotpSecretProtector>();
+        services.AddSingleton<SessionStore>();
+        services.AddSingleton<LoginChallengeStore>();
+        services.AddSingleton<PendingTotpStore>();
+        services.AddSingleton<PasskeyCeremonyStore>();
+        services.AddSingleton<IEmailSender, SmtpEmailSender>();
+
+        // 请求级服务
         services.AddScoped<UserService>();
+        services.AddScoped<GroupService>();
+        services.AddScoped<OneTimeTokenStore>();
+        services.AddScoped<SessionIssuer>();
+        services.AddScoped<LoginService>();
+        services.AddScoped<LoginMfaService>();
+        services.AddScoped<TotpService>();
+        services.AddScoped<Fido2ServerFactory>();
+        services.AddScoped<PasskeyService>();
+        services.AddScoped<InvitationService>();
+        services.AddScoped<RegistrationService>();
+        services.AddScoped<UserAdminService>();
+        services.AddScoped<UserViewBuilder>();
         services.AddScoped<PlatformSettingsStore>();
         services.AddScoped<AuditLogWriter>();
         services.AddScoped<DatabaseProbe>();
-        services.AddSingleton<IEmailSender, SmtpEmailSender>();
 
         return services;
     }
@@ -27,8 +51,18 @@ public static class ManagementModule
     public static IEndpointRouteBuilder MapManagement(this IEndpointRouteBuilder app)
     {
         app.MapSetupEndpoints();
+        app.MapPublicEndpoints();
         app.MapAuthEndpoints();
+        app.MapMfaEndpoints();
+        app.MapPasskeyEndpoints();
+        app.MapInvitationEndpoints();
+        app.MapRegistrationEndpoints();
+        app.MapAccountEndpoints();
+        app.MapUsersEndpoints();
+        app.MapUserSessionsEndpoints();
+        app.MapGroupsEndpoints();
         app.MapPlatformEndpoints();
+        app.MapPlatformSecurityEndpoints();
 
         return app;
     }

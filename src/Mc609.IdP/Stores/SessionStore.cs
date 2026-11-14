@@ -1,0 +1,255 @@
+using System.Text.Json;
+using Dapper;
+using Npgsql;
+
+namespace Mc609.IdP.Stores;
+
+/// <summary>
+/// 会话表的唯一写入方。所有写操作都是单条原子语句，不做"先查再改"。
+/// 见 docs/数据访问约定.md 第 4 节。
+/// </summary>
+public sealed class SessionStore(NpgsqlDataSource dataSource)
+{
+    private const string SelectColumns = """
+        sid, user_id, ip, user_agent, device, browser, os, auth_method,
+        amr::text AS amr_json, created_at, last_seen_at, expires_at, revoked_at
+        """;
+
+    public async Task CreateAsync(SessionRecord session, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            INSERT INTO identity.sessions
+                (sid, user_id, ip, user_agent, device, browser, os, auth_method, amr,
+                 created_at, last_seen_at, expires_at)
+            VALUES
+                (@Sid, @UserId, @Ip, @UserAgent, @Device, @Browser, @Os, @AuthMethod,
+                 CAST(@Amr AS jsonb), @CreatedAt, @LastSeenAt, @ExpiresAt)
+            ON CONFLICT (sid) DO NOTHING
+            """;
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition(
+            sql,
+            new
+            {
+                session.Sid,
+                session.UserId,
+                session.Ip,
+                session.UserAgent,
+                session.Device,
+                session.Browser,
+                session.Os,
+                session.AuthMethod,
+                Amr = JsonSerializer.Serialize(session.Amr),
+                session.CreatedAt,
+                session.LastSeenAt,
+                session.ExpiresAt,
+            },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<SessionRecord?> FindActiveAsync(Guid sid, CancellationToken cancellationToken)
+    {
+        const string sql = $"""
+            SELECT {SelectColumns}
+            FROM identity.sessions
+            WHERE sid = @sid AND revoked_at IS NULL AND expires_at > now()
+            """;
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var row = await connection.QuerySingleOrDefaultAsync<SessionRow>(new CommandDefinition(
+            sql,
+            new { sid },
+            cancellationToken: cancellationToken));
+
+        return row?.ToRecord();
+    }
+
+    /// <summary>
+    /// 续期并推进最后活动时间。只更新尚未撤销的会话；返回 false 表示会话已不可用。
+    /// </summary>
+    public async Task<bool> TouchAsync(
+        Guid sid,
+        DateTimeOffset lastSeenAt,
+        DateTimeOffset expiresAt,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            UPDATE identity.sessions
+            SET last_seen_at = @lastSeenAt, expires_at = @expiresAt
+            WHERE sid = @sid AND revoked_at IS NULL AND expires_at > now()
+            """;
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var affected = await connection.ExecuteAsync(new CommandDefinition(
+            sql,
+            new { sid, lastSeenAt, expiresAt },
+            cancellationToken: cancellationToken));
+
+        return affected > 0;
+    }
+
+    public async Task<IReadOnlyList<SessionRecord>> ListActiveAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        const string sql = $"""
+            SELECT {SelectColumns}
+            FROM identity.sessions
+            WHERE user_id = @userId AND revoked_at IS NULL AND expires_at > now()
+            ORDER BY last_seen_at DESC
+            """;
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var rows = await connection.QueryAsync<SessionRow>(new CommandDefinition(
+            sql,
+            new { userId },
+            cancellationToken: cancellationToken));
+
+        return rows.Select(x => x.ToRecord()).ToList();
+    }
+
+    /// <summary>
+    /// 结束单个会话。<paramref name="ownerUserId"/> 为空表示管理员操作，
+    /// 否则只有会话所属用户本人可以结束。
+    /// </summary>
+    public async Task<bool> RevokeAsync(
+        Guid sid,
+        Guid? ownerUserId,
+        CancellationToken cancellationToken,
+        NpgsqlTransaction? transaction = null)
+    {
+        const string sql = """
+            UPDATE identity.sessions
+            SET revoked_at = now()
+            WHERE sid = @sid AND revoked_at IS NULL
+              AND (@ownerUserId::uuid IS NULL OR user_id = @ownerUserId)
+            """;
+
+        return await ExecuteAsync(
+            sql,
+            new { sid, ownerUserId },
+            cancellationToken,
+            transaction) > 0;
+    }
+
+    /// <summary>
+    /// 撤销某个用户的全部会话，可保留一个（例如"结束其他设备"）。
+    /// 停用、删除、重置 MFA 时调用，需要与 EF 写入同事务时传入 <paramref name="transaction"/>。
+    /// </summary>
+    public async Task<int> RevokeAllAsync(
+        Guid userId,
+        Guid? exceptSid,
+        CancellationToken cancellationToken,
+        NpgsqlTransaction? transaction = null)
+    {
+        const string sql = """
+            UPDATE identity.sessions
+            SET revoked_at = now()
+            WHERE user_id = @userId AND revoked_at IS NULL
+              AND (@exceptSid::uuid IS NULL OR sid <> @exceptSid)
+            """;
+
+        return await ExecuteAsync(
+            sql,
+            new { userId, exceptSid },
+            cancellationToken,
+            transaction);
+    }
+
+    /// <summary>清理已过期或已撤销的历史行，避免表无限增长。</summary>
+    public async Task<int> PurgeExpiredAsync(DateTimeOffset olderThan, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            DELETE FROM identity.sessions
+            WHERE expires_at < @olderThan OR (revoked_at IS NOT NULL AND revoked_at < @olderThan)
+            """;
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await connection.ExecuteAsync(new CommandDefinition(
+            sql,
+            new { olderThan },
+            cancellationToken: cancellationToken));
+    }
+
+    private async Task<int> ExecuteAsync(
+        string sql,
+        object parameters,
+        CancellationToken cancellationToken,
+        NpgsqlTransaction? transaction)
+    {
+        if (transaction is not null)
+        {
+            return await transaction.Connection!.ExecuteAsync(new CommandDefinition(
+                sql,
+                parameters,
+                transaction,
+                cancellationToken: cancellationToken));
+        }
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await connection.ExecuteAsync(new CommandDefinition(
+            sql,
+            parameters,
+            cancellationToken: cancellationToken));
+    }
+
+    internal sealed class SessionRow
+    {
+        public Guid Sid { get; set; }
+
+        public Guid UserId { get; set; }
+
+        public string? Ip { get; set; }
+
+        public string? UserAgent { get; set; }
+
+        public string? Device { get; set; }
+
+        public string? Browser { get; set; }
+
+        public string? Os { get; set; }
+
+        public string AuthMethod { get; set; } = string.Empty;
+
+        public string? AmrJson { get; set; }
+
+        public DateTimeOffset CreatedAt { get; set; }
+
+        public DateTimeOffset LastSeenAt { get; set; }
+
+        public DateTimeOffset ExpiresAt { get; set; }
+
+        public DateTimeOffset? RevokedAt { get; set; }
+
+        public SessionRecord ToRecord()
+        {
+            string[] amr;
+            try
+            {
+                amr = string.IsNullOrWhiteSpace(AmrJson)
+                    ? []
+                    : JsonSerializer.Deserialize<string[]>(AmrJson) ?? [];
+            }
+            catch (JsonException)
+            {
+                amr = [];
+            }
+
+            return new SessionRecord(
+                Sid,
+                UserId,
+                Ip,
+                UserAgent,
+                Device,
+                Browser,
+                Os,
+                AuthMethod,
+                amr,
+                CreatedAt,
+                LastSeenAt,
+                ExpiresAt,
+                RevokedAt);
+        }
+    }
+}
