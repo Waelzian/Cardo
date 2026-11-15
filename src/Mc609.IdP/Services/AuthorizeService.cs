@@ -133,7 +133,13 @@ public sealed class AuthorizeService(
                 return AuthorizeOutcome.ErrorPage("授权请求无效", "当前登录用户与授权请求不一致。");
             }
 
-            return await IssueCodeFromRequestAsync(request, client, session, httpContext, cancellationToken);
+            return await IssueCodeFromRequestAsync(
+                request,
+                client,
+                session,
+                request.OfflineAccessGranted,
+                httpContext,
+                cancellationToken);
         }
 
         if (request.Status != AuthorizationRequestStatuses.Pending)
@@ -212,7 +218,14 @@ public sealed class AuthorizeService(
                 : AuthorizeOutcome.Redirect(AuthorizeUrlBuilder.BuildConsent(requestId));
         }
 
-        return await IssueCodeFromRequestAsync(request, client, session, httpContext, cancellationToken);
+        // 同意被记住时不会写入请求行的 offline_access_granted，这里以本次评估结果为准。
+        return await IssueCodeFromRequestAsync(
+            request,
+            client,
+            session,
+            evaluation.OfflineAccessGranted,
+            httpContext,
+            cancellationToken);
     }
 
     private async Task<AuthorizeOutcome> CreateRequestAsync(
@@ -297,12 +310,13 @@ public sealed class AuthorizeService(
         AuthorizationRequestRecord request,
         OidcClient client,
         AuthorizeSession session,
+        bool offlineAccessGranted,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         var scope = request.GrantedScope ?? request.RequestedScope;
         var grantedScopes = TokenIssuer.SplitScopes(scope)
-            .Where(item => item != Mc609Scopes.OfflineAccess || request.OfflineAccessGranted)
+            .Where(item => item != Mc609Scopes.OfflineAccess || offlineAccessGranted)
             .ToList();
 
         return await CreateCodeAndRedirectAsync(
@@ -317,7 +331,7 @@ public sealed class AuthorizeService(
             request.CodeChallenge!,
             session.AuthTime,
             session.Amr,
-            request.OfflineAccessGranted,
+            offlineAccessGranted,
             request,
             httpContext,
             cancellationToken);

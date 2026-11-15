@@ -38,7 +38,15 @@ export default function LoginPage() {
     if (response.user) {
       queryClient.setQueryData(['session'], response.user);
     }
-    navigate(returnUrl ?? userHome(response.user), { replace: true });
+
+    // returnUrl 可能指向服务端端点（如 /connect/authorize），必须整页跳转；
+    // navigate() 不会发出请求，会被兜底路由重定向到 /admin，授权请求随之丢失。
+    if (returnUrl) {
+      window.location.assign(returnUrl);
+      return;
+    }
+
+    navigate(userHome(response.user), { replace: true });
   };
 
   const enterMfa = (response: LoginResponse) => {

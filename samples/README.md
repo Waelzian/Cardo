@@ -28,7 +28,7 @@ npm install
 npm run dev
 ```
 
-打开 `http://127.0.0.1:5174`。示例使用 `oidc-client-ts`，公开客户端 + PKCE；令牌保存在 sessionStorage；不使用 iframe 静默续期，刷新通过 refresh token 完成。
+打开 `http://127.0.0.1:5174`。示例使用 `oidc-client-ts`，公开客户端 + PKCE；令牌保存在 sessionStorage；不使用 iframe 静默续期，刷新通过 `userManager.signinSilent()` 走 refresh token 完成（库会自动保存轮换后的新令牌）。
 
 ## 4. 设备流示例
 
@@ -43,4 +43,5 @@ powershell -ExecutionPolicy Bypass -File samples/device-client.ps1
 - 客户端密钥通过环境变量或 user-secrets 注入，不提交到仓库。
 - `demo-spa` 使用 `127.0.0.1`，不要与 `localhost` 混用；回调地址和 CORS origin 都按完整 origin 匹配。
 - 阶段 2 不支持跨站 iframe silent renew；SPA 需要刷新时使用 refresh token。
+- **refresh token 一次一换**：每次刷新都会返回新的 refresh token，旧的立即作废，客户端必须把新值持久化。只取 `access_token` 而丢弃新 `refresh_token`，下次刷新会重用旧值；超过 10 秒重用宽限后服务端会判定令牌泄漏并撤销整个令牌族，该会话的离线访问随即失效。直接使用 `oidc-client-ts` 的 `signinSilent()` 或按同样语义自行保存即可。
 - 一个 access token 只面向一个资源；访问多个业务 API 时按资源分别发起授权。

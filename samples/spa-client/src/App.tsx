@@ -7,7 +7,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [refreshed, setRefreshed] = useState<{ accessToken: string; hasRefresh: boolean } | null>(null);
+  const [refreshed, setRefreshed] = useState<{ accessToken: string; refreshToken?: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const callbackHandled = useRef(false);
 
@@ -47,26 +47,18 @@ export default function App() {
     setRefreshed(null);
 
     try {
-      const body = new URLSearchParams({
-        grant_type: 'refresh_token',
-        client_id: 'demo-spa',
-        refresh_token: user.refresh_token,
-      });
+      // 库检测到已保存的 refresh_token 时会走 refresh_token grant，
+      // 并把轮换后的 access / refresh / id token 一并写回存储。
+      const next = await userManager.signinSilent();
 
-      const response = await fetch('http://localhost:5080/connect/token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body,
-      });
-      const payload = await response.json();
-
-      if (!response.ok) {
-        throw new Error(payload.error_description ?? payload.error ?? '刷新失败。');
+      if (!next) {
+        throw new Error('没有可用的登录会话，请重新登录。');
       }
 
+      setUser(next);
       setRefreshed({
-        accessToken: payload.access_token,
-        hasRefresh: Boolean(payload.refresh_token),
+        accessToken: next.access_token ?? '',
+        refreshToken: next.refresh_token,
       });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '刷新失败。');
@@ -132,11 +124,14 @@ export default function App() {
 
             {refreshed ? (
               <div className="refresh-result">
-                <strong>刷新成功</strong>
+                <strong>刷新成功（refresh token 已轮换）</strong>
                 <div>
                   新 access token：<code>{truncate(refreshed.accessToken)}</code>
                 </div>
-                <div>是否返回新 refresh token：{refreshed.hasRefresh ? '是' : '否'}</div>
+                <div>
+                  当前 refresh token：<code>{truncate(refreshed.refreshToken)}</code>
+                </div>
+                <div className="muted">旧的 refresh token 已失效，可以继续点刷新，每次都会换新值。</div>
               </div>
             ) : null}
           </>
