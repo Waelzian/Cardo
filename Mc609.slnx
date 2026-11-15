@@ -7,4 +7,7 @@
     <Project Path="src/Mc609.Platform/Mc609.Platform.csproj" />
     <Project Path="src/Mc609.Shared/Mc609.Shared.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/web-client/web-client.csproj" />
+  </Folder>
 </Solution>

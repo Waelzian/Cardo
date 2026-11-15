@@ -66,6 +66,26 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
     }
 
     /// <summary>
+    /// 未显式撤销的会话，不检查自然过期。refresh token 与离线访问依赖这个语义。
+    /// </summary>
+    public async Task<SessionRecord?> FindNotRevokedAsync(Guid sid, CancellationToken cancellationToken)
+    {
+        const string sql = $"""
+            SELECT {SelectColumns}
+            FROM identity.sessions
+            WHERE sid = @sid AND revoked_at IS NULL
+            """;
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var row = await connection.QuerySingleOrDefaultAsync<SessionRow>(new CommandDefinition(
+            sql,
+            new { sid },
+            cancellationToken: cancellationToken));
+
+        return row?.ToRecord();
+    }
+
+    /// <summary>
     /// 续期并推进最后活动时间。只更新尚未撤销的会话；返回 false 表示会话已不可用。
     /// </summary>
     public async Task<bool> TouchAsync(
@@ -161,8 +181,16 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
     public async Task<int> PurgeExpiredAsync(DateTimeOffset olderThan, CancellationToken cancellationToken)
     {
         const string sql = """
-            DELETE FROM identity.sessions
-            WHERE expires_at < @olderThan OR (revoked_at IS NOT NULL AND revoked_at < @olderThan)
+            DELETE FROM identity.sessions s
+            WHERE (s.expires_at < @olderThan OR (s.revoked_at IS NOT NULL AND s.revoked_at < @olderThan))
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM identity.refresh_tokens t
+                  WHERE t.sid = s.sid
+                    AND t.revoked_at IS NULL
+                    AND t.used_at IS NULL
+                    AND t.expires_at > now()
+              )
             """;
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);

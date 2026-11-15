@@ -9,6 +9,7 @@ public sealed record UserSummary(
     string? Email,
     string Status,
     bool IsPlatformAdmin,
+    IReadOnlyList<RoleRef> Roles,
     bool? MfaRequired,
     bool HasTotp,
     int PasskeyCount,
@@ -18,6 +19,8 @@ public sealed record UserSummary(
 public sealed record UserDetail(
     User User,
     IReadOnlyList<GroupInfo> Groups,
+    IReadOnlyList<RoleRef> Roles,
+    bool IsPlatformAdmin,
     bool HasTotp,
     int PasskeyCount,
     DateTimeOffset? InvitationExpiresAt,
@@ -29,7 +32,7 @@ public sealed record CreateUserInput(
     string UserName,
     string? Email,
     string? DisplayName,
-    bool IsPlatformAdmin,
+    IReadOnlyCollection<Guid> RoleIds,
     bool? MfaRequired,
     IReadOnlyCollection<Guid> GroupIds,
     bool SendInvitation);
@@ -37,7 +40,7 @@ public sealed record CreateUserInput(
 public sealed record UpdateUserInput(
     string DisplayName,
     string? Email,
-    bool IsPlatformAdmin,
+    IReadOnlyCollection<Guid> RoleIds,
     bool? MfaRequired,
     IReadOnlyCollection<Guid> GroupIds);
 

@@ -1,5 +1,6 @@
 using Mc609.Data.Entities;
 using Mc609.IdP.Models;
+using Mc609.IdP.Security;
 using Mc609.IdP.Services;
 using Mc609.IdP.Stores;
 using Mc609.Management.Contracts;
@@ -100,12 +101,14 @@ public static class AuthEndpoints
         HttpContext httpContext,
         System.Security.Claims.ClaimsPrincipal principal,
         SessionStore sessions,
+        TokenRevocationStore revocations,
         CancellationToken cancellationToken)
     {
         var sid = principal.GetSessionId();
         if (sid is not null)
         {
             await sessions.RevokeAsync(sid.Value, principal.GetUserId(), cancellationToken);
+            await revocations.RevokeBySessionAsync(sid.Value, cancellationToken);
         }
 
         SessionCookie.Clear(httpContext);

@@ -1,0 +1,133 @@
+using Dapper;
+using Npgsql;
+
+namespace Mc609.IdP.Stores;
+
+/// <summary>opaque access token 存储。查询按哈希命中，并检查关联会话未被显式撤销。</summary>
+public sealed class AccessTokenStore(NpgsqlDataSource dataSource)
+{
+    private const string SelectColumns = """
+        t.id, t.token_hash, t.client_id, t.user_id, t.sid, t.resource_identifier,
+        t.scope, t.source, t.family_id, t.authorization_code_id, t.parent_token_id,
+        t.auth_time, t.created_at, t.expires_at, t.revoked_at
+        """;
+
+    public async Task CreateAsync(AccessTokenRecord record, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            INSERT INTO identity.access_tokens
+                (id, token_hash, client_id, user_id, sid, resource_identifier, scope,
+                 source, family_id, authorization_code_id, parent_token_id, auth_time,
+                 created_at, expires_at)
+            VALUES
+                (@Id, @TokenHash, @ClientId, @UserId, @Sid, @ResourceIdentifier, @Scope,
+                 @Source, @FamilyId, @AuthorizationCodeId, @ParentTokenId, @AuthTime,
+                 @CreatedAt, @ExpiresAt)
+            ON CONFLICT (id) DO NOTHING
+            """;
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition(
+            sql,
+            record,
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<AccessTokenRecord?> FindAsync(
+        string tokenHash,
+        CancellationToken cancellationToken)
+    {
+        const string sql = $"""
+            SELECT {SelectColumns}
+            FROM identity.access_tokens t
+            WHERE t.token_hash = @tokenHash
+            """;
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var row = await connection.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
+            sql,
+            new { tokenHash },
+            cancellationToken: cancellationToken));
+
+        return row?.ToRecord();
+    }
+
+    /// <summary>
+    /// 有效令牌：未过期、未撤销，且关联会话未被显式撤销。
+    /// 不要求会话 expires_at > now()，access token 的自身有效期才是边界。
+    /// </summary>
+    public async Task<AccessTokenRecord?> FindActiveAsync(
+        string tokenHash,
+        CancellationToken cancellationToken)
+    {
+        const string sql = $"""
+            SELECT {SelectColumns}
+            FROM identity.access_tokens t
+            LEFT JOIN identity.sessions s ON s.sid = t.sid
+            WHERE t.token_hash = @tokenHash
+              AND t.revoked_at IS NULL
+              AND t.expires_at > now()
+              AND (t.sid IS NULL OR (s.sid IS NOT NULL AND s.revoked_at IS NULL))
+            """;
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var row = await connection.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
+            sql,
+            new { tokenHash },
+            cancellationToken: cancellationToken));
+
+        return row?.ToRecord();
+    }
+
+    public async Task<int> PurgeExpiredAsync(DateTimeOffset olderThan, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            DELETE FROM identity.access_tokens
+            WHERE expires_at < @olderThan
+               OR (revoked_at IS NOT NULL AND revoked_at < @olderThan)
+            """;
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await connection.ExecuteAsync(new CommandDefinition(
+            sql,
+            new { olderThan },
+            cancellationToken: cancellationToken));
+    }
+
+    internal sealed class Row
+    {
+        public Guid Id { get; set; }
+        public string TokenHash { get; set; } = string.Empty;
+        public string ClientId { get; set; } = string.Empty;
+        public Guid? UserId { get; set; }
+        public Guid? Sid { get; set; }
+        public string ResourceIdentifier { get; set; } = string.Empty;
+        public string Scope { get; set; } = string.Empty;
+        public string Source { get; set; } = string.Empty;
+        public Guid? FamilyId { get; set; }
+        public Guid? AuthorizationCodeId { get; set; }
+        public Guid? ParentTokenId { get; set; }
+        public DateTimeOffset? AuthTime { get; set; }
+        public DateTimeOffset CreatedAt { get; set; }
+        public DateTimeOffset ExpiresAt { get; set; }
+        public DateTimeOffset? RevokedAt { get; set; }
+
+        public AccessTokenRecord ToRecord()
+            => new(
+                Id,
+                TokenHash,
+                ClientId,
+                UserId,
+                Sid,
+                ResourceIdentifier,
+                Scope,
+                Source,
+                FamilyId,
+                AuthorizationCodeId,
+                ParentTokenId,
+                AuthTime,
+                CreatedAt,
+                ExpiresAt,
+                RevokedAt);
+    }
+}

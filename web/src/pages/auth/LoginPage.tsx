@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Alert, App as AntApp, Button, Card, Divider, Form, Input, Space, Typography } from 'antd';
 import { KeyOutlined, LockOutlined, SafetyOutlined, UserOutlined } from '@ant-design/icons';
 import { api, ApiError } from '../../api';
 import type { LoginResponse } from '../../api/types';
+import { userHome } from '../../lib/permissions';
 import { createPasskey, describePasskeyError, getPasskeyAssertion, isPasskeySupported } from '../../lib/webauthn';
 import TotpQrCode from '../../components/TotpQrCode';
 
@@ -19,8 +20,13 @@ export default function LoginPage() {
   const [form] = Form.useForm<LoginForm>();
   const [codeForm] = Form.useForm<{ code: string }>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { message } = AntApp.useApp();
+
+  const returnUrl = safeReturnUrl(searchParams.get('returnUrl'));
+  const reauth = searchParams.get('reauth') === '1';
+  const loginHint = searchParams.get('login_hint')?.trim() || undefined;
 
   const [mode, setMode] = useState<Mode>('password');
   const [challengeId, setChallengeId] = useState<string | null>(null);
@@ -32,7 +38,7 @@ export default function LoginPage() {
     if (response.user) {
       queryClient.setQueryData(['session'], response.user);
     }
-    navigate(response.user?.isPlatformAdmin ? '/admin' : '/account/security', { replace: true });
+    navigate(returnUrl ?? userHome(response.user), { replace: true });
   };
 
   const enterMfa = (response: LoginResponse) => {
@@ -131,7 +137,13 @@ export default function LoginPage() {
   }
 
   const title =
-    mode === 'password' ? '登录管理控制台' : mode === 'mfa' ? '两步验证' : '绑定身份验证器';
+    mode === 'password'
+      ? returnUrl
+        ? '登录以继续'
+        : '登录管理控制台'
+      : mode === 'mfa'
+        ? '两步验证'
+        : '绑定身份验证器';
 
   return (
     <div className="centered-page">
@@ -140,6 +152,15 @@ export default function LoginPage() {
           <Typography.Title level={3}>{title}</Typography.Title>
           <Typography.Text type="secondary">统一身份认证平台</Typography.Text>
         </div>
+
+        {reauth ? (
+          <Alert
+            type="info"
+            showIcon
+            message="请重新验证身份以继续。"
+            style={{ marginBottom: 16 }}
+          />
+        ) : null}
 
         {errorText ? (
           <Alert
@@ -154,7 +175,13 @@ export default function LoginPage() {
 
         {mode === 'password' ? (
           <>
-            <Form form={form} layout="vertical" onFinish={handlePassword} requiredMark={false}>
+            <Form
+              form={form}
+              layout="vertical"
+              onFinish={handlePassword}
+              requiredMark={false}
+              initialValues={{ userName: loginHint }}
+            >
               <Form.Item
                 name="userName"
                 label="登录名"
@@ -295,4 +322,13 @@ export default function LoginPage() {
       </Card>
     </div>
   );
+}
+
+/** 只允许站内绝对路径，避免登录后被重定向到外部站点。 */
+function safeReturnUrl(value: string | null) {
+  if (!value || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) {
+    return null;
+  }
+
+  return value;
 }

@@ -17,12 +17,16 @@ public static class PlatformEndpoints
 {
     public static void MapPlatformEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/platform").RequireAuthorization(Mc609Defaults.PlatformAdminPolicy);
+        var group = app.MapGroup("/api/platform");
 
-        group.MapGet("/info", GetInfoAsync);
-        group.MapGet("/settings", GetSettingsAsync);
-        group.MapPut("/settings", UpdateSettingsAsync);
-        group.MapPost("/email/test", SendTestEmailAsync);
+        group.MapGet("/info", GetInfoAsync)
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.PlatformRead));
+        group.MapGet("/settings", GetSettingsAsync)
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.PlatformSettingsRead));
+        group.MapPut("/settings", UpdateSettingsAsync)
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.PlatformSettingsWrite));
+        group.MapPost("/email/test", SendTestEmailAsync)
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.PlatformSettingsWrite));
     }
 
     private static async Task<IResult> GetInfoAsync(

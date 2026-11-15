@@ -72,6 +72,45 @@ internal static class PlatformSettingsBuilder
                         ReadInt(rows, PlatformSettingKeys.InvitationLifetimeHours, 72, 1, 720)),
                 },
             },
+            Oidc = new OidcSettings
+            {
+                AccessTokenLifetimeSeconds = ReadInt(
+                    rows,
+                    PlatformSettingKeys.OidcAccessTokenLifetimeSeconds,
+                    900,
+                    60,
+                    OidcSettings.MaxAccessTokenLifetimeSeconds),
+                IdTokenLifetimeSeconds = ReadInt(
+                    rows,
+                    PlatformSettingKeys.OidcIdTokenLifetimeSeconds,
+                    600,
+                    60,
+                    OidcSettings.MaxIdTokenLifetimeSeconds),
+                RefreshTokenLifetimeDays = ReadInt(
+                    rows,
+                    PlatformSettingKeys.OidcRefreshTokenLifetimeDays,
+                    30,
+                    1,
+                    OidcSettings.MaxRefreshTokenLifetimeDays),
+                AuthorizationCodeLifetimeSeconds = ReadInt(
+                    rows,
+                    PlatformSettingKeys.OidcAuthorizationCodeLifetimeSeconds,
+                    60,
+                    30,
+                    OidcSettings.MaxAuthorizationCodeLifetimeSeconds),
+                DeviceCodeLifetimeSeconds = ReadInt(
+                    rows,
+                    PlatformSettingKeys.OidcDeviceCodeLifetimeSeconds,
+                    600,
+                    60,
+                    OidcSettings.MaxDeviceCodeLifetimeSeconds),
+                DevicePollIntervalSeconds = ReadInt(
+                    rows,
+                    PlatformSettingKeys.OidcDevicePollIntervalSeconds,
+                    5,
+                    1,
+                    60),
+            },
         };
     }
 

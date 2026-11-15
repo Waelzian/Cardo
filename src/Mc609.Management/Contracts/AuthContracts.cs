@@ -18,6 +18,8 @@ public sealed record MeResponse(
     string DisplayName,
     string? Email,
     bool IsPlatformAdmin,
+    IReadOnlyList<string> Permissions,
+    IReadOnlyList<string> Roles,
     string Status,
     IReadOnlyList<string> MfaMethods,
     bool MfaRequired);

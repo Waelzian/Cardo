@@ -16,6 +16,7 @@ public static class ContractMapper
             summary.Email,
             summary.Status,
             summary.IsPlatformAdmin,
+            summary.Roles.Select(ToResponse).ToList(),
             summary.MfaRequired,
             summary.HasTotp,
             summary.PasskeyCount,
@@ -30,7 +31,8 @@ public static class ContractMapper
             detail.User.DisplayName,
             detail.User.Email,
             detail.User.Status,
-            detail.User.IsPlatformAdmin,
+            detail.IsPlatformAdmin,
+            detail.Roles.Select(ToResponse).ToList(),
             detail.User.MfaRequired,
             detail.HasTotp,
             detail.PasskeyCount,
@@ -43,6 +45,103 @@ public static class ContractMapper
             detail.IsLocked,
             detail.User.LockedUntil,
             detail.InvitationExpiresAt);
+
+    public static RoleRefResponse ToResponse(RoleRef role)
+        => new(role.Id, role.Name, role.IsBuiltin);
+
+    public static RoleResponse ToResponse(RoleInfo role)
+        => new(
+            role.Id,
+            role.Name,
+            role.Description,
+            role.IsBuiltin,
+            role.Permissions,
+            role.UserCount,
+            role.GroupCount,
+            role.CreatedAt);
+
+    public static PermissionResponse ToResponse(PermissionInfo permission)
+        => new(permission.Value, permission.Group, permission.DisplayName, permission.Description);
+
+    public static ClientSummaryResponse ToResponse(ClientSummary client)
+        => new(
+            client.Id,
+            client.ClientId,
+            client.DisplayName,
+            client.Type,
+            client.Enabled,
+            client.ConsentMode,
+            client.AllowOfflineAccess,
+            client.GrantTypes,
+            client.CreatedAt,
+            client.UpdatedAt);
+
+    public static ClientDetailResponse ToResponse(ClientDetail client)
+        => new(
+            ToResponse(client.Summary),
+            client.Description,
+            client.RedirectUris,
+            client.PostLogoutRedirectUris,
+            client.Secrets.Select(ToResponse).ToList(),
+            client.AllowedResources
+                .Select(x => new ClientResourceRef(x.Id, x.Identifier, x.DisplayName, x.Enabled))
+                .ToList(),
+            client.AllowedScopes
+                .Select(x => new ClientScopeRef(
+                    x.Id,
+                    x.Name,
+                    x.DisplayName,
+                    x.Description,
+                    x.ResourceId,
+                    x.ResourceIdentifier,
+                    x.ResourceDisplayName,
+                    x.IsBuiltin))
+                .ToList(),
+            client.AccessTokenLifetimeSeconds,
+            client.IdTokenLifetimeSeconds,
+            client.RefreshTokenLifetimeDays);
+
+    private static ClientSecretResponse ToResponse(ClientSecretInfo secret)
+        => new(secret.Id, secret.Hint, secret.CreatedAt, secret.ExpiresAt, secret.RevokedAt);
+
+    public static ResourceSummaryResponse ToResponse(ResourceSummary resource)
+        => new(
+            resource.Id,
+            resource.Identifier,
+            resource.DisplayName,
+            resource.Enabled,
+            resource.ScopeCount,
+            resource.ClientCount,
+            resource.CreatedAt,
+            resource.UpdatedAt);
+
+    public static ResourceDetailResponse ToResponse(ResourceDetail resource)
+        => new(
+            ToResponse(resource.Summary),
+            resource.Description,
+            resource.AccessTokenLifetimeSeconds,
+            resource.Scopes.Select(ToResponse).ToList());
+
+    public static ScopeResponse ToResponse(ScopeInfo scope)
+        => new(
+            scope.Id,
+            scope.Name,
+            scope.DisplayName,
+            scope.Description,
+            scope.IsBuiltin,
+            scope.ResourceId,
+            scope.ClientCount,
+            scope.CreatedAt);
+
+    public static SigningKeyResponse ToResponse(SigningKeyInfo key)
+        => new(
+            key.Kid,
+            key.Algorithm,
+            key.Status,
+            key.CreatedAt,
+            key.ActivatedAt,
+            key.RetireAt,
+            key.RetiredAt);
 
     public static InvitationInfo ToResponse(InvitationResult result)
         => new(result.Url, result.ExpiresAt, result.EmailSent);

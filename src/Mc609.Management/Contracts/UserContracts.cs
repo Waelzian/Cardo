@@ -9,6 +9,7 @@ public sealed record UserSummaryResponse(
     string? Email,
     string Status,
     bool IsPlatformAdmin,
+    IReadOnlyList<RoleRefResponse> Roles,
     bool? MfaRequired,
     bool HasTotp,
     int PasskeyCount,
@@ -29,6 +30,7 @@ public sealed record UserDetailResponse(
     string? Email,
     string Status,
     bool IsPlatformAdmin,
+    IReadOnlyList<RoleRefResponse> Roles,
     bool? MfaRequired,
     bool HasTotp,
     int PasskeyCount,
@@ -48,7 +50,7 @@ public sealed record CreateUserRequest(
     string UserName,
     string? Email,
     string? DisplayName,
-    bool IsPlatformAdmin,
+    Guid[]? RoleIds,
     bool? MfaRequired,
     Guid[]? GroupIds,
     bool SendInvitation);
@@ -58,7 +60,7 @@ public sealed record CreateUserResponse(UserDetailResponse User, InvitationInfo 
 public sealed record UpdateUserRequest(
     string DisplayName,
     string? Email,
-    bool IsPlatformAdmin,
+    Guid[]? RoleIds,
     bool? MfaRequired,
     Guid[]? GroupIds);
 

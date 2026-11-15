@@ -44,7 +44,6 @@ public sealed class UserService(Mc609DbContext db, Argon2PasswordHasher hasher, 
         string? email,
         string displayName,
         string password,
-        bool isPlatformAdmin,
         CancellationToken cancellationToken)
         => CreateInternalAsync(
             userName,
@@ -52,7 +51,6 @@ public sealed class UserService(Mc609DbContext db, Argon2PasswordHasher hasher, 
             displayName,
             password,
             UserStatuses.Active,
-            isPlatformAdmin,
             markEmailVerified: true,
             cancellationToken);
 
@@ -71,7 +69,6 @@ public sealed class UserService(Mc609DbContext db, Argon2PasswordHasher hasher, 
             displayName,
             password,
             UserStatuses.Pending,
-            isPlatformAdmin: false,
             markEmailVerified: false,
             cancellationToken);
 
@@ -81,7 +78,6 @@ public sealed class UserService(Mc609DbContext db, Argon2PasswordHasher hasher, 
         string displayName,
         string? password,
         string status,
-        bool isPlatformAdmin,
         bool markEmailVerified,
         CancellationToken cancellationToken)
     {
@@ -97,7 +93,6 @@ public sealed class UserService(Mc609DbContext db, Argon2PasswordHasher hasher, 
             NormalizedEmail = hasEmail ? Normalize(email!) : null,
             DisplayName = string.IsNullOrWhiteSpace(displayName) ? userName.Trim() : displayName.Trim(),
             Status = status,
-            IsPlatformAdmin = isPlatformAdmin,
             EmailVerifiedAt = markEmailVerified && hasEmail ? now : null,
             ActivatedAt = status == UserStatuses.Active ? now : null,
             CreatedAt = now,

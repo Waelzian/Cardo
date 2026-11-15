@@ -1,0 +1,49 @@
+namespace Mc609.Management.Contracts;
+
+public sealed record ScopeResponse(
+    Guid Id,
+    string Name,
+    string DisplayName,
+    string? Description,
+    bool IsBuiltin,
+    Guid? ResourceId,
+    int ClientCount,
+    DateTimeOffset CreatedAt);
+
+public sealed record ResourceSummaryResponse(
+    Guid Id,
+    string Identifier,
+    string DisplayName,
+    bool Enabled,
+    int ScopeCount,
+    int ClientCount,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
+
+public sealed record ResourceDetailResponse(
+    ResourceSummaryResponse Summary,
+    string? Description,
+    int? AccessTokenLifetimeSeconds,
+    IReadOnlyList<ScopeResponse> Scopes);
+
+public sealed record CreateResourceRequest(
+    string Identifier,
+    string DisplayName,
+    string? Description,
+    bool Enabled,
+    int? AccessTokenLifetimeSeconds);
+
+public sealed record UpdateResourceRequest(
+    string DisplayName,
+    string? Description,
+    bool Enabled,
+    int? AccessTokenLifetimeSeconds);
+
+public sealed record CreateScopeRequest(
+    string Name,
+    string DisplayName,
+    string? Description);
+
+public sealed record UpdateScopeRequest(
+    string DisplayName,
+    string? Description);

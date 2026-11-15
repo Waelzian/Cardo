@@ -1,3 +1,4 @@
+import type { RoleRef } from './oidc';
 import type { UserStatus } from './auth';
 
 export interface GroupRef {
@@ -12,6 +13,7 @@ export interface UserSummary {
   email: string | null;
   status: UserStatus;
   isPlatformAdmin: boolean;
+  roles: RoleRef[];
   mfaRequired: boolean | null;
   hasTotp: boolean;
   passkeyCount: number;
@@ -27,6 +29,7 @@ export interface UserDetail {
   email: string | null;
   status: UserStatus;
   isPlatformAdmin: boolean;
+  roles: RoleRef[];
   mfaRequired: boolean | null;
   hasTotp: boolean;
   passkeyCount: number;
@@ -58,7 +61,7 @@ export interface CreateUserRequest {
   userName: string;
   email: string | null;
   displayName: string | null;
-  isPlatformAdmin: boolean;
+  roleIds: string[];
   mfaRequired: boolean | null;
   groupIds: string[];
   sendInvitation: boolean;
@@ -72,7 +75,7 @@ export interface CreateUserResponse {
 export interface UpdateUserRequest {
   displayName: string;
   email: string | null;
-  isPlatformAdmin: boolean;
+  roleIds: string[];
   mfaRequired: boolean | null;
   groupIds: string[];
 }

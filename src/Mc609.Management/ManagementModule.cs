@@ -63,6 +63,13 @@ public static class ManagementModule
         app.MapGroupsEndpoints();
         app.MapPlatformEndpoints();
         app.MapPlatformSecurityEndpoints();
+        app.MapOidcSettingsEndpoints();
+        app.MapClientsEndpoints();
+        app.MapResourcesEndpoints();
+        app.MapRolesEndpoints();
+        app.MapSigningKeysEndpoints();
+        app.MapConsentEndpoints();
+        app.MapDeviceActivationEndpoints();
 
         return app;
     }

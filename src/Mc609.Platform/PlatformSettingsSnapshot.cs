@@ -31,6 +31,13 @@ public static class PlatformSettingKeys
 
     public const string SessionLifetimeHours = "session.lifetime_hours";
     public const string InvitationLifetimeHours = "invitation.lifetime_hours";
+
+    public const string OidcAccessTokenLifetimeSeconds = "oidc.access_token_lifetime_seconds";
+    public const string OidcIdTokenLifetimeSeconds = "oidc.id_token_lifetime_seconds";
+    public const string OidcRefreshTokenLifetimeDays = "oidc.refresh_token_lifetime_days";
+    public const string OidcAuthorizationCodeLifetimeSeconds = "oidc.authorization_code_lifetime_seconds";
+    public const string OidcDeviceCodeLifetimeSeconds = "oidc.device_code_lifetime_seconds";
+    public const string OidcDevicePollIntervalSeconds = "oidc.device_poll_interval_seconds";
 }
 
 public static class MfaPolicies
@@ -115,6 +122,27 @@ public sealed class SecuritySettings
     public SessionSettings Session { get; init; } = new();
 }
 
+public sealed class OidcSettings
+{
+    public const int MaxAccessTokenLifetimeSeconds = 3600;
+    public const int MaxIdTokenLifetimeSeconds = 3600;
+    public const int MaxRefreshTokenLifetimeDays = 365;
+    public const int MaxAuthorizationCodeLifetimeSeconds = 600;
+    public const int MaxDeviceCodeLifetimeSeconds = 1800;
+
+    public int AccessTokenLifetimeSeconds { get; init; } = 900;
+
+    public int IdTokenLifetimeSeconds { get; init; } = 600;
+
+    public int RefreshTokenLifetimeDays { get; init; } = 30;
+
+    public int AuthorizationCodeLifetimeSeconds { get; init; } = 60;
+
+    public int DeviceCodeLifetimeSeconds { get; init; } = 600;
+
+    public int DevicePollIntervalSeconds { get; init; } = 5;
+}
+
 public sealed class PlatformSettingsSnapshot
 {
     public string PlatformName { get; init; } = "MC609";
@@ -128,4 +156,6 @@ public sealed class PlatformSettingsSnapshot
     public SmtpSettings Smtp { get; init; } = new();
 
     public SecuritySettings Security { get; init; } = new();
+
+    public OidcSettings Oidc { get; init; } = new();
 }

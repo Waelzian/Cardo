@@ -14,18 +14,28 @@ public static class UsersEndpoints
 {
     public static void MapUsersEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/users")
-            .RequireAuthorization(Mc609Defaults.PlatformAdminPolicy);
+        var group = app.MapGroup("/api/users");
 
-        group.MapGet("", ListAsync);
-        group.MapPost("", CreateAsync);
-        group.MapGet("/{id:guid}", GetAsync);
-        group.MapPut("/{id:guid}", UpdateAsync);
-        group.MapPost("/{id:guid}/status", SetStatusAsync);
-        group.MapDelete("/{id:guid}", DeleteAsync);
-        group.MapPut("/{id:guid}/groups", SetGroupsAsync);
-        group.MapPost("/{id:guid}/invitation", ResendInvitationAsync);
-        group.MapPost("/{id:guid}/mfa/reset", ResetMfaAsync);
+        group.MapGet("", ListAsync)
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersRead));
+        group.MapGet("/{id:guid}", GetAsync)
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersRead));
+        group.MapPost("", CreateAsync)
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersWrite));
+        group.MapPut("/{id:guid}", UpdateAsync)
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersWrite));
+        group.MapPost("/{id:guid}/status", SetStatusAsync)
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersWrite));
+        group.MapDelete("/{id:guid}", DeleteAsync)
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersWrite));
+        group.MapPut("/{id:guid}/groups", SetGroupsAsync)
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersWrite));
+        group.MapPut("/{id:guid}/roles", SetRolesAsync)
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersWrite));
+        group.MapPost("/{id:guid}/invitation", ResendInvitationAsync)
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersWrite));
+        group.MapPost("/{id:guid}/mfa/reset", ResetMfaAsync)
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersWrite));
     }
 
     private static async Task<IResult> ListAsync(
@@ -34,14 +44,14 @@ public static class UsersEndpoints
         Guid? groupId,
         int? page,
         int? pageSize,
-        UserAdminService admin,
+        UserQueryService query,
         GroupService groups,
         CancellationToken cancellationToken)
     {
         var currentPage = page ?? 1;
         var currentSize = pageSize ?? 20;
 
-        var result = await admin.ListAsync(search, status, groupId, currentPage, currentSize, cancellationToken);
+        var result = await query.ListAsync(search, status, groupId, currentPage, currentSize, cancellationToken);
         var groupNames = await groups.GroupNamesForUsersAsync(
             result.Items.Select(x => x.Id).ToList(),
             cancellationToken);
@@ -75,7 +85,7 @@ public static class UsersEndpoints
             request.UserName,
             request.Email,
             request.DisplayName,
-            request.IsPlatformAdmin,
+            request.RoleIds ?? [],
             request.MfaRequired,
             request.GroupIds ?? [],
             request.SendInvitation);
@@ -93,9 +103,9 @@ public static class UsersEndpoints
 
     private static async Task<IResult> GetAsync(
         Guid id,
-        UserAdminService admin,
+        UserQueryService query,
         CancellationToken cancellationToken)
-        => Results.Ok(ContractMapper.ToResponse(await admin.GetAsync(id, cancellationToken)));
+        => Results.Ok(ContractMapper.ToResponse(await query.GetAsync(id, cancellationToken)));
 
     private static async Task<IResult> UpdateAsync(
         Guid id,
@@ -116,7 +126,7 @@ public static class UsersEndpoints
         var input = new UpdateUserInput(
             request.DisplayName,
             request.Email,
-            request.IsPlatformAdmin,
+            request.RoleIds ?? [],
             request.MfaRequired,
             request.GroupIds ?? []);
 
@@ -172,6 +182,23 @@ public static class UsersEndpoints
         var detail = await admin.SetGroupsAsync(
             id,
             request.GroupIds ?? [],
+            principal.GetUserId() ?? Guid.Empty,
+            principal.Identity?.Name,
+            cancellationToken);
+
+        return Results.Ok(ContractMapper.ToResponse(detail));
+    }
+
+    private static async Task<IResult> SetRolesAsync(
+        Guid id,
+        SetUserRolesRequest request,
+        UserAdminService admin,
+        ClaimsPrincipal principal,
+        CancellationToken cancellationToken)
+    {
+        var detail = await admin.SetRolesAsync(
+            id,
+            request.RoleIds ?? [],
             principal.GetUserId() ?? Guid.Empty,
             principal.Identity?.Name,
             cancellationToken);

@@ -2,8 +2,12 @@ import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Spin } from 'antd';
 import { useSession, useSetupStatus } from './hooks';
+import { hasAdminAccess, userHome } from './lib/permissions';
+import PermissionGate from './components/PermissionGate';
 import SetupPage from './pages/setup/SetupPage';
 import LoginPage from './pages/auth/LoginPage';
+import ConsentPage from './pages/consent/ConsentPage';
+import DevicePage from './pages/device/DevicePage';
 import InvitePage from './pages/auth/InvitePage';
 import RegisterPage from './pages/auth/RegisterPage';
 import VerifyEmailPage from './pages/auth/VerifyEmailPage';
@@ -13,6 +17,12 @@ import UsersPage from './pages/admin/UsersPage';
 import UserDetailPage from './pages/admin/UserDetailPage';
 import GroupsPage from './pages/admin/GroupsPage';
 import SettingsPage from './pages/admin/SettingsPage';
+import SigningKeysPage from './pages/admin/SigningKeysPage';
+import RolesPage from './pages/admin/RolesPage';
+import ClientsPage from './pages/admin/clients/ClientsPage';
+import ClientDetailPage from './pages/admin/clients/ClientDetailPage';
+import ResourcesPage from './pages/admin/resources/ResourcesPage';
+import ResourceDetailPage from './pages/admin/resources/ResourceDetailPage';
 import AccountLayout from './pages/account/AccountLayout';
 import SecurityPage from './pages/account/SecurityPage';
 
@@ -33,7 +43,7 @@ export default function App() {
     }
 
     if (setup.data.initialized && location.pathname === '/setup') {
-      navigate(session.data ? homeFor(session.data.isPlatformAdmin) : '/login', { replace: true });
+      navigate(session.data ? userHome(session.data) : '/login', { replace: true });
     }
   }, [setup.data, session.data, location.pathname, navigate]);
 
@@ -47,7 +57,7 @@ export default function App() {
 
   const fallback = setup.data?.initialized
     ? session.data
-      ? homeFor(session.data.isPlatformAdmin)
+      ? userHome(session.data)
       : '/login'
     : '/setup';
 
@@ -55,6 +65,8 @@ export default function App() {
     <Routes>
       <Route path="/setup" element={<SetupPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/consent" element={<ConsentPage />} />
+      <Route path="/device" element={<DevicePage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/invite/:token" element={<InvitePage />} />
       <Route path="/verify-email/:token" element={<VerifyEmailPage />} />
@@ -62,18 +74,101 @@ export default function App() {
       <Route
         path="/admin"
         element={
-          session.data?.isPlatformAdmin ? (
+          hasAdminAccess(session.data) ? (
             <AdminLayout />
           ) : (
             <Navigate to={session.data ? '/account/security' : '/login'} replace />
           )
         }
       >
-        <Route index element={<DashboardPage />} />
-        <Route path="users" element={<UsersPage />} />
-        <Route path="users/:id" element={<UserDetailPage />} />
-        <Route path="groups" element={<GroupsPage />} />
-        <Route path="settings" element={<SettingsPage />} />
+        <Route
+          index
+          element={
+            <PermissionGate permission="platform.read">
+              <DashboardPage />
+            </PermissionGate>
+          }
+        />
+        <Route
+          path="users"
+          element={
+            <PermissionGate permission="users.read">
+              <UsersPage />
+            </PermissionGate>
+          }
+        />
+        <Route
+          path="users/:id"
+          element={
+            <PermissionGate permission="users.read">
+              <UserDetailPage />
+            </PermissionGate>
+          }
+        />
+        <Route
+          path="groups"
+          element={
+            <PermissionGate permission="groups.read">
+              <GroupsPage />
+            </PermissionGate>
+          }
+        />
+        <Route
+          path="clients"
+          element={
+            <PermissionGate permission="clients.read">
+              <ClientsPage />
+            </PermissionGate>
+          }
+        />
+        <Route
+          path="clients/:id"
+          element={
+            <PermissionGate permission="clients.read">
+              <ClientDetailPage />
+            </PermissionGate>
+          }
+        />
+        <Route
+          path="resources"
+          element={
+            <PermissionGate permission="resources.read">
+              <ResourcesPage />
+            </PermissionGate>
+          }
+        />
+        <Route
+          path="resources/:id"
+          element={
+            <PermissionGate permission="resources.read">
+              <ResourceDetailPage />
+            </PermissionGate>
+          }
+        />
+        <Route
+          path="roles"
+          element={
+            <PermissionGate permission="roles.read">
+              <RolesPage />
+            </PermissionGate>
+          }
+        />
+        <Route
+          path="signing-keys"
+          element={
+            <PermissionGate permission="signing_keys.read">
+              <SigningKeysPage />
+            </PermissionGate>
+          }
+        />
+        <Route
+          path="settings"
+          element={
+            <PermissionGate permission="platform.settings.read">
+              <SettingsPage />
+            </PermissionGate>
+          }
+        />
       </Route>
 
       <Route
@@ -87,8 +182,4 @@ export default function App() {
       <Route path="*" element={<Navigate to={fallback} replace />} />
     </Routes>
   );
-}
-
-function homeFor(isPlatformAdmin: boolean) {
-  return isPlatformAdmin ? '/admin' : '/account/security';
 }

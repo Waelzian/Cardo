@@ -19,7 +19,7 @@ import {
 import { ArrowLeftOutlined, DeleteOutlined, SafetyOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
-import { useGroups, useUser, useUserSessions } from '../../hooks';
+import { useGroups, useRoles, useUser, useUserSessions } from '../../hooks';
 import type { UserStatus } from '../../api/types';
 import UserProfileForm from '../../components/admin/UserProfileForm';
 import InvitationResultModal from '../../components/InvitationResultModal';
@@ -42,6 +42,7 @@ export default function UserDetailPage() {
   const { message } = AntApp.useApp();
   const user = useUser(id);
   const groups = useGroups();
+  const roles = useRoles();
   const sessions = useUserSessions(id);
   const [invitation, setInvitation] = useState<{ url: string; expiresAt: string; emailSent: boolean } | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -123,7 +124,11 @@ export default function UserDetailPage() {
           </Typography.Title>
           <Typography.Text type="secondary">{detail.userName}</Typography.Text>
           <Tag color={status.color}>{status.label}</Tag>
-          {detail.isPlatformAdmin ? <Tag color="blue">平台管理员</Tag> : null}
+          {detail.roles.map((role) => (
+            <Tag key={role.id} color={role.isBuiltin ? 'blue' : 'default'}>
+              {role.name}
+            </Tag>
+          ))}
         </Space>
 
         <Space wrap>
@@ -181,7 +186,11 @@ export default function UserDetailPage() {
             label: '资料与权限',
             children: (
               <Card>
-                <UserProfileForm user={detail} groups={groups.data ?? []} />
+                <UserProfileForm
+                  user={detail}
+                  groups={groups.data ?? []}
+                  roles={roles.data ?? []}
+                />
               </Card>
             ),
           },

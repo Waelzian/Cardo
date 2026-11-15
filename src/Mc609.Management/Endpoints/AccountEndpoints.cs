@@ -89,6 +89,7 @@ public static class AccountEndpoints
         Guid sid,
         System.Security.Claims.ClaimsPrincipal principal,
         SessionStore sessions,
+        TokenRevocationStore revocations,
         AuditLogWriter audit,
         HttpContext httpContext,
         CancellationToken cancellationToken)
@@ -104,6 +105,8 @@ public static class AccountEndpoints
         {
             return Results.NotFound();
         }
+
+        await revocations.RevokeBySessionAsync(sid, cancellationToken);
 
         await audit.WriteAsync(
             "session.revoked",

@@ -1,5 +1,6 @@
 using System.Threading.RateLimiting;
 using Mc609.Management.Infrastructure;
+using Mc609.Shared;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,6 +30,27 @@ public static class RateLimiting
 
             options.AddPolicy(RateLimitPolicies.InvitationAccept, context =>
                 FixedWindow(context, permitLimit: 20, window: TimeSpan.FromHours(1)));
+
+            options.AddPolicy(OidcRateLimitPolicies.Authorize, context =>
+                FixedWindow(context, permitLimit: 60, window: TimeSpan.FromMinutes(1)));
+
+            options.AddPolicy(OidcRateLimitPolicies.Token, context =>
+                FixedWindow(context, permitLimit: 120, window: TimeSpan.FromMinutes(1)));
+
+            options.AddPolicy(OidcRateLimitPolicies.UserInfo, context =>
+                FixedWindow(context, permitLimit: 120, window: TimeSpan.FromMinutes(1)));
+
+            options.AddPolicy(OidcRateLimitPolicies.Consent, context =>
+                FixedWindow(context, permitLimit: 30, window: TimeSpan.FromMinutes(1)));
+
+            options.AddPolicy(OidcRateLimitPolicies.DeviceAuthorization, context =>
+                FixedWindow(context, permitLimit: 10, window: TimeSpan.FromMinutes(1)));
+
+            options.AddPolicy(OidcRateLimitPolicies.DeviceActivation, context =>
+                FixedWindow(context, permitLimit: 20, window: TimeSpan.FromMinutes(1)));
+
+            options.AddPolicy(OidcRateLimitPolicies.Revocation, context =>
+                FixedWindow(context, permitLimit: 60, window: TimeSpan.FromMinutes(1)));
 
             options.OnRejected = async (context, cancellationToken) =>
             {

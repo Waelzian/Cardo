@@ -2,8 +2,9 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Mc609.Data;
 using Mc609.Data.Entities;
+using Mc609.IdP.Security;
+using Mc609.IdP.Services;
 using Mc609.IdP.Stores;
-using Mc609.Management.Infrastructure;
 using Mc609.Platform;
 using Mc609.Shared;
 using Mc609.Shared.Abstractions;
@@ -24,6 +25,7 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
     private readonly SessionStore sessions;
     private readonly Mc609DbContext db;
     private readonly PlatformSettingsStore settings;
+    private readonly PermissionService permissions;
     private readonly IClock clock;
 
     public SessionAuthenticationHandler(
@@ -33,12 +35,14 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
         SessionStore sessions,
         Mc609DbContext db,
         PlatformSettingsStore settings,
+        PermissionService permissions,
         IClock clock)
         : base(options, logger, encoder)
     {
         this.sessions = sessions;
         this.db = db;
         this.settings = settings;
+        this.permissions = permissions;
         this.clock = clock;
     }
 
@@ -70,15 +74,27 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
 
         await RenewIfNeededAsync(session, cancellationToken);
 
+        var permissionSnapshot = await permissions.GetAsync(user.Id, cancellationToken);
+
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Name, user.UserName),
             new("display_name", user.DisplayName),
-            new(Mc609Defaults.PlatformAdminClaim, user.IsPlatformAdmin ? "true" : "false"),
             new(Mc609Defaults.SessionIdClaim, session.Sid.ToString()),
             new(Mc609Defaults.AuthMethodClaim, session.AuthMethod),
+            new(Mc609Defaults.AuthTimeClaim, session.CreatedAt.ToUnixTimeSeconds().ToString()),
         };
+
+        foreach (var permission in permissionSnapshot.Permissions)
+        {
+            claims.Add(new Claim(Mc609Defaults.PermissionClaim, permission));
+        }
+
+        foreach (var role in permissionSnapshot.Roles)
+        {
+            claims.Add(new Claim(Mc609Defaults.RoleClaim, role));
+        }
 
         if (!string.IsNullOrWhiteSpace(user.Email))
         {

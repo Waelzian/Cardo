@@ -4,6 +4,7 @@ import { DashboardOutlined, LogoutOutlined, SafetyCertificateOutlined, UserOutli
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api';
 import { usePlatformInfo, useSession } from '../../hooks';
+import { adminHome, hasAdminAccess } from '../../lib/permissions';
 
 const { Header, Content } = Layout;
 
@@ -24,7 +25,7 @@ export default function AccountLayout() {
     onError: () => message.error('退出失败，请重试。'),
   });
 
-  const items = session.data?.isPlatformAdmin
+  const items = hasAdminAccess(session.data)
     ? [
         { key: 'console', icon: <DashboardOutlined />, label: '返回控制台' },
         { type: 'divider' as const },
@@ -55,7 +56,7 @@ export default function AccountLayout() {
               if (key === 'logout') {
                 logout.mutate();
               } else if (key === 'console') {
-                navigate('/admin');
+                navigate(adminHome(session.data));
               }
             },
           }}

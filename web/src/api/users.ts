@@ -4,6 +4,7 @@ import type {
   CreateUserResponse,
   Group,
   InvitationInfo,
+  RoleRef,
   SessionInfo,
   UpdateUserRequest,
   UserDetail,
@@ -46,6 +47,11 @@ export const usersApi = {
       method: 'PUT',
       body: JSON.stringify({ groupIds }),
     }),
+  setRoles: (id: string, roleIds: string[]) =>
+    request<UserDetail>(`/api/users/${id}/roles`, {
+      method: 'PUT',
+      body: JSON.stringify({ roleIds }),
+    }),
   resendInvitation: (id: string) =>
     request<InvitationInfo>(`/api/users/${id}/invitation`, { method: 'POST' }),
   resetMfa: (id: string) => request<UserDetail>(`/api/users/${id}/mfa/reset`, { method: 'POST' }),
@@ -67,4 +73,10 @@ export const groupsApi = {
       body: JSON.stringify({ name, description }),
     }),
   remove: (id: string) => request<void>(`/api/groups/${id}`, { method: 'DELETE' }),
+  roles: (id: string) => request<RoleRef[]>(`/api/groups/${id}/roles`),
+  setRoles: (id: string, roleIds: string[]) =>
+    request<RoleRef[]>(`/api/groups/${id}/roles`, {
+      method: 'PUT',
+      body: JSON.stringify({ roleIds }),
+    }),
 };

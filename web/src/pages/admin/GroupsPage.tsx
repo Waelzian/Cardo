@@ -5,7 +5,8 @@ import type { ColumnsType } from 'antd/es/table';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
 import type { Group } from '../../api/types';
-import { useGroups } from '../../hooks';
+import { useGroups, useRoles } from '../../hooks';
+import GroupRolesModal from '../../components/admin/groups/GroupRolesModal';
 
 interface GroupForm {
   name: string;
@@ -16,7 +17,9 @@ export default function GroupsPage() {
   const queryClient = useQueryClient();
   const { message } = AntApp.useApp();
   const groups = useGroups();
+  const roles = useRoles();
   const [editing, setEditing] = useState<Group | null>(null);
+  const [rolesFor, setRolesFor] = useState<Group | null>(null);
   const [creating, setCreating] = useState(false);
   const [form] = Form.useForm<GroupForm>();
 
@@ -72,9 +75,12 @@ export default function GroupsPage() {
     },
     {
       title: '操作',
-      width: 160,
+      width: 220,
       render: (_, record) => (
         <Space size={4}>
+          <Button type="link" size="small" onClick={() => setRolesFor(record)}>
+            角色
+          </Button>
           <Button
             type="link"
             size="small"
@@ -160,6 +166,14 @@ export default function GroupsPage() {
           </Form.Item>
         </Form>
       </Modal>
+
+      <GroupRolesModal
+        open={Boolean(rolesFor)}
+        group={rolesFor}
+        roles={roles.data ?? []}
+        onCancel={() => setRolesFor(null)}
+        onSaved={() => setRolesFor(null)}
+      />
     </Space>
   );
 }

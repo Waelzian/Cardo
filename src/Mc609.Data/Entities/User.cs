@@ -32,9 +32,6 @@ public sealed class User
     /// <summary>账号状态，取值见 <see cref="UserStatuses"/>。</summary>
     public string Status { get; set; } = UserStatuses.Pending;
 
-    /// <summary>平台管理员标记。阶段 2 引入角色体系后由角色分配取代。</summary>
-    public bool IsPlatformAdmin { get; set; }
-
     /// <summary>是否强制多因素认证。null 表示跟随平台策略。</summary>
     public bool? MfaRequired { get; set; }
 

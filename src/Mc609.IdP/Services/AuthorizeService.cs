@@ -1,0 +1,497 @@
+using Mc609.Data.Entities;
+using Mc609.IdP.Models;
+using Mc609.IdP.Security;
+using Mc609.IdP.Stores;
+using Mc609.Platform;
+using Mc609.Shared;
+using Mc609.Shared.Abstractions;
+using Microsoft.AspNetCore.Http;
+
+namespace Mc609.IdP.Services;
+
+/// <summary>
+/// 授权端点状态机。新请求先校验，再按“登录 → 重新认证 → 同意 → 发码”推进；
+/// 交互请求保存为 authorization_requests，用浏览器 nonce 绑定。
+/// </summary>
+public sealed class AuthorizeService(
+    AuthorizeRequestValidator validator,
+    ClientStore clients,
+    AuthorizationRequestStore requests,
+    AuthorizationCodeStore codes,
+    ConsentService consents,
+    OidcIssuerAccessor issuerAccessor,
+    PlatformSettingsStore settingsStore,
+    IClock clock)
+{
+    private static readonly TimeSpan RequestLifetime = TimeSpan.FromMinutes(10);
+
+    public async Task<AuthorizeOutcome> StartAsync(
+        IQueryCollection query,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        var validation = await validator.ValidateAsync(query, cancellationToken);
+        if (!validation.Succeeded)
+        {
+            return await ValidationErrorAsync(validation, cancellationToken);
+        }
+
+        var prompt = PromptSet(validation.Prompt);
+        var noUi = prompt.Contains("none");
+        var session = AuthorizeSessionReader.Read(httpContext.User);
+
+        if (session is null)
+        {
+            return noUi
+                ? await RedirectErrorAsync(validation, "login_required", "需要用户登录。", cancellationToken)
+                : await CreateRequestAsync(validation, null, httpContext, forceLogin: true, cancellationToken);
+        }
+
+        if (RequiresReauth(prompt, validation.MaxAge, session.AuthTime, requestCreatedAt: null))
+        {
+            return noUi
+                ? await RedirectErrorAsync(validation, "login_required", "需要重新认证。", cancellationToken)
+                : await CreateRequestAsync(validation, session, httpContext, forceLogin: true, cancellationToken);
+        }
+
+        var consent = await EvaluateConsentAsync(
+            validation.Client!,
+            validation.Scopes,
+            validation.Prompt,
+            session.UserId,
+            cancellationToken);
+
+        if (consent.NeedsConsent)
+        {
+            return noUi
+                ? await RedirectErrorAsync(validation, "consent_required", "需要用户同意。", cancellationToken)
+                : await CreateRequestAsync(validation, session, httpContext, forceLogin: false, cancellationToken);
+        }
+
+        return await IssueCodeAsync(validation, session, consent, request: null, httpContext, cancellationToken);
+    }
+
+    public async Task<AuthorizeOutcome> ContinueAsync(
+        Guid requestId,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        var request = await requests.FindAsync(requestId, cancellationToken);
+        if (request is null)
+        {
+            return AuthorizeOutcome.ErrorPage("授权请求无效", "找不到该授权请求。");
+        }
+
+        if (!AuthorizationRequestCookie.Matches(
+                AuthorizationRequestCookie.Read(httpContext),
+                request.BrowserNonce))
+        {
+            return AuthorizeOutcome.ErrorPage("授权请求无效", "浏览器校验失败，请重新发起登录。");
+        }
+
+        var client = await clients.FindByClientIdAsync(request.ClientId, cancellationToken);
+        if (client is null)
+        {
+            return AuthorizeOutcome.ErrorPage("授权请求无效", "客户端不存在。");
+        }
+
+        var issuer = await issuerAccessor.GetIssuerAsync(cancellationToken);
+
+        if (request.ExpiresAt <= clock.UtcNow)
+        {
+            return ErrorRedirectAsync(
+                request.RedirectUri,
+                request.State,
+                "invalid_request",
+                "授权请求已过期。",
+                issuer);
+        }
+
+        if (request.Status == AuthorizationRequestStatuses.Denied)
+        {
+            AuthorizationRequestCookie.Clear(httpContext);
+            return AuthorizeOutcome.Redirect(AuthorizeUrlBuilder.BuildError(
+                request.RedirectUri,
+                request.State,
+                "access_denied",
+                "用户拒绝了授权请求。",
+                issuer));
+        }
+
+        var session = AuthorizeSessionReader.Read(httpContext.User);
+
+        if (request.Status == AuthorizationRequestStatuses.Approved)
+        {
+            if (session is null)
+            {
+                return AuthorizeOutcome.Redirect(
+                    AuthorizeUrlBuilder.BuildLogin(requestId, reauth: false, loginHint: null));
+            }
+
+            if (request.UserId is not null && request.UserId != session.UserId)
+            {
+                return AuthorizeOutcome.ErrorPage("授权请求无效", "当前登录用户与授权请求不一致。");
+            }
+
+            return await IssueCodeFromRequestAsync(request, client, session, httpContext, cancellationToken);
+        }
+
+        if (request.Status != AuthorizationRequestStatuses.Pending)
+        {
+            return AuthorizeOutcome.ErrorPage("授权请求无效", "授权请求状态不可继续。");
+        }
+
+        if (!client.Enabled || !OidcClientTypes.AllowsAuthorizationCode(client.Type))
+        {
+            return ErrorRedirectAsync(
+                request.RedirectUri,
+                request.State,
+                "unauthorized_client",
+                "该客户端不能使用授权码流程。",
+                issuer);
+        }
+
+        var prompt = PromptSet(request.Prompt);
+        var noUi = prompt.Contains("none");
+
+        if (session is null)
+        {
+            return noUi
+                ? ErrorRedirectAsync(
+                    request.RedirectUri,
+                    request.State,
+                    "login_required",
+                    "需要用户登录。",
+                    issuer)
+                : AuthorizeOutcome.Redirect(
+                    AuthorizeUrlBuilder.BuildLogin(requestId, reauth: false, loginHint: null));
+        }
+
+        var bound = await requests.BindUserAsync(
+            requestId,
+            session.UserId,
+            session.Sid,
+            session.AuthTime,
+            session.Amr,
+            cancellationToken);
+
+        if (!bound)
+        {
+            return AuthorizeOutcome.ErrorPage("授权请求无效", "当前登录用户与授权请求不一致。");
+        }
+
+        if (RequiresReauth(prompt, request.MaxAge, session.AuthTime, request.CreatedAt))
+        {
+            return noUi
+                ? ErrorRedirectAsync(
+                    request.RedirectUri,
+                    request.State,
+                    "login_required",
+                    "需要重新认证。",
+                    issuer)
+                : AuthorizeOutcome.Redirect(
+                    AuthorizeUrlBuilder.BuildLogin(requestId, reauth: true, loginHint: null));
+        }
+
+        var evaluation = await EvaluateConsentAsync(
+            client,
+            TokenIssuer.SplitScopes(request.RequestedScope),
+            request.Prompt,
+            session.UserId,
+            cancellationToken);
+
+        if (evaluation.NeedsConsent)
+        {
+            return noUi
+                ? ErrorRedirectAsync(
+                    request.RedirectUri,
+                    request.State,
+                    "consent_required",
+                    "需要用户同意。",
+                    issuer)
+                : AuthorizeOutcome.Redirect(AuthorizeUrlBuilder.BuildConsent(requestId));
+        }
+
+        return await IssueCodeFromRequestAsync(request, client, session, httpContext, cancellationToken);
+    }
+
+    private async Task<AuthorizeOutcome> CreateRequestAsync(
+        AuthorizeValidation validation,
+        AuthorizeSession? session,
+        HttpContext httpContext,
+        bool forceLogin,
+        CancellationToken cancellationToken)
+    {
+        var requestId = Guid.CreateVersion7();
+        var browserNonce = SecureTokens.Create();
+        var now = clock.UtcNow;
+        var expiresAt = now + RequestLifetime;
+
+        var record = new AuthorizationRequestRecord(
+            requestId,
+            validation.Client!.Id,
+            validation.Client.ClientId,
+            session?.UserId,
+            session?.Sid,
+            validation.RedirectUri!,
+            TokenIssuer.JoinScopes(validation.Scopes),
+            GrantedScope: null,
+            validation.Resource?.Identifier,
+            validation.State,
+            validation.Nonce,
+            validation.CodeChallenge,
+            "S256",
+            validation.Prompt,
+            validation.MaxAge,
+            browserNonce,
+            AuthorizationRequestStatuses.Pending,
+            OfflineAccessGranted: false,
+            session?.AuthTime,
+            session?.Amr ?? [],
+            now,
+            expiresAt,
+            ConsumedAt: null);
+
+        await requests.CreateAsync(record, cancellationToken);
+        AuthorizationRequestCookie.Write(httpContext, browserNonce, expiresAt);
+
+        return forceLogin
+            ? AuthorizeOutcome.Redirect(AuthorizeUrlBuilder.BuildLogin(
+                requestId,
+                reauth: session is not null,
+                validation.LoginHint))
+            : AuthorizeOutcome.Redirect(AuthorizeUrlBuilder.BuildConsent(requestId));
+    }
+
+    private async Task<AuthorizeOutcome> IssueCodeAsync(
+        AuthorizeValidation validation,
+        AuthorizeSession session,
+        ConsentEvaluation consent,
+        AuthorizationRequestRecord? request,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        var grantedScopes = validation.Scopes
+            .Where(scope => scope != Mc609Scopes.OfflineAccess || consent.OfflineAccessGranted)
+            .ToList();
+
+        return await CreateCodeAndRedirectAsync(
+            validation.Client!.ClientId,
+            session.UserId,
+            session.Sid,
+            validation.RedirectUri!,
+            validation.State,
+            grantedScopes,
+            validation.Resource?.Identifier,
+            validation.Nonce,
+            validation.CodeChallenge!,
+            session.AuthTime,
+            session.Amr,
+            consent.OfflineAccessGranted,
+            request,
+            httpContext,
+            cancellationToken);
+    }
+
+    private async Task<AuthorizeOutcome> IssueCodeFromRequestAsync(
+        AuthorizationRequestRecord request,
+        OidcClient client,
+        AuthorizeSession session,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        var scope = request.GrantedScope ?? request.RequestedScope;
+        var grantedScopes = TokenIssuer.SplitScopes(scope)
+            .Where(item => item != Mc609Scopes.OfflineAccess || request.OfflineAccessGranted)
+            .ToList();
+
+        return await CreateCodeAndRedirectAsync(
+            client.ClientId,
+            session.UserId,
+            session.Sid,
+            request.RedirectUri,
+            request.State,
+            grantedScopes,
+            request.ResourceIdentifier,
+            request.Nonce,
+            request.CodeChallenge!,
+            session.AuthTime,
+            session.Amr,
+            request.OfflineAccessGranted,
+            request,
+            httpContext,
+            cancellationToken);
+    }
+
+    private async Task<AuthorizeOutcome> CreateCodeAndRedirectAsync(
+        string clientId,
+        Guid userId,
+        Guid sid,
+        string redirectUri,
+        string? state,
+        IReadOnlyList<string> grantedScopes,
+        string? resourceIdentifier,
+        string? nonce,
+        string codeChallenge,
+        DateTimeOffset authTime,
+        IReadOnlyList<string> amr,
+        bool offlineAccessGranted,
+        AuthorizationRequestRecord? request,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        var plaintext = OidcTokenGenerator.NewAuthorizationCode();
+        var settings = (await settingsStore.GetAsync(cancellationToken)).Oidc;
+        var lifetime = Math.Clamp(
+            settings.AuthorizationCodeLifetimeSeconds,
+            30,
+            OidcSettings.MaxAuthorizationCodeLifetimeSeconds);
+        var now = clock.UtcNow;
+
+        var record = new AuthorizationCodeRecord(
+            Guid.CreateVersion7(),
+            SecureTokens.Hash(plaintext),
+            clientId,
+            userId,
+            sid,
+            redirectUri,
+            TokenIssuer.JoinScopes(grantedScopes),
+            resourceIdentifier,
+            nonce,
+            codeChallenge,
+            "S256",
+            offlineAccessGranted,
+            authTime,
+            amr,
+            Guid.CreateVersion7(),
+            now,
+            now.AddSeconds(lifetime),
+            UsedAt: null);
+
+        await codes.CreateAsync(record, cancellationToken);
+
+        if (request is not null)
+        {
+            await requests.MarkConsumedAsync(request.RequestId, cancellationToken);
+            AuthorizationRequestCookie.Clear(httpContext);
+        }
+
+        var issuer = await issuerAccessor.GetIssuerAsync(cancellationToken);
+        return AuthorizeOutcome.Redirect(
+            AuthorizeUrlBuilder.BuildSuccess(redirectUri, plaintext, state, issuer));
+    }
+
+    private async Task<ConsentEvaluation> EvaluateConsentAsync(
+        OidcClient client,
+        IReadOnlyList<string> requestedScopes,
+        string? prompt,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var granted = await consents.GetGrantedScopesAsync(userId, client.Id, cancellationToken);
+
+        var missing = requestedScopes.Any(scope =>
+            scope == Mc609Scopes.OfflineAccess
+                ? !granted.Contains(scope)
+                : client.ConsentMode != OidcConsentModes.Preauthorized && !granted.Contains(scope));
+
+        var needsConsent = PromptSet(prompt).Contains("consent") || missing;
+        var offlineGranted = requestedScopes.Contains(Mc609Scopes.OfflineAccess)
+                             && granted.Contains(Mc609Scopes.OfflineAccess);
+
+        var grantedScopes = requestedScopes
+            .Where(scope => scope != Mc609Scopes.OfflineAccess || offlineGranted)
+            .ToList();
+
+        return new ConsentEvaluation(needsConsent, offlineGranted, grantedScopes);
+    }
+
+    private bool RequiresReauth(
+        HashSet<string> prompt,
+        int? maxAge,
+        DateTimeOffset authTime,
+        DateTimeOffset? requestCreatedAt)
+    {
+        var reauthenticatedAfterRequest = requestCreatedAt is not null
+                                          && authTime > requestCreatedAt.Value;
+
+        if (prompt.Contains("login"))
+        {
+            return !reauthenticatedAfterRequest;
+        }
+
+        if (maxAge is null)
+        {
+            return false;
+        }
+
+        if (reauthenticatedAfterRequest)
+        {
+            return false;
+        }
+
+        return (clock.UtcNow - authTime).TotalSeconds > maxAge.Value;
+    }
+
+    private async Task<AuthorizeOutcome> ValidationErrorAsync(
+        AuthorizeValidation validation,
+        CancellationToken cancellationToken)
+    {
+        if (validation.CanRedirect
+            && validation.RedirectUri is not null
+            && validation.Error is not null)
+        {
+            return await RedirectErrorAsync(
+                validation,
+                validation.Error,
+                validation.ErrorDescription,
+                cancellationToken);
+        }
+
+        return AuthorizeOutcome.ErrorPage(
+            "授权请求无效",
+            validation.ErrorDescription ?? "授权请求参数不正确。");
+    }
+
+    private Task<AuthorizeOutcome> RedirectErrorAsync(
+        AuthorizeValidation validation,
+        string error,
+        string? description,
+        CancellationToken cancellationToken)
+        => ErrorRedirectAsync(
+            validation.RedirectUri!,
+            validation.State,
+            error,
+            description,
+            cancellationToken);
+
+    private async Task<AuthorizeOutcome> ErrorRedirectAsync(
+        string redirectUri,
+        string? state,
+        string error,
+        string? description,
+        CancellationToken cancellationToken)
+    {
+        var issuer = await issuerAccessor.GetIssuerAsync(cancellationToken);
+        return ErrorRedirectAsync(redirectUri, state, error, description, issuer);
+    }
+
+    private static AuthorizeOutcome ErrorRedirectAsync(
+        string redirectUri,
+        string? state,
+        string error,
+        string? description,
+        string issuer)
+        => AuthorizeOutcome.Redirect(
+            AuthorizeUrlBuilder.BuildError(redirectUri, state, error, description, issuer));
+
+    private static HashSet<string> PromptSet(string? prompt)
+        => (prompt ?? string.Empty)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToHashSet(StringComparer.Ordinal);
+
+    private sealed record ConsentEvaluation(
+        bool NeedsConsent,
+        bool OfflineAccessGranted,
+        IReadOnlyList<string> GrantedScopes);
+}

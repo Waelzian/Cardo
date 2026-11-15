@@ -154,6 +154,491 @@ namespace Mc609.Data.Migrations
                     b.ToTable("group_members", "identity");
                 });
 
+            modelBuilder.Entity("Mc609.Data.Entities.OidcClient", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int?>("AccessTokenLifetimeSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("access_token_lifetime_seconds");
+
+                    b.Property<bool>("AllowOfflineAccess")
+                        .HasColumnType("boolean")
+                        .HasColumnName("allow_offline_access");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("client_id");
+
+                    b.Property<string>("ConsentMode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("consent_mode");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("display_name");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<int?>("IdTokenLifetimeSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("id_token_lifetime_seconds");
+
+                    b.Property<int?>("RefreshTokenLifetimeDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("refresh_token_lifetime_days");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_clients");
+
+                    b.HasIndex("ClientId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_clients_client_id");
+
+                    b.HasIndex("Enabled")
+                        .HasDatabaseName("ix_clients_enabled");
+
+                    b.ToTable("clients", "oidc", t =>
+                        {
+                            t.HasCheckConstraint("ck_oidc_clients_consent_mode", "consent_mode IN ('user','preauthorized')");
+
+                            t.HasCheckConstraint("ck_oidc_clients_type", "type IN ('web','spa','native','device','service')");
+                        });
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.OidcClientAllowedResource", b =>
+                {
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<Guid>("ResourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resource_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.HasKey("ClientId", "ResourceId")
+                        .HasName("pk_client_allowed_resources");
+
+                    b.HasIndex("ResourceId")
+                        .HasDatabaseName("ix_client_allowed_resources_resource_id");
+
+                    b.ToTable("client_allowed_resources", "oidc");
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.OidcClientAllowedScope", b =>
+                {
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<Guid>("ScopeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("scope_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.HasKey("ClientId", "ScopeId")
+                        .HasName("pk_client_allowed_scopes");
+
+                    b.HasIndex("ScopeId")
+                        .HasDatabaseName("ix_client_allowed_scopes_scope_id");
+
+                    b.ToTable("client_allowed_scopes", "oidc");
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.OidcClientRedirectUri", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Uri")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("uri");
+
+                    b.HasKey("Id")
+                        .HasName("pk_client_redirect_uris");
+
+                    b.HasIndex("ClientId", "Kind", "Uri")
+                        .IsUnique()
+                        .HasDatabaseName("ix_client_redirect_uris_client_id_kind_uri");
+
+                    b.ToTable("client_redirect_uris", "oidc", t =>
+                        {
+                            t.HasCheckConstraint("ck_oidc_redirect_kind", "kind IN ('redirect','post_logout')");
+                        });
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.OidcClientSecret", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("Hint")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("hint");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<string>("SecretHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("secret_hash");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_client_secrets");
+
+                    b.HasIndex("SecretHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_client_secrets_secret_hash");
+
+                    b.HasIndex("ClientId", "RevokedAt")
+                        .HasDatabaseName("ix_client_secrets_client_id_revoked_at");
+
+                    b.ToTable("client_secrets", "oidc");
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.OidcConsent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset>("GrantedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("granted_at");
+
+                    b.Property<Guid?>("ResourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resource_id");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<string>("ScopeName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("scope_name");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("source");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_consents");
+
+                    b.HasIndex("ClientId")
+                        .HasDatabaseName("ix_consents_client_id");
+
+                    b.HasIndex("ResourceId")
+                        .HasDatabaseName("ix_consents_resource_id");
+
+                    b.HasIndex("UserId", "ClientId", "ScopeName")
+                        .IsUnique()
+                        .HasDatabaseName("ix_consents_user_id_client_id_scope_name")
+                        .HasFilter("revoked_at IS NULL");
+
+                    b.ToTable("consents", "oidc");
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.OidcResource", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int?>("AccessTokenLifetimeSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("access_token_lifetime_seconds");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("display_name");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("Identifier")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("identifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_resources");
+
+                    b.HasIndex("Enabled")
+                        .HasDatabaseName("ix_resources_enabled");
+
+                    b.HasIndex("Identifier")
+                        .IsUnique()
+                        .HasDatabaseName("ix_resources_identifier");
+
+                    b.ToTable("resources", "oidc");
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.OidcScope", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("display_name");
+
+                    b.Property<bool>("IsBuiltin")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_builtin");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid?>("ResourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resource_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_scopes");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_scopes_name");
+
+                    b.HasIndex("ResourceId")
+                        .HasDatabaseName("ix_scopes_resource_id");
+
+                    b.ToTable("scopes", "oidc");
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.OidcSigningKey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ActivatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("activated_at");
+
+                    b.Property<string>("Alg")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("alg");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Kid")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("kid");
+
+                    b.Property<string>("PrivateKeyProtected")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("private_key_protected");
+
+                    b.Property<string>("PublicJwk")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("public_jwk");
+
+                    b.Property<DateTimeOffset?>("RetireAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("retire_at");
+
+                    b.Property<DateTimeOffset?>("RetiredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("retired_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_signing_keys");
+
+                    b.HasIndex("Kid")
+                        .IsUnique()
+                        .HasDatabaseName("ix_signing_keys_kid");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_signing_keys_status");
+
+                    b.ToTable("signing_keys", "oidc", t =>
+                        {
+                            t.HasCheckConstraint("ck_oidc_signing_key_status", "status IN ('active','retiring','retired')");
+                        });
+                });
+
             modelBuilder.Entity("Mc609.Data.Entities.OneTimeToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -323,6 +808,129 @@ namespace Mc609.Data.Migrations
                     b.ToTable("platform_settings", "platform");
                 });
 
+            modelBuilder.Entity("Mc609.Data.Entities.Role", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsBuiltin")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_builtin");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("normalized_name");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_roles");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("ix_roles_normalized_name");
+
+                    b.ToTable("roles", "identity");
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.RoleAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("GroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("group_id");
+
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("role_id");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_role_assignments");
+
+                    b.HasIndex("GroupId")
+                        .HasDatabaseName("ix_role_assignments_group_id");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_role_assignments_user_id");
+
+                    b.HasIndex("RoleId", "GroupId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_role_assignments_role_id_group_id")
+                        .HasFilter("group_id IS NOT NULL");
+
+                    b.HasIndex("RoleId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_role_assignments_role_id_user_id")
+                        .HasFilter("user_id IS NOT NULL");
+
+                    b.ToTable("role_assignments", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_role_assignments_principal", "(user_id IS NOT NULL) <> (group_id IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.RolePermission", b =>
+                {
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("role_id");
+
+                    b.Property<string>("Permission")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("permission");
+
+                    b.HasKey("RoleId", "Permission")
+                        .HasName("pk_role_permissions");
+
+                    b.ToTable("role_permissions", "identity");
+                });
+
             modelBuilder.Entity("Mc609.Data.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -356,10 +964,6 @@ namespace Mc609.Data.Migrations
                     b.Property<int>("FailedLoginCount")
                         .HasColumnType("integer")
                         .HasColumnName("failed_login_count");
-
-                    b.Property<bool>("IsPlatformAdmin")
-                        .HasColumnType("boolean")
-                        .HasColumnName("is_platform_admin");
 
                     b.Property<DateTimeOffset?>("LastLoginAt")
                         .HasColumnType("timestamp with time zone")
@@ -508,6 +1112,112 @@ namespace Mc609.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Mc609.Data.Entities.OidcClientAllowedResource", b =>
+                {
+                    b.HasOne("Mc609.Data.Entities.OidcClient", "Client")
+                        .WithMany("AllowedResources")
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_client_allowed_resources_oidc_clients_client_id");
+
+                    b.HasOne("Mc609.Data.Entities.OidcResource", "Resource")
+                        .WithMany()
+                        .HasForeignKey("ResourceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_client_allowed_resources_oidc_resources_resource_id");
+
+                    b.Navigation("Client");
+
+                    b.Navigation("Resource");
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.OidcClientAllowedScope", b =>
+                {
+                    b.HasOne("Mc609.Data.Entities.OidcClient", "Client")
+                        .WithMany("AllowedScopes")
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_client_allowed_scopes_oidc_clients_client_id");
+
+                    b.HasOne("Mc609.Data.Entities.OidcScope", "Scope")
+                        .WithMany()
+                        .HasForeignKey("ScopeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_client_allowed_scopes_oidc_scopes_scope_id");
+
+                    b.Navigation("Client");
+
+                    b.Navigation("Scope");
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.OidcClientRedirectUri", b =>
+                {
+                    b.HasOne("Mc609.Data.Entities.OidcClient", "Client")
+                        .WithMany("RedirectUris")
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_client_redirect_uris_clients_client_id");
+
+                    b.Navigation("Client");
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.OidcClientSecret", b =>
+                {
+                    b.HasOne("Mc609.Data.Entities.OidcClient", "Client")
+                        .WithMany("Secrets")
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_client_secrets_clients_client_id");
+
+                    b.Navigation("Client");
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.OidcConsent", b =>
+                {
+                    b.HasOne("Mc609.Data.Entities.OidcClient", "Client")
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_consents_clients_client_id");
+
+                    b.HasOne("Mc609.Data.Entities.OidcResource", "Resource")
+                        .WithMany()
+                        .HasForeignKey("ResourceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_consents_oidc_resources_resource_id");
+
+                    b.HasOne("Mc609.Data.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_consents_users_user_id");
+
+                    b.Navigation("Client");
+
+                    b.Navigation("Resource");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.OidcScope", b =>
+                {
+                    b.HasOne("Mc609.Data.Entities.OidcResource", "Resource")
+                        .WithMany("Scopes")
+                        .HasForeignKey("ResourceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_scopes_resources_resource_id");
+
+                    b.Navigation("Resource");
+                });
+
             modelBuilder.Entity("Mc609.Data.Entities.OneTimeToken", b =>
                 {
                     b.HasOne("Mc609.Data.Entities.User", "User")
@@ -530,6 +1240,69 @@ namespace Mc609.Data.Migrations
                         .HasConstraintName("fk_passkeys_users_user_id");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.RoleAssignment", b =>
+                {
+                    b.HasOne("Mc609.Data.Entities.UserGroup", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_role_assignments_user_groups_group_id");
+
+                    b.HasOne("Mc609.Data.Entities.Role", "Role")
+                        .WithMany("Assignments")
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_role_assignments_roles_role_id");
+
+                    b.HasOne("Mc609.Data.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_role_assignments_users_user_id");
+
+                    b.Navigation("Group");
+
+                    b.Navigation("Role");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.RolePermission", b =>
+                {
+                    b.HasOne("Mc609.Data.Entities.Role", "Role")
+                        .WithMany("Permissions")
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_role_permissions_roles_role_id");
+
+                    b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.OidcClient", b =>
+                {
+                    b.Navigation("AllowedResources");
+
+                    b.Navigation("AllowedScopes");
+
+                    b.Navigation("RedirectUris");
+
+                    b.Navigation("Secrets");
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.OidcResource", b =>
+                {
+                    b.Navigation("Scopes");
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.Role", b =>
+                {
+                    b.Navigation("Assignments");
+
+                    b.Navigation("Permissions");
                 });
 
             modelBuilder.Entity("Mc609.Data.Entities.User", b =>

@@ -1,5 +1,6 @@
 using Mc609.Data;
 using Mc609.Host.Infrastructure;
+using Mc609.IdP;
 using Mc609.Management;
 using Mc609.Shared;
 using Mc609.Shared.Abstractions;
@@ -36,6 +37,7 @@ builder.Services
     .PersistKeysToFileSystem(ResolveKeysDirectory(builder));
 
 builder.Services.AddManagement();
+builder.Services.AddIdp();
 builder.Services.AddMc609RateLimiting();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 
@@ -47,9 +49,14 @@ builder.Services
 
 builder.Services.AddAuthorization(options =>
 {
-    options.AddPolicy(Mc609Defaults.PlatformAdminPolicy, policy =>
-        policy.RequireAuthenticatedUser()
-            .RequireClaim(Mc609Defaults.PlatformAdminClaim, "true"));
+    foreach (var permission in Mc609Permissions.All)
+    {
+        options.AddPolicy(PermissionPolicies.For(permission), policy =>
+            policy.RequireAuthenticatedUser()
+                .RequireAssertion(context =>
+                    context.User.HasClaim(Mc609Defaults.PermissionClaim, permission)
+                    || context.User.HasClaim(Mc609Defaults.PermissionClaim, Mc609Permissions.PlatformAdmin)));
+    }
 });
 
 var app = builder.Build();
@@ -63,11 +70,13 @@ app.UseMiddleware<RequestGuardMiddleware>();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
+app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapManagement();
+app.MapIdpEndpoints();
 app.MapHealthChecks("/health");
 app.MapFallbackToFile("index.html");
 

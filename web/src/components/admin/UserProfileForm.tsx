@@ -1,14 +1,14 @@
 import { useEffect } from 'react';
-import { App as AntApp, Button, Form, Input, Select, Space, Switch } from 'antd';
+import { App as AntApp, Button, Form, Input, Select } from 'antd';
 import { SaveOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
-import type { Group, UpdateUserRequest, UserDetail } from '../../api/types';
+import type { Group, RoleInfo, UpdateUserRequest, UserDetail } from '../../api/types';
 
 interface FormValues {
   displayName: string;
   email?: string;
-  isPlatformAdmin: boolean;
+  roleIds: string[];
   mfaRequired: 'inherit' | 'on' | 'off';
   groupIds: string[];
 }
@@ -16,9 +16,10 @@ interface FormValues {
 interface Props {
   user: UserDetail;
   groups: Group[];
+  roles: RoleInfo[];
 }
 
-export default function UserProfileForm({ user, groups }: Props) {
+export default function UserProfileForm({ user, groups, roles }: Props) {
   const [form] = Form.useForm<FormValues>();
   const queryClient = useQueryClient();
   const { message } = AntApp.useApp();
@@ -27,7 +28,7 @@ export default function UserProfileForm({ user, groups }: Props) {
     form.setFieldsValue({
       displayName: user.displayName,
       email: user.email ?? undefined,
-      isPlatformAdmin: user.isPlatformAdmin,
+      roleIds: user.roles.map((role) => role.id),
       mfaRequired: user.mfaRequired === null ? 'inherit' : user.mfaRequired ? 'on' : 'off',
       groupIds: user.groups.map((group) => group.id),
     });
@@ -38,7 +39,7 @@ export default function UserProfileForm({ user, groups }: Props) {
       const payload: UpdateUserRequest = {
         displayName: values.displayName,
         email: values.email?.trim() || null,
-        isPlatformAdmin: values.isPlatformAdmin,
+        roleIds: values.roleIds ?? [],
         mfaRequired: values.mfaRequired === 'inherit' ? null : values.mfaRequired === 'on',
         groupIds: values.groupIds ?? [],
       };
@@ -48,6 +49,7 @@ export default function UserProfileForm({ user, groups }: Props) {
       message.success('已保存。');
       queryClient.invalidateQueries({ queryKey: ['user', user.id] });
       queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['session'] });
     },
     onError: (error) => {
       message.error(error instanceof ApiError ? error.message : '保存失败。');
@@ -68,6 +70,19 @@ export default function UserProfileForm({ user, groups }: Props) {
         <Input style={{ maxWidth: 360 }} placeholder="you@example.com" />
       </Form.Item>
 
+      <Form.Item name="roleIds" label="角色" extra="角色决定平台权限，保存后立即生效；组继承的角色不受这里影响。">
+        <Select
+          mode="multiple"
+          allowClear
+          placeholder="选择角色"
+          style={{ maxWidth: 480 }}
+          options={roles.map((role) => ({
+            value: role.id,
+            label: role.isBuiltin ? `${role.name}（内置）` : role.name,
+          }))}
+        />
+      </Form.Item>
+
       <Form.Item name="groupIds" label="用户组">
         <Select
           mode="multiple"
@@ -78,27 +93,20 @@ export default function UserProfileForm({ user, groups }: Props) {
         />
       </Form.Item>
 
-      <Space size={32} wrap style={{ marginBottom: 16 }}>
-        <Form.Item name="isPlatformAdmin" label="平台管理员" valuePropName="checked" style={{ marginBottom: 0 }}>
-          <Switch />
-        </Form.Item>
-
-        <Form.Item
-          name="mfaRequired"
-          label="多因素认证"
-          style={{ marginBottom: 0 }}
-          extra="跟随平台策略时，由全局设置决定是否强制。"
-        >
-          <Select
-            style={{ width: 180 }}
-            options={[
-              { value: 'inherit', label: '跟随平台策略' },
-              { value: 'on', label: '强制要求' },
-              { value: 'off', label: '不要求' },
-            ]}
-          />
-        </Form.Item>
-      </Space>
+      <Form.Item
+        name="mfaRequired"
+        label="多因素认证"
+        extra="跟随平台策略时，由全局设置决定是否强制。"
+      >
+        <Select
+          style={{ width: 180 }}
+          options={[
+            { value: 'inherit', label: '跟随平台策略' },
+            { value: 'on', label: '强制要求' },
+            { value: 'off', label: '不要求' },
+          ]}
+        />
+      </Form.Item>
 
       <div>
         <Button type="primary" htmlType="submit" icon={<SaveOutlined />} loading={save.isPending}>

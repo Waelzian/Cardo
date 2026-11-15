@@ -13,11 +13,12 @@ public static class PlatformSecurityEndpoints
 {
     public static void MapPlatformSecurityEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/platform/security")
-            .RequireAuthorization(Mc609Defaults.PlatformAdminPolicy);
+        var group = app.MapGroup("/api/platform/security");
 
-        group.MapGet("", GetAsync);
-        group.MapPut("", UpdateAsync);
+        group.MapGet("", GetAsync)
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.PlatformSettingsRead));
+        group.MapPut("", UpdateAsync)
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.PlatformSettingsWrite));
     }
 
     private static async Task<IResult> GetAsync(

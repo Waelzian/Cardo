@@ -117,6 +117,7 @@ public static class SetupEndpoints
         CompleteSetupRequest request,
         Mc609DbContext db,
         UserService users,
+        RoleService roles,
         PlatformSettingsStore store,
         DatabaseProbe probe,
         AuditLogWriter audit,
@@ -173,8 +174,9 @@ public static class SetupEndpoints
             request.Email,
             request.DisplayName ?? string.Empty,
             request.Password,
-            isPlatformAdmin: true,
             cancellationToken);
+
+        await roles.AssignBuiltinRoleAsync(user.Id, Mc609.Shared.Mc609Roles.PlatformAdmin, cancellationToken);
 
         var values = new Dictionary<string, string?>
         {

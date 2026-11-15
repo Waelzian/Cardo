@@ -25,6 +25,30 @@ public sealed class Mc609DbContext(DbContextOptions<Mc609DbContext> options) : D
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
+    public DbSet<OidcClient> OidcClients => Set<OidcClient>();
+
+    public DbSet<OidcClientRedirectUri> OidcClientRedirectUris => Set<OidcClientRedirectUri>();
+
+    public DbSet<OidcClientSecret> OidcClientSecrets => Set<OidcClientSecret>();
+
+    public DbSet<OidcClientAllowedResource> OidcClientAllowedResources => Set<OidcClientAllowedResource>();
+
+    public DbSet<OidcClientAllowedScope> OidcClientAllowedScopes => Set<OidcClientAllowedScope>();
+
+    public DbSet<OidcResource> OidcResources => Set<OidcResource>();
+
+    public DbSet<OidcScope> OidcScopes => Set<OidcScope>();
+
+    public DbSet<OidcConsent> OidcConsents => Set<OidcConsent>();
+
+    public DbSet<OidcSigningKey> OidcSigningKeys => Set<OidcSigningKey>();
+
+    public DbSet<Role> Roles => Set<Role>();
+
+    public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+
+    public DbSet<RoleAssignment> RoleAssignments => Set<RoleAssignment>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
         => modelBuilder.ApplyConfigurationsFromAssembly(typeof(Mc609DbContext).Assembly);
 }

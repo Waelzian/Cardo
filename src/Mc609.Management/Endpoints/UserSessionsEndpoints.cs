@@ -16,11 +16,12 @@ public static class UserSessionsEndpoints
 {
     public static void MapUserSessionsEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/users/{id:guid}/sessions")
-            .RequireAuthorization(Mc609Defaults.PlatformAdminPolicy);
+        var group = app.MapGroup("/api/users/{id:guid}/sessions");
 
-        group.MapGet("", ListAsync);
-        group.MapDelete("/{sid:guid}", RevokeAsync);
+        group.MapGet("", ListAsync)
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.SessionsRead));
+        group.MapDelete("/{sid:guid}", RevokeAsync)
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.SessionsRevoke));
     }
 
     private static async Task<IResult> ListAsync(
@@ -42,6 +43,7 @@ public static class UserSessionsEndpoints
         Guid id,
         Guid sid,
         SessionStore sessions,
+        TokenRevocationStore revocations,
         AuditLogWriter audit,
         ClaimsPrincipal principal,
         HttpContext httpContext,
@@ -52,6 +54,8 @@ public static class UserSessionsEndpoints
         {
             return Results.NotFound();
         }
+
+        await revocations.RevokeBySessionAsync(sid, cancellationToken);
 
         await audit.WriteAsync(
             "session.revoked",

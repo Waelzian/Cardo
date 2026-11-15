@@ -18,7 +18,7 @@ public static class Validation
         var errors = new Dictionary<string, string[]>();
 
         Add(errors, "platformName", ValidatePlatformName(request.PlatformName));
-        Add(errors, "publicBaseUrl", ValidateAbsoluteUrl(request.PublicBaseUrl));
+        Add(errors, "publicBaseUrl", ValidateIssuerUrl(request.PublicBaseUrl));
         Add(errors, "userName", ValidateUserName(request.UserName));
         Add(errors, "email", ValidateOptionalEmail(request.Email));
         Add(errors, "password", PasswordPolicy.Validate(request.Password, new PasswordPolicySettings()));
@@ -36,7 +36,7 @@ public static class Validation
         var errors = new Dictionary<string, string[]>();
 
         Add(errors, "platformName", ValidatePlatformName(request.PlatformName));
-        Add(errors, "publicBaseUrl", ValidateAbsoluteUrl(request.PublicBaseUrl));
+        Add(errors, "publicBaseUrl", ValidateIssuerUrl(request.PublicBaseUrl));
 
         if (request.Smtp is { Enabled: true })
         {
@@ -69,6 +69,26 @@ public static class Validation
         }
 
         return uri.Scheme is "http" or "https" ? null : "平台访问地址必须以 http 或 https 开头。";
+    }
+
+    /// <summary>Issuer 必须是纯 origin，OIDC discovery 与 iss 都依赖这个约束。</summary>
+    public static string? ValidateIssuerUrl(string? value)
+    {
+        var error = ValidateAbsoluteUrl(value);
+        if (error is not null)
+        {
+            return error;
+        }
+
+        var uri = new Uri(value!.Trim(), UriKind.Absolute);
+        if (uri.AbsolutePath is not ("" or "/")
+            || !string.IsNullOrEmpty(uri.Query)
+            || !string.IsNullOrEmpty(uri.Fragment))
+        {
+            return "平台访问地址必须是纯 origin，不能包含路径、查询或片段。";
+        }
+
+        return null;
     }
 
     public static string? ValidateUserName(string? value)

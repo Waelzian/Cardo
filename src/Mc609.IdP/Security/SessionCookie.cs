@@ -1,11 +1,11 @@
 using Mc609.Shared;
 using Microsoft.AspNetCore.Http;
 
-namespace Mc609.Management.Infrastructure;
+namespace Mc609.IdP.Security;
 
 /// <summary>
 /// 会话 Cookie 只保存不可猜测的 sid，真实状态在 identity.sessions。
-/// 这样"结束指定会话"才能立即生效，也是阶段 2/4 复用会话模型的前提。
+/// 放在 IdP/Security，供协议端点、宿主与管理面共用。
 /// </summary>
 public static class SessionCookie
 {
@@ -22,7 +22,7 @@ public static class SessionCookie
         => new()
         {
             HttpOnly = true,
-            SameSite = SameSiteMode.Strict,
+            SameSite = SameSiteMode.Lax,
             Secure = context.Request.IsHttps,
             Path = "/",
             IsEssential = true,

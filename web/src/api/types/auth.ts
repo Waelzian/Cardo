@@ -6,6 +6,8 @@ export interface SessionUser {
   displayName: string;
   email: string | null;
   isPlatformAdmin: boolean;
+  permissions: string[];
+  roles: string[];
   status: UserStatus;
   mfaMethods: string[];
   mfaRequired: boolean;

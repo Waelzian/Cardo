@@ -6,88 +6,26 @@ using Mc609.Platform;
 using Mc609.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
 
 namespace Mc609.IdP.Services;
 
 /// <summary>
-/// 管理面的用户操作。跨 EF 与 Dapper 的写操作按《数据访问约定》第 5 节，
+/// 管理面的用户写操作。跨 EF 与 Dapper 的写操作按《数据访问约定》第 5 节，
 /// 在同一个 EF 事务里取同一个连接的 NpgsqlTransaction 顺序执行。
 /// </summary>
 public sealed class UserAdminService(
     Mc609DbContext db,
     UserService users,
     GroupService groups,
+    RoleService roles,
+    UserDetailBuilder detailBuilder,
     InvitationService invitations,
-    OneTimeTokenStore tokens,
     SessionStore sessions,
+    TokenRevocationStore revocations,
     AuditLogWriter audit,
     IClock clock)
 {
-    public async Task<UserListResult> ListAsync(
-        string? search,
-        string? status,
-        Guid? groupId,
-        int page,
-        int pageSize,
-        CancellationToken cancellationToken)
-    {
-        page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize, 1, 100);
-
-        var query = db.Users.AsNoTracking();
-
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var term = $"%{search.Trim()}%";
-            query = query.Where(x =>
-                EF.Functions.ILike(x.UserName, term)
-                || (x.Email != null && EF.Functions.ILike(x.Email, term))
-                || EF.Functions.ILike(x.DisplayName, term));
-        }
-
-        if (!string.IsNullOrWhiteSpace(status) && UserStatuses.IsValid(status))
-        {
-            query = query.Where(x => x.Status == status);
-        }
-
-        if (groupId is not null)
-        {
-            query = query.Where(x => x.GroupMembers.Any(m => m.GroupId == groupId));
-        }
-
-        var total = await query.CountAsync(cancellationToken);
-
-        var items = await query
-            .OrderBy(x => x.UserName)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .Select(x => new UserSummary(
-                x.Id,
-                x.UserName,
-                x.DisplayName,
-                x.Email,
-                x.Status,
-                x.IsPlatformAdmin,
-                x.MfaRequired,
-                db.Credentials.Any(c => c.UserId == x.Id && c.Type == CredentialTypes.Totp),
-                db.Passkeys.Count(p => p.UserId == x.Id),
-                x.CreatedAt,
-                x.LastLoginAt))
-            .ToListAsync(cancellationToken);
-
-        return new UserListResult(items, total);
-    }
-
-    public async Task<UserDetail> GetAsync(Guid id, CancellationToken cancellationToken)
-    {
-        var user = await db.Users
-                       .AsNoTracking()
-                       .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
-                   ?? throw BusinessErrorException.NotFound("用户");
-
-        return await BuildDetailAsync(user, cancellationToken);
-    }
-
     public async Task<CreateUserResult> CreateAsync(
         CreateUserInput input,
         Guid actorId,
@@ -105,6 +43,8 @@ public sealed class UserAdminService(
             throw BusinessErrorException.Conflict("duplicate_email", "该邮箱已被使用。");
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
         var user = await users.CreatePendingAsync(
             input.UserName,
             input.Email,
@@ -112,7 +52,6 @@ public sealed class UserAdminService(
             password: null,
             cancellationToken);
 
-        user.IsPlatformAdmin = input.IsPlatformAdmin;
         user.MfaRequired = input.MfaRequired;
         user.UpdatedAt = clock.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
@@ -121,6 +60,15 @@ public sealed class UserAdminService(
         {
             await groups.SetUserGroupsAsync(user.Id, input.GroupIds, cancellationToken);
         }
+
+        await roles.SetUserRolesAsync(
+            user.Id,
+            input.RoleIds,
+            actorId,
+            actorName,
+            cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
 
         var invitation = await invitations.IssueAsync(user, actorId, input.SendInvitation, cancellationToken);
 
@@ -134,7 +82,7 @@ public sealed class UserAdminService(
             null,
             cancellationToken);
 
-        return new CreateUserResult(await BuildDetailAsync(user, cancellationToken), invitation);
+        return new CreateUserResult(await detailBuilder.BuildAsync(user, cancellationToken), invitation);
     }
 
     public async Task<UserDetail> UpdateAsync(
@@ -164,15 +112,11 @@ public sealed class UserAdminService(
             user.NormalizedEmail = null;
         }
 
-        if (user.IsPlatformAdmin && !input.IsPlatformAdmin)
-        {
-            await EnsureNotLastAdminAsync(user.Id, cancellationToken);
-        }
-
         user.DisplayName = string.IsNullOrWhiteSpace(input.DisplayName) ? user.UserName : input.DisplayName.Trim();
-        user.IsPlatformAdmin = input.IsPlatformAdmin;
         user.MfaRequired = input.MfaRequired;
         user.UpdatedAt = clock.UtcNow;
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         try
         {
@@ -188,6 +132,9 @@ public sealed class UserAdminService(
         }
 
         await groups.SetUserGroupsAsync(user.Id, input.GroupIds, cancellationToken);
+        await roles.SetUserRolesAsync(user.Id, input.RoleIds, actorId, actorName, cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
 
         await audit.WriteAsync(
             "user.updated",
@@ -199,7 +146,7 @@ public sealed class UserAdminService(
             null,
             cancellationToken);
 
-        return await BuildDetailAsync(user, cancellationToken);
+        return await detailBuilder.BuildAsync(user, cancellationToken);
     }
 
     /// <summary>
@@ -227,10 +174,7 @@ public sealed class UserAdminService(
                 throw BusinessErrorException.Invalid("cannot_disable_self", "不能停用自己的账号。");
             }
 
-            if (user.IsPlatformAdmin)
-            {
-                await EnsureNotLastAdminAsync(user.Id, cancellationToken);
-            }
+            await roles.EnsureNotLastAdminAfterUserRemovalAsync(user.Id, cancellationToken);
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -250,6 +194,10 @@ public sealed class UserAdminService(
         if (status == UserStatuses.Disabled)
         {
             await sessions.RevokeAllAsync(user.Id, null, cancellationToken, CurrentTransaction(transaction));
+            await revocations.RevokeByUserAsync(
+                user.Id,
+                cancellationToken,
+                CurrentTransaction(transaction));
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -264,11 +212,11 @@ public sealed class UserAdminService(
             null,
             cancellationToken);
 
-        return await BuildDetailAsync(user, cancellationToken);
+        return await detailBuilder.BuildAsync(user, cancellationToken);
     }
 
     /// <summary>
-    /// 永久删除。凭据、Passkey、组成员、令牌随外键级联清理，会话先显式撤销再随用户删除。
+    /// 永久删除。凭据、Passkey、组成员、角色分配随外键级联清理，会话先显式撤销再随用户删除。
     /// 审计记录保留。
     /// </summary>
     public async Task DeleteAsync(
@@ -285,16 +233,17 @@ public sealed class UserAdminService(
         var user = await db.Users.FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
                    ?? throw BusinessErrorException.NotFound("用户");
 
-        if (user.IsPlatformAdmin)
-        {
-            await EnsureNotLastAdminAsync(user.Id, cancellationToken);
-        }
+        await roles.EnsureNotLastAdminAfterUserRemovalAsync(user.Id, cancellationToken);
 
         var userName = user.UserName;
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         await sessions.RevokeAllAsync(user.Id, null, cancellationToken, CurrentTransaction(transaction));
+        await revocations.RevokeByUserAsync(
+            user.Id,
+            cancellationToken,
+            CurrentTransaction(transaction));
         db.Users.Remove(user);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -334,6 +283,10 @@ public sealed class UserAdminService(
         await db.SaveChangesAsync(cancellationToken);
 
         await sessions.RevokeAllAsync(user.Id, null, cancellationToken, CurrentTransaction(transaction));
+        await revocations.RevokeByUserAsync(
+            user.Id,
+            cancellationToken,
+            CurrentTransaction(transaction));
         await transaction.CommitAsync(cancellationToken);
 
         await audit.WriteAsync(
@@ -346,7 +299,7 @@ public sealed class UserAdminService(
             null,
             cancellationToken);
 
-        return await BuildDetailAsync(user, cancellationToken);
+        return await detailBuilder.BuildAsync(user, cancellationToken);
     }
 
     public async Task<InvitationResult> ResendInvitationAsync(
@@ -382,40 +335,24 @@ public sealed class UserAdminService(
             null,
             cancellationToken);
 
-        return await BuildDetailAsync(user, cancellationToken);
+        return await detailBuilder.BuildAsync(user, cancellationToken);
     }
 
-    private async Task<UserDetail> BuildDetailAsync(User user, CancellationToken cancellationToken)
+    public async Task<UserDetail> SetRolesAsync(
+        Guid id,
+        IReadOnlyCollection<Guid> roleIds,
+        Guid actorId,
+        string? actorName,
+        CancellationToken cancellationToken)
     {
-        var userGroups = await groups.ListForUserAsync(user.Id, cancellationToken);
-        var hasTotp = await users.HasTotpAsync(user.Id, cancellationToken);
-        var passkeys = await db.Passkeys.CountAsync(x => x.UserId == user.Id, cancellationToken);
+        var user = await db.Users.FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+                   ?? throw BusinessErrorException.NotFound("用户");
 
-        var invitationExpiresAt = user.Status == UserStatuses.Pending
-            ? await tokens.GetPendingExpiryAsync(user.Id, OneTimeTokenKinds.Invite, cancellationToken)
-            : null;
+        await roles.SetUserRolesAsync(user.Id, roleIds, actorId, actorName, cancellationToken);
 
-        return new UserDetail(
-            user,
-            userGroups,
-            hasTotp,
-            passkeys,
-            invitationExpiresAt,
-            user.LockedUntil is { } locked && locked > clock.UtcNow);
+        return await detailBuilder.BuildAsync(user, cancellationToken);
     }
 
-    private async Task EnsureNotLastAdminAsync(Guid excludeUserId, CancellationToken cancellationToken)
-    {
-        var otherAdmins = await db.Users.CountAsync(
-            x => x.IsPlatformAdmin && x.Status == UserStatuses.Active && x.Id != excludeUserId,
-            cancellationToken);
-
-        if (otherAdmins == 0)
-        {
-            throw BusinessErrorException.Conflict("last_admin", "不能移除最后一个启用的平台管理员。");
-        }
-    }
-
-    private static Npgsql.NpgsqlTransaction CurrentTransaction(IDbContextTransaction transaction)
-        => (Npgsql.NpgsqlTransaction)transaction.GetDbTransaction();
+    private static NpgsqlTransaction CurrentTransaction(IDbContextTransaction transaction)
+        => (NpgsqlTransaction)transaction.GetDbTransaction();
 }
