@@ -65,18 +65,20 @@ public sealed class DeviceCodeStore(NpgsqlDataSource dataSource)
 
     public async Task<DeviceCodeRecord?> FindByDeviceCodeHashAsync(
         string deviceCodeHash,
+        string clientId,
         CancellationToken cancellationToken)
     {
         const string sql = $"""
             SELECT {SelectColumns}
             FROM identity.device_codes
             WHERE device_code_hash = @deviceCodeHash
+              AND client_id = @clientId
             """;
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var row = await connection.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
             sql,
-            new { deviceCodeHash },
+            new { deviceCodeHash, clientId },
             cancellationToken: cancellationToken));
 
         return row?.ToRecord();
@@ -140,9 +142,10 @@ public sealed class DeviceCodeStore(NpgsqlDataSource dataSource)
 
     public async Task<DevicePollResult> PollAsync(
         string deviceCodeHash,
+        string clientId,
         CancellationToken cancellationToken)
     {
-        var record = await FindByDeviceCodeHashAsync(deviceCodeHash, cancellationToken);
+        var record = await FindByDeviceCodeHashAsync(deviceCodeHash, clientId, cancellationToken);
         if (record is null)
         {
             return new DevicePollResult(DevicePollState.NotFound, null);
@@ -205,12 +208,14 @@ public sealed class DeviceCodeStore(NpgsqlDataSource dataSource)
     /// <summary>原子消费已批准的设备码；并发轮询只有一个能成功。</summary>
     public async Task<DeviceCodeRecord?> TryConsumeAsync(
         string deviceCodeHash,
+        string clientId,
         CancellationToken cancellationToken)
     {
         const string sql = $"""
             UPDATE identity.device_codes
             SET status = 'consumed'
             WHERE device_code_hash = @deviceCodeHash
+              AND client_id = @clientId
               AND status = 'approved'
               AND expires_at > now()
             RETURNING {SelectColumns}
@@ -219,7 +224,7 @@ public sealed class DeviceCodeStore(NpgsqlDataSource dataSource)
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var row = await connection.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
             sql,
-            new { deviceCodeHash },
+            new { deviceCodeHash, clientId },
             cancellationToken: cancellationToken));
 
         return row?.ToRecord();

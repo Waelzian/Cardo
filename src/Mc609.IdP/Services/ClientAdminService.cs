@@ -177,12 +177,15 @@ public sealed class ClientAdminService(
             input.IdTokenLifetimeSeconds,
             input.RefreshTokenLifetimeDays);
 
+        var existingResourceIds = client.AllowedResources.Select(x => x.ResourceId).ToHashSet();
         var (resources, scopes) = await ValidateAllowedAsync(
             input.AllowedResourceIds,
             input.AllowedScopeIds,
             input.AllowOfflineAccess,
             client.Type,
-            cancellationToken);
+            cancellationToken,
+            allowDisabledExisting: !input.Enabled,
+            existingResourceIds: existingResourceIds);
 
         var wasEnabled = client.Enabled;
         var now = clock.UtcNow;
@@ -334,7 +337,9 @@ public sealed class ClientAdminService(
         IReadOnlyCollection<Guid> scopeIds,
         bool allowOfflineAccess,
         string clientType,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool allowDisabledExisting = false,
+        IReadOnlySet<Guid>? existingResourceIds = null)
     {
         var wantedResources = resourceIds.Distinct().ToList();
         var resources = await db.OidcResources
@@ -346,7 +351,9 @@ public sealed class ClientAdminService(
             throw BusinessErrorException.Invalid("unknown_resource", "包含不存在的资源。");
         }
 
-        if (resources.Any(x => !x.Enabled))
+        if (resources.Any(x => !x.Enabled
+                               && !(allowDisabledExisting
+                                    && existingResourceIds?.Contains(x.Id) == true)))
         {
             throw BusinessErrorException.Invalid("resource_disabled", "不能给客户端绑定已停用的资源。");
         }

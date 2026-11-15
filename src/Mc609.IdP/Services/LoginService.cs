@@ -111,6 +111,16 @@ public sealed class LoginService(
 
         var mfaRequired = MfaPolicy.IsRequired(user, security);
 
+        var passkeySatisfiedMfa = string.Equals(authMethod, SessionAuthMethods.Passkey, StringComparison.Ordinal)
+                                  && availability.HasPasskey
+                                  && availability.PasskeySatisfiesMfa;
+
+        if (mfaRequired && passkeySatisfiedMfa)
+        {
+            // Passkey 断言已经满足本次多因素要求，不能再要求 TOTP。
+            return await CompleteAsync(user, authMethod, amr, ip, userAgent, cancellationToken);
+        }
+
         if (mfaRequired && MfaPolicy.Satisfies(availability))
         {
             var challenge = challenges.Create(
@@ -139,8 +149,9 @@ public sealed class LoginService(
 
         if (mfaRequired)
         {
-            // 两个因子都被平台关闭却又要求 MFA，属于配置矛盾，放行并留审计。
+            // 两个因子都被平台关闭却又要求 MFA，属于配置矛盾：拒绝认证，不能降级为密码单因素。
             await AuditAsync("auth.mfa.unavailable", user.Id, user.UserName, "no_factor_enabled", ip, cancellationToken);
+            return LoginOutcome.Failure(LoginStatus.MfaUnavailable, user);
         }
 
         return await CompleteAsync(user, authMethod, amr, ip, userAgent, cancellationToken);

@@ -332,11 +332,29 @@ export default function LoginPage() {
   );
 }
 
-/** 只允许站内绝对路径，避免登录后被重定向到外部站点。 */
+/** 只允许同源站内路径，避免登录后被重定向到外部站点。 */
 function safeReturnUrl(value: string | null) {
   if (!value || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) {
     return null;
   }
 
-  return value;
+  // 控制字符会被 URL 解析器删除，可能把 "/\t/example.invalid" 变成 "//example.invalid"。
+  if (/[\u0000-\u001F\u007F]/.test(value)) {
+    return null;
+  }
+
+  try {
+    const url = new URL(value, window.location.origin);
+    if (url.origin !== window.location.origin) {
+      return null;
+    }
+
+    if (url.pathname.startsWith('//') || url.pathname.startsWith('/\\')) {
+      return null;
+    }
+
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return null;
+  }
 }

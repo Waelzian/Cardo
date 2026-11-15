@@ -47,7 +47,13 @@ public sealed class AuthorizeService(
                 : await CreateRequestAsync(validation, null, httpContext, forceLogin: true, cancellationToken);
         }
 
-        if (RequiresReauth(prompt, validation.MaxAge, session.AuthTime, requestCreatedAt: null))
+        if (RequiresReauth(
+                prompt,
+                validation.MaxAge,
+                session.AuthTime,
+                requestCreatedAt: null,
+                requestSid: null,
+                currentSid: session.Sid))
         {
             return noUi
                 ? await RedirectErrorAsync(validation, "login_required", "需要重新认证。", cancellationToken)
@@ -133,6 +139,29 @@ public sealed class AuthorizeService(
                 return AuthorizeOutcome.ErrorPage("授权请求无效", "当前登录用户与授权请求不一致。");
             }
 
+            if (!client.Enabled || !OidcClientTypes.AllowsAuthorizationCode(client.Type))
+            {
+                return ErrorRedirectAsync(
+                    request.RedirectUri,
+                    request.State,
+                    "unauthorized_client",
+                    "该客户端当前不可用。",
+                    issuer);
+            }
+
+            // 同意操作不等于完成重新认证：approved 状态也必须满足 prompt=login / max_age。
+            if (RequiresReauth(
+                    PromptSet(request.Prompt),
+                    request.MaxAge,
+                    session.AuthTime,
+                    request.CreatedAt,
+                    request.Sid,
+                    session.Sid))
+            {
+                return AuthorizeOutcome.Redirect(
+                    AuthorizeUrlBuilder.BuildLogin(requestId, reauth: true, loginHint: null));
+            }
+
             return await IssueCodeFromRequestAsync(
                 request,
                 client,
@@ -176,7 +205,6 @@ public sealed class AuthorizeService(
         var bound = await requests.BindUserAsync(
             requestId,
             session.UserId,
-            session.Sid,
             session.AuthTime,
             session.Amr,
             cancellationToken);
@@ -186,7 +214,13 @@ public sealed class AuthorizeService(
             return AuthorizeOutcome.ErrorPage("授权请求无效", "当前登录用户与授权请求不一致。");
         }
 
-        if (RequiresReauth(prompt, request.MaxAge, session.AuthTime, request.CreatedAt))
+        if (RequiresReauth(
+                prompt,
+                request.MaxAge,
+                session.AuthTime,
+                request.CreatedAt,
+                request.Sid,
+                session.Sid))
         {
             return noUi
                 ? ErrorRedirectAsync(
@@ -362,6 +396,17 @@ public sealed class AuthorizeService(
             OidcSettings.MaxAuthorizationCodeLifetimeSeconds);
         var now = clock.UtcNow;
 
+        if (request is not null)
+        {
+            var claimed = await requests.TryClaimAsync(request.RequestId, cancellationToken);
+            if (!claimed)
+            {
+                return AuthorizeOutcome.ErrorPage(
+                    "授权请求已处理",
+                    "该授权请求已使用或已过期，请重新发起授权。");
+            }
+        }
+
         var record = new AuthorizationCodeRecord(
             Guid.CreateVersion7(),
             SecureTokens.Hash(plaintext),
@@ -386,7 +431,6 @@ public sealed class AuthorizeService(
 
         if (request is not null)
         {
-            await requests.MarkConsumedAsync(request.RequestId, cancellationToken);
             AuthorizationRequestCookie.Clear(httpContext);
         }
 
@@ -424,14 +468,18 @@ public sealed class AuthorizeService(
         HashSet<string> prompt,
         int? maxAge,
         DateTimeOffset authTime,
-        DateTimeOffset? requestCreatedAt)
+        DateTimeOffset? requestCreatedAt,
+        Guid? requestSid,
+        Guid currentSid)
     {
-        var reauthenticatedAfterRequest = requestCreatedAt is not null
-                                          && authTime > requestCreatedAt.Value;
+        // 交互重认证会由 A08 轮换出新的 sid。用 sid 变化判定，避免
+        // auth_time 只有秒精度时与带亚秒的 request.created_at 比较产生误判。
+        var reauthenticated = requestCreatedAt is not null
+                              && (requestSid is null || requestSid.Value != currentSid);
 
         if (prompt.Contains("login"))
         {
-            return !reauthenticatedAfterRequest;
+            return !reauthenticated;
         }
 
         if (maxAge is null)
@@ -439,7 +487,7 @@ public sealed class AuthorizeService(
             return false;
         }
 
-        if (reauthenticatedAfterRequest)
+        if (reauthenticated)
         {
             return false;
         }

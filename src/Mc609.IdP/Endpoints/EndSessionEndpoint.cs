@@ -29,6 +29,7 @@ public static class EndSessionEndpoint
         SessionStore sessions,
         TokenRevocationStore revocations,
         OidcIssuerAccessor issuerAccessor,
+        LogoutConfirmToken logoutTokens,
         CancellationToken cancellationToken)
     {
         httpContext.Response.Headers.CacheControl = "no-store";
@@ -70,22 +71,45 @@ public static class EndSessionEndpoint
                 }
             }
 
-            if (Guid.TryParse(hint.SessionId, out var sid))
+            var currentSession = AuthorizeSessionReader.Read(httpContext.User);
+            var hintedSid = Guid.TryParse(hint.SessionId, out var sid) ? sid : (Guid?)null;
+
+            if (hintedSid is not null)
             {
-                await sessions.RevokeAsync(sid, ownerUserId: null, cancellationToken);
-                await revocations.RevokeBySessionAsync(sid, cancellationToken);
+                await sessions.RevokeAsync(hintedSid.Value, ownerUserId: null, cancellationToken);
+                await revocations.RevokeBySessionAsync(hintedSid.Value, cancellationToken);
             }
-            else
+            else if (currentSession is not null && currentSession.UserId.ToString() == hint.Subject)
             {
-                var current = AuthorizeSessionReader.Read(httpContext.User);
-                if (current is not null && current.UserId.ToString() == hint.Subject)
-                {
-                    await sessions.RevokeAsync(current.Sid, current.UserId, cancellationToken);
-                    await revocations.RevokeBySessionAsync(current.Sid, cancellationToken);
-                }
+                await sessions.RevokeAsync(currentSession.Sid, currentSession.UserId, cancellationToken);
+                await revocations.RevokeBySessionAsync(currentSession.Sid, cancellationToken);
             }
 
-            SessionCookie.Clear(httpContext);
+            var hintIsCurrentSession = currentSession is not null
+                                       && (hintedSid is null
+                                           ? currentSession.UserId.ToString() == hint.Subject
+                                           : hintedSid.Value == currentSession.Sid);
+
+            if (hintIsCurrentSession)
+            {
+                SessionCookie.Clear(httpContext);
+            }
+            else if (hintedSid is not null && currentSession is not null)
+            {
+                // hint 指向另一个会话：已撤销该会话，但不能无条件清掉当前浏览器 Cookie。
+                var hintConfirmToken = logoutTokens.Create(currentSession.Sid);
+                await OidcLogoutConfirmPage.WriteAsync(
+                    httpContext,
+                    httpContext.User.Identity?.Name ?? "当前用户",
+                    client is not null ? (parameters.ClientId ?? hint.ClientId) : null,
+                    parameters.PostLogoutRedirectUri,
+                    parameters.State,
+                    hintConfirmToken,
+                    notice: "该退出请求对应的会话已结束。当前浏览器仍登录在另一个会话中，是否也退出当前会话？",
+                    cancelUrl: BuildRedirect(parameters.PostLogoutRedirectUri, parameters.State));
+                return Results.Empty;
+            }
+
             return Results.Redirect(BuildRedirect(parameters.PostLogoutRedirectUri, parameters.State));
         }
 
@@ -113,32 +137,36 @@ public static class EndSessionEndpoint
 
         var session = AuthorizeSessionReader.Read(httpContext.User);
 
-        if (parameters.Confirm != "1")
+        if (session is null)
         {
-            if (session is null)
-            {
-                SessionCookie.Clear(httpContext);
-                return Results.Redirect(BuildRedirect(parameters.PostLogoutRedirectUri, parameters.State));
-            }
-
-            await OidcLogoutConfirmPage.WriteAsync(
-                httpContext,
-                httpContext.User.Identity?.Name ?? "当前用户",
-                parameters.ClientId,
-                parameters.PostLogoutRedirectUri,
-                parameters.State);
-
-            return Results.Empty;
+            SessionCookie.Clear(httpContext);
+            return Results.Redirect(BuildRedirect(parameters.PostLogoutRedirectUri, parameters.State));
         }
 
-        if (session is not null)
+        var confirmed = HttpMethods.IsPost(httpContext.Request.Method)
+                        && parameters.Confirm == "1"
+                        && logoutTokens.Validate(parameters.ConfirmToken, session.Sid);
+
+        if (confirmed)
         {
             await sessions.RevokeAsync(session.Sid, session.UserId, cancellationToken);
             await revocations.RevokeBySessionAsync(session.Sid, cancellationToken);
+            SessionCookie.Clear(httpContext);
+            return Results.Redirect(BuildRedirect(parameters.PostLogoutRedirectUri, parameters.State));
         }
 
-        SessionCookie.Clear(httpContext);
-        return Results.Redirect(BuildRedirect(parameters.PostLogoutRedirectUri, parameters.State));
+        var confirmToken = logoutTokens.Create(session.Sid);
+
+        await OidcLogoutConfirmPage.WriteAsync(
+            httpContext,
+            httpContext.User.Identity?.Name ?? "当前用户",
+            parameters.ClientId,
+            parameters.PostLogoutRedirectUri,
+            parameters.State,
+            confirmToken,
+            cancelUrl: BuildRedirect(parameters.PostLogoutRedirectUri, parameters.State));
+
+        return Results.Empty;
     }
 
     private static async Task<EndSessionParameters> ReadParametersAsync(
@@ -153,7 +181,8 @@ public static class EndSessionEndpoint
                 form["client_id"].ToString(),
                 form["post_logout_redirect_uri"].ToString(),
                 form["state"].ToString(),
-                form["confirm"].ToString());
+                form["confirm"].ToString(),
+                form["confirm_token"].ToString());
         }
 
         var query = request.Query;
@@ -162,7 +191,8 @@ public static class EndSessionEndpoint
             query["client_id"].ToString(),
             query["post_logout_redirect_uri"].ToString(),
             query["state"].ToString(),
-            query["confirm"].ToString());
+            query["confirm"].ToString(),
+            query["confirm_token"].ToString());
     }
 
     private static string BuildRedirect(string? postLogoutRedirectUri, string? state)
@@ -191,5 +221,6 @@ public static class EndSessionEndpoint
         string? ClientId,
         string? PostLogoutRedirectUri,
         string? State,
-        string? Confirm);
+        string? Confirm,
+        string? ConfirmToken);
 }

@@ -21,6 +21,7 @@ public sealed class UserAdminService(
     RoleService roles,
     UserDetailBuilder detailBuilder,
     InvitationService invitations,
+    MfaRequirementGuard mfaGuard,
     SessionStore sessions,
     TokenRevocationStore revocations,
     AuditLogWriter audit,
@@ -32,6 +33,8 @@ public sealed class UserAdminService(
         string? actorName,
         CancellationToken cancellationToken)
     {
+        await mfaGuard.EnsureAssignableAsync(input.MfaRequired, cancellationToken);
+
         if (await users.UserNameExistsAsync(input.UserName, cancellationToken))
         {
             throw BusinessErrorException.Conflict("duplicate_user_name", "该登录名已被使用。");
@@ -95,7 +98,11 @@ public sealed class UserAdminService(
         var user = await db.Users.FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
                    ?? throw BusinessErrorException.NotFound("用户");
 
+        await mfaGuard.EnsureAssignableAsync(input.MfaRequired, cancellationToken);
+
         var email = string.IsNullOrWhiteSpace(input.Email) ? null : input.Email.Trim();
+        var emailChanged = !string.Equals(email, user.Email, StringComparison.OrdinalIgnoreCase);
+
         if (email is not null && !string.Equals(email, user.Email, StringComparison.OrdinalIgnoreCase))
         {
             if (await users.EmailExistsAsync(email, cancellationToken))
@@ -114,9 +121,31 @@ public sealed class UserAdminService(
 
         user.DisplayName = string.IsNullOrWhiteSpace(input.DisplayName) ? user.UserName : input.DisplayName.Trim();
         user.MfaRequired = input.MfaRequired;
-        user.UpdatedAt = clock.UtcNow;
+
+        var now = clock.UtcNow;
+        if (emailChanged)
+        {
+            user.EmailVerifiedAt = null;
+        }
+
+        user.UpdatedAt = now;
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await roles.AcquireAdminMutationLockAsync(cancellationToken);
+
+        if (emailChanged)
+        {
+            var pendingTokens = await db.OneTimeTokens
+                .Where(x => x.UserId == user.Id
+                            && x.Kind == OneTimeTokenKinds.EmailVerify
+                            && x.UsedAt == null)
+                .ToListAsync(cancellationToken);
+
+            foreach (var token in pendingTokens)
+            {
+                token.UsedAt = now;
+            }
+        }
 
         try
         {
@@ -167,17 +196,18 @@ public sealed class UserAdminService(
         var user = await db.Users.FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
                    ?? throw BusinessErrorException.NotFound("用户");
 
-        if (status == UserStatuses.Disabled)
+        if (status == UserStatuses.Disabled && user.Id == actorId)
         {
-            if (user.Id == actorId)
-            {
-                throw BusinessErrorException.Invalid("cannot_disable_self", "不能停用自己的账号。");
-            }
-
-            await roles.EnsureNotLastAdminAfterUserRemovalAsync(user.Id, cancellationToken);
+            throw BusinessErrorException.Invalid("cannot_disable_self", "不能停用自己的账号。");
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await roles.AcquireAdminMutationLockAsync(cancellationToken);
+
+        if (status == UserStatuses.Disabled)
+        {
+            await roles.EnsureNotLastAdminAfterUserRemovalAsync(user.Id, cancellationToken);
+        }
 
         user.Status = status;
         user.UpdatedAt = clock.UtcNow;
@@ -233,11 +263,11 @@ public sealed class UserAdminService(
         var user = await db.Users.FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
                    ?? throw BusinessErrorException.NotFound("用户");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await roles.AcquireAdminMutationLockAsync(cancellationToken);
         await roles.EnsureNotLastAdminAfterUserRemovalAsync(user.Id, cancellationToken);
 
         var userName = user.UserName;
-
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         await sessions.RevokeAllAsync(user.Id, null, cancellationToken, CurrentTransaction(transaction));
         await revocations.RevokeByUserAsync(

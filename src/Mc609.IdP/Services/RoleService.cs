@@ -5,6 +5,7 @@ using Mc609.Platform;
 using Mc609.Shared;
 using Mc609.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Mc609.IdP.Services;
 
@@ -16,6 +17,18 @@ public sealed class RoleService(Mc609DbContext db, AuditLogWriter audit, IClock 
 {
     public const int NameMaxLength = 64;
     public const int DescriptionMaxLength = 256;
+
+    // “MC609ADM”的 ASCII 十六进制，用作最后管理员检查的事务级 advisory lock。
+    private const long AdminMutationLockKey = 0x4D4336303941444D;
+
+    /// <summary>
+    /// 串行化所有可能移除最后一个平台管理员的操作。调用方必须已经在事务中。
+    /// </summary>
+    public Task AcquireAdminMutationLockAsync(CancellationToken cancellationToken)
+        => db.Database.ExecuteSqlRawAsync(
+            "SELECT pg_advisory_xact_lock({0})",
+            new object[] { AdminMutationLockKey },
+            cancellationToken);
 
     public static string Normalize(string name) => name.Trim().ToUpperInvariant();
 
@@ -272,51 +285,68 @@ public sealed class RoleService(Mc609DbContext db, AuditLogWriter audit, IClock 
         string? actorName,
         CancellationToken cancellationToken)
     {
-        var user = await db.Users.FirstOrDefaultAsync(x => x.Id == userId, cancellationToken)
-                   ?? throw BusinessErrorException.NotFound("用户");
+        var transaction = await BeginAdminMutationAsync(cancellationToken);
 
-        var wanted = await LoadRolesAsync(roleIds, cancellationToken);
-        var adminRoleId = await GetBuiltinRoleIdAsync(Mc609Roles.PlatformAdmin, cancellationToken);
-
-        var (directAdmins, adminGroups) = await GetAdminStateAsync(cancellationToken);
-        var proposedDirect = directAdmins.ToHashSet();
-        if (wanted.Any(x => x.Id == adminRoleId))
+        try
         {
-            proposedDirect.Add(userId);
-        }
-        else
-        {
-            proposedDirect.Remove(userId);
-        }
+            var user = await db.Users.FirstOrDefaultAsync(x => x.Id == userId, cancellationToken)
+                       ?? throw BusinessErrorException.NotFound("用户");
 
-        await EnsureActiveAdminRemainsAsync(proposedDirect, adminGroups, cancellationToken);
+            var wanted = await LoadRolesAsync(roleIds, cancellationToken);
+            var adminRoleId = await GetBuiltinRoleIdAsync(Mc609Roles.PlatformAdmin, cancellationToken);
 
-        var current = await db.RoleAssignments
-            .Where(x => x.UserId == userId)
-            .ToListAsync(cancellationToken);
-
-        db.RoleAssignments.RemoveRange(current);
-
-        var now = clock.UtcNow;
-        foreach (var role in wanted)
-        {
-            db.RoleAssignments.Add(new RoleAssignment
+            var (directAdmins, adminGroups) = await GetAdminStateAsync(cancellationToken);
+            var proposedDirect = directAdmins.ToHashSet();
+            if (wanted.Any(x => x.Id == adminRoleId))
             {
-                Id = Guid.CreateVersion7(),
-                RoleId = role.Id,
-                UserId = user.Id,
-                CreatedAt = now,
-            });
-        }
+                proposedDirect.Add(userId);
+            }
+            else
+            {
+                proposedDirect.Remove(userId);
+            }
 
-        await db.SaveChangesAsync(cancellationToken);
-        await WriteAuditAsync(
-            "rbac.assignment.user.updated",
-            actorId,
-            actorName,
-            user.Id,
-            $$"""{"roles":[{{string.Join(',', wanted.Select(x => $"\"{x.Name}\""))}}]}""",
-            cancellationToken);
+            await EnsureActiveAdminRemainsAsync(proposedDirect, adminGroups, cancellationToken);
+
+            var current = await db.RoleAssignments
+                .Where(x => x.UserId == userId)
+                .ToListAsync(cancellationToken);
+
+            db.RoleAssignments.RemoveRange(current);
+
+            var now = clock.UtcNow;
+            foreach (var role in wanted)
+            {
+                db.RoleAssignments.Add(new RoleAssignment
+                {
+                    Id = Guid.CreateVersion7(),
+                    RoleId = role.Id,
+                    UserId = user.Id,
+                    CreatedAt = now,
+                });
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+            await WriteAuditAsync(
+                "rbac.assignment.user.updated",
+                actorId,
+                actorName,
+                user.Id,
+                $$"""{"roles":[{{string.Join(',', wanted.Select(x => $"\"{x.Name}\""))}}]}""",
+                cancellationToken);
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+        }
+        finally
+        {
+            if (transaction is not null)
+            {
+                await transaction.DisposeAsync();
+            }
+        }
     }
 
     /// <summary>整体替换用户组的角色。</summary>
@@ -327,51 +357,68 @@ public sealed class RoleService(Mc609DbContext db, AuditLogWriter audit, IClock 
         string? actorName,
         CancellationToken cancellationToken)
     {
-        var group = await db.UserGroups.FirstOrDefaultAsync(x => x.Id == groupId, cancellationToken)
-                    ?? throw BusinessErrorException.NotFound("用户组");
+        var transaction = await BeginAdminMutationAsync(cancellationToken);
 
-        var wanted = await LoadRolesAsync(roleIds, cancellationToken);
-        var adminRoleId = await GetBuiltinRoleIdAsync(Mc609Roles.PlatformAdmin, cancellationToken);
-
-        var (directAdmins, adminGroups) = await GetAdminStateAsync(cancellationToken);
-        var proposedGroups = adminGroups.ToHashSet();
-        if (wanted.Any(x => x.Id == adminRoleId))
+        try
         {
-            proposedGroups.Add(groupId);
-        }
-        else
-        {
-            proposedGroups.Remove(groupId);
-        }
+            var group = await db.UserGroups.FirstOrDefaultAsync(x => x.Id == groupId, cancellationToken)
+                        ?? throw BusinessErrorException.NotFound("用户组");
 
-        await EnsureActiveAdminRemainsAsync(directAdmins, proposedGroups, cancellationToken);
+            var wanted = await LoadRolesAsync(roleIds, cancellationToken);
+            var adminRoleId = await GetBuiltinRoleIdAsync(Mc609Roles.PlatformAdmin, cancellationToken);
 
-        var current = await db.RoleAssignments
-            .Where(x => x.GroupId == groupId)
-            .ToListAsync(cancellationToken);
-
-        db.RoleAssignments.RemoveRange(current);
-
-        var now = clock.UtcNow;
-        foreach (var role in wanted)
-        {
-            db.RoleAssignments.Add(new RoleAssignment
+            var (directAdmins, adminGroups) = await GetAdminStateAsync(cancellationToken);
+            var proposedGroups = adminGroups.ToHashSet();
+            if (wanted.Any(x => x.Id == adminRoleId))
             {
-                Id = Guid.CreateVersion7(),
-                RoleId = role.Id,
-                GroupId = group.Id,
-                CreatedAt = now,
-            });
-        }
+                proposedGroups.Add(groupId);
+            }
+            else
+            {
+                proposedGroups.Remove(groupId);
+            }
 
-        await db.SaveChangesAsync(cancellationToken);
-        await WriteAuditAsync(
-            "rbac.assignment.group.updated",
-            actorId,
-            actorName,
-            group.Id,
-            $$"""{"roles":[{{string.Join(',', wanted.Select(x => $"\"{x.Name}\""))}}]}""",
-            cancellationToken);
+            await EnsureActiveAdminRemainsAsync(directAdmins, proposedGroups, cancellationToken);
+
+            var current = await db.RoleAssignments
+                .Where(x => x.GroupId == groupId)
+                .ToListAsync(cancellationToken);
+
+            db.RoleAssignments.RemoveRange(current);
+
+            var now = clock.UtcNow;
+            foreach (var role in wanted)
+            {
+                db.RoleAssignments.Add(new RoleAssignment
+                {
+                    Id = Guid.CreateVersion7(),
+                    RoleId = role.Id,
+                    GroupId = group.Id,
+                    CreatedAt = now,
+                });
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+            await WriteAuditAsync(
+                "rbac.assignment.group.updated",
+                actorId,
+                actorName,
+                group.Id,
+                $$"""{"roles":[{{string.Join(',', wanted.Select(x => $"\"{x.Name}\""))}}]}""",
+                cancellationToken);
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+        }
+        finally
+        {
+            if (transaction is not null)
+            {
+                await transaction.DisposeAsync();
+            }
+        }
     }
 
     /// <summary>停用或删除用户前的最后管理员检查。</summary>
@@ -402,6 +449,37 @@ public sealed class RoleService(Mc609DbContext db, AuditLogWriter audit, IClock 
         await EnsureActiveAdminRemainsAsync(directAdmins, adminGroups, cancellationToken);
     }
 
+    /// <summary>
+    /// 用户组成员变更前的最后管理员检查。调用方必须持有 AdminMutationLock。
+    /// </summary>
+    public async Task EnsureNotLastAdminAfterGroupChangeAsync(
+        Guid userId,
+        IReadOnlyCollection<Guid> proposedGroupIds,
+        CancellationToken cancellationToken)
+    {
+        var (directAdmins, adminGroups) = await GetAdminStateAsync(cancellationToken);
+        if (directAdmins.Contains(userId) || adminGroups.Count == 0)
+        {
+            return;
+        }
+
+        if (!await IsMemberOfAnyAsync(userId, adminGroups, cancellationToken))
+        {
+            return;
+        }
+
+        if (proposedGroupIds.Any(adminGroups.Contains))
+        {
+            return;
+        }
+
+        await EnsureActiveAdminRemainsAsync(
+            directAdmins,
+            adminGroups,
+            cancellationToken,
+            excludeUserId: userId);
+    }
+
     public async Task AssignBuiltinRoleAsync(Guid userId, string roleName, CancellationToken cancellationToken)
     {
         var roleId = await GetBuiltinRoleIdAsync(roleName, cancellationToken);
@@ -422,6 +500,28 @@ public sealed class RoleService(Mc609DbContext db, AuditLogWriter audit, IClock 
         });
 
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task<IDbContextTransaction?> BeginAdminMutationAsync(CancellationToken cancellationToken)
+    {
+        var owned = db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+
+        try
+        {
+            await AcquireAdminMutationLockAsync(cancellationToken);
+            return owned;
+        }
+        catch
+        {
+            if (owned is not null)
+            {
+                await owned.DisposeAsync();
+            }
+
+            throw;
+        }
     }
 
     private async Task<IReadOnlyList<Role>> LoadRolesAsync(

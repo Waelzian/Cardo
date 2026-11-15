@@ -20,6 +20,8 @@ public static class IdpModule
         services.AddScoped<PermissionService>();
         services.AddScoped<UserDetailBuilder>();
         services.AddScoped<UserQueryService>();
+        services.AddScoped<MfaRequirementGuard>();
+        services.AddScoped<SessionRotationService>();
 
         // OIDC 管理面与运行面
         services.AddSingleton<TokenRevocationStore>();
@@ -49,6 +51,7 @@ public static class IdpModule
 
         // 签名与协议元数据
         services.AddSingleton<SigningKeyProtector>();
+        services.AddSingleton<LogoutConfirmToken>();
         services.AddScoped<SigningKeyService>();
         services.AddScoped<OidcIssuerAccessor>();
         services.AddScoped<OidcMetadataService>();

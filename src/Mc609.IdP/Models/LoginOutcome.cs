@@ -12,6 +12,7 @@ public enum LoginStatus
     EmailNotVerified,
     MfaRequired,
     MfaEnrollmentRequired,
+    MfaUnavailable,
 }
 
 /// <summary>登录流程的各阶段结果，端点据此决定响应与是否写 Cookie。</summary>
@@ -42,7 +43,7 @@ public enum LoginChallengePurpose
     MfaEnrollment,
 }
 
-/// <summary>登录中间态：密码已通过、MFA 未完成。</summary>
+/// <summary>登录中间态：密码已通过、MFA 未完成。有效期为创建后的绝对五分钟。</summary>
 public sealed record LoginChallenge(
     Guid Id,
     Guid UserId,
@@ -50,4 +51,5 @@ public sealed record LoginChallenge(
     string AuthMethod,
     IReadOnlyList<string> Amr,
     string? Ip,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    DateTimeOffset ExpiresAt);

@@ -63,35 +63,52 @@ public static class RevocationEndpoint
         }
 
         var hint = form["token_type_hint"].ToString();
-        if (!string.IsNullOrEmpty(hint)
-            && hint is not ("access_token" or "refresh_token"))
-        {
-            return Error("unsupported_token_type", "不支持的 token_type_hint。");
-        }
 
         var tokenHash = SecureTokens.Hash(token);
 
-        if (hint != "refresh_token")
+        // hint 只影响查找顺序；未命中时必须再查另一类，否则会返回 200 但没有撤销。
+        if (string.Equals(hint, "refresh_token", StringComparison.Ordinal))
         {
-            var access = await accessTokens.FindAsync(tokenHash, cancellationToken);
-            if (access is not null
-                && string.Equals(access.ClientId, auth.Client.ClientId, StringComparison.Ordinal))
+            if (!await RevokeRefreshAsync())
             {
-                await revocations.RevokeAccessTokenAsync(tokenHash, cancellationToken);
+                await RevokeAccessAsync();
             }
         }
-
-        if (hint != "access_token")
+        else
         {
-            var refresh = await refreshTokens.FindAsync(tokenHash, cancellationToken);
-            if (refresh is not null
-                && string.Equals(refresh.ClientId, auth.Client.ClientId, StringComparison.Ordinal))
+            if (!await RevokeAccessAsync())
             {
-                await revocations.RevokeByFamilyAsync(refresh.FamilyId, cancellationToken);
+                await RevokeRefreshAsync();
             }
         }
 
         return Results.Ok();
+
+        async Task<bool> RevokeAccessAsync()
+        {
+            var access = await accessTokens.FindAsync(tokenHash, cancellationToken);
+            if (access is null
+                || !string.Equals(access.ClientId, auth.Client.ClientId, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            await revocations.RevokeAccessTokenAsync(tokenHash, cancellationToken);
+            return true;
+        }
+
+        async Task<bool> RevokeRefreshAsync()
+        {
+            var refresh = await refreshTokens.FindAsync(tokenHash, cancellationToken);
+            if (refresh is null
+                || !string.Equals(refresh.ClientId, auth.Client.ClientId, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            await revocations.RevokeByFamilyAsync(refresh.FamilyId, cancellationToken);
+            return true;
+        }
     }
 
     private static IResult Error(string error, string? description, int statusCode = 400)

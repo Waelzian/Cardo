@@ -69,10 +69,8 @@ public static class GroupsEndpoints
     private static async Task<IResult> DeleteAsync(
         Guid id,
         GroupService groups,
-        RoleService roles,
         CancellationToken cancellationToken)
     {
-        await roles.EnsureNotLastAdminAfterGroupRemovalAsync(id, cancellationToken);
         await groups.DeleteAsync(id, cancellationToken);
         return Results.NoContent();
     }

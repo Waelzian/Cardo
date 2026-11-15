@@ -265,6 +265,11 @@ public sealed class TokenIssuer(
         OidcClient client,
         CancellationToken cancellationToken)
     {
+        if (!string.Equals(device.ClientId, client.ClientId, StringComparison.Ordinal))
+        {
+            throw new OidcTokenException("invalid_grant", "设备码不属于该客户端。");
+        }
+
         if (device.UserId is null || device.Sid is null || device.AuthTime is null)
         {
             throw new OidcTokenException("invalid_grant", "设备授权缺少用户信息。");

@@ -27,6 +27,7 @@ public static class AuthEndpoints
         LoginRequest request,
         LoginService login,
         UserViewBuilder views,
+        SessionRotationService rotation,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
@@ -45,12 +46,13 @@ public static class AuthEndpoints
             httpContext.GetUserAgent(),
             cancellationToken);
 
-        return await ToResultAsync(outcome, views, httpContext, cancellationToken);
+        return await ToResultAsync(outcome, views, rotation, httpContext, cancellationToken);
     }
 
     internal static async Task<IResult> ToResultAsync(
         LoginOutcome outcome,
         UserViewBuilder views,
+        SessionRotationService rotation,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
@@ -59,7 +61,9 @@ public static class AuthEndpoints
             case LoginStatus.Success when outcome.User is not null
                                          && outcome.SessionId is not null
                                          && outcome.SessionExpiresAt is not null:
-                SessionCookie.Write(httpContext, Guid.Parse(outcome.SessionId), outcome.SessionExpiresAt.Value);
+                var sid = Guid.Parse(outcome.SessionId);
+                await rotation.RevokePreviousAsync(httpContext, sid, cancellationToken);
+                SessionCookie.Write(httpContext, sid, outcome.SessionExpiresAt.Value);
                 return Results.Ok(new LoginResponse(
                     "ok",
                     null,
@@ -91,6 +95,12 @@ public static class AuthEndpoints
 
             case LoginStatus.EmailNotVerified:
                 return Error(StatusCodes.Status403Forbidden, "email_not_verified", "邮箱尚未验证，请先完成邮箱验证。");
+
+            case LoginStatus.MfaUnavailable:
+                return Error(
+                    StatusCodes.Status403Forbidden,
+                    "mfa_unavailable",
+                    "该账号要求多因素认证，但平台没有启用可用的认证方式，请联系管理员。");
 
             default:
                 return Error(StatusCodes.Status401Unauthorized, "invalid_credentials", "登录名或密码不正确。");

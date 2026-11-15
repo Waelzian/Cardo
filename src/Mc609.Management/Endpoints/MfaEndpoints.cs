@@ -26,6 +26,7 @@ public static class MfaEndpoints
         LoginTotpVerifyRequest request,
         LoginMfaService mfa,
         UserViewBuilder views,
+        SessionRotationService rotation,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
@@ -44,7 +45,7 @@ public static class MfaEndpoints
             httpContext.GetUserAgent(),
             cancellationToken);
 
-        return await AuthEndpoints.ToResultAsync(outcome, views, httpContext, cancellationToken);
+        return await AuthEndpoints.ToResultAsync(outcome, views, rotation, httpContext, cancellationToken);
     }
 
     private static async Task<IResult> BeginEnrollmentAsync(
@@ -63,6 +64,7 @@ public static class MfaEndpoints
         LoginTotpEnrollCompleteRequest request,
         LoginMfaService mfa,
         UserViewBuilder views,
+        SessionRotationService rotation,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
@@ -81,6 +83,6 @@ public static class MfaEndpoints
             httpContext.GetUserAgent(),
             cancellationToken);
 
-        return await AuthEndpoints.ToResultAsync(outcome, views, httpContext, cancellationToken);
+        return await AuthEndpoints.ToResultAsync(outcome, views, rotation, httpContext, cancellationToken);
     }
 }

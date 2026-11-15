@@ -58,10 +58,13 @@ public sealed class AuthorizationRequestStore(NpgsqlDataSource dataSource)
         return row?.ToRecord();
     }
 
+    /// <summary>
+    /// 绑定请求到当前用户。sid 保留请求创建时的会话，不在这里覆盖：
+    /// 它是判断“重认证是否产生了新会话”的依据。
+    /// </summary>
     public async Task<bool> BindUserAsync(
         Guid requestId,
         Guid userId,
-        Guid sid,
         DateTimeOffset authTime,
         IReadOnlyList<string> amr,
         CancellationToken cancellationToken)
@@ -69,7 +72,6 @@ public sealed class AuthorizationRequestStore(NpgsqlDataSource dataSource)
         const string sql = """
             UPDATE identity.authorization_requests
             SET user_id = @userId,
-                sid = @sid,
                 auth_time = @authTime,
                 amr = CAST(@Amr AS jsonb)
             WHERE request_id = @requestId
@@ -81,7 +83,7 @@ public sealed class AuthorizationRequestStore(NpgsqlDataSource dataSource)
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         return await connection.ExecuteAsync(new CommandDefinition(
             sql,
-            new { requestId, userId, sid, authTime, Amr = SerializeAmr(amr) },
+            new { requestId, userId, authTime, Amr = SerializeAmr(amr) },
             cancellationToken: cancellationToken)) > 0;
     }
 
@@ -90,7 +92,6 @@ public sealed class AuthorizationRequestStore(NpgsqlDataSource dataSource)
         string grantedScope,
         bool offlineAccessGranted,
         Guid userId,
-        Guid sid,
         DateTimeOffset authTime,
         IReadOnlyList<string> amr,
         CancellationToken cancellationToken)
@@ -101,7 +102,6 @@ public sealed class AuthorizationRequestStore(NpgsqlDataSource dataSource)
                 granted_scope = @grantedScope,
                 offline_access_granted = @offlineAccessGranted,
                 user_id = @userId,
-                sid = @sid,
                 auth_time = @authTime,
                 amr = CAST(@Amr AS jsonb)
             WHERE request_id = @requestId
@@ -119,7 +119,6 @@ public sealed class AuthorizationRequestStore(NpgsqlDataSource dataSource)
                 grantedScope,
                 offlineAccessGranted,
                 userId,
-                sid,
                 authTime,
                 Amr = SerializeAmr(amr),
             },
@@ -140,12 +139,18 @@ public sealed class AuthorizationRequestStore(NpgsqlDataSource dataSource)
             cancellationToken: cancellationToken)) > 0;
     }
 
-    public async Task<bool> MarkConsumedAsync(Guid requestId, CancellationToken cancellationToken)
+    /// <summary>
+    /// 抢占交互请求，成功后才能签发授权码。
+    /// pending（自动发码）和 approved（用户同意后发码）都必须在同一原子操作中消费。
+    /// </summary>
+    public async Task<bool> TryClaimAsync(Guid requestId, CancellationToken cancellationToken)
     {
         const string sql = """
             UPDATE identity.authorization_requests
             SET status = 'consumed', consumed_at = now()
-            WHERE request_id = @requestId AND status = 'approved'
+            WHERE request_id = @requestId
+              AND status IN ('pending', 'approved')
+              AND expires_at > now()
             """;
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);

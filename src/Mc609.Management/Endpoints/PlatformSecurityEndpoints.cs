@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Mc609.IdP.Services;
 using Mc609.Management.Contracts;
 using Mc609.Management.Infrastructure;
 using Mc609.Platform;
@@ -29,6 +30,7 @@ public static class PlatformSecurityEndpoints
     private static async Task<IResult> UpdateAsync(
         UpdateSecuritySettingsRequest request,
         PlatformSettingsStore store,
+        MfaRequirementGuard mfaGuard,
         AuditLogWriter audit,
         ClaimsPrincipal principal,
         HttpContext httpContext,
@@ -41,6 +43,11 @@ public static class PlatformSecurityEndpoints
         {
             return Results.ValidationProblem(errors);
         }
+
+        await mfaGuard.EnsureFactorsRemainUsableAsync(
+            request.MfaTotpEnabled,
+            request.MfaPasskeyEnabled,
+            cancellationToken);
 
         var values = new Dictionary<string, string?>
         {

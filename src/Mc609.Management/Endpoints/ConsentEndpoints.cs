@@ -59,7 +59,6 @@ public static class ConsentEndpoints
         var bound = await requests.BindUserAsync(
             requestId,
             session.UserId,
-            session.Sid,
             session.AuthTime,
             session.Amr,
             cancellationToken);
@@ -108,7 +107,6 @@ public static class ConsentEndpoints
         var bound = await requests.BindUserAsync(
             requestId,
             session.UserId,
-            session.Sid,
             session.AuthTime,
             session.Amr,
             cancellationToken);
@@ -183,7 +181,6 @@ public static class ConsentEndpoints
             TokenIssuer.JoinScopes(grantedScopes),
             offlineGranted,
             session.UserId,
-            session.Sid,
             session.AuthTime,
             session.Amr,
             cancellationToken);

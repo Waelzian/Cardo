@@ -11,7 +11,10 @@ public static class OidcLogoutConfirmPage
         string userName,
         string? clientId,
         string? postLogoutRedirectUri,
-        string? state)
+        string? state,
+        string confirmToken,
+        string? notice = null,
+        string? cancelUrl = null)
     {
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.ContentType = "text/html; charset=utf-8";
@@ -21,6 +24,11 @@ public static class OidcLogoutConfirmPage
         var clientField = Hidden("client_id", clientId);
         var redirectField = Hidden("post_logout_redirect_uri", postLogoutRedirectUri);
         var stateField = Hidden("state", state);
+        var tokenField = Hidden("confirm_token", confirmToken);
+        var noticeHtml = string.IsNullOrWhiteSpace(notice)
+            ? string.Empty
+            : $"<p>{WebUtility.HtmlEncode(notice)}</p>";
+        var safeCancelUrl = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(cancelUrl) ? "/" : cancelUrl);
 
         await context.Response.WriteAsync($$"""
             <!doctype html>
@@ -44,13 +52,15 @@ public static class OidcLogoutConfirmPage
               <main>
                 <h1>确认退出</h1>
                 <p>当前登录账号：{{safeUser}}。退出后，本设备的平台会话与相关令牌将立即失效。</p>
+                {{noticeHtml}}
                 <form method="post" action="/connect/endsession">
                   {{clientField}}
                   {{redirectField}}
                   {{stateField}}
+                  {{tokenField}}
                   <input type="hidden" name="confirm" value="1">
                   <button type="submit">退出登录</button>
-                  <a class="button" href="/">取消</a>
+                  <a class="button" href="{{safeCancelUrl}}">取消</a>
                 </form>
               </main>
             </body>

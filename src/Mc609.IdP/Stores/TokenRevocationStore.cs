@@ -57,6 +57,21 @@ public sealed class TokenRevocationStore(NpgsqlDataSource dataSource)
         NpgsqlTransaction? transaction = null)
         => RevokeAllAsync("sid = @sid", new { sid }, cancellationToken, transaction);
 
+    /// <summary>
+    /// 交互重认证轮换旧会话时使用。保留旧 sid 下的交互授权请求，
+    /// 因为触发重认证的那个 request_id 还要在登录完成后继续使用。
+    /// </summary>
+    public Task RevokeBySessionForRotationAsync(
+        Guid sid,
+        CancellationToken cancellationToken,
+        NpgsqlTransaction? transaction = null)
+        => ExecuteAsync(
+            [RevokeAccess, RevokeRefresh, ExpireCodes, ExpireDeviceCodes],
+            "sid = @sid",
+            new { sid },
+            cancellationToken,
+            transaction);
+
     public Task RevokeByFamilyAsync(
         Guid familyId,
         CancellationToken cancellationToken,

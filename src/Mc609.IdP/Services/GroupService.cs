@@ -3,12 +3,13 @@ using Mc609.Data.Entities;
 using Mc609.IdP.Models;
 using Mc609.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace Mc609.IdP.Services;
 
 /// <summary>用户组的增删改查与成员维护。组本身不承载权限，阶段 2 用于角色分配。</summary>
-public sealed class GroupService(Mc609DbContext db, IClock clock)
+public sealed class GroupService(Mc609DbContext db, RoleService roles, IClock clock)
 {
     public static string Normalize(string name) => name.Trim().ToUpperInvariant();
 
@@ -92,8 +93,30 @@ public sealed class GroupService(Mc609DbContext db, IClock clock)
         var group = await db.UserGroups.FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
                     ?? throw BusinessErrorException.NotFound("用户组");
 
-        db.UserGroups.Remove(group);
-        await db.SaveChangesAsync(cancellationToken);
+        var transaction = db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+
+        try
+        {
+            await roles.AcquireAdminMutationLockAsync(cancellationToken);
+            await roles.EnsureNotLastAdminAfterGroupRemovalAsync(id, cancellationToken);
+
+            db.UserGroups.Remove(group);
+            await db.SaveChangesAsync(cancellationToken);
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+        }
+        finally
+        {
+            if (transaction is not null)
+            {
+                await transaction.DisposeAsync();
+            }
+        }
     }
 
     public async Task<IReadOnlyList<GroupInfo>> ListForUserAsync(
@@ -119,41 +142,64 @@ public sealed class GroupService(Mc609DbContext db, IClock clock)
     {
         var wanted = groupIds.Distinct().ToList();
 
-        if (wanted.Count > 0)
+        var transaction = db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+
+        try
         {
-            var existingIds = await db.UserGroups
-                .Where(x => wanted.Contains(x.Id))
-                .Select(x => x.Id)
+            await roles.AcquireAdminMutationLockAsync(cancellationToken);
+
+            if (wanted.Count > 0)
+            {
+                var existingIds = await db.UserGroups
+                    .Where(x => wanted.Contains(x.Id))
+                    .Select(x => x.Id)
+                    .ToListAsync(cancellationToken);
+
+                if (existingIds.Count != wanted.Count)
+                {
+                    throw BusinessErrorException.Invalid("unknown_group", "包含不存在的用户组。");
+                }
+            }
+
+            await roles.EnsureNotLastAdminAfterGroupChangeAsync(userId, wanted, cancellationToken);
+
+            var current = await db.GroupMembers
+                .Where(x => x.UserId == userId)
                 .ToListAsync(cancellationToken);
 
-            if (existingIds.Count != wanted.Count)
+            var toRemove = current.Where(x => !wanted.Contains(x.GroupId)).ToList();
+            var currentIds = current.Select(x => x.GroupId).ToHashSet();
+            var toAdd = wanted.Where(id => !currentIds.Contains(id));
+
+            db.GroupMembers.RemoveRange(toRemove);
+
+            var now = clock.UtcNow;
+            foreach (var groupId in toAdd)
             {
-                throw BusinessErrorException.Invalid("unknown_group", "包含不存在的用户组。");
+                db.GroupMembers.Add(new GroupMember
+                {
+                    GroupId = groupId,
+                    UserId = userId,
+                    JoinedAt = now,
+                });
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
             }
         }
-
-        var current = await db.GroupMembers
-            .Where(x => x.UserId == userId)
-            .ToListAsync(cancellationToken);
-
-        var toRemove = current.Where(x => !wanted.Contains(x.GroupId)).ToList();
-        var currentIds = current.Select(x => x.GroupId).ToHashSet();
-        var toAdd = wanted.Where(id => !currentIds.Contains(id));
-
-        db.GroupMembers.RemoveRange(toRemove);
-
-        var now = clock.UtcNow;
-        foreach (var groupId in toAdd)
+        finally
         {
-            db.GroupMembers.Add(new GroupMember
+            if (transaction is not null)
             {
-                GroupId = groupId,
-                UserId = userId,
-                JoinedAt = now,
-            });
+                await transaction.DisposeAsync();
+            }
         }
-
-        await db.SaveChangesAsync(cancellationToken);
     }
 
     public async Task<Dictionary<Guid, List<string>>> GroupNamesForUsersAsync(

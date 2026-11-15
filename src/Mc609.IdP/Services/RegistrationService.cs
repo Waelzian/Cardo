@@ -111,6 +111,22 @@ public sealed class RegistrationService(
         var user = record.User
                    ?? throw BusinessErrorException.Invalid("invalid_verification", "验证链接无效或已过期。");
 
+        var targetEmail = record.Email;
+        if (string.IsNullOrWhiteSpace(targetEmail)
+            || string.IsNullOrWhiteSpace(user.Email)
+            || !string.Equals(
+                UserService.Normalize(targetEmail),
+                UserService.Normalize(user.Email),
+                StringComparison.Ordinal))
+        {
+            // 链接签发后邮箱已变更：令牌作废，不能证明当前邮箱的所有权。
+            tokens.Consume(record);
+            await db.SaveChangesAsync(cancellationToken);
+            throw BusinessErrorException.Invalid(
+                "invalid_verification",
+                "验证链接与当前邮箱不一致，请重新发送验证邮件。");
+        }
+
         var now = clock.UtcNow;
         user.EmailVerifiedAt = now;
         user.UpdatedAt = now;

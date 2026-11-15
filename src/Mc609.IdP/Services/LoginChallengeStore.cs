@@ -19,6 +19,7 @@ public sealed class LoginChallengeStore(IMemoryCache cache, IClock clock)
         IReadOnlyList<string> amr,
         string? ip)
     {
+        var now = clock.UtcNow;
         var challenge = new LoginChallenge(
             Guid.NewGuid(),
             userId,
@@ -26,13 +27,14 @@ public sealed class LoginChallengeStore(IMemoryCache cache, IClock clock)
             authMethod,
             amr,
             ip,
-            clock.UtcNow);
+            now,
+            now + Ttl);
 
         cache.Set(Key(challenge.Id), challenge, Ttl);
         return challenge;
     }
 
-    /// <summary>读取并续期，用于需要多步完成的流程（例如绑定 TOTP）。</summary>
+    /// <summary>读取登录中间态。有效期为创建时刻起算的绝对五分钟，不因读取续期。</summary>
     public LoginChallenge? Get(Guid id)
     {
         if (!cache.TryGetValue(Key(id), out LoginChallenge? challenge) || challenge is null)
@@ -40,7 +42,12 @@ public sealed class LoginChallengeStore(IMemoryCache cache, IClock clock)
             return null;
         }
 
-        cache.Set(Key(id), challenge, Ttl);
+        if (challenge.ExpiresAt <= clock.UtcNow)
+        {
+            cache.Remove(Key(id));
+            return null;
+        }
+
         return challenge;
     }
 
@@ -53,7 +60,8 @@ public sealed class LoginChallengeStore(IMemoryCache cache, IClock clock)
         }
 
         cache.Remove(Key(id));
-        return challenge;
+
+        return challenge.ExpiresAt <= clock.UtcNow ? null : challenge;
     }
 
     public void Remove(Guid id) => cache.Remove(Key(id));

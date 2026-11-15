@@ -28,7 +28,7 @@ public sealed class DeviceCodeGrantHandler(
         }
 
         var hash = SecureTokens.Hash(deviceCode);
-        var poll = await deviceCodes.PollAsync(hash, cancellationToken);
+        var poll = await deviceCodes.PollAsync(hash, client.ClientId, cancellationToken);
 
         switch (poll.State)
         {
@@ -45,7 +45,7 @@ public sealed class DeviceCodeGrantHandler(
                 throw new OidcTokenException("invalid_grant", "设备码无效。");
         }
 
-        var consumed = await deviceCodes.TryConsumeAsync(hash, cancellationToken);
+        var consumed = await deviceCodes.TryConsumeAsync(hash, client.ClientId, cancellationToken);
         if (consumed is null)
         {
             throw new OidcTokenException("invalid_grant", "设备码已被使用。");

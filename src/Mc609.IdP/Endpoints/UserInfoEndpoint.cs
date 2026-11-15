@@ -24,6 +24,7 @@ public static class UserInfoEndpoint
     private static async Task<IResult> HandleAsync(
         HttpContext httpContext,
         AccessTokenStore accessTokens,
+        ClientStore clients,
         Mc609DbContext db,
         GroupService groups,
         CancellationToken cancellationToken)
@@ -45,6 +46,14 @@ public static class UserInfoEndpoint
         if (record is null || record.UserId is null)
         {
             return Error(httpContext, StatusCodes.Status401Unauthorized, "invalid_token", "令牌无效或已过期。");
+        }
+
+        var client = await clients.FindByClientIdAsync(record.ClientId, cancellationToken);
+        if (client is null
+            || !client.Enabled
+            || !client.AllowedScopes.Any(x => x.Scope?.Name == Mc609Scopes.OpenId))
+        {
+            return Error(httpContext, StatusCodes.Status401Unauthorized, "invalid_token", "令牌所属客户端当前不可用。");
         }
 
         var scopes = TokenIssuer.SplitScopes(record.Scope);

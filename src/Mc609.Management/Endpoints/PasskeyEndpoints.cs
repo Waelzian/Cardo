@@ -35,6 +35,7 @@ public static class PasskeyEndpoints
         PasskeyLoginCompleteRequest request,
         PasskeyService passkeys,
         UserViewBuilder views,
+        SessionRotationService rotation,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
@@ -45,7 +46,7 @@ public static class PasskeyEndpoints
             httpContext.GetUserAgent(),
             cancellationToken);
 
-        return await AuthEndpoints.ToResultAsync(outcome, views, httpContext, cancellationToken);
+        return await AuthEndpoints.ToResultAsync(outcome, views, rotation, httpContext, cancellationToken);
     }
 
     internal static JsonElement ParseOptions(string json)
