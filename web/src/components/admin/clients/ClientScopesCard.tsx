@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, App as AntApp, Button, Card, Select, Space, Typography } from 'antd';
+import { Alert, App as AntApp, Button, Select, Space, Typography } from 'antd';
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
 import type { ClientDetail } from '../../../api/types';
 import { useAllScopes, useResources } from '../../../hooks';
 import { buildUpdatePayload } from './clientPayload';
+import Panel from '../../layout/Panel';
 
 export default function ClientScopesCard({
   client,
@@ -38,7 +39,7 @@ export default function ClientScopesCard({
     const platform = scopes.filter((scope) => scope.resourceId === null && scope.name !== 'offline_access');
     const groups = [
       {
-        label: '平台身份 Scope',
+        label: '平台身份授权范围',
         options: platform.map((scope) => ({
           value: scope.id,
           label: `${scope.name} · ${scope.displayName}`,
@@ -74,7 +75,7 @@ export default function ClientScopesCard({
         }),
       ),
     onSuccess: () => {
-      message.success('资源与 Scope 已更新。');
+      message.success('资源与授权范围已更新。');
       onSaved();
     },
     onError: (error) => message.error(error instanceof ApiError ? error.message : '保存失败。'),
@@ -91,13 +92,13 @@ export default function ClientScopesCard({
   }
 
   return (
-    <Card>
+    <Panel title="授权范围">
       <Space direction="vertical" size={16} style={{ width: '100%' }}>
         <Alert
           type="info"
           showIcon
-          message="这里配置的是管理员上限。用户或管理员实际授予的 Scope 不能超过这个范围。"
-          description="一个 access token 只面向一个资源；客户端访问多个 API 时，需要按资源分别发起授权。offline_access 由“允许离线访问”开关控制。"
+          message="这里配置的是管理员上限。用户或管理员实际授予的授权范围不能超过这个范围。"
+          description="一张访问凭证只对应一个资源。应用要访问多个 API，就得按资源分别授权。是否允许长期访问由上面的开关决定。"
         />
 
         {(resources.data ?? []).length === 0 ? (
@@ -107,7 +108,7 @@ export default function ClientScopesCard({
             message="还没有业务资源"
             description={
               <span>
-                先到 <Link to="/admin/resources">资源与 Scope</Link> 创建资源，才能给客户端授予业务 Scope。
+                先到 <Link to="/admin/resources">资源与授权范围</Link> 创建资源，才能给应用授予业务授权范围。
               </span>
             }
           />
@@ -116,7 +117,7 @@ export default function ClientScopesCard({
         <div>
           <Typography.Text strong>允许的资源</Typography.Text>
           <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-            客户端只能为选中的资源申请令牌。
+            应用只能为选中的资源申请令牌。
           </Typography.Paragraph>
           <Select
             mode="multiple"
@@ -131,15 +132,15 @@ export default function ClientScopesCard({
         </div>
 
         <div>
-          <Typography.Text strong>允许的 Scope</Typography.Text>
+          <Typography.Text strong>允许的授权范围</Typography.Text>
           <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-            业务 Scope 必须属于已选择的资源；平台 Scope 可直接授予。
+            业务授权范围必须属于已选择的资源；平台授权范围可直接授予。
           </Typography.Paragraph>
           <Select
             mode="multiple"
             allowClear
             style={{ width: '100%' }}
-            placeholder="选择 Scope"
+            placeholder="选择授权范围"
             value={scopeIds}
             options={scopeOptions}
             onChange={setScopeIds}
@@ -149,13 +150,13 @@ export default function ClientScopesCard({
 
         <Space>
           <Button type="primary" onClick={() => save.mutate()} loading={save.isPending}>
-            保存资源与 Scope
+            保存资源与授权范围
           </Button>
           <Typography.Text type="secondary">
-            当前 {resourceIds.length} 个资源，{scopeIds.length} 个 Scope。
+            当前 {resourceIds.length} 个资源，{scopeIds.length} 个授权范围。
           </Typography.Text>
         </Space>
       </Space>
-    </Card>
+    </Panel>
   );
 }

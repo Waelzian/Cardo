@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { App as AntApp, Button, Form, Input, Select } from 'antd';
-import { SaveOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
 import type { Group, RoleInfo, UpdateUserRequest, UserDetail } from '../../api/types';
@@ -57,17 +56,23 @@ export default function UserProfileForm({ user, groups, roles }: Props) {
   });
 
   return (
-    <Form form={form} layout="vertical" onFinish={(values) => save.mutate(values)} requiredMark={false}>
+    <Form
+      form={form}
+      layout="vertical"
+      onFinish={(values) => save.mutate(values)}
+      requiredMark={false}
+      style={{ maxWidth: 520 }}
+    >
       <Form.Item
         name="displayName"
         label="显示名称"
         rules={[{ required: true, message: '请输入显示名称。' }, { max: 128 }]}
       >
-        <Input style={{ maxWidth: 360 }} />
+        <Input />
       </Form.Item>
 
       <Form.Item name="email" label="邮箱" rules={[{ type: 'email', message: '邮箱格式不正确。' }]}>
-        <Input style={{ maxWidth: 360 }} placeholder="you@example.com" />
+        <Input placeholder="you@example.com" />
       </Form.Item>
 
       <Form.Item name="roleIds" label="角色" extra="角色决定平台权限，保存后立即生效；组继承的角色不受这里影响。">
@@ -75,7 +80,7 @@ export default function UserProfileForm({ user, groups, roles }: Props) {
           mode="multiple"
           allowClear
           placeholder="选择角色"
-          style={{ maxWidth: 480 }}
+          style={{ width: '100%' }}
           options={roles.map((role) => ({
             value: role.id,
             label: role.isBuiltin ? `${role.name}（内置）` : role.name,
@@ -88,7 +93,7 @@ export default function UserProfileForm({ user, groups, roles }: Props) {
           mode="multiple"
           allowClear
           placeholder="选择用户组"
-          style={{ maxWidth: 480 }}
+          style={{ width: '100%' }}
           options={groups.map((group) => ({ value: group.id, label: group.name }))}
         />
       </Form.Item>
@@ -109,7 +114,7 @@ export default function UserProfileForm({ user, groups, roles }: Props) {
       </Form.Item>
 
       <div>
-        <Button type="primary" htmlType="submit" icon={<SaveOutlined />} loading={save.isPending}>
+        <Button type="primary" htmlType="submit" loading={save.isPending}>
           保存资料
         </Button>
       </div>

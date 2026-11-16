@@ -1,6 +1,8 @@
-import { Navigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { Button } from 'antd';
 import { useSession } from '../hooks';
 import { adminHome, hasPermission } from '../lib/permissions';
+import StateView from './layout/StateView';
 
 export default function PermissionGate({
   permission,
@@ -10,13 +12,24 @@ export default function PermissionGate({
   children: React.ReactNode;
 }) {
   const session = useSession();
+  const navigate = useNavigate();
 
   if (!session.data) {
     return <Navigate to="/login" replace />;
   }
 
   if (!hasPermission(session.data, permission)) {
-    return <Navigate to={adminHome(session.data)} replace />;
+    return (
+      <StateView
+        kind="no-permission"
+        description={`当前账号缺少 ${permission} 权限，请联系平台管理员开通。`}
+        action={
+          <Button onClick={() => navigate(adminHome(session.data))}>
+            返回可访问页面
+          </Button>
+        }
+      />
+    );
   }
 
   return <>{children}</>;

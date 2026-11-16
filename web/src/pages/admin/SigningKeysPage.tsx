@@ -1,15 +1,18 @@
-import { Alert, App as AntApp, Button, Card, Space, Table, Tag, Typography } from 'antd';
-import { ReloadOutlined, SafetyOutlined } from '@ant-design/icons';
+import { Alert, App as AntApp, Button, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
 import type { SigningKeyInfo } from '../../api/types';
 import { useSigningKeys } from '../../hooks';
+import Page from '../../components/layout/Page';
+import StationHead from '../../components/layout/StationHead';
+import StateView from '../../components/layout/StateView';
+import { formatDateTime } from '../../lib/format';
 
-const statusMeta: Record<string, { label: string; color: string }> = {
-  active: { label: '当前签名', color: 'green' },
-  retiring: { label: '轮换保留', color: 'gold' },
-  retired: { label: '已退休', color: 'default' },
+const statusMeta: Record<string, { label: string; dot: string }> = {
+  active: { label: '当前签名', dot: '' },
+  retiring: { label: '轮换保留', dot: 'warn' },
+  retired: { label: '已退休', dot: 'danger' },
 };
 
 export default function SigningKeysPage() {
@@ -40,66 +43,88 @@ export default function SigningKeysPage() {
     {
       title: '状态',
       dataIndex: 'status',
-      width: 120,
+      width: 130,
       render: (value: string) => {
-        const meta = statusMeta[value] ?? { label: value, color: 'default' };
-        return <Tag color={meta.color}>{meta.label}</Tag>;
+        const meta = statusMeta[value] ?? { label: value, dot: '' };
+        return (
+          <span className="nowrap">
+            <span className={`status-dot ${meta.dot}`} />
+            {meta.label}
+          </span>
+        );
       },
     },
     {
       title: '创建时间',
       dataIndex: 'createdAt',
       width: 180,
-      render: (value: string) => new Date(value).toLocaleString('zh-CN', { hour12: false }),
+      render: (value: string) => <span className="tabular nowrap text-secondary">{formatDateTime(value)}</span>,
     },
     {
       title: '旧钥保留至',
       dataIndex: 'retireAt',
       width: 180,
-      render: (value: string | null) =>
-        value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '—',
+      render: (value: string | null) => (
+        <span className="tabular nowrap text-secondary">{formatDateTime(value)}</span>
+      ),
     },
   ];
 
   return (
-    <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          签名密钥
-        </Typography.Title>
-        <Space>
-          <Button icon={<ReloadOutlined />} onClick={() => keys.refetch()} loading={keys.isFetching}>
-            刷新
-          </Button>
-          <Button
-            type="primary"
-            icon={<SafetyOutlined />}
-            loading={rotate.isPending}
-            onClick={() => rotate.mutate()}
-          >
-            轮换密钥
-          </Button>
-        </Space>
-      </Space>
+    <Page>
+      <StationHead
+        title="签名密钥"
+        code="C-07"
+        description={
+          keys.data?.length
+            ? `当前密钥 ${keys.data.find((item) => item.status === 'active')?.kid.slice(0, 12) ?? '—'}…`
+            : '正在读取密钥。'
+        }
+        actions={
+          <>
+            <Button onClick={() => keys.refetch()} loading={keys.isFetching}>
+              刷新
+            </Button>
+            <Button type="primary" loading={rotate.isPending} onClick={() => rotate.mutate()}>
+              轮换密钥
+            </Button>
+          </>
+        }
+      />
 
       <Alert
         type="info"
         showIcon
-        message="ID Token 使用 RS256 签名，公钥通过 JWKS 发布。"
-        description="轮换后新密钥立即生效；旧密钥保留 24 小时，让已签发的 ID Token 继续可验证。私钥只以密文形式存储。"
+        style={{ margin: '0 0 16px' }}
+        message="密钥负责给登录凭证签名。"
+        description="轮换后新密钥立即生效，旧密钥保留 24 小时，让已经签发的登录凭证仍可验证。私钥只以密文形式保存。"
       />
 
-      <Card styles={{ body: { padding: 0 } }}>
-        <Table
-          rowKey="kid"
-          size="middle"
-          loading={keys.isLoading}
-          dataSource={keys.data ?? []}
-          columns={columns}
-          pagination={false}
-          locale={{ emptyText: '还没有签名密钥' }}
-        />
-      </Card>
-    </Space>
+      {keys.isLoading ? (
+        <StateView kind="loading" rows={4} columns={4} />
+      ) : keys.isError ? (
+        <StateView kind="error" onRetry={() => keys.refetch()} />
+      ) : (
+        <div className="table-wrap">
+          <Table
+            rowKey="kid"
+            size="middle"
+            dataSource={keys.data ?? []}
+            columns={columns}
+            pagination={false}
+            scroll={{ x: 760 }}
+            locale={{
+              emptyText: (
+                <StateView
+                  kind="empty"
+                  title="还没有签名密钥"
+                  description="初始化平台时会生成第一把，先完成初始化。"
+                />
+              ),
+            }}
+          />
+        </div>
+      )}
+    </Page>
   );
 }

@@ -1,22 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import {
-  Alert,
-  App as AntApp,
-  Button,
-  Card,
-  Divider,
-  Result,
-  Space,
-  Spin,
-  Switch,
-  Tag,
-  Typography,
-} from 'antd';
-import { CheckCircleFilled, SafetyCertificateOutlined } from '@ant-design/icons';
+import { Alert, App as AntApp, Button, Switch, Tag } from 'antd';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
 import { useSession } from '../../hooks';
+import AuthShell from '../../components/layout/AuthShell';
+import StateView from '../../components/layout/StateView';
 
 export default function ConsentPage() {
   const [searchParams] = useSearchParams();
@@ -59,51 +48,48 @@ export default function ConsentPage() {
 
   if (!requestId) {
     return (
-      <div className="centered-page">
-        <Result status="warning" title="缺少授权请求" subTitle="请从应用重新发起登录。" />
-      </div>
+      <AuthShell title="授权请求">
+        <StateView
+          kind="error"
+          title="缺少授权请求"
+          description="从应用里重新点一次登录。"
+          action={<Button type="primary" onClick={() => navigate('/')}>返回首页</Button>}
+        />
+      </AuthShell>
     );
   }
 
   if (details.error instanceof ApiError && (details.error.status === 409 || details.error.status === 410)) {
     return (
-      <div className="centered-page">
-        <Result
-          status="info"
-          title="授权请求已处理或已过期"
-          subTitle="请回到应用重新发起登录。"
-          extra={
-            <Button type="primary" onClick={() => navigate('/')}>
-              返回首页
-            </Button>
-          }
+      <AuthShell title="授权请求">
+        <StateView
+          kind="empty"
+          title="这次授权已经处理过"
+          description="回到应用重新点一次登录。"
+          action={<Button type="primary" onClick={() => navigate('/')}>返回首页</Button>}
         />
-      </div>
+      </AuthShell>
     );
   }
 
   if (details.error) {
     return (
-      <div className="centered-page">
-        <Result
-          status="warning"
+      <AuthShell title="授权请求">
+        <StateView
+          kind="error"
           title="授权请求无效"
-          subTitle="请求不存在或已失效，请回到应用重新发起登录。"
-          extra={
-            <Button type="primary" onClick={() => navigate('/')}>
-              返回首页
-            </Button>
-          }
+          description="这次请求已经失效。回到应用重新点一次登录。"
+          action={<Button type="primary" onClick={() => navigate('/')}>返回首页</Button>}
         />
-      </div>
+      </AuthShell>
     );
   }
 
   if (details.isLoading || !details.data || session.isLoading) {
     return (
-      <div className="centered-page">
-        <Spin size="large" />
-      </div>
+      <AuthShell title="授权请求" subtitle="正在读取应用申请的权限。">
+        <StateView kind="loading" rows={4} columns={3} />
+      </AuthShell>
     );
   }
 
@@ -112,105 +98,97 @@ export default function ConsentPage() {
   const offlineScope = detail.scopes.find((scope) => scope.isOfflineAccess);
 
   return (
-    <div className="centered-page">
-      <Card style={{ width: '100%', maxWidth: 560 }} styles={{ body: { padding: 28 } }}>
-        <div className="brand-title">
-          <SafetyCertificateOutlined style={{ fontSize: 28, color: '#1f6feb', marginBottom: 8 }} />
-          <Typography.Title level={3}>授权 {detail.clientName}</Typography.Title>
-          <Typography.Text type="secondary" code>
-            {detail.clientId}
-          </Typography.Text>
+    <AuthShell wide title={`授权 ${detail.clientName}`} subtitle={detail.clientId}>
+      {detail.clientDescription ? (
+        <p className="text-secondary" style={{ marginTop: -8, marginBottom: 18, fontSize: 13 }}>
+          {detail.clientDescription}
+        </p>
+      ) : null}
+
+      {detail.preauthorized ? (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="管理员已预授权以下权限"
+          description="你仍可以拒绝本次请求；拒绝不会修改管理员配置。"
+        />
+      ) : null}
+
+      <div className="divider-label">请求的权限</div>
+      <div className="scope-list">
+        {mainScopes.map((scope) => (
+          <div className="scope-row" key={scope.name}>
+            <span
+              className="status-dot"
+              aria-hidden="true"
+              style={{
+                marginTop: 7,
+                background: scope.alreadyGranted ? 'var(--ok)' : 'var(--line-1)',
+              }}
+            />
+            <div style={{ minWidth: 0 }}>
+              <div className="scope-title">
+                {scope.displayName}
+                {scope.alreadyGranted ? (
+                  <Tag color="green" style={{ marginInlineEnd: 0 }}>
+                    已授权
+                  </Tag>
+                ) : null}
+              </div>
+              {scope.description ? <div className="scope-desc">{scope.description}</div> : null}
+              <div className="scope-code">{scope.name}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {detail.resourceIdentifier ? (
+        <div style={{ padding: '16px 0', borderBottom: '1px solid var(--rule)' }}>
+          <div className="scope-title">业务资源</div>
+          <div className="scope-desc">{detail.resourceDisplayName ?? detail.resourceIdentifier}</div>
+          <div className="scope-code">{detail.resourceIdentifier}</div>
         </div>
+      ) : null}
 
-        {detail.clientDescription ? (
-          <Typography.Paragraph type="secondary" style={{ textAlign: 'center' }}>
-            {detail.clientDescription}
-          </Typography.Paragraph>
-        ) : null}
+      {offlineScope ? (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            justifyContent: 'space-between',
+            gap: 16,
+            padding: '16px 0',
+            borderBottom: '1px solid var(--rule)',
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div className="scope-title">允许离线访问</div>
+            <div className="scope-desc">
+              应用可以在你不活跃时继续代表你访问。关闭后，这次授权不会签发长期凭证。
+            </div>
+            {offlineScope.alreadyGranted ? (
+              <div className="scope-desc" style={{ color: 'var(--warn)' }}>
+                之前已经允许过；关闭会一并撤销旧的长期凭证。
+              </div>
+            ) : null}
+          </div>
+          <Switch checked={allowOffline} onChange={setAllowOffline} />
+        </div>
+      ) : null}
 
-        {detail.preauthorized ? (
-          <Alert
-            type="info"
-            showIcon
-            style={{ marginBottom: 16 }}
-            message="管理员已预授权以下权限"
-            description="你仍可以拒绝本次请求；拒绝不会修改管理员配置。"
-          />
-        ) : null}
+      <div className="auth-identity">
+        以 {session.data?.displayName ?? session.data?.userName} 身份继续
+      </div>
 
-        <Typography.Text strong>请求的权限</Typography.Text>
-        <Space direction="vertical" size={12} style={{ width: '100%', marginTop: 10 }}>
-          {mainScopes.map((scope) => (
-            <Space key={scope.name} align="start" size={10}>
-              <CheckCircleFilled style={{ color: '#52c41a', marginTop: 4 }} />
-              <Space direction="vertical" size={2}>
-                <Space size={6}>
-                  <Typography.Text strong>{scope.displayName}</Typography.Text>
-                  <Typography.Text type="secondary" code style={{ fontSize: 12 }}>
-                    {scope.name}
-                  </Typography.Text>
-                  {scope.alreadyGranted ? <Tag color="green">已授权</Tag> : null}
-                </Space>
-                {scope.description ? (
-                  <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                    {scope.description}
-                  </Typography.Text>
-                ) : null}
-              </Space>
-            </Space>
-          ))}
-        </Space>
-
-        {detail.resourceIdentifier ? (
-          <>
-            <Divider style={{ margin: '18px 0' }} />
-            <Space direction="vertical" size={2}>
-              <Typography.Text strong>业务资源</Typography.Text>
-              <Typography.Text type="secondary">
-                {detail.resourceDisplayName ?? detail.resourceIdentifier}
-              </Typography.Text>
-              <Typography.Text type="secondary" code style={{ fontSize: 12 }}>
-                {detail.resourceIdentifier}
-              </Typography.Text>
-            </Space>
-          </>
-        ) : null}
-
-        {offlineScope ? (
-          <>
-            <Divider style={{ margin: '18px 0' }} />
-            <Space align="start" style={{ width: '100%', justifyContent: 'space-between' }}>
-              <Space direction="vertical" size={2}>
-                <Typography.Text strong>允许离线访问</Typography.Text>
-                <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                  应用可以在你不活跃时使用刷新令牌。关闭后，本次授权不会签发 refresh token。
-                </Typography.Text>
-                {offlineScope.alreadyGranted ? (
-                  <Typography.Text type="warning" style={{ fontSize: 13 }}>
-                    之前已允许；本次关闭会撤销该同意及现有 refresh token。
-                  </Typography.Text>
-                ) : null}
-              </Space>
-              <Switch checked={allowOffline} onChange={setAllowOffline} />
-            </Space>
-          </>
-        ) : null}
-
-        <Divider style={{ margin: '20px 0 14px' }} />
-
-        <Typography.Paragraph type="secondary" style={{ textAlign: 'center', marginBottom: 16 }}>
-          以 {session.data?.displayName ?? session.data?.userName} 身份继续
-        </Typography.Paragraph>
-
-        <Space style={{ width: '100%', justifyContent: 'flex-end' }}>
-          <Button onClick={() => decide.mutate(false)} loading={decide.isPending}>
-            拒绝
-          </Button>
-          <Button type="primary" onClick={() => decide.mutate(true)} loading={decide.isPending}>
-            允许
-          </Button>
-        </Space>
-      </Card>
-    </div>
+      <div className="auth-actions">
+        <Button onClick={() => decide.mutate(false)} loading={decide.isPending}>
+          拒绝
+        </Button>
+        <Button type="primary" onClick={() => decide.mutate(true)} loading={decide.isPending}>
+          允许
+        </Button>
+      </div>
+    </AuthShell>
   );
 }

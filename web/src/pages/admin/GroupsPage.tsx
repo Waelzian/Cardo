@@ -1,12 +1,15 @@
 import { useState } from 'react';
-import { App as AntApp, Button, Card, Form, Input, Modal, Popconfirm, Space, Table, Typography } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import { App as AntApp, Button, Form, Input, Modal, Popconfirm, Space, Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
 import type { Group } from '../../api/types';
 import { useGroups, useRoles } from '../../hooks';
 import GroupRolesModal from '../../components/admin/groups/GroupRolesModal';
+import Page from '../../components/layout/Page';
+import StationHead from '../../components/layout/StationHead';
+import StateView from '../../components/layout/StateView';
+import { formatDateTime } from '../../lib/format';
 
 interface GroupForm {
   name: string;
@@ -64,14 +67,14 @@ export default function GroupsPage() {
     {
       title: '描述',
       dataIndex: 'description',
-      render: (value: string | null) => value ?? '—',
+      render: (value: string | null) => <span className="text-secondary">{value ?? '—'}</span>,
     },
     { title: '成员数', dataIndex: 'memberCount', width: 100 },
     {
       title: '创建时间',
       dataIndex: 'createdAt',
       width: 180,
-      render: (value: string) => new Date(value).toLocaleString('zh-CN', { hour12: false }),
+      render: (value: string) => <span className="tabular nowrap text-secondary">{formatDateTime(value)}</span>,
     },
     {
       title: '操作',
@@ -107,34 +110,60 @@ export default function GroupsPage() {
   ];
 
   return (
-    <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          用户组
-        </Typography.Title>
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          onClick={() => {
-            form.resetFields();
-            setCreating(true);
-          }}
-        >
-          新建用户组
-        </Button>
-      </Space>
+    <Page>
+      <StationHead
+        title="用户组"
+        code="C-03"
+        description={`共 ${groups.data?.length ?? 0} 个组。`}
+        actions={
+          <Button
+            type="primary"
+            onClick={() => {
+              form.resetFields();
+              setCreating(true);
+            }}
+          >
+            新建用户组
+          </Button>
+        }
+      />
 
-      <Card styles={{ body: { padding: 0 } }}>
-        <Table
-          rowKey="id"
-          size="middle"
-          loading={groups.isLoading}
-          dataSource={groups.data ?? []}
-          columns={columns}
-          pagination={false}
-          locale={{ emptyText: '还没有用户组' }}
-        />
-      </Card>
+      {groups.isLoading ? (
+        <StateView kind="loading" rows={5} columns={5} />
+      ) : groups.isError ? (
+        <StateView kind="error" onRetry={() => groups.refetch()} />
+      ) : (
+        <div className="table-wrap">
+          <Table
+            rowKey="id"
+            size="middle"
+            dataSource={groups.data ?? []}
+            columns={columns}
+            pagination={false}
+            scroll={{ x: 760 }}
+            locale={{
+              emptyText: (
+                <StateView
+                  kind="empty"
+                  title="还没有用户组"
+                  description="创建后，可以把角色一次分给整组人。"
+                  action={
+                    <Button
+                      type="primary"
+                      onClick={() => {
+                        form.resetFields();
+                        setCreating(true);
+                      }}
+                    >
+                      新建用户组
+                    </Button>
+                  }
+                />
+              ),
+            }}
+          />
+        </div>
+      )}
 
       <Modal
         title={editing ? '编辑用户组' : '新建用户组'}
@@ -174,6 +203,6 @@ export default function GroupsPage() {
         onCancel={() => setRolesFor(null)}
         onSaved={() => setRolesFor(null)}
       />
-    </Space>
+    </Page>
   );
 }

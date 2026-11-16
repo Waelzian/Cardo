@@ -3,7 +3,6 @@ import {
   Alert,
   App as AntApp,
   Button,
-  Card,
   Form,
   Input,
   Modal,
@@ -18,6 +17,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
 import type { ResourceDetail, ScopeInfo } from '../../../api/types';
+import Panel from '../../layout/Panel';
 
 interface CreateScopeForm {
   name: string;
@@ -58,7 +58,7 @@ export default function ResourceScopesCard({
         description: values.description?.trim() || null,
       }),
     onSuccess: () => {
-      message.success('Scope 已创建。');
+      message.success('授权范围已创建。');
       close();
       onSaved();
     },
@@ -72,7 +72,7 @@ export default function ResourceScopesCard({
         description: values.description?.trim() || null,
       }),
     onSuccess: () => {
-      message.success('Scope 已更新。');
+      message.success('授权范围已更新。');
       close();
       onSaved();
     },
@@ -82,7 +82,7 @@ export default function ResourceScopesCard({
   const remove = useMutation({
     mutationFn: (id: string) => api.resources.removeScope(id),
     onSuccess: () => {
-      message.success('Scope 已删除。');
+      message.success('授权范围已删除。');
       onSaved();
     },
     onError: (error) => message.error(error instanceof ApiError ? error.message : '删除失败。'),
@@ -90,7 +90,7 @@ export default function ResourceScopesCard({
 
   const columns: ColumnsType<ScopeInfo> = [
     {
-      title: 'Scope 名',
+      title: '授权范围名',
       dataIndex: 'name',
       render: (value: string, record) => (
         <Space size={6}>
@@ -105,7 +105,7 @@ export default function ResourceScopesCard({
       dataIndex: 'description',
       render: (value: string | null) => value ?? '—',
     },
-    { title: '引用客户端', dataIndex: 'clientCount', width: 110 },
+    { title: '引用应用', dataIndex: 'clientCount', width: 110 },
     {
       title: '操作',
       width: 140,
@@ -125,7 +125,7 @@ export default function ResourceScopesCard({
             编辑
           </Button>
           <Popconfirm
-            title="删除后新的授权请求不能再申请该 Scope；已签发令牌保留到过期。"
+            title="删除后新的授权请求不能再申请该授权范围；已签发令牌保留到过期。"
             okText="删除"
             cancelText="取消"
             onConfirm={() => remove.mutate(record.id)}
@@ -140,17 +140,17 @@ export default function ResourceScopesCard({
   ];
 
   return (
-    <Card>
+    <Panel title="授权范围列表">
       <Space direction="vertical" size={16} style={{ width: '100%' }}>
         <Alert
           type="info"
           showIcon
-          message="Scope 名全局唯一，创建后不可更改。"
-          description="业务 Scope 属于当前资源；客户端只能申请管理员给它的 Scope 上限。"
+          message="授权范围名全局唯一，创建后不可更改。"
+          description="业务授权范围属于当前资源；应用只能申请管理员给它的授权范围上限。"
         />
 
         <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-          <Typography.Text strong>{resource.scopes.length} 个 Scope</Typography.Text>
+          <Typography.Text strong>{resource.scopes.length} 个授权范围</Typography.Text>
           <Button
             type="primary"
             icon={<PlusOutlined />}
@@ -159,7 +159,7 @@ export default function ResourceScopesCard({
               setCreating(true);
             }}
           >
-            新建 Scope
+            新建授权范围
           </Button>
         </Space>
 
@@ -172,12 +172,12 @@ export default function ResourceScopesCard({
           locale={{
             emptyText: (
               <Space direction="vertical" size={8} style={{ padding: 24 }}>
-                <Typography.Text strong>还没有 Scope</Typography.Text>
+                <Typography.Text strong>还没有授权范围</Typography.Text>
                 <Typography.Text type="secondary">
-                  例如 orders.read / orders.write。Scope 是客户端申请权限的最小单位。
+                  例如 orders.read / orders.write。授权范围是应用申请权限的最小单位。
                 </Typography.Text>
                 <Button type="primary" onClick={() => setCreating(true)}>
-                  新建 Scope
+                  新建授权范围
                 </Button>
               </Space>
             ),
@@ -186,7 +186,7 @@ export default function ResourceScopesCard({
       </Space>
 
       <Modal
-        title="新建 Scope"
+        title="新建授权范围"
         open={creating}
         onCancel={close}
         onOk={() => createForm.submit()}
@@ -202,10 +202,10 @@ export default function ResourceScopesCard({
         >
           <Form.Item
             name="name"
-            label="Scope 名"
+            label="授权范围名"
             extra="全局唯一，建议用 orders.read 这类前缀。创建后不可更改。"
             rules={[
-              { required: true, message: '请输入 Scope 名。' },
+              { required: true, message: '请输入授权范围名。' },
               { pattern: /^[A-Za-z0-9][A-Za-z0-9._:-]*$/, message: '格式不正确。' },
             ]}
           >
@@ -223,7 +223,7 @@ export default function ResourceScopesCard({
       </Modal>
 
       <Modal
-        title={`编辑 Scope · ${editing?.name ?? ''}`}
+        title={`编辑授权范围· ${editing?.name ?? ''}`}
         open={Boolean(editing)}
         onCancel={close}
         onOk={() => editForm.submit()}
@@ -245,6 +245,6 @@ export default function ResourceScopesCard({
           </Form.Item>
         </Form>
       </Modal>
-    </Card>
+    </Panel>
   );
 }

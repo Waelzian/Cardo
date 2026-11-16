@@ -1,10 +1,11 @@
 import { useEffect, type ReactNode } from 'react';
-import { App as AntApp, Alert, Button, Card, Divider, Form, InputNumber, Select, Space, Switch, Typography } from 'antd';
+import { App as AntApp, Alert, Button, Divider, Form, InputNumber, Select, Space, Switch, Typography } from 'antd';
 import { SaveOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
 import type { MfaPolicy, SecuritySettings } from '../../api/types';
 import { usePlatformInfo, useSecuritySettings } from '../../hooks';
+import StateView from '../layout/StateView';
 
 function SectionTitle({ children }: { children: ReactNode }) {
   return (
@@ -58,8 +59,16 @@ export default function SecuritySettingsCard() {
 
   const mfaConflict = mfaPolicy === 'required' && !totpEnabled && !passkeyEnabled;
 
+  if (settings.isLoading) {
+    return <StateView kind="loading" rows={6} columns={2} />;
+  }
+
+  if (settings.isError) {
+    return <StateView kind="error" onRetry={() => settings.refetch()} />;
+  }
+
   return (
-    <Card loading={settings.isLoading} style={{ maxWidth: 720 }}>
+    <div className="form-wide">
       <Form form={form} layout="vertical" onFinish={(values) => save.mutate(values)}>
         <SectionTitle>注册</SectionTitle>
         <Divider style={{ margin: '12px 0 16px' }} />
@@ -119,14 +128,14 @@ export default function SecuritySettingsCard() {
           <Form.Item name="mfaTotpEnabled" label="启用 TOTP" valuePropName="checked">
             <Switch />
           </Form.Item>
-          <Form.Item name="mfaPasskeyEnabled" label="启用 Passkey" valuePropName="checked">
+          <Form.Item name="mfaPasskeyEnabled" label="启用通行密钥" valuePropName="checked">
             <Switch />
           </Form.Item>
           <Form.Item
             name="mfaPasskeySatisfies"
-            label="Passkey 满足 MFA"
+            label="通行密钥满足多因素认证"
             valuePropName="checked"
-            extra="关闭后，强制 MFA 的用户用 Passkey 登录仍需输入 TOTP。"
+            extra="关闭后，即使用通行密钥登录，也仍需再输入一次验证器验证码。"
           >
             <Switch />
           </Form.Item>
@@ -171,6 +180,6 @@ export default function SecuritySettingsCard() {
           保存安全策略
         </Button>
       </Form>
-    </Card>
+    </div>
   );
 }

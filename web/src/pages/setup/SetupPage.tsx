@@ -5,7 +5,6 @@ import {
   Alert,
   App as AntApp,
   Button,
-  Card,
   Descriptions,
   Divider,
   Form,
@@ -14,12 +13,11 @@ import {
   Space,
   Steps,
   Switch,
-  Typography,
 } from 'antd';
-import { ApiOutlined, SendOutlined } from '@ant-design/icons';
 import { api, ApiError } from '../../api';
 import type { SmtpSettingsInput, TestDatabaseResult } from '../../api/types';
 import { useSetupStatus } from '../../hooks';
+import AuthShell from '../../components/layout/AuthShell';
 
 interface SetupFormValues {
   platformName: string;
@@ -160,226 +158,221 @@ export default function SetupPage() {
   }
 
   return (
-    <div className="centered-page">
-      <Card className="setup-card">
-        <div className="brand-title">
-          <Typography.Title level={3}>初始化平台</Typography.Title>
-          <Typography.Text type="secondary">
-            首次部署需要完成以下步骤，完成后即可登录管理控制台。
-          </Typography.Text>
-        </div>
+    <AuthShell
+      wide
+      title="初始化平台"
+      subtitle="第一次启动需要几步设置，完成后就能登录 Console。"
+    >
+      <Steps current={current} items={steps} style={{ marginBottom: 28 }} />
 
-        <Steps current={current} items={steps} style={{ marginBottom: 28 }} />
+      <Form
+        form={form}
+        layout="vertical"
+        initialValues={{
+          platformName: status.data?.platformName ?? 'MC609',
+          publicBaseUrl: window.location.origin,
+          smtpEnabled: false,
+          smtpPort: 587,
+          smtpUseStartTls: true,
+        }}
+      >
+        {current === 0 && (
+          <Space direction="vertical" size={16} style={{ width: '100%' }}>
+            <Alert
+              type={connected ? 'success' : 'warning'}
+              showIcon
+              message={connected ? '数据库连接正常' : '数据库暂不可用'}
+              description={
+                connected
+                  ? '平台将使用以下连接创建表结构。'
+                  : status.data?.error ?? '请检查启动配置中的 ConnectionStrings:Default 后重试。'
+              }
+            />
 
-        <Form
-          form={form}
-          layout="vertical"
-          initialValues={{
-            platformName: status.data?.platformName ?? 'MC609',
-            publicBaseUrl: window.location.origin,
-            smtpEnabled: false,
-            smtpPort: 587,
-            smtpUseStartTls: true,
-          }}
-        >
-          {current === 0 && (
-            <Space direction="vertical" size={16} style={{ width: '100%' }}>
-              <Alert
-                type={connected ? 'success' : 'warning'}
-                showIcon
-                message={connected ? '数据库连接正常' : '数据库暂不可用'}
-                description={
-                  connected
-                    ? '平台将使用以下连接创建表结构。'
-                    : status.data?.error ?? '请检查启动配置中的 ConnectionStrings:Default 后重试。'
-                }
-              />
+            <Descriptions column={1} bordered size="small" labelStyle={{ whiteSpace: 'nowrap' }}>
+              <Descriptions.Item label="连接目标">
+                {status.data?.connectionTarget ?? '未配置'}
+              </Descriptions.Item>
+              <Descriptions.Item label="服务端版本">
+                {databaseVersion ?? '—'}
+              </Descriptions.Item>
+            </Descriptions>
 
-              <Descriptions column={1} bordered size="small">
-                <Descriptions.Item label="连接目标">
-                  {status.data?.connectionTarget ?? '未配置'}
-                </Descriptions.Item>
-                <Descriptions.Item label="服务端版本">
-                  {databaseVersion ?? '—'}
-                </Descriptions.Item>
-              </Descriptions>
+            <Button onClick={handleTestDatabase} loading={dbBusy}>
+              检测连接
+            </Button>
+          </Space>
+        )}
 
-              <Button icon={<ApiOutlined />} onClick={handleTestDatabase} loading={dbBusy}>
-                检测连接
-              </Button>
-            </Space>
-          )}
+        {current === 1 && (
+          <>
+            <Form.Item
+              name="platformName"
+              label="平台名称"
+              rules={[{ required: true, message: '请填写平台名称。' }]}
+            >
+              <Input placeholder="例如：企业统一身份认证" maxLength={64} />
+            </Form.Item>
 
-          {current === 1 && (
-            <>
-              <Form.Item
-                name="platformName"
-                label="平台名称"
-                rules={[{ required: true, message: '请填写平台名称。' }]}
-              >
-                <Input placeholder="例如：企业统一身份认证" maxLength={64} />
-              </Form.Item>
+            <Form.Item
+              name="publicBaseUrl"
+              label="访问地址"
+              rules={[{ required: true, message: '请填写访问地址。' }]}
+              extra="对外访问的完整地址，例如 https://sso.example.com"
+            >
+              <Input placeholder="https://sso.example.com" />
+            </Form.Item>
+          </>
+        )}
 
-              <Form.Item
-                name="publicBaseUrl"
-                label="访问地址"
-                rules={[{ required: true, message: '请填写访问地址。' }]}
-                extra="对外访问的完整地址，例如 https://sso.example.com"
-              >
-                <Input placeholder="https://sso.example.com" />
-              </Form.Item>
-            </>
-          )}
+        {current === 2 && (
+          <>
+            <Form.Item
+              name="userName"
+              label="管理员登录名"
+              rules={[{ required: true, message: '请填写登录名。' }]}
+              extra="3 到 64 个字符，可使用字母、数字、点、下划线和连字符。"
+            >
+              <Input placeholder="admin" autoComplete="off" />
+            </Form.Item>
 
-          {current === 2 && (
-            <>
-              <Form.Item
-                name="userName"
-                label="管理员登录名"
-                rules={[{ required: true, message: '请填写登录名。' }]}
-                extra="3 到 64 个字符，可使用字母、数字、点、下划线和连字符。"
-              >
-                <Input placeholder="admin" autoComplete="off" />
-              </Form.Item>
+            <Form.Item name="displayName" label="显示名称">
+              <Input placeholder="平台管理员" maxLength={128} />
+            </Form.Item>
 
-              <Form.Item name="displayName" label="显示名称">
-                <Input placeholder="平台管理员" maxLength={128} />
-              </Form.Item>
+            <Form.Item
+              name="email"
+              label="邮箱"
+              rules={[{ type: 'email', message: '邮箱格式不正确。' }]}
+            >
+              <Input placeholder="admin@example.com" autoComplete="off" />
+            </Form.Item>
 
-              <Form.Item
-                name="email"
-                label="邮箱"
-                rules={[{ type: 'email', message: '邮箱格式不正确。' }]}
-              >
-                <Input placeholder="admin@example.com" autoComplete="off" />
-              </Form.Item>
+            <Form.Item
+              name="password"
+              label="密码"
+              rules={[
+                { required: true, message: '请填写密码。' },
+                { min: 10, message: '密码至少 10 个字符。' },
+              ]}
+              extra="至少 10 个字符，需要包含字母和数字。"
+            >
+              <Input.Password placeholder="设置初始密码" autoComplete="new-password" />
+            </Form.Item>
 
-              <Form.Item
-                name="password"
-                label="密码"
-                rules={[
-                  { required: true, message: '请填写密码。' },
-                  { min: 10, message: '密码至少 10 个字符。' },
-                ]}
-                extra="至少 10 个字符，需要包含字母和数字。"
-              >
-                <Input.Password placeholder="设置初始密码" autoComplete="new-password" />
-              </Form.Item>
+            <Form.Item
+              name="confirm"
+              label="确认密码"
+              dependencies={['password']}
+              rules={[
+                { required: true, message: '请再次输入密码。' },
+                ({ getFieldValue }) => ({
+                  validator(_, value) {
+                    return !value || getFieldValue('password') === value
+                      ? Promise.resolve()
+                      : Promise.reject(new Error('两次输入的密码不一致。'));
+                  },
+                }),
+              ]}
+            >
+              <Input.Password placeholder="再次输入密码" autoComplete="new-password" />
+            </Form.Item>
+          </>
+        )}
 
-              <Form.Item
-                name="confirm"
-                label="确认密码"
-                dependencies={['password']}
-                rules={[
-                  { required: true, message: '请再次输入密码。' },
-                  ({ getFieldValue }) => ({
-                    validator(_, value) {
-                      return !value || getFieldValue('password') === value
-                        ? Promise.resolve()
-                        : Promise.reject(new Error('两次输入的密码不一致。'));
-                    },
-                  }),
-                ]}
-              >
-                <Input.Password placeholder="再次输入密码" autoComplete="new-password" />
-              </Form.Item>
-            </>
-          )}
+        {current === 3 && (
+          <>
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 16 }}
+              message="邮件服务用于发送邀请和密码重置链接，可以稍后在平台设置中配置。"
+            />
 
-          {current === 3 && (
-            <>
-              <Alert
-                type="info"
-                showIcon
-                style={{ marginBottom: 16 }}
-                message="邮件服务用于发送邀请和密码重置链接，可以稍后在平台设置中配置。"
-              />
+            <Form.Item name="smtpEnabled" label="现在配置邮件服务" valuePropName="checked">
+              <Switch />
+            </Form.Item>
 
-              <Form.Item name="smtpEnabled" label="现在配置邮件服务" valuePropName="checked">
-                <Switch />
-              </Form.Item>
+            {smtpEnabled && (
+              <>
+                <Form.Item
+                  name="smtpHost"
+                  label="SMTP 服务器"
+                  rules={[{ required: true, message: '请填写 SMTP 服务器地址。' }]}
+                >
+                  <Input placeholder="smtp.example.com" />
+                </Form.Item>
 
-              {smtpEnabled && (
-                <>
+                <Space size={16} style={{ display: 'flex' }}>
                   <Form.Item
-                    name="smtpHost"
-                    label="SMTP 服务器"
-                    rules={[{ required: true, message: '请填写 SMTP 服务器地址。' }]}
+                    name="smtpPort"
+                    label="端口"
+                    rules={[{ required: true, message: '请填写端口。' }]}
+                    style={{ flex: 1 }}
                   >
-                    <Input placeholder="smtp.example.com" />
-                  </Form.Item>
-
-                  <Space size={16} style={{ display: 'flex' }}>
-                    <Form.Item
-                      name="smtpPort"
-                      label="端口"
-                      rules={[{ required: true, message: '请填写端口。' }]}
-                      style={{ flex: 1 }}
-                    >
-                      <InputNumber min={1} max={65535} style={{ width: '100%' }} />
-                    </Form.Item>
-
-                    <Form.Item
-                      name="smtpUseStartTls"
-                      label="使用 STARTTLS"
-                      valuePropName="checked"
-                      style={{ flex: 1 }}
-                    >
-                      <Switch />
-                    </Form.Item>
-                  </Space>
-
-                  <Form.Item name="smtpUser" label="账号">
-                    <Input placeholder="留空表示不认证" autoComplete="off" />
-                  </Form.Item>
-
-                  <Form.Item name="smtpPassword" label="密码">
-                    <Input.Password placeholder="SMTP 密码" autoComplete="new-password" />
+                    <InputNumber min={1} max={65535} style={{ width: '100%' }} />
                   </Form.Item>
 
                   <Form.Item
-                    name="smtpFrom"
-                    label="发件人"
-                    rules={[{ required: true, message: '请填写发件人地址。' }]}
+                    name="smtpUseStartTls"
+                    label="使用 STARTTLS"
+                    valuePropName="checked"
+                    style={{ flex: 1 }}
                   >
-                    <Input placeholder="noreply@example.com" />
+                    <Switch />
                   </Form.Item>
+                </Space>
 
-                  <Divider />
+                <Form.Item name="smtpUser" label="账号">
+                  <Input placeholder="留空表示不认证" autoComplete="off" />
+                </Form.Item>
 
-                  <Form.Item
-                    name="smtpTestTo"
-                    label="测试收件地址"
-                    rules={[{ type: 'email', message: '邮箱格式不正确。' }]}
-                  >
-                    <Input placeholder="填写后可先发一封测试邮件" />
-                  </Form.Item>
+                <Form.Item name="smtpPassword" label="密码">
+                  <Input.Password placeholder="SMTP 密码" autoComplete="new-password" />
+                </Form.Item>
 
-                  <Button icon={<SendOutlined />} onClick={handleTestEmail} loading={emailBusy}>
-                    发送测试邮件
-                  </Button>
-                </>
-              )}
-            </>
-          )}
-        </Form>
+                <Form.Item
+                  name="smtpFrom"
+                  label="发件人"
+                  rules={[{ required: true, message: '请填写发件人地址。' }]}
+                >
+                  <Input placeholder="noreply@example.com" />
+                </Form.Item>
 
-        <div className="setup-footer">
-          <Button disabled={current === 0} onClick={() => setCurrent((value) => value - 1)}>
-            上一步
+                <Divider />
+
+                <Form.Item
+                  name="smtpTestTo"
+                  label="测试收件地址"
+                  rules={[{ type: 'email', message: '邮箱格式不正确。' }]}
+                >
+                  <Input placeholder="填写后可先发一封测试邮件" />
+                </Form.Item>
+
+                <Button onClick={handleTestEmail} loading={emailBusy}>
+                  发送测试邮件
+                </Button>
+              </>
+            )}
+          </>
+        )}
+      </Form>
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 24 }}>
+        <Button disabled={current === 0} onClick={() => setCurrent((value) => value - 1)}>
+          上一步
+        </Button>
+
+        {current < steps.length - 1 ? (
+          <Button type="primary" onClick={handleNext} disabled={current === 0 && !connected}>
+            下一步
           </Button>
-
-          {current < steps.length - 1 ? (
-            <Button type="primary" onClick={handleNext} disabled={current === 0 && !connected}>
-              下一步
-            </Button>
-          ) : (
-            <Button type="primary" onClick={handleFinish} loading={submitting}>
-              完成初始化
-            </Button>
-          )}
-        </div>
-      </Card>
-    </div>
+        ) : (
+          <Button type="primary" onClick={handleFinish} loading={submitting}>
+            完成初始化
+          </Button>
+        )}
+      </div>
+    </AuthShell>
   );
 }

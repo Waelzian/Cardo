@@ -3,7 +3,6 @@ import {
   Alert,
   App as AntApp,
   Button,
-  Card,
   Divider,
   Form,
   Input,
@@ -15,6 +14,7 @@ import {
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
 import type { ResourceDetail } from '../../../api/types';
+import Panel from '../../layout/Panel';
 
 interface ResourceForm {
   displayName: string;
@@ -59,7 +59,7 @@ export default function ResourceBasicsCard({
   });
 
   return (
-    <Card>
+    <Panel title="基本信息">
       <Form<ResourceForm>
         form={form}
         layout="vertical"
@@ -76,7 +76,7 @@ export default function ResourceBasicsCard({
         <Form.Item label="资源标识符">
           <Typography.Text code>{resource.summary.identifier}</Typography.Text>
           <Typography.Paragraph type="secondary" style={{ marginBottom: 0, marginTop: 4 }}>
-            这是 access token 的 aud 值，创建后不可更改。
+            这是访问凭证里的资源标识，创建后不可更改。
           </Typography.Paragraph>
         </Form.Item>
 
@@ -88,7 +88,7 @@ export default function ResourceBasicsCard({
           <Input.TextArea rows={2} maxLength={512} showCount />
         </Form.Item>
 
-        <Form.Item name="accessTokenLifetimeSeconds" label="access token 默认有效期（秒）" extra="留空使用平台默认值。">
+        <Form.Item name="accessTokenLifetimeSeconds" label="访问凭证默认有效期（秒）" extra="留空使用平台默认值。">
           <InputNumber min={60} max={3600} step={60} style={{ width: 180 }} placeholder="平台默认" />
         </Form.Item>
 
@@ -105,7 +105,7 @@ export default function ResourceBasicsCard({
       <Alert
         type="warning"
         showIcon
-        message="删除资源前必须先删除其 Scope，并解除客户端与用户同意记录的引用。"
+        message="删除资源前必须先删除其授权范围，并解除应用与用户同意记录的引用。"
         action={
           <Popconfirm
             title="确定删除这个资源？"
@@ -119,6 +119,6 @@ export default function ResourceBasicsCard({
           </Popconfirm>
         }
       />
-    </Card>
+    </Panel>
   );
 }

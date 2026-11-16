@@ -3,7 +3,6 @@ import {
   Alert,
   App as AntApp,
   Button,
-  Card,
   Modal,
   Popconfirm,
   Space,
@@ -15,6 +14,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
 import type { ClientDetail, ClientSecretInfo } from '../../../api/types';
+import Panel from '../../layout/Panel';
 
 export default function ClientSecretsCard({
   client,
@@ -71,7 +71,7 @@ export default function ClientSecretsCard({
       render: (_, record) =>
         record.revokedAt ? null : (
           <Popconfirm
-            title={activeCount <= 1 ? '这是最后一个可用密钥，撤销后客户端将无法认证。' : '确定撤销这个密钥？'}
+            title={activeCount <= 1 ? '这是最后一个可用密钥，撤销后应用将无法认证。' : '确定撤销这个密钥？'}
             okText="撤销"
             cancelText="取消"
             onConfirm={() => revoke.mutate(record.id)}
@@ -86,25 +86,25 @@ export default function ClientSecretsCard({
 
   if (!confidential) {
     return (
-      <Card>
+      <Panel title="应用密钥">
         <Alert
           type="info"
           showIcon
-          message="公开客户端不持有客户端密钥"
-          description="浏览器 SPA、原生应用和设备客户端不能内置长期密钥；它们使用 PKCE 或设备码流程。"
+          message="公开应用不持有应用密钥"
+          description="浏览器应用、手机应用和设备不能内置长期密钥；它们用一次性的授权码校验（PKCE）或设备码流程。"
         />
-      </Card>
+      </Panel>
     );
   }
 
   return (
-    <Card>
+    <Panel title="应用密钥">
       <Space direction="vertical" size={16} style={{ width: '100%' }}>
         <Alert
           type="info"
           showIcon
-          message="客户端密钥只在创建时显示一次。"
-          description="轮换时先新建密钥，切换客户端配置后再撤销旧密钥，避免中断。"
+          message="应用密钥只在创建时显示一次。"
+          description="轮换时先新建密钥，切换应用配置后再撤销旧密钥，避免中断。"
         />
 
         <Space style={{ width: '100%', justifyContent: 'space-between' }}>
@@ -125,7 +125,7 @@ export default function ClientSecretsCard({
       </Space>
 
       <Modal
-        title="新的客户端密钥"
+        title="新的应用密钥"
         open={Boolean(plaintext)}
         onCancel={() => setPlaintext(null)}
         footer={
@@ -145,6 +145,6 @@ export default function ClientSecretsCard({
           {plaintext}
         </Typography.Paragraph>
       </Modal>
-    </Card>
+    </Panel>
   );
 }

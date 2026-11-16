@@ -1,38 +1,29 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Alert,
-  App as AntApp,
-  Button,
-  Card,
-  Input,
-  Modal,
-  Select,
-  Space,
-  Table,
-  Tag,
-  Typography,
-} from 'antd';
-import { PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { Alert, App as AntApp, Button, Input, Modal, Select, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../../api';
 import type { ClientSummary, OidcClientType } from '../../../api/types';
 import { useClients } from '../../../hooks';
 import CreateClientModal from '../../../components/admin/clients/CreateClientModal';
+import Page from '../../../components/layout/Page';
+import StationHead from '../../../components/layout/StationHead';
+import StateView from '../../../components/layout/StateView';
+import { formatDateTime } from '../../../lib/format';
 
-const typeMeta: Record<OidcClientType, { label: string; color: string }> = {
-  web: { label: '服务端 Web', color: 'blue' },
-  spa: { label: '浏览器 SPA', color: 'cyan' },
-  native: { label: '原生应用', color: 'geekblue' },
-  device: { label: '设备', color: 'purple' },
-  service: { label: '服务', color: 'gold' },
+const typeLabels: Record<OidcClientType, string> = {
+  web: '服务端 Web',
+  spa: '浏览器 SPA',
+  native: '原生应用',
+  device: '设备',
+  service: '服务',
 };
 
 const grantLabels: Record<string, string> = {
   authorization_code: '授权码',
   refresh_token: '刷新令牌',
-  client_credentials: '客户端凭据',
+  client_credentials: '应用凭据',
   'urn:ietf:params:oauth:grant-type:device_code': '设备码',
 };
 
@@ -59,19 +50,26 @@ export default function ClientsPage() {
       title: 'client_id',
       dataIndex: 'clientId',
       render: (value: string, record) => (
-        <Space direction="vertical" size={0}>
-          <Typography.Link onClick={() => navigate(`/admin/clients/${record.id}`)}>{value}</Typography.Link>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {record.displayName}
-          </Typography.Text>
-        </Space>
+        <div>
+          <a
+            className="cell-main cell-mono"
+            href={`/admin/clients/${record.id}`}
+            onClick={(event) => {
+              event.preventDefault();
+              navigate(`/admin/clients/${record.id}`);
+            }}
+          >
+            {value}
+          </a>
+          <div className="cell-sub">{record.displayName}</div>
+        </div>
       ),
     },
     {
       title: '类型',
       dataIndex: 'type',
       width: 130,
-      render: (value: OidcClientType) => <Tag color={typeMeta[value].color}>{typeMeta[value].label}</Tag>,
+      render: (value: OidcClientType) => <Tag>{typeLabels[value] ?? value}</Tag>,
     },
     {
       title: '授权模式',
@@ -89,38 +87,44 @@ export default function ClientsPage() {
       title: '状态',
       dataIndex: 'enabled',
       width: 90,
-      render: (value: boolean) => (value ? <Tag color="green">启用</Tag> : <Tag>停用</Tag>),
+      render: (value: boolean) => (
+        <span className="nowrap">
+          <span className={value ? 'status-dot' : 'status-dot danger'} />
+          {value ? '启用' : '停用'}
+        </span>
+      ),
     },
     {
       title: '更新时间',
       dataIndex: 'updatedAt',
       width: 180,
-      render: (value: string) => new Date(value).toLocaleString('zh-CN', { hour12: false }),
+      render: (value: string) => <span className="tabular nowrap text-secondary">{formatDateTime(value)}</span>,
     },
   ];
 
   return (
-    <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      <Space style={{ width: '100%', justifyContent: 'space-between' }} align="center">
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          客户端
-        </Typography.Title>
-        <Space>
-          <Button icon={<ReloadOutlined />} onClick={() => clients.refetch()} loading={clients.isFetching}>
-            刷新
-          </Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-            新建客户端
-          </Button>
-        </Space>
-      </Space>
+    <Page>
+      <StationHead
+        title="应用"
+        code="C-04"
+        description={`共 ${clients.data?.total ?? 0} 个应用在用这张通行证。`}
+        actions={
+          <>
+            <Button onClick={() => clients.refetch()} loading={clients.isFetching}>
+              刷新
+            </Button>
+            <Button type="primary" onClick={() => setCreating(true)}>
+              新建应用
+            </Button>
+          </>
+        }
+      />
 
-      <Space wrap>
+      <div className="filters">
         <Input
           allowClear
-          prefix={<SearchOutlined />}
           placeholder="搜索 client_id 或显示名称"
-          style={{ width: 260 }}
+          style={{ width: 280 }}
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
@@ -136,7 +140,7 @@ export default function ClientsPage() {
             setType(value);
             setPage(1);
           }}
-          options={Object.entries(typeMeta).map(([value, meta]) => ({ value, label: meta.label }))}
+          options={Object.entries(typeLabels).map(([value, label]) => ({ value, label }))}
         />
         <Select
           allowClear
@@ -152,38 +156,46 @@ export default function ClientsPage() {
             { value: false, label: '停用' },
           ]}
         />
-      </Space>
+        <span className="filter-count">{clients.data?.total ?? 0} 个应用</span>
+      </div>
 
-      <Card styles={{ body: { padding: 0 } }}>
-        <Table
-          rowKey="id"
-          size="middle"
-          loading={clients.isLoading}
-          dataSource={clients.data?.items ?? []}
-          columns={columns}
-          locale={{
-            emptyText: (
-              <Space direction="vertical" size={8} style={{ padding: 24 }}>
-                <Typography.Text strong>还没有客户端</Typography.Text>
-                <Typography.Text type="secondary">
-                  创建客户端后，业务应用才能通过 OIDC 接入并申请令牌。
-                </Typography.Text>
-                <Button type="primary" onClick={() => setCreating(true)}>
-                  新建客户端
-                </Button>
-              </Space>
-            ),
-          }}
-          pagination={{
-            current: page,
-            pageSize: 20,
-            total: clients.data?.total ?? 0,
-            showSizeChanger: false,
-            onChange: setPage,
-            showTotal: (total) => `共 ${total} 个客户端`,
-          }}
-        />
-      </Card>
+      {clients.isLoading ? (
+        <StateView kind="loading" rows={6} columns={6} />
+      ) : clients.isError ? (
+        <StateView kind="error" onRetry={() => clients.refetch()} />
+      ) : (
+        <div className="table-wrap">
+          <Table
+            rowKey="id"
+            size="middle"
+            dataSource={clients.data?.items ?? []}
+            columns={columns}
+            scroll={{ x: 1000 }}
+            locale={{
+              emptyText: (
+                <StateView
+                  kind="empty"
+                  title="还没有应用"
+                  description="创建应用后，业务应用才能通过 OIDC 接入并申请令牌。"
+                  action={
+                    <Button type="primary" onClick={() => setCreating(true)}>
+                      新建应用
+                    </Button>
+                  }
+                />
+              ),
+            }}
+            pagination={{
+              current: page,
+              pageSize: 20,
+              total: clients.data?.total ?? 0,
+              showSizeChanger: false,
+              onChange: setPage,
+              showTotal: (total) => `共 ${total} 个应用`,
+            }}
+          />
+        </div>
+      )}
 
       <CreateClientModal
         open={creating}
@@ -194,14 +206,14 @@ export default function ClientsPage() {
           if (value) {
             setSecret({ clientId: id, value });
           } else {
-            message.success('客户端已创建。');
+            message.success('应用已创建。');
             navigate(`/admin/clients/${id}`);
           }
         }}
       />
 
       <Modal
-        title="客户端密钥"
+        title="应用密钥"
         open={Boolean(secret)}
         onCancel={() => {
           const id = secret?.clientId;
@@ -228,10 +240,33 @@ export default function ClientsPage() {
           style={{ marginBottom: 16 }}
           message="密钥只显示一次。关闭后无法再次查看，只能重新生成。"
         />
-        <Typography.Paragraph copyable={{ text: secret?.value ?? '' }} code style={{ marginBottom: 0 }}>
+        <pre
+          className="mono"
+          style={{
+            margin: 0,
+            padding: 12,
+            border: '1px solid var(--rule)',
+            borderRadius: 8,
+            background: '#f7f9fc',
+            whiteSpace: 'pre-wrap',
+            wordBreak: 'break-all',
+            userSelect: 'all',
+          }}
+        >
           {secret?.value}
-        </Typography.Paragraph>
+        </pre>
+        <Button
+          style={{ marginTop: 12 }}
+          onClick={async () => {
+            if (secret) {
+              await navigator.clipboard.writeText(secret.value);
+              message.success('密钥已复制。');
+            }
+          }}
+        >
+          复制密钥
+        </Button>
       </Modal>
-    </Space>
+    </Page>
   );
 }

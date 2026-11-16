@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Button, Card, Result, Spin } from 'antd';
+import { Button } from 'antd';
 import { api, ApiError } from '../../api';
+import AuthShell from '../../components/layout/AuthShell';
+import StateView from '../../components/layout/StateView';
 
 export default function VerifyEmailPage() {
   const { token = '' } = useParams();
@@ -33,39 +35,26 @@ export default function VerifyEmailPage() {
 
   if (state === 'working') {
     return (
-      <div className="centered-page">
-        <Spin size="large" tip="正在验证邮箱" />
-      </div>
+      <AuthShell title="验证邮箱" subtitle="正在确认验证链接。">
+        <StateView kind="loading" rows={3} columns={2} />
+      </AuthShell>
     );
   }
 
   return (
-    <div className="centered-page">
-      <Card className="auth-card">
-        {state === 'ok' ? (
-          <Result
-            status="success"
-            title="邮箱验证完成"
-            subTitle="账号已激活，现在可以登录了。"
-            extra={
-              <Button type="primary" onClick={() => navigate('/login')}>
-                前往登录
-              </Button>
-            }
-          />
-        ) : (
-          <Result
-            status="warning"
-            title="验证链接不可用"
-            subTitle={errorText || '链接可能已过期或已被使用。'}
-            extra={
-              <Button type="primary" onClick={() => navigate('/login')}>
-                前往登录
-              </Button>
-            }
-          />
-        )}
-      </Card>
-    </div>
+    <AuthShell title="验证邮箱">
+      <StateView
+        kind={state === 'ok' ? 'empty' : 'error'}
+        title={state === 'ok' ? '邮箱验证完成' : '验证链接不可用'}
+        description={
+          state === 'ok' ? '账号已激活，现在可以登录了。' : errorText || '链接可能已过期或已被使用。'
+        }
+        action={
+          <Button type="primary" onClick={() => navigate('/login')}>
+            前往登录
+          </Button>
+        }
+      />
+    </AuthShell>
   );
 }

@@ -16,11 +16,11 @@ interface ClientForm {
 }
 
 const typeOptions = [
-  { value: 'web', label: '服务端 Web（机密客户端）' },
-  { value: 'spa', label: '浏览器 SPA（公开客户端）' },
-  { value: 'native', label: '原生应用（公开客户端）' },
+  { value: 'web', label: '服务端 Web（机密应用）' },
+  { value: 'spa', label: '浏览器 SPA（公开应用）' },
+  { value: 'native', label: '原生应用（公开应用）' },
   { value: 'device', label: '设备（设备码流程）' },
-  { value: 'service', label: '服务（客户端凭据）' },
+  { value: 'service', label: '服务（应用凭据）' },
 ];
 
 function needsRedirectUri(type: OidcClientType) {
@@ -56,7 +56,7 @@ export default function CreateClientModal({
       form.resetFields();
     },
     onError: (error) => {
-      message.error(error instanceof ApiError ? error.message : '创建客户端失败。');
+      message.error(error instanceof ApiError ? error.message : '创建应用失败。');
     },
   });
 
@@ -85,7 +85,7 @@ export default function CreateClientModal({
 
   return (
     <Modal
-      title="新建客户端"
+      title="新建应用"
       open={open}
       onCancel={() => {
         form.resetFields();
@@ -101,7 +101,7 @@ export default function CreateClientModal({
         type="info"
         showIcon
         style={{ marginBottom: 16 }}
-        message="创建后配置资源和 Scope；密钥只在创建成功时显示一次。"
+        message="创建后配置资源和授权范围；密钥只在创建成功时显示一次。"
       />
       <Form
         form={form}
@@ -134,7 +134,7 @@ export default function CreateClientModal({
           <Input.TextArea rows={2} maxLength={512} showCount />
         </Form.Item>
 
-        <Form.Item name="type" label="客户端类型" rules={[{ required: true }]}>
+        <Form.Item name="type" label="应用类型" rules={[{ required: true }]}>
           <Select options={typeOptions} />
         </Form.Item>
 
@@ -159,7 +159,7 @@ export default function CreateClientModal({
           <Select
             options={[
               { value: 'user', label: '用户确认（首次授权显示同意页）' },
-              { value: 'preauthorized', label: '管理员预授权（普通 Scope 不显示同意页）' },
+              { value: 'preauthorized', label: '管理员预授权（普通授权范围不显示同意页）' },
             ]}
           />
         </Form.Item>
@@ -168,7 +168,7 @@ export default function CreateClientModal({
           name="allowOfflineAccess"
           label="允许离线访问"
           valuePropName="checked"
-          extra={type === 'service' ? '服务客户端使用客户端凭据，不签发 refresh token。' : '实际签发仍需用户单独确认。'}
+          extra={type === 'service' ? '服务应用直接用自己的密钥换令牌，不发刷新令牌。' : '实际签发仍需用户单独确认。'}
         >
           <Switch disabled={!['web', 'spa', 'native', 'device'].includes(type)} />
         </Form.Item>
@@ -178,7 +178,7 @@ export default function CreateClientModal({
         </Form.Item>
 
         <Typography.Text type="secondary">
-          {allowOfflineAccess ? '创建后会默认允许 openid、profile、email，并在详情页继续配置资源与 Scope。' : '创建后会默认允许 openid、profile、email。'}
+          {allowOfflineAccess ? '创建后会默认允许 openid、profile、email，并在详情页继续配置资源与授权范围。' : '创建后会默认允许 openid、profile、email。'}
         </Typography.Text>
       </Form>
     </Modal>

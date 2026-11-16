@@ -1,22 +1,15 @@
 import { useState } from 'react';
-import {
-  Alert,
-  App as AntApp,
-  Button,
-  Card,
-  Popconfirm,
-  Space,
-  Table,
-  Tag,
-  Typography,
-} from 'antd';
-import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Alert, App as AntApp, Button, Popconfirm, Space, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
 import type { RoleInfo } from '../../api/types';
 import { usePermissionCatalog, useRoles } from '../../hooks';
 import RoleFormModal from '../../components/admin/roles/RoleFormModal';
+import Page from '../../components/layout/Page';
+import StationHead from '../../components/layout/StationHead';
+import StateView from '../../components/layout/StateView';
+import { formatDateTime } from '../../lib/format';
 
 export default function RolesPage() {
   const queryClient = useQueryClient();
@@ -46,7 +39,7 @@ export default function RolesPage() {
       dataIndex: 'name',
       render: (value: string, record) => (
         <Space size={6}>
-          <Typography.Text strong>{value}</Typography.Text>
+          <span style={{ fontWeight: 500 }}>{value}</span>
           {record.isBuiltin ? <Tag color="blue">内置</Tag> : <Tag>自定义</Tag>}
         </Space>
       ),
@@ -54,28 +47,28 @@ export default function RolesPage() {
     {
       title: '说明',
       dataIndex: 'description',
-      render: (value: string | null) => value ?? '—',
+      render: (value: string | null) => <span className="text-secondary">{value ?? '—'}</span>,
     },
     {
       title: '权限数',
       dataIndex: 'permissions',
       width: 100,
-      render: (value: string[]) => value.length,
+      render: (value: string[]) => <span className="tabular">{value.length}</span>,
     },
     {
       title: '分配',
-      width: 160,
+      width: 170,
       render: (_, record) => (
-        <Typography.Text type="secondary">
+        <span className="text-secondary tabular">
           {record.userCount} 个用户 · {record.groupCount} 个组
-        </Typography.Text>
+        </span>
       ),
     },
     {
       title: '创建时间',
       dataIndex: 'createdAt',
       width: 180,
-      render: (value: string) => new Date(value).toLocaleString('zh-CN', { hour12: false }),
+      render: (value: string) => <span className="tabular nowrap text-secondary">{formatDateTime(value)}</span>,
     },
     {
       title: '操作',
@@ -110,46 +103,73 @@ export default function RolesPage() {
   ];
 
   return (
-    <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          角色与权限
-        </Typography.Title>
-        <Space>
-          <Button icon={<ReloadOutlined />} onClick={refresh} loading={roles.isFetching}>
-            刷新
-          </Button>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => {
-              setEditing(null);
-              setOpen(true);
-            }}
-          >
-            新建角色
-          </Button>
-        </Space>
-      </Space>
+    <Page>
+      <StationHead
+        title="角色与权限"
+        code="C-06"
+        description={`共 ${roles.data?.length ?? 0} 个角色。`}
+        actions={
+          <>
+            <Button onClick={refresh} loading={roles.isFetching}>
+              刷新
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                setEditing(null);
+                setOpen(true);
+              }}
+            >
+              新建角色
+            </Button>
+          </>
+        }
+      />
 
       <Alert
         type="info"
         showIcon
-        message="角色可分配给用户或用户组。"
-        description="用户在“用户详情”中分配角色；用户组在“用户组”页面分配。内置平台管理员拥有全部权限。"
+        style={{ margin: '0 0 16px' }}
+        message="角色可以分给人，也可以分给组。"
+        description="在用户的详情页分配给人，在用户组页面分配给整组。内置的平台管理员拥有全部权限。"
       />
 
-      <Card styles={{ body: { padding: 0 } }}>
-        <Table
-          rowKey="id"
-          size="middle"
-          loading={roles.isLoading}
-          dataSource={roles.data ?? []}
-          columns={columns}
-          pagination={false}
-          locale={{ emptyText: '还没有角色' }}
-        />
-      </Card>
+      {roles.isLoading ? (
+        <StateView kind="loading" rows={5} columns={5} />
+      ) : roles.isError ? (
+        <StateView kind="error" onRetry={() => roles.refetch()} />
+      ) : (
+        <div className="table-wrap">
+          <Table
+            rowKey="id"
+            size="middle"
+            dataSource={roles.data ?? []}
+            columns={columns}
+            pagination={false}
+            scroll={{ x: 900 }}
+            locale={{
+              emptyText: (
+                <StateView
+                  kind="empty"
+                  title="还没有角色"
+                  description="创建角色并勾选权限后，就能分给人或组。"
+                  action={
+                    <Button
+                      type="primary"
+                      onClick={() => {
+                        setEditing(null);
+                        setOpen(true);
+                      }}
+                    >
+                      新建角色
+                    </Button>
+                  }
+                />
+              ),
+            }}
+          />
+        </div>
+      )}
 
       <RoleFormModal
         open={open}
@@ -165,6 +185,6 @@ export default function RolesPage() {
           refresh();
         }}
       />
-    </Space>
+    </Page>
   );
 }

@@ -4,19 +4,13 @@ import {
   Alert,
   App as AntApp,
   Button,
-  Card,
   Descriptions,
-  Empty,
   Input,
   Modal,
   Popconfirm,
-  Space,
-  Spin,
   Tabs,
   Tag,
-  Typography,
 } from 'antd';
-import { ArrowLeftOutlined, DeleteOutlined, SafetyOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
 import { useGroups, useRoles, useUser, useUserSessions } from '../../hooks';
@@ -24,16 +18,17 @@ import type { UserStatus } from '../../api/types';
 import UserProfileForm from '../../components/admin/UserProfileForm';
 import InvitationResultModal from '../../components/InvitationResultModal';
 import SessionTable from '../../components/SessionTable';
+import Page from '../../components/layout/Page';
+import StationHead from '../../components/layout/StationHead';
+import StateView from '../../components/layout/StateView';
+import Panel from '../../components/layout/Panel';
+import { formatDateTime } from '../../lib/format';
 
-const statusMeta: Record<UserStatus, { color: string; label: string }> = {
-  pending: { color: 'gold', label: '待激活' },
-  active: { color: 'green', label: '已启用' },
-  disabled: { color: 'default', label: '已停用' },
+const statusMeta: Record<UserStatus, { label: string; dot: string }> = {
+  pending: { label: '待激活', dot: 'warn' },
+  active: { label: '已启用', dot: '' },
+  disabled: { label: '已停用', dot: 'danger' },
 };
-
-function formatDate(value: string | null | undefined) {
-  return value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '—';
-}
 
 export default function UserDetailPage() {
   const { id } = useParams();
@@ -66,7 +61,7 @@ export default function UserDetailPage() {
   const resetMfa = useMutation({
     mutationFn: () => api.users.resetMfa(id!),
     onSuccess: () => {
-      message.success('MFA 绑定已清除，该用户的会话已结束。');
+      message.success('多因素认证已清除，该用户的会话已结束。');
       refresh();
     },
     onError: (error) => message.error(error instanceof ApiError ? error.message : '操作失败。'),
@@ -101,168 +96,207 @@ export default function UserDetailPage() {
 
   if (user.isLoading) {
     return (
-      <div style={{ padding: 48, textAlign: 'center' }}>
-        <Spin />
-      </div>
+      <Page>
+        <StationHead title="用户详情" backTo="/admin/users" />
+        <StateView kind="loading" rows={6} columns={3} />
+      </Page>
+    );
+  }
+
+  if (user.isError) {
+    return (
+      <Page>
+        <StationHead title="用户详情" backTo="/admin/users" />
+        <StateView kind="error" onRetry={() => user.refetch()} />
+      </Page>
     );
   }
 
   if (!user.data) {
-    return <Empty description="用户不存在" />;
+    return (
+      <Page>
+        <StationHead title="用户详情" backTo="/admin/users" />
+        <StateView
+          kind="empty"
+          title="用户不存在"
+          description="该账号可能已被删除，或链接有误。"
+          action={<Button onClick={() => navigate('/admin/users')}>返回用户列表</Button>}
+        />
+      </Page>
+    );
   }
 
   const detail = user.data;
   const status = statusMeta[detail.status];
 
   return (
-    <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      <Space style={{ width: '100%', justifyContent: 'space-between' }} align="center" wrap>
-        <Space align="center">
-          <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/admin/users')} />
-          <Typography.Title level={4} style={{ margin: 0 }}>
-            {detail.displayName}
-          </Typography.Title>
-          <Typography.Text type="secondary">{detail.userName}</Typography.Text>
-          <Tag color={status.color}>{status.label}</Tag>
-          {detail.roles.map((role) => (
-            <Tag key={role.id} color={role.isBuiltin ? 'blue' : 'default'}>
-              {role.name}
-            </Tag>
-          ))}
-        </Space>
-
-        <Space wrap>
-          {detail.status === 'pending' ? (
-            <Button onClick={() => resend.mutate()} loading={resend.isPending}>
-              重发邀请
-            </Button>
-          ) : null}
-
-          {detail.status === 'active' ? (
-            <Popconfirm
-              title="停用后该用户的所有会话会立即失效。"
-              okText="停用"
-              cancelText="取消"
-              onConfirm={() => setStatus.mutate('disabled')}
-            >
-              <Button danger loading={setStatus.isPending}>
-                停用账号
+    <Page>
+      <StationHead
+        backTo="/admin/users"
+        title={detail.displayName}
+        description={[detail.userName, status.label, detail.roles.map((role) => role.name).join('、')].filter(Boolean).join(' · ')}
+        actions={
+          <>
+            {detail.status === 'pending' ? (
+              <Button onClick={() => resend.mutate()} loading={resend.isPending}>
+                重发邀请
               </Button>
-            </Popconfirm>
-          ) : (
-            <Button type="primary" ghost onClick={() => setStatus.mutate('active')} loading={setStatus.isPending}>
-              启用账号
-            </Button>
-          )}
+            ) : null}
 
-          <Button
-            icon={<SafetyOutlined />}
-            onClick={() => resetMfa.mutate()}
-            loading={resetMfa.isPending}
-            disabled={!detail.hasTotp && detail.passkeyCount === 0}
-          >
-            重置 MFA
-          </Button>
-
-          <Button danger icon={<DeleteOutlined />} onClick={() => setDeleteOpen(true)}>
-            删除
-          </Button>
-        </Space>
-      </Space>
+            {detail.status === 'active' ? (
+              <Popconfirm
+                title="停用后该用户的所有会话会立即失效。"
+                okText="停用"
+                cancelText="取消"
+                onConfirm={() => setStatus.mutate('disabled')}
+              >
+                <Button danger loading={setStatus.isPending}>
+                  停用账号
+                </Button>
+              </Popconfirm>
+            ) : (
+              <Button type="primary" onClick={() => setStatus.mutate('active')} loading={setStatus.isPending}>
+                启用账号
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {detail.status === 'pending' && detail.invitationExpiresAt ? (
         <Alert
           type="info"
           showIcon
+          style={{ marginBottom: 20 }}
           message="账号待激活"
-          description={`邀请链接有效期至 ${formatDate(detail.invitationExpiresAt)}。重发邀请会让旧链接失效。`}
+          description={`邀请链接有效期至 ${formatDateTime(detail.invitationExpiresAt)}。重发邀请会让旧链接失效。`}
         />
       ) : null}
 
-      <Tabs
-        items={[
-          {
-            key: 'profile',
-            label: '资料与权限',
-            children: (
-              <Card>
-                <UserProfileForm
-                  user={detail}
-                  groups={groups.data ?? []}
-                  roles={roles.data ?? []}
-                />
-              </Card>
-            ),
-          },
-          {
-            key: 'mfa',
-            label: 'MFA',
-            children: (
-              <Card>
-                <Descriptions column={1} bordered size="middle">
-                  <Descriptions.Item label="TOTP">
-                    {detail.hasTotp ? <Tag color="green">已绑定</Tag> : <Tag>未绑定</Tag>}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="Passkey">
-                    {detail.passkeyCount > 0 ? `${detail.passkeyCount} 个` : '未绑定'}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="要求">
-                    {detail.mfaRequired === null
-                      ? '跟随平台策略'
-                      : detail.mfaRequired
-                        ? '强制要求'
-                        : '不要求'}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="失败锁定">
-                    {detail.isLocked
-                      ? `已锁定，至 ${formatDate(detail.lockedUntil)}`
-                      : '未锁定'}
-                  </Descriptions.Item>
-                </Descriptions>
+      <div className="detail-grid">
+        <Panel flush>
+          <Tabs
+            className="section-tabs"
+            items={[
+              {
+                key: 'profile',
+                label: '资料与权限',
+                children: (
+                  <UserProfileForm
+                    user={detail}
+                    groups={groups.data ?? []}
+                    roles={roles.data ?? []}
+                  />
+                ),
+              },
+              {
+                key: 'mfa',
+                label: '多因素认证',
+                children: (
+                  <>
+                    <Descriptions column={1} size="middle" colon={false}>
+                      <Descriptions.Item label="验证器">
+                        <span>
+                          <span className={`status-dot${detail.hasTotp ? '' : ' warn'}`} />
+                          {detail.hasTotp ? '已绑定' : '未绑定'}
+                        </span>
+                      </Descriptions.Item>
+                      <Descriptions.Item label="通行密钥">
+                        {detail.passkeyCount > 0 ? `${detail.passkeyCount} 个` : '未绑定'}
+                      </Descriptions.Item>
+                      <Descriptions.Item label="要求">
+                        {detail.mfaRequired === null
+                          ? '跟随平台策略'
+                          : detail.mfaRequired
+                            ? '强制要求'
+                            : '不要求'}
+                      </Descriptions.Item>
+                      <Descriptions.Item label="失败锁定">
+                        {detail.isLocked
+                          ? `已锁定，至 ${formatDateTime(detail.lockedUntil)}`
+                          : '未锁定'}
+                      </Descriptions.Item>
+                    </Descriptions>
 
-                <Alert
-                  style={{ marginTop: 16 }}
-                  type="warning"
-                  showIcon
-                  message="重置 MFA 会清除 TOTP 与全部 Passkey，并结束该用户所有会话。"
-                />
-              </Card>
-            ),
-          },
-          {
-            key: 'sessions',
-            label: '会话',
-            children: (
-              <Card>
-                <SessionTable
-                  sessions={sessions.data ?? []}
-                  loading={sessions.isLoading}
-                  onRevoke={(sid) => revoke.mutate(sid)}
-                  revoking={revoke.isPending ? revoke.variables ?? null : null}
-                />
-              </Card>
-            ),
-          },
-          {
-            key: 'meta',
-            label: '账号信息',
-            children: (
-              <Card>
-                <Descriptions column={2} bordered size="middle">
-                  <Descriptions.Item label="用户 ID" span={2}>
-                    {detail.id}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="创建时间">{formatDate(detail.createdAt)}</Descriptions.Item>
-                  <Descriptions.Item label="激活时间">{formatDate(detail.activatedAt)}</Descriptions.Item>
-                  <Descriptions.Item label="邮箱验证">{formatDate(detail.emailVerifiedAt)}</Descriptions.Item>
-                  <Descriptions.Item label="最后登录">{formatDate(detail.lastLoginAt)}</Descriptions.Item>
-                  <Descriptions.Item label="更新时间">{formatDate(detail.updatedAt)}</Descriptions.Item>
-                </Descriptions>
-              </Card>
-            ),
-          },
-        ]}
-      />
+                    <Alert
+                      style={{ marginTop: 16 }}
+                      type="warning"
+                      showIcon
+                      message="重置多因素认证会清除验证器与全部通行密钥，并结束该用户所有会话。"
+                    />
+                  </>
+                ),
+              },
+              {
+                key: 'sessions',
+                label: '会话',
+                children: (
+                  <SessionTable
+                    sessions={sessions.data ?? []}
+                    loading={sessions.isLoading}
+                    onRevoke={(sid) => revoke.mutate(sid)}
+                    revoking={revoke.isPending ? revoke.variables ?? null : null}
+                  />
+                ),
+              },
+            ]}
+          />
+        </Panel>
+
+        <aside className="detail-aside">
+          <Panel title="账号">
+            <ul className="meta-list">
+              <li className="meta-row">
+                <span className="meta-key">用户 ID</span>
+                <span className="meta-value mono">{detail.id}</span>
+              </li>
+              <li className="meta-row">
+                <span className="meta-key">创建时间</span>
+                <span className="meta-value tabular">{formatDateTime(detail.createdAt)}</span>
+              </li>
+              <li className="meta-row">
+                <span className="meta-key">激活时间</span>
+                <span className="meta-value tabular">{formatDateTime(detail.activatedAt)}</span>
+              </li>
+              <li className="meta-row">
+                <span className="meta-key">邮箱验证</span>
+                <span className="meta-value tabular">{formatDateTime(detail.emailVerifiedAt)}</span>
+              </li>
+              <li className="meta-row">
+                <span className="meta-key">最后登录</span>
+                <span className="meta-value tabular">{formatDateTime(detail.lastLoginAt)}</span>
+              </li>
+              <li className="meta-row">
+                <span className="meta-key">更新时间</span>
+                <span className="meta-value tabular">{formatDateTime(detail.updatedAt)}</span>
+              </li>
+            </ul>
+          </Panel>
+
+          <Panel title="安全操作">
+            <p className="text-secondary" style={{ fontSize: 13, marginBottom: 14 }}>
+              重置多因素认证会清除验证器与全部通行密钥，并结束该用户所有会话。
+            </p>
+            <Button
+              block
+              onClick={() => resetMfa.mutate()}
+              loading={resetMfa.isPending}
+              disabled={!detail.hasTotp && detail.passkeyCount === 0}
+            >
+              重置多因素认证
+            </Button>
+          </Panel>
+
+          <Panel title="危险操作">
+            <p className="text-secondary" style={{ fontSize: 13, marginBottom: 14 }}>
+              删除会清理该用户的凭据、通行密钥、用户组关系、邀请与全部会话，审计记录保留。
+            </p>
+            <Button danger block onClick={() => setDeleteOpen(true)}>
+              永久删除用户
+            </Button>
+          </Panel>
+        </aside>
+      </div>
 
       <InvitationResultModal
         invitation={invitation}
@@ -282,20 +316,18 @@ export default function UserDetailPage() {
         }}
         onOk={() => remove.mutate()}
       >
-        <Space direction="vertical" size={12} style={{ width: '100%' }}>
-          <Typography.Text>
-            删除会清理该用户的凭据、Passkey、用户组关系、邀请与全部会话。审计记录保留。
-          </Typography.Text>
-          <Typography.Text type="secondary">
-            请输入登录名 <Typography.Text code>{detail.userName}</Typography.Text> 以确认。
-          </Typography.Text>
+        <div className="stack" style={{ gap: 12 }}>
+          <span>删除会清理该用户的凭据、通行密钥、用户组关系、邀请与全部会话。审计记录保留。</span>
+          <span className="text-secondary">
+            请输入登录名 <span className="mono">{detail.userName}</span> 以确认。
+          </span>
           <Input
             value={deleteConfirm}
             onChange={(event) => setDeleteConfirm(event.target.value)}
             placeholder={detail.userName}
           />
-        </Space>
+        </div>
       </Modal>
-    </Space>
+    </Page>
   );
 }

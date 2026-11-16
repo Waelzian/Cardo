@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
-import { Alert, App as AntApp, Button, Card, Form, Input, Result, Typography } from 'antd';
+import { Alert, App as AntApp, Button, Form, Input } from 'antd';
 import { api, ApiError } from '../../api';
 import type { RegisterRequest } from '../../api/types';
 import { usePublicSecurityPolicy, useRegistrationStatus } from '../../hooks';
+import AuthShell from '../../components/layout/AuthShell';
+import StateView from '../../components/layout/StateView';
 
 interface RegisterForm extends RegisterRequest {
   confirm: string;
@@ -51,147 +53,146 @@ export default function RegisterPage() {
 
   const minLength = policy.data?.passwordMinLength ?? 10;
 
+  if (status.isLoading) {
+    return (
+      <AuthShell title="创建通行证" subtitle="正在检查注册是否开放。">
+        <StateView kind="loading" rows={4} columns={3} />
+      </AuthShell>
+    );
+  }
+
   if (status.data && !status.data.enabled) {
     return (
-      <div className="centered-page">
-        <Card className="auth-card">
-          <Result
-            status="info"
-            title="未开放自助注册"
-            subTitle="请联系管理员获取邀请链接。"
-            extra={
-              <Button type="primary" onClick={() => navigate('/login')}>
-                返回登录
-              </Button>
-            }
-          />
-        </Card>
-      </div>
+      <AuthShell title="创建通行证">
+        <StateView
+          kind="empty"
+          title="未开放自助注册"
+          description="管理员关闭了自助注册。向他们要一条邀请链接，就能创建通行证。"
+          action={
+            <Button type="primary" onClick={() => navigate('/login')}>
+              返回登录
+            </Button>
+          }
+        />
+      </AuthShell>
     );
   }
 
   if (register.isSuccess) {
     return (
-      <div className="centered-page">
-        <Card className="auth-card">
-          <Result
-            status="success"
-            title="验证邮件已发送"
-            subTitle="请打开邮件中的链接完成邮箱验证，之后即可登录。"
-            extra={
-              <>
-                <Button type="primary" onClick={() => navigate('/login')}>
-                  前往登录
-                </Button>
-                <Button style={{ marginLeft: 12 }} onClick={handleResend}>
-                  重新发送验证邮件
-                </Button>
-              </>
-            }
-          />
-        </Card>
-      </div>
+      <AuthShell title="创建通行证">
+        <StateView
+          kind="empty"
+          title="邮件已发出"
+          description="打开邮件里的链接，验证后就能登录。"
+          action={
+            <>
+              <Button type="primary" onClick={() => navigate('/login')}>
+                前往登录
+              </Button>
+              <Button onClick={handleResend}>重新发送验证邮件</Button>
+            </>
+          }
+        />
+      </AuthShell>
     );
   }
 
   return (
-    <div className="centered-page">
-      <Card className="auth-card">
-        <div className="brand-title">
-          <Typography.Title level={3}>注册账号</Typography.Title>
-          <Typography.Text type="secondary">注册后需完成邮箱验证才能登录</Typography.Text>
-        </div>
+    <AuthShell
+      title="创建通行证"
+      subtitle="验证邮箱后，就能用它登录 MC609 的全部应用。"
+      footer={
+        <>
+          已有账号？<Link to="/login">前往登录</Link>
+        </>
+      }
+    >
+      {errorText ? (
+        <Alert type="error" showIcon message={errorText} style={{ marginBottom: 16 }} />
+      ) : null}
 
-        {errorText ? (
-          <Alert type="error" showIcon message={errorText} style={{ marginBottom: 16 }} />
-        ) : null}
+      {status.data && !status.data.emailDeliveryAvailable ? (
+        <Alert
+          type="warning"
+          showIcon
+          message="平台尚未配置邮件服务，暂时无法完成注册。"
+          style={{ marginBottom: 16 }}
+        />
+      ) : null}
 
-        {status.data && !status.data.emailDeliveryAvailable ? (
-          <Alert
-            type="warning"
-            showIcon
-            message="平台尚未配置邮件服务，暂时无法完成注册。"
-            style={{ marginBottom: 16 }}
-          />
-        ) : null}
+      <Form form={form} layout="vertical" onFinish={handleSubmit} requiredMark={false}>
+        <Form.Item
+          name="userName"
+          label="登录名"
+          rules={[
+            { required: true, message: '请输入登录名。' },
+            { min: 3, max: 64, message: '登录名长度需在 3 到 64 个字符之间。' },
+          ]}
+        >
+          <Input placeholder="登录名" autoComplete="username" autoFocus />
+        </Form.Item>
 
-        <Form form={form} layout="vertical" onFinish={handleSubmit} requiredMark={false}>
-          <Form.Item
-            name="userName"
-            label="登录名"
-            rules={[
-              { required: true, message: '请输入登录名。' },
-              { min: 3, max: 64, message: '登录名长度需在 3 到 64 个字符之间。' },
-            ]}
-          >
-            <Input placeholder="登录名" autoComplete="username" autoFocus />
-          </Form.Item>
+        <Form.Item
+          name="displayName"
+          label="显示名称"
+          rules={[{ max: 128, message: '显示名称不能超过 128 个字符。' }]}
+        >
+          <Input placeholder="显示名称" autoComplete="name" />
+        </Form.Item>
 
-          <Form.Item
-            name="displayName"
-            label="显示名称"
-            rules={[{ max: 128, message: '显示名称不能超过 128 个字符。' }]}
-          >
-            <Input placeholder="显示名称" autoComplete="name" />
-          </Form.Item>
+        <Form.Item
+          name="email"
+          label="邮箱"
+          rules={[
+            { required: true, message: '请输入邮箱。' },
+            { type: 'email', message: '邮箱格式不正确。' },
+          ]}
+        >
+          <Input placeholder="you@example.com" autoComplete="email" />
+        </Form.Item>
 
-          <Form.Item
-            name="email"
-            label="邮箱"
-            rules={[
-              { required: true, message: '请输入邮箱。' },
-              { type: 'email', message: '邮箱格式不正确。' },
-            ]}
-          >
-            <Input placeholder="you@example.com" autoComplete="email" />
-          </Form.Item>
+        <Form.Item
+          name="password"
+          label="密码"
+          extra={`至少 ${minLength} 位，需包含字母${policy.data?.passwordRequireDigit ? '和数字' : ''}。`}
+          rules={[
+            { required: true, message: '请输入密码。' },
+            { min: minLength, message: `密码至少需要 ${minLength} 个字符。` },
+          ]}
+        >
+          <Input.Password placeholder="密码" autoComplete="new-password" />
+        </Form.Item>
 
-          <Form.Item
-            name="password"
-            label="密码"
-            extra={`至少 ${minLength} 位，需包含字母${policy.data?.passwordRequireDigit ? '和数字' : ''}。`}
-            rules={[
-              { required: true, message: '请输入密码。' },
-              { min: minLength, message: `密码至少需要 ${minLength} 个字符。` },
-            ]}
-          >
-            <Input.Password placeholder="密码" autoComplete="new-password" />
-          </Form.Item>
+        <Form.Item
+          name="confirm"
+          label="确认密码"
+          dependencies={['password']}
+          rules={[
+            { required: true, message: '请再次输入密码。' },
+            ({ getFieldValue }) => ({
+              validator(_, value) {
+                return !value || getFieldValue('password') === value
+                  ? Promise.resolve()
+                  : Promise.reject(new Error('两次输入的密码不一致。'));
+              },
+            }),
+          ]}
+        >
+          <Input.Password placeholder="再次输入密码" autoComplete="new-password" />
+        </Form.Item>
 
-          <Form.Item
-            name="confirm"
-            label="确认密码"
-            dependencies={['password']}
-            rules={[
-              { required: true, message: '请再次输入密码。' },
-              ({ getFieldValue }) => ({
-                validator(_, value) {
-                  return !value || getFieldValue('password') === value
-                    ? Promise.resolve()
-                    : Promise.reject(new Error('两次输入的密码不一致。'));
-                },
-              }),
-            ]}
-          >
-            <Input.Password placeholder="再次输入密码" autoComplete="new-password" />
-          </Form.Item>
-
-          <Button
-            type="primary"
-            htmlType="submit"
-            block
-            size="large"
-            loading={register.isPending}
-            disabled={status.data ? !status.data.emailDeliveryAvailable : false}
-          >
-            注册
-          </Button>
-        </Form>
-
-        <div style={{ marginTop: 16, textAlign: 'center' }}>
-          <Typography.Link onClick={() => navigate('/login')}>已有账号，前往登录</Typography.Link>
-        </div>
-      </Card>
-    </div>
+        <Button
+          type="primary"
+          htmlType="submit"
+          block
+          size="large"
+          loading={register.isPending}
+          disabled={status.data ? !status.data.emailDeliveryAvailable : false}
+        >
+          注册
+        </Button>
+      </Form>
+    </AuthShell>
   );
 }

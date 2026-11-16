@@ -4,7 +4,6 @@ import {
   Alert,
   App as AntApp,
   Button,
-  Card,
   Divider,
   Form,
   Input,
@@ -15,6 +14,7 @@ import {
 } from 'antd';
 import { SaveOutlined, SendOutlined } from '@ant-design/icons';
 import { api, ApiError } from '../../api';
+import StateView from '../layout/StateView';
 
 interface SettingsForm {
   platformName: string;
@@ -120,8 +120,16 @@ export default function PlatformSettingsCard() {
     }
   }
 
+  if (settings.isLoading) {
+    return <StateView kind="loading" rows={6} columns={2} />;
+  }
+
+  if (settings.isError) {
+    return <StateView kind="error" onRetry={() => settings.refetch()} />;
+  }
+
   return (
-    <Card loading={settings.isLoading} style={{ maxWidth: 720 }}>
+    <div className="form-wide">
       <Form form={form} layout="vertical" onFinish={handleSave}>
         <Typography.Text type="secondary">基本信息</Typography.Text>
         <Divider style={{ margin: '12px 0 16px' }} />
@@ -138,7 +146,7 @@ export default function PlatformSettingsCard() {
           name="publicBaseUrl"
           label="访问地址"
           rules={[{ required: true, message: '请填写访问地址。' }]}
-          extra="对外访问的完整地址，Passkey 与邮件链接都以它为准，例如 https://sso.example.com"
+          extra="对外访问的完整地址，通行密钥与邮件链接都以它为准，例如 https://sso.example.com"
         >
           <Input placeholder="https://sso.example.com" />
         </Form.Item>
@@ -232,6 +240,6 @@ export default function PlatformSettingsCard() {
           }
         />
       )}
-    </Card>
+    </div>
   );
 }

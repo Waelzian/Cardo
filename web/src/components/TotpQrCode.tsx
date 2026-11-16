@@ -36,12 +36,12 @@ export default function TotpQrCode({ value, size = 180 }: Props) {
         style={{
           width: size,
           height: size,
-          background: '#f5f5f5',
+          background: '#f7f9fc',
           borderRadius: 12,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          color: '#8c8c8c',
+          color: 'var(--ink-3)',
           fontSize: 12,
         }}
       >

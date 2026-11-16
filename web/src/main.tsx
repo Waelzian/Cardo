@@ -6,7 +6,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntApp, ConfigProvider } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import App from './App';
-import './styles.css';
+import { themeConfig } from './theme/tokens';
+import './theme/theme.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -19,10 +20,7 @@ const queryClient = new QueryClient({
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <ConfigProvider
-      locale={zhCN}
-      theme={{ token: { colorPrimary: '#1f6feb', borderRadius: 8 } }}
-    >
+    <ConfigProvider locale={zhCN} theme={themeConfig}>
       <AntApp>
         <QueryClientProvider client={queryClient}>
           <BrowserRouter>

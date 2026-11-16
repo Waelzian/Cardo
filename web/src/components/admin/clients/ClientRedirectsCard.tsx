@@ -1,8 +1,9 @@
-import { Alert, App as AntApp, Button, Card, Form, Input, Space, Typography } from 'antd';
+import { Alert, App as AntApp, Button, Form, Input, Space, Typography } from 'antd';
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
 import type { ClientDetail } from '../../../api/types';
 import { buildUpdatePayload } from './clientPayload';
+import Panel from '../../layout/Panel';
 
 interface RedirectsForm {
   redirectUris?: string;
@@ -43,7 +44,7 @@ export default function ClientRedirectsCard({
   });
 
   return (
-    <Card>
+    <Panel title="登录与退出地址">
       <Alert
         type="info"
         showIcon
@@ -88,6 +89,6 @@ export default function ClientRedirectsCard({
           </Typography.Text>
         </Space>
       </Form>
-    </Card>
+    </Panel>
   );
 }

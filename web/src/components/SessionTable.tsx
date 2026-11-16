@@ -1,7 +1,8 @@
-import { Button, Popconfirm, Space, Table, Tag, Typography } from 'antd';
+import { Button, Popconfirm, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { DesktopOutlined } from '@ant-design/icons';
 import type { SessionInfo } from '../api/types';
+import StateView from './layout/StateView';
+import { formatDateTime } from '../lib/format';
 
 interface Props {
   sessions: SessionInfo[];
@@ -12,13 +13,13 @@ interface Props {
 
 const authMethodLabel: Record<string, string> = {
   password: '密码',
-  passkey: 'Passkey',
+  passkey: '通行密钥',
 };
 
 const amrLabel: Record<string, string> = {
   pwd: '密码',
-  otp: 'TOTP',
-  fido: 'Passkey',
+  otp: '验证器',
+  fido: '通行密钥',
 };
 
 export default function SessionTable({ sessions, loading, onRevoke, revoking }: Props) {
@@ -27,51 +28,46 @@ export default function SessionTable({ sessions, loading, onRevoke, revoking }: 
       title: '设备',
       width: 280,
       render: (_, record) => (
-        <Space direction="vertical" size={0}>
-          <Space size={6} style={{ whiteSpace: 'nowrap' }}>
-            <DesktopOutlined style={{ color: '#8c8c8c' }} />
-            <Typography.Text>{record.device ?? '未知设备'}</Typography.Text>
-            {record.isCurrent ? <Tag color="blue">当前会话</Tag> : null}
-          </Space>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {[record.browser, record.os].filter(Boolean).join(' · ') || '未知客户端'}
-          </Typography.Text>
-        </Space>
+        <div>
+          <div className="cell-main">
+            {record.device ?? '未知设备'}
+            {record.isCurrent ? (
+              <Tag color="blue" style={{ marginLeft: 8 }}>
+                当前会话
+              </Tag>
+            ) : null}
+          </div>
+          <div className="cell-sub">
+            {[record.browser, record.os].filter(Boolean).join(' · ') || '未知应用'}
+          </div>
+        </div>
       ),
     },
     {
       title: '来源 IP',
       dataIndex: 'ip',
       width: 140,
-      render: (value: string | null) => value ?? '—',
+      render: (value: string | null) => <span className="mono text-secondary">{value ?? '—'}</span>,
     },
     {
       title: '认证方式',
-      width: 130,
+      width: 140,
       render: (_, record) => {
         const factors = record.amr.map((item) => amrLabel[item] ?? item).join(' + ');
-        return <Typography.Text>{factors || authMethodLabel[record.authMethod] || record.authMethod}</Typography.Text>;
+        return factors || authMethodLabel[record.authMethod] || record.authMethod;
       },
     },
     {
       title: '最后活动',
       dataIndex: 'lastSeenAt',
-      width: 170,
-      render: (value: string) => (
-        <span style={{ whiteSpace: 'nowrap' }}>
-          {new Date(value).toLocaleString('zh-CN', { hour12: false })}
-        </span>
-      ),
+      width: 180,
+      render: (value: string) => <span className="tabular nowrap text-secondary">{formatDateTime(value)}</span>,
     },
     {
       title: '过期时间',
       dataIndex: 'expiresAt',
-      width: 170,
-      render: (value: string) => (
-        <span style={{ whiteSpace: 'nowrap' }}>
-          {new Date(value).toLocaleString('zh-CN', { hour12: false })}
-        </span>
-      ),
+      width: 180,
+      render: (value: string) => <span className="tabular nowrap text-secondary">{formatDateTime(value)}</span>,
     },
   ];
 
@@ -95,14 +91,25 @@ export default function SessionTable({ sessions, loading, onRevoke, revoking }: 
   }
 
   return (
-    <Table
-      rowKey="id"
-      size="middle"
-      loading={loading}
-      dataSource={sessions}
-      columns={columns}
-      pagination={false}
-      locale={{ emptyText: '没有活动会话' }}
-    />
+    <div className="table-wrap">
+      <Table
+        rowKey="id"
+        size="middle"
+        loading={loading}
+        dataSource={sessions}
+        columns={columns}
+        pagination={false}
+        scroll={{ x: 920 }}
+        locale={{
+          emptyText: (
+            <StateView
+              kind="empty"
+              title="没有活动会话"
+              description="登录后这里会显示设备、来源与最后活动时间。"
+            />
+          ),
+        }}
+      />
+    </div>
   );
 }

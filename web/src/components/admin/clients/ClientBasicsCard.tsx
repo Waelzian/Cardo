@@ -3,7 +3,6 @@ import {
   Alert,
   App as AntApp,
   Button,
-  Card,
   Divider,
   Form,
   Input,
@@ -18,6 +17,7 @@ import {
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
 import type { ClientDetail, ConsentMode, UpdateClientRequest } from '../../../api/types';
+import Panel from '../../layout/Panel';
 
 interface BasicsForm {
   displayName: string;
@@ -31,11 +31,11 @@ interface BasicsForm {
 }
 
 const typeLabels: Record<string, string> = {
-  web: '服务端 Web（机密客户端）',
-  spa: '浏览器 SPA（公开客户端）',
-  native: '原生应用（公开客户端）',
+  web: '服务端 Web（机密应用）',
+  spa: '浏览器 SPA（公开应用）',
+  native: '原生应用（公开应用）',
   device: '设备（设备码流程）',
-  service: '服务（客户端凭据）',
+  service: '服务（应用凭据）',
 };
 
 function buildPayload(client: ClientDetail, values: BasicsForm): UpdateClientRequest {
@@ -72,7 +72,7 @@ export default function ClientBasicsCard({
   const save = useMutation({
     mutationFn: (values: BasicsForm) => api.clients.update(client.summary.id, buildPayload(client, values)),
     onSuccess: () => {
-      message.success('客户端已更新。');
+      message.success('应用已更新。');
       onSaved();
     },
     onError: (error) => message.error(error instanceof ApiError ? error.message : '保存失败。'),
@@ -81,14 +81,14 @@ export default function ClientBasicsCard({
   const remove = useMutation({
     mutationFn: () => api.clients.remove(client.summary.id),
     onSuccess: () => {
-      message.success('客户端已删除。');
+      message.success('应用已删除。');
       navigate('/admin/clients');
     },
     onError: (error) => message.error(error instanceof ApiError ? error.message : '删除失败。'),
   });
 
   return (
-    <Card>
+    <Panel title="基本信息">
       <Form<BasicsForm>
         form={form}
         layout="vertical"
@@ -106,7 +106,7 @@ export default function ClientBasicsCard({
         }}
         onFinish={(values) => save.mutate(values)}
       >
-        <Form.Item label="客户端类型">
+        <Form.Item label="应用类型">
           <Space direction="vertical" size={2}>
             <Tag color="blue">{typeLabels[client.summary.type] ?? client.summary.type}</Tag>
             <Typography.Text type="secondary">类型决定可用授权模式，创建后不可更改。</Typography.Text>
@@ -138,7 +138,7 @@ export default function ClientBasicsCard({
           name="consentMode"
           label="授权方式"
           style={{ marginTop: 16 }}
-          extra="预授权不会显示普通 Scope 的同意页；offline_access 仍需用户确认。"
+          extra="预授权不会显示普通授权范围的同意页；offline_access 仍需用户确认。"
         >
           <Select
             options={[
@@ -154,13 +154,13 @@ export default function ClientBasicsCard({
         </Typography.Paragraph>
 
         <Space size={16} wrap>
-          <Form.Item name="accessTokenLifetimeSeconds" label="access token（秒）">
+          <Form.Item name="accessTokenLifetimeSeconds" label="访问凭证有效期（秒）">
             <InputNumber min={60} max={3600} step={60} placeholder="平台默认" style={{ width: 160 }} />
           </Form.Item>
-          <Form.Item name="idTokenLifetimeSeconds" label="ID token（秒）">
+          <Form.Item name="idTokenLifetimeSeconds" label="登录凭证有效期（秒）">
             <InputNumber min={60} max={3600} step={60} placeholder="平台默认" style={{ width: 160 }} />
           </Form.Item>
-          <Form.Item name="refreshTokenLifetimeDays" label="refresh token（天）">
+          <Form.Item name="refreshTokenLifetimeDays" label="刷新令牌有效期（天）">
             <InputNumber min={1} max={365} placeholder="平台默认" style={{ width: 160 }} />
           </Form.Item>
         </Space>
@@ -176,20 +176,20 @@ export default function ClientBasicsCard({
       <Alert
         type="warning"
         showIcon
-        message="删除客户端会撤销其全部令牌与待处理授权，且不可恢复。"
+        message="删除应用会撤销其全部令牌与待处理授权，且不可恢复。"
         action={
           <Popconfirm
-            title="确定删除这个客户端？"
+            title="确定删除这个应用？"
             okText="删除"
             cancelText="取消"
             onConfirm={() => remove.mutate()}
           >
             <Button danger loading={remove.isPending}>
-              删除客户端
+              删除应用
             </Button>
           </Popconfirm>
         }
       />
-    </Card>
+    </Panel>
   );
 }

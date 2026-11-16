@@ -2,7 +2,6 @@ import {
   Alert,
   App as AntApp,
   Button,
-  Card,
   Divider,
   Form,
   InputNumber,
@@ -13,6 +12,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
 import type { OidcSettingsInfo } from '../../api/types';
 import { useOidcSettings } from '../../hooks';
+import StateView from '../layout/StateView';
 
 interface SettingsForm {
   accessTokenLifetimeSeconds: number;
@@ -40,21 +40,26 @@ export default function OidcSettingsCard() {
 
   const value = settings.data;
 
+  if (settings.isLoading) {
+    return <StateView kind="loading" rows={6} columns={2} />;
+  }
+
+  if (settings.isError) {
+    return <StateView kind="error" onRetry={() => settings.refetch()} />;
+  }
+
   return (
-    <Card style={{ maxWidth: 860 }}>
-      <Typography.Title level={5} style={{ marginTop: 0 }}>
-        令牌与授权
-      </Typography.Title>
+    <div className="form-wide">
       <Typography.Paragraph type="secondary">
-        这些是平台默认值。客户端可以下浮，但不得超过平台上限；授权码和设备码的有效期不可由客户端覆盖。
+        这些是平台默认值。应用可以下浮，但不得超过平台上限；授权码和设备码的有效期不可由应用覆盖。
       </Typography.Paragraph>
 
       <Alert
         type="info"
         showIcon
         style={{ marginBottom: 16 }}
-        message="refresh token 默认与会话自然过期解耦"
-        description="显式退出、停用或结束会话时仍会立即撤销。access token 保持短有效期，降低泄露后的可用窗口。"
+        message="刷新令牌默认与会话过期分开计算"
+        description="退出、停用或结束会话时，访问凭证会立即失效。有效期短一些，泄露后能用的时间也短。"
       />
 
       {settings.isLoading || !value ? null : (
@@ -68,7 +73,7 @@ export default function OidcSettingsCard() {
         >
           <Divider orientation="left">令牌</Divider>
           <Space size={16} wrap>
-            <Form.Item name="accessTokenLifetimeSeconds" label="access token（秒）">
+            <Form.Item name="accessTokenLifetimeSeconds" label="访问凭证有效期（秒）">
               <InputNumber
                 min={60}
                 max={value.maxAccessTokenLifetimeSeconds}
@@ -76,7 +81,7 @@ export default function OidcSettingsCard() {
                 style={{ width: 170 }}
               />
             </Form.Item>
-            <Form.Item name="idTokenLifetimeSeconds" label="ID token（秒）">
+            <Form.Item name="idTokenLifetimeSeconds" label="登录凭证有效期（秒）">
               <InputNumber
                 min={60}
                 max={value.maxIdTokenLifetimeSeconds}
@@ -84,7 +89,7 @@ export default function OidcSettingsCard() {
                 style={{ width: 170 }}
               />
             </Form.Item>
-            <Form.Item name="refreshTokenLifetimeDays" label="refresh token（天）">
+            <Form.Item name="refreshTokenLifetimeDays" label="刷新令牌有效期（天）">
               <InputNumber
                 min={1}
                 max={value.maxRefreshTokenLifetimeDays}
@@ -114,10 +119,10 @@ export default function OidcSettingsCard() {
 
       {value ? (
         <Typography.Paragraph type="secondary" style={{ marginBottom: 0, marginTop: 12 }}>
-          当前上限：access token {value.maxAccessTokenLifetimeSeconds} 秒、ID token{' '}
-          {value.maxIdTokenLifetimeSeconds} 秒、refresh token {value.maxRefreshTokenLifetimeDays} 天。
+          当前上限：访问凭证 {value.maxAccessTokenLifetimeSeconds} 秒、登录凭证{' '}
+          {value.maxIdTokenLifetimeSeconds} 秒、刷新令牌 {value.maxRefreshTokenLifetimeDays} 天。
         </Typography.Paragraph>
       ) : null}
-    </Card>
+    </div>
   );
 }

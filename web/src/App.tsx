@@ -11,7 +11,8 @@ import DevicePage from './pages/device/DevicePage';
 import InvitePage from './pages/auth/InvitePage';
 import RegisterPage from './pages/auth/RegisterPage';
 import VerifyEmailPage from './pages/auth/VerifyEmailPage';
-import AdminLayout from './pages/admin/AdminLayout';
+import AdminShell from './components/layout/AdminShell';
+import PortalShell from './components/layout/PortalShell';
 import DashboardPage from './pages/admin/DashboardPage';
 import UsersPage from './pages/admin/UsersPage';
 import UserDetailPage from './pages/admin/UserDetailPage';
@@ -23,7 +24,6 @@ import ClientsPage from './pages/admin/clients/ClientsPage';
 import ClientDetailPage from './pages/admin/clients/ClientDetailPage';
 import ResourcesPage from './pages/admin/resources/ResourcesPage';
 import ResourceDetailPage from './pages/admin/resources/ResourceDetailPage';
-import AccountLayout from './pages/account/AccountLayout';
 import SecurityPage from './pages/account/SecurityPage';
 
 export default function App() {
@@ -75,7 +75,7 @@ export default function App() {
         path="/admin"
         element={
           hasAdminAccess(session.data) ? (
-            <AdminLayout />
+            <AdminShell />
           ) : (
             <Navigate to={session.data ? '/account/security' : '/login'} replace />
           )
@@ -173,7 +173,7 @@ export default function App() {
 
       <Route
         path="/account"
-        element={session.data ? <AccountLayout /> : <Navigate to="/login" replace />}
+        element={session.data ? <PortalShell /> : <Navigate to="/login" replace />}
       >
         <Route index element={<Navigate to="security" replace />} />
         <Route path="security" element={<SecurityPage />} />

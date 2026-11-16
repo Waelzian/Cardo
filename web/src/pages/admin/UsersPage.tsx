@@ -1,18 +1,16 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { App as AntApp, Button, Input, Select, Space, Table, Tag, Typography } from 'antd';
-import { PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { App as AntApp, Button, Input, Select, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { InvitationInfo, UserStatus, UserSummary } from '../../api/types';
 import { useGroups, useRoles, useUsers } from '../../hooks';
 import CreateUserModal from '../../components/admin/users/CreateUserModal';
 import InvitationResultModal from '../../components/InvitationResultModal';
-
-const statusMeta: Record<UserStatus, { color: string; label: string }> = {
-  pending: { color: 'gold', label: '待激活' },
-  active: { color: 'green', label: '已启用' },
-  disabled: { color: 'default', label: '已停用' },
-};
+import Page from '../../components/layout/Page';
+import StationHead from '../../components/layout/StationHead';
+import StateView from '../../components/layout/StateView';
+import { formatDateTime } from '../../lib/format';
+import { userStatusMeta as statusMeta } from '../../lib/userStatus';
 
 export default function UsersPage() {
   const navigate = useNavigate();
@@ -37,56 +35,53 @@ export default function UsersPage() {
     {
       title: '登录名',
       dataIndex: 'userName',
-      render: (_, record) => (
-        <Space direction="vertical" size={0}>
-          <Typography.Link onClick={() => navigate(`/admin/users/${record.id}`)}>
-            {record.userName}
-          </Typography.Link>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {record.displayName}
-          </Typography.Text>
-        </Space>
+      render: (value: string, record) => (
+        <div>
+          <a
+            className="cell-main"
+            href={`/admin/users/${record.id}`}
+            onClick={(event) => {
+              event.preventDefault();
+              navigate(`/admin/users/${record.id}`);
+            }}
+          >
+            {value}
+          </a>
+          <div className="cell-sub">{record.displayName}</div>
+        </div>
       ),
     },
     {
       title: '邮箱',
       dataIndex: 'email',
-      render: (value: string | null) => value ?? '—',
+      render: (value: string | null) => <span className="text-secondary">{value ?? '—'}</span>,
     },
     {
       title: '状态',
       dataIndex: 'status',
       width: 100,
       render: (value: UserStatus) => (
-        <Tag color={statusMeta[value].color}>{statusMeta[value].label}</Tag>
+        <span className="nowrap">
+          <span className={`status-dot ${statusMeta[value].dot}`} />
+          {statusMeta[value].label}
+        </span>
       ),
     },
     {
-      title: '直接角色',
-      dataIndex: 'roles',
-      width: 180,
-      render: (_, record) =>
-        record.roles.length > 0 ? (
-          record.roles.map((role) => (
-            <Tag key={role.id} color={role.isBuiltin ? 'blue' : 'default'}>
-              {role.name}
-            </Tag>
-          ))
-        ) : (
-          <Typography.Text type="secondary">普通用户</Typography.Text>
-        ),
-    },
-    {
-      title: 'MFA',
-      width: 130,
+      title: '多因素认证',
+      width: 170,
       render: (_, record) => {
         const factors: string[] = [];
-        if (record.hasTotp) factors.push('TOTP');
-        if (record.passkeyCount > 0) factors.push(`${record.passkeyCount} 个 Passkey`);
+        if (record.hasTotp) {
+          factors.push('TOTP');
+        }
+        if (record.passkeyCount > 0) {
+          factors.push(`通行密钥 × ${record.passkeyCount}`);
+        }
         return factors.length > 0 ? (
-          <Typography.Text>{factors.join(' / ')}</Typography.Text>
+          <span>{factors.join(' / ')}</span>
         ) : (
-          <Typography.Text type="secondary">未绑定</Typography.Text>
+          <span className="text-tertiary">未绑定</span>
         );
       },
     },
@@ -94,39 +89,45 @@ export default function UsersPage() {
       title: '用户组',
       dataIndex: 'groups',
       render: (value: string[]) =>
-        value.length > 0 ? value.map((name) => <Tag key={name}>{name}</Tag>) : '—',
+        value.length > 0 ? (
+          value.map((name) => <Tag key={name}>{name}</Tag>)
+        ) : (
+          <span className="text-tertiary">—</span>
+        ),
     },
     {
       title: '最后登录',
       dataIndex: 'lastLoginAt',
       width: 170,
-      render: (value: string | null) =>
-        value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '—',
+      render: (value: string | null) => (
+        <span className="tabular nowrap text-secondary">{formatDateTime(value)}</span>
+      ),
     },
   ];
 
   return (
-    <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      <Space style={{ width: '100%', justifyContent: 'space-between' }} align="center">
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          用户
-        </Typography.Title>
-        <Space>
-          <Button icon={<ReloadOutlined />} onClick={() => users.refetch()} loading={users.isFetching}>
-            刷新
-          </Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-            新建用户
-          </Button>
-        </Space>
-      </Space>
+    <Page>
+      <StationHead
+        title="用户"
+        code="C-02"
+        description={`共 ${users.data?.total ?? 0} 个账号。`}
+        actions={
+          <>
+            <Button onClick={() => users.refetch()} loading={users.isFetching}>
+              刷新
+            </Button>
+            <Button type="primary" onClick={() => setCreating(true)}>
+              新建用户
+            </Button>
+          </>
+        }
+      />
 
-      <Space wrap>
+      <div className="filters">
         <Input
           allowClear
-          prefix={<SearchOutlined />}
           placeholder="搜索登录名、显示名称或邮箱"
-          style={{ width: 260 }}
+          style={{ width: 280 }}
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
@@ -159,23 +160,46 @@ export default function UsersPage() {
           }}
           options={(groups.data ?? []).map((group) => ({ value: group.id, label: group.name }))}
         />
-      </Space>
+        <span className="filter-count">{users.data?.total ?? 0} 个账号</span>
+      </div>
 
-      <Table
-        rowKey="id"
-        size="middle"
-        loading={users.isLoading}
-        dataSource={users.data?.items ?? []}
-        columns={columns}
-        pagination={{
-          current: page,
-          pageSize: 20,
-          total: users.data?.total ?? 0,
-          showSizeChanger: false,
-          onChange: setPage,
-          showTotal: (total) => `共 ${total} 个用户`,
-        }}
-      />
+      {users.isLoading ? (
+        <StateView kind="loading" rows={6} columns={6} />
+      ) : users.isError ? (
+        <StateView kind="error" onRetry={() => users.refetch()} />
+      ) : (
+        <div className="table-wrap">
+          <Table
+            rowKey="id"
+            size="middle"
+            dataSource={users.data?.items ?? []}
+            columns={columns}
+            scroll={{ x: 960 }}
+            locale={{
+              emptyText: (
+                <StateView
+                  kind="empty"
+                  title="还没有用户"
+                  description="创建后会生成一条一次性邀请，对方激活后就能登录。"
+                  action={
+                    <Button type="primary" onClick={() => setCreating(true)}>
+                      新建用户
+                    </Button>
+                  }
+                />
+              ),
+            }}
+            pagination={{
+              current: page,
+              pageSize: 20,
+              total: users.data?.total ?? 0,
+              showSizeChanger: false,
+              onChange: setPage,
+              showTotal: (total) => `共 ${total} 个用户`,
+            }}
+          />
+        </div>
+      )}
 
       <CreateUserModal
         open={creating}
@@ -197,6 +221,6 @@ export default function UsersPage() {
         onClose={() => setInvitation(null)}
         title="用户已创建，邀请链接已生成"
       />
-    </Space>
+    </Page>
   );
 }

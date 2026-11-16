@@ -1,25 +1,15 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  App as AntApp,
-  Button,
-  Card,
-  Form,
-  Input,
-  InputNumber,
-  Modal,
-  Space,
-  Switch,
-  Table,
-  Tag,
-  Typography,
-} from 'antd';
-import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import { App as AntApp, Button, Form, Input, InputNumber, Modal, Switch, Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
 import type { ResourceSummary } from '../../../api/types';
 import { useResources } from '../../../hooks';
+import Page from '../../../components/layout/Page';
+import StationHead from '../../../components/layout/StationHead';
+import StateView from '../../../components/layout/StateView';
+import { formatDateTime } from '../../../lib/format';
 
 interface ResourceForm {
   identifier: string;
@@ -62,78 +52,112 @@ export default function ResourcesPage() {
       title: '资源标识符',
       dataIndex: 'identifier',
       render: (value: string, record) => (
-        <Space direction="vertical" size={0}>
-          <Typography.Link onClick={() => navigate(`/admin/resources/${record.id}`)}>
+        <div>
+          <a
+            className="cell-main cell-mono"
+            href={`/admin/resources/${record.id}`}
+            onClick={(event) => {
+              event.preventDefault();
+              navigate(`/admin/resources/${record.id}`);
+            }}
+          >
             {value}
-          </Typography.Link>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {record.displayName}
-          </Typography.Text>
-        </Space>
+          </a>
+          <div className="cell-sub">{record.displayName}</div>
+        </div>
       ),
     },
-    { title: 'Scope', dataIndex: 'scopeCount', width: 100 },
-    { title: '引用客户端', dataIndex: 'clientCount', width: 120 },
+    {
+      title: '授权范围',
+      dataIndex: 'scopeCount',
+      width: 100,
+      render: (value: number) => <span className="tabular">{value}</span>,
+    },
+    {
+      title: '引用应用',
+      dataIndex: 'clientCount',
+      width: 120,
+      render: (value: number) => <span className="tabular">{value}</span>,
+    },
     {
       title: '状态',
       dataIndex: 'enabled',
       width: 90,
-      render: (value: boolean) => (value ? <Tag color="green">启用</Tag> : <Tag>停用</Tag>),
+      render: (value: boolean) => (
+        <span className="nowrap">
+          <span className={value ? 'status-dot' : 'status-dot danger'} />
+          {value ? '启用' : '停用'}
+        </span>
+      ),
     },
     {
       title: '更新时间',
       dataIndex: 'updatedAt',
       width: 180,
-      render: (value: string) => new Date(value).toLocaleString('zh-CN', { hour12: false }),
+      render: (value: string) => <span className="tabular nowrap text-secondary">{formatDateTime(value)}</span>,
     },
   ];
 
   return (
-    <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          资源与 Scope
-        </Typography.Title>
-        <Space>
-          <Button icon={<ReloadOutlined />} onClick={() => resources.refetch()} loading={resources.isFetching}>
-            刷新
-          </Button>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => {
-              form.setFieldsValue({ enabled: true, accessTokenLifetimeSeconds: null });
-              setCreating(true);
-            }}
-          >
-            新建资源
-          </Button>
-        </Space>
-      </Space>
+    <Page>
+      <StationHead
+        title="资源与授权范围"
+        code="C-05"
+        description={`共 ${resources.data?.length ?? 0} 个业务资源。`}
+        actions={
+          <>
+            <Button onClick={() => resources.refetch()} loading={resources.isFetching}>
+              刷新
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => {
+                form.setFieldsValue({ enabled: true, accessTokenLifetimeSeconds: null });
+                setCreating(true);
+              }}
+            >
+              新建资源
+            </Button>
+          </>
+        }
+      />
 
-      <Card styles={{ body: { padding: 0 } }}>
-        <Table
-          rowKey="id"
-          size="middle"
-          loading={resources.isLoading}
-          dataSource={resources.data ?? []}
-          columns={columns}
-          pagination={false}
-          locale={{
-            emptyText: (
-              <Space direction="vertical" size={8} style={{ padding: 24 }}>
-                <Typography.Text strong>还没有业务资源</Typography.Text>
-                <Typography.Text type="secondary">
-                  资源代表一个业务 API。为资源定义 Scope 后，客户端才能申请对应权限。
-                </Typography.Text>
-                <Button type="primary" onClick={() => setCreating(true)}>
-                  新建资源
-                </Button>
-              </Space>
-            ),
-          }}
-        />
-      </Card>
+      {resources.isLoading ? (
+        <StateView kind="loading" rows={5} columns={5} />
+      ) : resources.isError ? (
+        <StateView kind="error" onRetry={() => resources.refetch()} />
+      ) : (
+        <div className="table-wrap">
+          <Table
+            rowKey="id"
+            size="middle"
+            dataSource={resources.data ?? []}
+            columns={columns}
+            pagination={false}
+            scroll={{ x: 820 }}
+            locale={{
+              emptyText: (
+                <StateView
+                  kind="empty"
+                  title="还没有业务资源"
+                  description="资源代表一个业务 API。为资源定义授权范围后，应用才能申请对应权限。"
+                  action={
+                    <Button
+                      type="primary"
+                      onClick={() => {
+                        form.setFieldsValue({ enabled: true, accessTokenLifetimeSeconds: null });
+                        setCreating(true);
+                      }}
+                    >
+                      新建资源
+                    </Button>
+                  }
+                />
+              ),
+            }}
+          />
+        </div>
+      )}
 
       <Modal
         title="新建资源"
@@ -175,7 +199,7 @@ export default function ResourcesPage() {
             <Input.TextArea rows={2} maxLength={512} showCount />
           </Form.Item>
 
-          <Form.Item name="accessTokenLifetimeSeconds" label="access token 默认有效期（秒）" extra="留空使用平台默认值。">
+          <Form.Item name="accessTokenLifetimeSeconds" label="访问凭证默认有效期（秒）" extra="留空使用平台默认值。">
             <InputNumber min={60} max={3600} step={60} style={{ width: 180 }} placeholder="平台默认" />
           </Form.Item>
 
@@ -184,6 +208,6 @@ export default function ResourcesPage() {
           </Form.Item>
         </Form>
       </Modal>
-    </Space>
+    </Page>
   );
 }

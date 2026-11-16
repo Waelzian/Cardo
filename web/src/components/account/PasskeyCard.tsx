@@ -1,23 +1,12 @@
 import { useState } from 'react';
-import {
-  Alert,
-  App as AntApp,
-  Button,
-  Card,
-  Form,
-  Input,
-  Modal,
-  Popconfirm,
-  Space,
-  Table,
-  Tag,
-  Typography,
-} from 'antd';
-import { KeyOutlined, PlusOutlined } from '@ant-design/icons';
+import { Alert, App as AntApp, Button, Form, Input, Modal, Popconfirm, Space, Table, Typography } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
+import Panel from '../layout/Panel';
 import type { AccountSecurity, PasskeyInfo } from '../../api/types';
+import { formatDateTime } from '../../lib/format';
 import { createPasskey, describePasskeyError, isPasskeySupported } from '../../lib/webauthn';
 
 interface Props {
@@ -46,7 +35,7 @@ export default function PasskeyCard({ security }: Props) {
       return api.account.completePasskey(begin.ceremonyId, attestation, name);
     },
     onSuccess: () => {
-      message.success('Passkey 已添加。');
+      message.success('通行密钥已添加。');
       setAdding(false);
       form.resetFields();
       refresh();
@@ -63,16 +52,16 @@ export default function PasskeyCard({ security }: Props) {
       setRenaming(null);
       refresh();
     },
-    onError: (error) => message.error(error instanceof ApiError ? error.message : '重命名失败。'),
+    onError: (error) => message.error(error instanceof ApiError ? error.message : '改名没有成功，再试一次。'),
   });
 
   const remove = useMutation({
     mutationFn: (id: string) => api.account.deletePasskey(id),
     onSuccess: () => {
-      message.success('Passkey 已删除。');
+      message.success('通行密钥已删除。');
       refresh();
     },
-    onError: (error) => message.error(error instanceof ApiError ? error.message : '删除失败。'),
+    onError: (error) => message.error(error instanceof ApiError ? error.message : '删除没有成功，再试一次。'),
   });
 
   const columns: ColumnsType<PasskeyInfo> = [
@@ -81,20 +70,23 @@ export default function PasskeyCard({ security }: Props) {
       title: '创建时间',
       dataIndex: 'createdAt',
       width: 180,
-      render: (value: string) => new Date(value).toLocaleString('zh-CN', { hour12: false }),
+      render: (value: string) => <span className="tabular nowrap text-secondary">{formatDateTime(value)}</span>,
     },
     {
       title: '最近使用',
       dataIndex: 'lastUsedAt',
       width: 180,
-      render: (value: string | null) =>
-        value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '—',
+      render: (value: string | null) => (
+        <span className="tabular nowrap text-secondary">{value ? formatDateTime(value) : '还没用过'}</span>
+      ),
     },
     {
-      title: '无用户名登录',
+      title: '免登录名',
       dataIndex: 'isDiscoverable',
-      width: 120,
-      render: (value: boolean) => (value ? <Tag color="blue">可用</Tag> : '—'),
+      width: 110,
+      render: (value: boolean) => (
+        <span className="text-secondary">{value ? '支持' : '—'}</span>
+      ),
     },
     {
       title: '操作',
@@ -109,10 +101,10 @@ export default function PasskeyCard({ security }: Props) {
               setRenaming(record);
             }}
           >
-            重命名
+            改名
           </Button>
           <Popconfirm
-            title="删除后将无法再用该 Passkey 登录。"
+            title="删除后，这台设备就不能再用它登录了。"
             okText="删除"
             cancelText="取消"
             onConfirm={() => remove.mutate(record.id)}
@@ -127,45 +119,47 @@ export default function PasskeyCard({ security }: Props) {
   ];
 
   return (
-    <Card
-      title="Passkey"
-      extra={<Tag color="blue">{security.passkeys.length} 个</Tag>}
-      styles={{ body: { padding: 0 } }}
+    <Panel
+      title="通行密钥"
+      extra={
+        <span>
+          <span className={`status-dot${security.passkeys.length > 0 ? '' : ' warn'}`} />
+          {security.passkeys.length} 个
+        </span>
+      }
+      flush
     >
       {!security.passkeyEnabled ? (
-        <Alert style={{ margin: 16 }} type="warning" showIcon message="平台未启用 Passkey。" />
+        <Alert style={{ margin: 24 }} type="warning" showIcon message="平台没有启用通行密钥。" />
       ) : (
         <>
           {!supported ? (
             <Alert
-              style={{ margin: 16 }}
+              style={{ margin: 24 }}
               type="warning"
               showIcon
-              message="当前浏览器不支持 Passkey。"
+              message="这个浏览器不支持通行密钥，换用 Chrome、Edge、Safari 或 Firefox。"
             />
           ) : null}
 
-          <Table
-            rowKey="id"
-            size="middle"
-            dataSource={security.passkeys}
-            columns={columns}
-            pagination={false}
-            locale={{ emptyText: '还没有 Passkey' }}
-          />
+          <div className="table-wrap" style={{ padding: '24px 24px 0' }}>
+            <Table
+              rowKey="id"
+              size="middle"
+              dataSource={security.passkeys}
+              columns={columns}
+              pagination={false}
+              locale={{ emptyText: '还没有通行密钥。添加后，用指纹或面容就能登录。' }}
+            />
+          </div>
 
-          <div style={{ padding: 16, borderTop: '1px solid #f0f0f0' }}>
-            <Space direction="vertical" size={8}>
+          <div style={{ padding: 24, borderTop: '1px solid var(--rule)', marginTop: 24 }}>
+            <Space direction="vertical" size={10}>
               <Typography.Text type="secondary">
-                添加后可用指纹、面容或安全密钥登录，也可作为无用户名登录凭据。
+                添加后可以用指纹、面容或安全密钥登录，不用记密码。
               </Typography.Text>
-              <Button
-                type="primary"
-                icon={<PlusOutlined />}
-                disabled={!supported}
-                onClick={() => setAdding(true)}
-              >
-                添加 Passkey
+              <Button type="primary" icon={<PlusOutlined />} disabled={!supported} onClick={() => setAdding(true)}>
+                添加通行密钥
               </Button>
             </Space>
           </div>
@@ -173,37 +167,26 @@ export default function PasskeyCard({ security }: Props) {
       )}
 
       <Modal
-        title="添加 Passkey"
+        title="添加通行密钥"
         open={adding}
         onCancel={() => setAdding(false)}
         onOk={() => form.submit()}
-        okText="开始注册"
+        okText="开始"
         confirmLoading={add.isPending}
         destroyOnHidden
       >
-        <Form
-          form={form}
-          layout="vertical"
-          onFinish={(values) => add.mutate(values.name?.trim() || null)}
-        >
-          <Form.Item
-            name="name"
-            label="名称"
-            extra="便于在列表中区分设备，例如 MacBook Touch ID、YubiKey。"
-          >
-            <Input placeholder="留空则使用 Passkey" autoFocus />
+        <Form form={form} layout="vertical" onFinish={(values) => add.mutate(values.name?.trim() || null)}>
+          <Form.Item name="name" label="给这台设备起个名字" extra="例如 MacBook 指纹、YubiKey。留空就用设备默认名称。">
+            <Input autoFocus />
           </Form.Item>
         </Form>
-        <Space size={8}>
-          <KeyOutlined style={{ color: '#8c8c8c' }} />
-          <Typography.Text type="secondary">
-            点击"开始注册"后，按浏览器提示完成指纹或安全密钥验证。
-          </Typography.Text>
-        </Space>
+        <Typography.Text type="secondary">
+          点「开始」后，按浏览器提示验证指纹或插入安全密钥。
+        </Typography.Text>
       </Modal>
 
       <Modal
-        title="重命名 Passkey"
+        title="给通行密钥改名"
         open={Boolean(renaming)}
         onCancel={() => setRenaming(null)}
         onOk={() => renameForm.submit()}
@@ -212,15 +195,11 @@ export default function PasskeyCard({ security }: Props) {
         destroyOnHidden
       >
         <Form form={renameForm} layout="vertical" onFinish={(values) => rename.mutate(values)}>
-          <Form.Item
-            name="name"
-            label="名称"
-            rules={[{ required: true, message: '请输入名称。' }, { max: 64 }]}
-          >
+          <Form.Item name="name" label="名称" rules={[{ required: true, message: '请输入名称。' }, { max: 64 }]}>
             <Input autoFocus />
           </Form.Item>
         </Form>
       </Modal>
-    </Card>
+    </Panel>
   );
 }
