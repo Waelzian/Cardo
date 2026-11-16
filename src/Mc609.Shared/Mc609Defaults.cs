@@ -4,7 +4,23 @@ public static class Mc609Defaults
 {
     /// <summary>会话认证方案，实现见 Host 的 SessionAuthenticationHandler。</summary>
     public const string SessionScheme = "Mc609.Session";
+
+    /// <summary>opaque access token 认证方案，实现见 Host 的 AccountBearerAuthenticationHandler。</summary>
+    public const string BearerScheme = "Mc609.Bearer";
+
     public const string CookieName = "mc609.session";
+
+    /// <summary>Bearer 令牌所属客户端；会话请求没有该 claim。</summary>
+    public const string ClientIdClaim = "mc609:client";
+
+    /// <summary>Bearer 令牌携带的授权范围，每个范围一条。</summary>
+    public const string ScopeClaim = "scope";
+
+    /// <summary>账户 API：会话或 Bearer 均可，范围校验在端点上完成。</summary>
+    public const string AccountApiPolicy = "Mc609.AccountApi";
+
+    /// <summary>账户 API：只接受浏览器会话，用于密码、邮箱与授权管理。</summary>
+    public const string AccountSessionPolicy = "Mc609.AccountSession";
 
     /// <summary>要求所有变更请求携带该请求头，用于阻断跨站表单提交。</summary>
     public const string RequestedWithHeader = "X-Requested-With";

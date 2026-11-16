@@ -95,14 +95,18 @@ public static class Mc609Scopes
     public const string Groups = "groups";
     public const string OfflineAccess = "offline_access";
 
+    /// <summary>账户 API 的写入授权范围；只用于修改用户自己的显示名称。</summary>
+    public const string ProfileWrite = "profile:write";
+
     public static readonly Guid OpenIdId = Guid.Parse("33333333-3333-4333-8333-333333333331");
     public static readonly Guid ProfileId = Guid.Parse("33333333-3333-4333-8333-333333333332");
     public static readonly Guid EmailId = Guid.Parse("33333333-3333-4333-8333-333333333333");
     public static readonly Guid GroupsId = Guid.Parse("33333333-3333-4333-8333-333333333334");
     public static readonly Guid OfflineAccessId = Guid.Parse("33333333-3333-4333-8333-333333333335");
+    public static readonly Guid ProfileWriteId = Guid.Parse("33333333-3333-4333-8333-333333333336");
 
     public static readonly IReadOnlyList<string> PlatformScopes =
-        [OpenId, Profile, Email, Groups, OfflineAccess];
+        [OpenId, Profile, Email, Groups, OfflineAccess, ProfileWrite];
 
     public static bool IsPlatformScope(string scope) => PlatformScopes.Contains(scope);
 }

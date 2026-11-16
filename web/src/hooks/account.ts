@@ -8,6 +8,20 @@ export function useAccountSecurity() {
   });
 }
 
+export function useAccountProfile() {
+  return useQuery({
+    queryKey: ['account-profile'],
+    queryFn: api.account.profile,
+  });
+}
+
+export function useAccountAuthorizations() {
+  return useQuery({
+    queryKey: ['account-authorizations'],
+    queryFn: api.account.authorizations,
+  });
+}
+
 export function useUserSessions(id: string | undefined) {
   return useQuery({
     queryKey: ['user-sessions', id],

@@ -45,10 +45,21 @@ builder.Services
     .AddAuthentication(Mc609Defaults.SessionScheme)
     .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(
         Mc609Defaults.SessionScheme,
+        _ => { })
+    .AddScheme<AuthenticationSchemeOptions, AccountBearerAuthenticationHandler>(
+        Mc609Defaults.BearerScheme,
         _ => { });
 
 builder.Services.AddAuthorization(options =>
 {
+    options.AddPolicy(Mc609Defaults.AccountApiPolicy, policy => policy
+        .AddAuthenticationSchemes(Mc609Defaults.SessionScheme, Mc609Defaults.BearerScheme)
+        .RequireAuthenticatedUser());
+
+    options.AddPolicy(Mc609Defaults.AccountSessionPolicy, policy => policy
+        .AddAuthenticationSchemes(Mc609Defaults.SessionScheme)
+        .RequireAuthenticatedUser());
+
     foreach (var permission in Mc609Permissions.All)
     {
         options.AddPolicy(PermissionPolicies.For(permission), policy =>

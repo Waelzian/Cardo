@@ -40,3 +40,35 @@ export interface PasskeyOptionsResponse {
   ceremonyId: string;
   options: unknown;
 }
+
+export interface AccountProfile {
+  userName: string;
+  displayName: string;
+  email: string | null;
+  emailVerified: boolean;
+  createdAt: string;
+  lastLoginAt: string | null;
+  canChangeEmail: boolean;
+}
+
+export interface ChangePasswordResult {
+  revokedSessions: number;
+}
+
+export interface AuthorizedScope {
+  name: string;
+  displayName: string;
+  source: string;
+  isOfflineAccess: boolean;
+  revocable: boolean;
+  grantedAt: string;
+}
+
+export interface AuthorizedClient {
+  id: string;
+  clientId: string;
+  displayName: string;
+  preauthorized: boolean;
+  grantedAt: string;
+  scopes: AuthorizedScope[];
+}

@@ -20,6 +20,7 @@ public static class PlatformSettingKeys
     public const string PasswordMinLength = "password.min_length";
     public const string PasswordRequireLetter = "password.require_letter";
     public const string PasswordRequireDigit = "password.require_digit";
+    public const string PasswordRevokeOtherSessions = "password.revoke_other_sessions";
 
     public const string MfaPolicy = "mfa.policy";
     public const string MfaPasskeySatisfies = "mfa.passkey_satisfies";
@@ -80,6 +81,9 @@ public sealed class PasswordPolicySettings
     public bool RequireLetter { get; init; } = true;
 
     public bool RequireDigit { get; init; } = true;
+
+    /// <summary>用户自助修改密码后，是否结束该用户的其他会话。</summary>
+    public bool RevokeOtherSessions { get; init; } = true;
 }
 
 public sealed class MfaSettings

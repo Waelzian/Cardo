@@ -25,6 +25,9 @@ import ClientDetailPage from './pages/admin/clients/ClientDetailPage';
 import ResourcesPage from './pages/admin/resources/ResourcesPage';
 import ResourceDetailPage from './pages/admin/resources/ResourceDetailPage';
 import SecurityPage from './pages/account/SecurityPage';
+import ProfilePage from './pages/account/ProfilePage';
+import AuthorizationsPage from './pages/account/AuthorizationsPage';
+import EmailChangeVerifyPage from './pages/account/EmailChangeVerifyPage';
 
 export default function App() {
   const location = useLocation();
@@ -70,6 +73,7 @@ export default function App() {
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/invite/:token" element={<InvitePage />} />
       <Route path="/verify-email/:token" element={<VerifyEmailPage />} />
+      <Route path="/account/email/verify/:token" element={<EmailChangeVerifyPage />} />
 
       <Route
         path="/admin"
@@ -177,6 +181,8 @@ export default function App() {
       >
         <Route index element={<Navigate to="security" replace />} />
         <Route path="security" element={<SecurityPage />} />
+        <Route path="profile" element={<ProfilePage />} />
+        <Route path="authorizations" element={<AuthorizationsPage />} />
       </Route>
 
       <Route path="*" element={<Navigate to={fallback} replace />} />

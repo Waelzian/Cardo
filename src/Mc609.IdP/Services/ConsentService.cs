@@ -29,36 +29,52 @@ public sealed class ConsentService(
         return names.ToHashSet(StringComparer.Ordinal);
     }
 
-    /// <summary>只写入缺失的同意行；已有有效同意不重复写。</summary>
+    /// <summary>
+    /// 只写入缺失的同意行；已有有效同意不重复写。
+    /// <paramref name="source"/> 区分用户同意与预授权；offline_access 永远记为用户同意。
+    /// </summary>
     public async Task GrantAsync(
         Guid userId,
         Guid clientId,
-        IReadOnlyDictionary<string, Guid?> scopes,
+        IReadOnlyCollection<string> scopeNames,
+        string source,
         CancellationToken cancellationToken)
     {
-        if (scopes.Count == 0)
+        if (scopeNames.Count == 0)
         {
             return;
         }
 
         var existing = await GetGrantedScopesAsync(userId, clientId, cancellationToken);
+        var missing = scopeNames
+            .Where(name => !existing.Contains(name))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        if (missing.Count == 0)
+        {
+            return;
+        }
+
+        var resourceIds = await db.OidcScopes
+            .AsNoTracking()
+            .Where(x => missing.Contains(x.Name))
+            .ToDictionaryAsync(x => x.Name, x => x.ResourceId, StringComparer.Ordinal, cancellationToken);
+
         var now = clock.UtcNow;
 
-        foreach (var (scopeName, resourceId) in scopes)
+        foreach (var scopeName in missing)
         {
-            if (existing.Contains(scopeName))
-            {
-                continue;
-            }
-
             db.OidcConsents.Add(new OidcConsent
             {
                 Id = Guid.CreateVersion7(),
                 UserId = userId,
                 ClientId = clientId,
-                ResourceId = resourceId,
+                ResourceId = resourceIds.TryGetValue(scopeName, out var resourceId) ? resourceId : null,
                 ScopeName = scopeName,
-                Source = "user",
+                Source = scopeName == Mc609Scopes.OfflineAccess
+                    ? OidcConsentSources.User
+                    : source,
                 GrantedAt = now,
             });
         }

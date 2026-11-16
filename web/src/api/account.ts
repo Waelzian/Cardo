@@ -1,10 +1,47 @@
 import { request } from './http';
-import type { AccountSecurity, PasskeyInfo, PasskeyOptionsResponse, SessionInfo, TotpBegin } from './types';
+import type {
+  AccountProfile,
+  AccountSecurity,
+  AuthorizedClient,
+  ChangePasswordResult,
+  PasskeyInfo,
+  PasskeyOptionsResponse,
+  SessionInfo,
+  TotpBegin,
+} from './types';
 
 export const accountApi = {
   security: () => request<AccountSecurity>('/api/account/security'),
   sessions: () => request<SessionInfo[]>('/api/account/sessions'),
   revokeSession: (sid: string) => request<void>(`/api/account/sessions/${sid}`, { method: 'DELETE' }),
+
+  profile: () => request<AccountProfile>('/api/account/profile'),
+  updateProfile: (displayName: string) =>
+    request<AccountProfile>('/api/account/profile', {
+      method: 'PUT',
+      body: JSON.stringify({ displayName }),
+    }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<ChangePasswordResult>('/api/account/password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
+  requestEmailChange: (email: string) =>
+    request<{ email: string }>('/api/account/email/change', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+  verifyEmailChange: (token: string) =>
+    request<{ message: string }>('/api/account/email/verify', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    }),
+
+  authorizations: () => request<AuthorizedClient[]>('/api/account/authorizations'),
+  revokeAuthorization: (id: string) =>
+    request<void>(`/api/account/authorizations/${id}`, { method: 'DELETE' }),
+  revokeOfflineAccess: (id: string) =>
+    request<void>(`/api/account/authorizations/${id}/offline-access`, { method: 'DELETE' }),
 
   beginTotp: () => request<TotpBegin>('/api/account/mfa/totp/begin', { method: 'POST' }),
   confirmTotp: (code: string) =>

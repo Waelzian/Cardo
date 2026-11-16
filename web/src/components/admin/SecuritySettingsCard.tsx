@@ -110,6 +110,14 @@ export default function SecuritySettingsCard() {
           </Form.Item>
         </Space>
 
+        <Form.Item
+          name="passwordRevokeOtherSessions"
+          label="修改密码后结束其他设备"
+          valuePropName="checked"
+        >
+          <Switch />
+        </Form.Item>
+
         <SectionTitle>多因素认证</SectionTitle>
         <Divider style={{ margin: '12px 0 16px' }} />
 

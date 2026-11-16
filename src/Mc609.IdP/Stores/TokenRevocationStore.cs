@@ -96,6 +96,18 @@ public sealed class TokenRevocationStore(NpgsqlDataSource dataSource)
             cancellationToken,
             transaction);
 
+    /// <summary>用户撤销某个客户端的授权时，撤销该客户端下全部令牌与未完成的授权流程。</summary>
+    public Task RevokeByUserClientAsync(
+        Guid userId,
+        string clientId,
+        CancellationToken cancellationToken,
+        NpgsqlTransaction? transaction = null)
+        => RevokeAllAsync(
+            "user_id = @userId AND client_id = @clientId",
+            new { userId, clientId },
+            cancellationToken,
+            transaction);
+
     public Task RevokeAccessTokenAsync(
         string tokenHash,
         CancellationToken cancellationToken,

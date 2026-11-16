@@ -490,3 +490,6 @@ samples/spa-client/dist/
 
 # Data Protection 密钥环（本机运行生成，不得入库）
 src/Mc609.Host/data/
+
+# ZCode 会话产物
+.zcode/

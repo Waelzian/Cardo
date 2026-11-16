@@ -7,6 +7,9 @@ public static class OneTimeTokenKinds
 
     /// <summary>自助注册后的邮箱验证链接。</summary>
     public const string EmailVerify = "email_verify";
+
+    /// <summary>已登录用户更换邮箱时，发往新地址的验证链接。</summary>
+    public const string EmailChange = "email_change";
 }
 
 /// <summary>

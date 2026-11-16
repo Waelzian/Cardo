@@ -25,6 +25,7 @@ public sealed class RequestGuardMiddleware(RequestDelegate next)
         }
 
         if (!IsSafeMethod(context.Request.Method)
+            && !IsBearerRequest(context.Request)
             && !context.Request.Headers.ContainsKey(Mc609Defaults.RequestedWithHeader))
         {
             await WriteErrorAsync(context, StatusCodes.Status400BadRequest, "invalid_request", "缺少必要的请求头。");
@@ -59,6 +60,11 @@ public sealed class RequestGuardMiddleware(RequestDelegate next)
 
     private static bool IsSafeMethod(string method)
         => HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method);
+
+    /// <summary>Bearer 请求不依赖 Cookie，浏览器无法跨站自动携带 Authorization，无需 CSRF 头。</summary>
+    private static bool IsBearerRequest(HttpRequest request)
+        => request.Headers.Authorization.ToString()
+            .StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase);
 
     private static async Task WriteErrorAsync(HttpContext context, int statusCode, string code, string message)
     {

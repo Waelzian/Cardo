@@ -34,6 +34,9 @@ public static class ManagementModule
         services.AddScoped<SessionIssuer>();
         services.AddScoped<LoginService>();
         services.AddScoped<LoginMfaService>();
+        services.AddScoped<AccountProfileService>();
+        services.AddScoped<AccountPasswordService>();
+        services.AddScoped<AccountAuthorizationService>();
         services.AddScoped<TotpService>();
         services.AddScoped<Fido2ServerFactory>();
         services.AddScoped<PasskeyService>();
@@ -58,6 +61,8 @@ public static class ManagementModule
         app.MapInvitationEndpoints();
         app.MapRegistrationEndpoints();
         app.MapAccountEndpoints();
+        app.MapAccountProfileEndpoints();
+        app.MapAccountAuthorizationEndpoints();
         app.MapUsersEndpoints();
         app.MapUserSessionsEndpoints();
         app.MapGroupsEndpoints();

@@ -50,6 +50,7 @@ internal static class PlatformSettingsBuilder
                     MinLength = ReadInt(rows, PlatformSettingKeys.PasswordMinLength, 10, 8, 64),
                     RequireLetter = ReadBool(rows, PlatformSettingKeys.PasswordRequireLetter, true),
                     RequireDigit = ReadBool(rows, PlatformSettingKeys.PasswordRequireDigit, true),
+                    RevokeOtherSessions = ReadBool(rows, PlatformSettingKeys.PasswordRevokeOtherSessions, true),
                 },
                 Mfa = new MfaSettings
                 {

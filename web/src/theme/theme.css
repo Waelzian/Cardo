@@ -488,6 +488,147 @@ a:hover {
   font-weight: 400;
 }
 
+/* ---------- 门户资料与授权 ---------- */
+
+.fact-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px;
+  margin: 24px 0 0;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--rule);
+}
+
+.fact-list div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fact-list dt {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.fact-list dd {
+  margin: 0;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.email-current {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+}
+
+.panel-note {
+  margin: 12px 0 0;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+.auth-client-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.auth-client-key {
+  max-width: 320px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.auth-client-title .ant-tag,
+.scope-name .ant-tag {
+  margin-inline-end: 0;
+}
+
+.scope-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.scope-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.scope-row:last-child {
+  border-bottom: none;
+}
+
+.scope-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.scope-time {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.scope-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+@media (max-width: 767px) {
+  .scope-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .scope-time {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .portal-topbar {
+    height: auto;
+  }
+
+  .portal-topbar-inner {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding: 10px 16px;
+  }
+
+  .portal-nav {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+    gap: 2px;
+  }
+
+  .portal-link {
+    height: 30px;
+    padding: 0 10px;
+  }
+
+  .topbar-right {
+    gap: 8px;
+  }
+
+  .topbar-name {
+    display: none;
+  }
+
+  .portal-main {
+    padding: 20px 16px 40px;
+  }
+}
+
 /* ---------- 分区 ---------- */
 
 .section {

@@ -42,7 +42,7 @@ public static class AccountEndpoints
         SessionStore sessions,
         CancellationToken cancellationToken)
     {
-        var user = await LoadUserAsync(principal, users, cancellationToken);
+        var user = await AccountUser.LoadActiveAsync(principal, users, cancellationToken);
         if (user is null)
         {
             return Results.Unauthorized();
@@ -127,7 +127,7 @@ public static class AccountEndpoints
         TotpService totp,
         CancellationToken cancellationToken)
     {
-        var user = await LoadUserAsync(principal, users, cancellationToken);
+        var user = await AccountUser.LoadActiveAsync(principal, users, cancellationToken);
         if (user is null)
         {
             return Results.Unauthorized();
@@ -144,7 +144,7 @@ public static class AccountEndpoints
         TotpService totp,
         CancellationToken cancellationToken)
     {
-        var user = await LoadUserAsync(principal, users, cancellationToken);
+        var user = await AccountUser.LoadActiveAsync(principal, users, cancellationToken);
         if (user is null)
         {
             return Results.Unauthorized();
@@ -160,7 +160,7 @@ public static class AccountEndpoints
         TotpService totp,
         CancellationToken cancellationToken)
     {
-        var user = await LoadUserAsync(principal, users, cancellationToken);
+        var user = await AccountUser.LoadActiveAsync(principal, users, cancellationToken);
         if (user is null)
         {
             return Results.Unauthorized();
@@ -193,7 +193,7 @@ public static class AccountEndpoints
         PasskeyService passkeys,
         CancellationToken cancellationToken)
     {
-        var user = await LoadUserAsync(principal, users, cancellationToken);
+        var user = await AccountUser.LoadActiveAsync(principal, users, cancellationToken);
         if (user is null)
         {
             return Results.Unauthorized();
@@ -212,7 +212,7 @@ public static class AccountEndpoints
         PasskeyService passkeys,
         CancellationToken cancellationToken)
     {
-        var user = await LoadUserAsync(principal, users, cancellationToken);
+        var user = await AccountUser.LoadActiveAsync(principal, users, cancellationToken);
         if (user is null)
         {
             return Results.Unauthorized();
@@ -236,7 +236,7 @@ public static class AccountEndpoints
         PasskeyService passkeys,
         CancellationToken cancellationToken)
     {
-        var user = await LoadUserAsync(principal, users, cancellationToken);
+        var user = await AccountUser.LoadActiveAsync(principal, users, cancellationToken);
         if (user is null)
         {
             return Results.Unauthorized();
@@ -253,7 +253,7 @@ public static class AccountEndpoints
         PasskeyService passkeys,
         CancellationToken cancellationToken)
     {
-        var user = await LoadUserAsync(principal, users, cancellationToken);
+        var user = await AccountUser.LoadActiveAsync(principal, users, cancellationToken);
         if (user is null)
         {
             return Results.Unauthorized();
@@ -261,21 +261,6 @@ public static class AccountEndpoints
 
         await passkeys.RemoveAsync(user, id, cancellationToken);
         return Results.NoContent();
-    }
-
-    private static async Task<User?> LoadUserAsync(
-        System.Security.Claims.ClaimsPrincipal principal,
-        UserService users,
-        CancellationToken cancellationToken)
-    {
-        var userId = principal.GetUserId();
-        if (userId is null)
-        {
-            return null;
-        }
-
-        var user = await users.FindByIdAsync(userId.Value, cancellationToken);
-        return user is { Status: UserStatuses.Active } ? user : null;
     }
 
     private static string Scope(Guid userId) => $"user:{userId:D}";

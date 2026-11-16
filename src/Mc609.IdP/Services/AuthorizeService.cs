@@ -74,6 +74,16 @@ public sealed class AuthorizeService(
                 : await CreateRequestAsync(validation, session, httpContext, forceLogin: false, cancellationToken);
         }
 
+        // 预授权客户端不经过同意页，补写同意行；已记住的用户同意重复写入是幂等的。
+        await consents.GrantAsync(
+            session.UserId,
+            validation.Client!.Id,
+            consent.GrantedScopes,
+            validation.Client.ConsentMode == OidcConsentModes.Preauthorized
+                ? OidcConsentSources.Preauthorized
+                : OidcConsentSources.User,
+            cancellationToken);
+
         return await IssueCodeAsync(validation, session, consent, request: null, httpContext, cancellationToken);
     }
 
@@ -251,6 +261,17 @@ public sealed class AuthorizeService(
                     issuer)
                 : AuthorizeOutcome.Redirect(AuthorizeUrlBuilder.BuildConsent(requestId));
         }
+
+        // 预授权客户端不会经过同意页，这里补写同意行，门户才能列出完整授权。
+        // 用户已记住的同意也会走这里，重复写入是幂等的。
+        await consents.GrantAsync(
+            session.UserId,
+            client.Id,
+            evaluation.GrantedScopes,
+            client.ConsentMode == OidcConsentModes.Preauthorized
+                ? OidcConsentSources.Preauthorized
+                : OidcConsentSources.User,
+            cancellationToken);
 
         // 同意被记住时不会写入请求行的 offline_access_granted，这里以本次评估结果为准。
         return await IssueCodeFromRequestAsync(

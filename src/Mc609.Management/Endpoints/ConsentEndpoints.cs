@@ -144,28 +144,14 @@ public static class ConsentEndpoints
             .Where(scope => scope != Mc609Scopes.OfflineAccess || offlineGranted)
             .ToList();
 
-        var scopeRows = await db.OidcScopes
-            .AsNoTracking()
-            .Where(x => grantedScopes.Contains(x.Name))
-            .ToListAsync(cancellationToken);
-
-        var resourceIds = scopeRows.ToDictionary(x => x.Name, x => x.ResourceId, StringComparer.Ordinal);
-
-        var grantMap = new Dictionary<string, Guid?>(StringComparer.Ordinal);
-        if (client.ConsentMode != OidcConsentModes.Preauthorized)
-        {
-            foreach (var scope in grantedScopes.Where(x => x != Mc609Scopes.OfflineAccess))
-            {
-                grantMap[scope] = resourceIds.TryGetValue(scope, out var resourceId) ? resourceId : null;
-            }
-        }
-
-        if (offlineGranted)
-        {
-            grantMap[Mc609Scopes.OfflineAccess] = null;
-        }
-
-        await consents.GrantAsync(session.UserId, client.Id, grantMap, cancellationToken);
+        await consents.GrantAsync(
+            session.UserId,
+            client.Id,
+            grantedScopes,
+            client.ConsentMode == OidcConsentModes.Preauthorized
+                ? OidcConsentSources.Preauthorized
+                : OidcConsentSources.User,
+            cancellationToken);
 
         if (offlineRequested && !offlineGranted)
         {

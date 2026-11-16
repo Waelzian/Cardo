@@ -1,13 +1,17 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { App as AntApp, Dropdown, Tag } from 'antd';
-import { DashboardOutlined, LogoutOutlined, UserOutlined } from '@ant-design/icons';
+import { DashboardOutlined, LogoutOutlined, SafetyCertificateOutlined, UserOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api';
 import { useSession } from '../../hooks';
 import { hasAdminAccess } from '../../lib/permissions';
 import Brand from './Brand';
 
-const navItems = [{ to: '/account/security', label: '账号安全', end: true }];
+const navItems = [
+  { to: '/account/security', label: '账号安全', end: true },
+  { to: '/account/profile', label: '个人资料', end: true },
+  { to: '/account/authorizations', label: '已授权客户端', end: true },
+];
 
 function isLocalHost() {
   return ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
@@ -65,6 +69,8 @@ export default function PortalShell() {
                       ]
                     : []),
                   { key: 'security', icon: <UserOutlined />, label: '账号安全' },
+                  { key: 'profile', icon: <UserOutlined />, label: '个人资料' },
+                  { key: 'authorizations', icon: <SafetyCertificateOutlined />, label: '已授权客户端' },
                   { type: 'divider' },
                   { key: 'logout', icon: <LogoutOutlined />, label: '退出登录' },
                 ],
@@ -75,6 +81,10 @@ export default function PortalShell() {
                     navigate('/admin');
                   } else if (key === 'security') {
                     navigate('/account/security');
+                  } else if (key === 'profile') {
+                    navigate('/account/profile');
+                  } else if (key === 'authorizations') {
+                    navigate('/account/authorizations');
                   }
                 },
               }}

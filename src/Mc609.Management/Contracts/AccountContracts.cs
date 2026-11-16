@@ -52,6 +52,43 @@ public sealed record AccountSecurityResponse(
     IReadOnlyList<PasskeyResponse> Passkeys,
     IReadOnlyList<SessionResponse> Sessions);
 
+public sealed record AccountProfileResponse(
+    string UserName,
+    string DisplayName,
+    string? Email,
+    bool EmailVerified,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? LastLoginAt,
+    bool CanChangeEmail);
+
+public sealed record UpdateProfileRequest(string DisplayName);
+
+public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+
+public sealed record ChangePasswordResponse(int RevokedSessions);
+
+public sealed record ChangeEmailRequest(string Email);
+
+public sealed record ChangeEmailResponse(string Email);
+
+public sealed record VerifyEmailChangeRequest(string Token);
+
+public sealed record AuthorizationClientResponse(
+    Guid Id,
+    string ClientId,
+    string DisplayName,
+    bool Preauthorized,
+    DateTimeOffset GrantedAt,
+    IReadOnlyList<AuthorizedScopeResponse> Scopes);
+
+public sealed record AuthorizedScopeResponse(
+    string Name,
+    string DisplayName,
+    string Source,
+    bool IsOfflineAccess,
+    bool Revocable,
+    DateTimeOffset GrantedAt);
+
 public sealed record TotpBeginResponse(string Secret, string OtpAuthUri);
 
 public sealed record TotpCodeRequest(string Code);

@@ -79,6 +79,7 @@ export interface SecuritySettings {
   passwordMinLength: number;
   passwordRequireLetter: boolean;
   passwordRequireDigit: boolean;
+  passwordRevokeOtherSessions: boolean;
   mfaPolicy: MfaPolicy;
   mfaPasskeySatisfies: boolean;
   mfaTotpEnabled: boolean;

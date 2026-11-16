@@ -5,6 +5,7 @@ import { api, ApiError } from '../../api';
 import { useAccountSecurity, useSession } from '../../hooks';
 import TotpCard from '../../components/account/TotpCard';
 import PasskeyCard from '../../components/account/PasskeyCard';
+import PasswordCard from '../../components/account/PasswordCard';
 import SessionTable from '../../components/SessionTable';
 import Page from '../../components/layout/Page';
 import Panel from '../../components/layout/Panel';
@@ -106,6 +107,10 @@ export default function SecurityPage() {
           }
         />
       ) : null}
+
+      <div style={{ marginTop: 24 }}>
+        <PasswordCard />
+      </div>
 
       <div id="security-mfa" className="stack" style={{ marginTop: 24 }}>
         <TotpCard security={data} />

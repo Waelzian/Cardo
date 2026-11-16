@@ -43,6 +43,14 @@ public static class OidcConsentModes
     public static bool IsValid(string mode) => mode is User or Preauthorized;
 }
 
+/// <summary>同意行的来源。offline_access 永远记为用户同意，即使客户端是预授权。</summary>
+public static class OidcConsentSources
+{
+    public const string User = "user";
+
+    public const string Preauthorized = "preauthorized";
+}
+
 public static class OidcRedirectUriKinds
 {
     public const string Redirect = "redirect";
@@ -214,8 +222,8 @@ public sealed class OidcConsent
 
     public string ScopeName { get; set; } = string.Empty;
 
-    /// <summary>目前只有用户同意；保留字段便于阶段 3 扩展。</summary>
-    public string Source { get; set; } = "user";
+    /// <summary>来源：用户同意或管理员预授权。取值见 <see cref="OidcConsentSources"/>。</summary>
+    public string Source { get; set; } = OidcConsentSources.User;
 
     public DateTimeOffset GrantedAt { get; set; }
 
