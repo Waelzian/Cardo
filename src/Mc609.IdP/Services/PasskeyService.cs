@@ -37,7 +37,7 @@ public sealed class PasskeyService(
         var snapshot = await settingsStore.GetAsync(cancellationToken);
         if (!snapshot.Security.Mfa.PasskeyEnabled)
         {
-            throw BusinessErrorException.Invalid("passkey_disabled", "平台未启用 Passkey。");
+            throw BusinessErrorException.Invalid("passkey_disabled", "平台未启用通行密钥。");
         }
 
         var server = await serverFactory.CreateAsync(cancellationToken);
@@ -107,7 +107,7 @@ public sealed class PasskeyService(
         }
         catch (Fido2VerificationException ex)
         {
-            throw BusinessErrorException.Invalid("passkey_rejected", $"Passkey 校验失败：{ex.Message}");
+            throw BusinessErrorException.Invalid("passkey_rejected", "通行密钥校验失败。");
         }
 
         var now = clock.UtcNow;
@@ -154,7 +154,7 @@ public sealed class PasskeyService(
         var snapshot = await settingsStore.GetAsync(cancellationToken);
         if (!snapshot.Security.Mfa.PasskeyEnabled)
         {
-            throw BusinessErrorException.Invalid("passkey_disabled", "平台未启用 Passkey。");
+            throw BusinessErrorException.Invalid("passkey_disabled", "平台未启用通行密钥。");
         }
 
         User? user = null;
@@ -213,10 +213,10 @@ public sealed class PasskeyService(
         var passkey = await db.Passkeys
                           .Include(x => x.User)
                           .FirstOrDefaultAsync(x => x.CredentialId == response.RawId, cancellationToken)
-                      ?? throw BusinessErrorException.Invalid("passkey_not_found", "未找到该 Passkey，请使用其他方式登录。");
+                      ?? throw BusinessErrorException.Invalid("passkey_not_found", "未找到通行密钥，请使用其他方式登录。");
 
         var user = passkey.User
-                   ?? throw BusinessErrorException.Invalid("passkey_not_found", "未找到该 Passkey，请使用其他方式登录。");
+                   ?? throw BusinessErrorException.Invalid("passkey_not_found", "未找到通行密钥，请使用其他方式登录。");
 
         if (user.Status != UserStatuses.Active)
         {
@@ -247,7 +247,7 @@ public sealed class PasskeyService(
         }
         catch (Fido2VerificationException ex)
         {
-            throw BusinessErrorException.Invalid("passkey_rejected", $"Passkey 校验失败：{ex.Message}");
+            throw BusinessErrorException.Invalid("passkey_rejected", "通行密钥校验失败。");
         }
 
         passkey.SignCount = result.SignCount;

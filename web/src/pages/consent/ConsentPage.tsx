@@ -52,7 +52,6 @@ export default function ConsentPage() {
         <StateView
           kind="error"
           title="缺少授权请求"
-          description="从应用里重新点一次登录。"
           action={<Button type="primary" onClick={() => navigate('/')}>返回首页</Button>}
         />
       </AuthShell>
@@ -65,7 +64,6 @@ export default function ConsentPage() {
         <StateView
           kind="empty"
           title="这次授权已经处理过"
-          description="回到应用重新点一次登录。"
           action={<Button type="primary" onClick={() => navigate('/')}>返回首页</Button>}
         />
       </AuthShell>
@@ -78,7 +76,6 @@ export default function ConsentPage() {
         <StateView
           kind="error"
           title="授权请求无效"
-          description="这次请求已经失效。回到应用重新点一次登录。"
           action={<Button type="primary" onClick={() => navigate('/')}>返回首页</Button>}
         />
       </AuthShell>
@@ -87,7 +84,7 @@ export default function ConsentPage() {
 
   if (details.isLoading || !details.data || session.isLoading) {
     return (
-      <AuthShell title="授权请求" subtitle="正在读取应用申请的权限。">
+      <AuthShell title="授权请求">
         <StateView kind="loading" rows={4} columns={3} />
       </AuthShell>
     );
@@ -98,7 +95,7 @@ export default function ConsentPage() {
   const offlineScope = detail.scopes.find((scope) => scope.isOfflineAccess);
 
   return (
-    <AuthShell wide title={`授权 ${detail.clientName}`} subtitle={detail.clientId}>
+    <AuthShell wide title={`授权 ${detail.clientName}`}>
       {detail.clientDescription ? (
         <p className="text-secondary" style={{ marginTop: -8, marginBottom: 18, fontSize: 13 }}>
           {detail.clientDescription}
@@ -111,7 +108,6 @@ export default function ConsentPage() {
           showIcon
           style={{ marginBottom: 16 }}
           message="管理员已预授权以下权限"
-          description="你仍可以拒绝本次请求；拒绝不会修改管理员配置。"
         />
       ) : null}
 
@@ -124,7 +120,7 @@ export default function ConsentPage() {
               aria-hidden="true"
               style={{
                 marginTop: 7,
-                background: scope.alreadyGranted ? 'var(--ok)' : 'var(--line-1)',
+                background: scope.alreadyGranted ? 'var(--ok)' : 'var(--action)',
               }}
             />
             <div style={{ minWidth: 0 }}>
@@ -164,14 +160,7 @@ export default function ConsentPage() {
         >
           <div style={{ minWidth: 0 }}>
             <div className="scope-title">允许离线访问</div>
-            <div className="scope-desc">
-              应用可以在你不活跃时继续代表你访问。关闭后，这次授权不会签发长期凭证。
-            </div>
-            {offlineScope.alreadyGranted ? (
-              <div className="scope-desc" style={{ color: 'var(--warn)' }}>
-                之前已经允许过；关闭会一并撤销旧的长期凭证。
-              </div>
-            ) : null}
+            <div className="scope-desc">不活跃时仍可访问。</div>
           </div>
           <Switch checked={allowOffline} onChange={setAllowOffline} />
         </div>

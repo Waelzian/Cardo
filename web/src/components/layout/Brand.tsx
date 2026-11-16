@@ -8,13 +8,14 @@ interface BrandProps {
 
 export function BrandMark({ size = 24 }: { size?: number }) {
   return (
-    <span
+    <img
       className="brand-mark"
-      style={{ width: size, height: size, borderRadius: Math.round(size * 0.17), fontSize: Math.round(size * 0.54) }}
-      aria-hidden="true"
-    >
-      M
-    </span>
+      src="/assets/logo-mc609.png"
+      alt=""
+      width={size}
+      height={size}
+      style={{ width: size, height: size }}
+    />
   );
 }
 

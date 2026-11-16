@@ -35,7 +35,7 @@ export default function VerifyEmailPage() {
 
   if (state === 'working') {
     return (
-      <AuthShell title="验证邮箱" subtitle="正在确认验证链接。">
+      <AuthShell title="验证邮箱">
         <StateView kind="loading" rows={3} columns={2} />
       </AuthShell>
     );
@@ -46,9 +46,6 @@ export default function VerifyEmailPage() {
       <StateView
         kind={state === 'ok' ? 'empty' : 'error'}
         title={state === 'ok' ? '邮箱验证完成' : '验证链接不可用'}
-        description={
-          state === 'ok' ? '账号已激活，现在可以登录了。' : errorText || '链接可能已过期或已被使用。'
-        }
         action={
           <Button type="primary" onClick={() => navigate('/login')}>
             前往登录

@@ -34,13 +34,13 @@ export default function InvitePage() {
     try {
       await accept.mutateAsync(values);
     } catch (error) {
-      setErrorText(error instanceof ApiError ? error.message : '激活失败，请稍后重试。');
+      setErrorText(error instanceof ApiError ? error.message : '激活失败。');
     }
   }
 
   if (eligibility.isLoading) {
     return (
-      <AuthShell title="激活通行证" subtitle="正在检查邀请链接。">
+      <AuthShell title="激活通行证">
         <StateView kind="loading" rows={4} columns={3} />
       </AuthShell>
     );
@@ -52,7 +52,6 @@ export default function InvitePage() {
         <StateView
           kind="error"
           title="邀请链接无效"
-          description="这条链接已经用过或过期了。让管理员再发一条。"
           action={
             <Button type="primary" onClick={() => navigate('/login')}>
               前往登录
@@ -69,7 +68,6 @@ export default function InvitePage() {
         <StateView
           kind="empty"
           title="这张通行证已经激活"
-          description={`登录名 ${accept.data.userName} 现在可以用了。`}
           action={
             <Button type="primary" onClick={() => navigate('/login')}>
               前往登录
@@ -85,7 +83,6 @@ export default function InvitePage() {
   return (
     <AuthShell
       title="激活通行证"
-      subtitle={`${eligibility.data.displayName}（${eligibility.data.userName}）`}
       footer={`邀请链接有效期至 ${formatDateTime(eligibility.data.expiresAt)}`}
     >
       {errorText ? (

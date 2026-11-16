@@ -7,7 +7,7 @@ import { api, ApiError } from '../../../api';
 import type { ResourceSummary } from '../../../api/types';
 import { useResources } from '../../../hooks';
 import Page from '../../../components/layout/Page';
-import StationHead from '../../../components/layout/StationHead';
+import PageHead from '../../../components/layout/PageHead';
 import StateView from '../../../components/layout/StateView';
 import { formatDateTime } from '../../../lib/format';
 
@@ -100,10 +100,8 @@ export default function ResourcesPage() {
 
   return (
     <Page>
-      <StationHead
+      <PageHead
         title="资源与授权范围"
-        code="C-05"
-        description={`共 ${resources.data?.length ?? 0} 个业务资源。`}
         actions={
           <>
             <Button onClick={() => resources.refetch()} loading={resources.isFetching}>
@@ -140,7 +138,6 @@ export default function ResourcesPage() {
                 <StateView
                   kind="empty"
                   title="还没有业务资源"
-                  description="资源代表一个业务 API。为资源定义授权范围后，应用才能申请对应权限。"
                   action={
                     <Button
                       type="primary"

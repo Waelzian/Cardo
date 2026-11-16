@@ -73,7 +73,7 @@ export default function LoginPage() {
       setEnrollment({ secret: result.secret, otpAuthUri: result.otpAuthUri });
       setMode('enroll');
     } catch (error) {
-      setErrorText(error instanceof ApiError ? error.message : '没能开始绑定验证器，再试一次。');
+      setErrorText(error instanceof ApiError ? error.message : '绑定没有开始，重试一次。');
     } finally {
       setBusy(false);
     }
@@ -88,7 +88,7 @@ export default function LoginPage() {
       if (error instanceof ApiError && (error.status === 403 || error.status === 429)) {
         setErrorText(error.message);
       } else {
-        setErrorText('登录名或密码不对，再试一次。');
+        setErrorText('登录名或密码不对。');
       }
     } finally {
       setBusy(false);
@@ -105,7 +105,7 @@ export default function LoginPage() {
     try {
       finish(await api.verifyTotp(challengeId, values.code.trim()));
     } catch (error) {
-      setErrorText(error instanceof ApiError ? error.message : '验证码不对，看一下验证器再输一次。');
+      setErrorText(error instanceof ApiError ? error.message : '验证码不对。');
     } finally {
       setBusy(false);
     }
@@ -121,7 +121,7 @@ export default function LoginPage() {
     try {
       finish(await api.completeLoginTotpEnrollment(challengeId, values.code.trim()));
     } catch (error) {
-      setErrorText(error instanceof ApiError ? error.message : '验证码不对，看一下验证器再输一次。');
+      setErrorText(error instanceof ApiError ? error.message : '验证码不对。');
     } finally {
       setBusy(false);
     }
@@ -143,35 +143,17 @@ export default function LoginPage() {
   }
 
   const title =
-    mode === 'password'
-      ? returnUrl
-        ? '登录以继续'
-        : '登录'
-      : mode === 'mfa'
-        ? '两步验证'
-        : '绑定验证器';
-
-  const subtitle =
-    mode === 'password'
-      ? '用一个账号，进入 MC609 的所有应用。'
-      : mode === 'mfa'
-        ? '输入验证器里的 6 位数字。'
-        : 'MC609 要求多因素认证，先绑定验证器再继续。';
+    mode === 'password' ? '登录' : mode === 'mfa' ? '两步验证' : '绑定验证器';
 
   return (
     <AuthShell
       title={title}
-      subtitle={subtitle}
       footer={
-        mode === 'password' ? (
-          <>
-            还没有通行证？<Link to="/register">创建一个</Link>
-          </>
-        ) : null
+        mode === 'password' ? <Link to="/register">创建通行证</Link> : null
       }
     >
       {reauth ? (
-        <Alert type="info" showIcon message="请重新验证身份以继续。" style={{ marginBottom: 16 }} />
+        <Alert type="info" showIcon message="需要重新登录。" style={{ marginBottom: 16 }} />
       ) : null}
 
       {errorText ? (
@@ -217,11 +199,9 @@ export default function LoginPage() {
 
           {isPasskeySupported() ? (
             <>
-              <Divider plain style={{ color: 'var(--ink-3)', fontSize: 12 }}>
-                或
-              </Divider>
+              <Divider plain />
               <Button block size="large" onClick={handlePasskeyLogin} loading={busy}>
-                使用通行密钥登录
+                使用通行密钥
               </Button>
             </>
           ) : null}
@@ -250,13 +230,13 @@ export default function LoginPage() {
             </Form.Item>
 
             <Button type="primary" htmlType="submit" block size="large" loading={busy}>
-              验证并登录
+              继续
             </Button>
           </Form>
 
-          <div className="auth-card-foot">
+          <div className="fauth-foot">
             <Button type="link" onClick={() => setMode('password')} style={{ padding: 0 }}>
-              返回重新登录
+              返回
             </Button>
           </div>
         </>
@@ -267,8 +247,7 @@ export default function LoginPage() {
           <Alert
             type="warning"
             showIcon
-            message="MC609 要求多因素认证，先绑定验证器再继续。"
-            description="用手机上的验证器扫描二维码，输入它显示的 6 位数字。"
+            message="需要绑定验证器。"
             style={{ marginBottom: 20 }}
           />
 
@@ -280,14 +259,15 @@ export default function LoginPage() {
               flexWrap: 'wrap',
               padding: 16,
               marginBottom: 20,
-              border: '1px solid var(--rule)',
+              border: '1px solid var(--f-rule)',
               borderRadius: 8,
+              background: 'rgba(255, 255, 255, 0.72)',
             }}
           >
             <TotpQrCode value={enrollment.otpAuthUri} size={160} />
             <div style={{ minWidth: 0, flex: 1 }}>
               <div className="text-secondary" style={{ fontSize: 13 }}>
-                扫不了码时，手动输入这串密钥
+                密钥
               </div>
               <Typography.Paragraph
                 copyable
@@ -319,7 +299,7 @@ export default function LoginPage() {
             </Form.Item>
 
             <Button type="primary" htmlType="submit" block size="large" loading={busy}>
-              完成绑定并登录
+              绑定
             </Button>
           </Form>
         </>

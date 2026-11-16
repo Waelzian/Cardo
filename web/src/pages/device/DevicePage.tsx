@@ -63,11 +63,6 @@ export default function DevicePage() {
         <StateView
           kind="empty"
           title={decision === 'approved' ? '设备已批准' : '已拒绝设备授权'}
-          description={
-            decision === 'approved'
-              ? '请回到设备继续，令牌会在设备下一次轮询时签发。'
-              : '设备不会获得令牌。'
-          }
           action={
             <Button type="primary" onClick={() => navigate('/')}>
               返回首页
@@ -80,7 +75,7 @@ export default function DevicePage() {
 
   if (!submitted) {
     return (
-      <AuthShell title="设备激活" subtitle="在你的设备上输入这里显示的 8 位代码。">
+      <AuthShell title="设备激活">
         <Form
           form={form}
           layout="vertical"
@@ -115,7 +110,7 @@ export default function DevicePage() {
 
   if (details.isLoading || !details.data || session.isLoading) {
     return (
-      <AuthShell title="设备激活" subtitle="正在读取设备申请。">
+      <AuthShell title="设备激活">
         <StateView kind="loading" rows={4} columns={3} />
       </AuthShell>
     );
@@ -127,7 +122,6 @@ export default function DevicePage() {
         <StateView
           kind="error"
           title="这组设备码不能用"
-          description="确认设备上显示的 8 位代码，或让设备重新发起一次。"
           action={
             <>
               <Button
@@ -153,14 +147,13 @@ export default function DevicePage() {
   const offlineScope = detail.scopes.find((scope) => scope.isOfflineAccess);
 
   return (
-    <AuthShell wide title={`设备激活 · ${detail.clientName}`} subtitle={detail.clientId}>
+    <AuthShell wide title={`设备激活 · ${detail.clientName}`}>
       {detail.preauthorized ? (
         <Alert
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
           message="管理员已预授权该设备"
-          description="设备授权仍需你在这里明确确认。"
         />
       ) : null}
 
@@ -173,7 +166,7 @@ export default function DevicePage() {
               aria-hidden="true"
               style={{
                 marginTop: 7,
-                background: scope.alreadyGranted ? 'var(--ok)' : 'var(--line-1)',
+                background: scope.alreadyGranted ? 'var(--ok)' : 'var(--action)',
               }}
             />
             <div style={{ minWidth: 0 }}>
@@ -205,7 +198,7 @@ export default function DevicePage() {
         >
           <div style={{ minWidth: 0 }}>
             <div className="scope-title">允许离线访问</div>
-            <div className="scope-desc">设备可以在你不活跃时使用刷新令牌。</div>
+            <div className="scope-desc">不活跃时仍可使用。</div>
           </div>
           <Switch checked={allowOffline} onChange={setAllowOffline} />
         </div>

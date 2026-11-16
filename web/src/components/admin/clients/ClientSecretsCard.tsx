@@ -91,7 +91,6 @@ export default function ClientSecretsCard({
           type="info"
           showIcon
           message="公开应用不持有应用密钥"
-          description="浏览器应用、手机应用和设备不能内置长期密钥；它们用一次性的授权码校验（PKCE）或设备码流程。"
         />
       </Panel>
     );
@@ -104,7 +103,6 @@ export default function ClientSecretsCard({
           type="info"
           showIcon
           message="应用密钥只在创建时显示一次。"
-          description="轮换时先新建密钥，切换应用配置后再撤销旧密钥，避免中断。"
         />
 
         <Space style={{ width: '100%', justifyContent: 'space-between' }}>

@@ -5,7 +5,7 @@ import { useResource } from '../../../hooks';
 import ResourceBasicsCard from '../../../components/admin/resources/ResourceBasicsCard';
 import ResourceScopesCard from '../../../components/admin/resources/ResourceScopesCard';
 import Page from '../../../components/layout/Page';
-import StationHead from '../../../components/layout/StationHead';
+import PageHead from '../../../components/layout/PageHead';
 import StateView from '../../../components/layout/StateView';
 import Panel from '../../../components/layout/Panel';
 import { formatDateTime } from '../../../lib/format';
@@ -18,7 +18,7 @@ export default function ResourceDetailPage() {
   if (resource.isLoading) {
     return (
       <Page>
-        <StationHead title="资源详情" backTo="/admin/resources" />
+        <PageHead title="资源详情" backTo="/admin/resources" />
         <StateView kind="loading" rows={6} columns={3} />
       </Page>
     );
@@ -27,7 +27,7 @@ export default function ResourceDetailPage() {
   if (resource.isError) {
     return (
       <Page>
-        <StationHead title="资源详情" backTo="/admin/resources" />
+        <PageHead title="资源详情" backTo="/admin/resources" />
         <StateView kind="error" onRetry={() => resource.refetch()} />
       </Page>
     );
@@ -36,11 +36,10 @@ export default function ResourceDetailPage() {
   if (!resource.data) {
     return (
       <Page>
-        <StationHead title="资源详情" backTo="/admin/resources" />
+        <PageHead title="资源详情" backTo="/admin/resources" />
         <StateView
           kind="empty"
           title="资源不存在"
-          description="该资源可能已被删除，或链接有误。"
         />
       </Page>
     );
@@ -55,19 +54,9 @@ export default function ResourceDetailPage() {
 
   return (
     <Page>
-      <StationHead
+      <PageHead
         backTo="/admin/resources"
         title={detail.summary.displayName}
-        description={
-          <>
-            <span className="mono">{detail.summary.identifier}</span>
-            <span style={{ marginLeft: 10 }}>
-              <Tag color={detail.summary.enabled ? 'green' : undefined}>
-                {detail.summary.enabled ? '启用' : '停用'}
-              </Tag>
-            </span>
-          </>
-        }
       />
 
       <div className="detail-grid">

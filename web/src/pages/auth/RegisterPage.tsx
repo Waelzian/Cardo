@@ -55,7 +55,7 @@ export default function RegisterPage() {
 
   if (status.isLoading) {
     return (
-      <AuthShell title="创建通行证" subtitle="正在检查注册是否开放。">
+      <AuthShell title="创建通行证">
         <StateView kind="loading" rows={4} columns={3} />
       </AuthShell>
     );
@@ -67,7 +67,6 @@ export default function RegisterPage() {
         <StateView
           kind="empty"
           title="未开放自助注册"
-          description="管理员关闭了自助注册。向他们要一条邀请链接，就能创建通行证。"
           action={
             <Button type="primary" onClick={() => navigate('/login')}>
               返回登录
@@ -84,7 +83,6 @@ export default function RegisterPage() {
         <StateView
           kind="empty"
           title="邮件已发出"
-          description="打开邮件里的链接，验证后就能登录。"
           action={
             <>
               <Button type="primary" onClick={() => navigate('/login')}>
@@ -101,10 +99,9 @@ export default function RegisterPage() {
   return (
     <AuthShell
       title="创建通行证"
-      subtitle="验证邮箱后，就能用它登录 MC609 的全部应用。"
       footer={
         <>
-          已有账号？<Link to="/login">前往登录</Link>
+          <Link to="/login">登录</Link>
         </>
       }
     >
@@ -155,7 +152,6 @@ export default function RegisterPage() {
         <Form.Item
           name="password"
           label="密码"
-          extra={`至少 ${minLength} 位，需包含字母${policy.data?.passwordRequireDigit ? '和数字' : ''}。`}
           rules={[
             { required: true, message: '请输入密码。' },
             { min: minLength, message: `密码至少需要 ${minLength} 个字符。` },

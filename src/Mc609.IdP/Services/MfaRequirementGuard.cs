@@ -42,7 +42,7 @@ public sealed class MfaRequirementGuard(PlatformSettingsStore settings, Mc609DbC
         {
             throw BusinessErrorException.Invalid(
                 "mfa_required_by_users",
-                "仍有用户被要求使用 MFA，不能同时关闭 TOTP 与 Passkey。");
+                "仍有用户被要求使用多因素认证，不能同时关闭验证器与通行密钥。");
         }
     }
 }

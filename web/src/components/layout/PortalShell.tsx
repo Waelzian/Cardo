@@ -3,7 +3,7 @@ import { App as AntApp, Dropdown, Tag } from 'antd';
 import { DashboardOutlined, LogoutOutlined, UserOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api';
-import { usePlatformInfo, useSession } from '../../hooks';
+import { useSession } from '../../hooks';
 import { hasAdminAccess } from '../../lib/permissions';
 import Brand from './Brand';
 
@@ -17,7 +17,6 @@ export default function PortalShell() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const session = useSession();
-  const info = usePlatformInfo();
   const { message } = AntApp.useApp();
 
   const logout = useMutation({
@@ -38,7 +37,6 @@ export default function PortalShell() {
       <header className="portal-topbar">
         <div className="portal-topbar-inner">
           <Brand to="/account/security" />
-          <span className="brand-platform">{info.data?.platformName ?? 'MC609 通行证'}</span>
 
           <nav className="portal-nav" aria-label="门户导航">
             {navItems.map((item) => (

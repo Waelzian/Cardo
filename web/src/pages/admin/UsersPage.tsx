@@ -7,7 +7,7 @@ import { useGroups, useRoles, useUsers } from '../../hooks';
 import CreateUserModal from '../../components/admin/users/CreateUserModal';
 import InvitationResultModal from '../../components/InvitationResultModal';
 import Page from '../../components/layout/Page';
-import StationHead from '../../components/layout/StationHead';
+import PageHead from '../../components/layout/PageHead';
 import StateView from '../../components/layout/StateView';
 import { formatDateTime } from '../../lib/format';
 import { userStatusMeta as statusMeta } from '../../lib/userStatus';
@@ -107,10 +107,8 @@ export default function UsersPage() {
 
   return (
     <Page>
-      <StationHead
+      <PageHead
         title="用户"
-        code="C-02"
-        description={`共 ${users.data?.total ?? 0} 个账号。`}
         actions={
           <>
             <Button onClick={() => users.refetch()} loading={users.isFetching}>
@@ -180,7 +178,6 @@ export default function UsersPage() {
                 <StateView
                   kind="empty"
                   title="还没有用户"
-                  description="创建后会生成一条一次性邀请，对方激活后就能登录。"
                   action={
                     <Button type="primary" onClick={() => setCreating(true)}>
                       新建用户

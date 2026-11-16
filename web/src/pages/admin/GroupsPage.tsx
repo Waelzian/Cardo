@@ -7,7 +7,7 @@ import type { Group } from '../../api/types';
 import { useGroups, useRoles } from '../../hooks';
 import GroupRolesModal from '../../components/admin/groups/GroupRolesModal';
 import Page from '../../components/layout/Page';
-import StationHead from '../../components/layout/StationHead';
+import PageHead from '../../components/layout/PageHead';
 import StateView from '../../components/layout/StateView';
 import { formatDateTime } from '../../lib/format';
 
@@ -111,10 +111,8 @@ export default function GroupsPage() {
 
   return (
     <Page>
-      <StationHead
+      <PageHead
         title="用户组"
-        code="C-03"
-        description={`共 ${groups.data?.length ?? 0} 个组。`}
         actions={
           <Button
             type="primary"
@@ -146,7 +144,6 @@ export default function GroupsPage() {
                 <StateView
                   kind="empty"
                   title="还没有用户组"
-                  description="创建后，可以把角色一次分给整组人。"
                   action={
                     <Button
                       type="primary"

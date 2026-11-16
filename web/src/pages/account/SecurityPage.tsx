@@ -63,53 +63,32 @@ export default function SecurityPage() {
 
   return (
     <Page>
-      <section className="hero">
-        <div>
-          <div className="hero-eyebrow">账号安全</div>
-          <h1>你好，{displayName}</h1>
-          <p>
-            {hasMfa ? (
-              <>
-                你的通行证处于<strong>受保护状态</strong>。
-              </>
-            ) : (
-              '你的通行证还没有第二道验证。'
-            )}
-          </p>
-          <p className="hero-sub">
-            {current
-              ? `当前设备 · ${current.device ?? '未知设备'} · ${formatDateTime(current.lastSeenAt)}`
-              : '没有找到当前设备的记录。'}
-          </p>
-          <div className="hero-actions">
-            <Button type="primary" onClick={() => scrollTo('security-mfa')}>
-              {hasMfa ? '管理验证方式' : '开启第二道验证'}
-            </Button>
-            <Button onClick={() => scrollTo('security-sessions')}>查看登录设备</Button>
-          </div>
-        </div>
+      <section className="portal-hero">
+        <div className="portal-hero-card">
+          <span className="portal-hero-name">{displayName}</span>
 
-        <div className="hero-facts">
-          <div className="hero-fact">
-            <span className="k">保护状态</span>
-            <span className="v">
-              <span className={hasMfa ? 'status-dot' : 'status-dot warn'} />
-              {hasMfa ? '已开启' : '未开启'}
-            </span>
-          </div>
-          <div className="hero-fact">
-            <span className="k">登录设备</span>
-            <span className="v">
-              {data.sessions.length}
-              <small>台</small>
-            </span>
-          </div>
-          <div className="hero-fact">
-            <span className="k">通行密钥</span>
-            <span className="v">
-              {passkeyCount}
-              <small>个</small>
-            </span>
+          <div className="portal-hero-facts">
+            <div className="portal-fact">
+              <span className="k">保护状态</span>
+              <span className="v">
+                <span className={hasMfa ? 'status-dot' : 'status-dot warn'} />
+                {hasMfa ? '已开启' : '未开启'}
+              </span>
+            </div>
+            <div className="portal-fact">
+              <span className="k">登录设备</span>
+              <span className="v">
+                {data.sessions.length}
+                <small>台</small>
+              </span>
+            </div>
+            <div className="portal-fact">
+              <span className="k">通行密钥</span>
+              <span className="v">
+                {passkeyCount}
+                <small>个</small>
+              </span>
+            </div>
           </div>
         </div>
       </section>
@@ -119,11 +98,10 @@ export default function SecurityPage() {
           type="warning"
           showIcon
           style={{ marginTop: 24 }}
-          message="平台要求每个账号都开启第二道验证。"
-          description="绑定验证器或通行密钥，任意一种即可。"
+          message="需要绑定验证因子。"
           action={
             <Button size="small" onClick={() => scrollTo('security-mfa')}>
-              去绑定
+              绑定
             </Button>
           }
         />

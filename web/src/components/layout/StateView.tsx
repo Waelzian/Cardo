@@ -6,7 +6,6 @@ type Kind = 'loading' | 'empty' | 'error' | 'no-permission';
 interface Props {
   kind: Kind;
   title?: string;
-  description?: ReactNode;
   action?: ReactNode;
   onRetry?: () => void;
   rows?: number;
@@ -19,7 +18,6 @@ const widths = [28, 20, 16, 14, 12, 10];
 export default function StateView({
   kind,
   title,
-  description,
   action,
   onRetry,
   rows = 6,
@@ -45,18 +43,15 @@ export default function StateView({
 
   const isError = kind === 'error';
 
-  const defaults: Record<Exclude<Kind, 'loading'>, { title: string; description: string }> = {
+  const defaults: Record<Exclude<Kind, 'loading'>, { title: string }> = {
     empty: {
       title: '还没有内容',
-      description: '创建第一条记录后，这里会显示它。',
     },
     error: {
-      title: '没能读到数据',
-      description: '可能是网络或数据库的问题，重试一次通常能恢复。',
+      title: '没能读到数据。',
     },
     'no-permission': {
-      title: '这个页面需要额外权限',
-      description: '让平台管理员在角色里给你加上，或换一个账号登录。',
+      title: '需要额外权限。',
     },
   };
 
@@ -64,7 +59,6 @@ export default function StateView({
     <div className={isError ? 'state error' : 'state'}>
       <div className="state-mark" aria-hidden="true" />
       <h3>{title ?? defaults[kind].title}</h3>
-      <p>{description ?? defaults[kind].description}</p>
       {action ?? (isError && onRetry ? <Button onClick={onRetry}>重试</Button> : null)}
     </div>
   );

@@ -146,7 +146,6 @@ export default function ResourceScopesCard({
           type="info"
           showIcon
           message="授权范围名全局唯一，创建后不可更改。"
-          description="业务授权范围属于当前资源；应用只能申请管理员给它的授权范围上限。"
         />
 
         <Space style={{ width: '100%', justifyContent: 'space-between' }}>

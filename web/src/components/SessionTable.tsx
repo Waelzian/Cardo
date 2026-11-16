@@ -105,7 +105,6 @@ export default function SessionTable({ sessions, loading, onRevoke, revoking }: 
             <StateView
               kind="empty"
               title="没有活动会话"
-              description="登录后这里会显示设备、来源与最后活动时间。"
             />
           ),
         }}

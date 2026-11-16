@@ -46,7 +46,6 @@ export default function InvitationResultModal({ invitation, onClose, title }: Pr
               type="warning"
               showIcon
               message="未发送邮件"
-              description="请复制下面的链接，通过内部渠道交给用户。链接只能使用一次。"
             />
           )}
 

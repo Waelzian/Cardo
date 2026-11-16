@@ -109,15 +109,15 @@ export function describePasskeyError(error: unknown): string {
   if (error instanceof DOMException) {
     switch (error.name) {
       case 'NotAllowedError':
-        return '操作已取消，或该设备不支持 Passkey。';
+        return '操作已取消，或该设备不支持通行密钥。';
       case 'InvalidStateError':
-        return '该设备上已存在这个 Passkey。';
+        return '该设备上已存在这张通行密钥。';
       case 'SecurityError':
-        return '当前访问地址与平台的访问地址不一致，无法使用 Passkey。';
+        return '当前地址无法使用通行密钥，请改用密码登录。';
       default:
-        return `Passkey 操作失败：${error.message}`;
+        return '通行密钥操作失败。';
     }
   }
 
-  return error instanceof Error ? error.message : 'Passkey 操作失败。';
+  return error instanceof Error ? error.message : '通行密钥操作失败。';
 }

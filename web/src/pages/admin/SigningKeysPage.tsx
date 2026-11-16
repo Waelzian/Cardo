@@ -5,7 +5,7 @@ import { api, ApiError } from '../../api';
 import type { SigningKeyInfo } from '../../api/types';
 import { useSigningKeys } from '../../hooks';
 import Page from '../../components/layout/Page';
-import StationHead from '../../components/layout/StationHead';
+import PageHead from '../../components/layout/PageHead';
 import StateView from '../../components/layout/StateView';
 import { formatDateTime } from '../../lib/format';
 
@@ -72,14 +72,8 @@ export default function SigningKeysPage() {
 
   return (
     <Page>
-      <StationHead
+      <PageHead
         title="签名密钥"
-        code="C-07"
-        description={
-          keys.data?.length
-            ? `当前密钥 ${keys.data.find((item) => item.status === 'active')?.kid.slice(0, 12) ?? '—'}…`
-            : '正在读取密钥。'
-        }
         actions={
           <>
             <Button onClick={() => keys.refetch()} loading={keys.isFetching}>
@@ -97,7 +91,6 @@ export default function SigningKeysPage() {
         showIcon
         style={{ margin: '0 0 16px' }}
         message="密钥负责给登录凭证签名。"
-        description="轮换后新密钥立即生效，旧密钥保留 24 小时，让已经签发的登录凭证仍可验证。私钥只以密文形式保存。"
       />
 
       {keys.isLoading ? (
@@ -118,7 +111,6 @@ export default function SigningKeysPage() {
                 <StateView
                   kind="empty"
                   title="还没有签名密钥"
-                  description="初始化平台时会生成第一把，先完成初始化。"
                 />
               ),
             }}

@@ -19,7 +19,7 @@ import UserProfileForm from '../../components/admin/UserProfileForm';
 import InvitationResultModal from '../../components/InvitationResultModal';
 import SessionTable from '../../components/SessionTable';
 import Page from '../../components/layout/Page';
-import StationHead from '../../components/layout/StationHead';
+import PageHead from '../../components/layout/PageHead';
 import StateView from '../../components/layout/StateView';
 import Panel from '../../components/layout/Panel';
 import { formatDateTime } from '../../lib/format';
@@ -97,7 +97,7 @@ export default function UserDetailPage() {
   if (user.isLoading) {
     return (
       <Page>
-        <StationHead title="用户详情" backTo="/admin/users" />
+        <PageHead title="用户详情" backTo="/admin/users" />
         <StateView kind="loading" rows={6} columns={3} />
       </Page>
     );
@@ -106,7 +106,7 @@ export default function UserDetailPage() {
   if (user.isError) {
     return (
       <Page>
-        <StationHead title="用户详情" backTo="/admin/users" />
+        <PageHead title="用户详情" backTo="/admin/users" />
         <StateView kind="error" onRetry={() => user.refetch()} />
       </Page>
     );
@@ -115,11 +115,10 @@ export default function UserDetailPage() {
   if (!user.data) {
     return (
       <Page>
-        <StationHead title="用户详情" backTo="/admin/users" />
+        <PageHead title="用户详情" backTo="/admin/users" />
         <StateView
           kind="empty"
           title="用户不存在"
-          description="该账号可能已被删除，或链接有误。"
           action={<Button onClick={() => navigate('/admin/users')}>返回用户列表</Button>}
         />
       </Page>
@@ -131,10 +130,9 @@ export default function UserDetailPage() {
 
   return (
     <Page>
-      <StationHead
+      <PageHead
         backTo="/admin/users"
         title={detail.displayName}
-        description={[detail.userName, status.label, detail.roles.map((role) => role.name).join('、')].filter(Boolean).join(' · ')}
         actions={
           <>
             {detail.status === 'pending' ? (
@@ -169,7 +167,6 @@ export default function UserDetailPage() {
           showIcon
           style={{ marginBottom: 20 }}
           message="账号待激活"
-          description={`邀请链接有效期至 ${formatDateTime(detail.invitationExpiresAt)}。重发邀请会让旧链接失效。`}
         />
       ) : null}
 

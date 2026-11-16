@@ -3,12 +3,12 @@ import OidcSettingsCard from '../../components/admin/OidcSettingsCard';
 import PlatformSettingsCard from '../../components/admin/PlatformSettingsCard';
 import SecuritySettingsCard from '../../components/admin/SecuritySettingsCard';
 import Page from '../../components/layout/Page';
-import StationHead from '../../components/layout/StationHead';
+import PageHead from '../../components/layout/PageHead';
 
 export default function SettingsPage() {
   return (
     <Page>
-      <StationHead title="平台设置" code="C-08" />
+      <PageHead title="平台设置" />
 
       <div className="form-narrow">
         <Tabs

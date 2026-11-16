@@ -8,7 +8,7 @@ import type { ClientSummary, OidcClientType } from '../../../api/types';
 import { useClients } from '../../../hooks';
 import CreateClientModal from '../../../components/admin/clients/CreateClientModal';
 import Page from '../../../components/layout/Page';
-import StationHead from '../../../components/layout/StationHead';
+import PageHead from '../../../components/layout/PageHead';
 import StateView from '../../../components/layout/StateView';
 import { formatDateTime } from '../../../lib/format';
 
@@ -104,10 +104,8 @@ export default function ClientsPage() {
 
   return (
     <Page>
-      <StationHead
+      <PageHead
         title="应用"
-        code="C-04"
-        description={`共 ${clients.data?.total ?? 0} 个应用在用这张通行证。`}
         actions={
           <>
             <Button onClick={() => clients.refetch()} loading={clients.isFetching}>
@@ -176,7 +174,6 @@ export default function ClientsPage() {
                 <StateView
                   kind="empty"
                   title="还没有应用"
-                  description="创建应用后，业务应用才能通过 OIDC 接入并申请令牌。"
                   action={
                     <Button type="primary" onClick={() => setCreating(true)}>
                       新建应用

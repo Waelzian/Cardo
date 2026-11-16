@@ -50,7 +50,6 @@ export default function ClientRedirectsCard({
         showIcon
         style={{ marginBottom: 16 }}
         message="回调地址按完整字符串精确匹配，不支持通配符。"
-        description="生产环境必须使用 https；本机调试允许 http://localhost、http://127.0.0.1 或 http://[::1]。"
       />
 
       <Form<RedirectsForm>

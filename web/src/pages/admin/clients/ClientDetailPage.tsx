@@ -7,7 +7,7 @@ import ClientRedirectsCard from '../../../components/admin/clients/ClientRedirec
 import ClientScopesCard from '../../../components/admin/clients/ClientScopesCard';
 import ClientSecretsCard from '../../../components/admin/clients/ClientSecretsCard';
 import Page from '../../../components/layout/Page';
-import StationHead from '../../../components/layout/StationHead';
+import PageHead from '../../../components/layout/PageHead';
 import StateView from '../../../components/layout/StateView';
 import Panel from '../../../components/layout/Panel';
 import { formatDateTime } from '../../../lib/format';
@@ -28,7 +28,7 @@ export default function ClientDetailPage() {
   if (client.isLoading) {
     return (
       <Page>
-        <StationHead title="应用详情" backTo="/admin/clients" />
+        <PageHead title="应用详情" backTo="/admin/clients" />
         <StateView kind="loading" rows={6} columns={3} />
       </Page>
     );
@@ -37,7 +37,7 @@ export default function ClientDetailPage() {
   if (client.isError) {
     return (
       <Page>
-        <StationHead title="应用详情" backTo="/admin/clients" />
+        <PageHead title="应用详情" backTo="/admin/clients" />
         <StateView kind="error" onRetry={() => client.refetch()} />
       </Page>
     );
@@ -46,11 +46,10 @@ export default function ClientDetailPage() {
   if (!client.data) {
     return (
       <Page>
-        <StationHead title="应用详情" backTo="/admin/clients" />
+        <PageHead title="应用详情" backTo="/admin/clients" />
         <StateView
           kind="empty"
           title="应用不存在"
-          description="该应用可能已被删除，或链接有误。"
         />
       </Page>
     );
@@ -64,15 +63,9 @@ export default function ClientDetailPage() {
 
   return (
     <Page>
-      <StationHead
+      <PageHead
         backTo="/admin/clients"
         title={detail.summary.displayName}
-        description={
-          <>
-            <span className="mono">{detail.summary.clientId}</span>
-            {` · ${typeLabels[detail.summary.type] ?? detail.summary.type} · ${detail.summary.enabled ? '启用' : '停用'}`}
-          </>
-        }
       />
 
       <div className="detail-grid">

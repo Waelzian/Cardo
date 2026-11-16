@@ -22,7 +22,6 @@ export default function PermissionGate({
     return (
       <StateView
         kind="no-permission"
-        description={`当前账号缺少 ${permission} 权限，请联系平台管理员开通。`}
         action={
           <Button onClick={() => navigate(adminHome(session.data))}>
             返回可访问页面

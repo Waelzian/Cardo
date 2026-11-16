@@ -7,7 +7,7 @@ import { api } from '../../api';
 import { useUsers } from '../../hooks';
 import Page from '../../components/layout/Page';
 import Panel from '../../components/layout/Panel';
-import StationHead from '../../components/layout/StationHead';
+import PageHead from '../../components/layout/PageHead';
 import StateView from '../../components/layout/StateView';
 import { formatDateTime, formatDuration } from '../../lib/format';
 import { userStatusMeta } from '../../lib/userStatus';
@@ -90,14 +90,8 @@ export default function DashboardPage() {
 
   return (
     <Page>
-      <StationHead
+      <PageHead
         title="概览"
-        code="C-01"
-        description={
-          data
-            ? `已运行 ${formatDuration(data.uptimeSeconds)}，${data.userCount} 个账号，数据库${connected ? '已连接' : '不可用'}。`
-            : '正在读取平台状态。'
-        }
         actions={
           <Button
             onClick={() => {
@@ -118,33 +112,28 @@ export default function DashboardPage() {
       ) : (
         <div className="overview-grid">
           <div className="overview-main">
-            <section className="status-line" aria-label="平台运行状态">
-              <span className="rail" aria-hidden="true" />
-              <div className="status-station">
-                <span className="stop" />
-                <div className="k">账号</div>
-                <div className="v">
+            <section className="status-strip" aria-label="平台运行状态">
+              <div className="status-readout">
+                <span className="k">账号</span>
+                <span className="v">
                   {data?.userCount ?? 0}
                   <small>个</small>
-                </div>
+                </span>
               </div>
-              <div className="status-station">
-                <span className={`stop${connected ? '' : ' bad'}`} />
-                <div className="k">已运行</div>
-                <div className="v sm">{formatDuration(data?.uptimeSeconds ?? 0)}</div>
+              <div className="status-readout">
+                <span className="k">已运行</span>
+                <span className="v sm">{formatDuration(data?.uptimeSeconds ?? 0)}</span>
               </div>
-              <div className="status-station">
-                <span className={`stop${connected ? '' : ' bad'}`} />
-                <div className="k">数据库</div>
-                <div className="v sm">
+              <div className="status-readout">
+                <span className="k">数据库</span>
+                <span className="v sm">
                   <span className={`status-dot${connected ? '' : ' danger'}`} />
                   {connected ? '已连接' : '不可用'}
-                </div>
+                </span>
               </div>
-              <div className="status-station">
-                <span className="stop" />
-                <div className="k">版本</div>
-                <div className="v sm">{data?.version ?? '—'}</div>
+              <div className="status-readout">
+                <span className="k">版本</span>
+                <span className="v sm">{data?.version ?? '—'}</span>
               </div>
             </section>
 
@@ -162,7 +151,6 @@ export default function DashboardPage() {
                       <StateView
                         kind="empty"
                         title="还没有账号"
-                        description="创建第一个账号后，这里会显示它。"
                         action={
                           <Button type="primary" onClick={() => navigate('/admin/users')}>
                             去用户页

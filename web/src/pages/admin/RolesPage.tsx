@@ -7,7 +7,7 @@ import type { RoleInfo } from '../../api/types';
 import { usePermissionCatalog, useRoles } from '../../hooks';
 import RoleFormModal from '../../components/admin/roles/RoleFormModal';
 import Page from '../../components/layout/Page';
-import StationHead from '../../components/layout/StationHead';
+import PageHead from '../../components/layout/PageHead';
 import StateView from '../../components/layout/StateView';
 import { formatDateTime } from '../../lib/format';
 
@@ -104,10 +104,8 @@ export default function RolesPage() {
 
   return (
     <Page>
-      <StationHead
+      <PageHead
         title="角色与权限"
-        code="C-06"
-        description={`共 ${roles.data?.length ?? 0} 个角色。`}
         actions={
           <>
             <Button onClick={refresh} loading={roles.isFetching}>
@@ -131,7 +129,6 @@ export default function RolesPage() {
         showIcon
         style={{ margin: '0 0 16px' }}
         message="角色可以分给人，也可以分给组。"
-        description="在用户的详情页分配给人，在用户组页面分配给整组。内置的平台管理员拥有全部权限。"
       />
 
       {roles.isLoading ? (
@@ -152,7 +149,6 @@ export default function RolesPage() {
                 <StateView
                   kind="empty"
                   title="还没有角色"
-                  description="创建角色并勾选权限后，就能分给人或组。"
                   action={
                     <Button
                       type="primary"

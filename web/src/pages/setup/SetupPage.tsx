@@ -138,7 +138,7 @@ export default function SetupPage() {
       });
 
       await queryClient.invalidateQueries({ queryKey: ['setup-status'] });
-      message.success('初始化完成，请使用刚创建的账号登录。');
+      message.success('初始化完成。');
       navigate('/login', { replace: true });
     } catch (error) {
       if (error instanceof ApiError && error.fieldErrors) {
@@ -161,7 +161,6 @@ export default function SetupPage() {
     <AuthShell
       wide
       title="初始化平台"
-      subtitle="第一次启动需要几步设置，完成后就能登录 Console。"
     >
       <Steps current={current} items={steps} style={{ marginBottom: 28 }} />
 
@@ -182,11 +181,6 @@ export default function SetupPage() {
               type={connected ? 'success' : 'warning'}
               showIcon
               message={connected ? '数据库连接正常' : '数据库暂不可用'}
-              description={
-                connected
-                  ? '平台将使用以下连接创建表结构。'
-                  : status.data?.error ?? '请检查启动配置中的 ConnectionStrings:Default 后重试。'
-              }
             />
 
             <Descriptions column={1} bordered size="small" labelStyle={{ whiteSpace: 'nowrap' }}>

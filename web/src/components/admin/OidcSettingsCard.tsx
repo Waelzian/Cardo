@@ -59,7 +59,6 @@ export default function OidcSettingsCard() {
         showIcon
         style={{ marginBottom: 16 }}
         message="刷新令牌默认与会话过期分开计算"
-        description="退出、停用或结束会话时，访问凭证会立即失效。有效期短一些，泄露后能用的时间也短。"
       />
 
       {settings.isLoading || !value ? null : (

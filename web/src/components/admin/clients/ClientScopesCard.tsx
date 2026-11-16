@@ -98,7 +98,6 @@ export default function ClientScopesCard({
           type="info"
           showIcon
           message="这里配置的是管理员上限。用户或管理员实际授予的授权范围不能超过这个范围。"
-          description="一张访问凭证只对应一个资源。应用要访问多个 API，就得按资源分别授权。是否允许长期访问由上面的开关决定。"
         />
 
         {(resources.data ?? []).length === 0 ? (
@@ -106,11 +105,6 @@ export default function ClientScopesCard({
             type="warning"
             showIcon
             message="还没有业务资源"
-            description={
-              <span>
-                先到 <Link to="/admin/resources">资源与授权范围</Link> 创建资源，才能给应用授予业务授权范围。
-              </span>
-            }
           />
         ) : null}
 

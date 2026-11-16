@@ -65,7 +65,6 @@ export default function GroupRolesModal({
         showIcon
         style={{ marginBottom: 16 }}
         message="组内成员会继承这些角色。"
-        description="移除平台管理员角色时，系统会检查是否仍保留至少一个启用的管理员。"
       />
       <Form
         form={form}

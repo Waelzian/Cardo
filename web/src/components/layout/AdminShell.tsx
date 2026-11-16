@@ -1,10 +1,22 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { App as AntApp, Button, Drawer, Dropdown, Tag } from 'antd';
-import { LogoutOutlined, MenuOutlined, SafetyCertificateOutlined, UserOutlined } from '@ant-design/icons';
+import {
+  ApiOutlined,
+  AppstoreOutlined,
+  DashboardOutlined,
+  KeyOutlined,
+  LogoutOutlined,
+  MenuOutlined,
+  SafetyCertificateOutlined,
+  SettingOutlined,
+  TeamOutlined,
+  UserOutlined,
+  UsergroupAddOutlined,
+} from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api';
-import { usePlatformInfo, useSession } from '../../hooks';
+import { useSession } from '../../hooks';
 import { hasPermission } from '../../lib/permissions';
 import Brand from './Brand';
 
@@ -12,24 +24,24 @@ const groups = [
   {
     label: '通行证',
     items: [
-      { to: '/admin', label: '概览', permission: 'platform.read', end: true },
-      { to: '/admin/users', label: '用户', permission: 'users.read' },
-      { to: '/admin/groups', label: '用户组', permission: 'groups.read' },
+      { to: '/admin', label: '概览', permission: 'platform.read', end: true, icon: <DashboardOutlined /> },
+      { to: '/admin/users', label: '用户', permission: 'users.read', icon: <TeamOutlined /> },
+      { to: '/admin/groups', label: '用户组', permission: 'groups.read', icon: <UsergroupAddOutlined /> },
     ],
   },
   {
     label: '接入',
     items: [
-      { to: '/admin/clients', label: '应用', permission: 'clients.read' },
-      { to: '/admin/resources', label: '资源与授权范围', permission: 'resources.read' },
+      { to: '/admin/clients', label: '应用', permission: 'clients.read', icon: <AppstoreOutlined /> },
+      { to: '/admin/resources', label: '资源与授权范围', permission: 'resources.read', icon: <ApiOutlined /> },
     ],
   },
   {
     label: '治理',
     items: [
-      { to: '/admin/roles', label: '角色与权限', permission: 'roles.read' },
-      { to: '/admin/signing-keys', label: '签名密钥', permission: 'signing_keys.read' },
-      { to: '/admin/settings', label: '平台设置', permission: 'platform.settings.read' },
+      { to: '/admin/roles', label: '角色与权限', permission: 'roles.read', icon: <SafetyCertificateOutlined /> },
+      { to: '/admin/signing-keys', label: '签名密钥', permission: 'signing_keys.read', icon: <KeyOutlined /> },
+      { to: '/admin/settings', label: '平台设置', permission: 'platform.settings.read', icon: <SettingOutlined /> },
     ],
   },
 ];
@@ -42,7 +54,6 @@ export default function AdminShell() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const session = useSession();
-  const info = usePlatformInfo();
   const { message } = AntApp.useApp();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -52,12 +63,11 @@ export default function AdminShell() {
       queryClient.setQueryData(['session'], null);
       navigate('/login', { replace: true });
     },
-    onError: () => message.error('退出没有成功，请再试一次。'),
+    onError: () => message.error('退出没有完成。'),
   });
 
   const nav = (
-    <nav className="rail-net" aria-label="Console 导航">
-      <span className="rail-track" aria-hidden="true" />
+    <nav className="admin-nav" aria-label="Console 导航">
       {groups.map((group) => {
         const items = group.items.filter((item) => hasPermission(session.data, item.permission));
         if (items.length === 0) {
@@ -65,17 +75,19 @@ export default function AdminShell() {
         }
 
         return (
-          <div key={group.label}>
-            <div className="rail-group">{group.label}</div>
+          <div className="nav-group" key={group.label}>
+            <div className="nav-group-label">{group.label}</div>
             {items.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.end}
-                className={({ isActive }) => (isActive ? 'rail-link active' : 'rail-link')}
+                className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}
                 onClick={() => setDrawerOpen(false)}
               >
-                <span className="rail-stop" aria-hidden="true" />
+                <span className="nav-icon" aria-hidden="true">
+                  {item.icon}
+                </span>
                 {item.label}
               </NavLink>
             ))}
@@ -96,10 +108,9 @@ export default function AdminShell() {
           icon={<MenuOutlined />}
           aria-label="打开导航"
           onClick={() => setDrawerOpen(true)}
-          className="rail-toggle"
+          className="nav-toggle"
         />
         <Brand to="/admin" />
-        <span className="brand-platform">{info.data?.platformName ?? 'MC609 通行证'}</span>
 
         <div className="topbar-right">
           {isLocalHost() ? <Tag style={{ marginInlineEnd: 0 }}>本地</Tag> : null}
