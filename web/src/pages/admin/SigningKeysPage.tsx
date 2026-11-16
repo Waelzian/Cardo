@@ -1,4 +1,4 @@
-import { Alert, App as AntApp, Button, Table, Tag, Typography } from 'antd';
+import { App as AntApp, Button, Table, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
@@ -17,7 +17,7 @@ const statusMeta: Record<string, { label: string; dot: string }> = {
 
 export default function SigningKeysPage() {
   const queryClient = useQueryClient();
-  const { message } = AntApp.useApp();
+  const { message, modal } = AntApp.useApp();
   const keys = useSigningKeys();
 
   const rotate = useMutation({
@@ -28,6 +28,16 @@ export default function SigningKeysPage() {
     },
     onError: (error) => message.error(error instanceof ApiError ? error.message : '轮换失败。'),
   });
+
+  const confirmRotate = () => {
+    modal.confirm({
+      title: '轮换签名密钥？',
+      content: '新令牌改用新密钥签名，旧密钥进入保留期。',
+      okText: '轮换',
+      cancelText: '取消',
+      onOk: () => rotate.mutateAsync().catch(() => undefined),
+    });
+  };
 
   const columns: ColumnsType<SigningKeyInfo> = [
     {
@@ -79,18 +89,11 @@ export default function SigningKeysPage() {
             <Button onClick={() => keys.refetch()} loading={keys.isFetching}>
               刷新
             </Button>
-            <Button type="primary" loading={rotate.isPending} onClick={() => rotate.mutate()}>
+            <Button type="primary" loading={rotate.isPending} onClick={confirmRotate}>
               轮换密钥
             </Button>
           </>
         }
-      />
-
-      <Alert
-        type="info"
-        showIcon
-        style={{ margin: '0 0 16px' }}
-        message="密钥负责给登录凭证签名。"
       />
 
       {keys.isLoading ? (
@@ -111,6 +114,11 @@ export default function SigningKeysPage() {
                 <StateView
                   kind="empty"
                   title="还没有签名密钥"
+                  action={
+                    <Button type="primary" onClick={confirmRotate}>
+                      轮换密钥
+                    </Button>
+                  }
                 />
               ),
             }}

@@ -62,8 +62,8 @@ export default function PlatformSettingsCard() {
 
     try {
       const updated = await api.updateSettings({
-        platformName: values.platformName,
-        publicBaseUrl: values.publicBaseUrl,
+        platformName: values.platformName.trim(),
+        publicBaseUrl: values.publicBaseUrl.trim().replace(/\/+$/, ''),
         smtp: values.smtpEnabled
           ? {
               enabled: true,

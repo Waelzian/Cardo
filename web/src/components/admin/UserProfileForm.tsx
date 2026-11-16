@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { App as AntApp, Button, Form, Input, Select } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
+import { applyFieldErrors } from '../../lib/formErrors';
 import type { Group, RoleInfo, UpdateUserRequest, UserDetail } from '../../api/types';
 
 interface FormValues {
@@ -51,6 +52,10 @@ export default function UserProfileForm({ user, groups, roles }: Props) {
       queryClient.invalidateQueries({ queryKey: ['session'] });
     },
     onError: (error) => {
+      if (applyFieldErrors(form, error)) {
+        return;
+      }
+
       message.error(error instanceof ApiError ? error.message : '保存失败。');
     },
   });
@@ -75,7 +80,7 @@ export default function UserProfileForm({ user, groups, roles }: Props) {
         <Input placeholder="you@example.com" />
       </Form.Item>
 
-      <Form.Item name="roleIds" label="角色" extra="角色决定平台权限，保存后立即生效；组继承的角色不受这里影响。">
+      <Form.Item name="roleIds" label="角色">
         <Select
           mode="multiple"
           allowClear
@@ -98,11 +103,7 @@ export default function UserProfileForm({ user, groups, roles }: Props) {
         />
       </Form.Item>
 
-      <Form.Item
-        name="mfaRequired"
-        label="多因素认证"
-        extra="跟随平台策略时，由全局设置决定是否强制。"
-      >
+      <Form.Item name="mfaRequired" label="多因素认证">
         <Select
           style={{ width: 180 }}
           options={[

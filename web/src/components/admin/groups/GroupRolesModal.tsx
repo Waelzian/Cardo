@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Alert, App as AntApp, Form, Modal, Select, Typography } from 'antd';
+import { Alert, App as AntApp, Button, Form, Modal, Select } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
 import type { Group, RoleInfo } from '../../../api/types';
@@ -55,8 +55,14 @@ export default function GroupRolesModal({
       title={`用户组角色 · ${group?.name ?? ''}`}
       open={open}
       onCancel={onCancel}
-      onOk={() => form.submit()}
+      onOk={() => {
+        // 分配结果没回来时禁止保存，避免把空列表当成「全部取消」提交
+        if (!assigned.isLoading && !assigned.isError) {
+          form.submit();
+        }
+      }}
       okText="保存"
+      okButtonProps={{ disabled: assigned.isLoading || assigned.isError }}
       confirmLoading={save.isPending}
       destroyOnHidden
     >
@@ -78,15 +84,25 @@ export default function GroupRolesModal({
             mode="multiple"
             allowClear
             placeholder="选择角色"
+            loading={assigned.isLoading}
             options={roles.map((role) => ({
               value: role.id,
               label: role.isBuiltin ? `${role.name}（内置）` : role.name,
             }))}
           />
         </Form.Item>
-        <Typography.Text type="secondary">
-          角色定义在“角色与权限”页面维护；这里只做分配。
-        </Typography.Text>
+        {assigned.isError ? (
+          <Alert
+            type="error"
+            showIcon
+            message="角色分配没有完成。"
+            action={
+              <Button size="small" onClick={() => assigned.refetch()}>
+                重试
+              </Button>
+            }
+          />
+        ) : null}
       </Form>
     </Modal>
   );

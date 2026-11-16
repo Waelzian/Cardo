@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { App as AntApp, Button, Form, Input } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
+import { applyFieldErrors } from '../../lib/formErrors';
 import Panel from '../layout/Panel';
 import { formatDateTime } from '../../lib/format';
 import type { AccountProfile } from '../../api/types';
@@ -32,13 +33,7 @@ export default function ProfileForm({ profile }: Props) {
       message.success('已保存。');
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.fieldErrors) {
-        form.setFields(
-          Object.entries(error.fieldErrors).map(([name, errors]) => ({
-            name: name as keyof FormValues,
-            errors,
-          })),
-        );
+      if (applyFieldErrors(form, error)) {
         return;
       }
 

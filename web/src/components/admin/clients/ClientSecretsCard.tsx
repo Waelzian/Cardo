@@ -132,6 +132,7 @@ export default function ClientSecretsCard({
           </Button>
         }
         maskClosable={false}
+        keyboard={false}
       >
         <Alert
           type="warning"

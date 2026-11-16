@@ -1,6 +1,7 @@
-import { App as AntApp, Button, Form, Input, Tag } from 'antd';
+import { App as AntApp, Button, Form, Input, Tag, Tooltip } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
+import { applyFieldErrors } from '../../lib/formErrors';
 import Panel from '../layout/Panel';
 import type { AccountProfile } from '../../api/types';
 
@@ -26,13 +27,7 @@ export default function EmailChangeCard({ profile }: Props) {
       message.success('验证邮件已发送。');
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.fieldErrors) {
-        form.setFields(
-          Object.entries(error.fieldErrors).map(([name, errors]) => ({
-            name: name as keyof FormValues,
-            errors,
-          })),
-        );
+      if (applyFieldErrors(form, error)) {
         return;
       }
 
@@ -48,7 +43,9 @@ export default function EmailChangeCard({ profile }: Props) {
       extra={<Tag>{status}</Tag>}
     >
       <div className="email-current">
-        <span className="mono overflow-ellipsis">{profile.email ?? '—'}</span>
+        <Tooltip title={profile.email ?? undefined}>
+          <span className="mono overflow-ellipsis">{profile.email ?? '—'}</span>
+        </Tooltip>
       </div>
 
       {profile.canChangeEmail ? (

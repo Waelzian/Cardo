@@ -4,6 +4,7 @@ import { App as AntApp, Button, Input, Select, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { InvitationInfo, UserStatus, UserSummary } from '../../api/types';
 import { useGroups, useRoles, useUsers } from '../../hooks';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import CreateUserModal from '../../components/admin/users/CreateUserModal';
 import InvitationResultModal from '../../components/InvitationResultModal';
 import Page from '../../components/layout/Page';
@@ -21,15 +22,24 @@ export default function UsersPage() {
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
   const [invitation, setInvitation] = useState<InvitationInfo | null>(null);
+  const debouncedSearch = useDebouncedValue(search);
 
   const query = useMemo(
-    () => ({ search: search.trim() || undefined, status, groupId, page, pageSize: 20 }),
-    [search, status, groupId, page],
+    () => ({ search: debouncedSearch.trim() || undefined, status, groupId, page, pageSize: 20 }),
+    [debouncedSearch, status, groupId, page],
   );
 
   const users = useUsers(query);
   const groups = useGroups();
   const roles = useRoles();
+  const filtered = Boolean(debouncedSearch.trim() || status !== undefined || groupId !== undefined);
+
+  const clearFilters = () => {
+    setSearch('');
+    setStatus(undefined);
+    setGroupId(undefined);
+    setPage(1);
+  };
 
   const columns: ColumnsType<UserSummary> = [
     {
@@ -73,7 +83,7 @@ export default function UsersPage() {
       render: (_, record) => {
         const factors: string[] = [];
         if (record.hasTotp) {
-          factors.push('TOTP');
+          factors.push('验证器');
         }
         if (record.passkeyCount > 0) {
           factors.push(`通行密钥 × ${record.passkeyCount}`);
@@ -158,7 +168,7 @@ export default function UsersPage() {
           }}
           options={(groups.data ?? []).map((group) => ({ value: group.id, label: group.name }))}
         />
-        <span className="filter-count">{users.data?.total ?? 0} 个账号</span>
+        <span className="filter-count">{users.data?.total ?? 0} 个用户</span>
       </div>
 
       {users.isLoading ? (
@@ -174,17 +184,24 @@ export default function UsersPage() {
             columns={columns}
             scroll={{ x: 960 }}
             locale={{
-              emptyText: (
-                <StateView
-                  kind="empty"
-                  title="还没有用户"
-                  action={
-                    <Button type="primary" onClick={() => setCreating(true)}>
-                      新建用户
-                    </Button>
-                  }
-                />
-              ),
+              emptyText:
+                filtered && !users.isLoading ? (
+                  <StateView
+                    kind="empty"
+                    title="没有匹配的用户"
+                    action={<Button onClick={clearFilters}>清除筛选</Button>}
+                  />
+                ) : (
+                  <StateView
+                    kind="empty"
+                    title="还没有用户"
+                    action={
+                      <Button type="primary" onClick={() => setCreating(true)}>
+                        新建用户
+                      </Button>
+                    }
+                  />
+                ),
             }}
             pagination={{
               current: page,

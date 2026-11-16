@@ -1,4 +1,5 @@
 const REQUESTED_WITH = 'mc609-console';
+const DEFAULT_TIMEOUT_MS = 15_000;
 
 export class ApiError extends Error {
   constructor(
@@ -12,16 +13,34 @@ export class ApiError extends Error {
   }
 }
 
+/** 会话过期时的统一出口；由 App 注册，非认证流程页的 401 都走这里回登录页。 */
+let onUnauthorized: ((path: string) => void) | null = null;
+
+export function setUnauthorizedHandler(handler: ((path: string) => void) | null) {
+  onUnauthorized = handler;
+}
+
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(path, {
-    credentials: 'same-origin',
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Requested-With': REQUESTED_WITH,
-      ...(init.headers ?? {}),
-    },
-  });
+  let response: Response;
+
+  try {
+    response = await fetch(path, {
+      credentials: 'same-origin',
+      ...init,
+      signal: withTimeout(init.signal),
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': REQUESTED_WITH,
+        ...(init.headers ?? {}),
+      },
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new ApiError(0, 'timeout', '请求超时。');
+    }
+
+    throw error;
+  }
 
   const text = await response.text();
   let body: unknown = null;
@@ -39,6 +58,10 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
       | { code?: string; message?: string; title?: string; errors?: Record<string, string[]> }
       | null;
 
+    if (response.status === 401) {
+      onUnauthorized?.(path);
+    }
+
     throw new ApiError(
       response.status,
       payload?.code ?? 'request_failed',
@@ -48,4 +71,29 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   }
 
   return body as T;
+}
+
+/** 合并调用方传入的 signal 与默认超时；超时或外部中止都走 AbortError。 */
+function withTimeout(outer: AbortSignal | null | undefined): AbortSignal {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+
+  const finish = () => {
+    clearTimeout(timer);
+  };
+
+  if (outer) {
+    if (outer.aborted) {
+      controller.abort();
+      clearTimeout(timer);
+      return controller.signal;
+    }
+
+    outer.addEventListener('abort', () => controller.abort(), { once: true });
+    controller.signal.addEventListener('abort', finish, { once: true });
+    return controller.signal;
+  }
+
+  controller.signal.addEventListener('abort', finish, { once: true });
+  return controller.signal;
 }

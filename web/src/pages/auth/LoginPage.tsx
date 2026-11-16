@@ -153,7 +153,7 @@ export default function LoginPage() {
       }
     >
       {reauth ? (
-        <Alert type="info" showIcon message="需要重新登录。" style={{ marginBottom: 16 }} />
+        <Alert type="info" showIcon message="登录已过期。" style={{ marginBottom: 16 }} />
       ) : null}
 
       {errorText ? (
@@ -235,7 +235,16 @@ export default function LoginPage() {
           </Form>
 
           <div className="fauth-foot">
-            <Button type="link" onClick={() => setMode('password')} style={{ padding: 0 }}>
+            <Button
+              type="link"
+              onClick={() => {
+                setChallengeId(null);
+                codeForm.resetFields();
+                setErrorText(null);
+                setMode('password');
+              }}
+              style={{ padding: 0 }}
+            >
               返回
             </Button>
           </div>

@@ -10,6 +10,7 @@ import {
 } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
+import { applyFieldErrors } from '../../lib/formErrors';
 import type { OidcSettingsInfo } from '../../api/types';
 import { useOidcSettings } from '../../hooks';
 import StateView from '../layout/StateView';
@@ -35,7 +36,13 @@ export default function OidcSettingsCard() {
       message.success('令牌设置已保存。');
       queryClient.invalidateQueries({ queryKey: ['oidc-settings'] });
     },
-    onError: (error) => message.error(error instanceof ApiError ? error.message : '保存失败。'),
+    onError: (error) => {
+      if (applyFieldErrors(form, error)) {
+        return;
+      }
+
+      message.error(error instanceof ApiError ? error.message : '保存失败。');
+    },
   });
 
   const value = settings.data;

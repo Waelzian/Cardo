@@ -95,7 +95,11 @@ export default function ConsentPage() {
   const offlineScope = detail.scopes.find((scope) => scope.isOfflineAccess);
 
   return (
-    <AuthShell wide title={`授权 ${detail.clientName}`}>
+    <AuthShell wide title="授权请求">
+      <p className="text-secondary" style={{ margin: '0 0 18px', fontSize: 14 }}>
+        {detail.clientName} 请求访问
+      </p>
+
       {detail.clientDescription ? (
         <p className="text-secondary" style={{ marginTop: -8, marginBottom: 18, fontSize: 13 }}>
           {detail.clientDescription}

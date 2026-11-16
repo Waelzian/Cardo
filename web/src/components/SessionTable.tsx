@@ -7,6 +7,8 @@ import { formatDateTime } from '../lib/format';
 interface Props {
   sessions: SessionInfo[];
   loading?: boolean;
+  error?: boolean;
+  onRetry?: () => void;
   onRevoke?: (sid: string) => void;
   revoking?: string | null;
 }
@@ -22,7 +24,7 @@ const amrLabel: Record<string, string> = {
   fido: '通行密钥',
 };
 
-export default function SessionTable({ sessions, loading, onRevoke, revoking }: Props) {
+export default function SessionTable({ sessions, loading, error, onRetry, onRevoke, revoking }: Props) {
   const columns: ColumnsType<SessionInfo> = [
     {
       title: '设备',
@@ -96,16 +98,15 @@ export default function SessionTable({ sessions, loading, onRevoke, revoking }: 
         rowKey="id"
         size="middle"
         loading={loading}
-        dataSource={sessions}
+        dataSource={error ? [] : sessions}
         columns={columns}
         pagination={false}
         scroll={{ x: 920 }}
         locale={{
-          emptyText: (
-            <StateView
-              kind="empty"
-              title="没有活动会话"
-            />
+          emptyText: error ? (
+            <StateView kind="error" onRetry={onRetry} />
+          ) : (
+            <StateView kind="empty" title="没有活动会话" />
           ),
         }}
       />

@@ -6,10 +6,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../../api';
 import type { ClientSummary, OidcClientType } from '../../../api/types';
 import { useClients } from '../../../hooks';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import CreateClientModal from '../../../components/admin/clients/CreateClientModal';
 import Page from '../../../components/layout/Page';
 import PageHead from '../../../components/layout/PageHead';
 import StateView from '../../../components/layout/StateView';
+import { copyText } from '../../../lib/clipboard';
 import { formatDateTime } from '../../../lib/format';
 
 const typeLabels: Record<OidcClientType, string> = {
@@ -37,13 +39,22 @@ export default function ClientsPage() {
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
   const [secret, setSecret] = useState<{ clientId: string; value: string } | null>(null);
+  const debouncedSearch = useDebouncedValue(search);
 
   const query = useMemo(
-    () => ({ search: search.trim() || undefined, type, enabled, page, pageSize: 20 }),
-    [search, type, enabled, page],
+    () => ({ search: debouncedSearch.trim() || undefined, type, enabled, page, pageSize: 20 }),
+    [debouncedSearch, type, enabled, page],
   );
 
   const clients = useClients(query);
+  const filtered = Boolean(debouncedSearch.trim() || type !== undefined || enabled !== undefined);
+
+  const clearFilters = () => {
+    setSearch('');
+    setType(undefined);
+    setEnabled(undefined);
+    setPage(1);
+  };
 
   const columns: ColumnsType<ClientSummary> = [
     {
@@ -170,17 +181,24 @@ export default function ClientsPage() {
             columns={columns}
             scroll={{ x: 1000 }}
             locale={{
-              emptyText: (
-                <StateView
-                  kind="empty"
-                  title="还没有应用"
-                  action={
-                    <Button type="primary" onClick={() => setCreating(true)}>
-                      新建应用
-                    </Button>
-                  }
-                />
-              ),
+              emptyText:
+                filtered && !clients.isLoading ? (
+                  <StateView
+                    kind="empty"
+                    title="没有匹配的应用"
+                    action={<Button onClick={clearFilters}>清除筛选</Button>}
+                  />
+                ) : (
+                  <StateView
+                    kind="empty"
+                    title="还没有应用"
+                    action={
+                      <Button type="primary" onClick={() => setCreating(true)}>
+                        新建应用
+                      </Button>
+                    }
+                  />
+                ),
             }}
             pagination={{
               current: page,
@@ -230,6 +248,7 @@ export default function ClientsPage() {
           </Button>
         }
         maskClosable={false}
+        keyboard={false}
       >
         <Alert
           type="warning"
@@ -255,9 +274,14 @@ export default function ClientsPage() {
         <Button
           style={{ marginTop: 12 }}
           onClick={async () => {
-            if (secret) {
-              await navigator.clipboard.writeText(secret.value);
-              message.success('密钥已复制。');
+            if (!secret) {
+              return;
+            }
+
+            if (await copyText(secret.value)) {
+              message.success('已复制。');
+            } else {
+              message.error('复制没有完成，请手动选择文本复制。');
             }
           }}
         >

@@ -1,4 +1,4 @@
-import { Alert, App as AntApp, Form, Input, Modal, Select, Switch, Typography } from 'antd';
+import { Alert, App as AntApp, Button, Form, Input, Modal, Select, Switch } from 'antd';
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
 import type { ConsentMode, CreateClientRequest, OidcClientType } from '../../../api/types';
@@ -91,8 +91,14 @@ export default function CreateClientModal({
         form.resetFields();
         onCancel();
       }}
-      onOk={() => form.submit()}
+      onOk={() => {
+        // 平台授权范围清单没就绪时不允许创建，避免创建出不带 openid 的应用
+        if (!platformScopes.isLoading && !platformScopes.isError) {
+          form.submit();
+        }
+      }}
       okText="创建"
+      okButtonProps={{ disabled: platformScopes.isLoading || platformScopes.isError }}
       confirmLoading={create.isPending}
       width={680}
       destroyOnHidden
@@ -103,6 +109,19 @@ export default function CreateClientModal({
         style={{ marginBottom: 16 }}
         message="创建后配置资源和授权范围；密钥只在创建成功时显示一次。"
       />
+      {platformScopes.isError ? (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="授权范围清单没有完成。"
+          action={
+            <Button size="small" onClick={() => platformScopes.refetch()}>
+              重试
+            </Button>
+          }
+        />
+      ) : null}
       <Form
         form={form}
         layout="vertical"
@@ -176,10 +195,6 @@ export default function CreateClientModal({
         <Form.Item name="enabled" label="启用" valuePropName="checked">
           <Switch />
         </Form.Item>
-
-        <Typography.Text type="secondary">
-          {allowOfflineAccess ? '创建后会默认允许 openid、profile、email，并在详情页继续配置资源与授权范围。' : '创建后会默认允许 openid、profile、email。'}
-        </Typography.Text>
       </Form>
     </Modal>
   );

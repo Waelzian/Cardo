@@ -11,7 +11,6 @@ import {
   SafetyCertificateOutlined,
   SettingOutlined,
   TeamOutlined,
-  UserOutlined,
   UsergroupAddOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -117,21 +116,20 @@ export default function AdminShell() {
 
           <Dropdown
             trigger={['click']}
-            menu={{
-              items: [
-                { key: 'security', icon: <SafetyCertificateOutlined />, label: '账号安全' },
-                { key: 'portal', icon: <UserOutlined />, label: '进入门户' },
-                { type: 'divider' },
-                { key: 'logout', icon: <LogoutOutlined />, label: '退出登录' },
-              ],
-              onClick: ({ key }) => {
-                if (key === 'logout') {
-                  logout.mutate();
-                } else if (key === 'security' || key === 'portal') {
-                  navigate('/account/security');
-                }
-              },
-            }}
+              menu={{
+                items: [
+                  { key: 'security', icon: <SafetyCertificateOutlined />, label: '账号安全' },
+                  { type: 'divider' },
+                  { key: 'logout', icon: <LogoutOutlined />, label: '退出登录' },
+                ],
+                onClick: ({ key }) => {
+                  if (key === 'logout') {
+                    logout.mutate();
+                  } else if (key === 'security') {
+                    navigate('/account/security');
+                  }
+                },
+              }}
           >
             <button type="button" className="topbar-user">
               <span className="avatar">{initial}</span>

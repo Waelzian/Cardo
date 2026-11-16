@@ -2,6 +2,22 @@ import type { SessionUser } from '../api/types';
 
 export const ALL_PERMISSION = 'platform.admin';
 
+/** 权限的中文名，用于无权限提示。 */
+const PERMISSION_LABELS: Record<string, string> = {
+  'platform.read': '平台概览',
+  'users.read': '用户管理',
+  'groups.read': '用户组管理',
+  'clients.read': '应用管理',
+  'resources.read': '资源管理',
+  'roles.read': '角色管理',
+  'signing_keys.read': '签名密钥',
+  'platform.settings.read': '平台设置',
+};
+
+export function permissionLabel(permission: string) {
+  return PERMISSION_LABELS[permission] ?? permission;
+}
+
 export function hasPermission(user: SessionUser | null | undefined, permission: string) {
   if (!user) {
     return false;

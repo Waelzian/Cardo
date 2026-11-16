@@ -13,6 +13,7 @@ import {
 } from 'antd';
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
+import { applyFieldErrors } from '../../../lib/formErrors';
 import type { ResourceDetail } from '../../../api/types';
 import Panel from '../../layout/Panel';
 
@@ -46,7 +47,13 @@ export default function ResourceBasicsCard({
       message.success('资源已更新。');
       onSaved();
     },
-    onError: (error) => message.error(error instanceof ApiError ? error.message : '保存失败。'),
+    onError: (error) => {
+      if (applyFieldErrors(form, error)) {
+        return;
+      }
+
+      message.error(error instanceof ApiError ? error.message : '保存失败。');
+    },
   });
 
   const remove = useMutation({

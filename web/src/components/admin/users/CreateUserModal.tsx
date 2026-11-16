@@ -90,11 +90,11 @@ export default function CreateUserModal({
           <Input placeholder="显示名称" />
         </Form.Item>
 
-        <Form.Item name="email" label="邮箱" extra="填写后可直接把邀请发送到该邮箱。">
+        <Form.Item name="email" label="邮箱" extra="填写后可直接把邀请发送到该邮箱。" rules={[{ type: 'email', message: '邮箱格式不正确。' }]}>
           <Input placeholder="you@example.com" />
         </Form.Item>
 
-        <Form.Item name="roleIds" label="角色" extra="平台管理员拥有全部权限；自定义角色按权限清单生效。">
+        <Form.Item name="roleIds" label="角色">
           <Select
             mode="multiple"
             allowClear

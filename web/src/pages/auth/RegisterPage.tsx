@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import { Alert, App as AntApp, Button, Form, Input } from 'antd';
@@ -36,20 +36,34 @@ export default function RegisterPage() {
     }
   }
 
-  async function handleResend() {
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const resend = useMutation({
+    mutationFn: (userName: string) => api.resendVerification(userName),
+    onSuccess: (result) => {
+      message.success(result.message);
+      setResendCooldown(60);
+    },
+    onError: () => message.error('发送失败，请稍后重试。'),
+  });
+
+  useEffect(() => {
+    if (resendCooldown <= 0) {
+      return;
+    }
+
+    const timer = setTimeout(() => setResendCooldown((value) => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
+
+  const requestResend = () => {
     const userName = form.getFieldValue('userName');
     if (!userName) {
       message.warning('请先填写登录名。');
       return;
     }
 
-    try {
-      const result = await api.resendVerification(String(userName).trim());
-      message.success(result.message);
-    } catch {
-      message.error('发送失败，请稍后重试。');
-    }
-  }
+    resend.mutate(String(userName).trim());
+  };
 
   const minLength = policy.data?.passwordMinLength ?? 10;
 
@@ -88,7 +102,13 @@ export default function RegisterPage() {
               <Button type="primary" onClick={() => navigate('/login')}>
                 前往登录
               </Button>
-              <Button onClick={handleResend}>重新发送验证邮件</Button>
+              <Button
+                onClick={requestResend}
+                loading={resend.isPending}
+                disabled={resendCooldown > 0}
+              >
+                {resendCooldown > 0 ? `${resendCooldown} 秒后可重发` : '重新发送验证邮件'}
+              </Button>
             </>
           }
         />

@@ -1,6 +1,7 @@
 import { Alert, App as AntApp, Button, Form, Input, Space, Typography } from 'antd';
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
+import { applyFieldErrors } from '../../../lib/formErrors';
 import type { ClientDetail } from '../../../api/types';
 import { buildUpdatePayload } from './clientPayload';
 import Panel from '../../layout/Panel';
@@ -40,7 +41,13 @@ export default function ClientRedirectsCard({
       message.success('回调地址已更新。');
       onSaved();
     },
-    onError: (error) => message.error(error instanceof ApiError ? error.message : '保存失败。'),
+    onError: (error) => {
+      if (applyFieldErrors(form, error)) {
+        return;
+      }
+
+      message.error(error instanceof ApiError ? error.message : '保存失败。');
+    },
   });
 
   return (

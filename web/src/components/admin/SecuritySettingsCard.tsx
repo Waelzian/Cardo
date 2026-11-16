@@ -184,7 +184,13 @@ export default function SecuritySettingsCard() {
 
         <Divider />
 
-        <Button type="primary" htmlType="submit" icon={<SaveOutlined />} loading={save.isPending}>
+        <Button
+          type="primary"
+          htmlType="submit"
+          icon={<SaveOutlined />}
+          loading={save.isPending}
+          disabled={mfaConflict}
+        >
           保存安全策略
         </Button>
       </Form>

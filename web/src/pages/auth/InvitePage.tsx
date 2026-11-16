@@ -47,17 +47,30 @@ export default function InvitePage() {
   }
 
   if (eligibility.isError || !eligibility.data) {
+    const invalid =
+      eligibility.error instanceof ApiError &&
+      eligibility.error.status >= 400 &&
+      eligibility.error.status < 500;
+
     return (
       <AuthShell title="激活通行证">
-        <StateView
-          kind="error"
-          title="邀请链接无效"
-          action={
-            <Button type="primary" onClick={() => navigate('/login')}>
-              前往登录
-            </Button>
-          }
-        />
+        {invalid ? (
+          <StateView
+            kind="error"
+            title="邀请链接无效"
+            action={
+              <Button type="primary" onClick={() => navigate('/login')}>
+                前往登录
+              </Button>
+            }
+          />
+        ) : (
+          <StateView
+            kind="error"
+            title="没能读取邀请。"
+            onRetry={() => eligibility.refetch()}
+          />
+        )}
       </AuthShell>
     );
   }

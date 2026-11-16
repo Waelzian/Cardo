@@ -16,6 +16,7 @@ import {
 } from 'antd';
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
+import { applyFieldErrors } from '../../../lib/formErrors';
 import type { ClientDetail, ConsentMode, UpdateClientRequest } from '../../../api/types';
 import Panel from '../../layout/Panel';
 
@@ -75,7 +76,13 @@ export default function ClientBasicsCard({
       message.success('应用已更新。');
       onSaved();
     },
-    onError: (error) => message.error(error instanceof ApiError ? error.message : '保存失败。'),
+    onError: (error) => {
+      if (applyFieldErrors(form, error)) {
+        return;
+      }
+
+      message.error(error instanceof ApiError ? error.message : '保存失败。');
+    },
   });
 
   const remove = useMutation({
@@ -148,7 +155,8 @@ export default function ClientBasicsCard({
           />
         </Form.Item>
 
-        <Divider orientation="left">有效期覆盖</Divider>
+        <Typography.Text type="secondary">有效期覆盖</Typography.Text>
+        <Divider style={{ margin: '12px 0 16px' }} />
         <Typography.Paragraph type="secondary" style={{ marginTop: -8 }}>
           留空表示使用平台默认值，不得超过平台上限。
         </Typography.Paragraph>

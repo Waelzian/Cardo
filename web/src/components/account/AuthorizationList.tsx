@@ -1,4 +1,4 @@
-import { App as AntApp, Button, Popconfirm, Tag } from 'antd';
+import { App as AntApp, Button, Popconfirm, Tag, Tooltip } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
 import Panel from '../layout/Panel';
@@ -50,7 +50,11 @@ export default function AuthorizationList({ clients }: Props) {
                 {client.preauthorized ? <Tag>预授权</Tag> : null}
               </span>
             }
-            extra={<span className="mono auth-client-key overflow-ellipsis">{client.clientId}</span>}
+            extra={
+              <Tooltip title={client.clientId}>
+                <span className="mono auth-client-key overflow-ellipsis">{client.clientId}</span>
+              </Tooltip>
+            }
           >
             <div className="scope-rows">
               {client.scopes.map((scope) => (

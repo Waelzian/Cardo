@@ -114,7 +114,7 @@ export default function DashboardPage() {
           <div className="overview-main">
             <section className="status-strip" aria-label="平台运行状态">
               <div className="status-readout">
-                <span className="k">账号</span>
+                <span className="k">用户</span>
                 <span className="v">
                   {data?.userCount ?? 0}
                   <small>个</small>
@@ -137,30 +137,34 @@ export default function DashboardPage() {
               </div>
             </section>
 
-            <Panel title="最近加入的账号" extra={`${recent.data?.total ?? 0} 个账号`}>
-              <div className="table-wrap">
-                <Table
-                  rowKey="id"
-                  size="middle"
-                  dataSource={recent.data?.items ?? []}
-                  columns={columns}
-                  pagination={false}
-                  scroll={{ x: 720 }}
-                  locale={{
-                    emptyText: (
-                      <StateView
-                        kind="empty"
-                        title="还没有账号"
-                        action={
-                          <Button type="primary" onClick={() => navigate('/admin/users')}>
-                            去用户页
-                          </Button>
-                        }
-                      />
-                    ),
-                  }}
-                />
-              </div>
+            <Panel title="最近加入的用户" extra={`${recent.data?.total ?? 0} 个用户`}>
+              {recent.isError ? (
+                <StateView kind="error" onRetry={() => recent.refetch()} />
+              ) : (
+                <div className="table-wrap">
+                  <Table
+                    rowKey="id"
+                    size="middle"
+                    dataSource={recent.data?.items ?? []}
+                    columns={columns}
+                    loading={recent.isLoading}
+                    pagination={false}
+                    locale={{
+                      emptyText: (
+                        <StateView
+                          kind="empty"
+                          title="还没有用户"
+                          action={
+                            <Button type="primary" onClick={() => navigate('/admin/users')}>
+                              查看用户
+                            </Button>
+                          }
+                        />
+                      ),
+                    }}
+                  />
+                </div>
+              )}
             </Panel>
           </div>
 

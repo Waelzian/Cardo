@@ -1,5 +1,7 @@
 import {
+  Alert,
   App as AntApp,
+  Button,
   Checkbox,
   Form,
   Input,
@@ -38,12 +40,16 @@ export default function RoleFormModal({
   open,
   role,
   catalog,
+  catalogFailed,
+  onCatalogRetry,
   onCancel,
   onSaved,
 }: {
   open: boolean;
   role: RoleInfo | null;
   catalog: PermissionInfo[];
+  catalogFailed?: boolean;
+  onCatalogRetry?: () => void;
   onCancel: () => void;
   onSaved: () => void;
 }) {
@@ -113,7 +119,18 @@ export default function RoleFormModal({
         </Form.Item>
 
         <Form.Item name="permissions" label="权限">
-          {readOnly ? (
+          {!readOnly && groups.length === 0 ? (
+            <Alert
+              type="error"
+              showIcon
+              message="权限清单没有完成。"
+              action={
+                <Button size="small" onClick={onCatalogRetry}>
+                  重试
+                </Button>
+              }
+            />
+          ) : readOnly ? (
             <Space wrap>
               {role?.permissions.map((permission) => (
                 <Tag key={permission} color="blue">

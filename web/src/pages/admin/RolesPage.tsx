@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, App as AntApp, Button, Popconfirm, Space, Table, Tag } from 'antd';
+import { App as AntApp, Button, Popconfirm, Space, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
@@ -113,6 +113,8 @@ export default function RolesPage() {
             </Button>
             <Button
               type="primary"
+              loading={catalog.isLoading}
+              disabled={catalog.isError}
               onClick={() => {
                 setEditing(null);
                 setOpen(true);
@@ -122,13 +124,6 @@ export default function RolesPage() {
             </Button>
           </>
         }
-      />
-
-      <Alert
-        type="info"
-        showIcon
-        style={{ margin: '0 0 16px' }}
-        message="角色可以分给人，也可以分给组。"
       />
 
       {roles.isLoading ? (
@@ -171,6 +166,8 @@ export default function RolesPage() {
         open={open}
         role={editing}
         catalog={catalog.data ?? []}
+        catalogFailed={catalog.isError}
+        onCatalogRetry={() => catalog.refetch()}
         onCancel={() => {
           setOpen(false);
           setEditing(null);

@@ -1,6 +1,7 @@
 import { App as AntApp, Button, Form, Input } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
+import { applyFieldErrors } from '../../lib/formErrors';
 import Panel from '../layout/Panel';
 
 interface FormValues {
@@ -27,13 +28,7 @@ export default function PasswordCard() {
       );
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.fieldErrors) {
-        form.setFields(
-          Object.entries(error.fieldErrors).map(([name, errors]) => ({
-            name: name as keyof FormValues,
-            errors,
-          })),
-        );
+      if (applyFieldErrors(form, error)) {
         return;
       }
 
@@ -78,7 +73,10 @@ export default function PasswordCard() {
             { required: true, message: '请再输入一次新密码。' },
             ({ getFieldValue }) => ({
               validator(_rule, value) {
-                return !value || getFieldValue('newPassword') === value
+                // 新密码提交前会 trim，确认框按同一规则比较，避免尾随空格误报
+                const base = (getFieldValue('newPassword') ?? '').trim();
+                const confirm = (value ?? '').trim();
+                return !confirm || base === confirm
                   ? Promise.resolve()
                   : Promise.reject(new Error('两次输入的密码不一致。'));
               },

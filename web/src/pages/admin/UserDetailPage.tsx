@@ -34,7 +34,7 @@ export default function UserDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { message } = AntApp.useApp();
+  const { message, modal } = AntApp.useApp();
   const user = useUser(id);
   const groups = useGroups();
   const roles = useRoles();
@@ -93,6 +93,17 @@ export default function UserDetailPage() {
     },
     onError: (error) => message.error(error instanceof ApiError ? error.message : '操作失败。'),
   });
+
+  const confirmResetMfa = () => {
+    modal.confirm({
+      title: '重置多因素认证？',
+      content: '会清除该用户的验证器与全部通行密钥，并结束其所有会话。',
+      okText: '重置',
+      cancelText: '取消',
+      okButtonProps: { danger: true },
+      onOk: () => resetMfa.mutateAsync().catch(() => undefined),
+    });
+  };
 
   if (user.isLoading) {
     return (
@@ -172,7 +183,9 @@ export default function UserDetailPage() {
 
       <div className="detail-grid">
         <Panel flush>
+          {/* key 强制在切换用户时重挂载，避免上一个用户的表单状态带进当前用户 */}
           <Tabs
+            key={id}
             className="section-tabs"
             items={[
               {
@@ -231,6 +244,8 @@ export default function UserDetailPage() {
                   <SessionTable
                     sessions={sessions.data ?? []}
                     loading={sessions.isLoading}
+                    error={sessions.isError}
+                    onRetry={() => sessions.refetch()}
                     onRevoke={(sid) => revoke.mutate(sid)}
                     revoking={revoke.isPending ? revoke.variables ?? null : null}
                   />
@@ -276,7 +291,7 @@ export default function UserDetailPage() {
             </p>
             <Button
               block
-              onClick={() => resetMfa.mutate()}
+              onClick={confirmResetMfa}
               loading={resetMfa.isPending}
               disabled={!detail.hasTotp && detail.passkeyCount === 0}
             >
@@ -304,6 +319,7 @@ export default function UserDetailPage() {
       <Modal
         title="永久删除用户"
         open={deleteOpen}
+        maskClosable={false}
         okText="永久删除"
         okButtonProps={{ danger: true, disabled: deleteConfirm !== detail.userName }}
         confirmLoading={remove.isPending}

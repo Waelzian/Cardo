@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { Spin } from 'antd';
+import { useQueryClient } from '@tanstack/react-query';
+import { Button, Spin } from 'antd';
 import { useSession, useSetupStatus } from './hooks';
+import { setUnauthorizedHandler } from './api/http';
 import { hasAdminAccess, userHome } from './lib/permissions';
 import PermissionGate from './components/PermissionGate';
 import SetupPage from './pages/setup/SetupPage';
@@ -29,11 +31,41 @@ import ProfilePage from './pages/account/ProfilePage';
 import AuthorizationsPage from './pages/account/AuthorizationsPage';
 import EmailChangeVerifyPage from './pages/account/EmailChangeVerifyPage';
 
+/** 这些页面自己消化 401；其余页面的 401 统一回登录页。 */
+const AUTH_PREFIXES = [
+  '/login',
+  '/register',
+  '/invite/',
+  '/verify-email/',
+  '/account/email/verify/',
+  '/setup',
+  '/device',
+  '/consent',
+];
+
 export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const setup = useSetupStatus();
   const session = useSession();
+
+  useEffect(() => {
+    setUnauthorizedHandler((path) => {
+      if (path === '/api/auth/me') {
+        return;
+      }
+
+      if (AUTH_PREFIXES.some((prefix) => location.pathname.startsWith(prefix))) {
+        return;
+      }
+
+      queryClient.clear();
+      const from = `${location.pathname}${location.search}`;
+      navigate(`/login?returnUrl=${encodeURIComponent(from)}&reauth=1`, { replace: true });
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [location.pathname, location.search, navigate, queryClient]);
 
   useEffect(() => {
     if (!setup.data) {
@@ -54,6 +86,18 @@ export default function App() {
     return (
       <div className="centered-page">
         <Spin size="large" />
+      </div>
+    );
+  }
+
+  if (session.isError) {
+    return (
+      <div className="centered-page">
+        <div className="state error">
+          <div className="state-mark" aria-hidden="true" />
+          <h3>没能读取登录状态。</h3>
+          <Button onClick={() => session.refetch()}>重试</Button>
+        </div>
       </div>
     );
   }

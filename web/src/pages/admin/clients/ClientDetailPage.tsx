@@ -1,5 +1,5 @@
-import { useParams } from 'react-router-dom';
-import { Tabs, Tag } from 'antd';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Button, Tabs } from 'antd';
 import { useQueryClient } from '@tanstack/react-query';
 import { useClient } from '../../../hooks';
 import ClientBasicsCard from '../../../components/admin/clients/ClientBasicsCard';
@@ -22,6 +22,7 @@ const typeLabels: Record<string, string> = {
 
 export default function ClientDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const client = useClient(id);
 
@@ -50,6 +51,7 @@ export default function ClientDetailPage() {
         <StateView
           kind="empty"
           title="应用不存在"
+          action={<Button onClick={() => navigate('/admin/clients')}>返回应用列表</Button>}
         />
       </Page>
     );
@@ -69,7 +71,9 @@ export default function ClientDetailPage() {
       />
 
       <div className="detail-grid">
+        {/* key 强制在切换应用时重挂载：各卡片从 props 初始化本地状态，复用实例会把上一个应用的数据写进当前应用 */}
         <Tabs
+          key={id}
           items={[
             { key: 'basics', label: '基本', children: <ClientBasicsCard client={detail} onSaved={onSaved} /> },
             { key: 'redirects', label: '回调地址', children: <ClientRedirectsCard client={detail} onSaved={onSaved} /> },

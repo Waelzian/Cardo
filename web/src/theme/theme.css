@@ -551,7 +551,9 @@ a:hover {
   flex-direction: column;
 }
 
-.scope-row {
+/* 门户的授权行：名称 | 授予时间 | 撤销。限定在 .scope-rows 下，
+   避免与授权请求页（.scope-list）的 .scope-row flex 布局互相覆盖。 */
+.scope-rows .scope-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 120px auto;
   align-items: center;
@@ -560,7 +562,7 @@ a:hover {
   border-bottom: 1px solid var(--rule);
 }
 
-.scope-row:last-child {
+.scope-rows .scope-row:last-child {
   border-bottom: none;
 }
 
@@ -584,7 +586,7 @@ a:hover {
 }
 
 @media (max-width: 767px) {
-  .scope-row {
+  .scope-rows .scope-row {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
@@ -965,7 +967,7 @@ a:hover {
   flex-direction: column;
 }
 
-.scope-row {
+.scope-list .scope-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -974,7 +976,7 @@ a:hover {
   border-bottom: 1px solid var(--rule-soft);
 }
 
-.scope-row:last-child {
+.scope-list .scope-row:last-child {
   border-bottom: 0;
 }
 

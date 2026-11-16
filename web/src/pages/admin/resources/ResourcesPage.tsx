@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { App as AntApp, Button, Form, Input, InputNumber, Modal, Switch, Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -25,7 +25,21 @@ export default function ResourcesPage() {
   const { message } = AntApp.useApp();
   const resources = useResources();
   const [creating, setCreating] = useState(false);
+  const [search, setSearch] = useState('');
   const [form] = Form.useForm<ResourceForm>();
+
+  const visible = useMemo(() => {
+    const keyword = search.trim().toLowerCase();
+    if (!keyword) {
+      return resources.data ?? [];
+    }
+
+    return (resources.data ?? []).filter(
+      (item) =>
+        item.identifier.toLowerCase().includes(keyword) ||
+        item.displayName.toLowerCase().includes(keyword),
+    );
+  }, [resources.data, search]);
 
   const create = useMutation({
     mutationFn: (values: ResourceForm) =>
@@ -120,6 +134,17 @@ export default function ResourcesPage() {
         }
       />
 
+      <div className="filters">
+        <Input
+          allowClear
+          placeholder="搜索标识符或显示名称"
+          style={{ width: 280 }}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        <span className="filter-count">{visible.length} 个资源</span>
+      </div>
+
       {resources.isLoading ? (
         <StateView kind="loading" rows={5} columns={5} />
       ) : resources.isError ? (
@@ -129,12 +154,18 @@ export default function ResourcesPage() {
           <Table
             rowKey="id"
             size="middle"
-            dataSource={resources.data ?? []}
+            dataSource={visible}
             columns={columns}
             pagination={false}
             scroll={{ x: 820 }}
             locale={{
-              emptyText: (
+              emptyText: search.trim() ? (
+                <StateView
+                  kind="empty"
+                  title="没有匹配的资源"
+                  action={<Button onClick={() => setSearch('')}>清除筛选</Button>}
+                />
+              ) : (
                 <StateView
                   kind="empty"
                   title="还没有业务资源"

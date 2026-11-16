@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { ChangeEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert, App as AntApp, Button, Form, Input, Switch, Tag } from 'antd';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -9,6 +10,12 @@ import StateView from '../../components/layout/StateView';
 
 function normalize(value: string) {
   return value.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 8);
+}
+
+/** 输入时即时清洗并按 XXXX-XXXX 展示，提交前不再需要二次纠偏。 */
+function formatUserCode(value: string) {
+  const normalized = normalize(value);
+  return normalized.length > 4 ? `${normalized.slice(0, 4)}-${normalized.slice(4)}` : normalized;
 }
 
 export default function DevicePage() {
@@ -93,6 +100,9 @@ export default function DevicePage() {
             name="userCode"
             label="用户码"
             rules={[{ required: true, message: '请输入用户码。' }]}
+            getValueFromEvent={(event: ChangeEvent<HTMLInputElement>) =>
+              formatUserCode(event.target.value)
+            }
           >
             <Input
               placeholder="XXXX-XXXX"

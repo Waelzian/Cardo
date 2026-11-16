@@ -87,11 +87,19 @@ export default function SetupPage() {
 
   async function handleNext() {
     if (current === 1) {
-      await form.validateFields(['platformName', 'publicBaseUrl']);
+      try {
+        await form.validateFields(['platformName', 'publicBaseUrl']);
+      } catch {
+        return; // 字段错误已显示在字段下方
+      }
     }
 
     if (current === 2) {
-      await form.validateFields(['userName', 'displayName', 'email', 'password', 'confirm']);
+      try {
+        await form.validateFields(['userName', 'displayName', 'email', 'password', 'confirm']);
+      } catch {
+        return;
+      }
     }
 
     setCurrent((value) => Math.min(value + 1, steps.length - 1));
@@ -124,6 +132,15 @@ export default function SetupPage() {
 
   async function handleFinish() {
     const values = form.getFieldsValue(true) as SetupFormValues;
+
+    if (values.smtpEnabled) {
+      try {
+        await form.validateFields(['smtpHost', 'smtpPort', 'smtpFrom']);
+      } catch {
+        return; // 邮件配置不完整时不提交
+      }
+    }
+
     setSubmitting(true);
 
     try {
