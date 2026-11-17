@@ -227,6 +227,37 @@ a:hover {
   font-size: 13px;
 }
 
+/* 账号菜单：列出当前浏览器中可切换的其他账号 */
+.account-menu-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 168px;
+  max-width: 260px;
+}
+
+.account-menu-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.account-menu-username {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.account-menu-note {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 /* ---------- Console 外壳 ---------- */
 
 .admin-shell {

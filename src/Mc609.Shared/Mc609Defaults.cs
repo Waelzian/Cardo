@@ -10,6 +10,9 @@ public static class Mc609Defaults
 
     public const string CookieName = "mc609.session";
 
+    /// <summary>浏览器账号 jar：保存最多 5 个账号的 sid，活动账号仍由 <see cref="CookieName"/> 指向。</summary>
+    public const string AccountJarCookieName = "mc609.accounts";
+
     /// <summary>Bearer 令牌所属客户端；会话请求没有该 claim。</summary>
     public const string ClientIdClaim = "mc609:client";
 
@@ -35,6 +38,9 @@ public static class Mc609Defaults
     /// <summary>OIDC 端点使用的 CORS 策略名。</summary>
     public const string OidcCorsPolicy = "Mc609.Oidc";
 
-    /// <summary>交互式授权请求的浏览器 nonce Cookie，HttpOnly。</summary>
-    public const string OidcRequestCookieName = "mc609.oidc.request";
+    /// <summary>
+    /// 交互式授权请求的浏览器 nonce 映射 Cookie，HttpOnly。
+    /// 值为 requestId → nonce 的小型映射，支持多标签页并行授权。
+    /// </summary>
+    public const string OidcRequestCookieName = "mc609.oidc.requests";
 }

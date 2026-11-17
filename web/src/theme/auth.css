@@ -75,6 +75,114 @@
   }
 }
 
+/* ---------- 选择账号 ---------- */
+
+.account-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.account-choice-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.account-choice {
+  flex: 1;
+  height: auto;
+  min-height: 52px;
+  padding: 7px 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-ctl);
+  background: var(--surface);
+  text-align: left;
+}
+
+.account-choice:hover {
+  border-color: var(--brand-border);
+  background: var(--tint-1);
+}
+
+.account-choice[aria-current="true"] {
+  border-color: var(--brand-border);
+  background: var(--tint-1);
+}
+
+.account-choice-inner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+
+.account-choice-inner .avatar {
+  flex: none;
+}
+
+.account-choice-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.account-choice-name {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-choice-meta {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-choice-badge {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--tint-2);
+  color: var(--action-hover);
+  font-size: 12px;
+}
+
+.account-choice-lock {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.account-choice-remove {
+  flex: none;
+  min-width: 44px;
+  color: var(--bad);
+}
+
+.account-add {
+  margin-top: 4px;
+}
+
+@media (pointer: coarse), (max-width: 768px) {
+  .account-choice {
+    min-height: 56px;
+  }
+
+  .account-choice-remove {
+    min-height: 44px;
+  }
+}
+
 .fauth-title {
   margin: 0 0 20px;
   font-family: var(--display);

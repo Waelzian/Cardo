@@ -22,6 +22,10 @@ public static class IdpModule
         services.AddScoped<UserQueryService>();
         services.AddScoped<MfaRequirementGuard>();
         services.AddScoped<SessionRotationService>();
+        services.AddScoped<AccountSessionService>();
+        services.AddScoped<AccountSessionDirectory>();
+        services.AddSingleton<AccountJarCookie>();
+        services.AddSingleton<AuthorizationRequestCookie>();
 
         // OIDC 管理面与运行面
         services.AddSingleton<TokenRevocationStore>();

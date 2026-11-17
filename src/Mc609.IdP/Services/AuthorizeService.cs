@@ -21,6 +21,7 @@ public sealed class AuthorizeService(
     ConsentService consents,
     OidcIssuerAccessor issuerAccessor,
     PlatformSettingsStore settingsStore,
+    AuthorizationRequestCookie requestCookies,
     IClock clock)
 {
     private static readonly TimeSpan RequestLifetime = TimeSpan.FromMinutes(10);
@@ -47,13 +48,28 @@ public sealed class AuthorizeService(
                 : await CreateRequestAsync(validation, null, httpContext, forceLogin: true, cancellationToken);
         }
 
-        if (RequiresReauth(
-                prompt,
-                validation.MaxAge,
-                session.AuthTime,
-                requestCreatedAt: null,
-                requestSid: null,
-                currentSid: session.Sid))
+        var requiresReauth = RequiresReauth(
+            prompt,
+            validation.MaxAge,
+            session.AuthTime,
+            requestCreatedAt: null,
+            requestSid: null,
+            currentSid: session.Sid);
+
+        // 已有会话时先让用户选择账号；若同时要求重新认证，登录表单本身就是账号选择，
+        // 不再叠加选择页（避免同一个请求重复弹两次）。
+        if (prompt.Contains("select_account") && !requiresReauth)
+        {
+            return await CreateRequestAsync(
+                validation,
+                session: null,
+                httpContext,
+                forceLogin: false,
+                cancellationToken,
+                selectAccount: true);
+        }
+
+        if (requiresReauth)
         {
             return noUi
                 ? await RedirectErrorAsync(validation, "login_required", "需要重新认证。", cancellationToken)
@@ -98,9 +114,7 @@ public sealed class AuthorizeService(
             return AuthorizeOutcome.ErrorPage("授权请求无效", "找不到该授权请求。");
         }
 
-        if (!AuthorizationRequestCookie.Matches(
-                AuthorizationRequestCookie.Read(httpContext),
-                request.BrowserNonce))
+        if (!requestCookies.Matches(httpContext, requestId, request.BrowserNonce))
         {
             return AuthorizeOutcome.ErrorPage("授权请求无效", "浏览器校验失败，请重新发起登录。");
         }
@@ -125,7 +139,7 @@ public sealed class AuthorizeService(
 
         if (request.Status == AuthorizationRequestStatuses.Denied)
         {
-            AuthorizationRequestCookie.Clear(httpContext);
+            requestCookies.Remove(httpContext, requestId);
             return AuthorizeOutcome.Redirect(AuthorizeUrlBuilder.BuildError(
                 request.RedirectUri,
                 request.State,
@@ -288,7 +302,8 @@ public sealed class AuthorizeService(
         AuthorizeSession? session,
         HttpContext httpContext,
         bool forceLogin,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool selectAccount = false)
     {
         var requestId = Guid.CreateVersion7();
         var browserNonce = SecureTokens.Create();
@@ -321,7 +336,12 @@ public sealed class AuthorizeService(
             ConsumedAt: null);
 
         await requests.CreateAsync(record, cancellationToken);
-        AuthorizationRequestCookie.Write(httpContext, browserNonce, expiresAt);
+        requestCookies.Write(httpContext, requestId, browserNonce, expiresAt);
+
+        if (selectAccount)
+        {
+            return AuthorizeOutcome.Redirect(AuthorizeUrlBuilder.BuildSelectAccount(requestId));
+        }
 
         return forceLogin
             ? AuthorizeOutcome.Redirect(AuthorizeUrlBuilder.BuildLogin(
@@ -452,7 +472,7 @@ public sealed class AuthorizeService(
 
         if (request is not null)
         {
-            AuthorizationRequestCookie.Clear(httpContext);
+            requestCookies.Remove(httpContext, request.RequestId);
         }
 
         var issuer = await issuerAccessor.GetIssuerAsync(cancellationToken);

@@ -22,10 +22,13 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
 {
     private static readonly TimeSpan TouchInterval = TimeSpan.FromSeconds(60);
 
+    private static readonly TimeSpan JarFallbackLifetime = TimeSpan.FromDays(30);
+
     private readonly SessionStore sessions;
     private readonly Mc609DbContext db;
     private readonly PlatformSettingsStore settings;
     private readonly PermissionService permissions;
+    private readonly AccountJarCookie jar;
     private readonly IClock clock;
 
     public SessionAuthenticationHandler(
@@ -36,6 +39,7 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
         Mc609DbContext db,
         PlatformSettingsStore settings,
         PermissionService permissions,
+        AccountJarCookie jar,
         IClock clock)
         : base(options, logger, encoder)
     {
@@ -43,6 +47,7 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
         this.db = db;
         this.settings = settings;
         this.permissions = permissions;
+        this.jar = jar;
         this.clock = clock;
     }
 
@@ -58,7 +63,7 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
         var session = await sessions.FindActiveAsync(sid.Value, cancellationToken);
         if (session is null)
         {
-            SessionCookie.Clear(Context);
+            ClearInvalidSession(sid.Value);
             return AuthenticateResult.Fail("session_invalid");
         }
 
@@ -68,7 +73,7 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
 
         if (user is null || user.Status != UserStatuses.Active)
         {
-            SessionCookie.Clear(Context);
+            ClearInvalidSession(sid.Value);
             return AuthenticateResult.Fail("session_invalid");
         }
 
@@ -124,7 +129,14 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
         if (await sessions.TouchAsync(session.Sid, now, expiresAt, cancellationToken))
         {
             SessionCookie.Write(Context, session.Sid, expiresAt);
+            jar.Refresh(Context, session.Sid, expiresAt);
         }
+    }
+
+    private void ClearInvalidSession(Guid sid)
+    {
+        SessionCookie.Clear(Context);
+        jar.Remove(Context, sid, clock.UtcNow.Add(JarFallbackLifetime));
     }
 
     protected override Task HandleChallengeAsync(AuthenticationProperties properties)

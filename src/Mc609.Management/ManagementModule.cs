@@ -56,6 +56,7 @@ public static class ManagementModule
         app.MapSetupEndpoints();
         app.MapPublicEndpoints();
         app.MapAuthEndpoints();
+        app.MapAccountSessionEndpoints();
         app.MapMfaEndpoints();
         app.MapPasskeyEndpoints();
         app.MapInvitationEndpoints();

@@ -35,6 +35,7 @@ public static class ConsentEndpoints
         ClientStore clients,
         ConsentService consents,
         Mc609DbContext db,
+        AuthorizationRequestCookie requestCookies,
         CancellationToken cancellationToken)
     {
         var (request, error) = await LoadPendingAsync(
@@ -42,6 +43,7 @@ public static class ConsentEndpoints
             httpContext,
             principal,
             requests,
+            requestCookies,
             cancellationToken);
 
         if (error is not null)
@@ -83,6 +85,7 @@ public static class ConsentEndpoints
         ConsentService consents,
         Mc609DbContext db,
         OidcIssuerAccessor issuerAccessor,
+        AuthorizationRequestCookie requestCookies,
         CancellationToken cancellationToken)
     {
         var (request, error) = await LoadPendingAsync(
@@ -90,6 +93,7 @@ public static class ConsentEndpoints
             httpContext,
             principal,
             requests,
+            requestCookies,
             cancellationToken);
 
         if (error is not null)
@@ -126,7 +130,7 @@ public static class ConsentEndpoints
                 return Results.Json(new ApiError("already_decided", "授权请求已处理。"), statusCode: 409);
             }
 
-            AuthorizationRequestCookie.Clear(httpContext);
+            requestCookies.Remove(httpContext, requestId);
             var issuer = await issuerAccessor.GetIssuerAsync(cancellationToken);
             return Results.Ok(new ConsentDecisionResponse(AuthorizeUrlBuilder.BuildError(
                 request.RedirectUri,
@@ -184,6 +188,7 @@ public static class ConsentEndpoints
         HttpContext httpContext,
         ClaimsPrincipal principal,
         AuthorizationRequestStore requests,
+        AuthorizationRequestCookie requestCookies,
         CancellationToken cancellationToken)
     {
         var request = await requests.FindAsync(requestId, cancellationToken);
@@ -192,9 +197,7 @@ public static class ConsentEndpoints
             return (null, Results.NotFound());
         }
 
-        if (!AuthorizationRequestCookie.Matches(
-                AuthorizationRequestCookie.Read(httpContext),
-                request.BrowserNonce))
+        if (!requestCookies.Matches(httpContext, requestId, request.BrowserNonce))
         {
             return (null, Results.Json(
                 new ApiError("invalid_request", "浏览器校验失败，请重新发起登录。"),

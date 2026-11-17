@@ -2,7 +2,6 @@ using Mc609.Data.Entities;
 using Mc609.IdP.Models;
 using Mc609.IdP.Security;
 using Mc609.IdP.Services;
-using Mc609.IdP.Stores;
 using Mc609.Management.Contracts;
 using Mc609.Management.Infrastructure;
 using Microsoft.AspNetCore.Builder;
@@ -19,7 +18,6 @@ public static class AuthEndpoints
 
         group.MapPost("/login", LoginAsync)
             .RequireRateLimiting(RateLimitPolicies.Login);
-        group.MapPost("/logout", LogoutAsync).RequireAuthorization();
         group.MapGet("/me", MeAsync).RequireAuthorization();
     }
 
@@ -62,8 +60,12 @@ public static class AuthEndpoints
                                          && outcome.SessionId is not null
                                          && outcome.SessionExpiresAt is not null:
                 var sid = Guid.Parse(outcome.SessionId);
-                await rotation.RevokePreviousAsync(httpContext, sid, cancellationToken);
-                SessionCookie.Write(httpContext, sid, outcome.SessionExpiresAt.Value);
+                await rotation.CommitLoginAsync(
+                    httpContext,
+                    sid,
+                    outcome.User.Id,
+                    outcome.SessionExpiresAt.Value,
+                    cancellationToken);
                 return Results.Ok(new LoginResponse(
                     "ok",
                     null,
@@ -105,24 +107,6 @@ public static class AuthEndpoints
             default:
                 return Error(StatusCodes.Status401Unauthorized, "invalid_credentials", "登录名或密码不正确。");
         }
-    }
-
-    private static async Task<IResult> LogoutAsync(
-        HttpContext httpContext,
-        System.Security.Claims.ClaimsPrincipal principal,
-        SessionStore sessions,
-        TokenRevocationStore revocations,
-        CancellationToken cancellationToken)
-    {
-        var sid = principal.GetSessionId();
-        if (sid is not null)
-        {
-            await sessions.RevokeAsync(sid.Value, principal.GetUserId(), cancellationToken);
-            await revocations.RevokeBySessionAsync(sid.Value, cancellationToken);
-        }
-
-        SessionCookie.Clear(httpContext);
-        return Results.NoContent();
     }
 
     private static async Task<IResult> MeAsync(

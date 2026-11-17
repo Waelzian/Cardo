@@ -13,6 +13,23 @@ export interface SessionUser {
   mfaRequired: boolean;
 }
 
+export interface BrowserAccount {
+  userId: string;
+  userName: string;
+  displayName: string;
+  isCurrent: boolean;
+  requiresReauth: boolean;
+}
+
+export interface AccountsResponse {
+  accounts: BrowserAccount[];
+  maxAccounts: number;
+}
+
+export interface AccountSessionResponse {
+  activeUser: SessionUser | null;
+}
+
 export type LoginStatus = 'ok' | 'mfa_required' | 'mfa_enrollment_required';
 
 export interface LoginResponse {

@@ -1,5 +1,7 @@
 import { request } from './http';
 import type {
+  AccountSessionResponse,
+  AccountsResponse,
   InvitationPreview,
   LoginResponse,
   PasskeyOptionsResponse,
@@ -16,8 +18,14 @@ export const authApi = {
       method: 'POST',
       body: JSON.stringify({ userName, password }),
     }),
-  logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+  logout: () => request<AccountSessionResponse>('/api/auth/logout', { method: 'POST' }),
   me: () => request<SessionUser>('/api/auth/me'),
+
+  accounts: () => request<AccountsResponse>('/api/auth/accounts'),
+  activateAccount: (userId: string) =>
+    request<{ user: SessionUser }>(`/api/auth/accounts/${userId}/activate`, { method: 'POST' }),
+  removeAccount: (userId: string) =>
+    request<AccountSessionResponse>(`/api/auth/accounts/${userId}`, { method: 'DELETE' }),
 
   verifyTotp: (challengeId: string, code: string) =>
     request<LoginResponse>('/api/auth/mfa/totp/verify', {

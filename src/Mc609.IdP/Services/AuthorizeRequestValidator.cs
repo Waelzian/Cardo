@@ -142,16 +142,6 @@ public sealed class AuthorizeRequestValidator(ClientStore clients, Mc609DbContex
             return Fail("invalid_request", promptError, client, redirectUri, state);
         }
 
-        if (prompt.Contains("select_account", StringComparison.Ordinal))
-        {
-            return Fail(
-                "account_selection_required",
-                "单组织模型下不提供账号选择。",
-                client,
-                redirectUri,
-                state);
-        }
-
         var (maxAge, maxAgeError) = ParseMaxAge(Get(query, "max_age"));
         if (maxAgeError is not null)
         {

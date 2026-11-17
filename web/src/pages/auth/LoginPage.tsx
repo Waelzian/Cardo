@@ -26,6 +26,7 @@ export default function LoginPage() {
 
   const returnUrl = safeReturnUrl(searchParams.get('returnUrl'));
   const reauth = searchParams.get('reauth') === '1';
+  const switching = searchParams.get('switch') === '1';
   const loginHint = searchParams.get('login_hint')?.trim() || undefined;
 
   const [mode, setMode] = useState<Mode>('password');
@@ -152,8 +153,13 @@ export default function LoginPage() {
         mode === 'password' ? <Link to="/register">创建通行证</Link> : null
       }
     >
-      {reauth ? (
-        <Alert type="info" showIcon message="登录已过期。" style={{ marginBottom: 16 }} />
+      {reauth || switching ? (
+        <Alert
+          type="info"
+          showIcon
+          message={reauth ? '登录已过期。' : '登录后切换到该账号。'}
+          style={{ marginBottom: 16 }}
+        />
       ) : null}
 
       {errorText ? (

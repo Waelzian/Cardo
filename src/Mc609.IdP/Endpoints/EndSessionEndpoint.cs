@@ -10,8 +10,8 @@ using Microsoft.AspNetCore.WebUtilities;
 namespace Mc609.IdP.Endpoints;
 
 /// <summary>
-/// RP-Initiated Logout。有有效 id_token_hint 时按 sid 撤销；
-/// 无 hint 时显示同源确认页，避免 GET 退出 CSRF。
+/// RP-Initiated Logout。有有效 id_token_hint 时只按 sid 移除对应账号，
+/// 不影响浏览器中的其他账号；无 hint 时显示同源确认页，避免 GET 退出 CSRF。
 /// </summary>
 public static class EndSessionEndpoint
 {
@@ -26,8 +26,7 @@ public static class EndSessionEndpoint
         HttpContext httpContext,
         SigningKeyService signingKeys,
         ClientStore clients,
-        SessionStore sessions,
-        TokenRevocationStore revocations,
+        AccountSessionService accounts,
         OidcIssuerAccessor issuerAccessor,
         LogoutConfirmToken logoutTokens,
         CancellationToken cancellationToken)
@@ -76,38 +75,20 @@ public static class EndSessionEndpoint
 
             if (hintedSid is not null)
             {
-                await sessions.RevokeAsync(hintedSid.Value, ownerUserId: null, cancellationToken);
-                await revocations.RevokeBySessionAsync(hintedSid.Value, cancellationToken);
+                // 只移除 hint 指向的账号；若它是活动会话，按退出规则切换或清空。
+                await accounts.EndSessionAsync(
+                    httpContext,
+                    hintedSid.Value,
+                    ownerUserId: null,
+                    cancellationToken);
             }
             else if (currentSession is not null && currentSession.UserId.ToString() == hint.Subject)
             {
-                await sessions.RevokeAsync(currentSession.Sid, currentSession.UserId, cancellationToken);
-                await revocations.RevokeBySessionAsync(currentSession.Sid, cancellationToken);
-            }
-
-            var hintIsCurrentSession = currentSession is not null
-                                       && (hintedSid is null
-                                           ? currentSession.UserId.ToString() == hint.Subject
-                                           : hintedSid.Value == currentSession.Sid);
-
-            if (hintIsCurrentSession)
-            {
-                SessionCookie.Clear(httpContext);
-            }
-            else if (hintedSid is not null && currentSession is not null)
-            {
-                // hint 指向另一个会话：已撤销该会话，但不能无条件清掉当前浏览器 Cookie。
-                var hintConfirmToken = logoutTokens.Create(currentSession.Sid);
-                await OidcLogoutConfirmPage.WriteAsync(
+                await accounts.EndSessionAsync(
                     httpContext,
-                    httpContext.User.Identity?.Name ?? "当前用户",
-                    client is not null ? (parameters.ClientId ?? hint.ClientId) : null,
-                    parameters.PostLogoutRedirectUri,
-                    parameters.State,
-                    hintConfirmToken,
-                    notice: "该退出请求对应的会话已结束。当前浏览器仍登录在另一个会话中，是否也退出当前会话？",
-                    cancelUrl: BuildRedirect(parameters.PostLogoutRedirectUri, parameters.State));
-                return Results.Empty;
+                    currentSession.Sid,
+                    currentSession.UserId,
+                    cancellationToken);
             }
 
             return Results.Redirect(BuildRedirect(parameters.PostLogoutRedirectUri, parameters.State));
@@ -149,9 +130,11 @@ public static class EndSessionEndpoint
 
         if (confirmed)
         {
-            await sessions.RevokeAsync(session.Sid, session.UserId, cancellationToken);
-            await revocations.RevokeBySessionAsync(session.Sid, cancellationToken);
-            SessionCookie.Clear(httpContext);
+            await accounts.EndSessionAsync(
+                httpContext,
+                session.Sid,
+                session.UserId,
+                cancellationToken);
             return Results.Redirect(BuildRedirect(parameters.PostLogoutRedirectUri, parameters.State));
         }
 

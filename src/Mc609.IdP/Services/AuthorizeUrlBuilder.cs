@@ -61,4 +61,7 @@ public static class AuthorizeUrlBuilder
     }
 
     public static string BuildConsent(Guid requestId) => $"/consent?request_id={requestId:D}";
+
+    public static string BuildSelectAccount(Guid requestId)
+        => $"/select-account?request_id={requestId:D}";
 }

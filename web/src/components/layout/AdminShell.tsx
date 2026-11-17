@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { App as AntApp, Button, Drawer, Dropdown, Tag } from 'antd';
+import { Button, Drawer, Dropdown, Tag } from 'antd';
 import {
   ApiOutlined,
   AppstoreOutlined,
@@ -13,11 +13,10 @@ import {
   TeamOutlined,
   UsergroupAddOutlined,
 } from '@ant-design/icons';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../api';
 import { useSession } from '../../hooks';
 import { hasPermission } from '../../lib/permissions';
 import Brand from './Brand';
+import { useAccountMenu } from './AccountSwitcher';
 
 const groups = [
   {
@@ -51,19 +50,9 @@ function isLocalHost() {
 
 export default function AdminShell() {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const session = useSession();
-  const { message } = AntApp.useApp();
+  const accountMenu = useAccountMenu();
   const [drawerOpen, setDrawerOpen] = useState(false);
-
-  const logout = useMutation({
-    mutationFn: api.logout,
-    onSuccess: () => {
-      queryClient.setQueryData(['session'], null);
-      navigate('/login', { replace: true });
-    },
-    onError: () => message.error('退出没有完成。'),
-  });
 
   const nav = (
     <nav className="admin-nav" aria-label="Console 导航">
@@ -120,11 +109,17 @@ export default function AdminShell() {
                 items: [
                   { key: 'security', icon: <SafetyCertificateOutlined />, label: '账号安全' },
                   { type: 'divider' },
-                  { key: 'logout', icon: <LogoutOutlined />, label: '退出登录' },
+                  ...accountMenu.accountItems,
+                  { type: 'divider' },
+                  { key: 'logout', icon: <LogoutOutlined />, label: '退出登录', disabled: accountMenu.busy },
                 ],
                 onClick: ({ key }) => {
+                  if (accountMenu.handleAccountKey(key)) {
+                    return;
+                  }
+
                   if (key === 'logout') {
-                    logout.mutate();
+                    accountMenu.logout.mutate();
                   } else if (key === 'security') {
                     navigate('/account/security');
                   }

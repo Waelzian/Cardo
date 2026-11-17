@@ -6,9 +6,11 @@ import { ExclamationCircleOutlined } from '@ant-design/icons';
 import { useSession, useSetupStatus } from './hooks';
 import { setUnauthorizedHandler } from './api/http';
 import { hasAdminAccess, userHome } from './lib/permissions';
+import { subscribeSessionChange } from './lib/sessionChannel';
 import PermissionGate from './components/PermissionGate';
 import SetupPage from './pages/setup/SetupPage';
 import LoginPage from './pages/auth/LoginPage';
+import SelectAccountPage from './pages/auth/SelectAccountPage';
 import ConsentPage from './pages/consent/ConsentPage';
 import DevicePage from './pages/device/DevicePage';
 import InvitePage from './pages/auth/InvitePage';
@@ -35,6 +37,7 @@ import EmailChangeVerifyPage from './pages/account/EmailChangeVerifyPage';
 /** 这些页面自己消化 401；其余页面的 401 统一回登录页。 */
 const AUTH_PREFIXES = [
   '/login',
+  '/select-account',
   '/register',
   '/invite/',
   '/verify-email/',
@@ -67,6 +70,15 @@ export default function App() {
     });
     return () => setUnauthorizedHandler(null);
   }, [location.pathname, location.search, navigate, queryClient]);
+
+  useEffect(
+    () =>
+      subscribeSessionChange(() => {
+        queryClient.clear();
+        window.location.reload();
+      }),
+    [queryClient],
+  );
 
   useEffect(() => {
     if (!setup.data) {
@@ -115,6 +127,7 @@ export default function App() {
     <Routes>
       <Route path="/setup" element={<SetupPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/select-account" element={<SelectAccountPage />} />
       <Route path="/consent" element={<ConsentPage />} />
       <Route path="/device" element={<DevicePage />} />
       <Route path="/register" element={<RegisterPage />} />

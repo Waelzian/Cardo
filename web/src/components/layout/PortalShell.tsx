@@ -1,11 +1,10 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { App as AntApp, Dropdown, Tag } from 'antd';
+import { Dropdown, Tag } from 'antd';
 import { DashboardOutlined, LogoutOutlined, SafetyCertificateOutlined, UserOutlined } from '@ant-design/icons';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../api';
 import { useSession } from '../../hooks';
 import { hasAdminAccess } from '../../lib/permissions';
 import Brand from './Brand';
+import { useAccountMenu } from './AccountSwitcher';
 
 const navItems = [
   { to: '/account/security', label: '账号安全', end: true },
@@ -19,18 +18,8 @@ function isLocalHost() {
 
 export default function PortalShell() {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const session = useSession();
-  const { message } = AntApp.useApp();
-
-  const logout = useMutation({
-    mutationFn: api.logout,
-    onSuccess: () => {
-      queryClient.setQueryData(['session'], null);
-      navigate('/login', { replace: true });
-    },
-    onError: () => message.error('退出没有成功，请再试一次。'),
-  });
+  const accountMenu = useAccountMenu();
 
   const displayName = session.data?.displayName ?? session.data?.userName ?? '';
   const initial = displayName.slice(0, 1) || 'M';
@@ -72,11 +61,17 @@ export default function PortalShell() {
                   { key: 'profile', icon: <UserOutlined />, label: '个人资料' },
                   { key: 'authorizations', icon: <SafetyCertificateOutlined />, label: '已授权客户端' },
                   { type: 'divider' },
-                  { key: 'logout', icon: <LogoutOutlined />, label: '退出登录' },
+                  ...accountMenu.accountItems,
+                  { type: 'divider' },
+                  { key: 'logout', icon: <LogoutOutlined />, label: '退出登录', disabled: accountMenu.busy },
                 ],
                 onClick: ({ key }) => {
+                  if (accountMenu.handleAccountKey(key)) {
+                    return;
+                  }
+
                   if (key === 'logout') {
-                    logout.mutate();
+                    accountMenu.logout.mutate();
                   } else if (key === 'console') {
                     navigate('/admin');
                   } else if (key === 'security') {

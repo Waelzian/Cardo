@@ -34,7 +34,7 @@ IdP 的协议安全边界是：在“TLS 由可信代理终止、数据库与管
 | Refresh Token 盗用、重放 | 仅 `offline_access` 签发；强制轮换；重用撤销整个令牌族；绝对 30 天；绑定 client 与用户 | RFC 9700 | 攻击者与合法客户端并发刷新时可能触发族撤销 |
 | 客户端冒充、密钥爆破 | `client_secret_basic/post`；常数时间比较；未知客户端与错误密钥统一返回 `invalid_client`；密钥哈希存储、可轮换；token 端点限流 | RFC 6749 §2.3 | 机密客户端环境被攻破 |
 | Scope/资源越权 | 服务端校验客户端允许的 resource/scope 上限；scope 必须属于目标资源；同意记录覆盖；响应返回实际授予 scope；一次授权最多一个 resource | RFC 8707、OIDC Core | 资源服务器不校验 `aud` |
-| 会话固定、劫持 | 登录后新建 `sid`；交互认证成功后撤销同浏览器旧会话；Cookie `HttpOnly`、`Secure`（HTTPS）、`SameSite=Lax`、`Path=/`、无 Domain；每次请求服务端校验会话 | OWASP Session Management | 终端被控、恶意浏览器扩展 |
+| 会话固定、劫持 | 登录后新建 `sid`；交互认证成功后撤销同浏览器中同账号的旧会话，保留其他账号（P3 修订）；Cookie `HttpOnly`、`Secure`（HTTPS）、`SameSite=Lax`、`Path=/`、无 Domain；每次请求服务端校验会话 | OWASP Session Management | 终端被控、恶意浏览器扩展 |
 | 点击劫持、XSS | `X-Frame-Options: DENY` 或 `frame-ancestors 'none'`；`nosniff`；React 默认转义；客户端名称/Scope 描述不作为 HTML 渲染 | OWASP | 完整 CSP 留到阶段 9/11 |
 | 暴力破解、枚举 | 登录锁定；登录、token、设备、同意、userinfo 分别限流；错误统一；账号不存在也做哈希校验 | OWASP、RFC 9700 | 分布式慢速撞库 |
 | 设备码/用户码滥用 | 8 位安全字符集；10 分钟有效；轮询间隔与 `slow_down`；显式批准；用户码尝试限流；一次性 | RFC 8628 | 用户被诱导输入攻击者的用户码 |
@@ -131,7 +131,7 @@ userinfo 只返回该用户自己的身份 claims，不做业务授权。平台�
 | `prompt=login` | 强制重新认证，新建会话；完成后若已有同意则跳过同意 | 无法认证 → `login_required` |
 | `prompt=consent` | 强制显示同意页，即使已有同意或管理员预授权 | 用户拒绝 → `access_denied`；无法显示 → `consent_required` |
 | `prompt=none` | 不显示任何认证或同意 UI；条件满足 → 直接发码 | 无会话/需重认证 → `login_required`；需同意 → `consent_required` |
-| `prompt=select_account` | 单组织模型下不提供账号选择，返回 `account_selection_required` | `account_selection_required` |
+| `prompt=select_account` | 有活动会话时显示账号选择页；无活动会话时登录表单即账号选择；与 `login` 或超出的 `max_age` 同时出现时不再叠加选择页 | 无法选择 → `login_required`；`none` 与其他值同用 → `invalid_request` |
 | `prompt=none` + 任意其他值 | 拒绝 | `invalid_request` |
 | 未知值或大小写不符 | 拒绝 | `invalid_request` |
 | 空字符串、重复参数 | 拒绝 | `invalid_request` |
@@ -157,9 +157,9 @@ userinfo 只返回该用户自己的身份 claims，不做业务授权。平台�
 
 ### 7.4 重新认证状态机
 
-`/connect/authorize` 需要交互时写入 `identity.authorization_requests`，包含 `request_id`、全部授权参数、浏览器 nonce、用户、`sid`、创建/过期时间。浏览器同时收到 HttpOnly、`SameSite=Lax` 的 nonce Cookie。登录/同意/账号选择完成后回到 `/authorize?request_id=...`，服务端校验 nonce、用户和会话时间，避免 `prompt=login` 死循环。请求一次性使用，10 分钟过期。
+`/connect/authorize` 需要交互时写入 `identity.authorization_requests`，包含 `request_id`、全部授权参数、浏览器 nonce、用户、`sid`、创建/过期时间。浏览器同时收到 HttpOnly、`SameSite=Lax` 的 nonce 映射 Cookie（`requestId → nonce`，最多 10 条）。登录/同意/账号选择完成后回到 `/authorize?request_id=...`，服务端校验 nonce、用户和会话时间，避免 `prompt=login` 死循环。请求一次性使用，10 分钟过期。
 
-交互认证成功后撤销同浏览器旧会话，再签发新 `sid`，避免孤立会话与会话固定。
+交互认证成功后撤销同浏览器中**同一账号**的旧会话及其派生令牌，再签发新 `sid`，避免孤立会话与会话固定；浏览器中的其他账号会话保留（P3 修订，见[多账号同时登录方案](多账号同时登录方案.md)）。
 
 ## 8. offline_access
 
@@ -177,6 +177,8 @@ userinfo 只返回该用户自己的身份 claims，不做业务授权。平台�
 
 - 客户端密钥存 SHA-256 哈希 + 提示前缀，不存可解密明文；签名私钥用 Data Protection 加密。基线文档同步修改。
 - 会话 Cookie 使用 `SameSite=Lax`；跨站 iframe silent renew 不支持，SPA 使用 refresh token 续期。
+- 浏览器账号 jar 使用 `SameSite=Lax`、`HttpOnly`、Data Protection 加密，最多 5 个账号；活动账号仍由 `mc609.session` 表示。[多账号同时登录方案](多账号同时登录方案.md)
+- 授权请求 nonce 使用 `requestId → nonce` 映射 Cookie，最多 10 条；并行授权互不覆盖。
 - `scopes_supported` 只列平台 Scope，不暴露业务资源 Scope 清单。
 - `groups` 只放 userinfo，不放大 ID Token。
 - `acr_values`、`claims`、`request` / `request_uri` 不支持；分别返回 `invalid_request`、`invalid_request`、`request_not_supported` / `request_uri_not_supported`。
@@ -200,9 +202,9 @@ userinfo 只返回该用户自己的身份 claims，不做业务授权。平台�
 | R2 | refresh token 与会话自然过期解耦 |
 | R3 | 客户端密钥存哈希，签名私钥加密 |
 | R4 | `offline_access` 即使预授权也要求用户同意 |
-| P1 | `prompt=select_account` 返回 `account_selection_required` |
+| P1 | `prompt=select_account` 显示账号选择页；无活动会话时由登录表单选择账号（2026-11-17 修订） |
 | P2 | `prompt=consent` 遇到预授权仍显示同意页 |
-| P3 | 重新认证成功后撤销同浏览器旧会话 |
+| P3 | 重新认证成功后只撤销同浏览器中同账号的旧会话，保留其他账号（2026-11-17 修订） |
 
 ## 11. 负面验收清单
 

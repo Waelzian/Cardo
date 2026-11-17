@@ -1,40 +1,142 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Mc609.Shared;
+using Mc609.Shared.Abstractions;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace Mc609.IdP.Security;
 
 /// <summary>
-/// 授权请求的浏览器 nonce Cookie。URL 只携带 request_id，
-/// 另一个浏览器拿到该 URL 也无法继续，避免 request_id 被转载。
+/// 授权请求的浏览器 nonce 映射：requestId → nonce。URL 只携带 request_id，
+/// 另一个浏览器拿到该 URL 也无法继续。映射支持多标签页并行授权，最多 10 条。
 /// </summary>
-public static class AuthorizationRequestCookie
+public sealed class AuthorizationRequestCookie(IDataProtectionProvider provider, IClock clock)
 {
-    public static void Write(HttpContext context, string nonce, DateTimeOffset expiresAt)
-        => context.Response.Cookies.Append(
-            Mc609Defaults.OidcRequestCookieName,
-            nonce,
-            CreateOptions(context, expiresAt));
+    public const int MaxEntries = 10;
 
-    public static string? Read(HttpContext context)
-        => context.Request.Cookies[Mc609Defaults.OidcRequestCookieName];
+    private const int PayloadVersion = 1;
+    private const int MaxCookieLength = 3800;
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    public static void Clear(HttpContext context)
-        => context.Response.Cookies.Delete(
-            Mc609Defaults.OidcRequestCookieName,
-            CreateOptions(context, null));
+    private readonly IDataProtector protector = provider.CreateProtector("Mc609.OidcRequest.v2");
 
-    public static bool Matches(string? cookieNonce, string storedNonce)
+    public void Write(HttpContext context, Guid requestId, string nonce, DateTimeOffset expiresAt)
     {
-        if (string.IsNullOrEmpty(cookieNonce) || string.IsNullOrEmpty(storedNonce))
+        var now = clock.UtcNow;
+        var entries = ReadEntries(context)
+            .Where(entry => entry.RequestId != requestId
+                            && entry.ExpiresAt > now.ToUnixTimeSeconds())
+            .Append(new RawEntry(requestId, nonce, expiresAt.ToUnixTimeSeconds()))
+            .OrderBy(entry => entry.ExpiresAt)
+            .TakeLast(MaxEntries)
+            .ToList();
+
+        WriteEntries(context, entries);
+    }
+
+    public bool Matches(HttpContext context, Guid requestId, string storedNonce)
+    {
+        if (string.IsNullOrEmpty(storedNonce))
         {
             return false;
         }
 
-        return CryptographicOperations.FixedTimeEquals(
-            Encoding.UTF8.GetBytes(cookieNonce),
-            Encoding.UTF8.GetBytes(storedNonce));
+        var entry = ReadEntries(context)
+            .FirstOrDefault(candidate => candidate.RequestId == requestId);
+
+        if (entry is null)
+        {
+            return false;
+        }
+
+        var actual = Encoding.UTF8.GetBytes(entry.Nonce);
+        var expected = Encoding.UTF8.GetBytes(storedNonce);
+        return actual.Length == expected.Length
+               && CryptographicOperations.FixedTimeEquals(actual, expected);
+    }
+
+    public void Remove(HttpContext context, Guid requestId)
+    {
+        var entries = ReadEntries(context);
+        if (entries.All(entry => entry.RequestId != requestId))
+        {
+            return;
+        }
+
+        WriteEntries(
+            context,
+            entries.Where(entry => entry.RequestId != requestId).ToList());
+    }
+
+    public void Clear(HttpContext context)
+        => context.Response.Cookies.Delete(
+            Mc609Defaults.OidcRequestCookieName,
+            CreateOptions(context, expiresAt: null));
+
+    private IReadOnlyList<RawEntry> ReadEntries(HttpContext context)
+    {
+        var value = context.Request.Cookies[Mc609Defaults.OidcRequestCookieName];
+        if (string.IsNullOrEmpty(value))
+        {
+            return [];
+        }
+
+        try
+        {
+            var json = Encoding.UTF8.GetString(protector.Unprotect(WebEncoders.Base64UrlDecode(value)));
+            var payload = JsonSerializer.Deserialize<Payload>(json, JsonOptions);
+            if (payload is null || payload.V != PayloadVersion || payload.E is null)
+            {
+                return [];
+            }
+
+            var now = clock.UtcNow;
+            return payload.E
+                .Where(entry => entry.RequestId != Guid.Empty
+                                && !string.IsNullOrEmpty(entry.Nonce)
+                                && entry.ExpiresAt > now.ToUnixTimeSeconds())
+                .OrderBy(entry => entry.ExpiresAt)
+                .TakeLast(MaxEntries)
+                .ToList();
+        }
+        catch (Exception ex) when (ex is CryptographicException or FormatException or JsonException or ArgumentException)
+        {
+            return [];
+        }
+    }
+
+    private void WriteEntries(HttpContext context, IReadOnlyList<RawEntry> entries)
+    {
+        if (entries.Count == 0)
+        {
+            Clear(context);
+            return;
+        }
+
+        var value = Protect(entries);
+        var trimmed = entries;
+        while (trimmed.Count > 1 && value.Length > MaxCookieLength)
+        {
+            trimmed = trimmed.Skip(1).ToList();
+            value = Protect(trimmed);
+        }
+
+        var expiresAt = DateTimeOffset.FromUnixTimeSeconds(trimmed.Max(entry => entry.ExpiresAt));
+        context.Response.Cookies.Append(
+            Mc609Defaults.OidcRequestCookieName,
+            value,
+            CreateOptions(context, expiresAt));
+    }
+
+    private string Protect(IReadOnlyList<RawEntry> entries)
+    {
+        var json = JsonSerializer.Serialize(new Payload(PayloadVersion, entries.ToList()), JsonOptions);
+        var protectedBytes = protector.Protect(Encoding.UTF8.GetBytes(json));
+        return WebEncoders.Base64UrlEncode(protectedBytes);
     }
 
     private static CookieOptions CreateOptions(HttpContext context, DateTimeOffset? expiresAt)
@@ -47,4 +149,11 @@ public static class AuthorizationRequestCookie
             IsEssential = true,
             Expires = expiresAt,
         };
+
+    private sealed record Payload(int V, List<RawEntry>? E);
+
+    private sealed record RawEntry(
+        [property: JsonPropertyName("i")] Guid RequestId,
+        [property: JsonPropertyName("n")] string Nonce,
+        [property: JsonPropertyName("x")] long ExpiresAt);
 }
