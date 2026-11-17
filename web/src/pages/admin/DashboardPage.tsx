@@ -110,93 +110,95 @@ export default function DashboardPage() {
       ) : info.isError ? (
         <StateView kind="error" onRetry={() => info.refetch()} />
       ) : (
-        <div className="overview-grid">
-          <div className="overview-main">
-            <section className="status-strip" aria-label="平台运行状态">
-              <div className="status-readout">
-                <span className="k">用户</span>
-                <span className="v">
-                  {data?.userCount ?? 0}
-                  <small>个</small>
-                </span>
-              </div>
-              <div className="status-readout">
-                <span className="k">已运行</span>
-                <span className="v sm">{formatDuration(data?.uptimeSeconds ?? 0)}</span>
-              </div>
-              <div className="status-readout">
-                <span className="k">数据库</span>
-                <span className="v sm">
-                  <span className={`status-dot${connected ? '' : ' danger'}`} />
-                  {connected ? '已连接' : '不可用'}
-                </span>
-              </div>
-              <div className="status-readout">
-                <span className="k">版本</span>
-                <span className="v sm">{data?.version ?? '—'}</span>
-              </div>
-            </section>
+        <>
+          <section className="status-strip" aria-label="平台运行状态">
+            <div className="status-readout">
+              <span className="k">用户</span>
+              <span className="v">
+                {data?.userCount ?? 0}
+                <small>个</small>
+              </span>
+            </div>
+            <div className="status-readout">
+              <span className="k">已运行</span>
+              <span className="v sm">{formatDuration(data?.uptimeSeconds ?? 0)}</span>
+            </div>
+            <div className="status-readout">
+              <span className="k">数据库</span>
+              <span className="v sm">
+                <span className={`status-dot${connected ? '' : ' danger'}`} />
+                {connected ? '已连接' : '不可用'}
+              </span>
+            </div>
+            <div className="status-readout">
+              <span className="k">版本</span>
+              <span className="v sm">{data?.version ?? '—'}</span>
+            </div>
+          </section>
 
-            <Panel title="最近加入的用户" extra={`${recent.data?.total ?? 0} 个用户`}>
-              {recent.isError ? (
-                <StateView kind="error" onRetry={() => recent.refetch()} />
-              ) : (
-                <div className="table-wrap">
-                  <Table
-                    rowKey="id"
-                    size="middle"
-                    dataSource={recent.data?.items ?? []}
-                    columns={columns}
-                    loading={recent.isLoading}
-                    pagination={false}
-                    locale={{
-                      emptyText: (
-                        <StateView
-                          kind="empty"
-                          title="还没有用户"
-                          action={
-                            <Button type="primary" onClick={() => navigate('/admin/users')}>
-                              查看用户
-                            </Button>
-                          }
-                        />
-                      ),
-                    }}
-                  />
-                </div>
-              )}
-            </Panel>
+          <div className="overview-grid">
+            <div className="overview-main">
+              <Panel title="最近加入的用户" extra={`${recent.data?.total ?? 0} 个用户`}>
+                {recent.isError ? (
+                  <StateView kind="error" onRetry={() => recent.refetch()} />
+                ) : (
+                  <div className="table-wrap">
+                    <Table
+                      rowKey="id"
+                      size="middle"
+                      dataSource={recent.data?.items ?? []}
+                      columns={columns}
+                      loading={recent.isLoading}
+                      pagination={false}
+                      locale={{
+                        emptyText: (
+                          <StateView
+                            kind="empty"
+                            title="还没有用户"
+                            action={
+                              <Button type="primary" onClick={() => navigate('/admin/users')}>
+                                查看用户
+                              </Button>
+                            }
+                          />
+                        ),
+                      }}
+                    />
+                  </div>
+                )}
+              </Panel>
+            </div>
+
+            <aside className="detail-aside">
+              <Panel title="平台信息">
+                <ul className="meta-list">
+                  <li className="meta-row">
+                    <span className="meta-key">平台名称</span>
+                    <span className="meta-value">{data?.platformName ?? '—'}</span>
+                  </li>
+                  <li className="meta-row">
+                    <span className="meta-key">访问地址</span>
+                    <span className="meta-value mono">{data?.publicBaseUrl ?? '—'}</span>
+                  </li>
+                  <li className="meta-row">
+                    <span className="meta-key">初始化</span>
+                    <span className="meta-value">{formatDateTime(data?.initializedAt)}</span>
+                  </li>
+                  <li className="meta-row">
+                    <span className="meta-key">服务器时间</span>
+                    <span className="meta-value">{formatDateTime(data?.serverTime)}</span>
+                  </li>
+                  <li className="meta-row">
+                    <span className="meta-key">数据库</span>
+                    <span className="meta-value mono">
+                      {data?.databaseVersion?.split(' ').slice(0, 2).join(' ') ?? '不可用'}
+                    </span>
+                  </li>
+                </ul>
+              </Panel>
+            </aside>
           </div>
-
-          <aside className="detail-aside">
-            <Panel title="平台信息">
-              <ul className="meta-list">
-                <li className="meta-row">
-                  <span className="meta-key">平台名称</span>
-                  <span className="meta-value">{data?.platformName ?? '—'}</span>
-                </li>
-                <li className="meta-row">
-                  <span className="meta-key">访问地址</span>
-                  <span className="meta-value mono">{data?.publicBaseUrl ?? '—'}</span>
-                </li>
-                <li className="meta-row">
-                  <span className="meta-key">初始化</span>
-                  <span className="meta-value">{formatDateTime(data?.initializedAt)}</span>
-                </li>
-                <li className="meta-row">
-                  <span className="meta-key">服务器时间</span>
-                  <span className="meta-value">{formatDateTime(data?.serverTime)}</span>
-                </li>
-                <li className="meta-row">
-                  <span className="meta-key">数据库</span>
-                  <span className="meta-value mono">
-                    {data?.databaseVersion?.split(' ').slice(0, 2).join(' ') ?? '不可用'}
-                  </span>
-                </li>
-              </ul>
-            </Panel>
-          </aside>
-        </div>
+        </>
       )}
     </Page>
   );

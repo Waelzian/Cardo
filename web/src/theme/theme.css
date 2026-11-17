@@ -1,37 +1,36 @@
-/* MC609 通行证 · Fluent 流体设计系统
-   唯一依据：docs/界面设计规范.md
-   认证页的光效与玻璃表面在 fluent.css 中。 */
+/* MC609 · 视觉世界「石英」：冷中性底、实白面板、发丝线分界。
+   权威说明：docs/界面设计规范.md。界面不使用位图背景。 */
 
 :root {
-  --brand: #a458eb;
-  --action: #8b3bd1;
-  --action-hover: #7e33c4;
-  --action-pressed: #6e2aae;
-  --tint-1: #f7f1fe;
-  --tint-2: #f0e4fd;
-  --tint-3: #e3cdfa;
-  --brand-border: #d6b8f3;
+  --brand: #7c3aed;
+  --action: #6d28d9;
+  --action-hover: #5b21b6;
+  --action-pressed: #4c1d95;
+  --tint-1: #f6f3fe;
+  --tint-2: #efe9fd;
+  --tint-3: #e2d8fc;
+  --brand-border: #d8ccf9;
 
-  --paper: #f6f4fa;
+  --paper: #f6f7f9;
   --surface: #ffffff;
-  --surface-solid: rgba(255, 255, 255, 0.92);
+  --surface-muted: #fafafb;
 
-  --ink: #1b1723;
-  --ink-2: #55505e;
-  --ink-3: #6b6478;
+  --ink: #16181d;
+  --ink-2: #4b5060;
+  --ink-3: #5f6673;
 
-  --rule: rgba(27, 23, 35, 0.1);
-  --rule-soft: rgba(27, 23, 35, 0.06);
-  --rule-strong: rgba(27, 23, 35, 0.18);
+  --rule: rgba(22, 24, 29, 0.09);
+  --rule-soft: rgba(22, 24, 29, 0.06);
+  --rule-strong: rgba(22, 24, 29, 0.16);
 
-  --ok: #107c41;
-  --ok-bg: #e8f5ee;
-  --warn: #9d5d00;
-  --warn-bg: #fdf3e5;
-  --bad: #c42b1c;
-  --bad-bg: #fdecea;
-  --info: #0f6cbd;
-  --info-bg: #eaf3fb;
+  --ok: #067647;
+  --ok-bg: #ecfdf3;
+  --warn: #b54708;
+  --warn-bg: #fffaeb;
+  --bad: #b42318;
+  --bad-bg: #fef3f2;
+  --info: #175cd3;
+  --info-bg: #eff8ff;
 
   --sans: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC",
     "Microsoft YaHei", sans-serif;
@@ -39,15 +38,19 @@
     "Microsoft YaHei", sans-serif;
   --mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
 
-  --ease: cubic-bezier(0.1, 0.9, 0.2, 1);
-  --e2: 0 1px 2px rgba(27, 23, 35, 0.06), 0 2px 6px rgba(27, 23, 35, 0.04);
-  --e8: 0 4px 12px rgba(27, 23, 35, 0.08), 0 8px 24px rgba(64, 34, 110, 0.08);
-  --e16: 0 12px 32px rgba(64, 34, 110, 0.14);
-  --focus: 0 0 0 2px #fff, 0 0 0 4px rgba(164, 88, 235, 0.65);
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --e2: 0 1px 2px rgba(22, 24, 29, 0.05);
+  --e8: 0 4px 12px rgba(22, 24, 29, 0.07), 0 1px 3px rgba(22, 24, 29, 0.05);
+  --e16: 0 12px 32px rgba(22, 24, 29, 0.12), 0 2px 6px rgba(22, 24, 29, 0.06);
+  --focus: 0 0 0 2px #fff, 0 0 0 4px rgba(124, 58, 237, 0.5);
+
+  --r-ctl: 6px;
+  --r-card: 10px;
+  --r-overlay: 14px;
 
   --header-h: 56px;
-  --rail-w: 240px;
-  --content-max: 1240px;
+  --rail-w: 248px;
+  --content-max: 1200px;
 }
 
 *,
@@ -83,23 +86,23 @@ a:hover {
 }
 
 ::selection {
-  background: rgba(164, 88, 235, 0.2);
+  background: rgba(124, 58, 237, 0.18);
 }
 
 /* ---------- 页面 ---------- */
 
 .page {
-  animation: page-in 350ms var(--ease) both;
+  animation: page-in 220ms var(--ease) both;
 }
 
 .page-enter {
-  animation: page-in 350ms var(--ease) both;
+  animation: page-in 220ms var(--ease) both;
 }
 
 @keyframes page-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -111,17 +114,17 @@ a:hover {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 40px;
-  margin-bottom: 24px;
+  min-height: 36px;
+  margin-bottom: 20px;
 }
 
 .page-title {
   margin: 0;
   font-family: var(--display);
-  font-size: 28px;
+  font-size: 24px;
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.012em;
 }
 
 .page-actions {
@@ -134,18 +137,19 @@ a:hover {
 .page-back {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border: 1px solid var(--rule);
-  border-radius: 8px;
+  border-radius: var(--r-ctl);
   background: var(--surface);
   color: var(--ink-2);
   cursor: pointer;
-  transition: background 150ms var(--ease), color 150ms var(--ease);
+  transition: background 150ms var(--ease), color 150ms var(--ease), border-color 150ms var(--ease);
 }
 
 .page-back:hover {
+  border-color: var(--brand-border);
   background: var(--tint-1);
   color: var(--action);
 }
@@ -155,10 +159,18 @@ a:hover {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
   flex: none;
+  border-radius: 9px;
   color: inherit;
   text-decoration: none;
+  transition: background 150ms var(--ease);
+}
+
+.brand:hover {
+  background: var(--tint-1);
 }
 
 .brand-mark {
@@ -168,10 +180,7 @@ a:hover {
 }
 
 .brand-name {
-  font-family: var(--display);
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  display: none;
 }
 
 .topbar-right {
@@ -185,7 +194,7 @@ a:hover {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px 4px 4px;
+  padding: 3px 8px 3px 3px;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -222,10 +231,7 @@ a:hover {
 
 .admin-shell {
   min-height: 100dvh;
-  background:
-    radial-gradient(900px 620px at 10% -8%, rgba(164, 88, 235, 0.12), transparent 62%),
-    radial-gradient(760px 520px at 92% 4%, rgba(233, 184, 247, 0.14), transparent 64%),
-    var(--paper);
+  background: var(--paper);
 }
 
 .admin-topbar {
@@ -237,17 +243,8 @@ a:hover {
   gap: 16px;
   height: var(--header-h);
   padding: 0 24px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.65);
-  background: rgba(255, 255, 255, 0.78);
-  box-shadow: 0 1px 0 rgba(27, 23, 35, 0.05);
-  backdrop-filter: blur(30px) saturate(150%);
-  -webkit-backdrop-filter: blur(30px) saturate(150%);
-}
-
-@supports not (backdrop-filter: blur(1px)) {
-  .admin-topbar {
-    background: rgba(255, 255, 255, 0.96);
-  }
+  border-bottom: 1px solid var(--rule);
+  background: var(--surface);
 }
 
 .nav-toggle {
@@ -265,18 +262,10 @@ a:hover {
   flex: none;
   width: var(--rail-w);
   height: calc(100dvh - var(--header-h));
-  padding: 20px 8px;
+  padding: 16px 10px;
   overflow-y: auto;
   border-right: 1px solid var(--rule);
-  background: rgba(255, 255, 255, 0.62);
-  backdrop-filter: blur(30px) saturate(150%);
-  -webkit-backdrop-filter: blur(30px) saturate(150%);
-}
-
-@supports not (backdrop-filter: blur(1px)) {
-  .admin-rail {
-    background: rgba(255, 255, 255, 0.94);
-  }
+  background: var(--surface);
 }
 
 .admin-main {
@@ -287,37 +276,38 @@ a:hover {
 .admin-main-inner {
   max-width: var(--content-max);
   margin: 0 auto;
-  padding: 32px 40px 56px;
+  padding: 28px 32px 64px;
 }
 
 .admin-nav {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 20px;
 }
 
 .nav-group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .nav-group-label {
-  padding: 0 12px 6px;
+  padding: 0 10px 6px;
   color: var(--ink-3);
-  font-size: 12px;
-  letter-spacing: 0.02em;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
 }
 
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 36px;
-  padding: 0 12px;
-  border-radius: 8px;
+  gap: 9px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--r-ctl);
   color: var(--ink-2);
-  font-size: 14px;
+  font-size: 13.5px;
   text-decoration: none;
   transition: background 150ms var(--ease), color 150ms var(--ease);
 }
@@ -331,24 +321,21 @@ a:hover {
   background: var(--tint-2);
   color: var(--action-hover);
   font-weight: 500;
-  box-shadow: inset 3px 0 0 var(--action);
+  box-shadow: inset 2px 0 0 var(--action);
 }
 
 .nav-icon {
   display: grid;
   place-items: center;
   width: 16px;
-  font-size: 16px;
+  font-size: 15px;
 }
 
 /* ---------- 门户外壳 ---------- */
 
 .portal-shell {
   min-height: 100dvh;
-  background:
-    radial-gradient(1000px 680px at 8% -10%, rgba(164, 88, 235, 0.1), transparent 62%),
-    radial-gradient(820px 560px at 94% 2%, rgba(233, 184, 247, 0.12), transparent 64%),
-    var(--paper);
+  background: var(--paper);
 }
 
 .portal-topbar {
@@ -356,17 +343,8 @@ a:hover {
   top: 0;
   z-index: 20;
   height: var(--header-h);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.65);
-  background: rgba(255, 255, 255, 0.78);
-  box-shadow: 0 1px 0 rgba(27, 23, 35, 0.05);
-  backdrop-filter: blur(30px) saturate(150%);
-  -webkit-backdrop-filter: blur(30px) saturate(150%);
-}
-
-@supports not (backdrop-filter: blur(1px)) {
-  .portal-topbar {
-    background: rgba(255, 255, 255, 0.96);
-  }
+  border-bottom: 1px solid var(--rule);
+  background: var(--surface);
 }
 
 .portal-topbar-inner {
@@ -381,18 +359,18 @@ a:hover {
 
 .portal-nav {
   display: flex;
-  gap: 4px;
-  margin-left: 8px;
+  gap: 2px;
+  margin-left: 4px;
 }
 
 .portal-link {
   display: inline-flex;
   align-items: center;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 8px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--r-ctl);
   color: var(--ink-2);
-  font-size: 14px;
+  font-size: 13.5px;
   text-decoration: none;
   transition: background 150ms var(--ease), color 150ms var(--ease);
 }
@@ -411,51 +389,62 @@ a:hover {
 .portal-main {
   max-width: 1080px;
   margin: 0 auto;
-  padding: 28px 32px 56px;
+  padding: 24px 32px 56px;
 }
 
-/* ---------- 门户首屏 ---------- */
+/* ---------- 门户首屏：实心品牌横带 ---------- */
 
 .portal-hero {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  height: 420px;
-  margin-bottom: 24px;
-  padding: 32px;
   overflow: hidden;
-  border-radius: 16px;
+  margin-bottom: 24px;
+  padding: 40px;
+  border-radius: var(--r-card);
   background:
-    linear-gradient(90deg, rgba(246, 244, 250, 0.04) 30%, rgba(246, 244, 250, 0.16) 100%),
-    url("/assets/fluid-hero.webp") center / cover no-repeat;
-  box-shadow: var(--e8);
+    radial-gradient(680px 300px at 92% -30%, rgba(255, 255, 255, 0.18), transparent 70%),
+    linear-gradient(135deg, #3b0f7a 0%, #5b21b6 52%, #6d28d9 100%);
+  color: #fff;
+}
+
+/* 品牌几何：横带右侧的白色六边形水印 */
+.portal-hero::after {
+  content: "";
+  position: absolute;
+  right: 40px;
+  top: 50%;
+  width: 320px;
+  height: 320px;
+  margin-top: -160px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='50,2 94,26 94,74 50,98 6,74 6,26' fill='none' stroke='%23ffffff' stroke-width='0.7'/%3E%3Cpolygon points='50,11 85,31 85,69 50,89 15,69 15,31' fill='none' stroke='%23ffffff' stroke-width='0.45'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  opacity: 0.12;
+}
+
+.portal-hero > * {
+  position: relative;
+  z-index: 1;
 }
 
 .portal-hero-card {
-  width: 340px;
-  padding: 24px;
-  border: 1px solid rgba(255, 255, 255, 0.78);
-  border-radius: 12px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.46));
-  box-shadow: var(--e8), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(30px) saturate(180%);
-  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  width: auto;
+  max-width: 620px;
 }
 
 .portal-hero-name {
   display: block;
-  margin-bottom: 20px;
+  margin-bottom: 28px;
   font-family: var(--display);
-  font-size: 24px;
+  font-size: 28px;
   font-weight: 600;
   line-height: 1.25;
+  letter-spacing: -0.01em;
 }
 
 .portal-hero-facts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  gap: 0;
 }
 
 .portal-fact {
@@ -463,10 +452,17 @@ a:hover {
   flex-direction: column;
   gap: 4px;
   min-width: 0;
+  padding: 0 24px;
+  border-left: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.portal-fact:first-child {
+  padding-left: 0;
+  border-left: 0;
 }
 
 .portal-fact .k {
-  color: var(--ink-3);
+  color: rgba(255, 255, 255, 0.74);
   font-size: 12px;
 }
 
@@ -475,17 +471,26 @@ a:hover {
   align-items: center;
   gap: 6px;
   font-family: var(--display);
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 600;
   line-height: 1.2;
+  color: #fff;
   font-variant-numeric: tabular-nums;
 }
 
 .portal-fact .v small {
-  color: var(--ink-3);
+  color: rgba(255, 255, 255, 0.74);
   font-family: var(--sans);
   font-size: 12px;
   font-weight: 400;
+}
+
+.portal-hero .status-dot {
+  background: #6ee7b7;
+}
+
+.portal-hero .status-dot.warn {
+  background: #fcd34d;
 }
 
 /* ---------- 门户资料与授权 ---------- */
@@ -551,15 +556,14 @@ a:hover {
   flex-direction: column;
 }
 
-/* 门户的授权行：名称 | 授予时间 | 撤销。限定在 .scope-rows 下，
-   避免与授权请求页（.scope-list）的 .scope-row flex 布局互相覆盖。 */
+/* 门户的授权行：名称 | 授予时间 | 撤销。限定作用域，避免与授权请求页的布局互相覆盖。 */
 .scope-rows .scope-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 120px auto;
   align-items: center;
   gap: 16px;
   min-height: 44px;
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule-soft);
 }
 
 .scope-rows .scope-row:last-child {
@@ -595,53 +599,17 @@ a:hover {
   }
 }
 
-@media (max-width: 767px) {
-  .portal-topbar {
-    height: auto;
-  }
-
-  .portal-topbar-inner {
-    flex-wrap: wrap;
-    gap: 4px 12px;
-    padding: 10px 16px;
-  }
-
-  .portal-nav {
-    order: 3;
-    width: 100%;
-    margin-left: 0;
-    gap: 2px;
-  }
-
-  .portal-link {
-    height: 30px;
-    padding: 0 10px;
-  }
-
-  .topbar-right {
-    gap: 8px;
-  }
-
-  .topbar-name {
-    display: none;
-  }
-
-  .portal-main {
-    padding: 20px 16px 40px;
-  }
-}
-
 /* ---------- 分区 ---------- */
 
 .section {
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  border-radius: 12px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.74), rgba(255, 255, 255, 0.56));
-  box-shadow: var(--e2), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--e2);
 }
 
 .section + .section {
-  margin-top: 24px;
+  margin-top: 20px;
 }
 
 .section-head {
@@ -649,16 +617,18 @@ a:hover {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 18px 24px;
+  min-height: 54px;
+  padding: 14px 20px;
   border-bottom: 1px solid var(--rule);
 }
 
 .section-title {
   margin: 0;
   font-family: var(--display);
-  font-size: 20px;
+  font-size: 15px;
   font-weight: 600;
   line-height: 1.4;
+  letter-spacing: 0;
 }
 
 .section-extra {
@@ -667,7 +637,7 @@ a:hover {
 }
 
 .section-body {
-  padding: 24px;
+  padding: 20px;
 }
 
 .section-body.flush {
@@ -680,22 +650,22 @@ a:hover {
 }
 
 .section .table-wrap {
-  border-radius: 0 0 12px 12px;
-  background: var(--surface-solid);
+  border-radius: 0 0 var(--r-card) var(--r-card);
+  background: var(--surface);
 }
 
 /* ---------- 详情与元数据 ---------- */
 
 .detail-grid {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
-  gap: 24px;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 20px;
   align-items: start;
 }
 
 .detail-aside {
   position: sticky;
-  top: calc(var(--header-h) + 24px);
+  top: calc(var(--header-h) + 20px);
 }
 
 .meta-list {
@@ -709,7 +679,7 @@ a:hover {
   align-items: baseline;
   justify-content: space-between;
   gap: 16px;
-  padding: 10px 0;
+  padding: 9px 0;
   border-bottom: 1px solid var(--rule-soft);
   font-size: 13px;
 }
@@ -745,24 +715,26 @@ a:hover {
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  padding: 56px 24px;
+  padding: 48px 24px;
   text-align: center;
 }
 
-.state-mark {
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--brand-border);
+.state-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
-  background:
-    radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.9), transparent 55%),
-    linear-gradient(135deg, var(--tint-1), var(--tint-3));
+  background: var(--surface-muted);
+  color: var(--ink-3);
+  font-size: 19px;
 }
 
-.state h3 {
+.state h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
+  color: var(--ink);
 }
 
 .state p {
@@ -772,9 +744,9 @@ a:hover {
   font-size: 13px;
 }
 
-.state.error .state-mark {
-  border-color: rgba(196, 43, 28, 0.35);
-  background: linear-gradient(135deg, #fdecea, #f8d7d2);
+.state.error .state-icon {
+  background: var(--bad-bg);
+  color: var(--bad);
 }
 
 .skeleton-row {
@@ -787,7 +759,7 @@ a:hover {
 .skeleton-bar {
   height: 14px;
   border-radius: 4px;
-  background: linear-gradient(90deg, var(--rule-soft), rgba(27, 23, 35, 0.1), var(--rule-soft));
+  background: linear-gradient(90deg, rgba(22, 24, 29, 0.05), rgba(22, 24, 29, 0.09), rgba(22, 24, 29, 0.05));
   background-size: 200% 100%;
   animation: skeleton 1.4s ease-in-out infinite;
 }
@@ -805,8 +777,8 @@ a:hover {
 
 .table-wrap {
   overflow: hidden;
-  border-radius: 8px;
-  background: var(--surface-solid);
+  border-radius: var(--r-ctl);
+  background: var(--surface);
 }
 
 .table-wrap .ant-table {
@@ -817,14 +789,14 @@ a:hover {
   height: 40px;
   padding: 8px 16px;
   border-bottom: 1px solid var(--rule);
-  background: transparent;
+  background: var(--surface-muted);
   color: var(--ink-3);
   font-size: 12px;
   font-weight: 500;
 }
 
 .table-wrap .ant-table-tbody > tr > td {
-  height: 52px;
+  height: 48px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--rule-soft);
   background: transparent;
@@ -832,12 +804,12 @@ a:hover {
 
 .table-wrap .ant-table-tbody > tr > td:first-child,
 .table-wrap .ant-table-thead > tr > th:first-child {
-  padding-inline-start: 0;
+  padding-inline-start: 16px;
 }
 
 .table-wrap .ant-table-tbody > tr > td:last-child,
 .table-wrap .ant-table-thead > tr > th:last-child {
-  padding-inline-end: 0;
+  padding-inline-end: 16px;
 }
 
 .table-wrap .ant-table-tbody > tr:last-child > td {
@@ -845,7 +817,7 @@ a:hover {
 }
 
 .table-wrap .ant-table-tbody > tr.ant-table-row:hover > td {
-  background: var(--tint-1);
+  background: #f8f9fb;
 }
 
 .table-wrap .ant-table-placeholder > td {
@@ -854,7 +826,8 @@ a:hover {
 }
 
 .table-wrap .ant-pagination {
-  padding: 14px 16px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--rule-soft);
 }
 
 .cell-main {
@@ -873,12 +846,12 @@ a:hover {
   font-size: 12px;
 }
 
-/* ---------- 概览读数条 ---------- */
+/* ---------- 概览 ---------- */
 
 .overview-grid {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
-  gap: 24px;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 20px;
   align-items: start;
 }
 
@@ -889,25 +862,22 @@ a:hover {
 .status-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0;
-  margin-bottom: 24px;
-  padding: 20px 24px;
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  border-radius: 12px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.74), rgba(255, 255, 255, 0.56));
+  margin-bottom: 20px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-card);
+  background: var(--surface);
   box-shadow: var(--e2);
 }
 
 .status-readout {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 0 24px;
+  gap: 2px;
+  padding: 18px 24px;
   border-left: 1px solid var(--rule);
 }
 
 .status-readout:first-child {
-  padding-left: 0;
   border-left: 0;
 }
 
@@ -921,9 +891,9 @@ a:hover {
   align-items: center;
   gap: 6px;
   font-family: var(--display);
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
 }
 
@@ -960,7 +930,7 @@ a:hover {
   background: var(--bad);
 }
 
-/* ---------- 授权范围 ---------- */
+/* ---------- 授权范围（请求页与设备页） ---------- */
 
 .scope-list {
   display: flex;
@@ -994,8 +964,8 @@ a:hover {
   flex: none;
   padding: 2px 6px;
   border-radius: 4px;
-  background: var(--tint-1);
-  color: var(--action-hover);
+  background: var(--surface-muted);
+  color: var(--ink-2);
   font-family: var(--mono);
   font-size: 12px;
 }
@@ -1031,15 +1001,15 @@ a:hover {
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
 }
 
 .form-narrow {
-  max-width: 640px;
+  max-width: 560px;
 }
 
 .form-wide {
-  max-width: 760px;
+  max-width: 720px;
 }
 
 .divider-label {
@@ -1053,19 +1023,25 @@ a:hover {
 .filters {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .filters .filter-count {
   margin-left: auto;
   color: var(--ink-3);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .section-tabs .ant-tabs-nav {
-  margin-bottom: 20px;
+  margin-bottom: 0;
+  padding: 0 20px;
+}
+
+.section-tabs .ant-tabs-tab {
+  padding: 14px 0;
 }
 
 .centered-page {
@@ -1078,8 +1054,8 @@ a:hover {
 /* 认证页内部的提交区 */
 .auth-actions {
   display: flex;
-  gap: 12px;
-  margin-top: 24px;
+  gap: 10px;
+  margin-top: 22px;
 }
 
 .auth-actions .ant-btn {
@@ -1087,7 +1063,7 @@ a:hover {
 }
 
 .auth-identity {
-  margin-bottom: 16px;
+  margin-bottom: 14px;
   color: var(--ink-2);
   font-size: 13px;
 }
@@ -1097,10 +1073,10 @@ a:hover {
 .ant-alert {
   position: relative;
   align-items: flex-start;
-  padding: 10px 34px 10px 12px;
+  padding: 9px 32px 9px 11px;
   border: 1px solid var(--rule);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.62);
+  border-radius: 8px;
+  background: var(--surface);
   color: var(--ink);
   font-size: 13px;
   line-height: 1.5;
@@ -1130,7 +1106,7 @@ a:hover {
 
 .ant-alert-close-icon {
   position: absolute;
-  top: 9px;
+  top: 8px;
   right: 10px;
   margin: 0;
   color: var(--ink-3);
@@ -1141,8 +1117,8 @@ a:hover {
 }
 
 .ant-alert-error {
-  border-color: rgba(196, 43, 28, 0.24);
-  background: linear-gradient(180deg, rgba(196, 43, 28, 0.07), rgba(255, 255, 255, 0.5));
+  border-color: rgba(180, 35, 24, 0.22);
+  background: var(--bad-bg);
 }
 
 .ant-alert-error .ant-alert-icon {
@@ -1150,8 +1126,8 @@ a:hover {
 }
 
 .ant-alert-warning {
-  border-color: rgba(157, 93, 0, 0.24);
-  background: linear-gradient(180deg, rgba(157, 93, 0, 0.07), rgba(255, 255, 255, 0.5));
+  border-color: rgba(181, 71, 8, 0.22);
+  background: var(--warn-bg);
 }
 
 .ant-alert-warning .ant-alert-icon {
@@ -1159,8 +1135,8 @@ a:hover {
 }
 
 .ant-alert-info {
-  border-color: rgba(15, 108, 189, 0.2);
-  background: linear-gradient(180deg, rgba(15, 108, 189, 0.06), rgba(255, 255, 255, 0.5));
+  border-color: rgba(23, 92, 211, 0.2);
+  background: var(--info-bg);
 }
 
 .ant-alert-info .ant-alert-icon {
@@ -1168,8 +1144,8 @@ a:hover {
 }
 
 .ant-alert-success {
-  border-color: rgba(16, 124, 65, 0.22);
-  background: linear-gradient(180deg, rgba(16, 124, 65, 0.06), rgba(255, 255, 255, 0.5));
+  border-color: rgba(6, 118, 71, 0.2);
+  background: var(--ok-bg);
 }
 
 .ant-alert-success .ant-alert-icon {
@@ -1179,24 +1155,25 @@ a:hover {
 /* ---------- Ant Design 浮层 ---------- */
 
 .ant-modal-mask {
-  background: rgba(27, 23, 35, 0.32);
-  backdrop-filter: blur(8px);
+  background: rgba(22, 24, 29, 0.4);
 }
 
 .ant-modal-content {
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-overlay);
+  background: var(--surface);
   box-shadow: var(--e16);
-  backdrop-filter: blur(30px) saturate(160%);
+}
+
+.ant-modal-header {
+  background: transparent;
 }
 
 .ant-dropdown .ant-dropdown-menu {
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-card);
+  background: var(--surface);
   box-shadow: var(--e8);
-  backdrop-filter: blur(20px);
 }
 
 /* ---------- 响应式 ---------- */
@@ -1211,7 +1188,7 @@ a:hover {
   }
 
   .admin-main-inner {
-    padding: 24px;
+    padding: 22px 24px 56px;
   }
 
   .detail-grid,
@@ -1232,11 +1209,11 @@ a:hover {
 
   .admin-main-inner,
   .portal-main {
-    padding: 20px 20px 48px;
+    padding: 18px 20px 44px;
   }
 
   .page-title {
-    font-size: 24px;
+    font-size: 21px;
   }
 
   .page-head {
@@ -1253,27 +1230,39 @@ a:hover {
   }
 
   .portal-hero {
-    height: 300px;
-    padding: 20px;
-    align-items: flex-end;
+    padding: 24px 20px;
   }
 
-  .portal-hero-card {
-    width: 100%;
-    padding: 20px;
+  .portal-hero-name {
+    font-size: 22px;
+    margin-bottom: 20px;
   }
 
   .portal-hero-facts {
-    gap: 12px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .portal-fact {
+    padding: 0 12px;
+  }
+
+  .portal-fact .v {
+    font-size: 19px;
   }
 
   .status-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px 0;
   }
 
-  .status-readout:nth-child(3) {
-    padding-left: 0;
+  .status-readout {
+    border-top: 1px solid var(--rule);
+  }
+
+  .status-readout:nth-child(-n + 2) {
+    border-top: 0;
+  }
+
+  .status-readout:nth-child(odd) {
     border-left: 0;
   }
 
@@ -1285,5 +1274,46 @@ a:hover {
   .table-wrap .ant-table-tbody > tr > td:first-child,
   .table-wrap .ant-table-thead > tr > th:first-child {
     padding-inline-start: 16px;
+  }
+}
+
+@media (max-width: 560px) {
+  .portal-topbar {
+    height: auto;
+  }
+
+  .portal-topbar-inner {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding: 10px 16px;
+  }
+
+  .portal-nav {
+    order: 3;
+    width: 100%;
+    gap: 2px;
+  }
+
+  .portal-link {
+    height: 30px;
+    padding: 0 10px;
+  }
+
+  .topbar-right {
+    gap: 8px;
+  }
+
+  .topbar-name {
+    display: none;
+  }
+
+  .portal-hero-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .portal-fact {
+    padding: 0;
+    border-left: 0;
   }
 }

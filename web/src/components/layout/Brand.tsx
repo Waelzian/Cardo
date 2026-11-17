@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 
 interface BrandProps {
-  /** 产品字标固定为 MC609；平台名称由外壳单独展示。 */
+  /** 品牌只以图形呈现，不显示文字。 */
   to?: string;
   link?: boolean;
 }
@@ -20,12 +20,7 @@ export function BrandMark({ size = 24 }: { size?: number }) {
 }
 
 export default function Brand({ to = '/', link = true }: BrandProps) {
-  const content = (
-    <>
-      <BrandMark />
-      <span className="brand-name">MC609</span>
-    </>
-  );
+  const content = <BrandMark />;
 
   return link ? (
     <Link className="brand" to={to} aria-label="MC609 首页">

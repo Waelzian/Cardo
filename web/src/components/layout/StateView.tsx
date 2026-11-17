@@ -1,5 +1,10 @@
 import type { ReactNode } from 'react';
 import { Button } from 'antd';
+import {
+  ExclamationCircleOutlined,
+  InboxOutlined,
+  LockOutlined,
+} from '@ant-design/icons';
 
 type Kind = 'loading' | 'empty' | 'error' | 'no-permission';
 
@@ -43,22 +48,29 @@ export default function StateView({
 
   const isError = kind === 'error';
 
-  const defaults: Record<Exclude<Kind, 'loading'>, { title: string }> = {
+  const defaults: Record<Exclude<Kind, 'loading'>, { title: string; icon: ReactNode }> = {
     empty: {
       title: '还没有内容',
+      icon: <InboxOutlined />,
     },
     error: {
       title: '没能读到数据。',
+      icon: <ExclamationCircleOutlined />,
     },
     'no-permission': {
       title: '需要额外权限。',
+      icon: <LockOutlined />,
     },
   };
 
+  const meta = defaults[kind];
+
   return (
     <div className={isError ? 'state error' : 'state'}>
-      <div className="state-mark" aria-hidden="true" />
-      <h3>{title ?? defaults[kind].title}</h3>
+      <span className="state-icon" aria-hidden="true">
+        {meta.icon}
+      </span>
+      <h2>{title ?? meta.title}</h2>
       {action ?? (isError && onRetry ? <Button onClick={onRetry}>重试</Button> : null)}
     </div>
   );

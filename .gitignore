@@ -493,3 +493,6 @@ src/Mc609.Host/data/
 
 # ZCode 会话产物
 .zcode/
+
+# Impeccable 工作流产物（评审快照与临时注入）
+.impeccable/

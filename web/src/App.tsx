@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, Spin } from 'antd';
+import { ExclamationCircleOutlined } from '@ant-design/icons';
 import { useSession, useSetupStatus } from './hooks';
 import { setUnauthorizedHandler } from './api/http';
 import { hasAdminAccess, userHome } from './lib/permissions';
@@ -94,8 +95,10 @@ export default function App() {
     return (
       <div className="centered-page">
         <div className="state error">
-          <div className="state-mark" aria-hidden="true" />
-          <h3>没能读取登录状态。</h3>
+          <span className="state-icon" aria-hidden="true">
+            <ExclamationCircleOutlined />
+          </span>
+          <h2>没能读取登录状态。</h2>
           <Button onClick={() => session.refetch()}>重试</Button>
         </div>
       </div>

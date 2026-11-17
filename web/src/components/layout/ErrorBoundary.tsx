@@ -1,5 +1,6 @@
 import React from 'react';
 import { Button } from 'antd';
+import { ExclamationCircleOutlined } from '@ant-design/icons';
 
 interface State {
   error: Error | null;
@@ -28,8 +29,10 @@ export default class ErrorBoundary extends React.Component<
     return (
       <div className="centered-page">
         <div className="state error">
-          <div className="state-mark" aria-hidden="true" />
-          <h3>页面没有完成。</h3>
+          <span className="state-icon" aria-hidden="true">
+            <ExclamationCircleOutlined />
+          </span>
+          <h2>页面没有完成。</h2>
           <Button onClick={() => window.location.reload()}>重新加载</Button>
         </div>
       </div>
