@@ -121,7 +121,7 @@ export default function DevicePage() {
   if (details.isLoading || !details.data || session.isLoading) {
     return (
       <AuthShell title="设备激活">
-        <StateView kind="loading" rows={4} columns={3} />
+        <StateView kind="loading" variant="auth" />
       </AuthShell>
     );
   }

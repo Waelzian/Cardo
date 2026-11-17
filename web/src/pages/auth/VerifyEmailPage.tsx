@@ -36,7 +36,7 @@ export default function VerifyEmailPage() {
   if (state === 'working') {
     return (
       <AuthShell title="验证邮箱">
-        <StateView kind="loading" rows={3} columns={2} />
+        <StateView kind="loading" variant="auth" />
       </AuthShell>
     );
   }

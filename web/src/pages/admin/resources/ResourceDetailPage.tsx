@@ -19,7 +19,7 @@ export default function ResourceDetailPage() {
     return (
       <Page>
         <PageHead title="资源详情" backTo="/admin/resources" />
-        <StateView kind="loading" rows={6} columns={3} />
+        <StateView kind="loading" variant="detail" />
       </Page>
     );
   }

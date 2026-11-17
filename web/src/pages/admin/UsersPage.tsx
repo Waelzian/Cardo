@@ -172,7 +172,7 @@ export default function UsersPage() {
       </div>
 
       {users.isLoading ? (
-        <StateView kind="loading" rows={6} columns={6} />
+        <StateView kind="loading" variant="table" />
       ) : users.isError ? (
         <StateView kind="error" onRetry={() => users.refetch()} />
       ) : (

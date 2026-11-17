@@ -127,7 +127,7 @@ export default function RolesPage() {
       />
 
       {roles.isLoading ? (
-        <StateView kind="loading" rows={5} columns={5} />
+        <StateView kind="loading" variant="table" rows={5} />
       ) : roles.isError ? (
         <StateView kind="error" onRetry={() => roles.refetch()} />
       ) : (

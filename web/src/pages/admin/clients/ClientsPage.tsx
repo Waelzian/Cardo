@@ -169,7 +169,7 @@ export default function ClientsPage() {
       </div>
 
       {clients.isLoading ? (
-        <StateView kind="loading" rows={6} columns={6} />
+        <StateView kind="loading" variant="table" />
       ) : clients.isError ? (
         <StateView kind="error" onRetry={() => clients.refetch()} />
       ) : (

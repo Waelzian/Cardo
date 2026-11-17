@@ -70,7 +70,7 @@ export default function RegisterPage() {
   if (status.isLoading) {
     return (
       <AuthShell title="创建通行证">
-        <StateView kind="loading" rows={4} columns={3} />
+        <StateView kind="loading" variant="auth" />
       </AuthShell>
     );
   }

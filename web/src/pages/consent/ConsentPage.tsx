@@ -85,7 +85,7 @@ export default function ConsentPage() {
   if (details.isLoading || !details.data || session.isLoading) {
     return (
       <AuthShell title="授权请求">
-        <StateView kind="loading" rows={4} columns={3} />
+        <StateView kind="loading" variant="auth" />
       </AuthShell>
     );
   }

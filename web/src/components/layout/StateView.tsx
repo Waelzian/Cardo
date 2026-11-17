@@ -5,6 +5,7 @@ import {
   InboxOutlined,
   LockOutlined,
 } from '@ant-design/icons';
+import Skeleton, { type SkeletonVariant } from './Skeleton';
 
 type Kind = 'loading' | 'empty' | 'error' | 'no-permission';
 
@@ -13,11 +14,13 @@ interface Props {
   title?: string;
   action?: ReactNode;
   onRetry?: () => void;
+  /** loading：骨架版式，按页面真实排版选择，见 Skeleton.tsx 的对应表。 */
+  variant?: SkeletonVariant;
+  /** loading：table 版式的数据行数。 */
   rows?: number;
-  columns?: number;
+  /** loading：form 版式是否包进 Panel 卡（个人资料页）。 */
+  framed?: boolean;
 }
-
-const widths = [28, 20, 16, 14, 12, 10];
 
 /** 加载、空、错误、无权限四种状态的统一呈现。每种都必须有下一步。 */
 export default function StateView({
@@ -25,23 +28,14 @@ export default function StateView({
   title,
   action,
   onRetry,
-  rows = 6,
-  columns = 5,
+  variant,
+  rows,
+  framed,
 }: Props) {
   if (kind === 'loading') {
     return (
       <div aria-busy="true" aria-live="polite">
-        {Array.from({ length: rows }).map((_, rowIndex) => (
-          <div className="skeleton-row" key={rowIndex}>
-            {Array.from({ length: columns }).map((__, columnIndex) => (
-              <div
-                key={columnIndex}
-                className="skeleton-bar"
-                style={{ width: `${widths[columnIndex % widths.length]}%` }}
-              />
-            ))}
-          </div>
-        ))}
+        <Skeleton variant={variant ?? 'table'} rows={rows} framed={framed} />
       </div>
     );
   }

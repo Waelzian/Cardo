@@ -30,7 +30,7 @@ export default function ClientDetailPage() {
     return (
       <Page>
         <PageHead title="应用详情" backTo="/admin/clients" />
-        <StateView kind="loading" rows={6} columns={3} />
+        <StateView kind="loading" variant="detail" />
       </Page>
     );
   }

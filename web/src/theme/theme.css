@@ -749,29 +749,7 @@ a:hover {
   color: var(--bad);
 }
 
-.skeleton-row {
-  display: flex;
-  gap: 16px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--rule-soft);
-}
-
-.skeleton-bar {
-  height: 14px;
-  border-radius: 4px;
-  background: linear-gradient(90deg, rgba(22, 24, 29, 0.05), rgba(22, 24, 29, 0.09), rgba(22, 24, 29, 0.05));
-  background-size: 200% 100%;
-  animation: skeleton 1.4s ease-in-out infinite;
-}
-
-@keyframes skeleton {
-  from {
-    background-position: 200% 0;
-  }
-  to {
-    background-position: -200% 0;
-  }
-}
+/* 骨架屏样式在 skeleton.css：按版式镜像页面真实排版，见 Skeleton.tsx 的对应表。 */
 
 /* ---------- 表格 ---------- */
 

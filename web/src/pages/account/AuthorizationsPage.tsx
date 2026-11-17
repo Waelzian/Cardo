@@ -11,7 +11,7 @@ export default function AuthorizationsPage() {
     return (
       <Page>
         <PageHead title="已授权客户端" />
-        <StateView kind="loading" rows={6} columns={3} />
+        <StateView kind="loading" variant="list" />
       </Page>
     );
   }

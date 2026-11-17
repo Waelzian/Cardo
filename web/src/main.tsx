@@ -11,6 +11,7 @@ import { ApiError } from './api/http';
 import { themeConfig } from './theme/tokens';
 import './theme/theme.css';
 import './theme/fluent.css';
+import './theme/skeleton.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {

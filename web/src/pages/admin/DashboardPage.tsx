@@ -106,7 +106,7 @@ export default function DashboardPage() {
       />
 
       {info.isLoading ? (
-        <StateView kind="loading" rows={3} columns={4} />
+        <StateView kind="loading" variant="overview" />
       ) : info.isError ? (
         <StateView kind="error" onRetry={() => info.refetch()} />
       ) : (

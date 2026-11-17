@@ -97,7 +97,7 @@ export default function SigningKeysPage() {
       />
 
       {keys.isLoading ? (
-        <StateView kind="loading" rows={4} columns={4} />
+        <StateView kind="loading" variant="table" rows={4} />
       ) : keys.isError ? (
         <StateView kind="error" onRetry={() => keys.refetch()} />
       ) : (

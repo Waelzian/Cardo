@@ -109,7 +109,7 @@ export default function UserDetailPage() {
     return (
       <Page>
         <PageHead title="用户详情" backTo="/admin/users" />
-        <StateView kind="loading" rows={6} columns={3} />
+        <StateView kind="loading" variant="detail" />
       </Page>
     );
   }

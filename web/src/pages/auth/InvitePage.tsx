@@ -41,7 +41,7 @@ export default function InvitePage() {
   if (eligibility.isLoading) {
     return (
       <AuthShell title="激活通行证">
-        <StateView kind="loading" rows={4} columns={3} />
+        <StateView kind="loading" variant="auth" />
       </AuthShell>
     );
   }

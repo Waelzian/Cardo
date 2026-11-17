@@ -60,7 +60,7 @@ export default function SecuritySettingsCard() {
   const mfaConflict = mfaPolicy === 'required' && !totpEnabled && !passkeyEnabled;
 
   if (settings.isLoading) {
-    return <StateView kind="loading" rows={6} columns={2} />;
+    return <StateView kind="loading" variant="form" />;
   }
 
   if (settings.isError) {

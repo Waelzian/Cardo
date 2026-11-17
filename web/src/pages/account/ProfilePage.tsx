@@ -12,7 +12,7 @@ export default function ProfilePage() {
     return (
       <Page>
         <PageHead title="个人资料" />
-        <StateView kind="loading" rows={5} columns={2} />
+        <StateView kind="loading" variant="form" framed />
       </Page>
     );
   }

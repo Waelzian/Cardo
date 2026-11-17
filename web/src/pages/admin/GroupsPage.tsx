@@ -127,7 +127,7 @@ export default function GroupsPage() {
       />
 
       {groups.isLoading ? (
-        <StateView kind="loading" rows={5} columns={5} />
+        <StateView kind="loading" variant="table" rows={5} />
       ) : groups.isError ? (
         <StateView kind="error" onRetry={() => groups.refetch()} />
       ) : (

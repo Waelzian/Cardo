@@ -43,7 +43,7 @@ export default function SecurityPage() {
   if (security.isLoading || session.isLoading) {
     return (
       <Page>
-        <StateView kind="loading" rows={6} columns={3} />
+        <StateView kind="loading" variant="portal" />
       </Page>
     );
   }

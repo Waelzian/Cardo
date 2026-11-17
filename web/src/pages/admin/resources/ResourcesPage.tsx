@@ -146,7 +146,7 @@ export default function ResourcesPage() {
       </div>
 
       {resources.isLoading ? (
-        <StateView kind="loading" rows={5} columns={5} />
+        <StateView kind="loading" variant="table" rows={5} />
       ) : resources.isError ? (
         <StateView kind="error" onRetry={() => resources.refetch()} />
       ) : (
