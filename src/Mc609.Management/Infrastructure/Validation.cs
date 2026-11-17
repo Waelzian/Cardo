@@ -2,6 +2,7 @@ using System.Net.Mail;
 using Mc609.IdP.Security;
 using Mc609.Management.Contracts;
 using Mc609.Platform;
+using Mc609.Shared;
 
 namespace Mc609.Management.Infrastructure;
 
@@ -9,9 +10,9 @@ namespace Mc609.Management.Infrastructure;
 public static class Validation
 {
     public const int UserNameMinLength = 3;
-    public const int UserNameMaxLength = 64;
-    public const int DisplayNameMaxLength = 128;
-    public const int GroupNameMaxLength = 64;
+    public const int UserNameMaxLength = Mc609Limits.UserNameMaxLength;
+    public const int DisplayNameMaxLength = Mc609Limits.DisplayNameMaxLength;
+    public const int GroupNameMaxLength = Mc609Limits.GroupNameMaxLength;
 
     public static Dictionary<string, string[]> ValidateSetup(CompleteSetupRequest request)
     {
@@ -53,7 +54,9 @@ public static class Validation
             return "平台名称不能为空。";
         }
 
-        return value.Trim().Length > 64 ? "平台名称不能超过 64 个字符。" : null;
+        return value.Trim().Length > Mc609Limits.PlatformNameMaxLength
+            ? $"平台名称不能超过 {Mc609Limits.PlatformNameMaxLength} 个字符。"
+            : null;
     }
 
     public static string? ValidateAbsoluteUrl(string? value)
@@ -150,7 +153,13 @@ public static class Validation
             return null;
         }
 
-        return MailAddress.TryCreate(value.Trim(), out _) ? null : "邮箱格式不正确。";
+        var trimmed = value.Trim();
+        if (trimmed.Length > Mc609Limits.EmailMaxLength)
+        {
+            return $"邮箱不能超过 {Mc609Limits.EmailMaxLength} 个字符。";
+        }
+
+        return MailAddress.TryCreate(trimmed, out _) ? null : "邮箱格式不正确。";
     }
 
     public static string? ValidateRequiredEmail(string? value)

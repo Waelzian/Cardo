@@ -1,18 +1,18 @@
 # 身份认证与 OIDC 审计
 
-> 审计日期：2026-11-15；代码基线：`71c70d9`。本文合并两次审计结果，是该主题的权威问题记录；后续在此更新状态，不另建副本。
+> 审计日期：2026-11-15（第一、二轮）、2026-11-17（第三轮）；代码基线：第一、二轮 `71c70d9`，第三轮 `0698247`。本文合并三轮审计结果，是该主题的权威问题记录；后续在此更新状态，不另建副本。
 >
 > 审计方法：阅读代码、项目方案和协议资料，追踪调用链；未运行应用、动态复现或编写测试。除另行标注外，以下触发过程是基于代码的静态推导，不代表已在运行环境复现。各问题状态见《分档与处理状态》一节，后续代码变化须重新核实。
 
 ## 范围与判断标准
 
-覆盖当前已实现的阶段 0–2：初始化、用户与组、角色与权限、密码登录、MFA、Passkey、会话、OIDC 发现、授权与同意、令牌、设备流、UserInfo、撤销、注销，以及相关前端与示例交互。重点检查 IdP 登录与 OIDC 的状态交接。未对未来阶段的未实现功能作缺陷判定。
+覆盖当前已实现的阶段 0–3：初始化、用户与组、角色与权限、密码登录、MFA、Passkey、会话、OIDC 发现、授权与同意、令牌、设备流、UserInfo、撤销、注销、用户门户、账户 API 与账户 Bearer 认证，以及相关前端与示例交互。重点检查 IdP 登录、OIDC 状态交接与浏览器会话模型。未对未来阶段的未实现功能作缺陷判定。
 
 依据包括[统一身份认证与网关](统一身份认证与网关.md)、[阶段2方案](阶段2-方案.md)、[OIDC安全边界](OIDC安全边界.md)及相关协议标准。P1 表示需要优先处理的认证、授权或管理可用性问题；P2 表示重要功能、协议或安全边界缺陷；P3 表示较低优先级的问题或文档不一致。优先级是本次审计判断，不是已确认的实施方案。
 
 ## 分档与处理状态
 
-> 2026-11-15 项目负责人确认分档。状态只在本文件维护；“留档”不等于关闭，达到修复门槛前必须完成。每轮修复后更新状态与复验基线；第一轮、第二轮实现完成于 2026-11-15，均通过代码复核，运行验收后置。A07 的 Passkey-only 无因子绑定 UI 留阶段 3。
+> 2026-11-15 项目负责人确认第一、二轮分档；2026-11-17 确认第三轮 P0/P1 全部纳入阶段 4 前必修，并确认多账号同时登录的三项决策（见下）。状态只在本文件维护；“留档”不等于关闭，达到修复门槛前必须完成。每轮修复后更新状态与复验基线；第一轮、第二轮实现完成于 2026-11-15，均通过代码复核，运行验收后置；第三轮第一批、第二批、第三批完成于 2026-11-17，均已通过本机验证或方案确认，待项目负责人验收。
 
 ### 第一轮：安全核心（8 项，已实现待验收）
 
@@ -32,7 +32,7 @@
 | 编号 | 问题 | 性质 | 状态 |
 |---|---|---|---|
 | A04 | 最后管理员保护可被组成员修改绕过 | 管理不变量缺陷（组路径与并发） | 已通过代码复核：组/角色/状态变更统一加 advisory lock 与事务（第二轮） |
-| A07 | Passkey-only 强制 MFA 无法完成登录 | 功能阻断 | 后端判定已通过代码复核；Passkey-only 无因子绑定 UI 留阶段 3 |
+| A07 | Passkey-only 强制 MFA 无法完成登录 | 功能阻断 | 后端判定已通过代码复核；密码登录的 Passkey 二阶段仍缺失，并入第三轮 B17 |
 | A09 | 同秒重认证可能被误判 | 时序边界 | 已通过代码复核：改为 sid 变化判定，保留请求创建时 sid（第二轮） |
 | A11 | 登录回跳地址可经控制字符跳出本站 | 开放重定向边界 | 已通过代码复核：前端同源解析并拒绝控制字符（第二轮） |
 | A14 | 无 hint 的 GET 注销可绕过确认 | 违反已确认决策 G | 已通过代码复核：GET 只展示确认，POST + 会话绑定令牌才执行（第二轮） |
@@ -42,19 +42,48 @@
 
 附带项已并入第一轮：A06 的 UserInfo 检查（客户端当前是否仍允许 `openid`）与 A24（登录挑战绝对 5 分钟）已实现，待验收。
 
-### 留档：开发阶段不修，带修复门槛
+### 第三轮：阶段 3（2026-11-17，P0/P1 已确认纳入阶段 4 前必修）
+
+第三轮覆盖阶段 3 新增的账户 API、门户与账户 Bearer，同时复核阶段 0–2 的遗留项。B 编号为本轮新增；A/R 编号沿用前两轮。状态为“待处理”的问题尚未实施；第一批 B01、B02、B03、B07（含 B27）、B09，第二批 B04、B05、B06，以及第三批 B08、B11 已于 2026-11-17 完成，操作步骤见[第三轮审计修复验收](第三轮审计修复验收.md)。
+
+| 编号 | 问题 | 分档 | 状态 |
+|---|---|---|---|
+| B01 | 账户 API 未校验 access token 的 audience | P0 | 已实现并通过本机验证（第一批，2026-11-17），待项目负责人验收 |
+| B02 | 未信任反向代理，Cookie、审计 IP、限流失真 | P0 | 已实现并通过本机验证（第一批，2026-11-17），待项目负责人验收 |
+| B03 | 全站缺少安全响应头 | P0 | 已实现并通过本机验证（第一批，2026-11-17），待项目负责人验收 |
+| B07 | 初始化端点初始化后仍匿名开放 | P0 | 已实现并通过本机验证（第一批，2026-11-17），待项目负责人验收 |
+| B04 | 令牌签发“先消费、后签发”跨事务，含 R01 竞态 | P1 | 已实现并通过本机验证（第二批，2026-11-17），待项目负责人验收 |
+| B05 | 并发刷新仍会误杀令牌族（A16） | P1 | 已实现并通过本机验证（第二批，2026-11-17），待项目负责人验收 |
+| B06 | 管理端缩权不影响已签发令牌（A06） | P1 | 已实现并通过本机验证（第二批，2026-11-17），待项目负责人验收 |
+| B08 | 登录与邮箱输入缺少长度上限 | P1 | 已实现并通过本机验证（第三批，2026-11-17），待项目负责人验收 |
+| B09 | 限流顺序与键位不合理 | P1 | 已实现并通过本机验证（第一批，2026-11-17），待项目负责人验收 |
+| B10 | 多账号同时登录的会话层阻塞 | P1 | 待方案 |
+| B11 | opaque token 与资源服务器契约存在空白 | P1 | 已写入阶段 4 方案并经项目负责人确认（第三批，2026-11-17），待验收 |
+| B12 | 授权请求 nonce Cookie 仍是单值（A10） | P1 | 待处理 |
+| B13–B44 | 健壮性、数据增长、运维与交互问题 | P2 | 待处理（见第三轮明细） |
+| S01–S05 | 文件规模、端点越界、文档与告警 | P3 | S01–S03 待处理；S04、S05 已处理（2026-11-17） |
+
+### 多账号同时登录：已确认决策（2026-11-17）
+
+1. 第三轮全部 P0/P1 纳入阶段 4 前必修，未完成不进入网关接入。
+2. 切换到持有 `platform.admin` 权限的账号必须重新认证（密码或 Passkey）；普通账号可直接切换。
+3. 非活动账号的会话按各自空闲时间过期，不随活跃账号续期。
+4. 多账号实现需要修订已确认决策 P3：交互重认证只撤销同账号的旧会话，保留其他账号的会话。该修订属于安全边界变更，需在《多账号同时登录方案》中一并确认后生效。
+5. B10 的具体范围与 `prompt=select_account` 是否纳入首期，在多账号方案中确认；本文只记录阻塞点与推荐方向。
+
+### 遗留项：修复门槛与第三轮归并
 
 | 编号 | 问题 | 状态 | 修复门槛 |
 |---|---|---|---|
-| A03 | 初始化邮件测试在初始化后仍可匿名访问 | 留档 | 任何非 loopback 监听、反向代理暴露或阶段 3 演示前 |
-| A06 | 客户端缩权未贯穿已签发令牌（UserInfo 子项已修复） | 留档（语义已定） | 阶段 4 资源与权限收紧前；按“缩权即撤销受影响 refresh 族，refresh 重查当前上限”实现 |
-| A10 | 并行授权请求相互覆盖浏览器 nonce | 留档（已知限制） | 阶段 3 门户前 |
+| A03 | 初始化邮件测试在初始化后仍可匿名访问 | 并入第三轮 B07；门槛已过 | 阶段 4 前 |
+| A06 | 客户端缩权未贯穿已签发令牌（UserInfo 子项已修复） | 部分修复；其余并入第三轮 B06 | 阶段 4 资源与权限收紧前；按“缩权即撤销受影响 refresh 族，refresh 重查当前上限”实现 |
+| A10 | 并行授权请求相互覆盖浏览器 nonce | 并入第三轮 B12；门槛已过 | 阶段 4 前 |
 | A12 | native 回环回调使用了注册端口 | 留档 | 首个 native 客户端验收前 |
-| A16 | 并发刷新未统一执行重用宽限 | 留档（已知偏差） | 阶段 4 / 多实例前 |
+| A16 | 并发刷新未统一执行重用宽限 | 并入第三轮 B05 | 阶段 4 / 多实例前 |
 | A17 | 过期 ID Token hint 导致退出失败 | 留档 | 接入真实 RP 或阶段 8 前 |
-| A20 | 待邀请账号直接启用后无法设置初始密码 | 留档 | 阶段 3 密码重置上线前 |
-| A22 | 注册路径丢失原 OIDC 上下文 | 留档 | 阶段 3 |
-| A23 | 错误设备码一直显示加载 | 留档 | 阶段 3 前端批次（可随时修） |
+| A20 | 待邀请账号直接启用后无法设置初始密码 | 并入第三轮 B15 | 阶段 4 前 |
+| A22 | 注册路径丢失原 OIDC 上下文 | 并入第三轮 B38；门槛已过 | 阶段 4 前 |
+| A23 | 错误设备码一直显示加载 | 并入第三轮 B16；门槛已过 | 阶段 4 前 |
 | R02 | 离线同意的资源粒度 | 留档（语义已确认） | 阶段 2 维持客户端级；阶段 4 引入资源级 |
 
 A24 已并入第一轮，不再留在本表；其语义仍按“绝对 5 分钟”执行。
@@ -63,7 +92,7 @@ A24 已并入第一轮，不再留在本表；其语义仍按“绝对 5 分钟�
 
 | 编号 | 问题 | 状态 | 修复门槛 |
 |---|---|---|---|
-| R01 | 授权码重放撤族与令牌插入存在竞态 | 待方案 | 阶段 4 前；需要事务边界或持久化族撤销状态，不并入 A13 |
+| R01 | 授权码重放撤族与令牌插入存在竞态 | 已随 B04 处理（第二批，2026-11-17），待项目负责人验收 | 阶段 4 前；事务边界已覆盖，不并入 A13 |
 
 ### 已确认的语义决定
 
@@ -232,9 +261,150 @@ A24 已并入第一轮，不再留在本表；其语义仍按“绝对 5 分钟�
 - **证据**：[LoginChallengeStore.cs](../src/Mc609.IdP/Services/LoginChallengeStore.cs#L35)、[阶段1验收](阶段1-验收.md)。
 - **建议方向**：确认有效期语义；若要求绝对期限，按创建时间设置固定截止点。
 
+## 第三轮：阶段 3 审计发现（2026-11-17）
+
+> 代码基线 `0698247`；工作树干净。以下为静态推导，未运行应用复现。P0/P1 已由项目负责人确认纳入阶段 4 前必修。
+
+### P0：安全边界与阶段 4 阻断项
+
+#### B01 账户 API 未校验 access token 的 audience
+
+- **触发**：客户端以 `scope=openid profile:write orders.read&resource=urn:mc609:resource:orders` 发起授权，得到 `aud=orders` 的 opaque token；随后携带它调用 `PUT /api/account/profile`。
+- **影响**：端点只检查 `profile:write`，请求被接受。业务资源令牌可读取或修改用户账户资料，违反《OIDC安全边界》§6.2「账户 API 严格要求 `aud=issuer`」。
+- **证据**：[AccountBearerAuthenticationHandler.cs](../src/Mc609.Host/Infrastructure/AccountBearerAuthenticationHandler.cs#L52)。
+- **方向**：Bearer handler 注入 `OidcIssuerAccessor`，要求 `record.ResourceIdentifier` 等于平台 issuer；补一条“业务资源 token 调用账户 API 必须 401”的验收。
+
+#### B02 未信任反向代理，Cookie、审计 IP 与限流失真
+
+- **触发**：阶段 4 Caddy 终止 TLS 后，应用收到的是 HTTP 与 `127.0.0.1`。
+- **影响**：会话 Cookie 与授权请求 Cookie 不带 `Secure`；所有审计/会话 IP 变成代理地址；登录、MFA、OIDC 限流退化为全平台共用一个桶，单个来源即可让全站登录 429；登录挑战的 IP 绑定失效。
+- **证据**：[SessionCookie.cs](../src/Mc609.IdP/Security/SessionCookie.cs#L26)、[AuthorizationRequestCookie.cs](../src/Mc609.IdP/Security/AuthorizationRequestCookie.cs#L45)、[RateLimiting.cs](../src/Mc609.Host/Infrastructure/RateLimiting.cs#L73)、[RequestContextExtensions.cs](../src/Mc609.Management/Infrastructure/RequestContextExtensions.cs#L16)；`Program.cs` 未配置 `UseForwardedHeaders`。
+- **方向**：仅信任 Caddy 的已知代理/网段，启用 `X-Forwarded-For` 与 `X-Forwarded-Proto`，限制转发跳数；由 Caddy 覆盖外部传入的转发头；随后以 `Request.IsHttps` 与真实客户端 IP 作为 Cookie、审计和限流依据。
+
+#### B03 全站缺少安全响应头
+
+- **影响**：违反《OIDC安全边界》§3 与阶段 2 负面验收第 18 项；登录、同意、设备激活、门户与管理台可被 iframe 嵌套；授权码、邀请与邮箱验证 token 出现在 URL 时缺少 `Referrer-Policy` 保护。
+- **证据**：`Program.cs` 管线与全仓库均无 `X-Frame-Options`、CSP、`X-Content-Type-Options`、`Referrer-Policy` 等响应头。
+- **方向**：增加统一安全头中间件，至少包含 `X-Frame-Options: DENY`、`Content-Security-Policy: frame-ancestors 'none'`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`、`Permissions-Policy`；SPA 完整 CSP 可先 report-only；HSTS 由 Caddy 负责。
+
+#### B07 初始化端点初始化后仍匿名开放
+
+- **触发**：平台初始化完成后，匿名调用 `/api/setup/test-email`、`/api/setup/test-database`、`/api/setup/status`。
+- **影响**：`test-email` 接受任意 SMTP 主机/端口并回显异常，可用于内网探测与邮件滥用；`test-database` 与 `status` 泄露数据库版本和连接目标；`complete` 的初始化检查未加锁，两个并发请求可能各建一个管理员（B27）。
+- **证据**：[SetupEndpoints.cs](../src/Mc609.Management/Endpoints/SetupEndpoints.cs#L19)、[RequestGuardMiddleware.cs](../src/Mc609.Host/Infrastructure/RequestGuardMiddleware.cs#L35)。
+- **方向**：初始化完成后除 `status` 外一律 404/409；`test-email` 改为受权限保护且不回显异常；初始化写入加 advisory lock 或唯一不变量兜底。
+
+### P1：协议正确性与阶段 4 前必修
+
+#### B04 令牌签发是“先消费、后签发”的跨事务流程
+
+- **触发**：授权码兑换、refresh 轮换或设备码消费成功后，签发阶段因数据库抖动、用户刚被停用或密钥环异常失败。
+- **影响**：旧凭据已烧、新凭据未交付；客户端重试旧凭据触发重放检测，整个令牌族被撤销，一次瞬时故障放大为强制重登。并行重放授权码时，按族撤销可能发生在首次签发插入令牌之前（R01），撤销落空。
+- **证据**：[AuthorizationCodeGrantHandler.cs](../src/Mc609.IdP/Services/Grants/AuthorizationCodeGrantHandler.cs#L81)、[RefreshTokenGrantHandler.cs](../src/Mc609.IdP/Services/Grants/RefreshTokenGrantHandler.cs#L116)、[DeviceCodeGrantHandler.cs](../src/Mc609.IdP/Services/Grants/DeviceCodeGrantHandler.cs#L48)、[TokenIssuer.cs](../src/Mc609.IdP/Services/TokenIssuer.cs#L33)。
+- **方向**：把“消费 + 令牌插入 + 族撤销”收进同一个 `NpgsqlTransaction`；或引入持久化 `token_families(revoked_at)`，签发时检查族状态。不能只调整更新顺序。
+
+#### B05 并发刷新仍会误杀令牌族（A16）
+
+- **触发**：两个请求并发刷新同一 refresh token；一个轮换成功，另一个在原子轮换失败分支被无条件撤销族。
+- **影响**：SPA 多标签页或网络重试会随机登出用户。
+- **证据**：[RefreshTokenGrantHandler.cs](../src/Mc609.IdP/Services/Grants/RefreshTokenGrantHandler.cs#L119)；初次读取时的 10 秒宽限没有应用到竞争失败分支。
+- **方向**：失败分支重新读取 `used_at`；在 10 秒宽限内只返回 `invalid_grant`，不撤族。
+
+#### B06 管理端缩权不影响已签发令牌（A06）
+
+- **触发**：移除客户端 scope/resource/offline_access、停用资源或删除 scope 后，旧 refresh token 继续刷新。
+- **影响**：被移除的权限仍可签发到 refresh token 的绝对期限；删除 scope 后甚至可继续签发不存在的 scope。违反上一轮已确认的 A06 语义。
+- **证据**：[ClientAdminService.cs](../src/Mc609.IdP/Services/ClientAdminService.cs#L217)、[ResourceAdminService.cs](../src/Mc609.IdP/Services/ResourceAdminService.cs#L124)、[ScopeAdminService.cs](../src/Mc609.IdP/Services/ScopeAdminService.cs#L196)、[RefreshTokenGrantHandler.cs](../src/Mc609.IdP/Services/Grants/RefreshTokenGrantHandler.cs#L69)、[UserInfoEndpoint.cs](../src/Mc609.IdP/Endpoints/UserInfoEndpoint.cs#L51)。
+- **方向**：缩权/停用资源时撤销受影响的 refresh 族；refresh、code、device 签发前统一重查客户端当前允许的 scope/resource 与同意记录；UserInfo 重查 profile/email/groups。
+
+#### B08 登录与邮箱输入缺少长度上限
+
+- **触发**：提交超过 128 字符的用户名登录；或提交超过 256 字符的邮箱。
+- **影响**：用户名写入审计 `ActorName`（`varchar(128)`）触发数据库错误，匿名可造成 500；超大密码进入 Argon2，造成 CPU/内存放大；超长邮箱在注册、建号、邮箱变更与初始化路径触发 500。
+- **证据**：[AuthEndpoints.cs](../src/Mc609.Management/Endpoints/AuthEndpoints.cs#L34)、[LoginService.cs](../src/Mc609.IdP/Services/LoginService.cs#L40)、[PlatformConfiguration.cs](../src/Mc609.Data/Configurations/PlatformConfiguration.cs#L27)、[Validation.cs](../src/Mc609.Management/Infrastructure/Validation.cs#L146)。
+- **方向**：登录入口复用 `ValidateUserName` 并限制密码 1–128；邮箱统一限制 ≤256；审计写入做防御性截断。
+
+#### B09 限流顺序与键位不合理
+
+- **触发**：携带无效 Cookie 持续请求受保护的 `/api/account/*`。
+- **影响**：`UseAuthentication` 在 `UseRateLimiter` 之前，未认证请求在限流前就返回 401，但会话查询已执行；账户/管理 API 没有限流策略。
+- **证据**：[Program.cs](../src/Mc609.Host/Program.cs#L85)、[RateLimiting.cs](../src/Mc609.Host/Infrastructure/RateLimiting.cs#L22)。
+- **方向**：把限流移到鉴权之前（路由已选中即可）；给账户 API 增加按用户/IP 的限流；与 B02 一起使用真实客户端 IP。
+
+#### B10 多账号同时登录的会话层阻塞
+
+- **结论**：`identity.sessions` 支持同一浏览器多个 `sid` 共存，数据模型基本可用；阻塞在 Cookie、轮换、登出与前端状态。
+- **证据**：
+  - [SessionRotationService.cs](../src/Mc609.IdP/Services/SessionRotationService.cs#L22)：登录成功即撤销 Cookie 指向的旧 `sid`，不比较用户；登录账号 B 会注销账号 A 的会话与令牌。
+  - [SessionCookie.cs](../src/Mc609.IdP/Security/SessionCookie.cs#L12)：只保存一个 `sid`。
+  - [AuthEndpoints.cs](../src/Mc609.Management/Endpoints/AuthEndpoints.cs#L110)：登出只清当前会话。
+  - [EndSessionEndpoint.cs](../src/Mc609.IdP/Endpoints/EndSessionEndpoint.cs#L93)：hint 匹配当前会话时清 Cookie，无法精确移除 jar 中的某个账号。
+  - [AuthorizeRequestValidator.cs](../src/Mc609.IdP/Services/AuthorizeRequestValidator.cs#L145)：`prompt=select_account` 直接拒绝。
+  - [AuthEndpoints.cs](../src/Mc609.Management/Endpoints/AuthEndpoints.cs#L128)：`/me` 只返回当前用户。
+  - [AuthorizationRequestCookie.cs](../src/Mc609.IdP/Security/AuthorizationRequestCookie.cs#L14)：单 nonce（B12）。
+- **方向**：新增受 Data Protection 保护的账号 jar Cookie（最多 5 个账号，含 active sid）；`SessionRotationService` 只在同用户时撤销旧会话；登出/注销按账号移除；实现 `prompt=select_account` 与账号切换 API；前端切换账号时清空查询缓存或按账号分区；切换持有 `platform.admin` 的账号必须重认证；非活动账号按各自空闲过期。P3 决策需同步修订为“撤销同账号旧会话”。
+
+#### B11 opaque token 与资源服务器契约存在空白
+
+- **触发**：不经网关直连的业务服务收到 opaque access token。
+- **影响**：无法验证令牌，也无法获知 `aud`/scope；userinfo 是身份端点，不提供业务授权信息。设计文档要求资源服务器校验 JWT，与当前 opaque token 事实冲突。
+- **证据**：[TokenIssuer.cs](../src/Mc609.IdP/Services/TokenIssuer.cs#L19)；《OIDC安全边界》§2、§6.1；《阶段2-方案》明确不做 introspection。
+- **方向**：阶段 4 方案中明确二选一：只允许网关访问业务资源（推荐，沿用 Phantom Token），或增加 RFC 7662 introspection / 改为 JWT access token。在此之前不要让业务服务直接暴露。
+- **状态**：已选择网关独占访问并写入阶段 4 方案（2026-11-17）。契约只约束 `bearer` 路由；`session` 路由由 SSR 应用自行鉴权，网关不做平台级鉴权。
+
+#### B12 授权请求 nonce Cookie 仍是单值（A10）
+
+- **影响**：两个标签页同时发起不同应用的授权，后一个覆盖前一个的 nonce；多账号场景下会成为常态。
+- **证据**：[Mc609Defaults.cs](../src/Mc609.Shared/Mc609Defaults.cs#L39)、[AuthorizeService.cs](../src/Mc609.IdP/Services/AuthorizeService.cs#L324)。
+- **方向**：改为“requestId → nonce”的小型映射 Cookie（上限 10 条、过期清理），或按 requestId 命名 Cookie。
+
+### P2/P3：健壮性、数据与结构问题
+
+| 编号 | 问题 | 证据 | 方向 |
+|---|---|---|---|
+| B13 | 删除 TOTP/Passkey、变更邮箱不要求密码或 MFA | [AccountEndpoints.cs](../src/Mc609.Management/Endpoints/AccountEndpoints.cs#L157)、[AccountProfileService.cs](../src/Mc609.IdP/Services/AccountProfileService.cs#L53) | 敏感操作要求近期认证或当前密码 |
+| B14 | 角色维度 MFA 未实现 | [MfaPolicy.cs](../src/Mc609.IdP/Services/MfaPolicy.cs#L9) | 按阶段 1/2 文档补角色维度，或修订文档 |
+| B15 | A20：待邀请账号可直接启用后无法设密码 | [UserAdminService.cs](../src/Mc609.IdP/Services/UserAdminService.cs#L212) | 限制 pending→active，或提供管理员设初始密码 |
+| B16 | A23：错误设备码一直显示加载 | [DevicePage.tsx](../web/src/pages/device/DevicePage.tsx#L120) | 先处理错误，再处理加载与数据缺失 |
+| B17 | A07 残留：密码登录的 Passkey-only 用户卡在 TOTP 表单 | [LoginMfaService.cs](../src/Mc609.IdP/Services/LoginMfaService.cs#L20)、[LoginPage.tsx](../web/src/pages/auth/LoginPage.tsx#L211) | 增加 Passkey 二阶段或明确引导 |
+| B18 | 一次性令牌无清理任务 | [OidcCleanupService.cs](../src/Mc609.IdP/Services/OidcCleanupService.cs#L65) | 增加过期/已用 one_time_tokens 清理 |
+| B19 | 撤销/清理路径缺索引 | 迁移 DDL | 补 `authorization_codes(sid)`、`device_codes(sid/user_id)`、`access_tokens(client_id)`、`refresh_tokens(client_id)`、`authorization_requests(client_id)` |
+| B20 | 每请求 6 次权限/会话查询 | [SessionAuthenticationHandler.cs](../src/Mc609.Host/Infrastructure/SessionAuthenticationHandler.cs#L58)、[PermissionService.cs](../src/Mc609.IdP/Services/PermissionService.cs#L14) | 按用户缓存权限快照并写后失效 |
+| B21 | 无全局异常处理 | [BusinessErrorMiddleware.cs](../src/Mc609.Host/Infrastructure/BusinessErrorMiddleware.cs#L14) | 增加统一异常处理器与 trace id |
+| B22 | 账户 API 无 `no-store` | [AccountProfileEndpoints.cs](../src/Mc609.Management/Endpoints/AccountProfileEndpoints.cs#L21) | 认证类 API 统一 no-store |
+| B23 | 非回环 http issuer 被允许 | [Validation.cs](../src/Mc609.Management/Infrastructure/Validation.cs#L59) | 仅回环允许 http，其余强制 https |
+| B24 | SMTP 密码明文、DP 密钥环明文 | [PlatformSettingsBuilder.cs](../src/Mc609.Platform/PlatformSettingsBuilder.cs#L36)、[Program.cs](../src/Mc609.Host/Program.cs#L34) | 加密存储；生产使用 DPAPI/证书/共享密钥库并备份 |
+| B25 | 同意/设备跨 EF+Dapper 无事务；同意唯一冲突未捕获 | [ConsentEndpoints.cs](../src/Mc609.Management/Endpoints/ConsentEndpoints.cs#L147)、[DeviceActivationEndpoints.cs](../src/Mc609.Management/Endpoints/DeviceActivationEndpoints.cs#L131)、[ConsentService.cs](../src/Mc609.IdP/Services/ConsentService.cs#L48) | 同一事务；唯一冲突转幂等成功 |
+| B26 | 邀请接受/TOTP 确认/注册并发唯一冲突未映射 | [InvitationService.cs](../src/Mc609.IdP/Services/InvitationService.cs#L121)、[TotpService.cs](../src/Mc609.IdP/Services/TotpService.cs#L68) | 捕获唯一冲突转 409 |
+| B27 | 初始化竞态 | [SetupEndpoints.cs](../src/Mc609.Management/Endpoints/SetupEndpoints.cs#L164) | 与 B07 一起加锁或唯一不变量 |
+| B28 | 管理员结束会话不校验 sid 属于路径用户 | [UserSessionsEndpoints.cs](../src/Mc609.Management/Endpoints/UserSessionsEndpoints.cs#L52) | 校验 sid 归属或改接口语义 |
+| B29 | 会话滑动续期无绝对上限；sid 为 GUIDv7（74 位随机） | [SessionAuthenticationHandler.cs](../src/Mc609.Host/Infrastructure/SessionAuthenticationHandler.cs#L113)、[SessionIssuer.cs](../src/Mc609.IdP/Services/SessionIssuer.cs#L28) | 增加绝对上限；提高 sid 熵 |
+| B30 | Passkey `UserVerification=Preferred` 却默认计入 MFA | [PasskeyService.cs](../src/Mc609.IdP/Services/PasskeyService.cs#L62) | 要求 UV 或明确策略语义 |
+| B31 | refresh 签发的 ID Token 仍带 nonce | [TokenIssuer.cs](../src/Mc609.IdP/Services/TokenIssuer.cs#L201) | 按 OIDC Core §12.2 去除 |
+| B32 | `SetupTestEmailRequest.Smtp` 可为 null | [SetupContracts.cs](../src/Mc609.Management/Contracts/SetupContracts.cs#L25) | 改可空并校验 |
+| B33 | `/health` 泄露数据库异常 | [DatabaseHealthCheck.cs](../src/Mc609.Host/Infrastructure/DatabaseHealthCheck.cs#L22) | 返回通用描述 |
+| B34 | 同意/设备批准与拒绝没有审计记录 | `ConsentEndpoints`、`DeviceActivationEndpoints` | 记录决策、用户、IP 与结果 |
+| B35 | SMTP 在请求/事务内同步发送 | 注册、邮箱变更、邀请 | 后台队列或 outbox，至少设置超时 |
+| B36 | 登录失败计数非原子 | [UserService.cs](../src/Mc609.IdP/Services/UserService.cs#L172) | 改为原子 UPDATE 递增 |
+| B37 | A17：过期超过 5 分钟的 ID Token hint 导致退出失败 | [SigningKeyService.cs](../src/Mc609.IdP/Services/SigningKeyService.cs#L174) | 接入真实 RP 前处理 |
+| B38 | A22：注册路径丢失 OIDC 上下文 | [RegisterPage.tsx](../web/src/pages/auth/RegisterPage.tsx#L124) | 保留并校验 returnUrl |
+| B39 | A12：native 回环使用注册端口 | [AuthorizeRequestValidator.cs](../src/Mc609.IdP/Services/AuthorizeRequestValidator.cs#L70) | 首个 native 客户端前改为绑定实际请求 URI |
+| B40 | R02：离线同意仍是客户端级 | [ConsentService.cs](../src/Mc609.IdP/Services/ConsentService.cs#L21) | 阶段 4 引入资源级 |
+| B41 | 未知 `/api/*` 返回 SPA HTML | [Program.cs](../src/Mc609.Host/Program.cs#L92) | 增加 `/api/{**rest}` 404 |
+| B42 | 迁移失败继续启动 | [Program.cs](../src/Mc609.Host/Program.cs#L114) | 生产 fail-fast 或 readiness 失败 |
+| B43 | DP 密钥环丢失导致签名私钥/TOTP 不可用；多实例需共享 | 见 B24 | 部署阶段处理 |
+| B44 | `ClientStore` 每次 token/authorize 五表 join | [ClientStore.cs](../src/Mc609.IdP/Stores/ClientStore.cs#L16) | 阶段 4 前加缓存与失效 |
+| S01 | 服务类超过 300 行 | `RoleService` 708、`ClientAdminService` 619、`AuthorizeService` 580、`TokenIssuer` 480、`UserAdminService` 388、`AuthorizeRequestValidator` 359、`PasskeyService` 342、`DeviceCodeStore` 329 | 按主题拆分 |
+| S02 | 前端页面超过 250 行 | `SetupPage` 388、`UserDetailPage` 359、`LoginPage` 345、`ClientsPage` 293；`Skeleton` 369 | 拆子组件/变体文件 |
+| S03 | 端点内写业务与直接访问数据库 | `ConsentEndpoints`、`DeviceActivationEndpoints`、`SetupEndpoints`、`AccountEndpoints`、`UserSessionsEndpoints` | 下沉到 IdP 服务 |
+| S04 | 编译告警 | `LoginMfaService` 未用 `clock`；`PasskeyService` 未用 `ex` ×2；`SmtpEmailSender` 可空密码 | 已处理（2026-11-17）：清理未用参数与异常变量，构建 0 警告 |
+| S05 | 文档索引与重复行 | `docs/README.md` 未登记第三轮；《数据访问约定》§9 的 `DeviceCodeStore` 行重复 | 已处理（2026-11-17）：README 已登记第三轮，重复行已删除 |
+
 ## 条件风险与待确认语义
 
 ### R01 授权码重放撤族与令牌插入存在竞态
+
+第三轮已确认并入 B04，由 B04 的事务边界方案统一处理；以下保留原始分析。
 
 授权码兑换先独立提交 `used_at`，随后签发令牌；并行重放可能在首次请求插入令牌之前完成按族撤销。撤销操作只更新已有令牌行，没有持久化的族撤销状态，随后插入的令牌可能仍有效。该交错可由代码推导，但未动态复现。
 
@@ -248,8 +418,18 @@ A24 已并入第一轮，不再留在本表；其语义仍按“绝对 5 分钟�
 
 ## 建议处理顺序与验收
 
-按已确认分档执行：第一轮为 A01、A02、A05、A08、A13、A19，并附带 A06 的 UserInfo 子项与 A24；第二轮为 A04、A07、A09、A11、A14、A15、A18、A21。第一轮与第二轮均已实现并通过代码复核，运行验收后置；A07 的 Passkey-only 无因子绑定 UI 留阶段 3。A03、A06 的旧令牌处置、A10、A12、A16、A17、A20、A22、A23、R02 按上表门槛留档；R01 单独设计方案。本文不构成对留档项或 R01 的实施方案确认。
+第一轮为 A01、A02、A05、A08、A13、A19，并附带 A06 的 UserInfo 子项与 A24；第二轮为 A04、A07、A09、A11、A14、A15、A18、A21。第一轮与第二轮均已实现并通过代码复核，运行验收后置。
+
+第三轮（2026-11-17）已确认全部 P0/P1 纳入阶段 4 前必修，建议按以下顺序：
+
+1. **安全边界**：B01（账户 API audience）→ B02（转发头信任）→ B09（限流顺序）→ B03（安全响应头）→ B07/B27（初始化端点与竞态）。已完成，2026-11-17。
+2. **令牌正确性**：B04（签发事务边界，含 R01）→ B05（刷新宽限）→ B06（缩权生效）。已完成，2026-11-17。
+3. **输入与边界**：B08（登录/邮箱长度）→ B11（资源服务器契约写入阶段 4 方案）。已完成，2026-11-17。
+4. **多账号**：先确认《多账号同时登录方案》（含 P3 修订），再实施 B10 与 B12。
+5. **健壮性与结构**：B13–B44 按影响排序；S01–S05 随相关文件改动分批处理。
+
+多账号三项已确认决策见《多账号同时登录：已确认决策》。A12、A17、R02 仍按原门槛留档；A03、A06、A10、A16、A20、A22、A23、R01 已并入第三轮，不再作为独立留档项。本文不构成对 B10 或 P3 修订的实施方案确认；这些需要单独方案。
 
 项目不编写自动化测试。修复阶段应在本机可运行的模拟环境中，提供操作步骤供项目负责人验收；每个问题至少覆盖上述触发条件及相应正常流程。并发问题需要专门的可观察验收步骤，不能把本次静态审计当作运行验证。
 
-不将阶段 2 已接受的单实例、Bearer 令牌及未实现的后续阶段能力列为缺陷；不将 `users.write` / `groups.write` 可分配角色单独定性为越权，因为现有阶段 2 文档明确将相关接口交由这些权限控制。
+不将阶段 2 已接受的单实例、Bearer 令牌及未实现的后续阶段能力列为缺陷；不将 `users.write` / `groups.write` 可分配角色单独定性为越权，因为现有阶段 2 文档明确将相关接口交由这些权限控制。第三轮新增的 P2/P3 是审计判断，不自动扩大阶段 4 范围；其中 P0/P1 已经项目负责人确认纳入阶段 4 前必修。

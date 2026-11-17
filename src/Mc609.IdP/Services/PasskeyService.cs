@@ -105,7 +105,7 @@ public sealed class PasskeyService(
                 },
                 cancellationToken);
         }
-        catch (Fido2VerificationException ex)
+        catch (Fido2VerificationException)
         {
             throw BusinessErrorException.Invalid("passkey_rejected", "通行密钥校验失败。");
         }
@@ -245,7 +245,7 @@ public sealed class PasskeyService(
                 },
                 cancellationToken);
         }
-        catch (Fido2VerificationException ex)
+        catch (Fido2VerificationException)
         {
             throw BusinessErrorException.Invalid("passkey_rejected", "通行密钥校验失败。");
         }

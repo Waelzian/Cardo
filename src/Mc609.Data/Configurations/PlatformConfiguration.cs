@@ -1,4 +1,5 @@
 using Mc609.Data.Entities;
+using Mc609.Shared;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -23,12 +24,12 @@ public sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
         entity.ToTable("audit_logs", "platform");
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Id).UseIdentityAlwaysColumn();
-        entity.Property(x => x.Action).HasMaxLength(64).IsRequired();
-        entity.Property(x => x.ActorName).HasMaxLength(128);
-        entity.Property(x => x.TargetType).HasMaxLength(64);
-        entity.Property(x => x.TargetId).HasMaxLength(128);
+        entity.Property(x => x.Action).HasMaxLength(Mc609Limits.AuditActionMaxLength).IsRequired();
+        entity.Property(x => x.ActorName).HasMaxLength(Mc609Limits.AuditActorNameMaxLength);
+        entity.Property(x => x.TargetType).HasMaxLength(Mc609Limits.AuditTargetTypeMaxLength);
+        entity.Property(x => x.TargetId).HasMaxLength(Mc609Limits.AuditTargetIdMaxLength);
         entity.Property(x => x.Detail).HasColumnType("jsonb");
-        entity.Property(x => x.IpAddress).HasMaxLength(64);
+        entity.Property(x => x.IpAddress).HasMaxLength(Mc609Limits.AuditIpMaxLength);
         entity.HasIndex(x => x.OccurredAt);
         entity.HasIndex(x => new { x.Action, x.OccurredAt });
     }

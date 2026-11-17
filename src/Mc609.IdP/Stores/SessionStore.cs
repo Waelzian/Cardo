@@ -48,41 +48,107 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
             cancellationToken: cancellationToken));
     }
 
-    public async Task<SessionRecord?> FindActiveAsync(Guid sid, CancellationToken cancellationToken)
-    {
-        const string sql = $"""
-            SELECT {SelectColumns}
-            FROM identity.sessions
-            WHERE sid = @sid AND revoked_at IS NULL AND expires_at > now()
-            """;
+    public Task<SessionRecord?> FindActiveAsync(Guid sid, CancellationToken cancellationToken)
+        => FindAsync(sid, activeOnly: true, transaction: null, cancellationToken: cancellationToken);
 
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        var row = await connection.QuerySingleOrDefaultAsync<SessionRow>(new CommandDefinition(
-            sql,
-            new { sid },
-            cancellationToken: cancellationToken));
-
-        return row?.ToRecord();
-    }
+    public Task<SessionRecord?> FindActiveAsync(
+        Guid sid,
+        NpgsqlTransaction transaction,
+        CancellationToken cancellationToken)
+        => FindAsync(sid, activeOnly: true, transaction: transaction, cancellationToken: cancellationToken);
 
     /// <summary>
     /// 未显式撤销的会话，不检查自然过期。refresh token 与离线访问依赖这个语义。
     /// </summary>
-    public async Task<SessionRecord?> FindNotRevokedAsync(Guid sid, CancellationToken cancellationToken)
-    {
-        const string sql = $"""
-            SELECT {SelectColumns}
-            FROM identity.sessions
-            WHERE sid = @sid AND revoked_at IS NULL
-            """;
+    public Task<SessionRecord?> FindNotRevokedAsync(Guid sid, CancellationToken cancellationToken)
+        => FindAsync(sid, activeOnly: false, transaction: null, cancellationToken: cancellationToken);
 
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        var row = await connection.QuerySingleOrDefaultAsync<SessionRow>(new CommandDefinition(
+    public Task<SessionRecord?> FindNotRevokedAsync(
+        Guid sid,
+        NpgsqlTransaction transaction,
+        CancellationToken cancellationToken)
+        => FindAsync(sid, activeOnly: false, transaction: transaction, cancellationToken: cancellationToken);
+
+    /// <summary>
+    /// 在令牌签发事务内锁定会话行。退出登录会更新同一行，
+    /// 因此签发与注销必须串行：要么先注销、签发失败，要么先签发、注销随后撤销新令牌。
+    /// </summary>
+    public async Task<bool> LockForGrantAsync(
+        Guid sid,
+        bool requireActive,
+        NpgsqlTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        var connection = transaction.Connection
+                         ?? throw new InvalidOperationException("令牌事务没有关联连接。");
+
+        var sql = requireActive
+            ? """
+              SELECT sid
+              FROM identity.sessions
+              WHERE sid = @sid AND revoked_at IS NULL AND expires_at > now()
+              FOR SHARE
+              """
+            : """
+              SELECT sid
+              FROM identity.sessions
+              WHERE sid = @sid AND revoked_at IS NULL
+              FOR SHARE
+              """;
+
+        var found = await connection.QuerySingleOrDefaultAsync<Guid?>(new CommandDefinition(
             sql,
             new { sid },
+            transaction,
             cancellationToken: cancellationToken));
 
-        return row?.ToRecord();
+        return found is not null;
+    }
+
+    private async Task<SessionRecord?> FindAsync(
+        Guid sid,
+        bool activeOnly,
+        NpgsqlTransaction? transaction,
+        CancellationToken cancellationToken)
+    {
+        var sql = activeOnly
+            ? $"""
+              SELECT {SelectColumns}
+              FROM identity.sessions
+              WHERE sid = @sid AND revoked_at IS NULL AND expires_at > now()
+              """
+            : $"""
+              SELECT {SelectColumns}
+              FROM identity.sessions
+              WHERE sid = @sid AND revoked_at IS NULL
+              """;
+
+        var connection = transaction?.Connection;
+        if (transaction is not null && connection is null)
+        {
+            throw new InvalidOperationException("令牌事务没有关联连接。");
+        }
+
+        var owned = connection is null;
+        connection ??= await dataSource.OpenConnectionAsync(cancellationToken);
+
+        try
+        {
+            var row = await connection.QuerySingleOrDefaultAsync<SessionRow>(new CommandDefinition(
+                sql,
+                new { sid },
+                transaction,
+                cancellationToken: cancellationToken));
+
+            return row?.ToRecord();
+        }
+        finally
+        {
+            if (owned)
+            {
+                await connection.DisposeAsync();
+            }
+        }
     }
 
     /// <summary>

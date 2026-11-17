@@ -65,7 +65,7 @@ export default function EmailChangeCard({ profile }: Props) {
               { type: 'email', message: '邮箱格式不正确。' },
             ]}
           >
-            <Input autoComplete="email" style={{ maxWidth: 360 }} />
+            <Input autoComplete="email" maxLength={256} style={{ maxWidth: 360 }} />
           </Form.Item>
           <Button type="primary" htmlType="submit" loading={request.isPending}>
             发送验证邮件

@@ -22,4 +22,5 @@ public sealed record RefreshTokenRecord(
 public sealed record RefreshTokenRotation(
     RefreshTokenRecord? Record,
     bool Replay,
-    bool Exists);
+    bool Exists,
+    DateTimeOffset? UsedAt);

@@ -147,7 +147,7 @@ export default function RegisterPage() {
             { min: 3, max: 64, message: '登录名长度需在 3 到 64 个字符之间。' },
           ]}
         >
-          <Input placeholder="登录名" autoComplete="username" autoFocus />
+          <Input placeholder="登录名" autoComplete="username" autoFocus maxLength={64} />
         </Form.Item>
 
         <Form.Item
@@ -155,7 +155,7 @@ export default function RegisterPage() {
           label="显示名称"
           rules={[{ max: 128, message: '显示名称不能超过 128 个字符。' }]}
         >
-          <Input placeholder="显示名称" autoComplete="name" />
+          <Input placeholder="显示名称" autoComplete="name" maxLength={128} />
         </Form.Item>
 
         <Form.Item
@@ -166,7 +166,7 @@ export default function RegisterPage() {
             { type: 'email', message: '邮箱格式不正确。' },
           ]}
         >
-          <Input placeholder="you@example.com" autoComplete="email" />
+          <Input placeholder="you@example.com" autoComplete="email" maxLength={256} />
         </Form.Item>
 
         <Form.Item
@@ -177,7 +177,7 @@ export default function RegisterPage() {
             { min: minLength, message: `密码至少需要 ${minLength} 个字符。` },
           ]}
         >
-          <Input.Password placeholder="密码" autoComplete="new-password" />
+          <Input.Password placeholder="密码" autoComplete="new-password" maxLength={128} />
         </Form.Item>
 
         <Form.Item
@@ -195,7 +195,7 @@ export default function RegisterPage() {
             }),
           ]}
         >
-          <Input.Password placeholder="再次输入密码" autoComplete="new-password" />
+          <Input.Password placeholder="再次输入密码" autoComplete="new-password" maxLength={128} />
         </Form.Item>
 
         <Button

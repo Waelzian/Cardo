@@ -11,6 +11,8 @@ using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.AddMc609ForwardedHeaders();
+
 // 数据库统一使用 snake_case，Dapper 需要显式开启下划线列名到属性的匹配。
 Dapper.DefaultTypeMap.MatchNamesWithUnderscores = true;
 
@@ -74,6 +76,9 @@ var app = builder.Build();
 
 await ApplyMigrationsAsync(app);
 
+// 转发头必须在任何读取 Scheme/IP 的中间件之前生效。
+app.UseForwardedHeaders();
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseMiddleware<BusinessErrorMiddleware>();
 app.UseMiddleware<RequestGuardMiddleware>();
 
@@ -82,9 +87,9 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.UseCors();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
-app.UseRateLimiter();
 
 app.MapManagement();
 app.MapIdpEndpoints();

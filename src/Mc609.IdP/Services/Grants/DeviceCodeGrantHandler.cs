@@ -2,14 +2,21 @@ using Mc609.Data.Entities;
 using Mc609.IdP.Models;
 using Mc609.IdP.Security;
 using Mc609.IdP.Stores;
+using Mc609.Shared;
 using Microsoft.AspNetCore.Http;
 
 namespace Mc609.IdP.Services.Grants;
 
-/// <summary>设备码轮询。approved 状态先原子消费，再签发令牌。</summary>
+/// <summary>
+/// 设备码轮询。approved 状态在令牌事务内原子消费；消费、授权重查与签发
+/// 要么全部成功，要么回滚恢复为 approved 供客户端重试。
+/// </summary>
 public sealed class DeviceCodeGrantHandler(
     DeviceCodeStore deviceCodes,
-    TokenIssuer issuer)
+    SessionStore sessions,
+    OidcGrantPolicy policy,
+    TokenIssuer issuer,
+    TokenGrantTransaction grantTransaction)
 {
     public async Task<TokenResponse> HandleAsync(
         OidcClient client,
@@ -45,12 +52,69 @@ public sealed class DeviceCodeGrantHandler(
                 throw new OidcTokenException("invalid_grant", "设备码无效。");
         }
 
-        var consumed = await deviceCodes.TryConsumeAsync(hash, client.ClientId, cancellationToken);
+        var approved = poll.Record
+                       ?? throw new OidcTokenException("invalid_grant", "设备码无效。");
+
+        if (approved.UserId is null || approved.Sid is null)
+        {
+            throw new OidcTokenException("invalid_grant", "设备授权缺少用户信息。");
+        }
+
+        await using var grant = grantTransaction;
+        await grant.BeginAsync(cancellationToken);
+
+        if (!await sessions.LockForGrantAsync(
+                approved.Sid.Value,
+                requireActive: false,
+                grant.ActiveTransaction,
+                cancellationToken))
+        {
+            await grant.RollbackAsync(cancellationToken);
+            throw new OidcTokenException("invalid_grant", "关联会话已失效。");
+        }
+
+        var consumed = await deviceCodes.TryConsumeAsync(
+            hash,
+            client.ClientId,
+            grant.ActiveTransaction,
+            cancellationToken);
+
         if (consumed is null)
         {
+            await grant.RollbackAsync(cancellationToken);
             throw new OidcTokenException("invalid_grant", "设备码已被使用。");
         }
 
-        return await issuer.IssueForDeviceAsync(consumed, client, cancellationToken);
+        var scopes = TokenIssuer
+            .SplitScopes(consumed.GrantedScope ?? consumed.Scope)
+            .Where(scope => scope != Mc609Scopes.OfflineAccess || consumed.OfflineAccessGranted)
+            .ToList();
+
+        OidcClient currentClient;
+        try
+        {
+            currentClient = await policy.RequireCurrentAuthorizationAsync(
+                consumed.ClientId,
+                consumed.UserId!.Value,
+                consumed.ResourceIdentifier,
+                scopes,
+                consumed.OfflineAccessGranted,
+                cancellationToken);
+        }
+        catch (OidcTokenException)
+        {
+            // 设备码没有令牌族；消费后拒绝，避免客户端反复轮询。
+            await grant.CommitAsync(cancellationToken);
+            throw;
+        }
+
+        var response = await issuer.IssueForDeviceAsync(
+            consumed,
+            currentClient,
+            grant.ActiveTransaction,
+            cancellationToken);
+
+        await grant.CommitAsync(cancellationToken);
+        return response;
     }
 }

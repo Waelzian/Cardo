@@ -14,12 +14,12 @@ IdP 的协议安全边界是：在“TLS 由可信代理终止、数据库与管
 | 平台管理员 | 可信但审计 | 可创建客户端、配置预授权、轮换密钥 |
 | TLS 终止点（Caddy） | 可信 | 生产必须由它终止 TLS；IdP 不自己实现 TLS |
 | 机密客户端 | 半可信 | 持有 client secret；泄露后只能冒充自己 |
-| 资源服务器 | 半可信 | 必须自行校验 JWT 的签名、`iss`、`aud`、`exp`，并执行业务授权 |
+| 资源服务器（业务服务，仅经网关访问） | 半可信 | 校验内部 JWT 的签名、`iss`、`aud`、`exp`，并执行业务授权；不直接接受 opaque token |
 | 用户 | 半可信 | 合法认证后仍可能尝试越权或误点同意 |
 | 浏览器、SPA、native、device | 不可信 | 令牌可能被 XSS、恶意应用或用户读取 |
 | 网络、redirect_uri、请求参数 | 不可信 | 必须按协议校验，不能信任客户端声明 |
 
-**依赖假设**：生产 TLS 有效；数据库不被未授权读取；系统时钟同步（偏差 ≤ 60 秒）；阶段 2 单实例部署；客户端库正确校验 `state`、`nonce`、`iss`、`aud`、`alg`。
+**依赖假设**：生产 TLS 有效；数据库不被未授权读取；系统时钟同步（偏差 ≤ 60 秒）；阶段 2 单实例部署；客户端库正确校验 `state`、`nonce`、`iss`、`aud`、`alg`；业务服务只暴露给网关，客户端持有的 opaque token 只到达网关。直接暴露业务服务不在本边界内。
 
 ## 3. 边界内：IdP 必须承担的协议威胁
 
@@ -93,8 +93,8 @@ IdP 的协议安全边界是：在“TLS 由可信代理终止、数据库与管
 3. 授权请求最多一个 `resource`；多个 `resource` 参数直接拒绝。
 4. 请求的 Scope 必须全部属于该资源；跨资源 Scope 混在一个请求里直接拒绝。
 5. 不传 `resource` 时，只允许平台 Scope（`openid`、`profile`、`email`、`groups`、`offline_access`），`aud=issuer`。
-6. ID Token 的 `aud=client_id`；业务服务必须拒绝 ID Token，只能接受 access token。
-7. 业务服务必须校验 `aud` 等于自身资源；网关必须按路由绑定的资源校验 `aud`。
+6. ID Token 的 `aud=client_id`；业务服务必须拒绝 ID Token，只接受网关转换的内部 JWT。
+7. 网关按路由绑定的资源校验 opaque token 的 `aud`，再转换为内部 JWT；业务服务只校验内部 JWT 的 `aud` 等于自身资源，不直接接收 opaque token。
 8. 多 API 客户端按资源分别发起授权；不引入多 audience token，也不在 token 响应里返回多枚 access token。
 
 ### 6.2 userinfo 例外
@@ -114,6 +114,13 @@ userinfo 只返回该用户自己的身份 claims，不做业务授权。平台�
 - 客户端访问多个业务 API 时，按资源分别发起授权请求；SSO、已有同意和 `prompt=none` 可以静默完成后续授权。
 - 每个 refresh token 绑定一个资源；多资源客户端持有多个 refresh token。
 - 服务间调用由阶段 7 的令牌交换逐资源换发，不向客户端发多 audience token。
+
+### 6.4 业务资源访问路径
+
+- 客户端持有的 opaque access token 只到达网关。
+- `bearer` 路由由网关校验 opaque token、按路由绑定的资源检查 `aud`，并转换为内部 JWT 后转发。
+- 业务服务只监听内部网络，只接受内部 JWT，不直接接受 opaque token；不实现 RFC 7662 introspection。
+- `session` 路由用于 SSR 应用自己的页面会话；网关只转发、不校验 IdP 令牌，不属于本节资源服务器契约。控制台必须标注“平台级鉴权未启用”。
 
 ## 7. max_age、prompt 与 auth_time
 

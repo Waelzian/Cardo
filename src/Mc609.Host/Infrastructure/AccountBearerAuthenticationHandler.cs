@@ -13,12 +13,14 @@ namespace Mc609.Host.Infrastructure;
 /// <summary>
 /// 账户 API 的 Bearer 认证：只接受平台签发的 opaque access token。
 /// 令牌必须未过期、未撤销，所属客户端启用，且用户处于可用状态。
+/// 账户 API 严格要求 aud=issuer，业务资源令牌不能调用账户 API。
 /// </summary>
 public sealed class AccountBearerAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
     private readonly AccessTokenStore accessTokens;
     private readonly ClientStore clients;
     private readonly UserService users;
+    private readonly OidcIssuerAccessor issuerAccessor;
 
     public AccountBearerAuthenticationHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -26,12 +28,14 @@ public sealed class AccountBearerAuthenticationHandler : AuthenticationHandler<A
         UrlEncoder encoder,
         AccessTokenStore accessTokens,
         ClientStore clients,
-        UserService users)
+        UserService users,
+        OidcIssuerAccessor issuerAccessor)
         : base(options, logger, encoder)
     {
         this.accessTokens = accessTokens;
         this.clients = clients;
         this.users = users;
+        this.issuerAccessor = issuerAccessor;
     }
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -51,6 +55,12 @@ public sealed class AccountBearerAuthenticationHandler : AuthenticationHandler<A
         var cancellationToken = Context.RequestAborted;
         var record = await accessTokens.FindActiveAsync(SecureTokens.Hash(token), cancellationToken);
         if (record is null || record.UserId is null)
+        {
+            return AuthenticateResult.Fail("invalid_token");
+        }
+
+        var issuer = await issuerAccessor.GetIssuerAsync(cancellationToken);
+        if (!string.Equals(record.ResourceIdentifier, issuer, StringComparison.Ordinal))
         {
             return AuthenticateResult.Fail("invalid_token");
         }

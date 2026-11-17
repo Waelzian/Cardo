@@ -39,6 +39,29 @@ public sealed class TokenRevocationStore(NpgsqlDataSource dataSource)
         WHERE {0} AND status IN ('pending', 'approved')
         """;
 
+    // 按 family_id 撤族：先撤 access，再撤 refresh。两个语句在同一事务内执行。
+    private const string RevokeFamilyAccess = """
+        UPDATE identity.access_tokens a
+        SET revoked_at = now()
+        WHERE a.revoked_at IS NULL
+          AND a.family_id IN (
+              SELECT t.family_id
+              FROM identity.refresh_tokens t
+              WHERE {0} AND t.family_id IS NOT NULL
+          )
+        """;
+
+    private const string RevokeFamilyRefresh = """
+        UPDATE identity.refresh_tokens rt
+        SET revoked_at = now()
+        WHERE rt.revoked_at IS NULL
+          AND rt.family_id IN (
+              SELECT t.family_id
+              FROM identity.refresh_tokens t
+              WHERE {0} AND t.family_id IS NOT NULL
+          )
+        """;
+
     public Task RevokeByClientAsync(
         string clientId,
         CancellationToken cancellationToken,
@@ -80,6 +103,75 @@ public sealed class TokenRevocationStore(NpgsqlDataSource dataSource)
             [RevokeAccess, RevokeRefresh],
             "family_id = @familyId",
             new { familyId },
+            cancellationToken,
+            transaction);
+
+    /// <summary>撤销客户端下全部 refresh 族（含其 access token）。用于关闭离线访问等整客户端缩权。</summary>
+    public Task RevokeFamiliesByClientAsync(
+        string clientId,
+        CancellationToken cancellationToken,
+        NpgsqlTransaction? transaction = null)
+        => RevokeFamiliesAsync(
+            "t.client_id = @clientId",
+            new { clientId },
+            cancellationToken,
+            transaction);
+
+    /// <summary>撤销客户端下绑定了指定资源的 refresh 族。</summary>
+    public Task RevokeFamiliesByClientResourceAsync(
+        string clientId,
+        string resourceIdentifier,
+        CancellationToken cancellationToken,
+        NpgsqlTransaction? transaction = null)
+        => RevokeFamiliesAsync(
+            "t.client_id = @clientId AND t.resource_identifier = @resourceIdentifier",
+            new { clientId, resourceIdentifier },
+            cancellationToken,
+            transaction);
+
+    /// <summary>撤销客户端下 scope 中包含指定值的 refresh 族。</summary>
+    public Task RevokeFamiliesByClientScopeAsync(
+        string clientId,
+        string scopeName,
+        CancellationToken cancellationToken,
+        NpgsqlTransaction? transaction = null)
+        => RevokeFamiliesAsync(
+            "t.client_id = @clientId AND @scopeName = ANY(string_to_array(t.scope, ' '))",
+            new { clientId, scopeName },
+            cancellationToken,
+            transaction);
+
+    /// <summary>资源停用或删除时，撤销所有客户端绑定该资源的 refresh 族。</summary>
+    public Task RevokeFamiliesByResourceAsync(
+        string resourceIdentifier,
+        CancellationToken cancellationToken,
+        NpgsqlTransaction? transaction = null)
+        => RevokeFamiliesAsync(
+            "t.resource_identifier = @resourceIdentifier",
+            new { resourceIdentifier },
+            cancellationToken,
+            transaction);
+
+    /// <summary>Scope 删除时，撤销所有携带该 scope 的 refresh 族。</summary>
+    public Task RevokeFamiliesByScopeAsync(
+        string scopeName,
+        CancellationToken cancellationToken,
+        NpgsqlTransaction? transaction = null)
+        => RevokeFamiliesAsync(
+            "@scopeName = ANY(string_to_array(t.scope, ' '))",
+            new { scopeName },
+            cancellationToken,
+            transaction);
+
+    private Task RevokeFamiliesAsync(
+        string predicate,
+        object parameters,
+        CancellationToken cancellationToken,
+        NpgsqlTransaction? transaction)
+        => ExecuteAsync(
+            [RevokeFamilyAccess, RevokeFamilyRefresh],
+            predicate,
+            parameters,
             cancellationToken,
             transaction);
 

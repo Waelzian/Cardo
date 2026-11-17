@@ -1,4 +1,5 @@
 using Mc609.Data.Entities;
+using Mc609.Shared;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -14,11 +15,11 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
                 "status IN ('pending', 'active', 'disabled')"));
 
         entity.HasKey(x => x.Id);
-        entity.Property(x => x.UserName).HasMaxLength(64).IsRequired();
-        entity.Property(x => x.NormalizedUserName).HasMaxLength(64).IsRequired();
-        entity.Property(x => x.Email).HasMaxLength(256);
-        entity.Property(x => x.NormalizedEmail).HasMaxLength(256);
-        entity.Property(x => x.DisplayName).HasMaxLength(128).IsRequired();
+        entity.Property(x => x.UserName).HasMaxLength(Mc609Limits.UserNameMaxLength).IsRequired();
+        entity.Property(x => x.NormalizedUserName).HasMaxLength(Mc609Limits.UserNameMaxLength).IsRequired();
+        entity.Property(x => x.Email).HasMaxLength(Mc609Limits.EmailMaxLength);
+        entity.Property(x => x.NormalizedEmail).HasMaxLength(Mc609Limits.EmailMaxLength);
+        entity.Property(x => x.DisplayName).HasMaxLength(Mc609Limits.DisplayNameMaxLength).IsRequired();
         entity.Property(x => x.Status).HasMaxLength(16).IsRequired();
 
         entity.HasIndex(x => x.NormalizedUserName).IsUnique();

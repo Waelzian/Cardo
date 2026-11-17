@@ -14,8 +14,7 @@ public sealed class LoginMfaService(
     UserService users,
     TotpService totp,
     LoginService login,
-    AuditLogWriter audit,
-    IClock clock)
+    AuditLogWriter audit)
 {
     public async Task<LoginOutcome> VerifyTotpAsync(
         Guid challengeId,

@@ -31,13 +31,23 @@ public sealed class LoginService(
         string? userAgent,
         CancellationToken cancellationToken)
     {
-        var user = await users.FindByUserNameAsync(userName, cancellationToken);
+        var normalizedUserName = userName?.Trim() ?? string.Empty;
+
+        // 超长输入不进入用户查询、Argon2 或审计写入；与普通认证失败返回同一结果。
+        if (normalizedUserName.Length is < 1 or > Mc609Limits.UserNameMaxLength
+            || string.IsNullOrEmpty(password)
+            || password.Length > Mc609Limits.PasswordMaxLength)
+        {
+            return LoginOutcome.Failure(LoginStatus.InvalidCredentials);
+        }
+
+        var user = await users.FindByUserNameAsync(normalizedUserName, cancellationToken);
 
         if (user is null)
         {
             // 与存在账号的路径保持相近耗时，避免通过响应时间枚举账号。
             hasher.Verify(password, DummyHash);
-            await AuditAsync("auth.login.failed", null, userName.Trim(), "unknown_user", ip, cancellationToken);
+            await AuditAsync("auth.login.failed", null, normalizedUserName, "unknown_user", ip, cancellationToken);
             return LoginOutcome.Failure(LoginStatus.InvalidCredentials);
         }
 

@@ -13,7 +13,20 @@ public sealed class RefreshTokenStore(NpgsqlDataSource dataSource)
         used_at, rotated_to, revoked_at, reuse_detected_at
         """;
 
-    public async Task CreateAsync(RefreshTokenRecord record, CancellationToken cancellationToken)
+    public Task CreateAsync(RefreshTokenRecord record, CancellationToken cancellationToken)
+        => ExecuteCreateAsync(record, null, cancellationToken);
+
+    /// <summary>在令牌签发事务内写入；与消费、族撤销共享同一个连接和事务。</summary>
+    public Task CreateAsync(
+        RefreshTokenRecord record,
+        NpgsqlTransaction transaction,
+        CancellationToken cancellationToken)
+        => ExecuteCreateAsync(record, transaction, cancellationToken);
+
+    private async Task ExecuteCreateAsync(
+        RefreshTokenRecord record,
+        NpgsqlTransaction? transaction,
+        CancellationToken cancellationToken)
     {
         const string sql = """
             INSERT INTO identity.refresh_tokens
@@ -25,11 +38,30 @@ public sealed class RefreshTokenStore(NpgsqlDataSource dataSource)
             ON CONFLICT (id) DO NOTHING
             """;
 
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await connection.ExecuteAsync(new CommandDefinition(
-            sql,
-            ToParameters(record),
-            cancellationToken: cancellationToken));
+        var connection = transaction?.Connection;
+        if (transaction is not null && connection is null)
+        {
+            throw new InvalidOperationException("令牌事务没有关联连接。");
+        }
+
+        var owned = connection is null;
+        connection ??= await dataSource.OpenConnectionAsync(cancellationToken);
+
+        try
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                sql,
+                ToParameters(record),
+                transaction,
+                cancellationToken: cancellationToken));
+        }
+        finally
+        {
+            if (owned)
+            {
+                await connection.DisposeAsync();
+            }
+        }
     }
 
     public async Task<RefreshTokenRecord?> FindAsync(
@@ -79,14 +111,18 @@ public sealed class RefreshTokenStore(NpgsqlDataSource dataSource)
         return row?.ToRecord();
     }
 
-    /// <summary>原子轮换：旧 token 标记 used，插入新 token。旧 token 已被用掉时返回 Replay=true。</summary>
+    /// <summary>
+    /// 原子轮换：旧 token 标记 used，插入新 token。必须在令牌签发事务内执行；
+    /// 轮换失败时返回实际的 used_at，供调用方执行 10 秒宽限判定。
+    /// </summary>
     public async Task<RefreshTokenRotation> RotateAsync(
         string oldTokenHash,
         RefreshTokenRecord newRecord,
+        NpgsqlTransaction transaction,
         CancellationToken cancellationToken)
     {
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var connection = transaction.Connection
+                         ?? throw new InvalidOperationException("令牌事务没有关联连接。");
 
         const string update = """
             UPDATE identity.refresh_tokens
@@ -106,20 +142,25 @@ public sealed class RefreshTokenStore(NpgsqlDataSource dataSource)
 
         if (updated is null)
         {
-            await transaction.RollbackAsync(cancellationToken);
-
-            const string check = """
-                SELECT used_at
+            // 竞争失败时重新读取实际状态；Read Committed 下这条语句能看到
+            // 已提交的并发轮换结果，宽限判定必须基于数据库中的 used_at。
+            var check = $"""
+                SELECT {SelectColumns}
                 FROM identity.refresh_tokens
                 WHERE token_hash = @oldTokenHash
                 """;
 
-            var usedAt = await connection.QuerySingleOrDefaultAsync<DateTime?>(new CommandDefinition(
+            var row = await connection.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
                 check,
                 new { oldTokenHash },
+                transaction,
                 cancellationToken: cancellationToken));
 
-            return new RefreshTokenRotation(null, Replay: usedAt is not null, Exists: usedAt is not null);
+            return new RefreshTokenRotation(
+                null,
+                Replay: row?.UsedAt is not null,
+                Exists: row is not null,
+                UsedAt: row?.UsedAt);
         }
 
         const string insert = """
@@ -137,8 +178,7 @@ public sealed class RefreshTokenStore(NpgsqlDataSource dataSource)
             transaction,
             cancellationToken: cancellationToken));
 
-        await transaction.CommitAsync(cancellationToken);
-        return new RefreshTokenRotation(newRecord, Replay: false, Exists: true);
+        return new RefreshTokenRotation(newRecord, Replay: false, Exists: true, UsedAt: null);
     }
 
     public async Task<int> PurgeExpiredAsync(DateTimeOffset olderThan, CancellationToken cancellationToken)

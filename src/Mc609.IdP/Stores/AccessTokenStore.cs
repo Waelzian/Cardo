@@ -12,7 +12,20 @@ public sealed class AccessTokenStore(NpgsqlDataSource dataSource)
         t.auth_time, t.created_at, t.expires_at, t.revoked_at
         """;
 
-    public async Task CreateAsync(AccessTokenRecord record, CancellationToken cancellationToken)
+    public Task CreateAsync(AccessTokenRecord record, CancellationToken cancellationToken)
+        => ExecuteCreateAsync(record, null, cancellationToken);
+
+    /// <summary>在令牌签发事务内写入；与消费、族撤销共享同一个连接和事务。</summary>
+    public Task CreateAsync(
+        AccessTokenRecord record,
+        NpgsqlTransaction transaction,
+        CancellationToken cancellationToken)
+        => ExecuteCreateAsync(record, transaction, cancellationToken);
+
+    private async Task ExecuteCreateAsync(
+        AccessTokenRecord record,
+        NpgsqlTransaction? transaction,
+        CancellationToken cancellationToken)
     {
         const string sql = """
             INSERT INTO identity.access_tokens
@@ -26,11 +39,30 @@ public sealed class AccessTokenStore(NpgsqlDataSource dataSource)
             ON CONFLICT (id) DO NOTHING
             """;
 
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await connection.ExecuteAsync(new CommandDefinition(
-            sql,
-            record,
-            cancellationToken: cancellationToken));
+        var connection = transaction?.Connection;
+        if (transaction is not null && connection is null)
+        {
+            throw new InvalidOperationException("令牌事务没有关联连接。");
+        }
+
+        var owned = connection is null;
+        connection ??= await dataSource.OpenConnectionAsync(cancellationToken);
+
+        try
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                sql,
+                record,
+                transaction,
+                cancellationToken: cancellationToken));
+        }
+        finally
+        {
+            if (owned)
+            {
+                await connection.DisposeAsync();
+            }
+        }
     }
 
     public async Task<AccessTokenRecord?> FindAsync(

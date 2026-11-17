@@ -8,13 +8,17 @@ using Microsoft.AspNetCore.Http;
 
 namespace Mc609.IdP.Services.Grants;
 
-/// <summary>refresh_token 轮换。重用检测有 10 秒宽限，避免网络重试误杀整个令牌族。</summary>
+/// <summary>
+/// refresh_token 轮换。消费、授权重查与令牌签发在同一事务内完成；
+/// 重用检测有 10 秒宽限，避免网络重试误杀整个令牌族。
+/// </summary>
 public sealed class RefreshTokenGrantHandler(
     RefreshTokenStore refreshTokens,
     SessionStore sessions,
-    ConsentService consents,
     TokenRevocationStore revocations,
+    OidcGrantPolicy policy,
     TokenIssuer issuer,
+    TokenGrantTransaction grantTransaction,
     IClock clock)
 {
     private static readonly TimeSpan ReuseGrace = TimeSpan.FromSeconds(10);
@@ -61,18 +65,6 @@ public sealed class RefreshTokenGrantHandler(
             throw new OidcTokenException("invalid_grant", "refresh token 已失效。");
         }
 
-        if (await sessions.FindNotRevokedAsync(existing.Sid, cancellationToken) is null)
-        {
-            throw new OidcTokenException("invalid_grant", "关联会话已失效。");
-        }
-
-        var granted = await consents.GetGrantedScopesAsync(existing.UserId, client.Id, cancellationToken);
-        if (!granted.Contains(Mc609Scopes.OfflineAccess))
-        {
-            await revocations.RevokeByFamilyAsync(existing.FamilyId, cancellationToken);
-            throw new OidcTokenException("invalid_grant", "离线访问授权已被撤销。");
-        }
-
         var originalScopes = TokenIssuer.SplitScopes(existing.Scope).ToHashSet(StringComparer.Ordinal);
         var requestedRaw = form["scope"].ToString();
         var requestedScopes = string.IsNullOrWhiteSpace(requestedRaw)
@@ -91,6 +83,41 @@ public sealed class RefreshTokenGrantHandler(
             && !string.Equals(resource, existing.ResourceIdentifier, StringComparison.Ordinal))
         {
             throw new OidcTokenException("invalid_target", "refresh 不能改变 resource。");
+        }
+
+        await using var grant = grantTransaction;
+        await grant.BeginAsync(cancellationToken);
+
+        // refresh token 依赖“未显式撤销”的会话语义；锁行后注销不能与本次签发交叉。
+        if (!await sessions.LockForGrantAsync(
+                existing.Sid,
+                requireActive: false,
+                grant.ActiveTransaction,
+                cancellationToken))
+        {
+            await grant.RollbackAsync(cancellationToken);
+            throw new OidcTokenException("invalid_grant", "关联会话已失效。");
+        }
+
+        OidcClient currentClient;
+        try
+        {
+            currentClient = await policy.RequireCurrentAuthorizationAsync(
+                existing.ClientId,
+                existing.UserId,
+                existing.ResourceIdentifier,
+                originalScopes,
+                requireOfflineAccess: true,
+                cancellationToken);
+        }
+        catch (OidcTokenException)
+        {
+            await revocations.RevokeByFamilyAsync(
+                existing.FamilyId,
+                cancellationToken,
+                grant.ActiveTransaction);
+            await grant.CommitAsync(cancellationToken);
+            throw;
         }
 
         var newPlaintext = OidcTokenGenerator.NewRefreshToken();
@@ -113,22 +140,47 @@ public sealed class RefreshTokenGrantHandler(
             RevokedAt: null,
             ReuseDetectedAt: null);
 
-        var rotation = await refreshTokens.RotateAsync(tokenHash, newRecord, cancellationToken);
+        var rotation = await refreshTokens.RotateAsync(
+            tokenHash,
+            newRecord,
+            grant.ActiveTransaction,
+            cancellationToken);
+
         if (rotation.Record is null)
         {
-            if (rotation.Replay)
+            if (rotation.Replay && rotation.UsedAt is { } usedAt)
             {
-                await revocations.RevokeByFamilyAsync(existing.FamilyId, cancellationToken);
+                if (now - usedAt <= ReuseGrace)
+                {
+                    // 并发刷新的失败方：宽限内只拒绝，不撤族。
+                    await grant.RollbackAsync(cancellationToken);
+                }
+                else
+                {
+                    await revocations.RevokeByFamilyAsync(
+                        existing.FamilyId,
+                        cancellationToken,
+                        grant.ActiveTransaction);
+                    await grant.CommitAsync(cancellationToken);
+                }
+            }
+            else
+            {
+                await grant.RollbackAsync(cancellationToken);
             }
 
             throw new OidcTokenException("invalid_grant", "refresh token 已被使用。");
         }
 
-        return await issuer.IssueForRefreshAsync(
+        var response = await issuer.IssueForRefreshAsync(
             existing,
-            client,
+            currentClient,
             requestedScopes,
             newPlaintext,
+            grant.ActiveTransaction,
             cancellationToken);
+
+        await grant.CommitAsync(cancellationToken);
+        return response;
     }
 }

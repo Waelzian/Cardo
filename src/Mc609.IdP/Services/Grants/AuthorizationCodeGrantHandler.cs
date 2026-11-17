@@ -7,12 +7,17 @@ using Microsoft.AspNetCore.Http;
 
 namespace Mc609.IdP.Services.Grants;
 
-/// <summary>authorization_code 兑换。码一次性、绑定 redirect_uri 与 PKCE。</summary>
+/// <summary>
+/// authorization_code 兑换。码一次性、绑定 redirect_uri 与 PKCE；
+/// 消费、授权重查、令牌签发与失败回滚在同一个事务内完成。
+/// </summary>
 public sealed class AuthorizationCodeGrantHandler(
     AuthorizationCodeStore codes,
     SessionStore sessions,
     TokenRevocationStore revocations,
+    OidcGrantPolicy policy,
     TokenIssuer issuer,
+    TokenGrantTransaction grantTransaction,
     IClock clock)
 {
     public async Task<TokenResponse> HandleAsync(
@@ -66,11 +71,6 @@ public sealed class AuthorizationCodeGrantHandler(
             throw new OidcTokenException("invalid_grant", "PKCE 校验失败。");
         }
 
-        if (await sessions.FindActiveAsync(existing.Sid, cancellationToken) is null)
-        {
-            throw new OidcTokenException("invalid_grant", "关联会话已失效。");
-        }
-
         var resource = form["resource"].ToString();
         if (!string.IsNullOrEmpty(resource)
             && !string.Equals(resource, existing.ResourceIdentifier, StringComparison.Ordinal))
@@ -78,17 +78,75 @@ public sealed class AuthorizationCodeGrantHandler(
             throw new OidcTokenException("invalid_target", "resource 与授权请求不一致。");
         }
 
-        var redemption = await codes.RedeemAsync(codeHash, client.ClientId, redirectUri, cancellationToken);
+        await using var grant = grantTransaction;
+        await grant.BeginAsync(cancellationToken);
+
+        // 锁定会话行，使并发注销与本次签发串行化。
+        if (!await sessions.LockForGrantAsync(
+                existing.Sid,
+                requireActive: true,
+                grant.ActiveTransaction,
+                cancellationToken))
+        {
+            await grant.RollbackAsync(cancellationToken);
+            throw new OidcTokenException("invalid_grant", "关联会话已失效。");
+        }
+
+        var redemption = await codes.RedeemAsync(
+            codeHash,
+            client.ClientId,
+            redirectUri,
+            grant.ActiveTransaction,
+            cancellationToken);
+
         if (redemption.Record is null)
         {
             if (redemption.Replay)
             {
-                await revocations.RevokeByFamilyAsync(existing.FamilyId, cancellationToken);
+                // 码重放：先提交族撤销，再返回错误，避免异常回滚把撤销丢掉。
+                await revocations.RevokeByFamilyAsync(
+                    existing.FamilyId,
+                    cancellationToken,
+                    grant.ActiveTransaction);
+                await grant.CommitAsync(cancellationToken);
+            }
+            else
+            {
+                await grant.RollbackAsync(cancellationToken);
             }
 
             throw new OidcTokenException("invalid_grant", "授权码无效或已被使用。");
         }
 
-        return await issuer.IssueForAuthorizationCodeAsync(redemption.Record, client, cancellationToken);
+        OidcClient currentClient;
+        try
+        {
+            currentClient = await policy.RequireCurrentAuthorizationAsync(
+                redemption.Record.ClientId,
+                redemption.Record.UserId,
+                redemption.Record.ResourceIdentifier,
+                TokenIssuer.SplitScopes(redemption.Record.Scope),
+                redemption.Record.OfflineAccessGranted,
+                cancellationToken);
+        }
+        catch (OidcTokenException)
+        {
+            // 授权已被管理端收紧：消费该码并撤销其族，然后拒绝。
+            await revocations.RevokeByFamilyAsync(
+                redemption.Record.FamilyId,
+                cancellationToken,
+                grant.ActiveTransaction);
+            await grant.CommitAsync(cancellationToken);
+            throw;
+        }
+
+        var response = await issuer.IssueForAuthorizationCodeAsync(
+            redemption.Record,
+            currentClient,
+            grant.ActiveTransaction,
+            cancellationToken);
+
+        await grant.CommitAsync(cancellationToken);
+        return response;
     }
 }

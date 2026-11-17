@@ -49,14 +49,16 @@ public static class UserInfoEndpoint
         }
 
         var client = await clients.FindByClientIdAsync(record.ClientId, cancellationToken);
+        var scopes = TokenIssuer.SplitScopes(record.Scope);
+
+        // 客户端缩权后，已签发令牌不能再读取被移除 scope 对应的身份信息。
         if (client is null
             || !client.Enabled
-            || !client.AllowedScopes.Any(x => x.Scope?.Name == Mc609Scopes.OpenId))
+            || !OidcGrantPolicy.ClientAllowsScopes(client, scopes))
         {
-            return Error(httpContext, StatusCodes.Status401Unauthorized, "invalid_token", "令牌所属客户端当前不可用。");
+            return Error(httpContext, StatusCodes.Status401Unauthorized, "invalid_token", "令牌所属客户端当前不允许该 scope。");
         }
 
-        var scopes = TokenIssuer.SplitScopes(record.Scope);
         if (!scopes.Contains(Mc609Scopes.OpenId, StringComparer.Ordinal))
         {
             return Error(httpContext, StatusCodes.Status403Forbidden, "insufficient_scope", "令牌缺少 openid scope。");

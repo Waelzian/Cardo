@@ -1,6 +1,7 @@
 using Mc609.Data;
 using Mc609.Data.Entities;
 using Mc609.IdP.Models;
+using Mc609.IdP.Stores;
 using Mc609.Platform;
 using Mc609.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
@@ -11,6 +12,7 @@ namespace Mc609.IdP.Services;
 public sealed class ResourceAdminService(
     Mc609DbContext db,
     ScopeAdminService scopes,
+    TokenRevocationStore revocations,
     AuditLogWriter audit,
     IClock clock)
 {
@@ -121,11 +123,14 @@ public sealed class ResourceAdminService(
                 $"access token 有效期需在 60 到 {OidcSettings.MaxAccessTokenLifetimeSeconds} 秒之间。");
         }
 
+        var wasEnabled = resource.Enabled;
         resource.DisplayName = input.DisplayName.Trim();
         resource.Description = Clean(input.Description);
         resource.Enabled = input.Enabled;
         resource.AccessTokenLifetimeSeconds = input.AccessTokenLifetimeSeconds;
         resource.UpdatedAt = clock.UtcNow;
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         try
         {
@@ -135,6 +140,17 @@ public sealed class ResourceAdminService(
         {
             throw BusinessErrorException.Conflict("concurrency_conflict", "该资源已被他人修改，请刷新后重试。");
         }
+
+        if (wasEnabled && !input.Enabled)
+        {
+            // 资源停用即撤销所有客户端绑定该资源的 refresh 族。
+            await revocations.RevokeFamiliesByResourceAsync(
+                resource.Identifier,
+                cancellationToken,
+                transaction.AsNpgsql());
+        }
+
+        await transaction.CommitAsync(cancellationToken);
 
         await WriteAuditAsync("oidc.resource.updated", actorId, actorName, resource.Id, cancellationToken);
         return await GetAsync(resource.Id, cancellationToken);
@@ -169,8 +185,15 @@ public sealed class ResourceAdminService(
             throw BusinessErrorException.Conflict("resource_in_use", "该资源仍存在用户同意记录。");
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await revocations.RevokeFamiliesByResourceAsync(
+            resource.Identifier,
+            cancellationToken,
+            transaction.AsNpgsql());
+
         db.OidcResources.Remove(resource);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         await WriteAuditAsync("oidc.resource.deleted", actorId, actorName, id, cancellationToken);
     }
 

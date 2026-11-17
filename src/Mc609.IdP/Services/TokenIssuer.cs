@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 
 namespace Mc609.IdP.Services;
 
@@ -27,12 +28,12 @@ public sealed class TokenIssuer(
     SigningKeyService signingKeys,
     OidcIssuerAccessor issuerAccessor,
     PlatformSettingsStore settingsStore,
-    ConsentService consents,
     IClock clock)
 {
     public async Task<TokenResponse> IssueForAuthorizationCodeAsync(
         AuthorizationCodeRecord code,
         OidcClient client,
+        NpgsqlTransaction transaction,
         CancellationToken cancellationToken)
     {
         var user = await db.Users
@@ -45,7 +46,7 @@ public sealed class TokenIssuer(
             throw new OidcTokenException("invalid_grant", "用户当前不可用。");
         }
 
-        if (await sessions.FindActiveAsync(code.Sid, cancellationToken) is null)
+        if (await sessions.FindActiveAsync(code.Sid, transaction, cancellationToken) is null)
         {
             throw new OidcTokenException("invalid_grant", "关联会话已失效。");
         }
@@ -55,11 +56,6 @@ public sealed class TokenIssuer(
         var now = clock.UtcNow;
 
         var offlineGranted = code.OfflineAccessGranted;
-        if (offlineGranted)
-        {
-            var granted = await consents.GetGrantedScopesAsync(code.UserId, client.Id, cancellationToken);
-            offlineGranted = granted.Contains(Mc609Scopes.OfflineAccess);
-        }
 
         var resourceIdentifier = code.ResourceIdentifier
                                  ?? await issuerAccessor.GetIssuerAsync(cancellationToken);
@@ -88,7 +84,7 @@ public sealed class TokenIssuer(
             now.AddSeconds(accessLifetime),
             RevokedAt: null);
 
-        await accessTokens.CreateAsync(accessRecord, cancellationToken);
+        await accessTokens.CreateAsync(accessRecord, transaction, cancellationToken);
 
         var idToken = scopes.Contains(Mc609Scopes.OpenId, StringComparer.Ordinal)
             ? await BuildIdTokenAsync(
@@ -130,6 +126,7 @@ public sealed class TokenIssuer(
                     RotatedTo: null,
                     RevokedAt: null,
                     ReuseDetectedAt: null),
+                transaction,
                 cancellationToken);
 
             refreshToken = plaintext;
@@ -149,6 +146,7 @@ public sealed class TokenIssuer(
         OidcClient client,
         IReadOnlyList<string> scopes,
         string refreshTokenPlaintext,
+        NpgsqlTransaction transaction,
         CancellationToken cancellationToken)
     {
         var user = await db.Users
@@ -161,7 +159,7 @@ public sealed class TokenIssuer(
             throw new OidcTokenException("invalid_grant", "用户当前不可用。");
         }
 
-        if (await sessions.FindNotRevokedAsync(record.Sid, cancellationToken) is null)
+        if (await sessions.FindNotRevokedAsync(record.Sid, transaction, cancellationToken) is null)
         {
             throw new OidcTokenException("invalid_grant", "关联会话已失效。");
         }
@@ -192,6 +190,7 @@ public sealed class TokenIssuer(
                 now,
                 now.AddSeconds(lifetime),
                 RevokedAt: null),
+            transaction,
             cancellationToken);
 
         var idToken = scopes.Contains(Mc609Scopes.OpenId, StringComparer.Ordinal)
@@ -263,6 +262,7 @@ public sealed class TokenIssuer(
     public async Task<TokenResponse> IssueForDeviceAsync(
         DeviceCodeRecord device,
         OidcClient client,
+        NpgsqlTransaction transaction,
         CancellationToken cancellationToken)
     {
         if (!string.Equals(device.ClientId, client.ClientId, StringComparison.Ordinal))
@@ -285,7 +285,7 @@ public sealed class TokenIssuer(
             throw new OidcTokenException("invalid_grant", "用户当前不可用。");
         }
 
-        if (await sessions.FindNotRevokedAsync(device.Sid.Value, cancellationToken) is null)
+        if (await sessions.FindNotRevokedAsync(device.Sid.Value, transaction, cancellationToken) is null)
         {
             throw new OidcTokenException("invalid_grant", "关联会话已失效。");
         }
@@ -324,6 +324,7 @@ public sealed class TokenIssuer(
                 now,
                 now.AddSeconds(lifetime),
                 RevokedAt: null),
+            transaction,
             cancellationToken);
 
         var idToken = scopes.Contains(Mc609Scopes.OpenId, StringComparer.Ordinal)
@@ -366,6 +367,7 @@ public sealed class TokenIssuer(
                     RotatedTo: null,
                     RevokedAt: null,
                     ReuseDetectedAt: null),
+                transaction,
                 cancellationToken);
 
             refreshToken = plaintext;

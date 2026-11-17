@@ -14,6 +14,9 @@ namespace Mc609.Management.Endpoints;
 
 public static class SetupEndpoints
 {
+    // “MC609SET”的 ASCII 十六进制，用作初始化写入的事务级 advisory lock。
+    private const long SetupLockKey = 0x4D43363039534554;
+
     public static void MapSetupEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/setup");
@@ -26,9 +29,15 @@ public static class SetupEndpoints
 
     private static async Task<IResult> TestEmailAsync(
         SetupTestEmailRequest request,
+        Mc609DbContext db,
         IEmailSender emailSender,
         CancellationToken cancellationToken)
     {
+        if (await IsInitializedAsync(db, cancellationToken))
+        {
+            return Results.NotFound();
+        }
+
         var emailError = Validation.ValidateOptionalEmail(request.To);
         if (emailError is not null)
         {
@@ -97,8 +106,21 @@ public static class SetupEndpoints
 
         var snapshot = await store.GetAsync(cancellationToken);
 
+        if (snapshot.IsInitialized)
+        {
+            // 初始化完成后不再向匿名调用方暴露数据库版本、连接目标与平台地址。
+            return Results.Ok(new SetupStatusResponse(
+                Initialized: true,
+                DatabaseConnected: true,
+                DatabaseVersion: null,
+                ConnectionTarget: null,
+                PlatformName: snapshot.PlatformName,
+                PublicBaseUrl: null,
+                Error: null));
+        }
+
         return Results.Ok(new SetupStatusResponse(
-            snapshot.IsInitialized,
+            Initialized: false,
             DatabaseConnected: true,
             DatabaseVersion: probeResult.Version,
             ConnectionTarget: probe.ConnectionTarget,
@@ -107,8 +129,16 @@ public static class SetupEndpoints
             Error: null));
     }
 
-    private static async Task<IResult> TestDatabaseAsync(DatabaseProbe probe, CancellationToken cancellationToken)
+    private static async Task<IResult> TestDatabaseAsync(
+        Mc609DbContext db,
+        DatabaseProbe probe,
+        CancellationToken cancellationToken)
     {
+        if (await IsInitializedAsync(db, cancellationToken))
+        {
+            return Results.NotFound();
+        }
+
         var result = await probe.TestAsync(cancellationToken);
         return Results.Ok(new TestDatabaseResponse(result.Success, result.Version, result.Error));
     }
@@ -145,8 +175,26 @@ public static class SetupEndpoints
                 statusCode: StatusCodes.Status503ServiceUnavailable);
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // 串行化并发初始化；后到的请求必须等先到的请求提交后再判断。
+        await db.Database.ExecuteSqlRawAsync(
+            "SELECT pg_advisory_xact_lock({0})",
+            new object[] { SetupLockKey },
+            cancellationToken);
+
+        if (await db.Users.AnyAsync(cancellationToken)
+            || await db.PlatformSettings.AnyAsync(
+                x => x.Key == PlatformSettingKeys.InitializedAt,
+                cancellationToken))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return Results.Conflict(new ApiError("already_initialized", "平台已完成初始化。"));
+        }
+
         if (await users.UserNameExistsAsync(request.UserName, cancellationToken))
         {
+            await transaction.RollbackAsync(cancellationToken);
             return Results.ValidationProblem(new Dictionary<string, string[]>
             {
                 ["userName"] = ["该登录名已被使用。"],
@@ -155,18 +203,11 @@ public static class SetupEndpoints
 
         if (!string.IsNullOrWhiteSpace(request.Email) && await users.EmailExistsAsync(request.Email, cancellationToken))
         {
+            await transaction.RollbackAsync(cancellationToken);
             return Results.ValidationProblem(new Dictionary<string, string[]>
             {
                 ["email"] = ["该邮箱已被使用。"],
             });
-        }
-
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
-        if (await db.Users.AnyAsync(cancellationToken))
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            return Results.Conflict(new ApiError("already_initialized", "平台已完成初始化。"));
         }
 
         var user = await users.CreateAsync(
@@ -205,11 +246,16 @@ public static class SetupEndpoints
             "platform",
             null,
             null,
-            httpContext.Connection.RemoteIpAddress?.ToString(),
+            httpContext.GetClientIp(),
             cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
 
         return Results.Ok(new CompleteSetupResponse(user.Id, user.UserName, user.DisplayName));
     }
+
+    private static Task<bool> IsInitializedAsync(Mc609DbContext db, CancellationToken cancellationToken)
+        => db.PlatformSettings.AnyAsync(
+            x => x.Key == PlatformSettingKeys.InitializedAt,
+            cancellationToken);
 }

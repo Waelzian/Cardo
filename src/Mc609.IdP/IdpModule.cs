@@ -43,6 +43,8 @@ public static class IdpModule
         services.AddScoped<AuthorizeService>();
         services.AddScoped<DeviceAuthorizationService>();
         services.AddScoped<TokenIssuer>();
+        services.AddScoped<TokenGrantTransaction>();
+        services.AddScoped<OidcGrantPolicy>();
         services.AddScoped<TokenEndpointService>();
         services.AddScoped<AuthorizationCodeGrantHandler>();
         services.AddScoped<RefreshTokenGrantHandler>();

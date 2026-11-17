@@ -31,12 +31,12 @@ public static class AuthEndpoints
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.UserName) || string.IsNullOrEmpty(request.Password))
+        var userNameError = Validation.ValidateUserName(request.UserName);
+        if (userNameError is not null
+            || string.IsNullOrEmpty(request.Password)
+            || request.Password.Length > PasswordPolicy.MaxLength)
         {
-            return Results.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["userName"] = ["请输入登录名和密码。"],
-            });
+            return Error(StatusCodes.Status401Unauthorized, "invalid_credentials", "登录名或密码不正确。");
         }
 
         var outcome = await login.LoginAsync(

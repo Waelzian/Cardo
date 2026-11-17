@@ -19,6 +19,23 @@ public static class RateLimiting
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
+            // 账户与管理 API 的兜底桶：在鉴权之前执行，先挡住无效凭据的高频请求。
+            // 细粒度策略仍由各端点上的 RequireRateLimiting 负责。
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+            {
+                if (context.Request.Path.StartsWithSegments("/api/account"))
+                {
+                    return GlobalWindow(context, "account-api", permitLimit: 300, window: TimeSpan.FromMinutes(1));
+                }
+
+                if (context.Request.Path.StartsWithSegments("/api"))
+                {
+                    return GlobalWindow(context, "management-api", permitLimit: 600, window: TimeSpan.FromMinutes(1));
+                }
+
+                return RateLimitPartition.GetNoLimiter("unlimited");
+            });
+
             options.AddPolicy(RateLimitPolicies.Login, context =>
                 FixedWindow(context, permitLimit: 30, window: TimeSpan.FromMinutes(1)));
 
@@ -69,10 +86,17 @@ public static class RateLimiting
         HttpContext context,
         int permitLimit,
         TimeSpan window)
-    {
-        var key = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        => Partition(ClientIp(context), permitLimit, window);
 
-        return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+    private static RateLimitPartition<string> GlobalWindow(
+        HttpContext context,
+        string bucket,
+        int permitLimit,
+        TimeSpan window)
+        => Partition($"{bucket}:{ClientIp(context)}", permitLimit, window);
+
+    private static RateLimitPartition<string> Partition(string key, int permitLimit, TimeSpan window)
+        => RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = permitLimit,
             Window = window,
@@ -80,5 +104,7 @@ public static class RateLimiting
             QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
             AutoReplenishment = true,
         });
-    }
+
+    private static string ClientIp(HttpContext context)
+        => context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 }

@@ -7,7 +7,6 @@ using Mc609.Platform;
 using Mc609.Shared;
 using Mc609.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
@@ -188,6 +187,16 @@ public sealed class ClientAdminService(
             existingResourceIds: existingResourceIds);
 
         var wasEnabled = client.Enabled;
+        var previousOfflineAccess = client.AllowOfflineAccess;
+        var previousScopeNames = client.AllowedScopes
+            .Where(x => x.Scope is not null)
+            .Select(x => x.Scope!.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        var previousResourceIdentifiers = client.AllowedResources
+            .Where(x => x.Resource is not null)
+            .Select(x => x.Resource!.Identifier)
+            .ToHashSet(StringComparer.Ordinal);
+
         var now = clock.UtcNow;
         client.DisplayName = input.DisplayName.Trim();
         client.Description = Clean(input.Description);
@@ -202,6 +211,15 @@ public sealed class ClientAdminService(
         SyncRedirectUris(client, input.RedirectUris, input.PostLogoutRedirectUris, now);
         SyncAllowed(client, resources, scopes, now);
 
+        var currentScopeNames = scopes.Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+        var removedScopes = previousScopeNames
+            .Where(scope => !currentScopeNames.Contains(scope))
+            .ToList();
+        var currentResourceIdentifiers = resources.Select(x => x.Identifier).ToHashSet(StringComparer.Ordinal);
+        var removedResources = previousResourceIdentifiers
+            .Where(identifier => !currentResourceIdentifiers.Contains(identifier))
+            .ToList();
+
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         try
@@ -213,13 +231,46 @@ public sealed class ClientAdminService(
             throw BusinessErrorException.Conflict("concurrency_conflict", "该客户端已被他人修改，请刷新后重试。");
         }
 
+        var npgsqlTransaction = transaction.AsNpgsql();
+
         // 停用客户端时立即撤销其全部运行面令牌与待处理授权。
         if (wasEnabled && !input.Enabled)
         {
             await revocations.RevokeByClientAsync(
                 client.ClientId,
                 cancellationToken,
-                CurrentTransaction(transaction));
+                npgsqlTransaction);
+        }
+        else if (input.Enabled
+                 && ((previousOfflineAccess && !input.AllowOfflineAccess)
+                     || removedScopes.Contains(Mc609Scopes.OfflineAccess)))
+        {
+            // 关闭离线访问：该客户端的 refresh 族全部失效。
+            await revocations.RevokeFamiliesByClientAsync(
+                client.ClientId,
+                cancellationToken,
+                npgsqlTransaction);
+        }
+        else if (input.Enabled)
+        {
+            // 移除资源或 scope 时只撤销受影响的 refresh 族（含其 access token）。
+            foreach (var resourceIdentifier in removedResources)
+            {
+                await revocations.RevokeFamiliesByClientResourceAsync(
+                    client.ClientId,
+                    resourceIdentifier,
+                    cancellationToken,
+                    npgsqlTransaction);
+            }
+
+            foreach (var scopeName in removedScopes)
+            {
+                await revocations.RevokeFamiliesByClientScopeAsync(
+                    client.ClientId,
+                    scopeName,
+                    cancellationToken,
+                    npgsqlTransaction);
+            }
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -244,7 +295,7 @@ public sealed class ClientAdminService(
         await revocations.RevokeByClientAsync(
             client.ClientId,
             cancellationToken,
-            CurrentTransaction(transaction));
+            transaction.AsNpgsql());
 
         db.OidcClients.Remove(client);
         await db.SaveChangesAsync(cancellationToken);
@@ -613,7 +664,4 @@ public sealed class ClientAdminService(
             detail,
             null,
             cancellationToken);
-
-    private static NpgsqlTransaction CurrentTransaction(IDbContextTransaction transaction)
-        => (NpgsqlTransaction)transaction.GetDbTransaction();
 }

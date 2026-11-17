@@ -89,11 +89,11 @@ const UserProfileForm = forwardRef<UserProfileFormHandle, Props>(function UserPr
         label="显示名称"
         rules={[{ required: true, message: '请输入显示名称。' }, { max: 128 }]}
       >
-        <Input />
+        <Input maxLength={128} />
       </Form.Item>
 
       <Form.Item name="email" label="邮箱" rules={[{ type: 'email', message: '邮箱格式不正确。' }]}>
-        <Input placeholder="you@example.com" />
+        <Input placeholder="you@example.com" maxLength={256} />
       </Form.Item>
 
       <Form.Item name="roleIds" label="角色">

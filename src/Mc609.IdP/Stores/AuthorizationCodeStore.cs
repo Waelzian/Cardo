@@ -74,13 +74,17 @@ public sealed class AuthorizationCodeStore(NpgsqlDataSource dataSource)
         return row?.ToRecord();
     }
 
-    /// <summary>原子兑换。返回 Replay=true 表示码已被使用过。</summary>
+    /// <summary>原子兑换。必须在令牌签发事务内执行；返回 Replay=true 表示码已被使用过。</summary>
     public async Task<AuthorizationCodeRedemption> RedeemAsync(
         string codeHash,
         string clientId,
         string redirectUri,
+        NpgsqlTransaction transaction,
         CancellationToken cancellationToken)
     {
+        var connection = transaction.Connection
+                         ?? throw new InvalidOperationException("令牌事务没有关联连接。");
+
         const string update = $"""
             UPDATE identity.authorization_codes
             SET used_at = now()
@@ -92,10 +96,10 @@ public sealed class AuthorizationCodeStore(NpgsqlDataSource dataSource)
             RETURNING {SelectColumns}
             """;
 
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var row = await connection.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
             update,
             new { codeHash, clientId, redirectUri },
+            transaction,
             cancellationToken: cancellationToken));
 
         if (row is not null)
@@ -112,6 +116,7 @@ public sealed class AuthorizationCodeStore(NpgsqlDataSource dataSource)
         var usedAt = await connection.QuerySingleOrDefaultAsync<DateTime?>(new CommandDefinition(
             check,
             new { codeHash },
+            transaction,
             cancellationToken: cancellationToken));
 
         return new AuthorizationCodeRedemption(null, Replay: usedAt is not null, Exists: usedAt is not null);

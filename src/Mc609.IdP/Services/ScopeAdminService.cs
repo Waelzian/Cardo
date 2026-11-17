@@ -1,6 +1,7 @@
 using Mc609.Data;
 using Mc609.Data.Entities;
 using Mc609.IdP.Models;
+using Mc609.IdP.Stores;
 using Mc609.Platform;
 using Mc609.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
@@ -10,6 +11,7 @@ namespace Mc609.IdP.Services;
 /// <summary>Scope 管理。名称为全局唯一且创建后不可变；平台内置 Scope 不可编辑或删除。</summary>
 public sealed class ScopeAdminService(
     Mc609DbContext db,
+    TokenRevocationStore revocations,
     AuditLogWriter audit,
     IClock clock)
 {
@@ -177,7 +179,7 @@ public sealed class ScopeAdminService(
     }
 
     /// <summary>
-    /// 删除 Scope。已签发的令牌保留到过期，新的授权请求不再能申请该 Scope。
+    /// 删除 Scope。所有携带该 Scope 的 refresh 族立即撤销，新的授权请求不再能申请。
     /// </summary>
     public async Task DeleteAsync(
         Guid scopeId,
@@ -204,9 +206,16 @@ public sealed class ScopeAdminService(
             .Where(x => x.ScopeName == scope.Name)
             .ToListAsync(cancellationToken);
 
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await revocations.RevokeFamiliesByScopeAsync(
+            scope.Name,
+            cancellationToken,
+            transaction.AsNpgsql());
+
         db.OidcConsents.RemoveRange(consents);
         db.OidcScopes.Remove(scope);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         await WriteAuditAsync("oidc.scope.deleted", actorId, actorName, scope.Id, cancellationToken);
     }

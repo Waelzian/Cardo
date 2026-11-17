@@ -83,11 +83,11 @@ export default function CreateUserModal({
             { pattern: /^[A-Za-z0-9._-]+$/, message: '只能包含字母、数字、点、下划线和连字符。' },
           ]}
         >
-          <Input placeholder="登录名" autoFocus />
+          <Input placeholder="登录名" autoFocus maxLength={64} />
         </Form.Item>
 
         <Form.Item name="displayName" label="显示名称">
-          <Input placeholder="显示名称" />
+          <Input placeholder="显示名称" maxLength={128} />
         </Form.Item>
 
         <Form.Item
@@ -95,7 +95,7 @@ export default function CreateUserModal({
           label="邮箱"
           rules={[{ type: 'email', message: '邮箱格式不正确。' }]}
         >
-          <Input placeholder="you@example.com" />
+          <Input placeholder="you@example.com" maxLength={256} />
         </Form.Item>
 
         <Form.Item name="roleIds" label="角色">

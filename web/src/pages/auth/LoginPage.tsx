@@ -181,7 +181,7 @@ export default function LoginPage() {
               label="登录名"
               rules={[{ required: true, message: '请输入登录名。' }]}
             >
-              <Input placeholder="登录名" autoComplete="username" autoFocus />
+              <Input placeholder="登录名" autoComplete="username" autoFocus maxLength={64} />
             </Form.Item>
 
             <Form.Item
@@ -189,7 +189,7 @@ export default function LoginPage() {
               label="密码"
               rules={[{ required: true, message: '请输入密码。' }]}
             >
-              <Input.Password placeholder="密码" autoComplete="current-password" />
+              <Input.Password placeholder="密码" autoComplete="current-password" maxLength={128} />
             </Form.Item>
 
             <Button type="primary" htmlType="submit" block loading={busy}>

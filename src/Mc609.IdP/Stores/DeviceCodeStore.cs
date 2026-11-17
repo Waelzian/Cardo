@@ -205,12 +205,16 @@ public sealed class DeviceCodeStore(NpgsqlDataSource dataSource)
         return new DevicePollResult(DevicePollState.Pending, record);
     }
 
-    /// <summary>原子消费已批准的设备码；并发轮询只有一个能成功。</summary>
+    /// <summary>原子消费已批准的设备码；必须在令牌签发事务内执行，并发轮询只有一个能成功。</summary>
     public async Task<DeviceCodeRecord?> TryConsumeAsync(
         string deviceCodeHash,
         string clientId,
+        NpgsqlTransaction transaction,
         CancellationToken cancellationToken)
     {
+        var connection = transaction.Connection
+                         ?? throw new InvalidOperationException("令牌事务没有关联连接。");
+
         const string sql = $"""
             UPDATE identity.device_codes
             SET status = 'consumed'
@@ -221,10 +225,10 @@ public sealed class DeviceCodeStore(NpgsqlDataSource dataSource)
             RETURNING {SelectColumns}
             """;
 
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var row = await connection.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
             sql,
             new { deviceCodeHash, clientId },
+            transaction,
             cancellationToken: cancellationToken));
 
         return row?.ToRecord();

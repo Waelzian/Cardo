@@ -206,7 +206,7 @@ export default function PlatformSettingsCard() {
               label="发件人"
               rules={[{ required: true, message: '请填写发件人地址。' }]}
             >
-              <Input placeholder="noreply@example.com" />
+              <Input placeholder="noreply@example.com" maxLength={256} />
             </Form.Item>
           </>
         )}
@@ -231,6 +231,7 @@ export default function PlatformSettingsCard() {
               placeholder="收件地址"
               value={testTo}
               onChange={(event) => setTestTo(event.target.value)}
+              maxLength={256}
               style={{ width: 220 }}
             />
             <Button icon={<SendOutlined />} onClick={handleTestEmail} loading={testing}>

@@ -243,7 +243,7 @@ export default function SetupPage() {
               rules={[{ required: true, message: '请填写登录名。' }]}
               extra="3 到 64 个字符，可使用字母、数字、点、下划线和连字符。"
             >
-              <Input placeholder="admin" autoComplete="off" />
+              <Input placeholder="admin" autoComplete="off" maxLength={64} />
             </Form.Item>
 
             <Form.Item name="displayName" label="显示名称">
@@ -255,7 +255,7 @@ export default function SetupPage() {
               label="邮箱"
               rules={[{ type: 'email', message: '邮箱格式不正确。' }]}
             >
-              <Input placeholder="admin@example.com" autoComplete="off" />
+              <Input placeholder="admin@example.com" autoComplete="off" maxLength={256} />
             </Form.Item>
 
             <Form.Item
@@ -267,7 +267,7 @@ export default function SetupPage() {
               ]}
               extra="至少 10 个字符，需要包含字母和数字。"
             >
-              <Input.Password placeholder="设置初始密码" autoComplete="new-password" />
+              <Input.Password placeholder="设置初始密码" autoComplete="new-password" maxLength={128} />
             </Form.Item>
 
             <Form.Item
@@ -285,7 +285,7 @@ export default function SetupPage() {
                 }),
               ]}
             >
-              <Input.Password placeholder="再次输入密码" autoComplete="new-password" />
+              <Input.Password placeholder="再次输入密码" autoComplete="new-password" maxLength={128} />
             </Form.Item>
           </>
         )}
@@ -346,7 +346,7 @@ export default function SetupPage() {
                   label="发件人"
                   rules={[{ required: true, message: '请填写发件人地址。' }]}
                 >
-                  <Input placeholder="noreply@example.com" />
+                  <Input placeholder="noreply@example.com" maxLength={256} />
                 </Form.Item>
 
                 <Divider />
@@ -356,7 +356,7 @@ export default function SetupPage() {
                   label="测试收件地址"
                   rules={[{ type: 'email', message: '邮箱格式不正确。' }]}
                 >
-                  <Input placeholder="填写后可先发一封测试邮件" />
+                  <Input placeholder="填写后可先发一封测试邮件" maxLength={256} />
                 </Form.Item>
 
                 <Button onClick={handleTestEmail} loading={emailBusy}>

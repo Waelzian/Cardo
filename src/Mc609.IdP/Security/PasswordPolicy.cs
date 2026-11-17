@@ -1,11 +1,12 @@
 using Mc609.Platform;
+using Mc609.Shared;
 
 namespace Mc609.IdP.Security;
 
 /// <summary>密码规则。策略来自平台设置，所有设置密码的入口都必须走这里。</summary>
 public static class PasswordPolicy
 {
-    public const int MaxLength = 128;
+    public const int MaxLength = Mc609Limits.PasswordMaxLength;
 
     public static string? Validate(string? password, PasswordPolicySettings settings)
     {

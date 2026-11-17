@@ -10,6 +10,7 @@ using Mc609.Shared;
 using Mc609.Shared.Abstractions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Logging;
 
 namespace Mc609.Management.Endpoints;
 
@@ -109,7 +110,7 @@ public static class PlatformEndpoints
             "platform",
             null,
             null,
-            httpContext.Connection.RemoteIpAddress?.ToString(),
+            httpContext.GetClientIp(),
             cancellationToken);
 
         var snapshot = await store.GetAsync(cancellationToken);
@@ -120,6 +121,7 @@ public static class PlatformEndpoints
         TestEmailRequest request,
         PlatformSettingsStore store,
         IEmailSender emailSender,
+        ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
         var emailError = Validation.ValidateOptionalEmail(request.To);
@@ -146,7 +148,11 @@ public static class PlatformEndpoints
         }
         catch (Exception ex)
         {
-            return Results.Ok(new TestEmailResponse(false, ex.Message));
+            loggerFactory
+                .CreateLogger("Mc609.Management.Endpoints.PlatformEndpoints")
+                .LogWarning(ex, "发送测试邮件失败。");
+
+            return Results.Ok(new TestEmailResponse(false, "发送失败，请检查邮件配置或查看服务日志。"));
         }
     }
 
