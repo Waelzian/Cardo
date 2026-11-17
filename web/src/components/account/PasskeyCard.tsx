@@ -142,13 +142,14 @@ export default function PasskeyCard({ security }: Props) {
             />
           ) : null}
 
-          <div className="table-wrap" style={{ padding: '24px 24px 0' }}>
+          <div className="table-wrap">
             <Table
               rowKey="id"
               size="middle"
               dataSource={security.passkeys}
               columns={columns}
               pagination={false}
+              scroll={{ x: 730 }}
               locale={{ emptyText: '还没有通行密钥。添加后，用指纹或面容就能登录。' }}
             />
           </div>
@@ -176,7 +177,7 @@ export default function PasskeyCard({ security }: Props) {
         destroyOnHidden
       >
         <Form form={form} layout="vertical" onFinish={(values) => add.mutate(values.name?.trim() || null)}>
-          <Form.Item name="name" label="给这台设备起个名字" extra="例如 MacBook 指纹、YubiKey。留空就用设备默认名称。">
+          <Form.Item name="name" label="给这台设备起个名字" extra="留空就用设备默认名称。">
             <Input autoFocus />
           </Form.Item>
         </Form>

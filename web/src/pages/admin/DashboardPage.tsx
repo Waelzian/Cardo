@@ -138,7 +138,7 @@ export default function DashboardPage() {
 
           <div className="overview-grid">
             <div className="overview-main">
-              <Panel title="最近加入的用户" extra={`${recent.data?.total ?? 0} 个用户`}>
+              <Panel title="最近加入的用户" extra={`${recent.data?.total ?? 0} 个用户`} flush>
                 {recent.isError ? (
                   <StateView kind="error" onRetry={() => recent.refetch()} />
                 ) : (
@@ -150,6 +150,7 @@ export default function DashboardPage() {
                       columns={columns}
                       loading={recent.isLoading}
                       pagination={false}
+                      scroll={{ x: 740 }}
                       locale={{
                         emptyText: (
                           <StateView

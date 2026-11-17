@@ -145,7 +145,6 @@ export default function ClientBasicsCard({
           name="consentMode"
           label="授权方式"
           style={{ marginTop: 16 }}
-          extra="预授权不会显示普通授权范围的同意页；offline_access 仍需用户确认。"
         >
           <Select
             options={[

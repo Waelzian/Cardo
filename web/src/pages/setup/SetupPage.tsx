@@ -229,7 +229,6 @@ export default function SetupPage() {
               name="publicBaseUrl"
               label="访问地址"
               rules={[{ required: true, message: '请填写访问地址。' }]}
-              extra="对外访问的完整地址，例如 https://sso.example.com"
             >
               <Input placeholder="https://sso.example.com" />
             </Form.Item>

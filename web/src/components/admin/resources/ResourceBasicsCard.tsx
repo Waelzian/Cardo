@@ -83,7 +83,7 @@ export default function ResourceBasicsCard({
         <Form.Item label="资源标识符">
           <Typography.Text code>{resource.summary.identifier}</Typography.Text>
           <Typography.Paragraph type="secondary" style={{ marginBottom: 0, marginTop: 4 }}>
-            这是访问凭证里的资源标识，创建后不可更改。
+            创建后不可更改。
           </Typography.Paragraph>
         </Form.Item>
 

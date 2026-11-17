@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Alert,
@@ -15,7 +15,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
 import { useGroups, useRoles, useUser, useUserSessions } from '../../hooks';
 import type { UserStatus } from '../../api/types';
-import UserProfileForm from '../../components/admin/UserProfileForm';
+import UserProfileForm, { type UserProfileFormHandle } from '../../components/admin/UserProfileForm';
 import InvitationResultModal from '../../components/InvitationResultModal';
 import SessionTable from '../../components/SessionTable';
 import Page from '../../components/layout/Page';
@@ -42,6 +42,9 @@ export default function UserDetailPage() {
   const [invitation, setInvitation] = useState<{ url: string; expiresAt: string; emailSent: boolean } | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState('');
+  const [tab, setTab] = useState('profile');
+  const [profileSaving, setProfileSaving] = useState(false);
+  const profileRef = useRef<UserProfileFormHandle>(null);
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['user', id] });
@@ -164,10 +167,16 @@ export default function UserDetailPage() {
                 </Button>
               </Popconfirm>
             ) : (
-              <Button type="primary" onClick={() => setStatus.mutate('active')} loading={setStatus.isPending}>
+              <Button onClick={() => setStatus.mutate('active')} loading={setStatus.isPending}>
                 启用账号
               </Button>
             )}
+
+            {tab === 'profile' ? (
+              <Button type="primary" loading={profileSaving} onClick={() => profileRef.current?.submit()}>
+                保存
+              </Button>
+            ) : null}
           </>
         }
       />
@@ -187,15 +196,19 @@ export default function UserDetailPage() {
           <Tabs
             key={id}
             className="section-tabs"
+            activeKey={tab}
+            onChange={setTab}
             items={[
               {
                 key: 'profile',
                 label: '资料与权限',
                 children: (
                   <UserProfileForm
+                    ref={profileRef}
                     user={detail}
                     groups={groups.data ?? []}
                     roles={roles.data ?? []}
+                    onSavingChange={setProfileSaving}
                   />
                 ),
               },
@@ -286,7 +299,7 @@ export default function UserDetailPage() {
           </Panel>
 
           <Panel title="安全操作">
-            <p className="text-secondary" style={{ fontSize: 13, marginBottom: 14 }}>
+            <p className="text-secondary" style={{ fontSize: 13, marginBottom: 12 }}>
               重置多因素认证会清除验证器与全部通行密钥，并结束该用户所有会话。
             </p>
             <Button
@@ -300,7 +313,7 @@ export default function UserDetailPage() {
           </Panel>
 
           <Panel title="危险操作">
-            <p className="text-secondary" style={{ fontSize: 13, marginBottom: 14 }}>
+            <p className="text-secondary" style={{ fontSize: 13, marginBottom: 12 }}>
               删除会清理该用户的凭据、通行密钥、用户组关系、邀请与全部会话，审计记录保留。
             </p>
             <Button danger block onClick={() => setDeleteOpen(true)}>

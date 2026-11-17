@@ -10,7 +10,7 @@ import ErrorBoundary from './components/layout/ErrorBoundary';
 import { ApiError } from './api/http';
 import { themeConfig } from './theme/tokens';
 import './theme/theme.css';
-import './theme/fluent.css';
+import './theme/auth.css';
 import './theme/skeleton.css';
 
 const queryClient = new QueryClient({
@@ -36,7 +36,12 @@ const queryClient = new QueryClient({
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <ConfigProvider locale={zhCN} theme={themeConfig} button={{ autoInsertSpace: false }}>
+    <ConfigProvider
+      locale={zhCN}
+      theme={themeConfig}
+      button={{ autoInsertSpace: false }}
+      form={{ requiredMark: false }}
+    >
       <AntApp>
         <QueryClientProvider client={queryClient}>
           <ErrorBoundary>

@@ -192,7 +192,7 @@ export default function LoginPage() {
               <Input.Password placeholder="密码" autoComplete="current-password" />
             </Form.Item>
 
-            <Button type="primary" htmlType="submit" block size="large" loading={busy}>
+            <Button type="primary" htmlType="submit" block loading={busy}>
               登录
             </Button>
           </Form>
@@ -200,7 +200,7 @@ export default function LoginPage() {
           {isPasskeySupported() ? (
             <>
               <Divider plain />
-              <Button block size="large" onClick={handlePasskeyLogin} loading={busy}>
+              <Button block onClick={handlePasskeyLogin} loading={busy}>
                 使用通行密钥
               </Button>
             </>
@@ -229,7 +229,7 @@ export default function LoginPage() {
               />
             </Form.Item>
 
-            <Button type="primary" htmlType="submit" block size="large" loading={busy}>
+            <Button type="primary" htmlType="submit" block loading={busy}>
               继续
             </Button>
           </Form>
@@ -268,9 +268,9 @@ export default function LoginPage() {
               flexWrap: 'wrap',
               padding: 16,
               marginBottom: 20,
-              border: '1px solid var(--f-rule)',
-              borderRadius: 8,
-              background: 'rgba(255, 255, 255, 0.72)',
+              border: '1px solid var(--rule)',
+              borderRadius: 'var(--r-card)',
+              background: 'var(--surface-muted)',
             }}
           >
             <TotpQrCode value={enrollment.otpAuthUri} size={160} />
@@ -307,7 +307,7 @@ export default function LoginPage() {
               />
             </Form.Item>
 
-            <Button type="primary" htmlType="submit" block size="large" loading={busy}>
+            <Button type="primary" htmlType="submit" block loading={busy}>
               绑定
             </Button>
           </Form>

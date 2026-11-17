@@ -110,8 +110,7 @@ export default function DevicePage() {
               style={{ letterSpacing: 4, fontSize: 20, textAlign: 'center' }}
             />
           </Form.Item>
-          <Button type="primary" htmlType="submit" block size="large">
-            继续
+          <Button type="primary" htmlType="submit" block>            继续
           </Button>
         </Form>
       </AuthShell>

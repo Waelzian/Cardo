@@ -133,7 +133,7 @@ export default function InvitePage() {
           <Input.Password placeholder="再次输入密码" autoComplete="new-password" />
         </Form.Item>
 
-        <Button type="primary" htmlType="submit" block size="large" loading={accept.isPending}>
+        <Button type="primary" htmlType="submit" block loading={accept.isPending}>
           设置密码并激活
         </Button>
       </Form>

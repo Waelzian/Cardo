@@ -144,7 +144,7 @@ export default function RoleFormModal({
                 {groups.map(([group, permissions]) => (
                   <div key={group}>
                     <Typography.Text strong>{group}</Typography.Text>
-                    <div style={{ marginTop: 6 }}>
+                    <div style={{ marginTop: 8 }}>
                       <Space direction="vertical" size={4}>
                         {permissions.map((permission) => (
                           <Checkbox key={permission.value} value={permission.value}>

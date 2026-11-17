@@ -156,7 +156,7 @@ function OverviewSkeleton() {
         ))}
       </div>
       <div className="overview-grid">
-        <SkSection title={112} extra={56}>
+        <SkSection title={112} extra={56} flush>
           <TableSkeleton rows={4} columns={5} />
         </SkSection>
         <aside className="detail-aside">
@@ -297,7 +297,7 @@ function PortalSkeleton() {
             <Field label={104} control="switch" />
           </div>
         </SkSection>
-        <SkSection title={88} extra={40}>
+        <SkSection title={88} extra={40} flush>
           <TableSkeleton rows={3} columns={5} />
         </SkSection>
       </div>

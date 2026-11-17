@@ -146,7 +146,6 @@ export default function PlatformSettingsCard() {
           name="publicBaseUrl"
           label="访问地址"
           rules={[{ required: true, message: '请填写访问地址。' }]}
-          extra="对外访问的完整地址，通行密钥与邮件链接都以它为准，例如 https://sso.example.com"
         >
           <Input placeholder="https://sso.example.com" />
         </Form.Item>
@@ -220,25 +219,25 @@ export default function PlatformSettingsCard() {
       </Form>
 
       {settings.data?.smtp.enabled && (
-        <Alert
-          style={{ marginTop: 24 }}
-          type="info"
-          showIcon
-          message="测试邮件使用已保存的配置发送，修改后请先保存。"
-          action={
-            <Space>
-              <Input
-                placeholder="收件地址"
-                value={testTo}
-                onChange={(event) => setTestTo(event.target.value)}
-                style={{ width: 220 }}
-              />
-              <Button icon={<SendOutlined />} onClick={handleTestEmail} loading={testing}>
-                发送测试
-              </Button>
-            </Space>
-          }
-        />
+        <>
+          <Alert
+            style={{ marginTop: 24 }}
+            type="info"
+            showIcon
+            message="测试邮件使用已保存的配置发送，修改后请先保存。"
+          />
+          <Space style={{ marginTop: 12 }} wrap>
+            <Input
+              placeholder="收件地址"
+              value={testTo}
+              onChange={(event) => setTestTo(event.target.value)}
+              style={{ width: 220 }}
+            />
+            <Button icon={<SendOutlined />} onClick={handleTestEmail} loading={testing}>
+              发送测试
+            </Button>
+          </Space>
+        </>
       )}
     </div>
   );

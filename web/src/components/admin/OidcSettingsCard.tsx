@@ -57,10 +57,6 @@ export default function OidcSettingsCard() {
 
   return (
     <div className="form-wide">
-      <Typography.Paragraph type="secondary">
-        这些是平台默认值。应用可以下浮，但不得超过平台上限；授权码和设备码的有效期不可由应用覆盖。
-      </Typography.Paragraph>
-
       <Alert
         type="info"
         showIcon

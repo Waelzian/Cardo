@@ -168,6 +168,7 @@ export default function ResourceScopesCard({
           dataSource={resource.scopes}
           columns={columns}
           pagination={false}
+          scroll={{ x: 680 }}
           locale={{
             emptyText: (
               <Space direction="vertical" size={8} style={{ padding: 24 }}>
@@ -202,7 +203,7 @@ export default function ResourceScopesCard({
           <Form.Item
             name="name"
             label="授权范围名"
-            extra="全局唯一，建议用 orders.read 这类前缀。创建后不可更改。"
+            extra="全局唯一。创建后不可更改。"
             rules={[
               { required: true, message: '请输入授权范围名。' },
               { pattern: /^[A-Za-z0-9][A-Za-z0-9._:-]*$/, message: '格式不正确。' },

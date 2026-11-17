@@ -77,11 +77,7 @@ export default function SecuritySettingsCard() {
           name="selfRegistrationEnabled"
           label="允许自助注册"
           valuePropName="checked"
-          extra={
-            info.data
-              ? '开启后用户可自行注册，但必须完成邮箱验证才能登录；未配置邮件服务时无法开启。'
-              : undefined
-          }
+          extra={info.data ? '未配置邮件服务时无法开启。' : undefined}
         >
           <Switch />
         </Form.Item>
@@ -96,7 +92,6 @@ export default function SecuritySettingsCard() {
         <Form.Item
           name="passwordMinLength"
           label="最小长度"
-          extra="适用于初始化、邀请激活、注册与管理员建号，范围 10 到 64。"
         >
           <InputNumber min={10} max={64} style={{ width: 200 }} />
         </Form.Item>
@@ -143,7 +138,6 @@ export default function SecuritySettingsCard() {
             name="mfaPasskeySatisfies"
             label="通行密钥满足多因素认证"
             valuePropName="checked"
-            extra="关闭后，即使用通行密钥登录，也仍需再输入一次验证器验证码。"
           >
             <Switch />
           </Form.Item>

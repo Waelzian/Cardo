@@ -294,15 +294,14 @@ a:hover {
 .nav-group-label {
   padding: 0 10px 6px;
   color: var(--ink-3);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.01em;
 }
 
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   height: 34px;
   padding: 0 10px;
   border-radius: var(--r-ctl);
@@ -649,11 +648,6 @@ a:hover {
   font-size: 12px;
 }
 
-.section .table-wrap {
-  border-radius: 0 0 var(--r-card) var(--r-card);
-  background: var(--surface);
-}
-
 /* ---------- 详情与元数据 ---------- */
 
 .detail-grid {
@@ -679,7 +673,7 @@ a:hover {
   align-items: baseline;
   justify-content: space-between;
   gap: 16px;
-  padding: 9px 0;
+  padding: 10px 0;
   border-bottom: 1px solid var(--rule-soft);
   font-size: 13px;
 }
@@ -715,7 +709,7 @@ a:hover {
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  padding: 48px 24px;
+  padding: 40px 24px;
   text-align: center;
 }
 
@@ -759,13 +753,38 @@ a:hover {
   background: var(--surface);
 }
 
+/* 页面级表格与面板同一材质：白面 + 发丝线 + 圆角 10 */
+.page .table-wrap {
+  border: 1px solid var(--rule);
+  border-radius: var(--r-card);
+  box-shadow: var(--e2);
+}
+
+/* 面板里的表格贴白面，边框交给面板；只有它是面板最后一个区块时才收下圆角 */
+.section .table-wrap {
+  border: 0;
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.section .table-wrap:last-child {
+  border-radius: 0 0 var(--r-card) var(--r-card);
+}
+
+.section-plain .table-wrap:last-child {
+  border-radius: var(--r-card);
+}
+
 .table-wrap .ant-table {
   background: transparent;
 }
 
-.table-wrap .ant-table-thead > tr > th {
+/* 表格皮肤：作用于表格本身而非容器，包没包 table-wrap 都同一套皮肤。
+   选择器层级要压过 Ant Design 运行时生成的样式才生效。 */
+.ant-table-wrapper .ant-table .ant-table-container .ant-table-thead > tr > th {
   height: 40px;
-  padding: 8px 16px;
+  padding: 10px 16px;
   border-bottom: 1px solid var(--rule);
   background: var(--surface-muted);
   color: var(--ink-3);
@@ -773,38 +792,35 @@ a:hover {
   font-weight: 500;
 }
 
-.table-wrap .ant-table-tbody > tr > td {
+.ant-table-wrapper .ant-table .ant-table-container .ant-table-tbody > tr > td {
   height: 48px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--rule-soft);
   background: transparent;
 }
 
-.table-wrap .ant-table-tbody > tr > td:first-child,
-.table-wrap .ant-table-thead > tr > th:first-child {
-  padding-inline-start: 16px;
+/* 放在有内边距的卡片里时，单元格不再叠加内缩，与卡片其他内容同一条左轴 */
+.section-body:not(.flush) .ant-table-wrapper .ant-table .ant-table-container .ant-table-thead > tr > th,
+.section-body:not(.flush) .ant-table-wrapper .ant-table .ant-table-container .ant-table-tbody > tr > td {
+  padding-inline: 0;
 }
 
-.table-wrap .ant-table-tbody > tr > td:last-child,
-.table-wrap .ant-table-thead > tr > th:last-child {
-  padding-inline-end: 16px;
-}
-
-.table-wrap .ant-table-tbody > tr:last-child > td {
+.ant-table-wrapper .ant-table .ant-table-container .ant-table-tbody > tr:last-child > td {
   border-bottom: 0;
 }
 
-.table-wrap .ant-table-tbody > tr.ant-table-row:hover > td {
+.ant-table-wrapper .ant-table .ant-table-container .ant-table-tbody > tr.ant-table-row:hover > td {
   background: #f8f9fb;
 }
 
-.table-wrap .ant-table-placeholder > td {
+.ant-table-wrapper .ant-table .ant-table-container .ant-table-placeholder > td {
   padding: 0;
   border-bottom: 0;
 }
 
-.table-wrap .ant-pagination {
-  padding: 12px 16px;
+.ant-table-wrapper .ant-pagination {
+  margin: 0;
+  padding: 10px 16px;
   border-top: 1px solid var(--rule-soft);
 }
 
@@ -851,7 +867,7 @@ a:hover {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 18px 24px;
+  padding: 20px 24px;
   border-left: 1px solid var(--rule);
 }
 
@@ -1003,7 +1019,7 @@ a:hover {
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .filters .filter-count {
@@ -1022,6 +1038,15 @@ a:hover {
   padding: 14px 0;
 }
 
+/* 标签页内容与标签文案同一条左轴；表格页签贴白面，不加内边距 */
+.section-tabs .ant-tabs-tabpane {
+  padding: 20px;
+}
+
+.section-tabs .ant-tabs-tabpane:has(> .table-wrap) {
+  padding: 0;
+}
+
 .centered-page {
   display: grid;
   place-items: center;
@@ -1033,7 +1058,7 @@ a:hover {
 .auth-actions {
   display: flex;
   gap: 10px;
-  margin-top: 22px;
+  margin-top: 20px;
 }
 
 .auth-actions .ant-btn {
@@ -1051,7 +1076,7 @@ a:hover {
 .ant-alert {
   position: relative;
   align-items: flex-start;
-  padding: 9px 32px 9px 11px;
+  padding: 10px 12px;
   border: 1px solid var(--rule);
   border-radius: 8px;
   background: var(--surface);
@@ -1059,6 +1084,11 @@ a:hover {
   font-size: 13px;
   line-height: 1.5;
   box-shadow: none;
+}
+
+/* 只有真的带关闭按钮时才为它让出右侧空间 */
+.ant-alert:has(.ant-alert-close-icon) {
+  padding-right: 36px;
 }
 
 .ant-alert-with-description {

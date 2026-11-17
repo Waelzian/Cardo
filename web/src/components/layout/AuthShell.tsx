@@ -12,7 +12,7 @@ interface Props {
 /** 认证、邀请、同意、设备激活等入口页的统一外壳：中性底上的单列白卡。 */
 export default function AuthShell({ title, children, footer, wide }: Props) {
   return (
-    <div className="auth-fluent">
+    <div className="auth-entry">
       <main className={wide ? 'fauth-frame wide' : 'fauth-frame'}>
         <section className="fauth-card">
           <span className="fauth-brand" aria-hidden="true">

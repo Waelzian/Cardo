@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { App as AntApp, Button, Form, Input, Select } from 'antd';
+import { forwardRef, useEffect, useImperativeHandle } from 'react';
+import { App as AntApp, Form, Input, Select } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
 import { applyFieldErrors } from '../../lib/formErrors';
@@ -17,9 +17,18 @@ interface Props {
   user: UserDetail;
   groups: Group[];
   roles: RoleInfo[];
+  /** 保存状态上抛给页面，页头的保存按钮据此显示 loading。 */
+  onSavingChange?: (saving: boolean) => void;
 }
 
-export default function UserProfileForm({ user, groups, roles }: Props) {
+export interface UserProfileFormHandle {
+  submit: () => void;
+}
+
+const UserProfileForm = forwardRef<UserProfileFormHandle, Props>(function UserProfileForm(
+  { user, groups, roles, onSavingChange },
+  ref,
+) {
   const [form] = Form.useForm<FormValues>();
   const queryClient = useQueryClient();
   const { message } = AntApp.useApp();
@@ -59,6 +68,13 @@ export default function UserProfileForm({ user, groups, roles }: Props) {
       message.error(error instanceof ApiError ? error.message : '保存失败。');
     },
   });
+
+  useEffect(() => {
+    onSavingChange?.(save.isPending);
+  }, [save.isPending, onSavingChange]);
+
+  // 页头的主操作在表单之外，通过句柄触发同一份校验与提交
+  useImperativeHandle(ref, () => ({ submit: () => form.submit() }), [form]);
 
   return (
     <Form
@@ -103,7 +119,7 @@ export default function UserProfileForm({ user, groups, roles }: Props) {
         />
       </Form.Item>
 
-      <Form.Item name="mfaRequired" label="多因素认证">
+      <Form.Item name="mfaRequired" label="多因素认证" style={{ marginBottom: 0 }}>
         <Select
           style={{ width: 180 }}
           options={[
@@ -113,12 +129,8 @@ export default function UserProfileForm({ user, groups, roles }: Props) {
           ]}
         />
       </Form.Item>
-
-      <div>
-        <Button type="primary" htmlType="submit" loading={save.isPending}>
-          保存资料
-        </Button>
-      </div>
     </Form>
   );
-}
+});
+
+export default UserProfileForm;

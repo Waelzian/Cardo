@@ -118,6 +118,7 @@ export default function ClientSecretsCard({
           dataSource={client.secrets}
           columns={columns}
           pagination={false}
+          scroll={{ x: 560 }}
           locale={{ emptyText: '还没有密钥' }}
         />
       </Space>

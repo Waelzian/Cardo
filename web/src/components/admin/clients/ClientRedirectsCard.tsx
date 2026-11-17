@@ -73,7 +73,7 @@ export default function ClientRedirectsCard({
         <Form.Item
           name="redirectUris"
           label="登录回调地址"
-          extra="每行一个。授权成功后浏览器会跳回这里，授权码只发往已登记地址。"
+          extra="每行一个。"
         >
           <Input.TextArea rows={4} placeholder="https://app.example.com/signin-oidc" />
         </Form.Item>
@@ -81,7 +81,6 @@ export default function ClientRedirectsCard({
         <Form.Item
           name="postLogoutRedirectUris"
           label="退出后跳转地址"
-          extra="可选。RP-Initiated Logout 只允许跳回已登记地址。"
         >
           <Input.TextArea rows={3} placeholder="https://app.example.com/signed-out" />
         </Form.Item>

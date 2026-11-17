@@ -1,0 +1,217 @@
+/* MC609 · 认证入口：中性底 + 细点阵 + 单色柔光，纯白卡片。
+   不使用位图背景；权威说明见 docs/界面设计规范.md。 */
+
+.auth-entry {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 48px 24px;
+  color: var(--ink);
+  font-family: var(--sans);
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(900px 520px at 50% -14%, rgba(124, 58, 237, 0.07), transparent 62%),
+    radial-gradient(rgba(22, 24, 29, 0.04) 1px, transparent 1px);
+  background-size: auto, 24px 24px;
+}
+
+/* 品牌几何：超大、极淡的六边形线稿，作为背景水印 */
+.auth-fluent::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='50,2 94,26 94,74 50,98 6,74 6,26' fill='none' stroke='%237c3aed' stroke-width='0.7'/%3E%3Cpolygon points='50,11 85,31 85,69 50,89 15,69 15,31' fill='none' stroke='%237c3aed' stroke-width='0.45'/%3E%3C/svg%3E")
+    center / min(76vmin, 720px) no-repeat;
+  opacity: 0.055;
+}
+
+.fauth-frame {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 400px;
+}
+.fauth-frame.wide {
+  max-width: 520px;
+}
+
+.fauth-brand {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 16px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.fauth-brand img {
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+
+.fauth-card {
+  padding: 32px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--e8);
+  animation: fauth-in 240ms var(--ease) both;
+}
+
+@keyframes fauth-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fauth-title {
+  margin: 0 0 20px;
+  font-family: var(--display);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+/* ---------- 表单与控件 ---------- */
+
+.fauth-card .ant-form-item {
+  margin-bottom: 16px;
+}
+
+.fauth-card .ant-form-item-label > label {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.fauth-card .ant-input,
+.fauth-card .ant-input-affix-wrapper {
+  height: 34px;
+  min-height: 0;
+  border-color: var(--rule);
+  border-radius: var(--r-ctl);
+  background: var(--surface);
+  box-shadow: none;
+  transition: border-color 150ms var(--ease), box-shadow 150ms var(--ease);
+}
+
+/* 带后缀的输入框：内层 input 不再自撑高度，否则密码框会比普通输入框高一截 */
+.fauth-card .ant-input-affix-wrapper .ant-input {
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.fauth-card .ant-input:hover,
+.fauth-card .ant-input-affix-wrapper:hover {
+  border-color: var(--brand-border);
+}
+
+.fauth-card .ant-input:focus,
+.fauth-card .ant-input-focused,
+.fauth-card .ant-input-affix-wrapper-focused {
+  border-color: var(--action);
+  box-shadow: 0 0 0 3px rgba(109, 40, 217, 0.14);
+}
+
+.fauth-card .ant-btn-primary {
+  border-radius: var(--r-ctl);
+  background: var(--action);
+  box-shadow: 0 1px 2px rgba(109, 40, 217, 0.24);
+  font-weight: 500;
+}
+
+.fauth-card .ant-btn-primary:not(:disabled):hover {
+  background: var(--action-hover);
+}
+
+.fauth-card .ant-btn-primary:not(:disabled):active {
+  background: var(--action-pressed);
+}
+
+.fauth-card .ant-btn-default {
+  border-color: var(--rule);
+  border-radius: var(--r-ctl);
+  background: var(--surface);
+  box-shadow: var(--e2);
+}
+
+.fauth-card .ant-btn-default:not(:disabled):hover {
+  border-color: var(--brand-border);
+  color: var(--action);
+  background: #fff;
+}
+
+.fauth-card .ant-btn-link {
+  color: var(--action);
+}
+
+.fauth-card .ant-divider {
+  margin: 20px 0;
+  border-color: var(--rule);
+}
+
+.fauth-foot {
+  margin-top: 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.fauth-foot a,
+.fauth-foot .ant-btn-link {
+  color: var(--action);
+  font-size: 13px;
+}
+
+.fauth-foot a:hover {
+  color: var(--action-hover);
+}
+
+/* ---------- 响应式与降级 ---------- */
+
+@media (max-width: 768px) {
+  .auth-entry {
+    padding: 24px 16px;
+  }
+
+  .fauth-card {
+    padding: 24px;
+  }
+
+  .fauth-title {
+    font-size: 21px;
+  }
+
+  /* 触控目标：窄屏放到 44 */
+  .fauth-card .ant-input,
+  .fauth-card .ant-input-affix-wrapper,
+  .fauth-card .ant-btn {
+    height: 44px;
+  }
+
+  .fauth-card .ant-input-affix-wrapper .ant-input {
+    height: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fauth-card {
+    animation: none;
+  }
+}

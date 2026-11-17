@@ -118,7 +118,7 @@ export default function SecurityPage() {
       </div>
 
       <div id="security-sessions" style={{ marginTop: 24 }}>
-        <Panel title="登录设备" extra={`${data.sessions.length} 台`}>
+        <Panel title="登录设备" extra={`${data.sessions.length} 台`} flush>
           <SessionTable
             sessions={data.sessions}
             onRevoke={(sid) => revoke.mutate(sid)}

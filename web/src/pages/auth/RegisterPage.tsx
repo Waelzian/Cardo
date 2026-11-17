@@ -202,7 +202,6 @@ export default function RegisterPage() {
           type="primary"
           htmlType="submit"
           block
-          size="large"
           loading={register.isPending}
           disabled={status.data ? !status.data.emailDeliveryAvailable : false}
         >

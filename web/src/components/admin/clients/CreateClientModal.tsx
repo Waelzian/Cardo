@@ -187,7 +187,6 @@ export default function CreateClientModal({
           name="allowOfflineAccess"
           label="允许离线访问"
           valuePropName="checked"
-          extra={type === 'service' ? '服务应用直接用自己的密钥换令牌，不发刷新令牌。' : '实际签发仍需用户单独确认。'}
         >
           <Switch disabled={!['web', 'spa', 'native', 'device'].includes(type)} />
         </Form.Item>
