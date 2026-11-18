@@ -100,6 +100,21 @@ export default function ClientScopesCard({
           message="这里配置的是管理员上限。用户或管理员实际授予的授权范围不能超过这个范围。"
         />
 
+        {client.warnings.length > 0 ? (
+          <Alert
+            type="warning"
+            showIcon
+            message="部分资源没有任何业务授权范围"
+            description={
+              <ul style={{ margin: 0, paddingInlineStart: 18 }}>
+                {client.warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
+            }
+          />
+        ) : null}
+
         {(resources.data ?? []).length === 0 ? (
           <Alert
             type="warning"

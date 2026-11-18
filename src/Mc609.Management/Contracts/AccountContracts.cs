@@ -33,6 +33,7 @@ public sealed record SessionResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset LastSeenAt,
     DateTimeOffset ExpiresAt,
+    DateTimeOffset AbsoluteExpiresAt,
     bool IsCurrent);
 
 public sealed record PasskeyResponse(
@@ -88,6 +89,19 @@ public sealed record AuthorizedScopeResponse(
     bool IsOfflineAccess,
     bool Revocable,
     DateTimeOffset GrantedAt);
+
+public sealed record StepUpMethodsResponse(bool Password, bool Totp, bool Passkey);
+
+public sealed record StepUpRequest(
+    string Method,
+    string? Password,
+    string? Code,
+    string? CeremonyId,
+    JsonElement? Assertion);
+
+public sealed record StepUpPasskeyBeginResponse(string CeremonyId, JsonElement Options);
+
+public sealed record StepUpResponse(DateTimeOffset ElevatedAt, string Method, int WindowSeconds);
 
 public sealed record TotpBeginResponse(string Secret, string OtpAuthUri);
 

@@ -484,6 +484,18 @@ namespace Mc609.Data.Migrations
                         .HasColumnType("character varying(512)")
                         .HasColumnName("identifier");
 
+                    b.Property<bool>("IncludeEmailClaim")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("include_email_claim");
+
+                    b.Property<bool>("IncludeGroupsClaim")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("include_groups_claim");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");

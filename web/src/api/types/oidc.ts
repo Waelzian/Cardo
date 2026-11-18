@@ -52,6 +52,7 @@ export interface ClientDetail {
   accessTokenLifetimeSeconds: number | null;
   idTokenLifetimeSeconds: number | null;
   refreshTokenLifetimeDays: number | null;
+  warnings: string[];
 }
 
 export interface ClientListResponse {
@@ -131,6 +132,8 @@ export interface ResourceDetail {
   summary: ResourceSummary;
   description: string | null;
   accessTokenLifetimeSeconds: number | null;
+  includeEmailClaim: boolean;
+  includeGroupsClaim: boolean;
   scopes: ScopeInfo[];
 }
 
@@ -140,6 +143,8 @@ export interface CreateResourceRequest {
   description: string | null;
   enabled: boolean;
   accessTokenLifetimeSeconds: number | null;
+  includeEmailClaim: boolean;
+  includeGroupsClaim: boolean;
 }
 
 export interface UpdateResourceRequest {
@@ -147,6 +152,8 @@ export interface UpdateResourceRequest {
   description: string | null;
   enabled: boolean;
   accessTokenLifetimeSeconds: number | null;
+  includeEmailClaim: boolean;
+  includeGroupsClaim: boolean;
 }
 
 export interface CreateScopeRequest {
@@ -213,6 +220,8 @@ export interface OidcSettingsInfo {
   authorizationCodeLifetimeSeconds: number;
   deviceCodeLifetimeSeconds: number;
   devicePollIntervalSeconds: number;
+  internalTokenLifetimeSeconds: number;
+  internalTokenGroupsLimit: number;
   maxAccessTokenLifetimeSeconds: number;
   maxIdTokenLifetimeSeconds: number;
   maxRefreshTokenLifetimeDays: number;
@@ -225,4 +234,6 @@ export interface UpdateOidcSettingsRequest {
   authorizationCodeLifetimeSeconds: number;
   deviceCodeLifetimeSeconds: number;
   devicePollIntervalSeconds: number;
+  internalTokenLifetimeSeconds: number;
+  internalTokenGroupsLimit: number;
 }

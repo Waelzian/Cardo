@@ -23,15 +23,24 @@ public static class AccountEndpoints
         group.MapGet("/sessions", GetSessionsAsync);
         group.MapDelete("/sessions/{sid:guid}", RevokeSessionAsync);
 
+        group.MapGet("/step-up/methods", GetStepUpMethodsAsync);
+        group.MapPost("/step-up/passkey/begin", BeginStepUpPasskeyAsync);
+        group.MapPost("/step-up", StepUpAsync)
+            .RequireRateLimiting(RateLimitPolicies.StepUp);
+
         group.MapPost("/mfa/totp/begin", BeginTotpAsync);
-        group.MapPost("/mfa/totp/confirm", ConfirmTotpAsync);
-        group.MapDelete("/mfa/totp", RemoveTotpAsync);
+        group.MapPost("/mfa/totp/confirm", ConfirmTotpAsync)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
+        group.MapDelete("/mfa/totp", RemoveTotpAsync)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
 
         group.MapGet("/passkeys", GetPasskeysAsync);
         group.MapPost("/passkeys/begin", BeginPasskeyAsync);
-        group.MapPost("/passkeys/complete", CompletePasskeyAsync);
+        group.MapPost("/passkeys/complete", CompletePasskeyAsync)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
         group.MapPut("/passkeys/{id:guid}", RenamePasskeyAsync);
-        group.MapDelete("/passkeys/{id:guid}", DeletePasskeyAsync);
+        group.MapDelete("/passkeys/{id:guid}", DeletePasskeyAsync)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
     }
 
     private static async Task<IResult> GetSecurityAsync(
@@ -119,6 +128,120 @@ public static class AccountEndpoints
             cancellationToken);
 
         return Results.NoContent();
+    }
+
+    private static async Task<IResult> GetStepUpMethodsAsync(
+        System.Security.Claims.ClaimsPrincipal principal,
+        UserService users,
+        StepUpService stepUp,
+        CancellationToken cancellationToken)
+    {
+        var user = await AccountUser.LoadActiveAsync(principal, users, cancellationToken);
+        if (user is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var methods = await stepUp.GetMethodsAsync(user, cancellationToken);
+        return Results.Ok(new StepUpMethodsResponse(methods.Password, methods.Totp, methods.Passkey));
+    }
+
+    private static async Task<IResult> BeginStepUpPasskeyAsync(
+        System.Security.Claims.ClaimsPrincipal principal,
+        UserService users,
+        PasskeyService passkeys,
+        CancellationToken cancellationToken)
+    {
+        var user = await AccountUser.LoadActiveAsync(principal, users, cancellationToken);
+        if (user is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var options = await passkeys.BeginStepUpAsync(user, cancellationToken);
+        return Results.Ok(new StepUpPasskeyBeginResponse(
+            options.CeremonyId,
+            PasskeyEndpoints.ParseOptions(options.OptionsJson)));
+    }
+
+    private static async Task<IResult> StepUpAsync(
+        StepUpRequest request,
+        System.Security.Claims.ClaimsPrincipal principal,
+        UserService users,
+        StepUpService stepUp,
+        SessionStore sessions,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        var user = await AccountUser.LoadActiveAsync(principal, users, cancellationToken);
+        if (user is null || principal.GetSessionId() is not { } sid)
+        {
+            return Results.Unauthorized();
+        }
+
+        var session = await sessions.FindActiveAsync(sid, cancellationToken);
+        if (session is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var method = request.Method?.Trim().ToLowerInvariant();
+        StepUpResult result;
+
+        switch (method)
+        {
+            case "pwd":
+                result = await stepUp.VerifyPasswordAsync(
+                    session,
+                    user,
+                    request.Password ?? string.Empty,
+                    httpContext.GetClientIp(),
+                    cancellationToken);
+                break;
+
+            case "otp":
+                if (string.IsNullOrWhiteSpace(request.Code))
+                {
+                    return Results.ValidationProblem(new Dictionary<string, string[]>
+                    {
+                        ["code"] = ["请输入验证码。"],
+                    });
+                }
+
+                result = await stepUp.VerifyTotpAsync(
+                    session,
+                    user,
+                    request.Code,
+                    httpContext.GetClientIp(),
+                    cancellationToken);
+                break;
+
+            case "fido":
+                if (string.IsNullOrWhiteSpace(request.CeremonyId) || request.Assertion is null)
+                {
+                    return Results.ValidationProblem(new Dictionary<string, string[]>
+                    {
+                        ["assertion"] = ["通行密钥验证不完整，请重试。"],
+                    });
+                }
+
+                result = await stepUp.VerifyPasskeyAsync(
+                    session,
+                    user,
+                    request.CeremonyId,
+                    request.Assertion.Value,
+                    httpContext.GetClientIp(),
+                    cancellationToken);
+                break;
+
+            default:
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["method"] = ["请选择密码、验证器或通行密钥。"],
+                });
+        }
+
+        return Results.Ok(new StepUpResponse(result.ElevatedAt, result.Method, result.WindowSeconds));
     }
 
     private static async Task<IResult> BeginTotpAsync(

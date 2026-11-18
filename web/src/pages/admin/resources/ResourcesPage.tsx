@@ -17,6 +17,8 @@ interface ResourceForm {
   description?: string;
   enabled: boolean;
   accessTokenLifetimeSeconds: number | null;
+  includeEmailClaim: boolean;
+  includeGroupsClaim: boolean;
 }
 
 export default function ResourcesPage() {
@@ -49,6 +51,8 @@ export default function ResourcesPage() {
         description: values.description?.trim() || null,
         enabled: values.enabled,
         accessTokenLifetimeSeconds: values.accessTokenLifetimeSeconds ?? null,
+        includeEmailClaim: values.includeEmailClaim ?? false,
+        includeGroupsClaim: values.includeGroupsClaim ?? false,
       }),
     onSuccess: (resource) => {
       message.success('资源已创建。');
@@ -124,7 +128,12 @@ export default function ResourcesPage() {
             <Button
               type="primary"
               onClick={() => {
-                form.setFieldsValue({ enabled: true, accessTokenLifetimeSeconds: null });
+                form.setFieldsValue({
+                  enabled: true,
+                  accessTokenLifetimeSeconds: null,
+                  includeEmailClaim: false,
+                  includeGroupsClaim: false,
+                });
                 setCreating(true);
               }}
             >
@@ -173,7 +182,12 @@ export default function ResourcesPage() {
                     <Button
                       type="primary"
                       onClick={() => {
-                        form.setFieldsValue({ enabled: true, accessTokenLifetimeSeconds: null });
+                        form.setFieldsValue({
+                          enabled: true,
+                          accessTokenLifetimeSeconds: null,
+                          includeEmailClaim: false,
+                          includeGroupsClaim: false,
+                        });
                         setCreating(true);
                       }}
                     >

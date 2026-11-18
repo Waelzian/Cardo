@@ -27,8 +27,10 @@ public static class AccountProfileEndpoints
         var session = app.MapGroup("/api/account")
             .RequireAuthorization(Mc609Defaults.AccountSessionPolicy);
 
-        session.MapPost("/password", ChangePasswordAsync);
-        session.MapPost("/email/change", RequestEmailChangeAsync);
+        session.MapPost("/password", ChangePasswordAsync)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
+        session.MapPost("/email/change", RequestEmailChangeAsync)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
 
         app.MapPost("/api/account/email/verify", VerifyEmailChangeAsync)
             .RequireRateLimiting(RateLimitPolicies.PublicWrite);

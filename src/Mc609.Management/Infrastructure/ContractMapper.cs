@@ -99,7 +99,8 @@ public static class ContractMapper
                 .ToList(),
             client.AccessTokenLifetimeSeconds,
             client.IdTokenLifetimeSeconds,
-            client.RefreshTokenLifetimeDays);
+            client.RefreshTokenLifetimeDays,
+            client.Warnings);
 
     private static ClientSecretResponse ToResponse(ClientSecretInfo secret)
         => new(secret.Id, secret.Hint, secret.CreatedAt, secret.ExpiresAt, secret.RevokedAt);
@@ -120,6 +121,8 @@ public static class ContractMapper
             ToResponse(resource.Summary),
             resource.Description,
             resource.AccessTokenLifetimeSeconds,
+            resource.IncludeEmailClaim,
+            resource.IncludeGroupsClaim,
             resource.Scopes.Select(ToResponse).ToList());
 
     public static ScopeResponse ToResponse(ScopeInfo scope)
@@ -161,6 +164,7 @@ public static class ContractMapper
             session.CreatedAt,
             session.LastSeenAt,
             session.ExpiresAt,
+            session.AbsoluteExpiresAt,
             currentSid == session.Sid);
 
     public static PasskeyResponse ToResponse(Passkey passkey)

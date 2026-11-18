@@ -19,8 +19,10 @@ public static class AccountAuthorizationEndpoints
             .RequireAuthorization(Mc609Defaults.AccountSessionPolicy);
 
         group.MapGet("", ListAsync);
-        group.MapDelete("/{clientId:guid}", RevokeAsync);
-        group.MapDelete("/{clientId:guid}/offline-access", RevokeOfflineAsync);
+        group.MapDelete("/{clientId:guid}", RevokeAsync)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
+        group.MapDelete("/{clientId:guid}/offline-access", RevokeOfflineAsync)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
     }
 
     private static async Task<IResult> ListAsync(

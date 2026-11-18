@@ -47,7 +47,8 @@ public sealed record ClientDetail(
     IReadOnlyList<ClientScopeInfo> AllowedScopes,
     int? AccessTokenLifetimeSeconds,
     int? IdTokenLifetimeSeconds,
-    int? RefreshTokenLifetimeDays);
+    int? RefreshTokenLifetimeDays,
+    IReadOnlyList<string> Warnings);
 
 public sealed record CreateClientInput(
     string ClientId,
@@ -107,6 +108,8 @@ public sealed record ResourceDetail(
     ResourceSummary Summary,
     string? Description,
     int? AccessTokenLifetimeSeconds,
+    bool IncludeEmailClaim,
+    bool IncludeGroupsClaim,
     IReadOnlyList<ScopeInfo> Scopes);
 
 public sealed record CreateResourceInput(
@@ -114,13 +117,17 @@ public sealed record CreateResourceInput(
     string DisplayName,
     string? Description,
     bool Enabled,
-    int? AccessTokenLifetimeSeconds);
+    int? AccessTokenLifetimeSeconds,
+    bool IncludeEmailClaim,
+    bool IncludeGroupsClaim);
 
 public sealed record UpdateResourceInput(
     string DisplayName,
     string? Description,
     bool Enabled,
-    int? AccessTokenLifetimeSeconds);
+    int? AccessTokenLifetimeSeconds,
+    bool IncludeEmailClaim,
+    bool IncludeGroupsClaim);
 
 public sealed record CreateScopeInput(string Name, string DisplayName, string? Description);
 

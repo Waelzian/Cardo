@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Mc609.Data;
 using Mc609.Data.Entities;
+using Mc609.IdP.Models;
 using Mc609.IdP.Security;
 using Mc609.IdP.Services;
 using Mc609.IdP.Stores;
@@ -28,6 +29,8 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
     private readonly Mc609DbContext db;
     private readonly PlatformSettingsStore settings;
     private readonly PermissionService permissions;
+    private readonly TokenRevocationStore revocations;
+    private readonly AuditLogWriter audit;
     private readonly AccountJarCookie jar;
     private readonly IClock clock;
 
@@ -39,6 +42,8 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
         Mc609DbContext db,
         PlatformSettingsStore settings,
         PermissionService permissions,
+        TokenRevocationStore revocations,
+        AuditLogWriter audit,
         AccountJarCookie jar,
         IClock clock)
         : base(options, logger, encoder)
@@ -47,6 +52,8 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
         this.db = db;
         this.settings = settings;
         this.permissions = permissions;
+        this.revocations = revocations;
+        this.audit = audit;
         this.jar = jar;
         this.clock = clock;
     }
@@ -77,9 +84,16 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
             return AuthenticateResult.Fail("session_invalid");
         }
 
-        await RenewIfNeededAsync(session, cancellationToken);
-
+        var snapshot = await settings.GetAsync(cancellationToken);
         var permissionSnapshot = await permissions.GetAsync(user.Id, cancellationToken);
+
+        if (IsOverAbsoluteLifetime(session, permissionSnapshot, snapshot))
+        {
+            await ExpireAbsoluteAsync(session, user, permissionSnapshot, cancellationToken);
+            return AuthenticateResult.Fail("session_absolute_expired");
+        }
+
+        await RenewIfNeededAsync(session, snapshot, cancellationToken);
 
         var claims = new List<Claim>
         {
@@ -90,6 +104,12 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
             new(Mc609Defaults.AuthMethodClaim, session.AuthMethod),
             new(Mc609Defaults.AuthTimeClaim, session.CreatedAt.ToUnixTimeSeconds().ToString()),
         };
+
+        if (session.ElevatedAt is { } elevatedAt)
+        {
+            claims.Add(new Claim(Mc609Defaults.ElevatedAtClaim, elevatedAt.ToUnixTimeSeconds().ToString()));
+            claims.Add(new Claim(Mc609Defaults.ElevatedMethodClaim, session.ElevatedMethod ?? string.Empty));
+        }
 
         foreach (var permission in permissionSnapshot.Permissions)
         {
@@ -115,7 +135,58 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));
     }
 
-    private async Task RenewIfNeededAsync(SessionRecord session, CancellationToken cancellationToken)
+    /// <summary>
+    /// 管理员会话每次请求按当前权限判定：即使创建时不是管理员，只要当前持有
+    /// platform.admin，就受管理员绝对寿命约束。
+    /// </summary>
+    private bool IsOverAbsoluteLifetime(
+        SessionRecord session,
+        PermissionsSnapshot permissionSnapshot,
+        PlatformSettingsSnapshot snapshot)
+    {
+        var now = clock.UtcNow;
+
+        if (now >= session.AbsoluteExpiresAt)
+        {
+            return true;
+        }
+
+        if (!permissionSnapshot.IsPlatformAdmin)
+        {
+            return false;
+        }
+
+        var adminDeadline = session.CreatedAt + snapshot.Security.Session.AdminAbsoluteLifetime;
+        return now >= adminDeadline;
+    }
+
+    private async Task ExpireAbsoluteAsync(
+        SessionRecord session,
+        User user,
+        PermissionsSnapshot permissionSnapshot,
+        CancellationToken cancellationToken)
+    {
+        var reason = permissionSnapshot.IsPlatformAdmin ? "admin_absolute" : "absolute";
+
+        await sessions.RevokeAsync(session.Sid, session.UserId, cancellationToken);
+        await revocations.RevokeBySessionAsync(session.Sid, cancellationToken);
+        ClearInvalidSession(session.Sid);
+
+        await audit.WriteAsync(
+            "session.absolute_expired",
+            user.Id,
+            user.UserName,
+            "session",
+            session.Sid.ToString(),
+            $$"""{"reason":"{{reason}}"}""",
+            Context.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
+    }
+
+    private async Task RenewIfNeededAsync(
+        SessionRecord session,
+        PlatformSettingsSnapshot snapshot,
+        CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
         if (now - session.LastSeenAt < TouchInterval)
@@ -123,8 +194,11 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
             return;
         }
 
-        var snapshot = await settings.GetAsync(cancellationToken);
         var expiresAt = now + snapshot.Security.Session.Lifetime;
+        if (expiresAt > session.AbsoluteExpiresAt)
+        {
+            expiresAt = session.AbsoluteExpiresAt;
+        }
 
         if (await sessions.TouchAsync(session.Sid, now, expiresAt, cancellationToken))
         {

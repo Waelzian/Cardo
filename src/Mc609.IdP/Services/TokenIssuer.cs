@@ -28,6 +28,7 @@ public sealed class TokenIssuer(
     SigningKeyService signingKeys,
     OidcIssuerAccessor issuerAccessor,
     PlatformSettingsStore settingsStore,
+    InternalTokenService internalTokens,
     IClock clock)
 {
     public async Task<TokenResponse> IssueForAuthorizationCodeAsync(
@@ -85,6 +86,7 @@ public sealed class TokenIssuer(
             RevokedAt: null);
 
         await accessTokens.CreateAsync(accessRecord, transaction, cancellationToken);
+        await internalTokens.PrebakeAsync(accessRecord, cancellationToken);
 
         var idToken = scopes.Contains(Mc609Scopes.OpenId, StringComparer.Ordinal)
             ? await BuildIdTokenAsync(
@@ -173,25 +175,25 @@ public sealed class TokenIssuer(
             cancellationToken);
 
         var accessToken = OidcTokenGenerator.NewAccessToken();
-        await accessTokens.CreateAsync(
-            new AccessTokenRecord(
-                Guid.CreateVersion7(),
-                SecureTokens.Hash(accessToken),
-                client.ClientId,
-                record.UserId,
-                record.Sid,
-                record.ResourceIdentifier,
-                JoinScopes(scopes),
-                AccessTokenSources.RefreshToken,
-                record.FamilyId,
-                AuthorizationCodeId: null,
-                ParentTokenId: record.Id,
-                record.AuthTime,
-                now,
-                now.AddSeconds(lifetime),
-                RevokedAt: null),
-            transaction,
-            cancellationToken);
+        var accessRecord = new AccessTokenRecord(
+            Guid.CreateVersion7(),
+            SecureTokens.Hash(accessToken),
+            client.ClientId,
+            record.UserId,
+            record.Sid,
+            record.ResourceIdentifier,
+            JoinScopes(scopes),
+            AccessTokenSources.RefreshToken,
+            record.FamilyId,
+            AuthorizationCodeId: null,
+            ParentTokenId: record.Id,
+            record.AuthTime,
+            now,
+            now.AddSeconds(lifetime),
+            RevokedAt: null);
+
+        await accessTokens.CreateAsync(accessRecord, transaction, cancellationToken);
+        await internalTokens.PrebakeAsync(accessRecord, cancellationToken);
 
         var idToken = scopes.Contains(Mc609Scopes.OpenId, StringComparer.Ordinal)
             ? await BuildIdTokenAsync(
@@ -231,24 +233,25 @@ public sealed class TokenIssuer(
             cancellationToken);
 
         var accessToken = OidcTokenGenerator.NewAccessToken();
-        await accessTokens.CreateAsync(
-            new AccessTokenRecord(
-                Guid.CreateVersion7(),
-                SecureTokens.Hash(accessToken),
-                client.ClientId,
-                UserId: null,
-                Sid: null,
-                resourceIdentifier,
-                JoinScopes(scopes),
-                AccessTokenSources.ClientCredentials,
-                FamilyId: null,
-                AuthorizationCodeId: null,
-                ParentTokenId: null,
-                AuthTime: null,
-                now,
-                now.AddSeconds(lifetime),
-                RevokedAt: null),
-            cancellationToken);
+        var accessRecord = new AccessTokenRecord(
+            Guid.CreateVersion7(),
+            SecureTokens.Hash(accessToken),
+            client.ClientId,
+            UserId: null,
+            Sid: null,
+            resourceIdentifier,
+            JoinScopes(scopes),
+            AccessTokenSources.ClientCredentials,
+            FamilyId: null,
+            AuthorizationCodeId: null,
+            ParentTokenId: null,
+            AuthTime: null,
+            now,
+            now.AddSeconds(lifetime),
+            RevokedAt: null);
+
+        await accessTokens.CreateAsync(accessRecord, cancellationToken);
+        await internalTokens.PrebakeAsync(accessRecord, cancellationToken);
 
         return new TokenResponse(
             accessToken,
@@ -307,25 +310,25 @@ public sealed class TokenIssuer(
         var familyId = Guid.CreateVersion7();
         var accessToken = OidcTokenGenerator.NewAccessToken();
 
-        await accessTokens.CreateAsync(
-            new AccessTokenRecord(
-                Guid.CreateVersion7(),
-                SecureTokens.Hash(accessToken),
-                client.ClientId,
-                device.UserId,
-                device.Sid,
-                resourceIdentifier,
-                JoinScopes(scopes),
-                AccessTokenSources.DeviceCode,
-                familyId,
-                AuthorizationCodeId: null,
-                ParentTokenId: null,
-                device.AuthTime,
-                now,
-                now.AddSeconds(lifetime),
-                RevokedAt: null),
-            transaction,
-            cancellationToken);
+        var accessRecord = new AccessTokenRecord(
+            Guid.CreateVersion7(),
+            SecureTokens.Hash(accessToken),
+            client.ClientId,
+            device.UserId,
+            device.Sid,
+            resourceIdentifier,
+            JoinScopes(scopes),
+            AccessTokenSources.DeviceCode,
+            familyId,
+            AuthorizationCodeId: null,
+            ParentTokenId: null,
+            device.AuthTime,
+            now,
+            now.AddSeconds(lifetime),
+            RevokedAt: null);
+
+        await accessTokens.CreateAsync(accessRecord, transaction, cancellationToken);
+        await internalTokens.PrebakeAsync(accessRecord, cancellationToken);
 
         var idToken = scopes.Contains(Mc609Scopes.OpenId, StringComparer.Ordinal)
             ? await BuildIdTokenAsync(

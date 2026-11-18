@@ -31,6 +31,9 @@ public static class PlatformSettingKeys
     public const string LockoutDurationMinutes = "lockout.duration_minutes";
 
     public const string SessionLifetimeHours = "session.lifetime_hours";
+    public const string SessionAbsoluteLifetimeHours = "session.absolute_lifetime_hours";
+    public const string SessionAdminAbsoluteLifetimeHours = "session.admin_absolute_lifetime_hours";
+    public const string SessionStepUpWindowMinutes = "session.step_up_window_minutes";
     public const string InvitationLifetimeHours = "invitation.lifetime_hours";
 
     public const string OidcAccessTokenLifetimeSeconds = "oidc.access_token_lifetime_seconds";
@@ -39,6 +42,8 @@ public static class PlatformSettingKeys
     public const string OidcAuthorizationCodeLifetimeSeconds = "oidc.authorization_code_lifetime_seconds";
     public const string OidcDeviceCodeLifetimeSeconds = "oidc.device_code_lifetime_seconds";
     public const string OidcDevicePollIntervalSeconds = "oidc.device_poll_interval_seconds";
+    public const string OidcInternalTokenLifetimeSeconds = "oidc.internal_token.lifetime_seconds";
+    public const string OidcInternalTokenGroupsLimit = "oidc.internal_token.groups_limit";
 }
 
 public static class MfaPolicies
@@ -108,7 +113,17 @@ public sealed class LockoutSettings
 
 public sealed class SessionSettings
 {
+    /// <summary>空闲超时。界面称"空闲超时"，键名沿用 lifetime_hours 以避免数据迁移。</summary>
     public TimeSpan Lifetime { get; init; } = TimeSpan.FromHours(8);
+
+    /// <summary>绝对寿命，从会话创建起算，活动不延长。</summary>
+    public TimeSpan AbsoluteLifetime { get; init; } = TimeSpan.FromHours(168);
+
+    /// <summary>持有 platform.admin 的会话绝对寿命。</summary>
+    public TimeSpan AdminAbsoluteLifetime { get; init; } = TimeSpan.FromHours(24);
+
+    /// <summary>敏感操作再认证的豁免窗口。</summary>
+    public TimeSpan StepUpWindow { get; init; } = TimeSpan.FromMinutes(15);
 
     public TimeSpan InvitationLifetime { get; init; } = TimeSpan.FromHours(72);
 }
@@ -145,6 +160,12 @@ public sealed class OidcSettings
     public int DeviceCodeLifetimeSeconds { get; init; } = 600;
 
     public int DevicePollIntervalSeconds { get; init; } = 5;
+
+    /// <summary>网关内部 JWT 有效期，独立于 opaque token 有效期。</summary>
+    public int InternalTokenLifetimeSeconds { get; init; } = 60;
+
+    /// <summary>内部 JWT 中 groups 声明的数量上限，超过则整项省略。</summary>
+    public int InternalTokenGroupsLimit { get; init; } = 150;
 }
 
 public sealed class PlatformSettingsSnapshot

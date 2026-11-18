@@ -51,7 +51,8 @@ public sealed record ClientDetailResponse(
     IReadOnlyList<ClientScopeRef> AllowedScopes,
     int? AccessTokenLifetimeSeconds,
     int? IdTokenLifetimeSeconds,
-    int? RefreshTokenLifetimeDays);
+    int? RefreshTokenLifetimeDays,
+    IReadOnlyList<string> Warnings);
 
 public sealed record CreateClientRequest(
     string ClientId,

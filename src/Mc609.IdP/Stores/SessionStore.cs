@@ -12,7 +12,8 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
 {
     private const string SelectColumns = """
         sid, user_id, ip, user_agent, device, browser, os, auth_method,
-        amr::text AS amr_json, created_at, last_seen_at, expires_at, revoked_at
+        amr::text AS amr_json, created_at, last_seen_at, expires_at, absolute_expires_at,
+        elevated_at, elevated_method, revoked_at
         """;
 
     public async Task CreateAsync(SessionRecord session, CancellationToken cancellationToken)
@@ -20,10 +21,10 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
         const string sql = """
             INSERT INTO identity.sessions
                 (sid, user_id, ip, user_agent, device, browser, os, auth_method, amr,
-                 created_at, last_seen_at, expires_at)
+                 created_at, last_seen_at, expires_at, absolute_expires_at)
             VALUES
                 (@Sid, @UserId, @Ip, @UserAgent, @Device, @Browser, @Os, @AuthMethod,
-                 CAST(@Amr AS jsonb), @CreatedAt, @LastSeenAt, @ExpiresAt)
+                 CAST(@Amr AS jsonb), @CreatedAt, @LastSeenAt, @ExpiresAt, @AbsoluteExpiresAt)
             ON CONFLICT (sid) DO NOTHING
             """;
 
@@ -44,6 +45,7 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
                 session.CreatedAt,
                 session.LastSeenAt,
                 session.ExpiresAt,
+                session.AbsoluteExpiresAt,
             },
             cancellationToken: cancellationToken));
     }
@@ -86,13 +88,14 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
             ? """
               SELECT sid
               FROM identity.sessions
-              WHERE sid = @sid AND revoked_at IS NULL AND expires_at > now()
+              WHERE sid = @sid AND revoked_at IS NULL
+                AND expires_at > now() AND absolute_expires_at > now()
               FOR SHARE
               """
             : """
               SELECT sid
               FROM identity.sessions
-              WHERE sid = @sid AND revoked_at IS NULL
+              WHERE sid = @sid AND revoked_at IS NULL AND absolute_expires_at > now()
               FOR SHARE
               """;
 
@@ -115,12 +118,13 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
             ? $"""
               SELECT {SelectColumns}
               FROM identity.sessions
-              WHERE sid = @sid AND revoked_at IS NULL AND expires_at > now()
+              WHERE sid = @sid AND revoked_at IS NULL
+                AND expires_at > now() AND absolute_expires_at > now()
               """
             : $"""
               SELECT {SelectColumns}
               FROM identity.sessions
-              WHERE sid = @sid AND revoked_at IS NULL
+              WHERE sid = @sid AND revoked_at IS NULL AND absolute_expires_at > now()
               """;
 
         var connection = transaction?.Connection;
@@ -162,14 +166,41 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
     {
         const string sql = """
             UPDATE identity.sessions
-            SET last_seen_at = @lastSeenAt, expires_at = @expiresAt
-            WHERE sid = @sid AND revoked_at IS NULL AND expires_at > now()
+            SET last_seen_at = @lastSeenAt,
+                expires_at = LEAST(@expiresAt, absolute_expires_at)
+            WHERE sid = @sid AND revoked_at IS NULL
+              AND expires_at > now() AND absolute_expires_at > now()
             """;
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var affected = await connection.ExecuteAsync(new CommandDefinition(
             sql,
             new { sid, lastSeenAt, expiresAt },
+            cancellationToken: cancellationToken));
+
+        return affected > 0;
+    }
+
+    /// <summary>
+    /// 记录一次敏感操作再认证。只影响 step-up 判定，不改变 auth_time、不轮换 sid。
+    /// </summary>
+    public async Task<bool> SetElevatedAsync(
+        Guid sid,
+        DateTimeOffset elevatedAt,
+        string method,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            UPDATE identity.sessions
+            SET elevated_at = @elevatedAt, elevated_method = @method
+            WHERE sid = @sid AND revoked_at IS NULL
+              AND expires_at > now() AND absolute_expires_at > now()
+            """;
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var affected = await connection.ExecuteAsync(new CommandDefinition(
+            sql,
+            new { sid, elevatedAt, method },
             cancellationToken: cancellationToken));
 
         return affected > 0;
@@ -182,7 +213,8 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
         const string sql = $"""
             SELECT {SelectColumns}
             FROM identity.sessions
-            WHERE user_id = @userId AND revoked_at IS NULL AND expires_at > now()
+            WHERE user_id = @userId AND revoked_at IS NULL
+              AND expires_at > now() AND absolute_expires_at > now()
             ORDER BY last_seen_at DESC
             """;
 
@@ -248,7 +280,9 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
     {
         const string sql = """
             DELETE FROM identity.sessions s
-            WHERE (s.expires_at < @olderThan OR (s.revoked_at IS NOT NULL AND s.revoked_at < @olderThan))
+            WHERE (s.expires_at < @olderThan
+                   OR s.absolute_expires_at < @olderThan
+                   OR (s.revoked_at IS NOT NULL AND s.revoked_at < @olderThan))
               AND NOT EXISTS (
                   SELECT 1
                   FROM identity.refresh_tokens t
@@ -314,6 +348,12 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
 
         public DateTimeOffset ExpiresAt { get; set; }
 
+        public DateTimeOffset AbsoluteExpiresAt { get; set; }
+
+        public DateTimeOffset? ElevatedAt { get; set; }
+
+        public string? ElevatedMethod { get; set; }
+
         public DateTimeOffset? RevokedAt { get; set; }
 
         public SessionRecord ToRecord()
@@ -343,6 +383,9 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
                 CreatedAt,
                 LastSeenAt,
                 ExpiresAt,
+                AbsoluteExpiresAt,
+                ElevatedAt,
+                ElevatedMethod,
                 RevokedAt);
         }
     }

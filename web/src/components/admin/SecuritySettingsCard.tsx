@@ -168,11 +168,42 @@ export default function SecuritySettingsCard() {
         <Divider style={{ margin: '12px 0 16px' }} />
 
         <Space size={20} wrap>
-          <Form.Item name="sessionLifetimeHours" label="会话有效期（小时）">
+          <Form.Item
+            name="sessionLifetimeHours"
+            label="空闲超时（小时）"
+            extra="持续无操作多久后要求重新登录。"
+          >
             <InputNumber min={1} max={720} style={{ width: 160 }} />
           </Form.Item>
           <Form.Item name="invitationLifetimeHours" label="邀请有效期（小时）">
             <InputNumber min={1} max={720} style={{ width: 160 }} />
+          </Form.Item>
+        </Space>
+
+        <SectionTitle>绝对寿命与再认证</SectionTitle>
+        <Divider style={{ margin: '12px 0 16px' }} />
+
+        <Space size={20} wrap>
+          <Form.Item
+            name="sessionAbsoluteLifetimeHours"
+            label="会话绝对寿命（小时）"
+            extra="从登录起算，活动不会延长。"
+          >
+            <InputNumber min={1} max={720} style={{ width: 170 }} />
+          </Form.Item>
+          <Form.Item
+            name="sessionAdminAbsoluteLifetimeHours"
+            label="管理员会话绝对寿命（小时）"
+            extra="持有平台管理员权限的会话单独计算。"
+          >
+            <InputNumber min={1} max={168} style={{ width: 190 }} />
+          </Form.Item>
+          <Form.Item
+            name="sessionStepUpWindowMinutes"
+            label="再认证豁免窗口（分钟）"
+            extra="敏感操作在该窗口内免于重复验证。"
+          >
+            <InputNumber min={1} max={60} style={{ width: 180 }} />
           </Form.Item>
         </Space>
 

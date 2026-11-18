@@ -47,6 +47,8 @@ public sealed class ResourceAdminService(
             ToSummary(resource, clientCounts.TryGetValue(resource.Id, out var count) ? count : 0),
             resource.Description,
             resource.AccessTokenLifetimeSeconds,
+            resource.IncludeEmailClaim,
+            resource.IncludeGroupsClaim,
             scopeInfos);
     }
 
@@ -83,6 +85,8 @@ public sealed class ResourceAdminService(
             Description = Clean(input.Description),
             Enabled = input.Enabled,
             AccessTokenLifetimeSeconds = input.AccessTokenLifetimeSeconds,
+            IncludeEmailClaim = input.IncludeEmailClaim,
+            IncludeGroupsClaim = input.IncludeGroupsClaim,
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -128,6 +132,8 @@ public sealed class ResourceAdminService(
         resource.Description = Clean(input.Description);
         resource.Enabled = input.Enabled;
         resource.AccessTokenLifetimeSeconds = input.AccessTokenLifetimeSeconds;
+        resource.IncludeEmailClaim = input.IncludeEmailClaim;
+        resource.IncludeGroupsClaim = input.IncludeGroupsClaim;
         resource.UpdatedAt = clock.UtcNow;
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);

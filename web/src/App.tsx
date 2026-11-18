@@ -33,6 +33,7 @@ import SecurityPage from './pages/account/SecurityPage';
 import ProfilePage from './pages/account/ProfilePage';
 import AuthorizationsPage from './pages/account/AuthorizationsPage';
 import EmailChangeVerifyPage from './pages/account/EmailChangeVerifyPage';
+import StepUpGate from './components/account/StepUpGate';
 
 /** 这些页面自己消化 401；其余页面的 401 统一回登录页。 */
 const AUTH_PREFIXES = [
@@ -124,8 +125,9 @@ export default function App() {
     : '/setup';
 
   return (
-    <Routes>
-      <Route path="/setup" element={<SetupPage />} />
+    <>
+      <Routes>
+        <Route path="/setup" element={<SetupPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/select-account" element={<SelectAccountPage />} />
       <Route path="/consent" element={<ConsentPage />} />
@@ -245,7 +247,10 @@ export default function App() {
         <Route path="authorizations" element={<AuthorizationsPage />} />
       </Route>
 
-      <Route path="*" element={<Navigate to={fallback} replace />} />
-    </Routes>
+        <Route path="*" element={<Navigate to={fallback} replace />} />
+      </Routes>
+
+      <StepUpGate />
+    </>
   );
 }

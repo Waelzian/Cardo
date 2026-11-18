@@ -1,4 +1,5 @@
 using Dapper;
+using Mc609.Shared.Abstractions;
 using Npgsql;
 
 namespace Mc609.IdP.Stores;
@@ -7,7 +8,9 @@ namespace Mc609.IdP.Stores;
 /// 运行面令牌撤销。所有写操作都是幂等的批量 UPDATE；
 /// 需要与 EF 写入同事务时传入同一个 NpgsqlTransaction。
 /// </summary>
-public sealed class TokenRevocationStore(NpgsqlDataSource dataSource)
+public sealed class TokenRevocationStore(
+    NpgsqlDataSource dataSource,
+    IInternalTokenCache internalTokenCache)
 {
     private const string RevokeAccess = """
         UPDATE identity.access_tokens
@@ -62,38 +65,51 @@ public sealed class TokenRevocationStore(NpgsqlDataSource dataSource)
           )
         """;
 
-    public Task RevokeByClientAsync(
+    public async Task RevokeByClientAsync(
         string clientId,
         CancellationToken cancellationToken,
         NpgsqlTransaction? transaction = null)
-        => RevokeAllAsync("client_id = @clientId", new { clientId }, cancellationToken, transaction);
+    {
+        await RevokeAllAsync("client_id = @clientId", new { clientId }, cancellationToken, transaction);
+        await internalTokenCache.RemoveByClientAsync(clientId, cancellationToken);
+    }
 
-    public Task RevokeByUserAsync(
+    public async Task RevokeByUserAsync(
         Guid userId,
         CancellationToken cancellationToken,
         NpgsqlTransaction? transaction = null)
-        => RevokeAllAsync("user_id = @userId", new { userId }, cancellationToken, transaction);
+    {
+        await RevokeAllAsync("user_id = @userId", new { userId }, cancellationToken, transaction);
+        await internalTokenCache.RemoveByUserAsync(userId, cancellationToken);
+    }
 
-    public Task RevokeBySessionAsync(
+    public async Task RevokeBySessionAsync(
         Guid sid,
         CancellationToken cancellationToken,
         NpgsqlTransaction? transaction = null)
-        => RevokeAllAsync("sid = @sid", new { sid }, cancellationToken, transaction);
+    {
+        await RevokeAllAsync("sid = @sid", new { sid }, cancellationToken, transaction);
+        await internalTokenCache.RemoveBySessionAsync(sid, cancellationToken);
+    }
 
     /// <summary>
     /// 交互重认证轮换旧会话时使用。保留旧 sid 下的交互授权请求，
     /// 因为触发重认证的那个 request_id 还要在登录完成后继续使用。
     /// </summary>
-    public Task RevokeBySessionForRotationAsync(
+    public async Task RevokeBySessionForRotationAsync(
         Guid sid,
         CancellationToken cancellationToken,
         NpgsqlTransaction? transaction = null)
-        => ExecuteAsync(
+    {
+        await ExecuteAsync(
             [RevokeAccess, RevokeRefresh, ExpireCodes, ExpireDeviceCodes],
             "sid = @sid",
             new { sid },
             cancellationToken,
             transaction);
+
+        await internalTokenCache.RemoveBySessionAsync(sid, cancellationToken);
+    }
 
     public Task RevokeByFamilyAsync(
         Guid familyId,
@@ -107,50 +123,66 @@ public sealed class TokenRevocationStore(NpgsqlDataSource dataSource)
             transaction);
 
     /// <summary>撤销客户端下全部 refresh 族（含其 access token）。用于关闭离线访问等整客户端缩权。</summary>
-    public Task RevokeFamiliesByClientAsync(
+    public async Task RevokeFamiliesByClientAsync(
         string clientId,
         CancellationToken cancellationToken,
         NpgsqlTransaction? transaction = null)
-        => RevokeFamiliesAsync(
+    {
+        await RevokeFamiliesAsync(
             "t.client_id = @clientId",
             new { clientId },
             cancellationToken,
             transaction);
 
+        await internalTokenCache.RemoveByClientAsync(clientId, cancellationToken);
+    }
+
     /// <summary>撤销客户端下绑定了指定资源的 refresh 族。</summary>
-    public Task RevokeFamiliesByClientResourceAsync(
+    public async Task RevokeFamiliesByClientResourceAsync(
         string clientId,
         string resourceIdentifier,
         CancellationToken cancellationToken,
         NpgsqlTransaction? transaction = null)
-        => RevokeFamiliesAsync(
+    {
+        await RevokeFamiliesAsync(
             "t.client_id = @clientId AND t.resource_identifier = @resourceIdentifier",
             new { clientId, resourceIdentifier },
             cancellationToken,
             transaction);
 
+        await internalTokenCache.RemoveByClientAsync(clientId, cancellationToken);
+    }
+
     /// <summary>撤销客户端下 scope 中包含指定值的 refresh 族。</summary>
-    public Task RevokeFamiliesByClientScopeAsync(
+    public async Task RevokeFamiliesByClientScopeAsync(
         string clientId,
         string scopeName,
         CancellationToken cancellationToken,
         NpgsqlTransaction? transaction = null)
-        => RevokeFamiliesAsync(
+    {
+        await RevokeFamiliesAsync(
             "t.client_id = @clientId AND @scopeName = ANY(string_to_array(t.scope, ' '))",
             new { clientId, scopeName },
             cancellationToken,
             transaction);
 
+        await internalTokenCache.RemoveByClientAsync(clientId, cancellationToken);
+    }
+
     /// <summary>资源停用或删除时，撤销所有客户端绑定该资源的 refresh 族。</summary>
-    public Task RevokeFamiliesByResourceAsync(
+    public async Task RevokeFamiliesByResourceAsync(
         string resourceIdentifier,
         CancellationToken cancellationToken,
         NpgsqlTransaction? transaction = null)
-        => RevokeFamiliesAsync(
+    {
+        await RevokeFamiliesAsync(
             "t.resource_identifier = @resourceIdentifier",
             new { resourceIdentifier },
             cancellationToken,
             transaction);
+
+        await internalTokenCache.RemoveByResourceAsync(resourceIdentifier, cancellationToken);
+    }
 
     /// <summary>Scope 删除时，撤销所有携带该 scope 的 refresh 族。</summary>
     public Task RevokeFamiliesByScopeAsync(
@@ -189,27 +221,36 @@ public sealed class TokenRevocationStore(NpgsqlDataSource dataSource)
             transaction);
 
     /// <summary>用户撤销某个客户端的授权时，撤销该客户端下全部令牌与未完成的授权流程。</summary>
-    public Task RevokeByUserClientAsync(
+    public async Task RevokeByUserClientAsync(
         Guid userId,
         string clientId,
         CancellationToken cancellationToken,
         NpgsqlTransaction? transaction = null)
-        => RevokeAllAsync(
+    {
+        await RevokeAllAsync(
             "user_id = @userId AND client_id = @clientId",
             new { userId, clientId },
             cancellationToken,
             transaction);
 
-    public Task RevokeAccessTokenAsync(
+        await internalTokenCache.RemoveByUserAsync(userId, cancellationToken);
+        await internalTokenCache.RemoveByClientAsync(clientId, cancellationToken);
+    }
+
+    public async Task RevokeAccessTokenAsync(
         string tokenHash,
         CancellationToken cancellationToken,
         NpgsqlTransaction? transaction = null)
-        => ExecuteAsync(
+    {
+        await ExecuteAsync(
             [RevokeAccess],
             "token_hash = @tokenHash",
             new { tokenHash },
             cancellationToken,
             transaction);
+
+        await internalTokenCache.RemoveAsync(tokenHash, cancellationToken);
+    }
 
     private Task RevokeAllAsync(
         string predicate,

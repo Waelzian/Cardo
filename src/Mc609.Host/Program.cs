@@ -4,7 +4,10 @@ using Mc609.IdP;
 using Mc609.Management;
 using Mc609.Shared;
 using Mc609.Shared.Abstractions;
+using Mc609.Management.Infrastructure;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -62,6 +65,12 @@ builder.Services.AddAuthorization(options =>
         .AddAuthenticationSchemes(Mc609Defaults.SessionScheme)
         .RequireAuthenticatedUser());
 
+    // 敏感操作：具体级别由端点元数据 SensitiveOperationMetadata 决定。
+    options.AddPolicy(Mc609Defaults.SensitivePolicy, policy => policy
+        .AddAuthenticationSchemes(Mc609Defaults.SessionScheme)
+        .RequireAuthenticatedUser()
+        .AddRequirements(new SensitiveOperationRequirement()));
+
     foreach (var permission in Mc609Permissions.All)
     {
         options.AddPolicy(PermissionPolicies.For(permission), policy =>
@@ -71,6 +80,9 @@ builder.Services.AddAuthorization(options =>
                     || context.User.HasClaim(Mc609Defaults.PermissionClaim, Mc609Permissions.PlatformAdmin)));
     }
 });
+
+builder.Services.AddScoped<IAuthorizationHandler, SensitiveOperationAuthorizationHandler>();
+builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, Mc609AuthorizationMiddlewareResultHandler>();
 
 var app = builder.Build();
 

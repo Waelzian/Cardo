@@ -45,7 +45,22 @@ public static class SecuritySettingsValidation
 
         if (request.SessionLifetimeHours is < 1 or > 720)
         {
-            errors["sessionLifetimeHours"] = ["会话有效期需在 1 到 720 小时之间。"];
+            errors["sessionLifetimeHours"] = ["空闲超时需在 1 到 720 小时之间。"];
+        }
+
+        if (request.SessionAbsoluteLifetimeHours is < 1 or > 720)
+        {
+            errors["sessionAbsoluteLifetimeHours"] = ["会话绝对寿命需在 1 到 720 小时之间。"];
+        }
+
+        if (request.SessionAdminAbsoluteLifetimeHours is < 1 or > 168)
+        {
+            errors["sessionAdminAbsoluteLifetimeHours"] = ["管理员会话绝对寿命需在 1 到 168 小时之间。"];
+        }
+
+        if (request.SessionStepUpWindowMinutes is < 1 or > 60)
+        {
+            errors["sessionStepUpWindowMinutes"] = ["再认证豁免窗口需在 1 到 60 分钟之间。"];
         }
 
         if (request.InvitationLifetimeHours is < 1 or > 720)

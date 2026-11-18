@@ -24,6 +24,8 @@ public sealed record ResourceDetailResponse(
     ResourceSummaryResponse Summary,
     string? Description,
     int? AccessTokenLifetimeSeconds,
+    bool IncludeEmailClaim,
+    bool IncludeGroupsClaim,
     IReadOnlyList<ScopeResponse> Scopes);
 
 public sealed record CreateResourceRequest(
@@ -31,13 +33,17 @@ public sealed record CreateResourceRequest(
     string DisplayName,
     string? Description,
     bool Enabled,
-    int? AccessTokenLifetimeSeconds);
+    int? AccessTokenLifetimeSeconds,
+    bool IncludeEmailClaim,
+    bool IncludeGroupsClaim);
 
 public sealed record UpdateResourceRequest(
     string DisplayName,
     string? Description,
     bool Enabled,
-    int? AccessTokenLifetimeSeconds);
+    int? AccessTokenLifetimeSeconds,
+    bool IncludeEmailClaim,
+    bool IncludeGroupsClaim);
 
 public sealed record CreateScopeRequest(
     string Name,

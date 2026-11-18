@@ -180,6 +180,12 @@ public sealed class OidcResource
 
     public int? AccessTokenLifetimeSeconds { get; set; }
 
+    /// <summary>允许向该资源烘焙 email / email_verified 声明。默认关闭。</summary>
+    public bool IncludeEmailClaim { get; set; }
+
+    /// <summary>允许向该资源烘焙 groups 声明。默认关闭。</summary>
+    public bool IncludeGroupsClaim { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }

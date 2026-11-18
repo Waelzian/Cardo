@@ -26,7 +26,8 @@ public static class GroupsEndpoints
         group.MapGet("/{id:guid}/roles", GetRolesAsync)
             .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GroupsRead));
         group.MapPut("/{id:guid}/roles", SetRolesAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GroupsWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GroupsWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
     }
 
     private static async Task<IResult> ListAsync(GroupService groups, CancellationToken cancellationToken)

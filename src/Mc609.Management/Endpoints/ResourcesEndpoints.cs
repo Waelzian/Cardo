@@ -25,21 +25,27 @@ public static class ResourcesEndpoints
         resources.MapGet("/{id:guid}/scopes", ListScopesAsync)
             .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ResourcesRead));
         resources.MapPost("", CreateAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ResourcesWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ResourcesWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         resources.MapPut("/{id:guid}", UpdateAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ResourcesWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ResourcesWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         resources.MapDelete("/{id:guid}", DeleteAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ResourcesWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ResourcesWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         resources.MapPost("/{id:guid}/scopes", CreateScopeAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ResourcesWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ResourcesWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
 
         var scopes = app.MapGroup("/api/scopes");
         scopes.MapGet("", ListAllScopesAsync)
             .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ResourcesRead));
         scopes.MapPut("/{id:guid}", UpdateScopeAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ResourcesWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ResourcesWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         scopes.MapDelete("/{id:guid}", DeleteScopeAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ResourcesWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ResourcesWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
     }
 
     private static async Task<IResult> ListAsync(
@@ -92,7 +98,9 @@ public static class ResourcesEndpoints
             request.DisplayName,
             request.Description,
             request.Enabled,
-            request.AccessTokenLifetimeSeconds);
+            request.AccessTokenLifetimeSeconds,
+            request.IncludeEmailClaim,
+            request.IncludeGroupsClaim);
 
         var detail = await resources.CreateAsync(
             input,
@@ -114,7 +122,9 @@ public static class ResourcesEndpoints
             request.DisplayName,
             request.Description,
             request.Enabled,
-            request.AccessTokenLifetimeSeconds);
+            request.AccessTokenLifetimeSeconds,
+            request.IncludeEmailClaim,
+            request.IncludeGroupsClaim);
 
         var detail = await resources.UpdateAsync(
             id,

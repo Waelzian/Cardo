@@ -153,6 +153,11 @@ public sealed class UserService(Mc609DbContext db, Argon2PasswordHasher hasher, 
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public Task<bool> HasPasswordAsync(Guid userId, CancellationToken cancellationToken)
+        => db.Credentials.AnyAsync(
+            x => x.UserId == userId && x.Type == CredentialTypes.Password,
+            cancellationToken);
+
     public Task<bool> HasTotpAsync(Guid userId, CancellationToken cancellationToken)
         => db.Credentials.AnyAsync(
             x => x.UserId == userId && x.Type == CredentialTypes.Totp,

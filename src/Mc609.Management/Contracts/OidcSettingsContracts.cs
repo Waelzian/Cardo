@@ -16,6 +16,8 @@ public sealed record OidcSettingsResponse(
     int AuthorizationCodeLifetimeSeconds,
     int DeviceCodeLifetimeSeconds,
     int DevicePollIntervalSeconds,
+    int InternalTokenLifetimeSeconds,
+    int InternalTokenGroupsLimit,
     int MaxAccessTokenLifetimeSeconds,
     int MaxIdTokenLifetimeSeconds,
     int MaxRefreshTokenLifetimeDays);
@@ -26,4 +28,6 @@ public sealed record UpdateOidcSettingsRequest(
     int RefreshTokenLifetimeDays,
     int AuthorizationCodeLifetimeSeconds,
     int DeviceCodeLifetimeSeconds,
-    int DevicePollIntervalSeconds);
+    int DevicePollIntervalSeconds,
+    int InternalTokenLifetimeSeconds,
+    int InternalTokenGroupsLimit);

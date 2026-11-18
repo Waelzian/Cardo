@@ -7,6 +7,7 @@ public enum PasskeyCeremonyPurpose
 {
     Register,
     Login,
+    StepUp,
 }
 
 public sealed record PasskeyCeremony(

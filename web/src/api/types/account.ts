@@ -9,6 +9,7 @@ export interface SessionInfo {
   createdAt: string;
   lastSeenAt: string;
   expiresAt: string;
+  absoluteExpiresAt: string;
   isCurrent: boolean;
 }
 
@@ -29,6 +30,26 @@ export interface AccountSecurity {
   passkeySatisfiesMfa: boolean;
   passkeys: PasskeyInfo[];
   sessions: SessionInfo[];
+}
+
+export interface StepUpMethods {
+  password: boolean;
+  totp: boolean;
+  passkey: boolean;
+}
+
+export interface StepUpRequest {
+  method: 'pwd' | 'otp' | 'fido';
+  password?: string | null;
+  code?: string | null;
+  ceremonyId?: string | null;
+  assertion?: unknown;
+}
+
+export interface StepUpResult {
+  elevatedAt: string;
+  method: string;
+  windowSeconds: number;
 }
 
 export interface TotpBegin {

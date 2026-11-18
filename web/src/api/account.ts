@@ -7,6 +7,9 @@ import type {
   PasskeyInfo,
   PasskeyOptionsResponse,
   SessionInfo,
+  StepUpMethods,
+  StepUpRequest,
+  StepUpResult,
   TotpBegin,
 } from './types';
 
@@ -14,6 +17,15 @@ export const accountApi = {
   security: () => request<AccountSecurity>('/api/account/security'),
   sessions: () => request<SessionInfo[]>('/api/account/sessions'),
   revokeSession: (sid: string) => request<void>(`/api/account/sessions/${sid}`, { method: 'DELETE' }),
+
+  stepUpMethods: () => request<StepUpMethods>('/api/account/step-up/methods'),
+  beginStepUpPasskey: () =>
+    request<PasskeyOptionsResponse>('/api/account/step-up/passkey/begin', { method: 'POST' }),
+  stepUp: (payload: StepUpRequest) =>
+    request<StepUpResult>('/api/account/step-up', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   profile: () => request<AccountProfile>('/api/account/profile'),
   updateProfile: (displayName: string) =>

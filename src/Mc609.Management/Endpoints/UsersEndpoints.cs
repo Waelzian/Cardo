@@ -25,17 +25,22 @@ public static class UsersEndpoints
         group.MapPut("/{id:guid}", UpdateAsync)
             .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersWrite));
         group.MapPost("/{id:guid}/status", SetStatusAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         group.MapDelete("/{id:guid}", DeleteAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         group.MapPut("/{id:guid}/groups", SetGroupsAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         group.MapPut("/{id:guid}/roles", SetRolesAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         group.MapPost("/{id:guid}/invitation", ResendInvitationAsync)
             .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersWrite));
         group.MapPost("/{id:guid}/mfa/reset", ResetMfaAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.UsersWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
     }
 
     private static async Task<IResult> ListAsync(

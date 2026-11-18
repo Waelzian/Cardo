@@ -23,11 +23,14 @@ public static class RolesEndpoints
         group.MapGet("/{id:guid}", GetAsync)
             .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.RolesRead));
         group.MapPost("", CreateAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.RolesWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.RolesWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         group.MapPut("/{id:guid}", UpdateAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.RolesWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.RolesWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         group.MapDelete("/{id:guid}", DeleteAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.RolesWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.RolesWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
     }
 
     private static async Task<IResult> ListAsync(RoleService roles, CancellationToken cancellationToken)

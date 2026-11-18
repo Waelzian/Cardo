@@ -22,6 +22,8 @@ interface ResourceForm {
   description?: string;
   enabled: boolean;
   accessTokenLifetimeSeconds: number | null;
+  includeEmailClaim: boolean;
+  includeGroupsClaim: boolean;
 }
 
 export default function ResourceBasicsCard({
@@ -42,6 +44,8 @@ export default function ResourceBasicsCard({
         description: values.description?.trim() || null,
         enabled: values.enabled,
         accessTokenLifetimeSeconds: values.accessTokenLifetimeSeconds ?? null,
+        includeEmailClaim: values.includeEmailClaim,
+        includeGroupsClaim: values.includeGroupsClaim,
       }),
     onSuccess: () => {
       message.success('资源已更新。');
@@ -77,6 +81,8 @@ export default function ResourceBasicsCard({
           description: resource.description ?? undefined,
           enabled: resource.summary.enabled,
           accessTokenLifetimeSeconds: resource.accessTokenLifetimeSeconds,
+          includeEmailClaim: resource.includeEmailClaim,
+          includeGroupsClaim: resource.includeGroupsClaim,
         }}
         onFinish={(values) => save.mutate(values)}
       >
@@ -100,6 +106,30 @@ export default function ResourceBasicsCard({
         </Form.Item>
 
         <Form.Item name="enabled" label="启用" valuePropName="checked">
+          <Switch />
+        </Form.Item>
+
+        <Divider orientation="left">身份声明</Divider>
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
+          默认关闭。开启后仍需应用获得该用户的对应平台授权，声明才会写入内部 JWT；
+          声明是令牌签发时刻的快照。
+        </Typography.Paragraph>
+
+        <Form.Item
+          name="includeEmailClaim"
+          label="携带 email / email_verified"
+          valuePropName="checked"
+          extra="要求应用已获得该用户的 email 授权。"
+        >
+          <Switch />
+        </Form.Item>
+
+        <Form.Item
+          name="includeGroupsClaim"
+          label="携带 groups"
+          valuePropName="checked"
+          extra="要求应用已获得该用户的 groups 授权；数量超过平台上限时整项省略。"
+        >
           <Switch />
         </Form.Item>
 

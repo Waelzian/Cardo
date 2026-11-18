@@ -87,6 +87,9 @@ export interface SecuritySettings {
   lockoutMaxAttempts: number;
   lockoutDurationMinutes: number;
   sessionLifetimeHours: number;
+  sessionAbsoluteLifetimeHours: number;
+  sessionAdminAbsoluteLifetimeHours: number;
+  sessionStepUpWindowMinutes: number;
   invitationLifetimeHours: number;
   emailVerificationLifetimeHours: number;
 }

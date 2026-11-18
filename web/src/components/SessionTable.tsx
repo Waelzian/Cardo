@@ -66,8 +66,14 @@ export default function SessionTable({ sessions, loading, error, onRetry, onRevo
       render: (value: string) => <span className="tabular nowrap text-secondary">{formatDateTime(value)}</span>,
     },
     {
-      title: '过期时间',
+      title: '空闲到期',
       dataIndex: 'expiresAt',
+      width: 180,
+      render: (value: string) => <span className="tabular nowrap text-secondary">{formatDateTime(value)}</span>,
+    },
+    {
+      title: '绝对到期',
+      dataIndex: 'absoluteExpiresAt',
       width: 180,
       render: (value: string) => <span className="tabular nowrap text-secondary">{formatDateTime(value)}</span>,
     },
@@ -101,7 +107,7 @@ export default function SessionTable({ sessions, loading, error, onRetry, onRevo
         dataSource={error ? [] : sessions}
         columns={columns}
         pagination={false}
-        scroll={{ x: 920 }}
+        scroll={{ x: 1100 }}
         locale={{
           emptyText: error ? (
             <StateView kind="error" onRetry={onRetry} />

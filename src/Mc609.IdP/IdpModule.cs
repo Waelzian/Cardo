@@ -4,6 +4,7 @@ using Mc609.IdP.Services;
 using Mc609.IdP.Services.Grants;
 using Mc609.IdP.Stores;
 using Mc609.Shared;
+using Mc609.Shared.Abstractions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,6 +30,10 @@ public static class IdpModule
 
         // OIDC 管理面与运行面
         services.AddSingleton<TokenRevocationStore>();
+        services.AddSingleton<IInternalTokenCache, InMemoryInternalTokenCache>();
+        services.AddSingleton<IRevocationSet, DatabaseRevocationSet>();
+        services.AddScoped<InternalTokenIssuer>();
+        services.AddScoped<InternalTokenService>();
         services.AddSingleton<AuthorizationRequestStore>();
         services.AddSingleton<AuthorizationCodeStore>();
         services.AddSingleton<AccessTokenStore>();

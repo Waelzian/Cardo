@@ -13,4 +13,7 @@ public static class RateLimitPolicies
 
     /// <summary>MFA 校验：验证码尝试次数必须单独限流。</summary>
     public const string MfaVerify = "mc609-mfa-verify";
+
+    /// <summary>敏感操作再认证：按会话 + IP 限流，避免持会话者恶意锁定账号。</summary>
+    public const string StepUp = "mc609-step-up";
 }

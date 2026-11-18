@@ -69,6 +69,12 @@ internal static class PlatformSettingsBuilder
                 {
                     Lifetime = TimeSpan.FromHours(
                         ReadInt(rows, PlatformSettingKeys.SessionLifetimeHours, 8, 1, 720)),
+                    AbsoluteLifetime = TimeSpan.FromHours(
+                        ReadInt(rows, PlatformSettingKeys.SessionAbsoluteLifetimeHours, 168, 1, 720)),
+                    AdminAbsoluteLifetime = TimeSpan.FromHours(
+                        ReadInt(rows, PlatformSettingKeys.SessionAdminAbsoluteLifetimeHours, 24, 1, 168)),
+                    StepUpWindow = TimeSpan.FromMinutes(
+                        ReadInt(rows, PlatformSettingKeys.SessionStepUpWindowMinutes, 15, 1, 60)),
                     InvitationLifetime = TimeSpan.FromHours(
                         ReadInt(rows, PlatformSettingKeys.InvitationLifetimeHours, 72, 1, 720)),
                 },
@@ -111,6 +117,18 @@ internal static class PlatformSettingsBuilder
                     5,
                     1,
                     60),
+                InternalTokenLifetimeSeconds = ReadInt(
+                    rows,
+                    PlatformSettingKeys.OidcInternalTokenLifetimeSeconds,
+                    60,
+                    15,
+                    300),
+                InternalTokenGroupsLimit = ReadInt(
+                    rows,
+                    PlatformSettingKeys.OidcInternalTokenGroupsLimit,
+                    150,
+                    1,
+                    500),
             },
         };
     }

@@ -13,6 +13,9 @@ public sealed record SecuritySettingsResponse(
     int LockoutMaxAttempts,
     int LockoutDurationMinutes,
     int SessionLifetimeHours,
+    int SessionAbsoluteLifetimeHours,
+    int SessionAdminAbsoluteLifetimeHours,
+    int SessionStepUpWindowMinutes,
     int InvitationLifetimeHours,
     int EmailVerificationLifetimeHours);
 
@@ -29,6 +32,9 @@ public sealed record UpdateSecuritySettingsRequest(
     int LockoutMaxAttempts,
     int LockoutDurationMinutes,
     int SessionLifetimeHours,
+    int SessionAbsoluteLifetimeHours,
+    int SessionAdminAbsoluteLifetimeHours,
+    int SessionStepUpWindowMinutes,
     int InvitationLifetimeHours,
     int EmailVerificationLifetimeHours);
 

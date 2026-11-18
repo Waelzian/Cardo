@@ -624,7 +624,26 @@ public sealed class ClientAdminService(
                 .ToList(),
             client.AccessTokenLifetimeSeconds,
             client.IdTokenLifetimeSeconds,
-            client.RefreshTokenLifetimeDays);
+            client.RefreshTokenLifetimeDays,
+            BuildWarnings(client));
+
+    /// <summary>
+    /// 保存与读取时都给出警示：绑定了资源却没有任何该资源下的业务 Scope，
+    /// 令牌无法携带业务授权。平台 Scope 不计入业务 Scope。
+    /// </summary>
+    private static IReadOnlyList<string> BuildWarnings(OidcClient client)
+    {
+        var resourceIdsWithScopes = client.AllowedScopes
+            .Where(x => x.Scope?.ResourceId is not null)
+            .Select(x => x.Scope!.ResourceId!.Value)
+            .ToHashSet();
+
+        return client.AllowedResources
+            .Where(x => x.Resource is not null && !resourceIdsWithScopes.Contains(x.ResourceId))
+            .OrderBy(x => x.Resource!.Identifier)
+            .Select(x => $"资源「{x.Resource!.DisplayName}」未授权任何业务 Scope，令牌无法获得该资源的业务权限。")
+            .ToList();
+    }
 
     private static List<string> Distinct(IReadOnlyList<string> values)
         => values

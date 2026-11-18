@@ -40,6 +40,7 @@ public static class ManagementModule
         services.AddScoped<TotpService>();
         services.AddScoped<Fido2ServerFactory>();
         services.AddScoped<PasskeyService>();
+        services.AddScoped<StepUpService>();
         services.AddScoped<InvitationService>();
         services.AddScoped<RegistrationService>();
         services.AddScoped<UserAdminService>();

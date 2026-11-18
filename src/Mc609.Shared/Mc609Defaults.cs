@@ -25,6 +25,9 @@ public static class Mc609Defaults
     /// <summary>账户 API：只接受浏览器会话，用于密码、邮箱与授权管理。</summary>
     public const string AccountSessionPolicy = "Mc609.AccountSession";
 
+    /// <summary>敏感操作策略。级别由端点元数据 <c>SensitiveOperationMetadata</c> 决定。</summary>
+    public const string SensitivePolicy = "Mc609.Sensitive";
+
     /// <summary>要求所有变更请求携带该请求头，用于阻断跨站表单提交。</summary>
     public const string RequestedWithHeader = "X-Requested-With";
     public const string RequestedWithValue = "mc609-console";
@@ -34,6 +37,10 @@ public static class Mc609Defaults
     public const string SessionIdClaim = "mc609:sid";
     public const string AuthMethodClaim = "mc609:amr";
     public const string AuthTimeClaim = "mc609:auth_time";
+
+    /// <summary>最近一次 step-up 的时间与因子；未做过 step-up 时不存在。</summary>
+    public const string ElevatedAtClaim = "mc609:elevated_at";
+    public const string ElevatedMethodClaim = "mc609:elevated_method";
 
     /// <summary>OIDC 端点使用的 CORS 策略名。</summary>
     public const string OidcCorsPolicy = "Mc609.Oidc";

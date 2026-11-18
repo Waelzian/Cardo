@@ -22,6 +22,8 @@ interface SettingsForm {
   authorizationCodeLifetimeSeconds: number;
   deviceCodeLifetimeSeconds: number;
   devicePollIntervalSeconds: number;
+  internalTokenLifetimeSeconds: number;
+  internalTokenGroupsLimit: number;
 }
 
 export default function OidcSettingsCard() {
@@ -113,6 +115,24 @@ export default function OidcSettingsCard() {
             </Form.Item>
           </Space>
 
+          <Divider orientation="left">内部令牌</Divider>
+          <Space size={16} wrap>
+            <Form.Item
+              name="internalTokenLifetimeSeconds"
+              label="内部 JWT 有效期（秒）"
+              extra="网关转发给业务资源的令牌有效期，撤销延迟以它为上限。"
+            >
+              <InputNumber min={15} max={300} step={15} style={{ width: 190 }} />
+            </Form.Item>
+            <Form.Item
+              name="internalTokenGroupsLimit"
+              label="groups 数量上限"
+              extra="超过上限时省略 groups 并标记 groups_truncated。"
+            >
+              <InputNumber min={1} max={500} style={{ width: 190 }} />
+            </Form.Item>
+          </Space>
+
           <Button type="primary" htmlType="submit" loading={save.isPending}>
             保存令牌设置
           </Button>
@@ -122,7 +142,8 @@ export default function OidcSettingsCard() {
       {value ? (
         <Typography.Paragraph type="secondary" style={{ marginBottom: 0, marginTop: 12 }}>
           当前上限：访问凭证 {value.maxAccessTokenLifetimeSeconds} 秒、登录凭证{' '}
-          {value.maxIdTokenLifetimeSeconds} 秒、刷新令牌 {value.maxRefreshTokenLifetimeDays} 天。
+          {value.maxIdTokenLifetimeSeconds} 秒、刷新令牌 {value.maxRefreshTokenLifetimeDays} 天；
+          内部 JWT {value.internalTokenLifetimeSeconds} 秒，groups 上限 {value.internalTokenGroupsLimit}。
         </Typography.Paragraph>
       ) : null}
     </div>

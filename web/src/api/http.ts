@@ -20,7 +20,26 @@ export function setUnauthorizedHandler(handler: ((path: string) => void) | null)
   onUnauthorized = handler;
 }
 
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export interface StepUpRequirement {
+  error: 'reauth_required' | 'mfa_enrollment_required';
+  required: 'mfa' | 'reauth';
+  windowSeconds: number;
+}
+
+/** 敏感操作 403 的统一出口；由 StepUpGate 注册，返回 true 表示补验成功、可以重试原请求。 */
+let onStepUpRequired: ((requirement: StepUpRequirement) => Promise<boolean>) | null = null;
+
+export function setStepUpHandler(
+  handler: ((requirement: StepUpRequirement) => Promise<boolean>) | null,
+) {
+  onStepUpRequired = handler;
+}
+
+export async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  allowStepUp = true,
+): Promise<T> {
   let response: Response;
 
   try {
@@ -55,17 +74,52 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
 
   if (!response.ok) {
     const payload = body as
-      | { code?: string; message?: string; title?: string; errors?: Record<string, string[]> }
+      | {
+          code?: string;
+          message?: string;
+          title?: string;
+          errors?: Record<string, string[]>;
+          error?: string;
+          required?: string;
+          window_seconds?: number;
+        }
       | null;
 
     if (response.status === 401) {
       onUnauthorized?.(path);
     }
 
+    // 敏感操作：先补验再自动重试一次。控制台统一拦截，页面代码无需感知。
+    if (
+      allowStepUp &&
+      response.status === 403 &&
+      onStepUpRequired &&
+      (payload?.error === 'reauth_required' || payload?.error === 'mfa_enrollment_required')
+    ) {
+      const verified = await onStepUpRequired({
+        error: payload.error,
+        required: payload.required === 'mfa' ? 'mfa' : 'reauth',
+        windowSeconds: payload.window_seconds ?? 900,
+      });
+
+      if (verified) {
+        return request<T>(path, init, false);
+      }
+    }
+
+    const message =
+      payload?.message
+      ?? payload?.title
+      ?? (payload?.error === 'reauth_required'
+        ? '需要重新验证后才能继续。'
+        : payload?.error === 'mfa_enrollment_required'
+          ? '需要先绑定验证器或通行密钥。'
+          : `请求失败（${response.status}）`);
+
     throw new ApiError(
       response.status,
-      payload?.code ?? 'request_failed',
-      payload?.message ?? payload?.title ?? `请求失败（${response.status}）`,
+      payload?.code ?? payload?.error ?? 'request_failed',
+      message,
       payload?.errors,
     );
   }

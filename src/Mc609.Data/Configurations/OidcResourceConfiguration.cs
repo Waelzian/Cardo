@@ -13,6 +13,8 @@ public sealed class OidcResourceConfiguration : IEntityTypeConfiguration<OidcRes
         entity.Property(x => x.Identifier).HasMaxLength(512).IsRequired();
         entity.Property(x => x.DisplayName).HasMaxLength(128).IsRequired();
         entity.Property(x => x.Description).HasMaxLength(512);
+        entity.Property(x => x.IncludeEmailClaim).HasDefaultValue(false);
+        entity.Property(x => x.IncludeGroupsClaim).HasDefaultValue(false);
         entity.HasIndex(x => x.Identifier).IsUnique();
         entity.HasIndex(x => x.Enabled);
 

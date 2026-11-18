@@ -38,7 +38,21 @@ powershell -ExecutionPolicy Bypass -File samples/device-client.ps1
 
 脚本会打印用户码和验证地址。在浏览器打开验证地址，登录后确认设备；脚本轮询 token 端点并输出令牌。
 
-## 5. 注意
+## 5. 受保护 API 示例（samples/protected-api）
+
+验证网关签发的内部 JWT。示例使用 ASP.NET Core JwtBearer，只依赖公开 OIDC 元数据与 JWKS，不引用 `src/` 内部实现。
+
+```powershell
+dotnet run --project samples/protected-api --urls http://localhost:5090
+```
+
+- `GET /health`：健康检查。
+- `GET /api/me`：必须携带内部 JWT，回显 `sub`、`sid`、`azp`、`scope`、`email`、`groups` 等声明。
+- `/echo`：匿名回显请求头与请求体，用于检查 `Authorization` 是否被网关剥离。
+
+`appsettings.json` 默认 issuer `http://localhost:5080`、audience `urn:mc609:resource:orders`，按实际资源修改。完整契约见《[资源服务接入](../docs/资源服务接入.md)》。
+
+## 6. 注意
 
 - 客户端密钥通过环境变量或 user-secrets 注入，不提交到仓库。
 - `demo-spa` 使用 `127.0.0.1`，不要与 `localhost` 混用；回调地址和 CORS origin 都按完整 origin 匹配。

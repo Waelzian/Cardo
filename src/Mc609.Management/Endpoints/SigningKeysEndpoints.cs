@@ -18,7 +18,8 @@ public static class SigningKeysEndpoints
         group.MapGet("", ListAsync)
             .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.SigningKeysRead));
         group.MapPost("/rotate", RotateAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.SigningKeysRotate));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.SigningKeysRotate))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
     }
 
     private static async Task<IResult> ListAsync(

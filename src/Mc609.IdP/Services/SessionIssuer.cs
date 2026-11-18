@@ -10,6 +10,7 @@ namespace Mc609.IdP.Services;
 public sealed class SessionIssuer(
     SessionStore sessions,
     PlatformSettingsStore settings,
+    PermissionService permissions,
     IClock clock)
 {
     public async Task<SessionRecord> IssueAsync(
@@ -24,8 +25,17 @@ public sealed class SessionIssuer(
         var snapshot = await settings.GetAsync(cancellationToken);
         var device = UserAgentParser.Parse(userAgent);
 
+        // 创建时按当时权限写入绝对寿命；管理员每次请求还会按当前权限复核。
+        var permissionSnapshot = await permissions.GetAsync(user.Id, cancellationToken);
+        var absoluteLifetime = permissionSnapshot.IsPlatformAdmin
+            ? snapshot.Security.Session.AdminAbsoluteLifetime
+            : snapshot.Security.Session.AbsoluteLifetime;
+        var absoluteExpiresAt = now + absoluteLifetime;
+        var idleExpiresAt = now + snapshot.Security.Session.Lifetime;
+
         var session = new SessionRecord(
-            Sid: Guid.CreateVersion7(),
+            // sid 使用 128 位随机 GUID（v4 格式），不再使用可推测时间顺序的 v7。
+            Sid: Guid.NewGuid(),
             UserId: user.Id,
             Ip: Truncate(ip, 64),
             UserAgent: Truncate(userAgent, 512),
@@ -36,7 +46,10 @@ public sealed class SessionIssuer(
             Amr: amr,
             CreatedAt: now,
             LastSeenAt: now,
-            ExpiresAt: now + snapshot.Security.Session.Lifetime,
+            ExpiresAt: idleExpiresAt < absoluteExpiresAt ? idleExpiresAt : absoluteExpiresAt,
+            AbsoluteExpiresAt: absoluteExpiresAt,
+            ElevatedAt: null,
+            ElevatedMethod: null,
             RevokedAt: null);
 
         await sessions.CreateAsync(session, cancellationToken);

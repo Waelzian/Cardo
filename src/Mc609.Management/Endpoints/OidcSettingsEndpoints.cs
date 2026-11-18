@@ -18,7 +18,8 @@ public static class OidcSettingsEndpoints
         group.MapGet("", GetAsync)
             .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.PlatformSettingsRead));
         group.MapPut("", UpdateAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.PlatformSettingsWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.PlatformSettingsWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
     }
 
     private static async Task<IResult> GetAsync(
@@ -48,6 +49,8 @@ public static class OidcSettingsEndpoints
             [PlatformSettingKeys.OidcAuthorizationCodeLifetimeSeconds] = request.AuthorizationCodeLifetimeSeconds.ToString(),
             [PlatformSettingKeys.OidcDeviceCodeLifetimeSeconds] = request.DeviceCodeLifetimeSeconds.ToString(),
             [PlatformSettingKeys.OidcDevicePollIntervalSeconds] = request.DevicePollIntervalSeconds.ToString(),
+            [PlatformSettingKeys.OidcInternalTokenLifetimeSeconds] = request.InternalTokenLifetimeSeconds.ToString(),
+            [PlatformSettingKeys.OidcInternalTokenGroupsLimit] = request.InternalTokenGroupsLimit.ToString(),
         };
 
         var actorId = principal.GetUserId();
@@ -76,6 +79,8 @@ public static class OidcSettingsEndpoints
         Add(errors, "authorizationCodeLifetimeSeconds", request.AuthorizationCodeLifetimeSeconds, 30, OidcSettings.MaxAuthorizationCodeLifetimeSeconds);
         Add(errors, "deviceCodeLifetimeSeconds", request.DeviceCodeLifetimeSeconds, 60, OidcSettings.MaxDeviceCodeLifetimeSeconds);
         Add(errors, "devicePollIntervalSeconds", request.DevicePollIntervalSeconds, 1, 60);
+        Add(errors, "internalTokenLifetimeSeconds", request.InternalTokenLifetimeSeconds, 15, 300);
+        Add(errors, "internalTokenGroupsLimit", request.InternalTokenGroupsLimit, 1, 500);
 
         return errors;
     }
@@ -96,6 +101,8 @@ public static class OidcSettingsEndpoints
             settings.AuthorizationCodeLifetimeSeconds,
             settings.DeviceCodeLifetimeSeconds,
             settings.DevicePollIntervalSeconds,
+            settings.InternalTokenLifetimeSeconds,
+            settings.InternalTokenGroupsLimit,
             OidcSettings.MaxAccessTokenLifetimeSeconds,
             OidcSettings.MaxIdTokenLifetimeSeconds,
             OidcSettings.MaxRefreshTokenLifetimeDays);

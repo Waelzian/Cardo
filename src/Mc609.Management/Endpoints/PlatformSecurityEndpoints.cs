@@ -19,7 +19,8 @@ public static class PlatformSecurityEndpoints
         group.MapGet("", GetAsync)
             .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.PlatformSettingsRead));
         group.MapPut("", UpdateAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.PlatformSettingsWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.PlatformSettingsWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
     }
 
     private static async Task<IResult> GetAsync(
@@ -63,6 +64,9 @@ public static class PlatformSecurityEndpoints
             [PlatformSettingKeys.LockoutMaxAttempts] = request.LockoutMaxAttempts.ToString(),
             [PlatformSettingKeys.LockoutDurationMinutes] = request.LockoutDurationMinutes.ToString(),
             [PlatformSettingKeys.SessionLifetimeHours] = request.SessionLifetimeHours.ToString(),
+            [PlatformSettingKeys.SessionAbsoluteLifetimeHours] = request.SessionAbsoluteLifetimeHours.ToString(),
+            [PlatformSettingKeys.SessionAdminAbsoluteLifetimeHours] = request.SessionAdminAbsoluteLifetimeHours.ToString(),
+            [PlatformSettingKeys.SessionStepUpWindowMinutes] = request.SessionStepUpWindowMinutes.ToString(),
             [PlatformSettingKeys.InvitationLifetimeHours] = request.InvitationLifetimeHours.ToString(),
             [PlatformSettingKeys.EmailVerificationLifetimeHours] = request.EmailVerificationLifetimeHours.ToString(),
         };
@@ -97,6 +101,9 @@ public static class PlatformSecurityEndpoints
             settings.Lockout.MaxAttempts,
             (int)Math.Round(settings.Lockout.Duration.TotalMinutes),
             (int)Math.Round(settings.Session.Lifetime.TotalHours),
+            (int)Math.Round(settings.Session.AbsoluteLifetime.TotalHours),
+            (int)Math.Round(settings.Session.AdminAbsoluteLifetime.TotalHours),
+            (int)Math.Round(settings.Session.StepUpWindow.TotalMinutes),
             (int)Math.Round(settings.Session.InvitationLifetime.TotalHours),
             (int)Math.Round(settings.Registration.EmailVerificationLifetime.TotalHours));
 

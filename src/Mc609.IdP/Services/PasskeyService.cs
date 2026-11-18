@@ -9,6 +9,7 @@ using Mc609.IdP.Stores;
 using Mc609.Platform;
 using Mc609.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Mc609.IdP.Services;
 
@@ -27,6 +28,7 @@ public sealed class PasskeyService(
     PasskeyCeremonyStore ceremonies,
     LoginService loginService,
     AuditLogWriter audit,
+    ILogger<PasskeyService> logger,
     IClock clock)
 {
     public async Task<PasskeyRegistrationOptions> BeginRegistrationAsync(
@@ -191,6 +193,75 @@ public sealed class PasskeyService(
         return new PasskeyLoginOptions(ceremonyId, options.ToJson());
     }
 
+    /// <summary>
+    /// 敏感操作再认证的 Passkey 挑战。只允许当前用户自己的凭据，
+    /// 验证通过后不建立新会话、不改变 auth_time。
+    /// </summary>
+    public async Task<PasskeyLoginOptions> BeginStepUpAsync(
+        User user,
+        CancellationToken cancellationToken)
+    {
+        var snapshot = await settingsStore.GetAsync(cancellationToken);
+        if (!snapshot.Security.Mfa.PasskeyEnabled)
+        {
+            throw BusinessErrorException.Invalid("passkey_disabled", "平台未启用通行密钥。");
+        }
+
+        var allowed = await db.Passkeys
+            .AsNoTracking()
+            .Where(x => x.UserId == user.Id)
+            .Select(x => x.CredentialId)
+            .ToListAsync(cancellationToken);
+
+        if (allowed.Count == 0)
+        {
+            throw BusinessErrorException.Invalid("passkey_not_found", "该账号未绑定通行密钥。");
+        }
+
+        var server = await serverFactory.CreateAsync(cancellationToken);
+        var options = server.Fido2.GetAssertionOptions(new GetAssertionOptionsParams
+        {
+            AllowedCredentials = allowed.Select(x => new PublicKeyCredentialDescriptor(x)).ToList(),
+            // 与登录流程保持一致。部分 Windows 密码管理器在 Required 下会停在
+            // 系统选择框，不返回断言；Preferred 仍由认证器按自身能力执行用户验证。
+            UserVerification = UserVerificationRequirement.Preferred,
+        });
+
+        var ceremonyId = ceremonies.Create(
+            PasskeyCeremonyPurpose.StepUp,
+            user.Id,
+            options.ToJson(),
+            null);
+
+        return new PasskeyLoginOptions(ceremonyId, options.ToJson());
+    }
+
+    public async Task CompleteStepUpAsync(
+        User user,
+        string ceremonyId,
+        JsonElement assertion,
+        CancellationToken cancellationToken)
+    {
+        var ceremony = ceremonies.Take(ceremonyId)
+                       ?? throw BusinessErrorException.Invalid("ceremony_expired", "验证已超时，请重新开始。");
+
+        if (ceremony.Purpose != PasskeyCeremonyPurpose.StepUp || ceremony.UserId != user.Id)
+        {
+            throw BusinessErrorException.Invalid("ceremony_invalid", "验证状态无效，请重新开始。");
+        }
+
+        var options = AssertionOptions.FromJson(ceremony.OptionsJson);
+        var response = Deserialize<AuthenticatorAssertionRawResponse>(assertion);
+
+        var passkey = await db.Passkeys
+                          .FirstOrDefaultAsync(
+                              x => x.CredentialId == response.RawId && x.UserId == user.Id,
+                              cancellationToken)
+                      ?? throw BusinessErrorException.Invalid("passkey_not_found", "未找到该账号的通行密钥。");
+
+        await VerifyAssertionAsync(user, passkey, options, response, cancellationToken);
+    }
+
     public async Task<LoginOutcome> CompleteLoginAsync(
         string ceremonyId,
         JsonElement assertion,
@@ -206,7 +277,6 @@ public sealed class PasskeyService(
             throw BusinessErrorException.Invalid("ceremony_invalid", "登录状态无效，请重新开始。");
         }
 
-        var server = await serverFactory.CreateAsync(cancellationToken);
         var options = AssertionOptions.FromJson(ceremony.OptionsJson);
         var response = Deserialize<AuthenticatorAssertionRawResponse>(assertion);
 
@@ -228,31 +298,7 @@ public sealed class PasskeyService(
             throw BusinessErrorException.Invalid("ceremony_invalid", "登录状态无效，请重新开始。");
         }
 
-        VerifyAssertionResult result;
-        try
-        {
-            result = await server.Fido2.MakeAssertionAsync(
-                new MakeAssertionParams
-                {
-                    AssertionResponse = response,
-                    OriginalOptions = options,
-                    StoredPublicKey = passkey.PublicKey,
-                    StoredSignatureCounter = (uint)passkey.SignCount,
-                    IsUserHandleOwnerOfCredentialIdCallback = (args, _) =>
-                        Task.FromResult(
-                            args.UserHandle is null
-                            || args.UserHandle.AsSpan().SequenceEqual(user.Id.ToByteArray())),
-                },
-                cancellationToken);
-        }
-        catch (Fido2VerificationException)
-        {
-            throw BusinessErrorException.Invalid("passkey_rejected", "通行密钥校验失败。");
-        }
-
-        passkey.SignCount = result.SignCount;
-        passkey.LastUsedAt = clock.UtcNow;
-        await db.SaveChangesAsync(cancellationToken);
+        await VerifyAssertionAsync(user, passkey, options, response, cancellationToken);
 
         await audit.WriteAsync(
             "auth.passkey.succeeded",
@@ -326,6 +372,48 @@ public sealed class PasskeyService(
             .Where(x => x.UserId == userId)
             .OrderBy(x => x.CreatedAt)
             .ToListAsync(cancellationToken);
+
+    /// <summary>登录与 step-up 共用的断言校验与计数器推进。</summary>
+    private async Task VerifyAssertionAsync(
+        User user,
+        Passkey passkey,
+        AssertionOptions options,
+        AuthenticatorAssertionRawResponse response,
+        CancellationToken cancellationToken)
+    {
+        var server = await serverFactory.CreateAsync(cancellationToken);
+
+        VerifyAssertionResult result;
+        try
+        {
+            result = await server.Fido2.MakeAssertionAsync(
+                new MakeAssertionParams
+                {
+                    AssertionResponse = response,
+                    OriginalOptions = options,
+                    StoredPublicKey = passkey.PublicKey,
+                    StoredSignatureCounter = (uint)passkey.SignCount,
+                    IsUserHandleOwnerOfCredentialIdCallback = (args, _) =>
+                        Task.FromResult(
+                            args.UserHandle is null
+                            || args.UserHandle.AsSpan().SequenceEqual(user.Id.ToByteArray())),
+                },
+                cancellationToken);
+        }
+        catch (Fido2VerificationException ex)
+        {
+            logger.LogWarning(
+                ex,
+                "Passkey 断言校验失败：user={UserId} credential={CredentialId}。",
+                user.Id,
+                Convert.ToHexString(passkey.CredentialId));
+            throw BusinessErrorException.Invalid("passkey_rejected", "通行密钥校验失败。");
+        }
+
+        passkey.SignCount = result.SignCount;
+        passkey.LastUsedAt = clock.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+    }
 
     private static T Deserialize<T>(JsonElement element)
     {

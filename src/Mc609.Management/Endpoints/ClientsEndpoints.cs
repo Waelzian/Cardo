@@ -21,15 +21,20 @@ public static class ClientsEndpoints
         group.MapGet("/{id:guid}", GetAsync)
             .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ClientsRead));
         group.MapPost("", CreateAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ClientsWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ClientsWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         group.MapPut("/{id:guid}", UpdateAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ClientsWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ClientsWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         group.MapDelete("/{id:guid}", DeleteAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ClientsWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ClientsWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         group.MapPost("/{id:guid}/secrets", CreateSecretAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ClientsWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ClientsWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         group.MapDelete("/{id:guid}/secrets/{secretId:guid}", RevokeSecretAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ClientsWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.ClientsWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
     }
 
     private static async Task<IResult> ListAsync(

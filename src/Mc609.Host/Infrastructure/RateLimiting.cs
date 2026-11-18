@@ -42,6 +42,9 @@ public static class RateLimiting
             options.AddPolicy(RateLimitPolicies.MfaVerify, context =>
                 FixedWindow(context, permitLimit: 20, window: TimeSpan.FromMinutes(1)));
 
+            options.AddPolicy(RateLimitPolicies.StepUp, context =>
+                SessionWindow(context, "step-up", permitLimit: 10, window: TimeSpan.FromMinutes(1)));
+
             options.AddPolicy(RateLimitPolicies.PublicWrite, context =>
                 FixedWindow(context, permitLimit: 10, window: TimeSpan.FromHours(1)));
 
@@ -94,6 +97,21 @@ public static class RateLimiting
         int permitLimit,
         TimeSpan window)
         => Partition($"{bucket}:{ClientIp(context)}", permitLimit, window);
+
+    /// <summary>敏感操作再认证按"会话 + IP"计数；无会话时退化为仅按 IP。</summary>
+    private static RateLimitPartition<string> SessionWindow(
+        HttpContext context,
+        string bucket,
+        int permitLimit,
+        TimeSpan window)
+    {
+        var sid = context.Request.Cookies[Mc609Defaults.CookieName];
+        var key = Guid.TryParse(sid, out var parsed)
+            ? $"{bucket}:{parsed:D}:{ClientIp(context)}"
+            : $"{bucket}:{ClientIp(context)}";
+
+        return Partition(key, permitLimit, window);
+    }
 
     private static RateLimitPartition<string> Partition(string key, int permitLimit, TimeSpan window)
         => RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
