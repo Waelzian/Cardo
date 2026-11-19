@@ -9,7 +9,7 @@ interface Props {
   clients: AuthorizedClient[];
 }
 
-/** 已授权客户端列表。预授权的普通范围不可撤；离线访问单独撤销。 */
+/** 已授权客户端。按客户端 + 资源分组；离线访问按资源单独撤销。 */
 export default function AuthorizationList({ clients }: Props) {
   const queryClient = useQueryClient();
   const { message } = AntApp.useApp();
@@ -28,7 +28,8 @@ export default function AuthorizationList({ clients }: Props) {
   });
 
   const revokeOffline = useMutation({
-    mutationFn: (id: string) => api.account.revokeOfflineAccess(id),
+    mutationFn: (input: { id: string; resource: string | null }) =>
+      api.account.revokeOfflineAccess(input.id, input.resource),
     onSuccess: () => {
       refresh();
       message.success('离线访问已撤销。');
@@ -38,20 +39,27 @@ export default function AuthorizationList({ clients }: Props) {
 
   return (
     <div className="stack">
-      {clients.map((client) => {
+      {clients.map((client, index) => {
         const canRevokeAll = client.scopes.some((scope) => scope.revocable && !scope.isOfflineAccess);
+        const firstOfClient = clients.findIndex((item) => item.id === client.id) === index;
+        const groupKey = `${client.id}:${client.resourceId ?? 'platform'}`;
 
         return (
           <Panel
-            key={client.id}
+            key={groupKey}
             title={
               <span className="auth-client-title">
                 {client.displayName}
+                {client.resourceDisplayName ? (
+                  <Tag color="purple">{client.resourceDisplayName}</Tag>
+                ) : (
+                  <Tag>平台</Tag>
+                )}
                 {client.preauthorized ? <Tag>预授权</Tag> : null}
               </span>
             }
             extra={
-              <Tooltip title={client.clientId}>
+              <Tooltip title={client.resourceIdentifier ?? client.clientId}>
                 <span className="mono auth-client-key overflow-ellipsis">{client.clientId}</span>
               </Tooltip>
             }
@@ -59,22 +67,33 @@ export default function AuthorizationList({ clients }: Props) {
             <div className="scope-rows">
               {client.scopes.map((scope) => (
                 <div className="scope-row" key={scope.name}>
-                  <span className="scope-name">
-                    {scope.displayName}
-                  </span>
+                  <span className="scope-name">{scope.displayName}</span>
                   <span className="scope-time">{formatDate(scope.grantedAt)}</span>
 
                   {scope.isOfflineAccess && scope.revocable ? (
                     <Popconfirm
-                      title="撤销后，刷新令牌立即失效，下次访问需要重新授权。"
+                      title={
+                        client.resourceDisplayName
+                          ? `撤销后，${client.resourceDisplayName} 的刷新令牌立即失效。`
+                          : '撤销后，平台级离线访问的刷新令牌立即失效。'
+                      }
                       okText="撤销"
                       cancelText="取消"
-                      onConfirm={() => revokeOffline.mutate(client.id)}
+                      onConfirm={() =>
+                        revokeOffline.mutate({
+                          id: client.id,
+                          resource: client.resourceIdentifier,
+                        })
+                      }
                     >
                       <Button
                         size="small"
                         type="text"
-                        loading={revokeOffline.isPending && revokeOffline.variables === client.id}
+                        loading={
+                          revokeOffline.isPending &&
+                          revokeOffline.variables?.id === client.id &&
+                          revokeOffline.variables?.resource === client.resourceIdentifier
+                        }
                       >
                         撤销
                       </Button>
@@ -84,16 +103,20 @@ export default function AuthorizationList({ clients }: Props) {
               ))}
             </div>
 
-            {canRevokeAll ? (
+            {canRevokeAll && firstOfClient ? (
               <div className="scope-actions">
                 <Popconfirm
-                  title="撤销后，下次访问需要重新授权。"
+                  title="将撤销该客户端在所有资源上的用户授权；下次访问需要重新授权。"
                   okText="撤销"
                   cancelText="取消"
                   onConfirm={() => revoke.mutate(client.id)}
                 >
-                  <Button danger size="small" loading={revoke.isPending && revoke.variables === client.id}>
-                    撤销授权
+                  <Button
+                    danger
+                    size="small"
+                    loading={revoke.isPending && revoke.variables === client.id}
+                  >
+                    撤销全部授权
                   </Button>
                 </Popconfirm>
               </div>

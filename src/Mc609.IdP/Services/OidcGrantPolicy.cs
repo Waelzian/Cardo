@@ -92,15 +92,25 @@ public sealed class OidcGrantPolicy(
         }
 
         var granted = await consents.GetGrantedScopesAsync(userId, client.Id, cancellationToken);
-        if (tokenScopes.Any(scope => !granted.Contains(scope)))
+        if (tokenScopes.Any(scope => scope != Mc609Scopes.OfflineAccess && !granted.Contains(scope)))
         {
             throw new OidcTokenException("invalid_grant", "用户同意已被撤销，请重新授权。");
         }
 
+        // 离线同意按「客户端 + 资源」核对；平台级令牌对应 resource_identifier IS NULL。
+        if ((tokenScopes.Contains(Mc609Scopes.OfflineAccess) || requireOfflineAccess)
+            && !await consents.HasOfflineAccessAsync(
+                userId,
+                client.Id,
+                resourceIdentifier,
+                cancellationToken))
+        {
+            throw new OidcTokenException("invalid_grant", "离线访问授权已失效，请重新授权。");
+        }
+
         if (requireOfflineAccess
             && (!client.AllowOfflineAccess
-                || !allowedScopes.Contains(Mc609Scopes.OfflineAccess)
-                || !granted.Contains(Mc609Scopes.OfflineAccess)))
+                || !allowedScopes.Contains(Mc609Scopes.OfflineAccess)))
         {
             throw new OidcTokenException("invalid_grant", "离线访问授权已失效，请重新授权。");
         }

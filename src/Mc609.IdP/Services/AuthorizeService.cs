@@ -81,6 +81,7 @@ public sealed class AuthorizeService(
             validation.Scopes,
             validation.Prompt,
             session.UserId,
+            validation.Resource?.Identifier,
             cancellationToken);
 
         if (consent.NeedsConsent)
@@ -98,6 +99,7 @@ public sealed class AuthorizeService(
             validation.Client.ConsentMode == OidcConsentModes.Preauthorized
                 ? OidcConsentSources.Preauthorized
                 : OidcConsentSources.User,
+            validation.Resource?.Identifier,
             cancellationToken);
 
         return await IssueCodeAsync(validation, session, consent, request: null, httpContext, cancellationToken);
@@ -262,6 +264,7 @@ public sealed class AuthorizeService(
             TokenIssuer.SplitScopes(request.RequestedScope),
             request.Prompt,
             session.UserId,
+            request.ResourceIdentifier,
             cancellationToken);
 
         if (evaluation.NeedsConsent)
@@ -285,6 +288,7 @@ public sealed class AuthorizeService(
             client.ConsentMode == OidcConsentModes.Preauthorized
                 ? OidcConsentSources.Preauthorized
                 : OidcConsentSources.User,
+            request.ResourceIdentifier,
             cancellationToken);
 
         // 同意被记住时不会写入请求行的 offline_access_granted，这里以本次评估结果为准。
@@ -485,18 +489,24 @@ public sealed class AuthorizeService(
         IReadOnlyList<string> requestedScopes,
         string? prompt,
         Guid userId,
+        string? resourceIdentifier,
         CancellationToken cancellationToken)
     {
         var granted = await consents.GetGrantedScopesAsync(userId, client.Id, cancellationToken);
+        var offlineGrantedForResource = requestedScopes.Contains(Mc609Scopes.OfflineAccess)
+                                        && await consents.HasOfflineAccessAsync(
+                                            userId,
+                                            client.Id,
+                                            resourceIdentifier,
+                                            cancellationToken);
 
         var missing = requestedScopes.Any(scope =>
             scope == Mc609Scopes.OfflineAccess
-                ? !granted.Contains(scope)
+                ? !offlineGrantedForResource
                 : client.ConsentMode != OidcConsentModes.Preauthorized && !granted.Contains(scope));
 
         var needsConsent = PromptSet(prompt).Contains("consent") || missing;
-        var offlineGranted = requestedScopes.Contains(Mc609Scopes.OfflineAccess)
-                             && granted.Contains(Mc609Scopes.OfflineAccess);
+        var offlineGranted = offlineGrantedForResource;
 
         var grantedScopes = requestedScopes
             .Where(scope => scope != Mc609Scopes.OfflineAccess || offlineGranted)

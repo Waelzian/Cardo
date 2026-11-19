@@ -52,8 +52,13 @@ export const accountApi = {
   authorizations: () => request<AuthorizedClient[]>('/api/account/authorizations'),
   revokeAuthorization: (id: string) =>
     request<void>(`/api/account/authorizations/${id}`, { method: 'DELETE' }),
-  revokeOfflineAccess: (id: string) =>
-    request<void>(`/api/account/authorizations/${id}/offline-access`, { method: 'DELETE' }),
+  revokeOfflineAccess: (id: string, resource?: string | null) =>
+    request<void>(
+      `/api/account/authorizations/${id}/offline-access${
+        resource ? `?resource=${encodeURIComponent(resource)}` : ''
+      }`,
+      { method: 'DELETE' },
+    ),
 
   beginTotp: () => request<TotpBegin>('/api/account/mfa/totp/begin', { method: 'POST' }),
   confirmTotp: (code: string) =>

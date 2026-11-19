@@ -78,6 +78,9 @@ public sealed record AuthorizationClientResponse(
     Guid Id,
     string ClientId,
     string DisplayName,
+    Guid? ResourceId,
+    string? ResourceIdentifier,
+    string? ResourceDisplayName,
     bool Preauthorized,
     DateTimeOffset GrantedAt,
     IReadOnlyList<AuthorizedScopeResponse> Scopes);

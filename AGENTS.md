@@ -56,7 +56,7 @@
   - `Contracts/`：请求与响应记录，按领域拆分文件（`AuthContracts.cs`、`UserContracts.cs`…）。
   - `Entities/`：持久化实体。
   - `Infrastructure/`：宿主装配、中间件、校验辅助。
-- **模块依赖单向**：`Host` → `Management` → `IdP` → `Data` → `Shared`；`Platform` 不引用 `IdP`，`IdP` 不引用 `Management`。跨模块协作走 `Shared` 中的抽象。
+- **模块依赖单向**：`Host` → `Management` → `Gateway` → `Platform` → `Data` → `Shared`；`Management` 同时引用 `IdP`（`IdP` → `Platform` → `Data` → `Shared`）。`Platform` 不引用 `IdP`，`IdP` 不引用 `Management`，`Gateway` 不引用 `IdP` 与 `Management`。跨模块协作走 `Shared` 中的抽象或 Management 编排。
 - 新增目录或分层时，同步在 `docs/开发计划.md` 的目录结构一节登记。
 
 ## 9. 前端设计

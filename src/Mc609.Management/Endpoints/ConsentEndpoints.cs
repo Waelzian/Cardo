@@ -155,6 +155,7 @@ public static class ConsentEndpoints
             client.ConsentMode == OidcConsentModes.Preauthorized
                 ? OidcConsentSources.Preauthorized
                 : OidcConsentSources.User,
+            request.ResourceIdentifier,
             cancellationToken);
 
         if (offlineRequested && !offlineGranted)
@@ -163,6 +164,7 @@ public static class ConsentEndpoints
                 session.UserId,
                 client.Id,
                 client.ClientId,
+                request.ResourceIdentifier,
                 cancellationToken);
         }
 
@@ -240,6 +242,12 @@ public static class ConsentEndpoints
     {
         var requested = TokenIssuer.SplitScopes(request.RequestedScope);
         var granted = await consents.GetGrantedScopesAsync(userId, client.Id, cancellationToken);
+        var offlineGranted = requested.Contains(Mc609Scopes.OfflineAccess)
+                             && await consents.HasOfflineAccessAsync(
+                                 userId,
+                                 client.Id,
+                                 request.ResourceIdentifier,
+                                 cancellationToken);
         var rows = await db.OidcScopes
             .AsNoTracking()
             .Where(x => requested.Contains(x.Name))
@@ -252,7 +260,7 @@ public static class ConsentEndpoints
                 rowMap.TryGetValue(name, out var row);
                 var isOffline = name == Mc609Scopes.OfflineAccess;
                 var alreadyGranted = isOffline
-                    ? granted.Contains(name)
+                    ? offlineGranted
                     : client.ConsentMode == OidcConsentModes.Preauthorized || granted.Contains(name);
 
                 return new ConsentScopeResponse(
@@ -283,7 +291,7 @@ public static class ConsentEndpoints
             resourceDisplayName,
             client.ConsentMode == OidcConsentModes.Preauthorized,
             requested.Contains(Mc609Scopes.OfflineAccess),
-            granted.Contains(Mc609Scopes.OfflineAccess),
+            offlineGranted,
             scopes);
     }
 }

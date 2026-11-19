@@ -111,6 +111,39 @@ public sealed class AccessTokenStore(NpgsqlDataSource dataSource)
         return row?.ToRecord();
     }
 
+    /// <summary>
+    /// 网关兑换：一次只读查询同时校验令牌、会话、客户端、用户与目标资源。
+    /// 客户端凭据令牌没有 user_id，跳过用户检查。
+    /// </summary>
+    public async Task<AccessTokenRecord?> FindActiveForGatewayAsync(
+        string tokenHash,
+        CancellationToken cancellationToken)
+    {
+        const string sql = $"""
+            SELECT {SelectColumns}
+            FROM identity.access_tokens t
+            JOIN oidc.clients c ON c.client_id = t.client_id
+            LEFT JOIN identity.sessions s ON s.sid = t.sid
+            LEFT JOIN identity.users u ON u.id = t.user_id
+            JOIN oidc.resources r ON r.identifier = t.resource_identifier
+            WHERE t.token_hash = @tokenHash
+              AND t.revoked_at IS NULL
+              AND t.expires_at > now()
+              AND c.enabled = true
+              AND r.enabled = true
+              AND (t.sid IS NULL OR (s.sid IS NOT NULL AND s.revoked_at IS NULL))
+              AND (t.user_id IS NULL OR (u.id IS NOT NULL AND u.status = 'active'))
+            """;
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var row = await connection.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
+            sql,
+            new { tokenHash },
+            cancellationToken: cancellationToken));
+
+        return row?.ToRecord();
+    }
+
     public async Task<int> PurgeExpiredAsync(DateTimeOffset olderThan, CancellationToken cancellationToken)
     {
         const string sql = """

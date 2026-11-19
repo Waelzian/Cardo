@@ -23,6 +23,8 @@ const PERMISSION_LABELS: Record<string, string> = {
   'signing_keys.read': '签名密钥',
   'signing_keys.rotate': '轮换签名密钥',
   'audit.read': '查看审计',
+  'gateway.read': '网关配置',
+  'gateway.write': '管理网关配置',
 };
 
 export function permissionLabel(permission: string) {
@@ -56,6 +58,7 @@ export function adminHome(user: SessionUser | null | undefined) {
     ['groups.read', '/admin/groups'],
     ['clients.read', '/admin/clients'],
     ['resources.read', '/admin/resources'],
+    ['gateway.read', '/admin/gateway/applications'],
     ['roles.read', '/admin/roles'],
     ['signing_keys.read', '/admin/signing-keys'],
     ['platform.settings.read', '/admin/settings'],

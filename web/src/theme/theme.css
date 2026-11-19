@@ -1215,6 +1215,48 @@ a:hover {
   box-shadow: var(--e8);
 }
 
+/* ---------- 网关 ---------- */
+
+.gateway-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 20px;
+  margin-bottom: 20px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.gateway-status-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gateway-status-error {
+  flex-basis: 100%;
+  color: var(--bad);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.gateway-status-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.gateway-status-note {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
 /* ---------- 响应式 ---------- */
 
 @media (max-width: 1024px) {

@@ -5,6 +5,9 @@ using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// 本机验收固定端口；与阶段 4 端口表一致，避免依赖 --urls 或 launchSettings。
+builder.WebHost.UseUrls("http://localhost:5090");
+
 var issuer = builder.Configuration["InternalJwt:Issuer"]
              ?? throw new InvalidOperationException("缺少 InternalJwt:Issuer。");
 var audience = builder.Configuration["InternalJwt:Audience"]

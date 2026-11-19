@@ -89,6 +89,9 @@ export interface AuthorizedClient {
   id: string;
   clientId: string;
   displayName: string;
+  resourceId: string | null;
+  resourceIdentifier: string | null;
+  resourceDisplayName: string | null;
   preauthorized: boolean;
   grantedAt: string;
   scopes: AuthorizedScope[];

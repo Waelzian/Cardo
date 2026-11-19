@@ -220,6 +220,25 @@ public sealed class TokenRevocationStore(
             cancellationToken,
             transaction);
 
+    /// <summary>
+    /// 用户撤销某个资源的离线访问时，只撤销该资源的 refresh token；
+    /// resourceIdentifier 为空表示平台级离线同意（refresh_token.resource_identifier IS NULL）。
+    /// </summary>
+    public Task RevokeRefreshByUserClientResourceAsync(
+        Guid userId,
+        string clientId,
+        string? resourceIdentifier,
+        CancellationToken cancellationToken,
+        NpgsqlTransaction? transaction = null)
+        => ExecuteAsync(
+            [RevokeRefresh],
+            resourceIdentifier is null
+                ? "user_id = @userId AND client_id = @clientId AND resource_identifier IS NULL"
+                : "user_id = @userId AND client_id = @clientId AND resource_identifier = @resourceIdentifier",
+            new { userId, clientId, resourceIdentifier },
+            cancellationToken,
+            transaction);
+
     /// <summary>用户撤销某个客户端的授权时，撤销该客户端下全部令牌与未完成的授权流程。</summary>
     public async Task RevokeByUserClientAsync(
         Guid userId,

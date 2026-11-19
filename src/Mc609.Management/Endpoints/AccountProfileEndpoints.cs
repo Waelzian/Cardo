@@ -19,7 +19,8 @@ public static class AccountProfileEndpoints
     public static void MapAccountProfileEndpoints(this IEndpointRouteBuilder app)
     {
         var profile = app.MapGroup("/api/account")
-            .RequireAuthorization(Mc609Defaults.AccountApiPolicy);
+            .RequireAuthorization(Mc609Defaults.AccountApiPolicy)
+            .RequireCors(Mc609Defaults.AccountCorsPolicy);
 
         profile.MapGet("/profile", GetProfileAsync);
         profile.MapPut("/profile", UpdateProfileAsync);

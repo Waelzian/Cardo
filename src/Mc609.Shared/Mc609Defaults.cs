@@ -45,6 +45,9 @@ public static class Mc609Defaults
     /// <summary>OIDC 端点使用的 CORS 策略名。</summary>
     public const string OidcCorsPolicy = "Mc609.Oidc";
 
+    /// <summary>账户 API 资料端点使用的 CORS 策略名，只放行已登记 SPA origin。</summary>
+    public const string AccountCorsPolicy = "Mc609.AccountApiCors";
+
     /// <summary>
     /// 交互式授权请求的浏览器 nonce 映射 Cookie，HttpOnly。
     /// 值为 requestId → nonce 的小型映射，支持多标签页并行授权。

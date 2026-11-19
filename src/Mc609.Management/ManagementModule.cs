@@ -1,9 +1,11 @@
+using Mc609.Gateway;
 using Mc609.IdP.Security;
 using Mc609.IdP.Security.WebAuthn;
 using Mc609.IdP.Services;
 using Mc609.IdP.Stores;
 using Mc609.Management.Endpoints;
 using Mc609.Management.Infrastructure;
+using Mc609.Management.Services;
 using Mc609.Platform;
 using Mc609.Platform.Email;
 using Microsoft.AspNetCore.Routing;
@@ -48,6 +50,7 @@ public static class ManagementModule
         services.AddScoped<PlatformSettingsStore>();
         services.AddScoped<AuditLogWriter>();
         services.AddScoped<DatabaseProbe>();
+        services.AddScoped<GatewayResourceProtection>();
 
         return services;
     }
@@ -77,6 +80,10 @@ public static class ManagementModule
         app.MapSigningKeysEndpoints();
         app.MapConsentEndpoints();
         app.MapDeviceActivationEndpoints();
+        app.MapGatewayApplicationsEndpoints();
+        app.MapGatewayRoutesEndpoints();
+        app.MapGatewayClustersEndpoints();
+        app.MapGatewayConfigEndpoints();
 
         return app;
     }

@@ -35,6 +35,7 @@ public sealed class AccountAuthorizationService(
                     consent.ScopeName,
                     consent.Source,
                     consent.GrantedAt,
+                    consent.ResourceId,
                     RowClientId = client.Id,
                     ClientKey = client.ClientId,
                     client.DisplayName,
@@ -53,23 +54,50 @@ public sealed class AccountAuthorizationService(
             .Where(x => names.Contains(x.Name))
             .ToDictionaryAsync(x => x.Name, x => x.DisplayName, StringComparer.Ordinal, cancellationToken);
 
+        var resourceIds = rows
+            .Where(x => x.ResourceId is not null)
+            .Select(x => x.ResourceId!.Value)
+            .Distinct()
+            .ToList();
+        var resources = await db.OidcResources
+            .AsNoTracking()
+            .Where(x => resourceIds.Contains(x.Id))
+            .Select(x => new { x.Id, x.Identifier, x.DisplayName })
+            .ToDictionaryAsync(x => x.Id, x => x, cancellationToken);
+
         return rows
-            .GroupBy(x => new { x.RowClientId, x.DisplayName, x.ConsentMode })
-            .Select(group => new AccountAuthorizationSummary(
-                group.Key.RowClientId,
-                group.First().ClientKey,
-                group.Key.DisplayName,
-                group.Key.ConsentMode == OidcConsentModes.Preauthorized,
-                group.Max(x => x.GrantedAt),
-                group
-                    .OrderBy(x => x.ScopeName == Mc609Scopes.OfflineAccess)
-                    .ThenBy(x => x.ScopeName, StringComparer.Ordinal)
-                    .Select(x => new AccountAuthorizedScope(
-                        x.ScopeName,
-                        scopeNames.TryGetValue(x.ScopeName, out var displayName) ? displayName : x.ScopeName,
-                        x.Source,
-                        x.GrantedAt))
-                    .ToList()))
+            .GroupBy(x => new { x.RowClientId, x.DisplayName, x.ConsentMode, x.ResourceId })
+            .Select(group =>
+            {
+                string? resourceIdentifier = null;
+                string? resourceDisplayName = null;
+
+                if (group.Key.ResourceId is { } resourceId
+                    && resources.TryGetValue(resourceId, out var found))
+                {
+                    resourceIdentifier = found.Identifier;
+                    resourceDisplayName = found.DisplayName;
+                }
+
+                return new AccountAuthorizationSummary(
+                    group.Key.RowClientId,
+                    group.First().ClientKey,
+                    group.Key.DisplayName,
+                    group.Key.ResourceId,
+                    resourceIdentifier,
+                    resourceDisplayName,
+                    group.Key.ConsentMode == OidcConsentModes.Preauthorized,
+                    group.Max(x => x.GrantedAt),
+                    group
+                        .OrderBy(x => x.ScopeName == Mc609Scopes.OfflineAccess)
+                        .ThenBy(x => x.ScopeName, StringComparer.Ordinal)
+                        .Select(x => new AccountAuthorizedScope(
+                            x.ScopeName,
+                            scopeNames.TryGetValue(x.ScopeName, out var displayName) ? displayName : x.ScopeName,
+                            x.Source,
+                            x.GrantedAt))
+                        .ToList());
+            })
             .OrderByDescending(x => x.GrantedAt)
             .ToList();
     }
@@ -128,6 +156,7 @@ public sealed class AccountAuthorizationService(
     public async Task RevokeOfflineAccessAsync(
         User user,
         Guid clientId,
+        string? resourceIdentifier,
         string? ip,
         CancellationToken cancellationToken)
     {
@@ -136,7 +165,12 @@ public sealed class AccountAuthorizationService(
                          .FirstOrDefaultAsync(x => x.Id == clientId, cancellationToken)
                      ?? throw BusinessErrorException.NotFound("客户端");
 
-        await consents.RevokeOfflineAccessAsync(user.Id, client.Id, client.ClientId, cancellationToken);
+        await consents.RevokeOfflineAccessAsync(
+            user.Id,
+            client.Id,
+            client.ClientId,
+            resourceIdentifier,
+            cancellationToken);
 
         await audit.WriteAsync(
             "account.authorization.offline_revoked",
@@ -144,7 +178,10 @@ public sealed class AccountAuthorizationService(
             user.UserName,
             "client",
             client.ClientId,
-            null,
+            System.Text.Json.JsonSerializer.Serialize(new
+            {
+                resource = string.IsNullOrWhiteSpace(resourceIdentifier) ? null : resourceIdentifier,
+            }),
             ip,
             cancellationToken);
     }

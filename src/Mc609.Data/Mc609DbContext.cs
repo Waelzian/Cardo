@@ -49,6 +49,18 @@ public sealed class Mc609DbContext(DbContextOptions<Mc609DbContext> options) : D
 
     public DbSet<RoleAssignment> RoleAssignments => Set<RoleAssignment>();
 
+    public DbSet<GatewayApplication> GatewayApplications => Set<GatewayApplication>();
+
+    public DbSet<GatewayRoute> GatewayRoutes => Set<GatewayRoute>();
+
+    public DbSet<GatewayCluster> GatewayClusters => Set<GatewayCluster>();
+
+    public DbSet<GatewayDestination> GatewayDestinations => Set<GatewayDestination>();
+
+    public DbSet<GatewayConfigSnapshot> GatewayConfigSnapshots => Set<GatewayConfigSnapshot>();
+
+    public DbSet<GatewayPublishedPointer> GatewayPublishedPointers => Set<GatewayPublishedPointer>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
         => modelBuilder.ApplyConfigurationsFromAssembly(typeof(Mc609DbContext).Assembly);
 }

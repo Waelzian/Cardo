@@ -5,6 +5,7 @@
     <ProjectReference Include="..\Mc609.Platform\Mc609.Platform.csproj" />
     <ProjectReference Include="..\Mc609.IdP\Mc609.IdP.csproj" />
     <ProjectReference Include="..\Mc609.Management\Mc609.Management.csproj" />
+    <ProjectReference Include="..\Mc609.Gateway\Mc609.Gateway.csproj" />
   </ItemGroup>
 
   <ItemGroup>

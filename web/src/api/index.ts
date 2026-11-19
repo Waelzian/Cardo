@@ -3,6 +3,7 @@ import { authApi } from './auth';
 import { clientsApi } from './clients';
 import { consentApi } from './consent';
 import { deviceApi } from './device';
+import { gatewayApi } from './gateway';
 import { platformApi } from './platform';
 import { resourcesApi } from './resources';
 import { rolesApi } from './roles';
@@ -27,5 +28,6 @@ export const api = {
   oidcSettings: oidcSettingsApi,
   consent: consentApi,
   device: deviceApi,
+  gateway: gatewayApi,
   account: accountApi,
 };

@@ -61,6 +61,7 @@ public static class AccountAuthorizationEndpoints
 
     private static async Task<IResult> RevokeOfflineAsync(
         Guid clientId,
+        string? resource,
         ClaimsPrincipal principal,
         UserService users,
         AccountAuthorizationService authorizations,
@@ -76,6 +77,7 @@ public static class AccountAuthorizationEndpoints
         await authorizations.RevokeOfflineAccessAsync(
             user,
             clientId,
+            resource,
             httpContext.GetClientIp(),
             cancellationToken);
 
@@ -87,6 +89,9 @@ public static class AccountAuthorizationEndpoints
             summary.ClientId,
             summary.ClientKey,
             summary.DisplayName,
+            summary.ResourceId,
+            summary.ResourceIdentifier,
+            summary.ResourceDisplayName,
             summary.Preauthorized,
             summary.GrantedAt,
             summary.Scopes

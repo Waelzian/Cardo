@@ -32,6 +32,12 @@ const ClientsPage = lazy(() => import('./pages/admin/clients/ClientsPage'));
 const ClientDetailPage = lazy(() => import('./pages/admin/clients/ClientDetailPage'));
 const ResourcesPage = lazy(() => import('./pages/admin/resources/ResourcesPage'));
 const ResourceDetailPage = lazy(() => import('./pages/admin/resources/ResourceDetailPage'));
+const GatewayApplicationsPage = lazy(() => import('./pages/admin/gateway/ApplicationsPage'));
+const GatewayApplicationDetailPage = lazy(
+  () => import('./pages/admin/gateway/ApplicationDetailPage'),
+);
+const GatewayClustersPage = lazy(() => import('./pages/admin/gateway/ClustersPage'));
+const GatewayClusterDetailPage = lazy(() => import('./pages/admin/gateway/ClusterDetailPage'));
 const SecurityPage = lazy(() => import('./pages/account/SecurityPage'));
 const ProfilePage = lazy(() => import('./pages/account/ProfilePage'));
 const AuthorizationsPage = lazy(() => import('./pages/account/AuthorizationsPage'));
@@ -230,6 +236,46 @@ export default function App() {
             <PermissionGate permission="resources.read">
               <Suspense fallback={pageLoading}>
                 <ResourceDetailPage />
+              </Suspense>
+            </PermissionGate>
+          }
+        />
+        <Route
+          path="gateway/applications"
+          element={
+            <PermissionGate permission="gateway.read">
+              <Suspense fallback={pageLoading}>
+                <GatewayApplicationsPage />
+              </Suspense>
+            </PermissionGate>
+          }
+        />
+        <Route
+          path="gateway/applications/:id"
+          element={
+            <PermissionGate permission="gateway.read">
+              <Suspense fallback={pageLoading}>
+                <GatewayApplicationDetailPage />
+              </Suspense>
+            </PermissionGate>
+          }
+        />
+        <Route
+          path="gateway/clusters"
+          element={
+            <PermissionGate permission="gateway.read">
+              <Suspense fallback={pageLoading}>
+                <GatewayClustersPage />
+              </Suspense>
+            </PermissionGate>
+          }
+        />
+        <Route
+          path="gateway/clusters/:id"
+          element={
+            <PermissionGate permission="gateway.read">
+              <Suspense fallback={pageLoading}>
+                <GatewayClusterDetailPage />
               </Suspense>
             </PermissionGate>
           }

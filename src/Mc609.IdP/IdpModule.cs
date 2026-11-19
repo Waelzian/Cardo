@@ -34,6 +34,7 @@ public static class IdpModule
         services.AddSingleton<IRevocationSet, DatabaseRevocationSet>();
         services.AddScoped<InternalTokenIssuer>();
         services.AddScoped<InternalTokenService>();
+        services.AddScoped<IOpaqueTokenExchange, OpaqueTokenExchange>();
         services.AddSingleton<AuthorizationRequestStore>();
         services.AddSingleton<AuthorizationCodeStore>();
         services.AddSingleton<AccessTokenStore>();
@@ -77,6 +78,15 @@ public static class IdpModule
                 policy.SetIsOriginAllowed(OidcCorsOrigins.IsAllowed);
                 policy.AllowAnyHeader();
                 policy.WithMethods("GET", "POST", "OPTIONS");
+                policy.WithExposedHeaders("WWW-Authenticate");
+                policy.SetPreflightMaxAge(TimeSpan.FromMinutes(10));
+            });
+
+            options.AddPolicy(Mc609Defaults.AccountCorsPolicy, policy =>
+            {
+                policy.SetIsOriginAllowed(OidcCorsOrigins.IsAllowed);
+                policy.WithMethods("GET", "PUT", "OPTIONS");
+                policy.WithHeaders("Authorization", "Content-Type");
                 policy.WithExposedHeaders("WWW-Authenticate");
                 policy.SetPreflightMaxAge(TimeSpan.FromMinutes(10));
             });

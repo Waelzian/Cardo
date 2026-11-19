@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Mc609.Shared.Security;
 
 namespace Mc609.IdP.Security;
 
@@ -11,8 +12,8 @@ public static class SecureTokens
     public static string Create(int byteLength = DefaultByteLength)
         => Base64UrlEncode(RandomNumberGenerator.GetBytes(byteLength));
 
-    public static string Hash(string token)
-        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+    /// <summary>摘要算法与网关共用 <see cref="TokenHash"/>，保证兑按时哈希一致。</summary>
+    public static string Hash(string token) => TokenHash.Compute(token);
 
     public static bool FixedTimeEquals(string left, string right)
         => CryptographicOperations.FixedTimeEquals(

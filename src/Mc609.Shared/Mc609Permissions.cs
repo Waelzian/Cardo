@@ -28,6 +28,8 @@ public static class Mc609Permissions
     public const string SigningKeysRead = "signing_keys.read";
     public const string SigningKeysRotate = "signing_keys.rotate";
     public const string AuditRead = "audit.read";
+    public const string GatewayRead = "gateway.read";
+    public const string GatewayWrite = "gateway.write";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -50,6 +52,8 @@ public static class Mc609Permissions
         SigningKeysRead,
         SigningKeysRotate,
         AuditRead,
+        GatewayRead,
+        GatewayWrite,
     ];
 
     public static readonly IReadOnlyList<string> ReadOnly =
@@ -64,6 +68,7 @@ public static class Mc609Permissions
         RolesRead,
         SigningKeysRead,
         AuditRead,
+        GatewayRead,
     ];
 
     public static bool IsKnown(string permission) => All.Contains(permission);

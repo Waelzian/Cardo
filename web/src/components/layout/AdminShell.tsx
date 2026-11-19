@@ -4,7 +4,9 @@ import { Button, Drawer, Dropdown, Tag } from 'antd';
 import {
   ApiOutlined,
   AppstoreOutlined,
+  ClusterOutlined,
   DashboardOutlined,
+  DeploymentUnitOutlined,
   KeyOutlined,
   LogoutOutlined,
   MenuOutlined,
@@ -32,6 +34,23 @@ const groups = [
     items: [
       { to: '/admin/clients', label: '应用', permission: 'clients.read', icon: <AppstoreOutlined /> },
       { to: '/admin/resources', label: '资源与授权范围', permission: 'resources.read', icon: <ApiOutlined /> },
+    ],
+  },
+  {
+    label: '网关',
+    items: [
+      {
+        to: '/admin/gateway/applications',
+        label: '业务应用',
+        permission: 'gateway.read',
+        icon: <DeploymentUnitOutlined />,
+      },
+      {
+        to: '/admin/gateway/clusters',
+        label: '上游集群',
+        permission: 'gateway.read',
+        icon: <ClusterOutlined />,
+      },
     ],
   },
   {

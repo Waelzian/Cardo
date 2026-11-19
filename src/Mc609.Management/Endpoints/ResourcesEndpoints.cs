@@ -3,6 +3,7 @@ using Mc609.IdP.Models;
 using Mc609.IdP.Services;
 using Mc609.Management.Contracts;
 using Mc609.Management.Infrastructure;
+using Mc609.Management.Services;
 using Mc609.Shared;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -139,9 +140,12 @@ public static class ResourcesEndpoints
     private static async Task<IResult> DeleteAsync(
         Guid id,
         ResourceAdminService resources,
+        GatewayResourceProtection gatewayProtection,
         ClaimsPrincipal principal,
         CancellationToken cancellationToken)
     {
+        await gatewayProtection.EnsureResourceNotReferencedAsync(id, cancellationToken);
+
         await resources.DeleteAsync(
             id,
             principal.GetUserId() ?? Guid.Empty,
@@ -190,9 +194,12 @@ public static class ResourcesEndpoints
     private static async Task<IResult> DeleteScopeAsync(
         Guid id,
         ScopeAdminService scopes,
+        GatewayResourceProtection gatewayProtection,
         ClaimsPrincipal principal,
         CancellationToken cancellationToken)
     {
+        await gatewayProtection.EnsureScopeNotReferencedAsync(id, cancellationToken);
+
         await scopes.DeleteAsync(
             id,
             principal.GetUserId() ?? Guid.Empty,

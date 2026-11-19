@@ -135,6 +135,7 @@ public static class DeviceActivationEndpoints
             client.ConsentMode == OidcConsentModes.Preauthorized
                 ? OidcConsentSources.Preauthorized
                 : OidcConsentSources.User,
+            record.ResourceIdentifier,
             cancellationToken);
 
         if (offlineRequested && !offlineGranted)
@@ -143,6 +144,7 @@ public static class DeviceActivationEndpoints
                 session.UserId,
                 client.Id,
                 client.ClientId,
+                record.ResourceIdentifier,
                 cancellationToken);
         }
 
@@ -171,6 +173,12 @@ public static class DeviceActivationEndpoints
     {
         var requested = TokenIssuer.SplitScopes(record.Scope);
         var granted = await consents.GetGrantedScopesAsync(userId, client.Id, cancellationToken);
+        var offlineGranted = requested.Contains(Mc609Scopes.OfflineAccess)
+                             && await consents.HasOfflineAccessAsync(
+                                 userId,
+                                 client.Id,
+                                 record.ResourceIdentifier,
+                                 cancellationToken);
         var rows = await db.OidcScopes
             .AsNoTracking()
             .Where(x => requested.Contains(x.Name))
@@ -183,7 +191,7 @@ public static class DeviceActivationEndpoints
                 rowMap.TryGetValue(name, out var row);
                 var isOffline = name == Mc609Scopes.OfflineAccess;
                 var alreadyGranted = isOffline
-                    ? granted.Contains(name)
+                    ? offlineGranted
                     : client.ConsentMode == OidcConsentModes.Preauthorized || granted.Contains(name);
 
                 return new ConsentScopeResponse(
@@ -214,7 +222,7 @@ public static class DeviceActivationEndpoints
             resourceDisplayName,
             client.ConsentMode == OidcConsentModes.Preauthorized,
             requested.Contains(Mc609Scopes.OfflineAccess),
-            granted.Contains(Mc609Scopes.OfflineAccess),
+            offlineGranted,
             scopes);
     }
 

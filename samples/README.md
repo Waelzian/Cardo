@@ -38,7 +38,20 @@ powershell -ExecutionPolicy Bypass -File samples/device-client.ps1
 
 脚本会打印用户码和验证地址。在浏览器打开验证地址，登录后确认设备；脚本轮询 token 端点并输出令牌。
 
-## 5. 受保护 API 示例（samples/protected-api）
+## 5. 上游 echo 示例（samples/upstream-echo）
+
+阶段 4 网关验收用的最小上游，监听 `http://localhost:5091`。
+
+```powershell
+dotnet run --project samples/upstream-echo
+```
+
+- `GET /health`：健康检查。
+- `ANY /echo`：回显方法、路径、查询、请求头、Cookie 名与请求体；`Authorization` 默认只说明是否存在与前缀。
+- `GET /status/401`、`GET /status/403`：验证网关对上游状态码的原样透传。
+- 本机验收需要确认内部 JWT 时，以 `Echo__RevealAuthorization=true` 启动；默认关闭，不用于共享环境。
+
+## 6. 受保护 API 示例（samples/protected-api）
 
 验证网关签发的内部 JWT。示例使用 ASP.NET Core JwtBearer，只依赖公开 OIDC 元数据与 JWKS，不引用 `src/` 内部实现。
 
@@ -52,7 +65,17 @@ dotnet run --project samples/protected-api --urls http://localhost:5090
 
 `appsettings.json` 默认 issuer `http://localhost:5080`、audience `urn:mc609:resource:orders`，按实际资源修改。完整契约见《[资源服务接入](../docs/资源服务接入.md)》。
 
-## 6. 注意
+## 7. 阶段 4 一条命令起演示环境
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/phase4-demo.ps1
+# 停止
+powershell -ExecutionPolicy Bypass -File tools/phase4-demo.ps1 -Stop
+```
+
+脚本启动 PostgreSQL、Mailpit、平台 Host（`5080` + 网关 `5081`）、受保护 API（`5090`）与上游 echo（`5091`），日志在 `%TEMP%\mc609-phase4-demo\`。演示路由与取票命令见脚本输出和《[阶段4-验收](../docs/阶段4-验收.md)》。
+
+## 8. 注意
 
 - 客户端密钥通过环境变量或 user-secrets 注入，不提交到仓库。
 - `demo-spa` 使用 `127.0.0.1`，不要与 `localhost` 混用；回调地址和 CORS origin 都按完整 origin 匹配。
