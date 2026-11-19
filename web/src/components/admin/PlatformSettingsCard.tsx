@@ -14,7 +14,10 @@ import {
 } from 'antd';
 import { SaveOutlined, SendOutlined } from '@ant-design/icons';
 import { api, ApiError } from '../../api';
+import { useSession } from '../../hooks';
+import { hasPermission } from '../../lib/permissions';
 import StateView from '../layout/StateView';
+import PermissionGate from '../PermissionGate';
 
 interface SettingsForm {
   platformName: string;
@@ -33,6 +36,8 @@ export default function PlatformSettingsCard() {
   const queryClient = useQueryClient();
   const { message } = AntApp.useApp();
   const settings = useQuery({ queryKey: ['platform-settings'], queryFn: api.platformSettings });
+  const session = useSession();
+  const readOnly = !hasPermission(session.data, 'platform.settings.write');
   const smtpEnabled = Form.useWatch('smtpEnabled', form);
 
   const [saving, setSaving] = useState(false);
@@ -130,7 +135,7 @@ export default function PlatformSettingsCard() {
 
   return (
     <div className="form-wide">
-      <Form form={form} layout="vertical" onFinish={handleSave}>
+      <Form form={form} layout="vertical" disabled={readOnly} onFinish={handleSave}>
         <Typography.Text type="secondary">基本信息</Typography.Text>
         <Divider style={{ margin: '12px 0 16px' }} />
 
@@ -213,32 +218,36 @@ export default function PlatformSettingsCard() {
 
         <Divider />
 
-        <Button type="primary" htmlType="submit" icon={<SaveOutlined />} loading={saving}>
-          保存设置
-        </Button>
+        <PermissionGate permission="platform.settings.write" fallback="hidden">
+          <Button type="primary" htmlType="submit" icon={<SaveOutlined />} loading={saving}>
+            保存设置
+          </Button>
+        </PermissionGate>
       </Form>
 
       {settings.data?.smtp.enabled && (
-        <>
-          <Alert
-            style={{ marginTop: 24 }}
-            type="info"
-            showIcon
-            message="测试邮件使用已保存的配置发送，修改后请先保存。"
-          />
-          <Space style={{ marginTop: 12 }} wrap>
-            <Input
-              placeholder="收件地址"
-              value={testTo}
-              onChange={(event) => setTestTo(event.target.value)}
-              maxLength={256}
-              style={{ width: 220 }}
+        <PermissionGate permission="platform.settings.write" fallback="hidden">
+          <>
+            <Alert
+              style={{ marginTop: 24 }}
+              type="info"
+              showIcon
+              message="测试邮件使用已保存的配置发送，修改后请先保存。"
             />
-            <Button icon={<SendOutlined />} onClick={handleTestEmail} loading={testing}>
-              发送测试
-            </Button>
-          </Space>
-        </>
+            <Space style={{ marginTop: 12 }} wrap>
+              <Input
+                placeholder="收件地址"
+                value={testTo}
+                onChange={(event) => setTestTo(event.target.value)}
+                maxLength={256}
+                style={{ width: 220 }}
+              />
+              <Button icon={<SendOutlined />} onClick={handleTestEmail} loading={testing}>
+                发送测试
+              </Button>
+            </Space>
+          </>
+        </PermissionGate>
       )}
     </div>
   );

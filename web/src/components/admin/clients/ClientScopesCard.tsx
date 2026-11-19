@@ -4,9 +4,11 @@ import { Alert, App as AntApp, Button, Select, Space, Typography } from 'antd';
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
 import type { ClientDetail } from '../../../api/types';
-import { useAllScopes, useResources } from '../../../hooks';
+import { useAllScopes, useResources, useSession } from '../../../hooks';
+import { hasPermission } from '../../../lib/permissions';
 import { buildUpdatePayload } from './clientPayload';
 import Panel from '../../layout/Panel';
+import PermissionGate from '../../PermissionGate';
 
 export default function ClientScopesCard({
   client,
@@ -18,6 +20,8 @@ export default function ClientScopesCard({
   const { message } = AntApp.useApp();
   const resources = useResources();
   const allScopes = useAllScopes();
+  const session = useSession();
+  const readOnly = !hasPermission(session.data, 'clients.write');
 
   const [resourceIds, setResourceIds] = useState<string[]>(client.allowedResources.map((item) => item.id));
   const [scopeIds, setScopeIds] = useState<string[]>(
@@ -137,6 +141,7 @@ export default function ClientScopesCard({
             options={resourceOptions}
             onChange={changeResources}
             loading={resources.isLoading}
+            disabled={readOnly}
           />
         </div>
 
@@ -154,13 +159,16 @@ export default function ClientScopesCard({
             options={scopeOptions}
             onChange={setScopeIds}
             loading={allScopes.isLoading}
+            disabled={readOnly}
           />
         </div>
 
         <Space>
-          <Button type="primary" onClick={() => save.mutate()} loading={save.isPending}>
-            保存资源与授权范围
-          </Button>
+          <PermissionGate permission="clients.write" fallback="hidden">
+            <Button type="primary" onClick={() => save.mutate()} loading={save.isPending}>
+              保存资源与授权范围
+            </Button>
+          </PermissionGate>
           <Typography.Text type="secondary">
             当前 {resourceIds.length} 个资源，{scopeIds.length} 个授权范围。
           </Typography.Text>

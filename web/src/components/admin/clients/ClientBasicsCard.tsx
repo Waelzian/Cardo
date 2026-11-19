@@ -17,8 +17,11 @@ import {
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
 import { applyFieldErrors } from '../../../lib/formErrors';
+import { useSession } from '../../../hooks';
+import { hasPermission } from '../../../lib/permissions';
 import type { ClientDetail, ConsentMode, UpdateClientRequest } from '../../../api/types';
 import Panel from '../../layout/Panel';
+import PermissionGate from '../../PermissionGate';
 
 interface BasicsForm {
   displayName: string;
@@ -68,6 +71,8 @@ export default function ClientBasicsCard({
   const [form] = Form.useForm<BasicsForm>();
   const navigate = useNavigate();
   const { message } = AntApp.useApp();
+  const session = useSession();
+  const readOnly = !hasPermission(session.data, 'clients.write');
   const canOffline = ['web', 'spa', 'native', 'device'].includes(client.summary.type);
 
   const save = useMutation({
@@ -99,6 +104,7 @@ export default function ClientBasicsCard({
       <Form<BasicsForm>
         form={form}
         layout="vertical"
+        disabled={readOnly}
         requiredMark={false}
         key={client.summary.updatedAt}
         initialValues={{
@@ -173,30 +179,34 @@ export default function ClientBasicsCard({
         </Space>
 
         <Space>
-          <Button type="primary" htmlType="submit" loading={save.isPending}>
-            保存
-          </Button>
+          <PermissionGate permission="clients.write" fallback="hidden">
+            <Button type="primary" htmlType="submit" loading={save.isPending}>
+              保存
+            </Button>
+          </PermissionGate>
         </Space>
       </Form>
 
-      <Divider />
-      <Alert
-        type="warning"
-        showIcon
-        message="删除应用会撤销其全部令牌与待处理授权，且不可恢复。"
-        action={
-          <Popconfirm
-            title="确定删除这个应用？"
-            okText="删除"
-            cancelText="取消"
-            onConfirm={() => remove.mutate()}
-          >
-            <Button danger loading={remove.isPending}>
-              删除应用
-            </Button>
-          </Popconfirm>
-        }
-      />
+      <PermissionGate permission="clients.write" fallback="hidden">
+        <Divider />
+        <Alert
+          type="warning"
+          showIcon
+          message="删除应用会撤销其全部令牌与待处理授权，且不可恢复。"
+          action={
+            <Popconfirm
+              title="确定删除这个应用？"
+              okText="删除"
+              cancelText="取消"
+              onConfirm={() => remove.mutate()}
+            >
+              <Button danger loading={remove.isPending}>
+                删除应用
+              </Button>
+            </Popconfirm>
+          }
+        />
+      </PermissionGate>
     </Panel>
   );
 }

@@ -12,8 +12,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
 import { applyFieldErrors } from '../../lib/formErrors';
 import type { OidcSettingsInfo } from '../../api/types';
-import { useOidcSettings } from '../../hooks';
+import { useOidcSettings, useSession } from '../../hooks';
+import { hasPermission } from '../../lib/permissions';
 import StateView from '../layout/StateView';
+import PermissionGate from '../PermissionGate';
 
 interface SettingsForm {
   accessTokenLifetimeSeconds: number;
@@ -31,6 +33,8 @@ export default function OidcSettingsCard() {
   const { message } = AntApp.useApp();
   const queryClient = useQueryClient();
   const settings = useOidcSettings();
+  const session = useSession();
+  const readOnly = !hasPermission(session.data, 'platform.settings.write');
 
   const save = useMutation({
     mutationFn: (values: SettingsForm) => api.oidcSettings.update(values),
@@ -70,6 +74,7 @@ export default function OidcSettingsCard() {
         <Form<SettingsForm>
           form={form}
           layout="vertical"
+          disabled={readOnly}
           requiredMark={false}
           key={`${value.accessTokenLifetimeSeconds}-${value.idTokenLifetimeSeconds}-${value.refreshTokenLifetimeDays}`}
           initialValues={value}
@@ -133,9 +138,11 @@ export default function OidcSettingsCard() {
             </Form.Item>
           </Space>
 
-          <Button type="primary" htmlType="submit" loading={save.isPending}>
-            保存令牌设置
-          </Button>
+          <PermissionGate permission="platform.settings.write" fallback="hidden">
+            <Button type="primary" htmlType="submit" loading={save.isPending}>
+              保存令牌设置
+            </Button>
+          </PermissionGate>
         </Form>
       )}
 

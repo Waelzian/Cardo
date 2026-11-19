@@ -8,6 +8,7 @@ import type { ClientSummary, OidcClientType } from '../../../api/types';
 import { useClients } from '../../../hooks';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import CreateClientModal from '../../../components/admin/clients/CreateClientModal';
+import PermissionGate from '../../../components/PermissionGate';
 import Page from '../../../components/layout/Page';
 import PageHead from '../../../components/layout/PageHead';
 import StateView from '../../../components/layout/StateView';
@@ -122,9 +123,11 @@ export default function ClientsPage() {
             <Button onClick={() => clients.refetch()} loading={clients.isFetching}>
               刷新
             </Button>
-            <Button type="primary" onClick={() => setCreating(true)}>
-              新建应用
-            </Button>
+            <PermissionGate permission="clients.write" fallback="hidden">
+              <Button type="primary" onClick={() => setCreating(true)}>
+                新建应用
+              </Button>
+            </PermissionGate>
           </>
         }
       />
@@ -193,9 +196,11 @@ export default function ClientsPage() {
                     kind="empty"
                     title="还没有应用"
                     action={
-                      <Button type="primary" onClick={() => setCreating(true)}>
-                        新建应用
-                      </Button>
+                      <PermissionGate permission="clients.write" fallback="hidden">
+                        <Button type="primary" onClick={() => setCreating(true)}>
+                          新建应用
+                        </Button>
+                      </PermissionGate>
                     }
                   />
                 ),

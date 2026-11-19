@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, Spin } from 'antd';
@@ -18,22 +18,30 @@ import RegisterPage from './pages/auth/RegisterPage';
 import VerifyEmailPage from './pages/auth/VerifyEmailPage';
 import AdminShell from './components/layout/AdminShell';
 import PortalShell from './components/layout/PortalShell';
-import DashboardPage from './pages/admin/DashboardPage';
-import UsersPage from './pages/admin/UsersPage';
-import UserDetailPage from './pages/admin/UserDetailPage';
-import GroupsPage from './pages/admin/GroupsPage';
-import SettingsPage from './pages/admin/SettingsPage';
-import SigningKeysPage from './pages/admin/SigningKeysPage';
-import RolesPage from './pages/admin/RolesPage';
-import ClientsPage from './pages/admin/clients/ClientsPage';
-import ClientDetailPage from './pages/admin/clients/ClientDetailPage';
-import ResourcesPage from './pages/admin/resources/ResourcesPage';
-import ResourceDetailPage from './pages/admin/resources/ResourceDetailPage';
-import SecurityPage from './pages/account/SecurityPage';
-import ProfilePage from './pages/account/ProfilePage';
-import AuthorizationsPage from './pages/account/AuthorizationsPage';
-import EmailChangeVerifyPage from './pages/account/EmailChangeVerifyPage';
 import StepUpGate from './components/account/StepUpGate';
+
+/** 登录后才能到达的页面全部懒加载，未登录用户不下发管理页代码。 */
+const DashboardPage = lazy(() => import('./pages/admin/DashboardPage'));
+const UsersPage = lazy(() => import('./pages/admin/UsersPage'));
+const UserDetailPage = lazy(() => import('./pages/admin/UserDetailPage'));
+const GroupsPage = lazy(() => import('./pages/admin/GroupsPage'));
+const SettingsPage = lazy(() => import('./pages/admin/SettingsPage'));
+const SigningKeysPage = lazy(() => import('./pages/admin/SigningKeysPage'));
+const RolesPage = lazy(() => import('./pages/admin/RolesPage'));
+const ClientsPage = lazy(() => import('./pages/admin/clients/ClientsPage'));
+const ClientDetailPage = lazy(() => import('./pages/admin/clients/ClientDetailPage'));
+const ResourcesPage = lazy(() => import('./pages/admin/resources/ResourcesPage'));
+const ResourceDetailPage = lazy(() => import('./pages/admin/resources/ResourceDetailPage'));
+const SecurityPage = lazy(() => import('./pages/account/SecurityPage'));
+const ProfilePage = lazy(() => import('./pages/account/ProfilePage'));
+const AuthorizationsPage = lazy(() => import('./pages/account/AuthorizationsPage'));
+const EmailChangeVerifyPage = lazy(() => import('./pages/account/EmailChangeVerifyPage'));
+
+const pageLoading = (
+  <div className="centered-page">
+    <Spin size="large" />
+  </div>
+);
 
 /** 这些页面自己消化 401；其余页面的 401 统一回登录页。 */
 const AUTH_PREFIXES = [
@@ -135,7 +143,6 @@ export default function App() {
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/invite/:token" element={<InvitePage />} />
       <Route path="/verify-email/:token" element={<VerifyEmailPage />} />
-      <Route path="/account/email/verify/:token" element={<EmailChangeVerifyPage />} />
 
       <Route
         path="/admin"
@@ -151,7 +158,9 @@ export default function App() {
           index
           element={
             <PermissionGate permission="platform.read">
-              <DashboardPage />
+              <Suspense fallback={pageLoading}>
+                <DashboardPage />
+              </Suspense>
             </PermissionGate>
           }
         />
@@ -159,7 +168,9 @@ export default function App() {
           path="users"
           element={
             <PermissionGate permission="users.read">
-              <UsersPage />
+              <Suspense fallback={pageLoading}>
+                <UsersPage />
+              </Suspense>
             </PermissionGate>
           }
         />
@@ -167,7 +178,9 @@ export default function App() {
           path="users/:id"
           element={
             <PermissionGate permission="users.read">
-              <UserDetailPage />
+              <Suspense fallback={pageLoading}>
+                <UserDetailPage />
+              </Suspense>
             </PermissionGate>
           }
         />
@@ -175,7 +188,9 @@ export default function App() {
           path="groups"
           element={
             <PermissionGate permission="groups.read">
-              <GroupsPage />
+              <Suspense fallback={pageLoading}>
+                <GroupsPage />
+              </Suspense>
             </PermissionGate>
           }
         />
@@ -183,7 +198,9 @@ export default function App() {
           path="clients"
           element={
             <PermissionGate permission="clients.read">
-              <ClientsPage />
+              <Suspense fallback={pageLoading}>
+                <ClientsPage />
+              </Suspense>
             </PermissionGate>
           }
         />
@@ -191,7 +208,9 @@ export default function App() {
           path="clients/:id"
           element={
             <PermissionGate permission="clients.read">
-              <ClientDetailPage />
+              <Suspense fallback={pageLoading}>
+                <ClientDetailPage />
+              </Suspense>
             </PermissionGate>
           }
         />
@@ -199,7 +218,9 @@ export default function App() {
           path="resources"
           element={
             <PermissionGate permission="resources.read">
-              <ResourcesPage />
+              <Suspense fallback={pageLoading}>
+                <ResourcesPage />
+              </Suspense>
             </PermissionGate>
           }
         />
@@ -207,7 +228,9 @@ export default function App() {
           path="resources/:id"
           element={
             <PermissionGate permission="resources.read">
-              <ResourceDetailPage />
+              <Suspense fallback={pageLoading}>
+                <ResourceDetailPage />
+              </Suspense>
             </PermissionGate>
           }
         />
@@ -215,7 +238,9 @@ export default function App() {
           path="roles"
           element={
             <PermissionGate permission="roles.read">
-              <RolesPage />
+              <Suspense fallback={pageLoading}>
+                <RolesPage />
+              </Suspense>
             </PermissionGate>
           }
         />
@@ -223,7 +248,9 @@ export default function App() {
           path="signing-keys"
           element={
             <PermissionGate permission="signing_keys.read">
-              <SigningKeysPage />
+              <Suspense fallback={pageLoading}>
+                <SigningKeysPage />
+              </Suspense>
             </PermissionGate>
           }
         />
@@ -231,7 +258,9 @@ export default function App() {
           path="settings"
           element={
             <PermissionGate permission="platform.settings.read">
-              <SettingsPage />
+              <Suspense fallback={pageLoading}>
+                <SettingsPage />
+              </Suspense>
             </PermissionGate>
           }
         />
@@ -242,10 +271,40 @@ export default function App() {
         element={session.data ? <PortalShell /> : <Navigate to="/login" replace />}
       >
         <Route index element={<Navigate to="security" replace />} />
-        <Route path="security" element={<SecurityPage />} />
-        <Route path="profile" element={<ProfilePage />} />
-        <Route path="authorizations" element={<AuthorizationsPage />} />
+        <Route
+          path="security"
+          element={
+            <Suspense fallback={pageLoading}>
+              <SecurityPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="profile"
+          element={
+            <Suspense fallback={pageLoading}>
+              <ProfilePage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="authorizations"
+          element={
+            <Suspense fallback={pageLoading}>
+              <AuthorizationsPage />
+            </Suspense>
+          }
+        />
       </Route>
+
+      <Route
+        path="/account/email/verify/:token"
+        element={
+          <Suspense fallback={pageLoading}>
+            <EmailChangeVerifyPage />
+          </Suspense>
+        }
+      />
 
         <Route path="*" element={<Navigate to={fallback} replace />} />
       </Routes>

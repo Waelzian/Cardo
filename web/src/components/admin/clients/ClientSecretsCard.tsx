@@ -13,8 +13,11 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
+import { useSession } from '../../../hooks';
+import { hasPermission } from '../../../lib/permissions';
 import type { ClientDetail, ClientSecretInfo } from '../../../api/types';
 import Panel from '../../layout/Panel';
+import PermissionGate from '../../PermissionGate';
 
 export default function ClientSecretsCard({
   client,
@@ -24,6 +27,8 @@ export default function ClientSecretsCard({
   onSaved: () => void;
 }) {
   const { message } = AntApp.useApp();
+  const session = useSession();
+  const canWrite = hasPermission(session.data, 'clients.write');
   const [plaintext, setPlaintext] = useState<string | null>(null);
   const confidential = client.summary.type === 'web' || client.summary.type === 'service';
   const activeCount = client.secrets.filter((secret) => !secret.revokedAt).length;
@@ -65,23 +70,27 @@ export default function ClientSecretsCard({
       render: (value: string | null) =>
         value ? <Tag>已撤销</Tag> : <Tag color="green">可用</Tag>,
     },
-    {
-      title: '操作',
-      width: 100,
-      render: (_, record) =>
-        record.revokedAt ? null : (
-          <Popconfirm
-            title={activeCount <= 1 ? '这是最后一个可用密钥，撤销后应用将无法认证。' : '确定撤销这个密钥？'}
-            okText="撤销"
-            cancelText="取消"
-            onConfirm={() => revoke.mutate(record.id)}
-          >
-            <Button type="link" size="small" danger>
-              撤销
-            </Button>
-          </Popconfirm>
-        ),
-    },
+    ...(canWrite
+      ? [
+          {
+            title: '操作',
+            width: 100,
+            render: (_: unknown, record: ClientSecretInfo) =>
+              record.revokedAt ? null : (
+                <Popconfirm
+                  title={activeCount <= 1 ? '这是最后一个可用密钥，撤销后应用将无法认证。' : '确定撤销这个密钥？'}
+                  okText="撤销"
+                  cancelText="取消"
+                  onConfirm={() => revoke.mutate(record.id)}
+                >
+                  <Button type="link" size="small" danger>
+                    撤销
+                  </Button>
+                </Popconfirm>
+              ),
+          },
+        ]
+      : []),
   ];
 
   if (!confidential) {
@@ -107,9 +116,11 @@ export default function ClientSecretsCard({
 
         <Space style={{ width: '100%', justifyContent: 'space-between' }}>
           <Typography.Text strong>{activeCount} 个可用密钥</Typography.Text>
-          <Button type="primary" onClick={() => create.mutate()} loading={create.isPending}>
-            新建密钥
-          </Button>
+          <PermissionGate permission="clients.write" fallback="hidden">
+            <Button type="primary" onClick={() => create.mutate()} loading={create.isPending}>
+              新建密钥
+            </Button>
+          </PermissionGate>
         </Space>
 
         <Table

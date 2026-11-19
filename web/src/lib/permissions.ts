@@ -4,14 +4,25 @@ export const ALL_PERMISSION = 'platform.admin';
 
 /** 权限的中文名，用于无权限提示。 */
 const PERMISSION_LABELS: Record<string, string> = {
+  'platform.admin': '平台超管',
   'platform.read': '平台概览',
-  'users.read': '用户管理',
-  'groups.read': '用户组管理',
-  'clients.read': '应用管理',
-  'resources.read': '资源管理',
-  'roles.read': '角色管理',
-  'signing_keys.read': '签名密钥',
   'platform.settings.read': '平台设置',
+  'platform.settings.write': '修改平台设置',
+  'users.read': '用户管理',
+  'users.write': '管理用户',
+  'groups.read': '用户组管理',
+  'groups.write': '管理用户组',
+  'sessions.read': '查看会话',
+  'sessions.revoke': '结束会话',
+  'clients.read': '应用管理',
+  'clients.write': '管理客户端',
+  'resources.read': '资源管理',
+  'resources.write': '管理资源与 Scope',
+  'roles.read': '角色管理',
+  'roles.write': '管理角色',
+  'signing_keys.read': '签名密钥',
+  'signing_keys.rotate': '轮换签名密钥',
+  'audit.read': '查看审计',
 };
 
 export function permissionLabel(permission: string) {

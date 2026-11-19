@@ -25,9 +25,11 @@ public static class PlatformEndpoints
         group.MapGet("/settings", GetSettingsAsync)
             .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.PlatformSettingsRead));
         group.MapPut("/settings", UpdateSettingsAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.PlatformSettingsWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.PlatformSettingsWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         group.MapPost("/email/test", SendTestEmailAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.PlatformSettingsWrite));
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.PlatformSettingsWrite))
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
     }
 
     private static async Task<IResult> GetInfoAsync(

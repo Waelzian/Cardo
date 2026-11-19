@@ -3,6 +3,8 @@ import { App as AntApp, Form, Input, Select } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
 import { applyFieldErrors } from '../../lib/formErrors';
+import { useSession } from '../../hooks';
+import { hasPermission } from '../../lib/permissions';
 import type { Group, RoleInfo, UpdateUserRequest, UserDetail } from '../../api/types';
 
 interface FormValues {
@@ -32,6 +34,8 @@ const UserProfileForm = forwardRef<UserProfileFormHandle, Props>(function UserPr
   const [form] = Form.useForm<FormValues>();
   const queryClient = useQueryClient();
   const { message } = AntApp.useApp();
+  const session = useSession();
+  const readOnly = !hasPermission(session.data, 'users.write');
 
   useEffect(() => {
     form.setFieldsValue({
@@ -80,6 +84,7 @@ const UserProfileForm = forwardRef<UserProfileFormHandle, Props>(function UserPr
     <Form
       form={form}
       layout="vertical"
+      disabled={readOnly}
       onFinish={(values) => save.mutate(values)}
       requiredMark={false}
       style={{ maxWidth: 520 }}

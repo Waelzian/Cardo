@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
 import type { SigningKeyInfo } from '../../api/types';
 import { useSigningKeys } from '../../hooks';
+import PermissionGate from '../../components/PermissionGate';
 import Page from '../../components/layout/Page';
 import PageHead from '../../components/layout/PageHead';
 import StateView from '../../components/layout/StateView';
@@ -89,9 +90,11 @@ export default function SigningKeysPage() {
             <Button onClick={() => keys.refetch()} loading={keys.isFetching}>
               刷新
             </Button>
-            <Button type="primary" loading={rotate.isPending} onClick={confirmRotate}>
-              轮换密钥
-            </Button>
+            <PermissionGate permission="signing_keys.rotate" fallback="hidden">
+              <Button type="primary" loading={rotate.isPending} onClick={confirmRotate}>
+                轮换密钥
+              </Button>
+            </PermissionGate>
           </>
         }
       />
@@ -115,9 +118,11 @@ export default function SigningKeysPage() {
                   kind="empty"
                   title="还没有签名密钥"
                   action={
-                    <Button type="primary" onClick={confirmRotate}>
-                      轮换密钥
-                    </Button>
+                    <PermissionGate permission="signing_keys.rotate" fallback="hidden">
+                      <Button type="primary" onClick={confirmRotate}>
+                        轮换密钥
+                      </Button>
+                    </PermissionGate>
                   }
                 />
               ),

@@ -4,8 +4,10 @@ import type { ColumnsType } from 'antd/es/table';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
 import type { Group } from '../../api/types';
-import { useGroups, useRoles } from '../../hooks';
+import { useGroups, useRoles, useSession } from '../../hooks';
+import { hasPermission } from '../../lib/permissions';
 import GroupRolesModal from '../../components/admin/groups/GroupRolesModal';
+import PermissionGate from '../../components/PermissionGate';
 import Page from '../../components/layout/Page';
 import PageHead from '../../components/layout/PageHead';
 import StateView from '../../components/layout/StateView';
@@ -21,6 +23,8 @@ export default function GroupsPage() {
   const { message } = AntApp.useApp();
   const groups = useGroups();
   const roles = useRoles();
+  const session = useSession();
+  const canWrite = hasPermission(session.data, 'groups.write');
   const [editing, setEditing] = useState<Group | null>(null);
   const [rolesFor, setRolesFor] = useState<Group | null>(null);
   const [creating, setCreating] = useState(false);
@@ -76,37 +80,41 @@ export default function GroupsPage() {
       width: 180,
       render: (value: string) => <span className="tabular nowrap text-secondary">{formatDateTime(value)}</span>,
     },
-    {
-      title: '操作',
-      width: 220,
-      render: (_, record) => (
-        <Space size={4}>
-          <Button type="link" size="small" onClick={() => setRolesFor(record)}>
-            角色
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            onClick={() => {
-              form.setFieldsValue({ name: record.name, description: record.description ?? undefined });
-              setEditing(record);
-            }}
-          >
-            编辑
-          </Button>
-          <Popconfirm
-            title="删除用户组会同时移除其成员关系，不影响用户本身。"
-            okText="删除"
-            cancelText="取消"
-            onConfirm={() => remove.mutate(record.id)}
-          >
-            <Button type="link" size="small" danger>
-              删除
-            </Button>
-          </Popconfirm>
-        </Space>
-      ),
-    },
+    ...(canWrite
+      ? [
+          {
+            title: '操作',
+            width: 220,
+            render: (_: unknown, record: Group) => (
+              <Space size={4}>
+                <Button type="link" size="small" onClick={() => setRolesFor(record)}>
+                  角色
+                </Button>
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() => {
+                    form.setFieldsValue({ name: record.name, description: record.description ?? undefined });
+                    setEditing(record);
+                  }}
+                >
+                  编辑
+                </Button>
+                <Popconfirm
+                  title="删除用户组会同时移除其成员关系，不影响用户本身。"
+                  okText="删除"
+                  cancelText="取消"
+                  onConfirm={() => remove.mutate(record.id)}
+                >
+                  <Button type="link" size="small" danger>
+                    删除
+                  </Button>
+                </Popconfirm>
+              </Space>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -114,15 +122,17 @@ export default function GroupsPage() {
       <PageHead
         title="用户组"
         actions={
-          <Button
-            type="primary"
-            onClick={() => {
-              form.resetFields();
-              setCreating(true);
-            }}
-          >
-            新建用户组
-          </Button>
+          <PermissionGate permission="groups.write" fallback="hidden">
+            <Button
+              type="primary"
+              onClick={() => {
+                form.resetFields();
+                setCreating(true);
+              }}
+            >
+              新建用户组
+            </Button>
+          </PermissionGate>
         }
       />
 
@@ -145,15 +155,17 @@ export default function GroupsPage() {
                   kind="empty"
                   title="还没有用户组"
                   action={
-                    <Button
-                      type="primary"
-                      onClick={() => {
-                        form.resetFields();
-                        setCreating(true);
-                      }}
-                    >
-                      新建用户组
-                    </Button>
+                    <PermissionGate permission="groups.write" fallback="hidden">
+                      <Button
+                        type="primary"
+                        onClick={() => {
+                          form.resetFields();
+                          setCreating(true);
+                        }}
+                      >
+                        新建用户组
+                      </Button>
+                    </PermissionGate>
                   }
                 />
               ),

@@ -7,6 +7,7 @@ import { useGroups, useRoles, useUsers } from '../../hooks';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import CreateUserModal from '../../components/admin/users/CreateUserModal';
 import InvitationResultModal from '../../components/InvitationResultModal';
+import PermissionGate from '../../components/PermissionGate';
 import Page from '../../components/layout/Page';
 import PageHead from '../../components/layout/PageHead';
 import StateView from '../../components/layout/StateView';
@@ -124,9 +125,11 @@ export default function UsersPage() {
             <Button onClick={() => users.refetch()} loading={users.isFetching}>
               刷新
             </Button>
-            <Button type="primary" onClick={() => setCreating(true)}>
-              新建用户
-            </Button>
+            <PermissionGate permission="users.write" fallback="hidden">
+              <Button type="primary" onClick={() => setCreating(true)}>
+                新建用户
+              </Button>
+            </PermissionGate>
           </>
         }
       />
@@ -196,9 +199,11 @@ export default function UsersPage() {
                     kind="empty"
                     title="还没有用户"
                     action={
-                      <Button type="primary" onClick={() => setCreating(true)}>
-                        新建用户
-                      </Button>
+                      <PermissionGate permission="users.write" fallback="hidden">
+                        <Button type="primary" onClick={() => setCreating(true)}>
+                          新建用户
+                        </Button>
+                      </PermissionGate>
                     }
                   />
                 ),

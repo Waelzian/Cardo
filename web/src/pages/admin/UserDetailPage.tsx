@@ -13,16 +13,18 @@ import {
 } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
-import { useGroups, useRoles, useUser, useUserSessions } from '../../hooks';
+import { useGroups, useRoles, useSession, useUser, useUserSessions } from '../../hooks';
 import type { UserStatus } from '../../api/types';
 import UserProfileForm, { type UserProfileFormHandle } from '../../components/admin/UserProfileForm';
 import InvitationResultModal from '../../components/InvitationResultModal';
 import SessionTable from '../../components/SessionTable';
+import PermissionGate from '../../components/PermissionGate';
 import Page from '../../components/layout/Page';
 import PageHead from '../../components/layout/PageHead';
 import StateView from '../../components/layout/StateView';
 import Panel from '../../components/layout/Panel';
 import { formatDateTime } from '../../lib/format';
+import { hasPermission } from '../../lib/permissions';
 
 const statusMeta: Record<UserStatus, { label: string; dot: string }> = {
   pending: { label: '待激活', dot: 'warn' },
@@ -39,6 +41,7 @@ export default function UserDetailPage() {
   const groups = useGroups();
   const roles = useRoles();
   const sessions = useUserSessions(id);
+  const session = useSession();
   const [invitation, setInvitation] = useState<{ url: string; expiresAt: string; emailSent: boolean } | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState('');
@@ -141,6 +144,8 @@ export default function UserDetailPage() {
 
   const detail = user.data;
   const status = statusMeta[detail.status];
+  const canWrite = hasPermission(session.data, 'users.write');
+  const canRevoke = hasPermission(session.data, 'sessions.revoke');
 
   return (
     <Page>
@@ -150,32 +155,38 @@ export default function UserDetailPage() {
         actions={
           <>
             {detail.status === 'pending' ? (
-              <Button onClick={() => resend.mutate()} loading={resend.isPending}>
-                重发邀请
-              </Button>
+              <PermissionGate permission="users.write" fallback="hidden">
+                <Button onClick={() => resend.mutate()} loading={resend.isPending}>
+                  重发邀请
+                </Button>
+              </PermissionGate>
             ) : null}
 
-            {detail.status === 'active' ? (
-              <Popconfirm
-                title="停用后该用户的所有会话会立即失效。"
-                okText="停用"
-                cancelText="取消"
-                onConfirm={() => setStatus.mutate('disabled')}
-              >
-                <Button danger loading={setStatus.isPending}>
-                  停用账号
+            <PermissionGate permission="users.write" fallback="hidden">
+              {detail.status === 'active' ? (
+                <Popconfirm
+                  title="停用后该用户的所有会话会立即失效。"
+                  okText="停用"
+                  cancelText="取消"
+                  onConfirm={() => setStatus.mutate('disabled')}
+                >
+                  <Button danger loading={setStatus.isPending}>
+                    停用账号
+                  </Button>
+                </Popconfirm>
+              ) : (
+                <Button onClick={() => setStatus.mutate('active')} loading={setStatus.isPending}>
+                  启用账号
                 </Button>
-              </Popconfirm>
-            ) : (
-              <Button onClick={() => setStatus.mutate('active')} loading={setStatus.isPending}>
-                启用账号
-              </Button>
-            )}
+              )}
+            </PermissionGate>
 
             {tab === 'profile' ? (
-              <Button type="primary" loading={profileSaving} onClick={() => profileRef.current?.submit()}>
-                保存
-              </Button>
+              <PermissionGate permission="users.write" fallback="hidden">
+                <Button type="primary" loading={profileSaving} onClick={() => profileRef.current?.submit()}>
+                  保存
+                </Button>
+              </PermissionGate>
             ) : null}
           </>
         }
@@ -259,7 +270,7 @@ export default function UserDetailPage() {
                     loading={sessions.isLoading}
                     error={sessions.isError}
                     onRetry={() => sessions.refetch()}
-                    onRevoke={(sid) => revoke.mutate(sid)}
+                    onRevoke={canRevoke ? (sid) => revoke.mutate(sid) : undefined}
                     revoking={revoke.isPending ? revoke.variables ?? null : null}
                   />
                 ),
@@ -298,28 +309,32 @@ export default function UserDetailPage() {
             </ul>
           </Panel>
 
-          <Panel title="安全操作">
-            <p className="text-secondary" style={{ fontSize: 13, marginBottom: 12 }}>
-              重置多因素认证会清除验证器与全部通行密钥，并结束该用户所有会话。
-            </p>
-            <Button
-              block
-              onClick={confirmResetMfa}
-              loading={resetMfa.isPending}
-              disabled={!detail.hasTotp && detail.passkeyCount === 0}
-            >
-              重置多因素认证
-            </Button>
-          </Panel>
+          <PermissionGate permission="users.write" fallback="hidden">
+            <Panel title="安全操作">
+              <p className="text-secondary" style={{ fontSize: 13, marginBottom: 12 }}>
+                重置多因素认证会清除验证器与全部通行密钥，并结束该用户所有会话。
+              </p>
+              <Button
+                block
+                onClick={confirmResetMfa}
+                loading={resetMfa.isPending}
+                disabled={!detail.hasTotp && detail.passkeyCount === 0}
+              >
+                重置多因素认证
+              </Button>
+            </Panel>
+          </PermissionGate>
 
-          <Panel title="危险操作">
-            <p className="text-secondary" style={{ fontSize: 13, marginBottom: 12 }}>
-              删除会清理该用户的凭据、通行密钥、用户组关系、邀请与全部会话，审计记录保留。
-            </p>
-            <Button danger block onClick={() => setDeleteOpen(true)}>
-              永久删除用户
-            </Button>
-          </Panel>
+          <PermissionGate permission="users.write" fallback="hidden">
+            <Panel title="危险操作">
+              <p className="text-secondary" style={{ fontSize: 13, marginBottom: 12 }}>
+                删除会清理该用户的凭据、通行密钥、用户组关系、邀请与全部会话，审计记录保留。
+              </p>
+              <Button danger block onClick={() => setDeleteOpen(true)}>
+                永久删除用户
+              </Button>
+            </Panel>
+          </PermissionGate>
         </aside>
       </div>
 

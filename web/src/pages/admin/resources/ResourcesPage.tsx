@@ -9,6 +9,7 @@ import { useResources } from '../../../hooks';
 import Page from '../../../components/layout/Page';
 import PageHead from '../../../components/layout/PageHead';
 import StateView from '../../../components/layout/StateView';
+import PermissionGate from '../../../components/PermissionGate';
 import { formatDateTime } from '../../../lib/format';
 
 interface ResourceForm {
@@ -125,20 +126,22 @@ export default function ResourcesPage() {
             <Button onClick={() => resources.refetch()} loading={resources.isFetching}>
               刷新
             </Button>
-            <Button
-              type="primary"
-              onClick={() => {
-                form.setFieldsValue({
-                  enabled: true,
-                  accessTokenLifetimeSeconds: null,
-                  includeEmailClaim: false,
-                  includeGroupsClaim: false,
-                });
-                setCreating(true);
-              }}
-            >
-              新建资源
-            </Button>
+            <PermissionGate permission="resources.write" fallback="hidden">
+              <Button
+                type="primary"
+                onClick={() => {
+                  form.setFieldsValue({
+                    enabled: true,
+                    accessTokenLifetimeSeconds: null,
+                    includeEmailClaim: false,
+                    includeGroupsClaim: false,
+                  });
+                  setCreating(true);
+                }}
+              >
+                新建资源
+              </Button>
+            </PermissionGate>
           </>
         }
       />
@@ -179,20 +182,22 @@ export default function ResourcesPage() {
                   kind="empty"
                   title="还没有业务资源"
                   action={
-                    <Button
-                      type="primary"
-                      onClick={() => {
-                        form.setFieldsValue({
-                          enabled: true,
-                          accessTokenLifetimeSeconds: null,
-                          includeEmailClaim: false,
-                          includeGroupsClaim: false,
-                        });
-                        setCreating(true);
-                      }}
-                    >
-                      新建资源
-                    </Button>
+                    <PermissionGate permission="resources.write" fallback="hidden">
+                      <Button
+                        type="primary"
+                        onClick={() => {
+                          form.setFieldsValue({
+                            enabled: true,
+                            accessTokenLifetimeSeconds: null,
+                            includeEmailClaim: false,
+                            includeGroupsClaim: false,
+                          });
+                          setCreating(true);
+                        }}
+                      >
+                        新建资源
+                      </Button>
+                    </PermissionGate>
                   }
                 />
               ),

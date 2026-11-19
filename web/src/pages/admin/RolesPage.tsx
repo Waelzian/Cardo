@@ -4,8 +4,10 @@ import type { ColumnsType } from 'antd/es/table';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
 import type { RoleInfo } from '../../api/types';
-import { usePermissionCatalog, useRoles } from '../../hooks';
+import { usePermissionCatalog, useRoles, useSession } from '../../hooks';
+import { hasPermission } from '../../lib/permissions';
 import RoleFormModal from '../../components/admin/roles/RoleFormModal';
+import PermissionGate from '../../components/PermissionGate';
 import Page from '../../components/layout/Page';
 import PageHead from '../../components/layout/PageHead';
 import StateView from '../../components/layout/StateView';
@@ -16,6 +18,8 @@ export default function RolesPage() {
   const { message } = AntApp.useApp();
   const roles = useRoles();
   const catalog = usePermissionCatalog();
+  const session = useSession();
+  const canWrite = hasPermission(session.data, 'roles.write');
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<RoleInfo | null>(null);
 
@@ -75,17 +79,19 @@ export default function RolesPage() {
       width: 150,
       render: (_, record) => (
         <Space size={4}>
-          <Button
-            type="link"
-            size="small"
-            onClick={() => {
-              setEditing(record);
-              setOpen(true);
-            }}
-          >
-            {record.isBuiltin ? '查看' : '编辑'}
-          </Button>
-          {record.isBuiltin ? null : (
+          {record.isBuiltin || canWrite ? (
+            <Button
+              type="link"
+              size="small"
+              onClick={() => {
+                setEditing(record);
+                setOpen(true);
+              }}
+            >
+              {record.isBuiltin ? '查看' : '编辑'}
+            </Button>
+          ) : null}
+          {canWrite && !record.isBuiltin ? (
             <Popconfirm
               title="删除前必须移除该角色的全部用户和用户组分配。"
               okText="删除"
@@ -96,7 +102,7 @@ export default function RolesPage() {
                 删除
               </Button>
             </Popconfirm>
-          )}
+          ) : null}
         </Space>
       ),
     },
@@ -111,17 +117,19 @@ export default function RolesPage() {
             <Button onClick={refresh} loading={roles.isFetching}>
               刷新
             </Button>
-            <Button
-              type="primary"
-              loading={catalog.isLoading}
-              disabled={catalog.isError}
-              onClick={() => {
-                setEditing(null);
-                setOpen(true);
-              }}
-            >
-              新建角色
-            </Button>
+            <PermissionGate permission="roles.write" fallback="hidden">
+              <Button
+                type="primary"
+                loading={catalog.isLoading}
+                disabled={catalog.isError}
+                onClick={() => {
+                  setEditing(null);
+                  setOpen(true);
+                }}
+              >
+                新建角色
+              </Button>
+            </PermissionGate>
           </>
         }
       />
@@ -145,15 +153,17 @@ export default function RolesPage() {
                   kind="empty"
                   title="还没有角色"
                   action={
-                    <Button
-                      type="primary"
-                      onClick={() => {
-                        setEditing(null);
-                        setOpen(true);
-                      }}
-                    >
-                      新建角色
-                    </Button>
+                    <PermissionGate permission="roles.write" fallback="hidden">
+                      <Button
+                        type="primary"
+                        onClick={() => {
+                          setEditing(null);
+                          setOpen(true);
+                        }}
+                      >
+                        新建角色
+                      </Button>
+                    </PermissionGate>
                   }
                 />
               ),

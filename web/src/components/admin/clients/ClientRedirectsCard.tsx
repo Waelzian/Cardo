@@ -2,9 +2,12 @@ import { Alert, App as AntApp, Button, Form, Input, Space, Typography } from 'an
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
 import { applyFieldErrors } from '../../../lib/formErrors';
+import { useSession } from '../../../hooks';
+import { hasPermission } from '../../../lib/permissions';
 import type { ClientDetail } from '../../../api/types';
 import { buildUpdatePayload } from './clientPayload';
 import Panel from '../../layout/Panel';
+import PermissionGate from '../../PermissionGate';
 
 interface RedirectsForm {
   redirectUris?: string;
@@ -27,6 +30,8 @@ export default function ClientRedirectsCard({
 }) {
   const [form] = Form.useForm<RedirectsForm>();
   const { message } = AntApp.useApp();
+  const session = useSession();
+  const readOnly = !hasPermission(session.data, 'clients.write');
 
   const save = useMutation({
     mutationFn: (values: RedirectsForm) =>
@@ -62,6 +67,7 @@ export default function ClientRedirectsCard({
       <Form<RedirectsForm>
         form={form}
         layout="vertical"
+        disabled={readOnly}
         requiredMark={false}
         key={client.summary.updatedAt}
         initialValues={{
@@ -86,9 +92,11 @@ export default function ClientRedirectsCard({
         </Form.Item>
 
         <Space>
-          <Button type="primary" htmlType="submit" loading={save.isPending}>
-            保存回调地址
-          </Button>
+          <PermissionGate permission="clients.write" fallback="hidden">
+            <Button type="primary" htmlType="submit" loading={save.isPending}>
+              保存回调地址
+            </Button>
+          </PermissionGate>
           <Typography.Text type="secondary">
             当前 {client.redirectUris.length} 个登录回调，{client.postLogoutRedirectUris.length} 个退出跳转。
           </Typography.Text>

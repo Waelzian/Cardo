@@ -4,8 +4,10 @@ import { SaveOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api';
 import type { MfaPolicy, SecuritySettings } from '../../api/types';
-import { usePlatformInfo, useSecuritySettings } from '../../hooks';
+import { usePlatformInfo, useSecuritySettings, useSession } from '../../hooks';
+import { hasPermission } from '../../lib/permissions';
 import StateView from '../layout/StateView';
+import PermissionGate from '../PermissionGate';
 
 function SectionTitle({ children }: { children: ReactNode }) {
   return (
@@ -25,6 +27,8 @@ export default function SecuritySettingsCard() {
   const { message } = AntApp.useApp();
   const settings = useSecuritySettings();
   const info = usePlatformInfo();
+  const session = useSession();
+  const readOnly = !hasPermission(session.data, 'platform.settings.write');
   const mfaPolicy = Form.useWatch('mfaPolicy', form);
   const totpEnabled = Form.useWatch('mfaTotpEnabled', form);
   const passkeyEnabled = Form.useWatch('mfaPasskeyEnabled', form);
@@ -69,7 +73,7 @@ export default function SecuritySettingsCard() {
 
   return (
     <div className="form-wide">
-      <Form form={form} layout="vertical" onFinish={(values) => save.mutate(values)}>
+      <Form form={form} layout="vertical" disabled={readOnly} onFinish={(values) => save.mutate(values)}>
         <SectionTitle>注册</SectionTitle>
         <Divider style={{ margin: '12px 0 16px' }} />
 
@@ -209,15 +213,17 @@ export default function SecuritySettingsCard() {
 
         <Divider />
 
-        <Button
-          type="primary"
-          htmlType="submit"
-          icon={<SaveOutlined />}
-          loading={save.isPending}
-          disabled={mfaConflict}
-        >
-          保存安全策略
-        </Button>
+        <PermissionGate permission="platform.settings.write" fallback="hidden">
+          <Button
+            type="primary"
+            htmlType="submit"
+            icon={<SaveOutlined />}
+            loading={save.isPending}
+            disabled={mfaConflict}
+          >
+            保存安全策略
+          </Button>
+        </PermissionGate>
       </Form>
     </div>
   );

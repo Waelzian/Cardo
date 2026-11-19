@@ -14,8 +14,11 @@ import {
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
 import { applyFieldErrors } from '../../../lib/formErrors';
+import { useSession } from '../../../hooks';
+import { hasPermission } from '../../../lib/permissions';
 import type { ResourceDetail } from '../../../api/types';
 import Panel from '../../layout/Panel';
+import PermissionGate from '../../PermissionGate';
 
 interface ResourceForm {
   displayName: string;
@@ -36,6 +39,8 @@ export default function ResourceBasicsCard({
   const [form] = Form.useForm<ResourceForm>();
   const navigate = useNavigate();
   const { message } = AntApp.useApp();
+  const session = useSession();
+  const readOnly = !hasPermission(session.data, 'resources.write');
 
   const save = useMutation({
     mutationFn: (values: ResourceForm) =>
@@ -74,6 +79,7 @@ export default function ResourceBasicsCard({
       <Form<ResourceForm>
         form={form}
         layout="vertical"
+        disabled={readOnly}
         requiredMark={false}
         key={resource.summary.updatedAt}
         initialValues={{
@@ -133,29 +139,33 @@ export default function ResourceBasicsCard({
           <Switch />
         </Form.Item>
 
-        <Button type="primary" htmlType="submit" loading={save.isPending}>
-          保存
-        </Button>
+        <PermissionGate permission="resources.write" fallback="hidden">
+          <Button type="primary" htmlType="submit" loading={save.isPending}>
+            保存
+          </Button>
+        </PermissionGate>
       </Form>
 
-      <Divider />
-      <Alert
-        type="warning"
-        showIcon
-        message="删除资源前必须先删除其授权范围，并解除应用与用户同意记录的引用。"
-        action={
-          <Popconfirm
-            title="确定删除这个资源？"
-            okText="删除"
-            cancelText="取消"
-            onConfirm={() => remove.mutate()}
-          >
-            <Button danger loading={remove.isPending}>
-              删除资源
-            </Button>
-          </Popconfirm>
-        }
-      />
+      <PermissionGate permission="resources.write" fallback="hidden">
+        <Divider />
+        <Alert
+          type="warning"
+          showIcon
+          message="删除资源前必须先删除其授权范围，并解除应用与用户同意记录的引用。"
+          action={
+            <Popconfirm
+              title="确定删除这个资源？"
+              okText="删除"
+              cancelText="取消"
+              onConfirm={() => remove.mutate()}
+            >
+              <Button danger loading={remove.isPending}>
+                删除资源
+              </Button>
+            </Popconfirm>
+          }
+        />
+      </PermissionGate>
     </Panel>
   );
 }

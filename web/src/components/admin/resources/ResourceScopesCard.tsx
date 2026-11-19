@@ -16,8 +16,11 @@ import { PlusOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
+import { useSession } from '../../../hooks';
+import { hasPermission } from '../../../lib/permissions';
 import type { ResourceDetail, ScopeInfo } from '../../../api/types';
 import Panel from '../../layout/Panel';
+import PermissionGate from '../../PermissionGate';
 
 interface CreateScopeForm {
   name: string;
@@ -38,6 +41,8 @@ export default function ResourceScopesCard({
   onSaved: () => void;
 }) {
   const { message } = AntApp.useApp();
+  const session = useSession();
+  const canWrite = hasPermission(session.data, 'resources.write');
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<ScopeInfo | null>(null);
   const [createForm] = Form.useForm<CreateScopeForm>();
@@ -106,37 +111,41 @@ export default function ResourceScopesCard({
       render: (value: string | null) => value ?? '—',
     },
     { title: '引用应用', dataIndex: 'clientCount', width: 110 },
-    {
-      title: '操作',
-      width: 140,
-      render: (_, record) => (
-        <Space size={4}>
-          <Button
-            type="link"
-            size="small"
-            onClick={() => {
-              editForm.setFieldsValue({
-                displayName: record.displayName,
-                description: record.description ?? undefined,
-              });
-              setEditing(record);
-            }}
-          >
-            编辑
-          </Button>
-          <Popconfirm
-            title="删除后新的授权请求不能再申请该授权范围；已签发令牌保留到过期。"
-            okText="删除"
-            cancelText="取消"
-            onConfirm={() => remove.mutate(record.id)}
-          >
-            <Button type="link" size="small" danger>
-              删除
-            </Button>
-          </Popconfirm>
-        </Space>
-      ),
-    },
+    ...(canWrite
+      ? [
+          {
+            title: '操作',
+            width: 140,
+            render: (_: unknown, record: ScopeInfo) => (
+              <Space size={4}>
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() => {
+                    editForm.setFieldsValue({
+                      displayName: record.displayName,
+                      description: record.description ?? undefined,
+                    });
+                    setEditing(record);
+                  }}
+                >
+                  编辑
+                </Button>
+                <Popconfirm
+                  title="删除后新的授权请求不能再申请该授权范围；已签发令牌保留到过期。"
+                  okText="删除"
+                  cancelText="取消"
+                  onConfirm={() => remove.mutate(record.id)}
+                >
+                  <Button type="link" size="small" danger>
+                    删除
+                  </Button>
+                </Popconfirm>
+              </Space>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -150,16 +159,18 @@ export default function ResourceScopesCard({
 
         <Space style={{ width: '100%', justifyContent: 'space-between' }}>
           <Typography.Text strong>{resource.scopes.length} 个授权范围</Typography.Text>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => {
-              createForm.resetFields();
-              setCreating(true);
-            }}
-          >
-            新建授权范围
-          </Button>
+          <PermissionGate permission="resources.write" fallback="hidden">
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => {
+                createForm.resetFields();
+                setCreating(true);
+              }}
+            >
+              新建授权范围
+            </Button>
+          </PermissionGate>
         </Space>
 
         <Table
@@ -176,9 +187,11 @@ export default function ResourceScopesCard({
                 <Typography.Text type="secondary">
                   例如 orders.read / orders.write。授权范围是应用申请权限的最小单位。
                 </Typography.Text>
-                <Button type="primary" onClick={() => setCreating(true)}>
-                  新建授权范围
-                </Button>
+                <PermissionGate permission="resources.write" fallback="hidden">
+                  <Button type="primary" onClick={() => setCreating(true)}>
+                    新建授权范围
+                  </Button>
+                </PermissionGate>
               </Space>
             ),
           }}
