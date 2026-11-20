@@ -74,34 +74,56 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
     /// <summary>
     /// 在令牌签发事务内锁定会话行。退出登录会更新同一行，
     /// 因此签发与注销必须串行：要么先注销、签发失败，要么先签发、注销随后撤销新令牌。
+    /// 管理员绝对寿命与控制台判定一致：会话用户当前持有 platform.admin 时，
+    /// 受 created_at + 管理员绝对寿命 约束（无论创建时是否管理员）。
     /// </summary>
     public async Task<bool> LockForGrantAsync(
         Guid sid,
         bool requireActive,
+        TimeSpan adminLifetime,
+        string adminPermission,
         NpgsqlTransaction transaction,
         CancellationToken cancellationToken)
     {
         var connection = transaction.Connection
                          ?? throw new InvalidOperationException("令牌事务没有关联连接。");
 
+        const string adminDeadline = """
+            AND (
+                s.created_at + @adminLifetime > now()
+                OR NOT EXISTS (
+                    SELECT 1
+                    FROM identity.role_assignments ra
+                    JOIN identity.role_permissions rp ON rp.role_id = ra.role_id
+                    WHERE rp.permission = @adminPermission
+                      AND (ra.user_id = s.user_id
+                           OR (ra.group_id IS NOT NULL AND EXISTS (
+                               SELECT 1 FROM identity.group_members gm
+                               WHERE gm.group_id = ra.group_id AND gm.user_id = s.user_id)))
+                )
+            )
+            """;
+
         var sql = requireActive
-            ? """
-              SELECT sid
-              FROM identity.sessions
-              WHERE sid = @sid AND revoked_at IS NULL
-                AND expires_at > now() AND absolute_expires_at > now()
+            ? $"""
+              SELECT s.sid
+              FROM identity.sessions s
+              WHERE s.sid = @sid AND s.revoked_at IS NULL
+                AND s.expires_at > now() AND s.absolute_expires_at > now()
+              {adminDeadline}
               FOR SHARE
               """
-            : """
-              SELECT sid
-              FROM identity.sessions
-              WHERE sid = @sid AND revoked_at IS NULL AND absolute_expires_at > now()
+            : $"""
+              SELECT s.sid
+              FROM identity.sessions s
+              WHERE s.sid = @sid AND s.revoked_at IS NULL AND s.absolute_expires_at > now()
+              {adminDeadline}
               FOR SHARE
               """;
 
         var found = await connection.QuerySingleOrDefaultAsync<Guid?>(new CommandDefinition(
             sql,
-            new { sid },
+            new { sid, adminLifetime, adminPermission },
             transaction,
             cancellationToken: cancellationToken));
 

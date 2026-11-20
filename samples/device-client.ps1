@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$BaseUrl = 'http://localhost:5080',
     [string]$ClientId = 'demo-device',
     [string]$Scope = 'openid profile email offline_access',

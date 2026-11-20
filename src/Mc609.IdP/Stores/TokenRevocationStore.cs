@@ -111,16 +111,29 @@ public sealed class TokenRevocationStore(
         await internalTokenCache.RemoveBySessionAsync(sid, cancellationToken);
     }
 
-    public Task RevokeByFamilyAsync(
+    public async Task RevokeByFamilyAsync(
         Guid familyId,
         CancellationToken cancellationToken,
         NpgsqlTransaction? transaction = null)
-        => ExecuteAsync(
+    {
+        await ExecuteAsync(
             [RevokeAccess, RevokeRefresh],
             "family_id = @familyId",
             new { familyId },
             cancellationToken,
             transaction);
+
+        // 同一族的 access token 共享 sid；按会话索引失效内部 JWT 缓存。
+        var sid = await QueryScalarAsync<Guid?>(
+            "SELECT sid FROM identity.refresh_tokens WHERE family_id = @familyId AND sid IS NOT NULL LIMIT 1",
+            new { familyId },
+            cancellationToken,
+            transaction);
+        if (sid is { } session)
+        {
+            await internalTokenCache.RemoveBySessionAsync(session, cancellationToken);
+        }
+    }
 
     /// <summary>撤销客户端下全部 refresh 族（含其 access token）。用于关闭离线访问等整客户端缩权。</summary>
     public async Task RevokeFamiliesByClientAsync(
@@ -185,15 +198,33 @@ public sealed class TokenRevocationStore(
     }
 
     /// <summary>Scope 删除时，撤销所有携带该 scope 的 refresh 族。</summary>
-    public Task RevokeFamiliesByScopeAsync(
+    public async Task RevokeFamiliesByScopeAsync(
         string scopeName,
         CancellationToken cancellationToken,
         NpgsqlTransaction? transaction = null)
-        => RevokeFamiliesAsync(
+    {
+        await RevokeFamiliesAsync(
             "@scopeName = ANY(string_to_array(t.scope, ' '))",
             new { scopeName },
             cancellationToken,
             transaction);
+
+        // 携带该 scope 的 access token 属于各会话；按会话索引批量失效内部 JWT 缓存。
+        var sids = await QueryListAsync<Guid>(
+            """
+            SELECT DISTINCT sid
+            FROM identity.refresh_tokens
+            WHERE @scopeName = ANY(string_to_array(scope, ' ')) AND sid IS NOT NULL
+            """,
+            new { scopeName },
+            cancellationToken,
+            transaction);
+
+        foreach (var sid in sids)
+        {
+            await internalTokenCache.RemoveBySessionAsync(sid, cancellationToken);
+        }
+    }
 
     private Task RevokeFamiliesAsync(
         string predicate,
@@ -282,6 +313,50 @@ public sealed class TokenRevocationStore(
             parameters,
             cancellationToken,
             transaction);
+
+    private async Task<T?> QueryScalarAsync<T>(
+        string sql,
+        object parameters,
+        CancellationToken cancellationToken,
+        NpgsqlTransaction? transaction)
+    {
+        if (transaction is not null)
+        {
+            return await transaction.Connection!.QuerySingleOrDefaultAsync<T>(new CommandDefinition(
+                sql,
+                parameters,
+                transaction,
+                cancellationToken: cancellationToken));
+        }
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await connection.QuerySingleOrDefaultAsync<T>(new CommandDefinition(
+            sql,
+            parameters,
+            cancellationToken: cancellationToken));
+    }
+
+    private async Task<List<T>> QueryListAsync<T>(
+        string sql,
+        object parameters,
+        CancellationToken cancellationToken,
+        NpgsqlTransaction? transaction)
+    {
+        if (transaction is not null)
+        {
+            return (await transaction.Connection!.QueryAsync<T>(new CommandDefinition(
+                sql,
+                parameters,
+                transaction,
+                cancellationToken: cancellationToken))).ToList();
+        }
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return (await connection.QueryAsync<T>(new CommandDefinition(
+            sql,
+            parameters,
+            cancellationToken: cancellationToken))).ToList();
+    }
 
     private async Task ExecuteAsync(
         IReadOnlyList<string> templates,

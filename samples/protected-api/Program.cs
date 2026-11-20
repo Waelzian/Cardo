@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -69,10 +70,42 @@ app.MapGet("/api/me", (ClaimsPrincipal user) =>
     });
 }).RequireAuthorization();
 
+// 业务侧 Scope 检查示范：网关的必需 Scope 校验是路由级 ALL-of，
+// 业务服务仍应按自身规则对 scope 声明做拆分检查。
+const string OrdersReadScope = "orders.read";
+app.MapGet("/api/orders", (ClaimsPrincipal user) =>
+{
+    var granted = (user.FindFirstValue("scope") ?? string.Empty)
+        .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .ToHashSet(StringComparer.Ordinal);
+
+    if (!granted.Contains(OrdersReadScope))
+    {
+        return Results.Text(
+            string.Empty,
+            statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    return Results.Ok(new
+    {
+        sub = user.FindFirstValue("sub"),
+        scope = user.FindFirstValue("scope"),
+        message = "该令牌具备 orders.read，业务侧 Scope 检查通过。",
+    });
+}).RequireAuthorization();
+
 // 回显服务：用于阶段 4 网关验收中观察 Authorization 是否被剥离。
 // 不回显令牌明文，只说明是否存在以及前缀。
+const long MaxEchoBodyBytes = 64 * 1024;
 app.MapMethods("/echo", ["GET", "POST", "PUT", "PATCH", "DELETE"], async (HttpContext context) =>
 {
+    if (context.Request.ContentLength is > MaxEchoBodyBytes)
+    {
+        return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+    }
+
+    context.Features.Get<IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = MaxEchoBodyBytes;
+
     using var reader = new StreamReader(context.Request.Body);
     var body = await reader.ReadToEndAsync(context.RequestAborted);
     var authorization = context.Request.Headers.Authorization.ToString();

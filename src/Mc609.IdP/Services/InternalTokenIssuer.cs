@@ -72,12 +72,20 @@ public sealed class InternalTokenIssuer(
         }
 
         var jti = Guid.NewGuid().ToString("N");
+
+        // scope 只携带业务 Scope；openid/profile 等平台 Scope 属于 IdP 契约面，
+        // 业务服务不应看到（规格 2.4）。
+        var businessScopes = accessToken.Scope
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(scope => !Mc609Scopes.IsPlatformScope(scope))
+            .ToList();
+
         var claims = new Dictionary<string, object>
         {
             ["sub"] = user?.Id.ToString() ?? accessToken.ClientId,
             ["aud"] = accessToken.ResourceIdentifier,
             ["azp"] = accessToken.ClientId,
-            ["scope"] = accessToken.Scope,
+            ["scope"] = string.Join(' ', businessScopes),
             ["jti"] = jti,
         };
 

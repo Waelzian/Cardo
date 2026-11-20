@@ -2,6 +2,8 @@ using Mc609.Data.Entities;
 using Mc609.IdP.Models;
 using Mc609.IdP.Security;
 using Mc609.IdP.Stores;
+using Mc609.Platform;
+using Mc609.Shared;
 using Mc609.Shared.Abstractions;
 using Microsoft.AspNetCore.Http;
 
@@ -17,7 +19,9 @@ public sealed class AuthorizationCodeGrantHandler(
     TokenRevocationStore revocations,
     OidcGrantPolicy policy,
     TokenIssuer issuer,
+    InternalTokenService internalTokens,
     TokenGrantTransaction grantTransaction,
+    PlatformSettingsStore settingsStore,
     IClock clock)
 {
     public async Task<TokenResponse> HandleAsync(
@@ -78,6 +82,8 @@ public sealed class AuthorizationCodeGrantHandler(
             throw new OidcTokenException("invalid_target", "resource 与授权请求不一致。");
         }
 
+        var sessionSettings = (await settingsStore.GetAsync(cancellationToken)).Security.Session;
+
         await using var grant = grantTransaction;
         await grant.BeginAsync(cancellationToken);
 
@@ -85,6 +91,8 @@ public sealed class AuthorizationCodeGrantHandler(
         if (!await sessions.LockForGrantAsync(
                 existing.Sid,
                 requireActive: true,
+                sessionSettings.AdminAbsoluteLifetime,
+                Mc609Permissions.PlatformAdmin,
                 grant.ActiveTransaction,
                 cancellationToken))
         {
@@ -140,13 +148,16 @@ public sealed class AuthorizationCodeGrantHandler(
             throw;
         }
 
-        var response = await issuer.IssueForAuthorizationCodeAsync(
+        var issued = await issuer.IssueForAuthorizationCodeAsync(
             redemption.Record,
             currentClient,
             grant.ActiveTransaction,
             cancellationToken);
 
         await grant.CommitAsync(cancellationToken);
-        return response;
+
+        // 预烘焙在提交后执行：回滚不会留下孤儿缓存，读取的也是已提交状态。
+        await internalTokens.PrebakeAsync(issued.AccessRecord, cancellationToken);
+        return issued.Response;
     }
 }

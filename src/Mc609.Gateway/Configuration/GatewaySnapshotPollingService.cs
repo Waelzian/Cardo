@@ -12,6 +12,7 @@ public sealed class GatewaySnapshotPollingService(
     GatewayRuntimeReloader reloader,
     GatewayPublishedPointerStore pointer,
     GatewayConfigProvider provider,
+    GatewayConfigurationStatus status,
     IOptions<GatewayRuntimeOptions> options,
     ILogger<GatewaySnapshotPollingService> logger) : BackgroundService
 {
@@ -23,8 +24,22 @@ public sealed class GatewaySnapshotPollingService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // 数据库不可用时以空配置启动，平台控制台仍可用。
+            // 数据库不可用时以空配置启动，平台控制台仍可用；
+            // 状态标记 failed，避免控制台把“未加载”误报成“已生效”。
             logger.LogError(ex, "启动时加载网关配置失败，网关以空配置启动。");
+
+            long version = 0;
+            try
+            {
+                version = await pointer.ReadVersionAsync(CancellationToken.None);
+            }
+            catch (Exception inner) when (inner is not OperationCanceledException)
+            {
+                // pointer 也读不到（数据库整体不可用），按版本 0 记失败。
+            }
+
+            status.Expect(version);
+            status.MarkFailed(version, GatewayErrorText.Describe(ex));
         }
 
         await base.StartAsync(cancellationToken);

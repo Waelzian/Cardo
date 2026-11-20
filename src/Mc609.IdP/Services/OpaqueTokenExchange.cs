@@ -1,4 +1,6 @@
 using Mc609.IdP.Stores;
+using Mc609.Platform;
+using Mc609.Shared;
 using Mc609.Shared.Abstractions;
 using Mc609.Shared.Security;
 using Microsoft.Extensions.Logging;
@@ -12,6 +14,7 @@ namespace Mc609.IdP.Services;
 public sealed class OpaqueTokenExchange(
     AccessTokenStore accessTokens,
     InternalTokenService internalTokens,
+    PlatformSettingsStore settingsStore,
     ILogger<OpaqueTokenExchange> logger) : IOpaqueTokenExchange
 {
     public async Task<OpaqueTokenExchangeResult> ExchangeAsync(
@@ -26,8 +29,13 @@ public sealed class OpaqueTokenExchange(
             return OpaqueTokenExchangeResult.Invalid();
         }
 
+        var settings = await settingsStore.GetAsync(cancellationToken);
         var tokenHash = TokenHash.Compute(rawAccessToken);
-        var record = await accessTokens.FindActiveForGatewayAsync(tokenHash, cancellationToken);
+        var record = await accessTokens.FindActiveForGatewayAsync(
+            tokenHash,
+            settings.Security.Session.AdminAbsoluteLifetime,
+            Mc609Permissions.PlatformAdmin,
+            cancellationToken);
 
         // aud 不匹配与令牌不存在不可区分，避免探测其他资源的令牌。
         if (record is null

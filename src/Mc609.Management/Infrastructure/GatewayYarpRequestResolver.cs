@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Mc609.Gateway.Configuration;
+using Mc609.Shared.Abstractions;
 
 namespace Mc609.Management.Infrastructure;
 
@@ -14,6 +15,14 @@ public static class GatewayYarpRequestResolver
         JsonElement? yarp,
         string entityName)
     {
+        // 两个入口都提供时拒绝而不是静默取其一，避免同一语义两个写入口。
+        if (metadata is not null && yarp is not null)
+        {
+            throw BusinessErrorException.Invalid(
+                "gateway_validation_failed",
+                $"{entityName}不能同时提供 metadata 与 yarp，请只使用其一。");
+        }
+
         if (yarp is not { } value)
         {
             return metadata is null

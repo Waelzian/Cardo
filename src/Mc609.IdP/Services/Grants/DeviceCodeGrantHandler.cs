@@ -2,7 +2,9 @@ using Mc609.Data.Entities;
 using Mc609.IdP.Models;
 using Mc609.IdP.Security;
 using Mc609.IdP.Stores;
+using Mc609.Platform;
 using Mc609.Shared;
+using Mc609.Shared.Abstractions;
 using Microsoft.AspNetCore.Http;
 
 namespace Mc609.IdP.Services.Grants;
@@ -16,7 +18,9 @@ public sealed class DeviceCodeGrantHandler(
     SessionStore sessions,
     OidcGrantPolicy policy,
     TokenIssuer issuer,
-    TokenGrantTransaction grantTransaction)
+    InternalTokenService internalTokens,
+    TokenGrantTransaction grantTransaction,
+    PlatformSettingsStore settingsStore)
 {
     public async Task<TokenResponse> HandleAsync(
         OidcClient client,
@@ -60,12 +64,16 @@ public sealed class DeviceCodeGrantHandler(
             throw new OidcTokenException("invalid_grant", "设备授权缺少用户信息。");
         }
 
+        var sessionSettings = (await settingsStore.GetAsync(cancellationToken)).Security.Session;
+
         await using var grant = grantTransaction;
         await grant.BeginAsync(cancellationToken);
 
         if (!await sessions.LockForGrantAsync(
                 approved.Sid.Value,
                 requireActive: false,
+                sessionSettings.AdminAbsoluteLifetime,
+                Mc609Permissions.PlatformAdmin,
                 grant.ActiveTransaction,
                 cancellationToken))
         {
@@ -108,13 +116,16 @@ public sealed class DeviceCodeGrantHandler(
             throw;
         }
 
-        var response = await issuer.IssueForDeviceAsync(
+        var issued = await issuer.IssueForDeviceAsync(
             consumed,
             currentClient,
             grant.ActiveTransaction,
             cancellationToken);
 
         await grant.CommitAsync(cancellationToken);
-        return response;
+
+        // 预烘焙在提交后执行：回滚不会留下孤儿缓存，读取的也是已提交状态。
+        await internalTokens.PrebakeAsync(issued.AccessRecord, cancellationToken);
+        return issued.Response;
     }
 }

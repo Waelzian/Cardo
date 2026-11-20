@@ -70,6 +70,28 @@ public static partial class GatewayValidation
             return null;
         }
 
+        ValidateHostCore(trimmed);
+        return trimmed;
+    }
+
+    /// <summary>
+    /// 目标实例 Host 覆盖头。与路由 Host 同一标准（*、*.example.com、主机名、
+    /// 主机:端口），Host 名大小写不敏感，统一小写。
+    /// </summary>
+    public static string? ValidateDestinationHost(string? value)
+    {
+        var trimmed = value?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return null;
+        }
+
+        ValidateHostCore(trimmed);
+        return trimmed;
+    }
+
+    private static void ValidateHostCore(string trimmed)
+    {
         if (trimmed.Length > 253
             || trimmed.Contains('/')
             || trimmed.Contains('?')
@@ -80,6 +102,12 @@ public static partial class GatewayValidation
             throw Invalid($"Host {trimmed} 格式不正确。");
         }
 
+        // 裸 * 匹配任意主机。
+        if (trimmed == "*")
+        {
+            return;
+        }
+
         if (trimmed.StartsWith("*.", StringComparison.Ordinal))
         {
             var host = trimmed[2..];
@@ -88,10 +116,29 @@ public static partial class GatewayValidation
                 throw Invalid($"Host {trimmed} 格式不正确。");
             }
 
-            return trimmed;
+            return;
         }
 
-        return trimmed.Contains('*') ? throw Invalid($"Host {trimmed} 格式不正确。") : trimmed;
+        // 主机:端口 形式：端口必须是 1–65535 的数字（非 bracket 的 IPv6 不允许）。
+        if (trimmed.Contains(':'))
+        {
+            var separator = trimmed.LastIndexOf(':');
+            var host = trimmed[..separator];
+            if (!int.TryParse(trimmed[(separator + 1)..], out var port)
+                || port is < 1 or > 65535
+                || host.Length == 0
+                || (host.Contains(':') && !host.StartsWith('[')))
+            {
+                throw Invalid($"Host {trimmed} 格式不正确。");
+            }
+
+            return;
+        }
+
+        if (trimmed.Contains('*'))
+        {
+            throw Invalid($"Host {trimmed} 格式不正确。");
+        }
     }
 
     public static IReadOnlyList<string> ValidateHosts(IEnumerable<string>? hosts)
@@ -160,10 +207,9 @@ public static partial class GatewayValidation
             return;
         }
 
-        if (!pattern.StartsWith(prefix, StringComparison.Ordinal)
-            || pattern != prefix + "/{**catch-all}")
+        if (!pattern.StartsWith(prefix, StringComparison.Ordinal))
         {
-            throw Invalid("路径模式必须是路径前缀加 /{**catch-all}。");
+            throw Invalid("路径模式必须以路径前缀开头。");
         }
     }
 

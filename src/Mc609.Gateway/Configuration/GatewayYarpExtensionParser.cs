@@ -79,10 +79,31 @@ public static class GatewayYarpExtensionParser
             return new SortedDictionary<string, string>(StringComparer.Ordinal);
         }
 
-        using var document = JsonDocument.Parse(json);
-        var metadata = ParseStringMap(document.RootElement, entityName);
-        ValidateMetadata(metadata, entityName);
-        return metadata;
+        if (System.Text.Encoding.UTF8.GetByteCount(json) > YarpMaxBytes)
+        {
+            throw BusinessErrorException.Invalid(
+                "gateway_validation_failed",
+                $"{entityName}的 metadata 不能超过 16 KiB。");
+        }
+
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(json);
+        }
+        catch (JsonException)
+        {
+            throw BusinessErrorException.Invalid(
+                "gateway_validation_failed",
+                $"{entityName}的 metadata 不是合法 JSON。");
+        }
+
+        using (document)
+        {
+            var metadata = ParseStringMap(document.RootElement, entityName);
+            ValidateMetadata(metadata, entityName);
+            return metadata;
+        }
     }
 
     private static SortedDictionary<string, string> ParseStringMap(JsonElement element, string entityName)
@@ -122,7 +143,10 @@ public static class GatewayYarpExtensionParser
 
         foreach (var key in metadata.Keys)
         {
-            if (key.StartsWith("mc609:", StringComparison.Ordinal))
+            // 对 trim 后的键做保留前缀判定，且不区分大小写，堵住 "MC609:"、
+            // " mc609:" 这类变体；键本身保持原样存储。
+            var trimmed = key.Trim();
+            if (trimmed.StartsWith("mc609:", StringComparison.OrdinalIgnoreCase))
             {
                 throw BusinessErrorException.Invalid(
                     "gateway_validation_failed",

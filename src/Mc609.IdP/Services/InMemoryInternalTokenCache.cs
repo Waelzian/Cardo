@@ -143,6 +143,12 @@ public sealed class InMemoryInternalTokenCache(IMemoryCache cache, IClock clock)
         if (index.TryGetValue(key, out var hashes))
         {
             hashes.TryRemove(tokenHash, out _);
+
+            // 索引条目为空时一并移除外层键，避免积累空壳字典。
+            if (hashes.IsEmpty)
+            {
+                index.TryRemove(key, out _);
+            }
         }
     }
 

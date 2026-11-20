@@ -1,5 +1,6 @@
 using Mc609.Data;
 using Mc609.Gateway.Configuration;
+using Mc609.Shared;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -18,9 +19,6 @@ public sealed class GatewayConfigWriter(
     GatewayRuntimeReloader reloader,
     ILogger<GatewayConfigWriter> logger)
 {
-    // “MC609GTW” 的 ASCII 十六进制，与其他配置写共享同一事务级锁。
-    private const long ConfigurationLockKey = 0x4D43363039475457;
-
     public async Task<GatewaySaveResult<T>> SaveAsync<T>(
         Func<CancellationToken, Task<T>> mutate,
         Guid? actorId,
@@ -32,7 +30,7 @@ public sealed class GatewayConfigWriter(
         {
             await db.Database.ExecuteSqlRawAsync(
                 "SELECT pg_advisory_xact_lock({0})",
-                new object[] { ConfigurationLockKey },
+                new object[] { Mc609AdvisoryLocks.Configuration },
                 cancellationToken);
 
             var value = await mutate(cancellationToken);

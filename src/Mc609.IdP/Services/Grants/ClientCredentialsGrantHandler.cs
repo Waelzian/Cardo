@@ -10,7 +10,8 @@ namespace Mc609.IdP.Services.Grants;
 /// <summary>client_credentials。只允许服务型客户端，必须指定一个资源和业务 scope。</summary>
 public sealed class ClientCredentialsGrantHandler(
     Mc609DbContext db,
-    TokenIssuer issuer)
+    TokenIssuer issuer,
+    InternalTokenService internalTokens)
 {
     public async Task<TokenResponse> HandleAsync(
         OidcClient client,
@@ -83,10 +84,14 @@ public sealed class ClientCredentialsGrantHandler(
             throw new OidcTokenException("invalid_scope", "请求超出客户端允许的 scope 上限。");
         }
 
-        return await issuer.IssueClientCredentialsAsync(
+        var issued = await issuer.IssueClientCredentialsAsync(
             client,
             resource.Identifier,
             scopeNames,
             cancellationToken);
+
+        // 无事务路径，签发即提交；预烘焙失败不影响令牌响应。
+        await internalTokens.PrebakeAsync(issued.AccessRecord, cancellationToken);
+        return issued.Response;
     }
 }

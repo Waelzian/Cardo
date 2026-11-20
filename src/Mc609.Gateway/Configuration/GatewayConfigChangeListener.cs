@@ -42,7 +42,7 @@ public sealed class GatewayConfigChangeListener(
     /// <summary>只保留可操作摘要，不把堆栈、连接串或内部异常文本带出。</summary>
     private static string Safe(Exception exception)
     {
-        var message = exception.Message;
+        var message = GatewayErrorText.Describe(exception);
         return message.Length <= 500 ? message : message[..500];
     }
 }

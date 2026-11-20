@@ -41,6 +41,12 @@ public sealed class GatewayRuntimeReloader(
                 LoadSnapshot(snapshot);
             }
         }
+        catch (OperationCanceledException)
+        {
+            // 提交已完成后等待被取消（如客户端断开）：数据已持久化，
+            // 返回 pending 交给轮询与手动重试收尾，不让 OCE 逸出成 500。
+            return status.Snapshot();
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "重新加载网关配置失败，版本 {Version}。", version);
@@ -109,8 +115,16 @@ public sealed class GatewayRuntimeReloader(
             pair => GatewayRoutePolicy.FromSnapshot(pair.Value),
             StringComparer.Ordinal);
 
-        var routeConfigs = GatewaySnapshotConfigBuilder.BuildRoutes(document);
-        var clusterConfigs = GatewaySnapshotConfigBuilder.BuildClusters(document);
+        var reservedKeyDrops = new List<string>();
+        var routeConfigs = GatewaySnapshotConfigBuilder.BuildRoutes(document, reservedKeyDrops);
+        var clusterConfigs = GatewaySnapshotConfigBuilder.BuildClusters(document, reservedKeyDrops);
+        if (reservedKeyDrops.Count > 0)
+        {
+            logger.LogWarning(
+                "快照版本 {Version} 的 metadata 含保留前缀键，已在加载时剥离：{Keys}。",
+                snapshot.Version,
+                string.Join(", ", reservedKeyDrops));
+        }
 
         // 先更新 registry 再交给 YARP，避免新端点构建时查不到策略。
         policies.Update(registry);

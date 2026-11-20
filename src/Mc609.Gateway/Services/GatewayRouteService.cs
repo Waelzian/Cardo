@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Mc609.Data;
 using Mc609.Data.Entities;
+using Mc609.Gateway.Configuration;
 using Mc609.Gateway.Models;
 using Mc609.Platform;
 using Mc609.Shared.Abstractions;
@@ -30,7 +31,6 @@ public sealed class GatewayRouteService(
                 var normalized = await ValidateAsync(input, token);
                 await EnsureNameAvailableAsync(input.Name, null, token);
                 await EnsureMatchAvailableAsync(
-                    applicationId,
                     normalized,
                     excludeRouteId: null,
                     token);
@@ -72,7 +72,6 @@ public sealed class GatewayRouteService(
                 var normalized = await ValidateAsync(input, token);
                 await EnsureNameAvailableAsync(input.Name, id, token);
                 await EnsureMatchAvailableAsync(
-                    route.ApplicationId,
                     normalized,
                     excludeRouteId: id,
                     token);
@@ -229,9 +228,9 @@ public sealed class GatewayRouteService(
             }
         }
 
-        if (!stripPrefix && prefix is null)
+        if (stripPrefix && prefix is null)
         {
-            throw Invalid("stripPrefix 只能在前缀存在时关闭。");
+            throw Invalid("stripPrefix 只能在路径前缀存在时开启。");
         }
 
         return new NormalizedRoute(
@@ -262,6 +261,9 @@ public sealed class GatewayRouteService(
         bool enabled,
         string yarpJson)
     {
+        // 服务层复验（与集群服务同一模式）：端点层解析可能被绕过时仍有防线。
+        GatewayYarpExtensionParser.ParseMetadataOnly(yarpJson, $"路由 {normalized.Name}");
+
         route.Name = normalized.Name;
         route.DisplayName = GatewayValidation.ValidateDisplayName(displayName, "路由显示名称");
         route.ClusterId = normalized.ClusterId;
@@ -291,7 +293,6 @@ public sealed class GatewayRouteService(
     }
 
     private async Task EnsureMatchAvailableAsync(
-        Guid applicationId,
         NormalizedRoute normalized,
         Guid? excludeRouteId,
         CancellationToken token)
@@ -301,10 +302,11 @@ public sealed class GatewayRouteService(
                                 ? normalized.Prefix + "/{**catch-all}"
                                 : "/{**catch-all}");
 
+        // 平台级去重：跨应用的同匹配组合同样拒绝，避免一条路由被另一应用
+        // 的同条件路由静默遮蔽（规格 5.2）。
         var candidates = await db.GatewayRoutes
             .AsNoTracking()
-            .Where(x => x.ApplicationId == applicationId
-                        && (excludeRouteId == null || x.Id != excludeRouteId))
+            .Where(x => excludeRouteId == null || x.Id != excludeRouteId)
             .Select(x => new { x.Id, x.Hosts, x.PathPrefix, x.PathPattern, x.Methods })
             .ToListAsync(token);
 
@@ -323,7 +325,7 @@ public sealed class GatewayRouteService(
             {
                 throw BusinessErrorException.Conflict(
                     "route_conflict",
-                    "同一应用内已存在 Host、路径与方法完全相同的路由。");
+                    "已存在 Host、路径与方法完全相同的路由（与其他应用的路由冲突）。");
             }
         }
     }

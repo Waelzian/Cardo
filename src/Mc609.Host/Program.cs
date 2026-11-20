@@ -54,10 +54,18 @@ var platformProtocols = ParseProtocols(
     "Platform:Protocols");
 
 var gatewayOptions = builder.Configuration
-                         .GetSection(GatewayRuntimeOptions.SectionName)
-                         .Get<GatewayRuntimeOptions>()
-                     ?? new GatewayRuntimeOptions();
+                     .GetSection(GatewayRuntimeOptions.SectionName)
+                     .Get<GatewayRuntimeOptions>()
+                 ?? new GatewayRuntimeOptions();
 gatewayOptions.Validate(platformPort);
+
+// 监听端口只由 Platform / Gateway 配置显式创建；Kestrel:Endpoints 会与代码
+// 中的 Listen 端点累加出第三个端口，且其上的端点不经过端口隔离守卫。
+if (builder.Configuration.GetSection("Kestrel:Endpoints").Exists())
+{
+    throw new InvalidOperationException(
+        "不支持 Kestrel:Endpoints 配置；监听端口必须通过 Platform / Gateway 配置节显式创建。");
+}
 
 builder.WebHost.ConfigureKestrel(options =>
 {

@@ -30,6 +30,21 @@ function Stop-RecordedProcesses {
     foreach ($entry in $state.processes) {
         $process = Get-Process -Id $entry.id -ErrorAction SilentlyContinue
         if ($null -ne $process) {
+            # PID 可能被无关进程复用：核对进程名与启动时间，不匹配则跳过。
+            $nameMatches = $process.ProcessName -in @('dotnet', 'dotnet.exe')
+            $timeMatches = $true
+            if ($entry.startTime) {
+                $recorded = [datetime]::Parse($entry.startTime).ToUniversalTime()
+                $timeMatches = [math]::Abs(
+                    ($process.StartTime.ToUniversalTime() - $recorded).TotalSeconds) -le 2
+            }
+
+            if (-not ($nameMatches -and $timeMatches)) {
+                Write-Host "PID $($entry.id) 已被其他进程复用，跳过停止（$($entry.name) 的记录已过期）。" `
+                    -ForegroundColor Yellow
+                continue
+            }
+
             Write-Host "停止 $($entry.name)（PID $($entry.id)）..."
             Stop-Process -Id $entry.id -Force -ErrorAction SilentlyContinue
         }
@@ -77,9 +92,10 @@ function Start-DemoProcess {
         -RedirectStandardOutput $stdout -RedirectStandardError $stderr
 
     return [pscustomobject]@{
-        name = $Name
-        id   = $process.Id
-        log  = $stdout
+        name      = $Name
+        id        = $process.Id
+        log       = $stdout
+        startTime = $process.StartTime.ToUniversalTime().ToString('o')
     }
 }
 
@@ -98,7 +114,9 @@ if (-not $NoBuild) {
     Write-Host '构建解决方案...'
     & dotnet build (Join-Path $root 'Mc609.slnx')
     if ($LASTEXITCODE -ne 0) {
-        throw '构建失败，请先解决编译错误。'
+        throw ('构建失败，请先解决编译错误。' +
+            '若错误为 MSB3027/MSB3021（文件被占用），宿主可能仍在运行：' +
+            '先执行 tools/phase4-demo.ps1 -Stop 或手动结束 dotnet 进程后再构建。')
     }
 }
 

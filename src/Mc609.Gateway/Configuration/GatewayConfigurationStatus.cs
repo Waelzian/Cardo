@@ -224,7 +224,11 @@ public sealed class GatewayConfigurationStatus(IClock clock)
     {
         if (_desiredVersion == 0 && _appliedVersion == 0)
         {
-            return GatewayApplyOutcome.Applied;
+            // 从未发布过快照视为空配置已应用；但启动加载失败（数据库不可用等）
+            // 会留下错误记录，此时不能误报“已生效”。
+            return _lastError is not null
+                ? GatewayApplyOutcome.Failed
+                : GatewayApplyOutcome.Applied;
         }
 
         if (_appliedVersion >= _desiredVersion)

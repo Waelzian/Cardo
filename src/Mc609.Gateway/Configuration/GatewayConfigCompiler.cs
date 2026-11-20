@@ -61,7 +61,7 @@ public sealed class GatewayConfigCompiler(
             document.Routes.Add(BuildRoute(route, document.Policies));
         }
 
-        foreach (var cluster in clusters.Values.Where(x => usedClusters.Contains(x.Id)))
+        foreach (var cluster in clusters.Values.Where(x => usedClusters.Contains(x.Id)).OrderBy(x => x.Id))
         {
             document.Clusters.Add(BuildCluster(cluster, destinationsByCluster[cluster.Id]));
         }
@@ -132,6 +132,9 @@ public sealed class GatewayConfigCompiler(
         {
             ["X-Forwarded"] = "Set",
         });
+
+        // X-Forwarded-Port 由 GatewayProtectionMiddleware 直接覆盖（YARP 的
+        // RequestHeader 变换只接受静态值，取不到动态端口）。
 
         if (!string.IsNullOrWhiteSpace(route.PathPrefix))
         {

@@ -113,10 +113,14 @@ public sealed class AccessTokenStore(NpgsqlDataSource dataSource)
 
     /// <summary>
     /// 网关兑换：一次只读查询同时校验令牌、会话、客户端、用户与目标资源。
-    /// 客户端凭据令牌没有 user_id，跳过用户检查。
+    /// 客户端凭据令牌没有 user_id，跳过用户检查与会话检查。
+    /// 会话必须存活且未过绝对寿命；当前持有 platform.admin 的用户会话
+    /// 另受 created_at + 管理员绝对寿命 约束（与控制台判定一致）。
     /// </summary>
     public async Task<AccessTokenRecord?> FindActiveForGatewayAsync(
         string tokenHash,
+        TimeSpan adminLifetime,
+        string adminPermission,
         CancellationToken cancellationToken)
     {
         const string sql = $"""
@@ -131,14 +135,32 @@ public sealed class AccessTokenStore(NpgsqlDataSource dataSource)
               AND t.expires_at > now()
               AND c.enabled = true
               AND r.enabled = true
-              AND (t.sid IS NULL OR (s.sid IS NOT NULL AND s.revoked_at IS NULL))
+              AND (t.sid IS NULL OR (
+                      s.sid IS NOT NULL
+                      AND s.revoked_at IS NULL
+                      AND s.expires_at > now()
+                      AND s.absolute_expires_at > now()
+                      AND (
+                          s.created_at + @adminLifetime > now()
+                          OR NOT EXISTS (
+                              SELECT 1
+                              FROM identity.role_assignments ra
+                              JOIN identity.role_permissions rp ON rp.role_id = ra.role_id
+                              WHERE rp.permission = @adminPermission
+                                AND (ra.user_id = t.user_id
+                                     OR (ra.group_id IS NOT NULL AND EXISTS (
+                                         SELECT 1 FROM identity.group_members gm
+                                         WHERE gm.group_id = ra.group_id AND gm.user_id = t.user_id)))
+                          )
+                      )
+                  ))
               AND (t.user_id IS NULL OR (u.id IS NOT NULL AND u.status = 'active'))
             """;
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var row = await connection.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
             sql,
-            new { tokenHash },
+            new { tokenHash, adminLifetime, adminPermission },
             cancellationToken: cancellationToken));
 
         return row?.ToRecord();

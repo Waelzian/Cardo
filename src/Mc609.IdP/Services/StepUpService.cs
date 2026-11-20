@@ -130,7 +130,7 @@ public sealed class StepUpService(
             user.UserName,
             "session",
             session.Sid.ToString(),
-            $$"""{"method":"{{method}}","sid":"{{session.Sid:D}}"}""",
+            JsonSerializer.Serialize(new { method, sid = session.Sid }),
             ip,
             cancellationToken);
 
@@ -150,7 +150,7 @@ public sealed class StepUpService(
             user.UserName,
             "session",
             session.Sid.ToString(),
-            $$"""{"method":"{{method}}","sid":"{{session.Sid:D}}","reason":"{{reason}}"}""",
+            JsonSerializer.Serialize(new { method, sid = session.Sid, reason }),
             ip,
             cancellationToken);
 

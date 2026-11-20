@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
+using System.Text.Json;
 using Mc609.Data;
 using Mc609.Data.Entities;
 using Mc609.IdP.Models;
@@ -178,7 +179,7 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
             user.UserName,
             "session",
             session.Sid.ToString(),
-            $$"""{"reason":"{{reason}}"}""",
+            JsonSerializer.Serialize(new { reason }),
             Context.Connection.RemoteIpAddress?.ToString(),
             cancellationToken);
     }

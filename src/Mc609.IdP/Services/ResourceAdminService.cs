@@ -3,6 +3,7 @@ using Mc609.Data.Entities;
 using Mc609.IdP.Models;
 using Mc609.IdP.Stores;
 using Mc609.Platform;
+using Mc609.Shared;
 using Mc609.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
@@ -192,6 +193,20 @@ public sealed class ResourceAdminService(
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // 与网关配置写共用同一把 advisory lock：引用复查、撤销与删除在同一事务内，
+        // 与路由创建的资源检查互相串行，消除“检查后创建引用”的竞态窗口。
+        await db.Database.ExecuteSqlRawAsync(
+            "SELECT pg_advisory_xact_lock({0})",
+            new object[] { Mc609AdvisoryLocks.Configuration },
+            cancellationToken);
+
+        if (await db.GatewayRoutes.AsNoTracking()
+                .AnyAsync(x => x.ResourceIdentifier == resource.Identifier, cancellationToken))
+        {
+            throw BusinessErrorException.Conflict("resource_in_use", "该资源仍被网关路由引用。");
+        }
+
         await revocations.RevokeFamiliesByResourceAsync(
             resource.Identifier,
             cancellationToken,

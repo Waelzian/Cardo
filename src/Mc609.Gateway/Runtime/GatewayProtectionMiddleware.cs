@@ -1,3 +1,4 @@
+using System.Globalization;
 using Mc609.Gateway.Configuration;
 using Mc609.Shared;
 using Mc609.Shared.Abstractions;
@@ -41,6 +42,13 @@ public sealed class GatewayProtectionMiddleware(
             StripPlatformCookies(context);
         }
 
+        // X-Forwarded 不覆盖 Port；用实际监听端口覆盖客户端注入的头，
+        // 防止伪造的 X-Forwarded-Port 透传上游。YARP 按默认复制请求头转发。
+        if (context.Connection.LocalPort > 0)
+        {
+            request.Headers["X-Forwarded-Port"] = context.Connection.LocalPort.ToString(CultureInfo.InvariantCulture);
+        }
+
         if (!policy.IsBearer)
         {
             if (policy.StripAuthorization)
@@ -52,10 +60,12 @@ public sealed class GatewayProtectionMiddleware(
             return;
         }
 
-        // CORS 预检不携带令牌，直接交给上游。
+        // CORS 预检不携带令牌，直接交给上游；Authorization 一并剥离，
+        // 防止非浏览器客户端借预检把 opaque 令牌送进上游。
         if (HttpMethods.IsOptions(request.Method)
             && request.Headers.ContainsKey("Access-Control-Request-Method"))
         {
+            request.Headers.Remove("Authorization");
             await next(context);
             return;
         }
@@ -134,9 +144,12 @@ public sealed class GatewayProtectionMiddleware(
             return;
         }
 
+        // 客户端可能发送多条 Cookie 头；逐条按 ';' 分割过滤后再合并回去。
         var kept = cookieHeader
-            .ToString()
-            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(headerValue => headerValue is not null)
+            .SelectMany(headerValue => headerValue!.Split(
+                ';',
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             .Where(cookie => !IsPlatformCookie(CookieName(cookie)))
             .ToList();
 

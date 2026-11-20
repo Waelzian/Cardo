@@ -332,19 +332,7 @@ public sealed class GatewayClusterService(
     }
 
     private static string? ValidateHost(string? value)
-    {
-        var host = value?.Trim();
-        if (string.IsNullOrEmpty(host))
-        {
-            return null;
-        }
-
-        return host.Length > 253 || host.Contains('/') || host.Contains(' ')
-            ? throw BusinessErrorException.Invalid(
-                "gateway_validation_failed",
-                "目标实例的 Host 格式不正确。")
-            : host;
-    }
+        => GatewayValidation.ValidateDestinationHost(value);
 
     private static string BuildYarpJson(IReadOnlyDictionary<string, string>? metadata, string name)
     {

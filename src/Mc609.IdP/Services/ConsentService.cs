@@ -32,14 +32,25 @@ public sealed class ConsentService(
         return names.ToHashSet(StringComparer.Ordinal);
     }
 
-    /// <summary>离线访问按「客户端 + 资源」判定；resourceIdentifier 为空表示平台级离线同意。</summary>
+    /// <summary>离线访问按「客户端 + 资源」判定；resourceIdentifier 为空表示平台级离线同意。
+    /// 资源已不存在时视为无离线同意，不得匹配平台级行。</summary>
     public async Task<bool> HasOfflineAccessAsync(
         Guid userId,
         Guid clientId,
         string? resourceIdentifier,
         CancellationToken cancellationToken)
     {
-        var resourceId = await ResolveResourceIdAsync(resourceIdentifier, cancellationToken);
+        if (!TryGetResourceIdentifier(resourceIdentifier, out var identifier))
+        {
+            return false;
+        }
+
+        var resourceId = await ResolveResourceIdAsync(identifier, cancellationToken);
+        if (resourceId is null)
+        {
+            return false;
+        }
+
         return await db.OidcConsents
             .AsNoTracking()
             .AnyAsync(
@@ -68,7 +79,15 @@ public sealed class ConsentService(
             return;
         }
 
-        var offlineResourceId = await ResolveResourceIdAsync(resourceIdentifier, cancellationToken);
+        // 请求携带资源但资源已不存在（授权进行中被删除）：拒绝而不是降级为平台级同意。
+        if (!TryGetResourceIdentifier(resourceIdentifier, out var trimmedResource))
+        {
+            throw BusinessErrorException.Invalid(
+                "invalid_resource",
+                "授权请求中的业务资源不存在，请重新发起授权。");
+        }
+
+        var offlineResourceId = await ResolveResourceIdAsync(trimmedResource, cancellationToken);
 
         var existing = await db.OidcConsents
             .AsNoTracking()
@@ -122,6 +141,7 @@ public sealed class ConsentService(
 
     /// <summary>
     /// 用户拒绝离线访问：撤销该资源的 offline_access 同意行，并只撤销该资源的刷新令牌。
+    /// 资源已不存在时直接返回，不误伤平台级（resource_id IS NULL）的同意行与刷新令牌。
     /// </summary>
     public async Task RevokeOfflineAccessAsync(
         Guid userId,
@@ -130,7 +150,16 @@ public sealed class ConsentService(
         string? resourceIdentifier,
         CancellationToken cancellationToken)
     {
-        var resourceId = await ResolveResourceIdAsync(resourceIdentifier, cancellationToken);
+        if (!TryGetResourceIdentifier(resourceIdentifier, out var trimmedResource))
+        {
+            return;
+        }
+
+        var resourceId = await ResolveResourceIdAsync(trimmedResource, cancellationToken);
+        if (resourceId is null)
+        {
+            return;
+        }
 
         var rows = await db.OidcConsents
             .Where(x => x.UserId == userId
@@ -154,23 +183,24 @@ public sealed class ConsentService(
         await revocations.RevokeRefreshByUserClientResourceAsync(
             userId,
             externalClientId,
-            string.IsNullOrWhiteSpace(resourceIdentifier) ? null : resourceIdentifier.Trim(),
+            trimmedResource,
             cancellationToken);
     }
 
+    /// <summary>区分「平台级（空）」与「携带资源标识」。携带时空白视为无效请求。</summary>
+    private static bool TryGetResourceIdentifier(string? resourceIdentifier, out string identifier)
+    {
+        identifier = resourceIdentifier?.Trim() ?? string.Empty;
+        return identifier.Length > 0;
+    }
+
     private async Task<Guid?> ResolveResourceIdAsync(
-        string? resourceIdentifier,
+        string resourceIdentifier,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(resourceIdentifier))
-        {
-            return null;
-        }
-
-        var identifier = resourceIdentifier.Trim();
         return await db.OidcResources
             .AsNoTracking()
-            .Where(x => x.Identifier == identifier)
+            .Where(x => x.Identifier == resourceIdentifier)
             .Select(x => (Guid?)x.Id)
             .FirstOrDefaultAsync(cancellationToken);
     }

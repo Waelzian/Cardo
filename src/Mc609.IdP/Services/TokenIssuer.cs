@@ -16,9 +16,13 @@ using Npgsql;
 
 namespace Mc609.IdP.Services;
 
+/// <summary>签发结果：令牌响应与其访问令牌记录（供事务提交后预烘焙内部 JWT）。</summary>
+public sealed record IssuedToken(TokenResponse Response, AccessTokenRecord AccessRecord);
+
 /// <summary>
 /// 令牌签发。access token 恒为 opaque；ID Token 用 RS256；
 /// refresh token 只在 offline_access 获准时签发。
+/// 内部 JWT 预烘焙由调用方在事务提交后执行，避免回滚后留下孤儿缓存。
 /// </summary>
 public sealed class TokenIssuer(
     Mc609DbContext db,
@@ -28,10 +32,9 @@ public sealed class TokenIssuer(
     SigningKeyService signingKeys,
     OidcIssuerAccessor issuerAccessor,
     PlatformSettingsStore settingsStore,
-    InternalTokenService internalTokens,
     IClock clock)
 {
-    public async Task<TokenResponse> IssueForAuthorizationCodeAsync(
+    public async Task<IssuedToken> IssueForAuthorizationCodeAsync(
         AuthorizationCodeRecord code,
         OidcClient client,
         NpgsqlTransaction transaction,
@@ -86,7 +89,6 @@ public sealed class TokenIssuer(
             RevokedAt: null);
 
         await accessTokens.CreateAsync(accessRecord, transaction, cancellationToken);
-        await internalTokens.PrebakeAsync(accessRecord, cancellationToken);
 
         var idToken = scopes.Contains(Mc609Scopes.OpenId, StringComparer.Ordinal)
             ? await BuildIdTokenAsync(
@@ -134,16 +136,18 @@ public sealed class TokenIssuer(
             refreshToken = plaintext;
         }
 
-        return new TokenResponse(
-            accessToken,
-            "Bearer",
-            accessLifetime,
-            JoinScopes(scopes.Where(x => x != Mc609Scopes.OfflineAccess)),
-            refreshToken,
-            idToken);
+        return new IssuedToken(
+            new TokenResponse(
+                accessToken,
+                "Bearer",
+                accessLifetime,
+                JoinScopes(scopes.Where(x => x != Mc609Scopes.OfflineAccess)),
+                refreshToken,
+                idToken),
+            accessRecord);
     }
 
-    public async Task<TokenResponse> IssueForRefreshAsync(
+    public async Task<IssuedToken> IssueForRefreshAsync(
         RefreshTokenRecord record,
         OidcClient client,
         IReadOnlyList<string> scopes,
@@ -193,7 +197,6 @@ public sealed class TokenIssuer(
             RevokedAt: null);
 
         await accessTokens.CreateAsync(accessRecord, transaction, cancellationToken);
-        await internalTokens.PrebakeAsync(accessRecord, cancellationToken);
 
         var idToken = scopes.Contains(Mc609Scopes.OpenId, StringComparer.Ordinal)
             ? await BuildIdTokenAsync(
@@ -209,16 +212,18 @@ public sealed class TokenIssuer(
                 cancellationToken)
             : null;
 
-        return new TokenResponse(
-            accessToken,
-            "Bearer",
-            lifetime,
-            JoinScopes(scopes),
-            refreshTokenPlaintext,
-            idToken);
+        return new IssuedToken(
+            new TokenResponse(
+                accessToken,
+                "Bearer",
+                lifetime,
+                JoinScopes(scopes),
+                refreshTokenPlaintext,
+                idToken),
+            accessRecord);
     }
 
-    public async Task<TokenResponse> IssueClientCredentialsAsync(
+    public async Task<IssuedToken> IssueClientCredentialsAsync(
         OidcClient client,
         string resourceIdentifier,
         IReadOnlyList<string> scopes,
@@ -251,18 +256,19 @@ public sealed class TokenIssuer(
             RevokedAt: null);
 
         await accessTokens.CreateAsync(accessRecord, cancellationToken);
-        await internalTokens.PrebakeAsync(accessRecord, cancellationToken);
 
-        return new TokenResponse(
-            accessToken,
-            "Bearer",
-            lifetime,
-            JoinScopes(scopes),
-            RefreshToken: null,
-            IdToken: null);
+        return new IssuedToken(
+            new TokenResponse(
+                accessToken,
+                "Bearer",
+                lifetime,
+                JoinScopes(scopes),
+                RefreshToken: null,
+                IdToken: null),
+            accessRecord);
     }
 
-    public async Task<TokenResponse> IssueForDeviceAsync(
+    public async Task<IssuedToken> IssueForDeviceAsync(
         DeviceCodeRecord device,
         OidcClient client,
         NpgsqlTransaction transaction,
@@ -328,7 +334,6 @@ public sealed class TokenIssuer(
             RevokedAt: null);
 
         await accessTokens.CreateAsync(accessRecord, transaction, cancellationToken);
-        await internalTokens.PrebakeAsync(accessRecord, cancellationToken);
 
         var idToken = scopes.Contains(Mc609Scopes.OpenId, StringComparer.Ordinal)
             ? await BuildIdTokenAsync(
@@ -376,13 +381,15 @@ public sealed class TokenIssuer(
             refreshToken = plaintext;
         }
 
-        return new TokenResponse(
-            accessToken,
-            "Bearer",
-            lifetime,
-            JoinScopes(scopes.Where(x => x != Mc609Scopes.OfflineAccess)),
-            refreshToken,
-            idToken);
+        return new IssuedToken(
+            new TokenResponse(
+                accessToken,
+                "Bearer",
+                lifetime,
+                JoinScopes(scopes.Where(x => x != Mc609Scopes.OfflineAccess)),
+                refreshToken,
+                idToken),
+            accessRecord);
     }
 
     public async Task<string> BuildIdTokenAsync(
