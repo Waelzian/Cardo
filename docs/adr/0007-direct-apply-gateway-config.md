@@ -1,6 +1,6 @@
 # 阶段 4 网关配置保存即自动应用
 
-> 状态：accepted（2026-11-19）。
+> 状态：superseded（2026-11-21），被 [ADR-0010](0010-draft-changeset-publish-flow.md) 取代；本文描述的阶段 4 过渡语义保留作历史记录。
 
 阶段 4 不实现草稿、变更集、发布与回滚。控制台保存网关配置时，同一事务内依次完成：写管理模型、编译 YARP 配置、YARP 校验、写不可变快照、切换 pointer；任一步失败整体回滚，运行面保留旧快照。提交成功后主动触发 reload 并等待 YARP 的 `ConfigurationApplied` 确认。
 
