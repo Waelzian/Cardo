@@ -3,7 +3,7 @@ import { App as AntApp, Form, Input, Modal, Switch } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
 import type { GatewayDestination } from '../../../api/types';
-import { notifyGatewayApply } from '../../../lib/gateway';
+import { notifyGatewayDraft } from '../../../lib/gateway';
 
 interface DestinationForm {
   name: string;
@@ -63,7 +63,7 @@ export default function DestinationEditorModal({
         : api.gateway.clusters.createDestination(clusterId, payload);
     },
     onSuccess: (result) => {
-      notifyGatewayApply(message, result.apply);
+      notifyGatewayDraft(message);
       queryClient.invalidateQueries({ queryKey: ['gateway-cluster', clusterId] });
       queryClient.invalidateQueries({ queryKey: ['gateway-clusters'] });
       queryClient.invalidateQueries({ queryKey: ['gateway-config-status'] });

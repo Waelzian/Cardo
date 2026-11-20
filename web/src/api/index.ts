@@ -4,6 +4,7 @@ import { clientsApi } from './clients';
 import { consentApi } from './consent';
 import { deviceApi } from './device';
 import { gatewayApi } from './gateway';
+import { gatewayPublishApi } from './gatewayPublish';
 import { platformApi } from './platform';
 import { resourcesApi } from './resources';
 import { rolesApi } from './roles';
@@ -29,5 +30,6 @@ export const api = {
   consent: consentApi,
   device: deviceApi,
   gateway: gatewayApi,
+  gatewayPublish: gatewayPublishApi,
   account: accountApi,
 };

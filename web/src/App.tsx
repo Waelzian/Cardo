@@ -38,6 +38,7 @@ const GatewayApplicationDetailPage = lazy(
 );
 const GatewayClustersPage = lazy(() => import('./pages/admin/gateway/ClustersPage'));
 const GatewayClusterDetailPage = lazy(() => import('./pages/admin/gateway/ClusterDetailPage'));
+const GatewayPublishPage = lazy(() => import('./pages/admin/gateway/PublishPage'));
 const SecurityPage = lazy(() => import('./pages/account/SecurityPage'));
 const ProfilePage = lazy(() => import('./pages/account/ProfilePage'));
 const AuthorizationsPage = lazy(() => import('./pages/account/AuthorizationsPage'));
@@ -276,6 +277,16 @@ export default function App() {
             <PermissionGate permission="gateway.read">
               <Suspense fallback={pageLoading}>
                 <GatewayClusterDetailPage />
+              </Suspense>
+            </PermissionGate>
+          }
+        />
+        <Route
+          path="gateway/publish"
+          element={
+            <PermissionGate permission="gateway.read">
+              <Suspense fallback={pageLoading}>
+                <GatewayPublishPage />
               </Suspense>
             </PermissionGate>
           }

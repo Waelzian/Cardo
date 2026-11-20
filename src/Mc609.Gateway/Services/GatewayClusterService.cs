@@ -55,7 +55,7 @@ public sealed class GatewayClusterService(
             refs);
     }
 
-    public Task<GatewaySaveResult<GatewayClusterDetail>> CreateAsync(
+    public Task<GatewayClusterDetail> CreateAsync(
         CreateGatewayClusterInput input,
         GatewayActor actor,
         CancellationToken cancellationToken)
@@ -93,11 +93,10 @@ public sealed class GatewayClusterService(
 
                 return await GetAsync(cluster.Id, token);
             },
-            actor.Id,
             cancellationToken);
     }
 
-    public Task<GatewaySaveResult<GatewayClusterDetail>> UpdateAsync(
+    public Task<GatewayClusterDetail> UpdateAsync(
         Guid id,
         UpdateGatewayClusterInput input,
         GatewayActor actor,
@@ -140,11 +139,10 @@ public sealed class GatewayClusterService(
 
                 return await GetAsync(cluster.Id, token);
             },
-            actor.Id,
             cancellationToken);
     }
 
-    public Task<GatewaySaveResult<GatewayDeleteResult>> DeleteAsync(
+    public Task<GatewayDeleteResult> DeleteAsync(
         Guid id,
         GatewayActor actor,
         CancellationToken cancellationToken)
@@ -172,10 +170,9 @@ public sealed class GatewayClusterService(
 
                 return new GatewayDeleteResult(0);
             },
-            actor.Id,
             cancellationToken);
 
-    public Task<GatewaySaveResult<GatewayDestinationSummary>> CreateDestinationAsync(
+    public Task<GatewayDestinationSummary> CreateDestinationAsync(
         Guid clusterId,
         CreateGatewayDestinationInput input,
         GatewayActor actor,
@@ -223,11 +220,10 @@ public sealed class GatewayClusterService(
 
                 return GatewayModelMapper.ToSummary(destination);
             },
-            actor.Id,
             cancellationToken);
     }
 
-    public Task<GatewaySaveResult<GatewayDestinationSummary>> UpdateDestinationAsync(
+    public Task<GatewayDestinationSummary> UpdateDestinationAsync(
         Guid id,
         UpdateGatewayDestinationInput input,
         GatewayActor actor,
@@ -275,11 +271,10 @@ public sealed class GatewayClusterService(
 
                 return GatewayModelMapper.ToSummary(destination);
             },
-            actor.Id,
             cancellationToken);
     }
 
-    public Task<GatewaySaveResult<GatewayDeleteResult>> DeleteDestinationAsync(
+    public Task<GatewayDeleteResult> DeleteDestinationAsync(
         Guid id,
         GatewayActor actor,
         CancellationToken cancellationToken)
@@ -306,7 +301,6 @@ public sealed class GatewayClusterService(
 
                 return new GatewayDeleteResult(0);
             },
-            actor.Id,
             cancellationToken);
 
     private async Task EnsureNotLastDestinationAsync(

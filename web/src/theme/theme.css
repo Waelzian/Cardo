@@ -1257,6 +1257,82 @@ a:hover {
   font-size: 12px;
 }
 
+.gateway-status-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--brand);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.gateway-status-link:hover {
+  text-decoration: underline;
+}
+
+.gateway-status-link:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.gateway-diff-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 0;
+}
+
+.gateway-diff-field {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.gateway-diff-label {
+  flex: 0 0 128px;
+  color: var(--ink-3);
+}
+
+.gateway-diff-value {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.gateway-diff-value.old {
+  color: var(--ink-2);
+  text-decoration: line-through;
+  text-decoration-color: var(--ink-3);
+}
+
+.gateway-diff-value.new {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.gateway-diff-arrow {
+  color: var(--ink-3);
+}
+
+.publish-action {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.publish-action .ant-btn {
+  align-self: flex-start;
+}
+
 /* ---------- 响应式 ---------- */
 
 @media (max-width: 1024px) {

@@ -4,7 +4,7 @@ import { api, ApiError } from '../../../api';
 import type { GatewayClusterDetail } from '../../../api/types';
 import { useSession } from '../../../hooks';
 import { hasPermission } from '../../../lib/permissions';
-import { notifyGatewayApply } from '../../../lib/gateway';
+import { notifyGatewayDraft } from '../../../lib/gateway';
 import Panel from '../../layout/Panel';
 import PermissionGate from '../../PermissionGate';
 
@@ -33,7 +33,7 @@ export default function ClusterBasicsCard({ cluster }: { cluster: GatewayCluster
         metadata: cluster.metadata,
       }),
     onSuccess: (result) => {
-      notifyGatewayApply(message, result.apply);
+      notifyGatewayDraft(message);
       queryClient.invalidateQueries({ queryKey: ['gateway-cluster', cluster.summary.id] });
       queryClient.invalidateQueries({ queryKey: ['gateway-clusters'] });
       queryClient.invalidateQueries({ queryKey: ['gateway-config-status'] });

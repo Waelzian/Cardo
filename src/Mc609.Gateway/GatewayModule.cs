@@ -49,6 +49,9 @@ public static class GatewayModule
         services.AddScoped<GatewayRouteService>();
         services.AddScoped<GatewayClusterService>();
         services.AddScoped<GatewayConfigApplyService>();
+        services.AddScoped<GatewayChangesetService>();
+        services.AddScoped<GatewayPublishService>();
+        services.AddHostedService<GatewayBaselineSeeder>();
 
         return services;
     }

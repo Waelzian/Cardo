@@ -55,6 +55,7 @@ public sealed class RoleService(Mc609DbContext db, AuditLogWriter audit, IClock 
         new(Mc609Permissions.AuditRead, "角色与密钥", "查看审计", null),
         new(Mc609Permissions.GatewayRead, "网关", "查看网关配置", "查看业务应用、路由、上游集群与目标实例。"),
         new(Mc609Permissions.GatewayWrite, "网关", "管理网关配置", "新建、修改与删除业务应用、路由、上游集群与目标实例。"),
+        new(Mc609Permissions.GatewayPublish, "网关", "发布网关配置", "发布或回滚网关配置变更；仅编辑权限的角色无法发布。"),
     ];
 
     public async Task<IReadOnlyList<RoleInfo>> ListAsync(CancellationToken cancellationToken)

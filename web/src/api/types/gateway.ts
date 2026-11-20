@@ -2,16 +2,12 @@ export type GatewayProtection = 'bearer' | 'session' | 'public';
 
 export type GatewayApplyStatus = 'applied' | 'pending' | 'failed';
 
+/** 发布/回滚后的生效确认；保存草稿不再返回该结构。 */
 export interface GatewayApply {
   version: number;
   status: GatewayApplyStatus;
   appliedAt: string | null;
   error: string | null;
-}
-
-export interface GatewaySaveResponse<T> {
-  value: T;
-  apply: GatewayApply;
 }
 
 export interface GatewayDeleteValue {

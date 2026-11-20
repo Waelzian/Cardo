@@ -61,6 +61,8 @@ public sealed class Mc609DbContext(DbContextOptions<Mc609DbContext> options) : D
 
     public DbSet<GatewayPublishedPointer> GatewayPublishedPointers => Set<GatewayPublishedPointer>();
 
+    public DbSet<GatewayPublishRecord> GatewayPublishRecords => Set<GatewayPublishRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
         => modelBuilder.ApplyConfigurationsFromAssembly(typeof(Mc609DbContext).Assembly);
 }

@@ -30,6 +30,7 @@ public static class Mc609Permissions
     public const string AuditRead = "audit.read";
     public const string GatewayRead = "gateway.read";
     public const string GatewayWrite = "gateway.write";
+    public const string GatewayPublish = "gateway.publish";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -54,6 +55,7 @@ public static class Mc609Permissions
         AuditRead,
         GatewayRead,
         GatewayWrite,
+        GatewayPublish,
     ];
 
     public static readonly IReadOnlyList<string> ReadOnly =

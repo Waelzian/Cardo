@@ -11,7 +11,7 @@ import PageHead from '../../../components/layout/PageHead';
 import StateView from '../../../components/layout/StateView';
 import PermissionGate from '../../../components/PermissionGate';
 import GatewayConfigStatusBar from '../../../components/admin/gateway/GatewayConfigStatusBar';
-import { notifyGatewayApply } from '../../../lib/gateway';
+import { notifyGatewayDraft } from '../../../lib/gateway';
 import { formatDateTime } from '../../../lib/format';
 
 interface ClusterForm {
@@ -55,12 +55,12 @@ export default function ClustersPage() {
         metadata: {},
       }),
     onSuccess: (result) => {
-      notifyGatewayApply(message, result.apply);
+      notifyGatewayDraft(message);
       setCreating(false);
       form.resetFields();
       queryClient.invalidateQueries({ queryKey: ['gateway-clusters'] });
       queryClient.invalidateQueries({ queryKey: ['gateway-config-status'] });
-      navigate(`/admin/gateway/clusters/${result.value.summary.id}`);
+      navigate(`/admin/gateway/clusters/${result.summary.id}`);
     },
     onError: (error) => message.error(error instanceof ApiError ? error.message : '创建失败。'),
   });

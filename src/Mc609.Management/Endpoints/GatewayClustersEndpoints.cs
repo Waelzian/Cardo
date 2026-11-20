@@ -77,9 +77,7 @@ public static class GatewayClustersEndpoints
             GatewayRequestActor.From(principal, httpContext),
             cancellationToken);
 
-        return Results.Ok(new GatewaySaveResponse<GatewayClusterDetailResponse>(
-            GatewayContractMapper.ToResponse(result.Value),
-            GatewayContractMapper.ToResponse(result.Apply)));
+        return Results.Ok(GatewayContractMapper.ToResponse(result));
     }
 
     private static async Task<IResult> UpdateAsync(
@@ -106,9 +104,7 @@ public static class GatewayClustersEndpoints
             GatewayRequestActor.From(principal, httpContext),
             cancellationToken);
 
-        return Results.Ok(new GatewaySaveResponse<GatewayClusterDetailResponse>(
-            GatewayContractMapper.ToResponse(result.Value),
-            GatewayContractMapper.ToResponse(result.Apply)));
+        return Results.Ok(GatewayContractMapper.ToResponse(result));
     }
 
     private static async Task<IResult> DeleteAsync(
@@ -123,9 +119,7 @@ public static class GatewayClustersEndpoints
             GatewayRequestActor.From(principal, httpContext),
             cancellationToken);
 
-        return Results.Ok(new GatewaySaveResponse<GatewayDeleteResponse>(
-            new GatewayDeleteResponse(result.Value.CascadedRoutes),
-            GatewayContractMapper.ToResponse(result.Apply)));
+        return Results.Ok(new GatewayDeleteResponse(result.CascadedRoutes));
     }
 
     private static async Task<IResult> CreateDestinationAsync(
@@ -147,9 +141,7 @@ public static class GatewayClustersEndpoints
             GatewayRequestActor.From(principal, httpContext),
             cancellationToken);
 
-        return Results.Ok(new GatewaySaveResponse<GatewayDestinationResponse>(
-            GatewayContractMapper.ToResponse(result.Value),
-            GatewayContractMapper.ToResponse(result.Apply)));
+        return Results.Ok(GatewayContractMapper.ToResponse(result));
     }
 
     private static async Task<IResult> UpdateDestinationAsync(
@@ -171,9 +163,7 @@ public static class GatewayClustersEndpoints
             GatewayRequestActor.From(principal, httpContext),
             cancellationToken);
 
-        return Results.Ok(new GatewaySaveResponse<GatewayDestinationResponse>(
-            GatewayContractMapper.ToResponse(result.Value),
-            GatewayContractMapper.ToResponse(result.Apply)));
+        return Results.Ok(GatewayContractMapper.ToResponse(result));
     }
 
     private static async Task<IResult> DeleteDestinationAsync(
@@ -188,8 +178,6 @@ public static class GatewayClustersEndpoints
             GatewayRequestActor.From(principal, httpContext),
             cancellationToken);
 
-        return Results.Ok(new GatewaySaveResponse<GatewayDeleteResponse>(
-            new GatewayDeleteResponse(result.Value.CascadedRoutes),
-            GatewayContractMapper.ToResponse(result.Apply)));
+        return Results.Ok(new GatewayDeleteResponse(result.CascadedRoutes));
     }
 }

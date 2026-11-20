@@ -4,7 +4,7 @@ import { api, ApiError } from '../../../api';
 import type { GatewayApplicationDetail } from '../../../api/types';
 import { useSession } from '../../../hooks';
 import { hasPermission } from '../../../lib/permissions';
-import { notifyGatewayApply } from '../../../lib/gateway';
+import { notifyGatewayDraft } from '../../../lib/gateway';
 import Panel from '../../layout/Panel';
 import PermissionGate from '../../PermissionGate';
 
@@ -35,7 +35,7 @@ export default function ApplicationBasicsCard({
         enabled: values.enabled,
       }),
     onSuccess: (result) => {
-      notifyGatewayApply(message, result.apply);
+      notifyGatewayDraft(message);
       queryClient.invalidateQueries({
         queryKey: ['gateway-application', application.summary.id],
       });

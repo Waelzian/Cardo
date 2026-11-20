@@ -1,60 +1,30 @@
 using Mc609.Data;
-using Mc609.Gateway.Configuration;
 using Mc609.Shared;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 namespace Mc609.Gateway.Services;
 
-public sealed record GatewaySaveResult<T>(T Value, GatewayApplyOutcome Apply);
-
 /// <summary>
-/// 所有网关写操作的唯一入口：事务 + advisory lock + 管理模型修改 + 编译 + 快照
-/// + 切换 pointer + 提交 + 等待 YARP 确认。编译或校验失败整体回滚。
+/// 所有网关写操作的唯一入口：事务 + advisory lock + 管理模型修改。
+/// 阶段 5 起保存只写草稿（管理表），编译、快照与 pointer 切换移至发布流程。
 /// </summary>
-public sealed class GatewayConfigWriter(
-    Mc609DbContext db,
-    GatewayConfigCompiler compiler,
-    GatewayConfigPublisher publisher,
-    GatewayRuntimeReloader reloader,
-    ILogger<GatewayConfigWriter> logger)
+public sealed class GatewayConfigWriter(Mc609DbContext db)
 {
-    public async Task<GatewaySaveResult<T>> SaveAsync<T>(
+    public async Task<T> SaveAsync<T>(
         Func<CancellationToken, Task<T>> mutate,
-        Guid? actorId,
         CancellationToken cancellationToken)
     {
-        GatewayPublishResult published;
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
-        {
-            await db.Database.ExecuteSqlRawAsync(
-                "SELECT pg_advisory_xact_lock({0})",
-                new object[] { Mc609AdvisoryLocks.Configuration },
-                cancellationToken);
+        // 与发布/回滚串行化：保证发布事务读到一致的管理状态。
+        await db.Database.ExecuteSqlRawAsync(
+            "SELECT pg_advisory_xact_lock({0})",
+            new object[] { Mc609AdvisoryLocks.Configuration },
+            cancellationToken);
 
-            var value = await mutate(cancellationToken);
+        var value = await mutate(cancellationToken);
 
-            var input = await LoadCompileInputAsync(cancellationToken);
-            var compiled = await compiler.CompileAsync(input, cancellationToken);
-            published = await publisher.PublishAsync(compiled, actorId, cancellationToken);
-
-            await transaction.CommitAsync(cancellationToken);
-
-            var apply = await reloader.ApplyAndWaitAsync(published.Version, cancellationToken);
-            logger.LogInformation(
-                "网关配置保存完成：快照版本 {Version}，应用状态 {Status}。",
-                published.Version,
-                apply.Status);
-
-            return new GatewaySaveResult<T>(value, apply);
-        }
+        await transaction.CommitAsync(cancellationToken);
+        return value;
     }
-
-    private async Task<GatewayCompileInput> LoadCompileInputAsync(CancellationToken cancellationToken)
-        => new(
-            await db.GatewayApplications.AsNoTracking().ToListAsync(cancellationToken),
-            await db.GatewayRoutes.AsNoTracking().ToListAsync(cancellationToken),
-            await db.GatewayClusters.AsNoTracking().ToListAsync(cancellationToken),
-            await db.GatewayDestinations.AsNoTracking().ToListAsync(cancellationToken));
 }

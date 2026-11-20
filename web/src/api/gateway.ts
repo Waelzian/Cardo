@@ -13,7 +13,6 @@ import type {
   GatewayDestinationRequest,
   GatewayRoute,
   GatewayRouteRequest,
-  GatewaySaveResponse,
 } from './types';
 
 export const gatewayApi = {
@@ -21,34 +20,34 @@ export const gatewayApi = {
     list: () => request<GatewayApplicationSummary[]>('/api/gateway/applications'),
     get: (id: string) => request<GatewayApplicationDetail>(`/api/gateway/applications/${id}`),
     create: (payload: GatewayApplicationRequest) =>
-      request<GatewaySaveResponse<GatewayApplicationDetail>>('/api/gateway/applications', {
+      request<GatewayApplicationDetail>('/api/gateway/applications', {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
     update: (id: string, payload: GatewayApplicationRequest) =>
-      request<GatewaySaveResponse<GatewayApplicationDetail>>(`/api/gateway/applications/${id}`, {
+      request<GatewayApplicationDetail>(`/api/gateway/applications/${id}`, {
         method: 'PUT',
         body: JSON.stringify(payload),
       }),
     remove: (id: string) =>
-      request<GatewaySaveResponse<GatewayDeleteValue>>(`/api/gateway/applications/${id}`, {
+      request<GatewayDeleteValue>(`/api/gateway/applications/${id}`, {
         method: 'DELETE',
       }),
   },
 
   routes: {
     create: (applicationId: string, payload: GatewayRouteRequest) =>
-      request<GatewaySaveResponse<GatewayRoute>>(
+      request<GatewayRoute>(
         `/api/gateway/applications/${applicationId}/routes`,
         { method: 'POST', body: JSON.stringify(payload) },
       ),
     update: (id: string, payload: GatewayRouteRequest) =>
-      request<GatewaySaveResponse<GatewayRoute>>(`/api/gateway/routes/${id}`, {
+      request<GatewayRoute>(`/api/gateway/routes/${id}`, {
         method: 'PUT',
         body: JSON.stringify(payload),
       }),
     remove: (id: string) =>
-      request<GatewaySaveResponse<GatewayDeleteValue>>(`/api/gateway/routes/${id}`, {
+      request<GatewayDeleteValue>(`/api/gateway/routes/${id}`, {
         method: 'DELETE',
       }),
   },
@@ -57,31 +56,31 @@ export const gatewayApi = {
     list: () => request<GatewayClusterSummary[]>('/api/gateway/clusters'),
     get: (id: string) => request<GatewayClusterDetail>(`/api/gateway/clusters/${id}`),
     create: (payload: GatewayClusterRequest) =>
-      request<GatewaySaveResponse<GatewayClusterDetail>>('/api/gateway/clusters', {
+      request<GatewayClusterDetail>('/api/gateway/clusters', {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
     update: (id: string, payload: GatewayClusterRequest) =>
-      request<GatewaySaveResponse<GatewayClusterDetail>>(`/api/gateway/clusters/${id}`, {
+      request<GatewayClusterDetail>(`/api/gateway/clusters/${id}`, {
         method: 'PUT',
         body: JSON.stringify(payload),
       }),
     remove: (id: string) =>
-      request<GatewaySaveResponse<GatewayDeleteValue>>(`/api/gateway/clusters/${id}`, {
+      request<GatewayDeleteValue>(`/api/gateway/clusters/${id}`, {
         method: 'DELETE',
       }),
     createDestination: (clusterId: string, payload: GatewayDestinationRequest) =>
-      request<GatewaySaveResponse<GatewayDestination>>(
+      request<GatewayDestination>(
         `/api/gateway/clusters/${clusterId}/destinations`,
         { method: 'POST', body: JSON.stringify(payload) },
       ),
     updateDestination: (id: string, payload: GatewayDestinationRequest) =>
-      request<GatewaySaveResponse<GatewayDestination>>(`/api/gateway/destinations/${id}`, {
+      request<GatewayDestination>(`/api/gateway/destinations/${id}`, {
         method: 'PUT',
         body: JSON.stringify(payload),
       }),
     removeDestination: (id: string) =>
-      request<GatewaySaveResponse<GatewayDeleteValue>>(`/api/gateway/destinations/${id}`, {
+      request<GatewayDeleteValue>(`/api/gateway/destinations/${id}`, {
         method: 'DELETE',
       }),
   },

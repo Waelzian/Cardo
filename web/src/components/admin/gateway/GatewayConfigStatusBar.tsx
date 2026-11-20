@@ -1,9 +1,10 @@
 import { App as AntApp, Button, Tag } from 'antd';
-import { ReloadOutlined } from '@ant-design/icons';
+import { ReloadOutlined, RightOutlined } from '@ant-design/icons';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
 import type { GatewayConfigStatus } from '../../../api/types';
-import { useGatewayConfigStatus, useSession } from '../../../hooks';
+import { useGatewayChangeset, useGatewayConfigStatus, useSession } from '../../../hooks';
 import { hasPermission } from '../../../lib/permissions';
 import { formatDateTime } from '../../../lib/format';
 
@@ -18,7 +19,9 @@ const STATUS_META: Record<
 
 export default function GatewayConfigStatusBar() {
   const status = useGatewayConfigStatus();
+  const changeset = useGatewayChangeset();
   const session = useSession();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { message } = AntApp.useApp();
   const canWrite = hasPermission(session.data, 'gateway.write');
@@ -40,6 +43,8 @@ export default function GatewayConfigStatusBar() {
   const data = status.data;
   const meta = STATUS_META[data.status];
   const published = data.desiredVersion > 0 || data.appliedVersion > 0;
+  const pendingChanges = changeset.data?.changes.length ?? 0;
+  const payloadUnchanged = changeset.data?.payloadUnchanged ?? false;
 
   return (
     <div className="gateway-status" role="status" aria-live="polite">
@@ -47,8 +52,7 @@ export default function GatewayConfigStatusBar() {
         <Tag color={meta.color}>{meta.label}</Tag>
         {published ? (
           <span>
-            期望版本 <strong>{data.desiredVersion}</strong> / 已应用{' '}
-            <strong>{data.appliedVersion}</strong>
+            运行中版本 <strong>{data.desiredVersion}</strong>
           </span>
         ) : (
           <span>尚未发布配置</span>
@@ -56,9 +60,20 @@ export default function GatewayConfigStatusBar() {
         {data.appliedAt ? (
           <span className="gateway-status-note">{formatDateTime(data.appliedAt)}</span>
         ) : null}
+        {changeset.data && pendingChanges > 0 && !payloadUnchanged ? (
+          <span>
+            未发布变更 <strong>{pendingChanges}</strong> 项
+          </span>
+        ) : null}
       </div>
 
-      <span className="gateway-status-note">保存后自动应用</span>
+      <button
+        type="button"
+        className="gateway-status-link"
+        onClick={() => navigate('/admin/gateway/publish')}
+      >
+        配置发布 <RightOutlined />
+      </button>
 
       {data.status !== 'applied' && canWrite ? (
         <div className="gateway-status-actions">

@@ -4,6 +4,7 @@ import { Button, Drawer, Dropdown, Tag } from 'antd';
 import {
   ApiOutlined,
   AppstoreOutlined,
+  CloudUploadOutlined,
   ClusterOutlined,
   DashboardOutlined,
   DeploymentUnitOutlined,
@@ -50,6 +51,12 @@ const groups = [
         label: '上游集群',
         permission: 'gateway.read',
         icon: <ClusterOutlined />,
+      },
+      {
+        to: '/admin/gateway/publish',
+        label: '配置发布',
+        permission: 'gateway.read',
+        icon: <CloudUploadOutlined />,
       },
     ],
   },

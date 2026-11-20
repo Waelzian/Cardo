@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
 import { useGatewayApplication, useGatewayClusters, useSession } from '../../../hooks';
 import { hasPermission } from '../../../lib/permissions';
-import { notifyGatewayApply } from '../../../lib/gateway';
+import { notifyGatewayDraft } from '../../../lib/gateway';
 import { formatDateTime } from '../../../lib/format';
 import Page from '../../../components/layout/Page';
 import PageHead from '../../../components/layout/PageHead';
@@ -27,7 +27,7 @@ export default function ApplicationDetailPage() {
   const remove = useMutation({
     mutationFn: () => api.gateway.applications.remove(id!),
     onSuccess: (result) => {
-      notifyGatewayApply(message, result.apply);
+      notifyGatewayDraft(message);
       queryClient.invalidateQueries({ queryKey: ['gateway-applications'] });
       queryClient.invalidateQueries({ queryKey: ['gateway-config-status'] });
       queryClient.invalidateQueries({ queryKey: ['gateway-clusters'] });

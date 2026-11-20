@@ -24,7 +24,7 @@ import type {
 } from '../../../api/types';
 import { useResources, useSession } from '../../../hooks';
 import { hasPermission } from '../../../lib/permissions';
-import { notifyGatewayApply, PROTECTION_DESCRIPTIONS } from '../../../lib/gateway';
+import { notifyGatewayDraft, PROTECTION_DESCRIPTIONS } from '../../../lib/gateway';
 import PermissionGate from '../../PermissionGate';
 
 interface RouteForm {
@@ -146,7 +146,7 @@ export default function RouteEditorDrawer({
         : api.gateway.routes.create(applicationId, payload);
     },
     onSuccess: (result) => {
-      notifyGatewayApply(message, result.apply);
+      notifyGatewayDraft(message);
       queryClient.invalidateQueries({
         queryKey: ['gateway-application', applicationId],
       });

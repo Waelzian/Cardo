@@ -378,6 +378,90 @@ namespace Mc609.Data.Migrations
                     b.ToTable("destinations", "gateway");
                 });
 
+            modelBuilder.Entity("Mc609.Data.Entities.GatewayPublishRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AppliedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("applied_at");
+
+                    b.Property<string>("BaselineJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("baseline_json");
+
+                    b.Property<int>("ChangeCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("change_count");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("DiffJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("diff_json");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("note");
+
+                    b.Property<long?>("PreviousVersion")
+                        .HasColumnType("bigint")
+                        .HasColumnName("previous_version");
+
+                    b.Property<Guid?>("SnapshotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("snapshot_id");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("ValidationJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("validation_json");
+
+                    b.Property<long?>("Version")
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_publishes");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_publishes_created_at");
+
+                    b.HasIndex("SnapshotId")
+                        .HasDatabaseName("ix_publishes_snapshot_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_publishes_status");
+
+                    b.HasIndex("Version")
+                        .HasDatabaseName("ix_publishes_version");
+
+                    b.ToTable("publishes", "gateway");
+                });
+
             modelBuilder.Entity("Mc609.Data.Entities.GatewayPublishedPointer", b =>
                 {
                     b.Property<short>("Id")
@@ -1538,6 +1622,15 @@ namespace Mc609.Data.Migrations
                         .HasConstraintName("fk_destinations_clusters_cluster_id");
 
                     b.Navigation("Cluster");
+                });
+
+            modelBuilder.Entity("Mc609.Data.Entities.GatewayPublishRecord", b =>
+                {
+                    b.HasOne("Mc609.Data.Entities.GatewayConfigSnapshot", null)
+                        .WithMany()
+                        .HasForeignKey("SnapshotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_publishes_config_snapshots_snapshot_id");
                 });
 
             modelBuilder.Entity("Mc609.Data.Entities.GatewayPublishedPointer", b =>

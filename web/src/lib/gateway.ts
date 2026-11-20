@@ -6,20 +6,25 @@ interface Notifier {
   error: (content: string) => void;
 }
 
-/** 保存结果分三种提示；保存失败与生效失败不能混成一条错误。 */
+/** 阶段 5 起保存只写草稿；生效统一在「配置发布」页发布。 */
+export function notifyGatewayDraft(message: Notifier) {
+  message.success('已保存为草稿，尚未发布；可在「配置发布」页查看变更并发布。');
+}
+
+/** 发布/回滚结果分三种提示；发布失败与生效失败不能混成一条错误。 */
 export function notifyGatewayApply(message: Notifier, apply: GatewayApply) {
   if (apply.status === 'applied') {
-    message.success(`已保存并生效（版本 ${apply.version}）。`);
+    message.success(`已发布并生效（版本 ${apply.version}）。`);
     return;
   }
 
   if (apply.status === 'pending') {
-    message.warning(`已保存，尚未生效（版本 ${apply.version}，等待应用）。`);
+    message.warning(`已发布，尚未生效（版本 ${apply.version}，等待应用）。`);
     return;
   }
 
   message.error(
-    `已保存，尚未生效（版本 ${apply.version}，应用失败：${apply.error ?? '未知错误'}）。`,
+    `已发布，尚未生效（版本 ${apply.version}，应用失败：${apply.error ?? '未知错误'}）。`,
   );
 }
 

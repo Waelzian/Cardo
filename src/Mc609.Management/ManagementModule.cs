@@ -84,6 +84,7 @@ public static class ManagementModule
         app.MapGatewayRoutesEndpoints();
         app.MapGatewayClustersEndpoints();
         app.MapGatewayConfigEndpoints();
+        app.MapGatewayPublishEndpoints();
 
         return app;
     }

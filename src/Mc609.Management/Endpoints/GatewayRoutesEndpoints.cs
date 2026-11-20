@@ -61,9 +61,7 @@ public static class GatewayRoutesEndpoints
             GatewayRequestActor.From(principal, httpContext),
             cancellationToken);
 
-        return Results.Ok(new GatewaySaveResponse<GatewayRouteResponse>(
-            GatewayContractMapper.ToResponse(result.Value),
-            GatewayContractMapper.ToResponse(result.Apply)));
+        return Results.Ok(GatewayContractMapper.ToResponse(result));
     }
 
     private static async Task<IResult> UpdateAsync(
@@ -100,9 +98,7 @@ public static class GatewayRoutesEndpoints
             GatewayRequestActor.From(principal, httpContext),
             cancellationToken);
 
-        return Results.Ok(new GatewaySaveResponse<GatewayRouteResponse>(
-            GatewayContractMapper.ToResponse(result.Value),
-            GatewayContractMapper.ToResponse(result.Apply)));
+        return Results.Ok(GatewayContractMapper.ToResponse(result));
     }
 
     private static async Task<IResult> DeleteAsync(
@@ -117,8 +113,6 @@ public static class GatewayRoutesEndpoints
             GatewayRequestActor.From(principal, httpContext),
             cancellationToken);
 
-        return Results.Ok(new GatewaySaveResponse<GatewayDeleteResponse>(
-            new GatewayDeleteResponse(result.Value.CascadedRoutes),
-            GatewayContractMapper.ToResponse(result.Apply)));
+        return Results.Ok(new GatewayDeleteResponse(result.CascadedRoutes));
     }
 }

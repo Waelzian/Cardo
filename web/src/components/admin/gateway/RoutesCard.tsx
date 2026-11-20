@@ -12,7 +12,7 @@ import type {
 import { useSession } from '../../../hooks';
 import { hasPermission } from '../../../lib/permissions';
 import {
-  notifyGatewayApply,
+  notifyGatewayDraft,
   PROTECTION_LABELS,
   PROTECTION_TAG_COLORS,
   routeMatchText,
@@ -45,7 +45,7 @@ export default function RoutesCard({
   const remove = useMutation({
     mutationFn: (id: string) => api.gateway.routes.remove(id),
     onSuccess: (result) => {
-      notifyGatewayApply(message, result.apply);
+      notifyGatewayDraft(message);
       invalidate();
     },
     onError: (error) => message.error(error instanceof ApiError ? error.message : '删除失败。'),

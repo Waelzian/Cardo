@@ -16,7 +16,7 @@ public sealed class GatewayRouteService(
     AuditLogWriter audit,
     IClock clock)
 {
-    public Task<GatewaySaveResult<GatewayRouteSummary>> CreateAsync(
+    public Task<GatewayRouteSummary> CreateAsync(
         Guid applicationId,
         CreateGatewayRouteInput input,
         GatewayActor actor,
@@ -55,10 +55,9 @@ public sealed class GatewayRouteService(
 
                 return await GetSummaryAsync(route.Id, token);
             },
-            actor.Id,
             cancellationToken);
 
-    public Task<GatewaySaveResult<GatewayRouteSummary>> UpdateAsync(
+    public Task<GatewayRouteSummary> UpdateAsync(
         Guid id,
         UpdateGatewayRouteInput input,
         GatewayActor actor,
@@ -86,10 +85,9 @@ public sealed class GatewayRouteService(
 
                 return await GetSummaryAsync(route.Id, token);
             },
-            actor.Id,
             cancellationToken);
 
-    public Task<GatewaySaveResult<GatewayDeleteResult>> DeleteAsync(
+    public Task<GatewayDeleteResult> DeleteAsync(
         Guid id,
         GatewayActor actor,
         CancellationToken cancellationToken)
@@ -106,7 +104,6 @@ public sealed class GatewayRouteService(
 
                 return new GatewayDeleteResult(0);
             },
-            actor.Id,
             cancellationToken);
 
     public async Task<GatewayRouteSummary> GetSummaryAsync(Guid id, CancellationToken cancellationToken)

@@ -51,7 +51,7 @@ public sealed class GatewayApplicationService(
             routes);
     }
 
-    public Task<GatewaySaveResult<GatewayApplicationDetail>> CreateAsync(
+    public Task<GatewayApplicationDetail> CreateAsync(
         CreateGatewayApplicationInput input,
         GatewayActor actor,
         CancellationToken cancellationToken)
@@ -88,11 +88,10 @@ public sealed class GatewayApplicationService(
 
                 return await GetAsync(application.Id, token);
             },
-            actor.Id,
             cancellationToken);
     }
 
-    public Task<GatewaySaveResult<GatewayApplicationDetail>> UpdateAsync(
+    public Task<GatewayApplicationDetail> UpdateAsync(
         Guid id,
         UpdateGatewayApplicationInput input,
         GatewayActor actor,
@@ -136,11 +135,10 @@ public sealed class GatewayApplicationService(
 
                 return await GetAsync(application.Id, token);
             },
-            actor.Id,
             cancellationToken);
     }
 
-    public Task<GatewaySaveResult<GatewayDeleteResult>> DeleteAsync(
+    public Task<GatewayDeleteResult> DeleteAsync(
         Guid id,
         GatewayActor actor,
         CancellationToken cancellationToken)
@@ -166,7 +164,6 @@ public sealed class GatewayApplicationService(
 
                 return new GatewayDeleteResult(routeCount);
             },
-            actor.Id,
             cancellationToken);
 
     private async Task SaveWithNameConflictAsync(CancellationToken cancellationToken)

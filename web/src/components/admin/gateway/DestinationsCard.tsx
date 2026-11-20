@@ -7,7 +7,7 @@ import { api, ApiError } from '../../../api';
 import type { GatewayClusterDetail, GatewayDestination } from '../../../api/types';
 import { useSession } from '../../../hooks';
 import { hasPermission } from '../../../lib/permissions';
-import { notifyGatewayApply } from '../../../lib/gateway';
+import { notifyGatewayDraft } from '../../../lib/gateway';
 import { formatDateTime } from '../../../lib/format';
 import Panel from '../../layout/Panel';
 import PermissionGate from '../../PermissionGate';
@@ -30,7 +30,7 @@ export default function DestinationsCard({ cluster }: { cluster: GatewayClusterD
   const remove = useMutation({
     mutationFn: (id: string) => api.gateway.clusters.removeDestination(id),
     onSuccess: (result) => {
-      notifyGatewayApply(message, result.apply);
+      notifyGatewayDraft(message);
       invalidate();
     },
     onError: (error) => message.error(error instanceof ApiError ? error.message : '删除失败。'),
