@@ -241,7 +241,7 @@ export default function ApplicationsPage() {
           <Form.Item
             name="name"
             label="名称"
-            extra="小写字母、数字与连字符，创建后仍可修改；用于审计与路由标识。"
+            extra="小写字母、数字与连字符，创建后仍可修改。"
             rules={[
               { required: true, message: '请输入名称。' },
               {

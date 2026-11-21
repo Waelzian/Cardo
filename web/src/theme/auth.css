@@ -17,7 +17,7 @@
 }
 
 /* 品牌几何：超大、极淡的六边形线稿，作为背景水印 */
-.auth-fluent::before {
+.auth-entry::before {
   content: "";
   position: fixed;
   inset: 0;

@@ -1,4 +1,4 @@
-import { App as AntApp, Button, Form, Input, Switch, Typography } from 'antd';
+import { App as AntApp, Button, Form, Input, Switch } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
 import type { GatewayApplicationDetail } from '../../../api/types';
@@ -64,7 +64,7 @@ export default function ApplicationBasicsCard({
         <Form.Item
           name="name"
           label="名称"
-          extra="创建后仍可修改；用于审计与路由标识。"
+          extra="创建后仍可修改。"
           rules={[
             { required: true, message: '请输入名称。' },
             {
@@ -85,20 +85,15 @@ export default function ApplicationBasicsCard({
         <Form.Item name="description" label="说明">
           <Input.TextArea rows={2} maxLength={512} showCount />
         </Form.Item>
-        <Form.Item name="enabled" label="启用" valuePropName="checked" extra="停用后其路由从运行快照移除。">
+        <Form.Item name="enabled" label="启用" valuePropName="checked">
           <Switch />
         </Form.Item>
-
-        <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-          业务应用只负责路由分组，不创建 OIDC 客户端。
-        </Typography.Paragraph>
 
         <PermissionGate permission="gateway.write" fallback="hidden">
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 16 }}>
             <Button type="primary" htmlType="submit" loading={save.isPending}>
               保存
             </Button>
-            <span className="section-note">保存后自动应用</span>
           </div>
         </PermissionGate>
       </Form>

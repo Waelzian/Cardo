@@ -116,25 +116,21 @@ export default function ResourceBasicsCard({
         </Form.Item>
 
         <Divider orientation="left">身份声明</Divider>
-        <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
-          默认关闭。开启后仍需应用获得该用户的对应平台授权，声明才会写入内部 JWT；
-          声明是令牌签发时刻的快照。
-        </Typography.Paragraph>
 
         <Form.Item
           name="includeEmailClaim"
-          label="携带 email / email_verified"
+          label="携带邮箱声明"
           valuePropName="checked"
-          extra="要求应用已获得该用户的 email 授权。"
+          extra="要求应用已获得邮箱授权范围。"
         >
           <Switch />
         </Form.Item>
 
         <Form.Item
           name="includeGroupsClaim"
-          label="携带 groups"
+          label="携带用户组声明"
           valuePropName="checked"
-          extra="要求应用已获得该用户的 groups 授权；数量超过平台上限时整项省略。"
+          extra="要求应用已获得用户组授权范围；数量超过平台上限时整项省略。"
         >
           <Switch />
         </Form.Item>

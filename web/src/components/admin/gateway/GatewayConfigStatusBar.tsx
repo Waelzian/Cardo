@@ -1,6 +1,6 @@
 import { App as AntApp, Button, Tag } from 'antd';
 import { ReloadOutlined, RightOutlined } from '@ant-design/icons';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../../api';
 import type { GatewayConfigStatus } from '../../../api/types';
@@ -22,9 +22,11 @@ export default function GatewayConfigStatusBar() {
   const changeset = useGatewayChangeset();
   const session = useSession();
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const { message } = AntApp.useApp();
   const canWrite = hasPermission(session.data, 'gateway.write');
+  const onPublishPage = location.pathname === '/admin/gateway/publish';
 
   const retry = useMutation({
     mutationFn: api.gateway.config.apply,
@@ -35,6 +37,16 @@ export default function GatewayConfigStatusBar() {
     onError: (error) =>
       message.error(error instanceof ApiError ? error.message : '重试失败。'),
   });
+
+  if (status.isLoading) {
+    return (
+      <div className="gateway-status" aria-hidden="true">
+        <span className="sk-bar" style={{ width: 64, height: 20, borderRadius: 4 }} />
+        <span className="sk-bar" style={{ width: 160 }} />
+        <span className="sk-bar" style={{ width: 90 }} />
+      </div>
+    );
+  }
 
   if (!status.data) {
     return null;
@@ -67,13 +79,15 @@ export default function GatewayConfigStatusBar() {
         ) : null}
       </div>
 
-      <button
-        type="button"
-        className="gateway-status-link"
-        onClick={() => navigate('/admin/gateway/publish')}
-      >
-        配置发布 <RightOutlined />
-      </button>
+      {onPublishPage ? null : (
+        <Button
+          type="link"
+          size="small"
+          onClick={() => navigate('/admin/gateway/publish')}
+        >
+          配置发布 <RightOutlined />
+        </Button>
+      )}
 
       {data.status !== 'applied' && canWrite ? (
         <div className="gateway-status-actions">

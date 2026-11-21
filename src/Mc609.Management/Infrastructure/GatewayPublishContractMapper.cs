@@ -79,11 +79,30 @@ public static class GatewayPublishContractMapper
             detail.IsCurrent,
             detail.DerivedStatus,
             ParseJson(detail.Record.DiffJson),
-            ParseJson(detail.Record.ValidationJson),
+            ParseValidation(detail.Record.ValidationJson),
             ParseJson(detail.Record.BaselineJson));
 
     public static GatewayApplyResponse ToResponse(GatewayApplyOutcome apply)
         => new(apply.Version, apply.Status, apply.AppliedAt, apply.Error);
+
+    /// <summary>
+    /// 发布记录的 validation 列存阻断项数组；详情契约统一为
+    /// { blocking, warnings }，与变更集同形。历史/异常载荷原样返回。
+    /// </summary>
+    private static JsonElement? ParseValidation(string? json)
+    {
+        var parsed = ParseJson(json);
+        if (parsed is null || parsed.Value.ValueKind != JsonValueKind.Array)
+        {
+            return parsed;
+        }
+
+        return JsonSerializer.SerializeToElement(new
+        {
+            blocking = parsed.Value.Clone(),
+            warnings = Array.Empty<object>(),
+        });
+    }
 
     /// <summary>发布记录中的 jsonb 原文转 JsonElement；载荷损坏时返回 null，不抛 500。</summary>
     private static JsonElement? ParseJson(string? json)

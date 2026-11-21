@@ -85,7 +85,7 @@ export default function PortalShell() {
               }}
             >
               <button type="button" className="topbar-user">
-                <span className="avatar">{initial}</span>
+                <span className="avatar" aria-hidden="true">{initial}</span>
                 <span className="topbar-name">{displayName}</span>
               </button>
             </Dropdown>

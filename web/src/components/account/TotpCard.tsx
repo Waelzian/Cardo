@@ -62,30 +62,22 @@ export default function TotpCard({ security }: Props) {
       {!security.totpEnabled ? (
         <Alert type="warning" showIcon message="平台没有启用验证器，暂时不能绑定。" />
       ) : bound ? (
-        <Space direction="vertical" size={12}>
-          <Typography.Text type="secondary">
-            每次登录除了密码，还要输入验证器里的 6 位数字。
-          </Typography.Text>
-          <Popconfirm
-            title="移除后，登录不再需要验证器验证码。"
-            okText="移除"
-            cancelText="取消"
-            onConfirm={() => remove.mutate()}
-          >
-            <Button danger loading={remove.isPending}>
-              移除验证器
-            </Button>
-          </Popconfirm>
-        </Space>
+        <Popconfirm
+          title="移除后，登录不再需要验证器验证码。"
+          okText="移除"
+          cancelText="取消"
+          onConfirm={() => remove.mutate()}
+        >
+          <Button danger loading={remove.isPending}>
+            移除验证器
+          </Button>
+        </Popconfirm>
       ) : enrollment ? (
         <Space direction="vertical" size={20} style={{ width: '100%' }}>
           <Space size={24} align="start" wrap>
             <TotpQrCode value={enrollment.otpAuthUri} />
             <Space direction="vertical" size={8} style={{ maxWidth: 320 }}>
               <Typography.Text strong>用验证器扫描二维码</Typography.Text>
-              <Typography.Text type="secondary">
-                微信、Microsoft Authenticator、Google Authenticator 都可以。扫完后输入显示的 6 位数字。
-              </Typography.Text>
               <Typography.Text type="secondary">扫不了码时，手动输入这串密钥</Typography.Text>
               <Typography.Paragraph className="mono" copyable style={{ marginBottom: 0, wordBreak: 'break-all' }}>
                 {enrollment.secret}
@@ -119,14 +111,9 @@ export default function TotpCard({ security }: Props) {
           </Form>
         </Space>
       ) : (
-        <Space direction="vertical" size={12}>
-          <Typography.Text type="secondary">
-            绑定后要用手机上的验证器再确认一次。密码泄露时，别人仍然进不来。
-          </Typography.Text>
-          <Button type="primary" onClick={() => begin.mutate()} loading={begin.isPending}>
-            绑定验证器
-          </Button>
-        </Space>
+        <Button type="primary" onClick={() => begin.mutate()} loading={begin.isPending}>
+          绑定验证器
+        </Button>
       )}
     </Panel>
   );

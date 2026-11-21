@@ -15,16 +15,13 @@ public static class GatewayRoutesEndpoints
     public static void MapGatewayRoutesEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapPost("/api/gateway/applications/{applicationId:guid}/routes", CreateAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite))
-            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite));
 
         app.MapPut("/api/gateway/routes/{id:guid}", UpdateAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite))
-            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite));
 
         app.MapDelete("/api/gateway/routes/{id:guid}", DeleteAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite))
-            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite));
     }
 
     private static async Task<IResult> CreateAsync(

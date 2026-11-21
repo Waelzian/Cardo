@@ -403,7 +403,7 @@ public sealed class GatewayPublishService(
         GatewayApplyOutcome runtime)
         => record.Status == GatewayPublishStatuses.Blocked || record.Version is null
             ? null
-            : pointerVersion <= 0 || record.Version < pointerVersion
+            : pointerVersion <= 0 || record.Version != pointerVersion
                 ? "superseded"
                 : runtime.Status;
 

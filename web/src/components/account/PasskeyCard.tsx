@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, App as AntApp, Button, Form, Input, Modal, Popconfirm, Space, Table, Typography } from 'antd';
+import { Alert, App as AntApp, Button, Form, Input, Modal, Popconfirm, Space, Table } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -150,19 +150,14 @@ export default function PasskeyCard({ security }: Props) {
               columns={columns}
               pagination={false}
               scroll={{ x: 730 }}
-              locale={{ emptyText: '还没有通行密钥。添加后，用指纹或面容就能登录。' }}
+              locale={{ emptyText: '还没有通行密钥。' }}
             />
           </div>
 
           <div style={{ padding: 24, borderTop: '1px solid var(--rule)', marginTop: 24 }}>
-            <Space direction="vertical" size={10}>
-              <Typography.Text type="secondary">
-                添加后可以用指纹、面容或安全密钥登录，不用记密码。
-              </Typography.Text>
-              <Button type="primary" icon={<PlusOutlined />} disabled={!supported} onClick={() => setAdding(true)}>
-                添加通行密钥
-              </Button>
-            </Space>
+            <Button type="primary" icon={<PlusOutlined />} disabled={!supported} onClick={() => setAdding(true)}>
+              添加通行密钥
+            </Button>
           </div>
         </>
       )}
@@ -181,9 +176,6 @@ export default function PasskeyCard({ security }: Props) {
             <Input autoFocus />
           </Form.Item>
         </Form>
-        <Typography.Text type="secondary">
-          点「开始」后，按浏览器提示验证指纹或插入安全密钥。
-        </Typography.Text>
       </Modal>
 
       <Modal

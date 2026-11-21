@@ -21,24 +21,18 @@ public static class GatewayClustersEndpoints
         clusters.MapGet("/{id:guid}", GetAsync)
             .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayRead));
         clusters.MapPost("", CreateAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite))
-            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite));
         clusters.MapPut("/{id:guid}", UpdateAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite))
-            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite));
         clusters.MapDelete("/{id:guid}", DeleteAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite))
-            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite));
         clusters.MapPost("/{id:guid}/destinations", CreateDestinationAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite))
-            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite));
 
         app.MapPut("/api/gateway/destinations/{id:guid}", UpdateDestinationAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite))
-            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite));
         app.MapDelete("/api/gateway/destinations/{id:guid}", DeleteDestinationAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite))
-            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite));
     }
 
     private static async Task<IResult> ListAsync(

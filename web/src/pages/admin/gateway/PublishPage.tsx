@@ -27,7 +27,7 @@ export default function PublishPage() {
           {
             key: 'history',
             label: '发布记录',
-            children: <PublishHistoryTab />,
+            children: <PublishHistoryTab onGoChanges={() => setActiveTab('changes')} />,
           },
         ]}
       />

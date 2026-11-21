@@ -1,5 +1,5 @@
-import { useParams } from 'react-router-dom';
-import { Tabs, Tag } from 'antd';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Button, Tabs, Tag } from 'antd';
 import { useQueryClient } from '@tanstack/react-query';
 import { useResource } from '../../../hooks';
 import ResourceBasicsCard from '../../../components/admin/resources/ResourceBasicsCard';
@@ -12,6 +12,7 @@ import { formatDateTime } from '../../../lib/format';
 
 export default function ResourceDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const resource = useResource(id);
 
@@ -40,6 +41,7 @@ export default function ResourceDetailPage() {
         <StateView
           kind="empty"
           title="资源不存在"
+          action={<Button onClick={() => navigate('/admin/resources')}>返回资源列表</Button>}
         />
       </Page>
     );

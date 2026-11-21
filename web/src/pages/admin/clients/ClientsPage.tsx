@@ -268,7 +268,7 @@ export default function ClientsPage() {
             padding: 12,
             border: '1px solid var(--rule)',
             borderRadius: 8,
-            background: '#f7f9fc',
+            background: 'var(--surface-muted)',
             whiteSpace: 'pre-wrap',
             wordBreak: 'break-all',
             userSelect: 'all',

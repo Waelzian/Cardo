@@ -98,7 +98,6 @@ export default function ClusterBasicsCard({ cluster }: { cluster: GatewayCluster
             <Button type="primary" htmlType="submit" loading={save.isPending}>
               保存
             </Button>
-            <span className="section-note">保存后自动应用</span>
           </div>
         </PermissionGate>
       </Form>

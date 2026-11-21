@@ -184,8 +184,8 @@ DocProject/Help/*.hhp
 DocProject/Help/Html2
 DocProject/Help/html
 
-# Click-Once directory
-publish/
+# Click-Once directory（只忽略仓库根的发布产物，避免误伤源码目录 publish/）
+/publish/
 
 # Publish Web Output
 *.[Pp]ublish.xml

@@ -58,6 +58,16 @@ public static class GatewayChangesetDiff
 {
     private static readonly string[] KindOrder = ["application", "cluster", "destination", "route"];
 
+    // 进入运行载荷的字段；显示名、说明、名称只用于管理面展示，不算运行面影响。
+    private static readonly HashSet<string> ApplicationRuntimeFields = ["enabled"];
+    private static readonly HashSet<string> ClusterRuntimeFields = ["enabled", "yarp"];
+    private static readonly HashSet<string> DestinationRuntimeFields = ["address", "host", "metadata", "enabled"];
+    private static readonly HashSet<string> RouteRuntimeFields =
+    [
+        "clusterId", "protection", "resourceIdentifier", "requiredScopes", "stripAuthorization",
+        "hosts", "pathPrefix", "pathPattern", "stripPrefix", "methods", "order", "yarp", "enabled",
+    ];
+
     public static List<GatewayChangeEntry> Compute(
         GatewayBaselineDocument baseline,
         IReadOnlyList<GatewayApplication> applications,
@@ -92,7 +102,8 @@ public static class GatewayChangesetDiff
             fields.Flag("enabled", "启用", old?.Enabled, app.Enabled);
             AddChange(changes, "application", old?.Id, app.Id, old?.Name, app.Name,
                 old?.DisplayName, app.DisplayName, fields,
-                old is null, ImpactBy(activeApplicationIds.Contains(app.Id), app.Enabled, old is not null));
+                old is null, ImpactBy(activeApplicationIds.Contains(app.Id), app.Enabled, old is not null,
+                    fields.HasAny(ApplicationRuntimeFields), old is null));
         }
 
         foreach (var old in baseline.Applications.Where(x => !currentAppIds.Contains(x.Id)))
@@ -104,7 +115,8 @@ public static class GatewayChangesetDiff
             fields.Flag("enabled", "启用", old.Enabled, null);
             AddChange(changes, "application", old.Id, null, old.Name, null,
                 old.DisplayName, null, fields, isAdded: false,
-                ImpactBy(activeApplicationIds.Contains(old.Id), null, wasPresent: true));
+                ImpactBy(activeApplicationIds.Contains(old.Id), null, wasPresent: true,
+                    fields.HasAny(ApplicationRuntimeFields), entersOrLeavesPayload: true));
         }
 
         var currentClusterIds = new HashSet<Guid>();
@@ -121,7 +133,7 @@ public static class GatewayChangesetDiff
             AddChange(changes, "cluster", old?.Id, cluster.Id, old?.Name, cluster.Name,
                 old?.DisplayName, cluster.DisplayName, fields,
                 old is null, ImpactBy(liveIds.ClusterIds.Contains(cluster.Id) || draftIds.ClusterIds.Contains(cluster.Id),
-                    cluster.Enabled, old is not null));
+                    cluster.Enabled, old is not null, fields.HasAny(ClusterRuntimeFields), old is null));
         }
 
         foreach (var old in baseline.Clusters.Where(x => !currentClusterIds.Contains(x.Id)))
@@ -134,7 +146,8 @@ public static class GatewayChangesetDiff
             fields.Json("yarp", "YARP 扩展", old.Yarp, null);
             AddChange(changes, "cluster", old.Id, null, old.Name, null,
                 old.DisplayName, null, fields, isAdded: false,
-                ImpactBy(liveIds.ClusterIds.Contains(old.Id), null, wasPresent: true));
+                ImpactBy(liveIds.ClusterIds.Contains(old.Id), null, wasPresent: true,
+                    fields.HasAny(ClusterRuntimeFields), entersOrLeavesPayload: true));
         }
 
         var currentDestinationIds = new HashSet<Guid>();
@@ -151,7 +164,8 @@ public static class GatewayChangesetDiff
             AddChange(changes, "destination", old?.Id, destination.Id, old?.Name, destination.Name,
                 old?.Name, destination.Name, fields,
                 old is null, ImpactBy(liveIds.DestinationIds.Contains(destination.Id)
-                    || draftIds.DestinationIds.Contains(destination.Id), destination.Enabled, old is not null));
+                    || draftIds.DestinationIds.Contains(destination.Id), destination.Enabled, old is not null,
+                    fields.HasAny(DestinationRuntimeFields), old is null));
         }
 
         foreach (var old in baseline.Destinations.Where(x => !currentDestinationIds.Contains(x.Id)))
@@ -164,7 +178,8 @@ public static class GatewayChangesetDiff
             fields.Flag("enabled", "启用", old.Enabled, null);
             AddChange(changes, "destination", old.Id, null, old.Name, null,
                 old.Name, null, fields, isAdded: false,
-                ImpactBy(liveIds.DestinationIds.Contains(old.Id), null, wasPresent: true));
+                ImpactBy(liveIds.DestinationIds.Contains(old.Id), null, wasPresent: true,
+                    fields.HasAny(DestinationRuntimeFields), entersOrLeavesPayload: true));
         }
 
         var currentRouteIds = new HashSet<Guid>();
@@ -193,7 +208,7 @@ public static class GatewayChangesetDiff
             AddChange(changes, "route", old?.Id, route.Id, old?.Name, route.Name,
                 old?.DisplayName, route.DisplayName, fields,
                 old is null, ImpactBy(liveIds.RouteIds.Contains(route.Id) || draftIds.RouteIds.Contains(route.Id),
-                    route.Enabled, old is not null));
+                    route.Enabled, old is not null, fields.HasAny(RouteRuntimeFields), old is null));
         }
 
         foreach (var old in baseline.Routes.Where(x => !currentRouteIds.Contains(x.Id)))
@@ -217,7 +232,8 @@ public static class GatewayChangesetDiff
             fields.Flag("enabled", "启用", old.Enabled, null);
             AddChange(changes, "route", old.Id, null, old.Name, null,
                 old.DisplayName, null, fields, isAdded: false,
-                ImpactBy(liveIds.RouteIds.Contains(old.Id), null, wasPresent: true));
+                ImpactBy(liveIds.RouteIds.Contains(old.Id), null, wasPresent: true,
+                    fields.HasAny(RouteRuntimeFields), entersOrLeavesPayload: true));
         }
 
         return changes
@@ -226,20 +242,33 @@ public static class GatewayChangesetDiff
             .ToList();
     }
 
-    /// <summary>运行面影响：对象任一侧在载荷中即影响；否则给出停用/不参与转发的原因。</summary>
-    private static (bool Impact, string? Reason) ImpactBy(bool inPayload, bool? currentEnabled, bool wasPresent)
+    /// <summary>
+    /// 运行面影响：对象在载荷中且变更了运行字段，或对象进入/离开载荷；
+    /// 仅管理字段变化返回“仅管理字段”。
+    /// </summary>
+    private static (bool Impact, string? Reason) ImpactBy(
+        bool inPayload,
+        bool? currentEnabled,
+        bool wasPresent,
+        bool runtimeFieldsChanged,
+        bool entersOrLeavesPayload)
     {
-        if (inPayload)
+        if (!inPayload)
+        {
+            if (currentEnabled == false)
+            {
+                return (false, "已停用");
+            }
+
+            return wasPresent ? (false, "已停止转发") : (false, "尚未参与转发");
+        }
+
+        if (entersOrLeavesPayload || runtimeFieldsChanged)
         {
             return (true, null);
         }
 
-        if (currentEnabled == false)
-        {
-            return (false, "已停用");
-        }
-
-        return wasPresent ? (false, "已停止转发") : (false, "尚未参与转发");
+        return (false, "仅管理字段");
     }
 
     private static void AddChange(
@@ -343,6 +372,9 @@ public static class GatewayChangesetDiff
         }
 
         public List<GatewayFieldChange> Build() => _fields;
+
+        public bool HasAny(IReadOnlySet<string> fieldNames)
+            => _fields.Any(field => fieldNames.Contains(field.Field));
 
         private static string? Format(bool? value) => value switch
         {

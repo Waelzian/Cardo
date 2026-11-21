@@ -24,11 +24,8 @@ export interface GatewayPublishRecordSummary {
   derivedStatus: GatewayPublishDerivedStatus | null;
 }
 
-export interface GatewayPublishListItem {
-  record: GatewayPublishRecordSummary;
-  isCurrent: boolean;
-  derivedStatus: GatewayPublishDerivedStatus | null;
-}
+/** 列表接口直接返回 summary（不再包一层 record）。 */
+export type GatewayPublishListItem = GatewayPublishRecordSummary;
 
 export interface GatewayPublishDetail {
   id: string;

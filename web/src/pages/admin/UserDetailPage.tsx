@@ -202,18 +202,17 @@ export default function UserDetailPage() {
       ) : null}
 
       <div className="detail-grid">
-        <Panel flush>
-          {/* key 强制在切换用户时重挂载，避免上一个用户的表单状态带进当前用户 */}
-          <Tabs
-            key={id}
-            className="section-tabs"
-            activeKey={tab}
-            onChange={setTab}
-            items={[
-              {
-                key: 'profile',
-                label: '资料与权限',
-                children: (
+        {/* key 强制在切换用户时重挂载，避免上一个用户的表单状态带进当前用户 */}
+        <Tabs
+          key={id}
+          activeKey={tab}
+          onChange={setTab}
+          items={[
+            {
+              key: 'profile',
+              label: '资料与权限',
+              children: (
+                <Panel>
                   <UserProfileForm
                     ref={profileRef}
                     user={detail}
@@ -221,50 +220,52 @@ export default function UserDetailPage() {
                     roles={roles.data ?? []}
                     onSavingChange={setProfileSaving}
                   />
-                ),
-              },
-              {
-                key: 'mfa',
-                label: '多因素认证',
-                children: (
-                  <>
-                    <Descriptions column={1} size="middle" colon={false}>
-                      <Descriptions.Item label="验证器">
-                        <span>
-                          <span className={`status-dot${detail.hasTotp ? '' : ' warn'}`} />
-                          {detail.hasTotp ? '已绑定' : '未绑定'}
-                        </span>
-                      </Descriptions.Item>
-                      <Descriptions.Item label="通行密钥">
-                        {detail.passkeyCount > 0 ? `${detail.passkeyCount} 个` : '未绑定'}
-                      </Descriptions.Item>
-                      <Descriptions.Item label="要求">
-                        {detail.mfaRequired === null
-                          ? '跟随平台策略'
-                          : detail.mfaRequired
-                            ? '强制要求'
-                            : '不要求'}
-                      </Descriptions.Item>
-                      <Descriptions.Item label="失败锁定">
-                        {detail.isLocked
-                          ? `已锁定，至 ${formatDateTime(detail.lockedUntil)}`
-                          : '未锁定'}
-                      </Descriptions.Item>
-                    </Descriptions>
+                </Panel>
+              ),
+            },
+            {
+              key: 'mfa',
+              label: '多因素认证',
+              children: (
+                <Panel>
+                  <Descriptions column={1} size="middle" colon={false}>
+                    <Descriptions.Item label="验证器">
+                      <span>
+                        <span className={`status-dot${detail.hasTotp ? '' : ' warn'}`} />
+                        {detail.hasTotp ? '已绑定' : '未绑定'}
+                      </span>
+                    </Descriptions.Item>
+                    <Descriptions.Item label="通行密钥">
+                      {detail.passkeyCount > 0 ? `${detail.passkeyCount} 个` : '未绑定'}
+                    </Descriptions.Item>
+                    <Descriptions.Item label="要求">
+                      {detail.mfaRequired === null
+                        ? '跟随平台策略'
+                        : detail.mfaRequired
+                          ? '强制要求'
+                          : '不要求'}
+                    </Descriptions.Item>
+                    <Descriptions.Item label="失败锁定">
+                      {detail.isLocked
+                        ? `已锁定，至 ${formatDateTime(detail.lockedUntil)}`
+                        : '未锁定'}
+                    </Descriptions.Item>
+                  </Descriptions>
 
-                    <Alert
-                      style={{ marginTop: 16 }}
-                      type="warning"
-                      showIcon
-                      message="重置多因素认证会清除验证器与全部通行密钥，并结束该用户所有会话。"
-                    />
-                  </>
-                ),
-              },
-              {
-                key: 'sessions',
-                label: '会话',
-                children: (
+                  <Alert
+                    style={{ marginTop: 16 }}
+                    type="warning"
+                    showIcon
+                    message="重置多因素认证会清除验证器与全部通行密钥，并结束该用户所有会话。"
+                  />
+                </Panel>
+              ),
+            },
+            {
+              key: 'sessions',
+              label: '会话',
+              children: (
+                <Panel flush>
                   <SessionTable
                     sessions={sessions.data ?? []}
                     loading={sessions.isLoading}
@@ -273,11 +274,11 @@ export default function UserDetailPage() {
                     onRevoke={canRevoke ? (sid) => revoke.mutate(sid) : undefined}
                     revoking={revoke.isPending ? revoke.variables ?? null : null}
                   />
-                ),
-              },
-            ]}
-          />
-        </Panel>
+                </Panel>
+              ),
+            },
+          ]}
+        />
 
         <aside className="detail-aside">
           <Panel title="账号">

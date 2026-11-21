@@ -1,5 +1,4 @@
 import {
-  Alert,
   App as AntApp,
   Button,
   Divider,
@@ -63,13 +62,6 @@ export default function OidcSettingsCard() {
 
   return (
     <div className="form-wide">
-      <Alert
-        type="info"
-        showIcon
-        style={{ marginBottom: 16 }}
-        message="刷新令牌默认与会话过期分开计算"
-      />
-
       {settings.isLoading || !value ? null : (
         <Form<SettingsForm>
           form={form}
@@ -124,15 +116,15 @@ export default function OidcSettingsCard() {
           <Space size={16} wrap>
             <Form.Item
               name="internalTokenLifetimeSeconds"
-              label="内部 JWT 有效期（秒）"
-              extra="网关转发给业务资源的令牌有效期，撤销延迟以它为上限。"
+              label="内部令牌有效期（秒）"
+              extra="撤销延迟以它为上限。"
             >
               <InputNumber min={15} max={300} step={15} style={{ width: 190 }} />
             </Form.Item>
             <Form.Item
               name="internalTokenGroupsLimit"
-              label="groups 数量上限"
-              extra="超过上限时省略 groups 并标记 groups_truncated。"
+              label="用户组数量上限"
+              extra="超过上限时整项省略用户组声明。"
             >
               <InputNumber min={1} max={500} style={{ width: 190 }} />
             </Form.Item>
@@ -150,7 +142,7 @@ export default function OidcSettingsCard() {
         <Typography.Paragraph type="secondary" style={{ marginBottom: 0, marginTop: 12 }}>
           当前上限：访问凭证 {value.maxAccessTokenLifetimeSeconds} 秒、登录凭证{' '}
           {value.maxIdTokenLifetimeSeconds} 秒、刷新令牌 {value.maxRefreshTokenLifetimeDays} 天；
-          内部 JWT {value.internalTokenLifetimeSeconds} 秒，groups 上限 {value.internalTokenGroupsLimit}。
+          内部令牌 {value.internalTokenLifetimeSeconds} 秒，用户组上限 {value.internalTokenGroupsLimit}。
         </Typography.Paragraph>
       ) : null}
     </div>

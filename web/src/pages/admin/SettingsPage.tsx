@@ -10,7 +10,7 @@ export default function SettingsPage() {
     <Page>
       <PageHead title="平台设置" />
 
-      <div className="form-narrow">
+      <div className="section section-tabs">
         <Tabs
           items={[
             { key: 'platform', label: '平台与邮件', children: <PlatformSettingsCard /> },

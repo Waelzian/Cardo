@@ -144,7 +144,7 @@ export default function PlatformSettingsCard() {
           label="平台名称"
           rules={[{ required: true, message: '请填写平台名称。' }]}
         >
-          <Input placeholder="用于登录页、门户和邮件中显示" maxLength={64} />
+          <Input placeholder="MC609 身份平台" maxLength={64} />
         </Form.Item>
 
         <Form.Item

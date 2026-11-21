@@ -99,7 +99,7 @@ export default function SecurityPage() {
           type="warning"
           showIcon
           style={{ marginTop: 24 }}
-          message="需要绑定验证因子。"
+          message="需要绑定多因素认证。"
           action={
             <Button size="small" onClick={() => scrollTo('security-mfa')}>
               绑定

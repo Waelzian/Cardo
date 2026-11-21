@@ -36,7 +36,7 @@ export default function TotpQrCode({ value, size = 180 }: Props) {
         style={{
           width: size,
           height: size,
-          background: '#f7f9fc',
+          background: 'var(--surface-muted)',
           borderRadius: 12,
           display: 'flex',
           alignItems: 'center',
@@ -50,5 +50,5 @@ export default function TotpQrCode({ value, size = 180 }: Props) {
     );
   }
 
-  return <img src={dataUrl} width={size} height={size} alt="TOTP 二维码" style={{ borderRadius: 12 }} />;
+  return <img src={dataUrl} width={size} height={size} alt="验证器二维码" style={{ borderRadius: 12 }} />;
 }

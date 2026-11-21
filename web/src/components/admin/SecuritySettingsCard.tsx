@@ -120,7 +120,7 @@ export default function SecuritySettingsCard() {
         <SectionTitle>多因素认证</SectionTitle>
         <Divider style={{ margin: '12px 0 16px' }} />
 
-        <Form.Item name="mfaPolicy" label="MFA 策略">
+        <Form.Item name="mfaPolicy" label="多因素认证策略">
           <Select
             style={{ width: 260 }}
             options={[
@@ -132,7 +132,7 @@ export default function SecuritySettingsCard() {
         </Form.Item>
 
         <Space size={32} wrap>
-          <Form.Item name="mfaTotpEnabled" label="启用 TOTP" valuePropName="checked">
+          <Form.Item name="mfaTotpEnabled" label="启用验证器" valuePropName="checked">
             <Switch />
           </Form.Item>
           <Form.Item name="mfaPasskeyEnabled" label="启用通行密钥" valuePropName="checked">
@@ -152,7 +152,7 @@ export default function SecuritySettingsCard() {
             type="warning"
             showIcon
             style={{ marginBottom: 16 }}
-            message="要求 MFA 时必须至少启用一种认证方式。"
+            message="要求多因素认证时，必须至少启用一种认证方式。"
           />
         ) : null}
 
@@ -175,7 +175,6 @@ export default function SecuritySettingsCard() {
           <Form.Item
             name="sessionLifetimeHours"
             label="空闲超时（小时）"
-            extra="持续无操作多久后要求重新登录。"
           >
             <InputNumber min={1} max={720} style={{ width: 160 }} />
           </Form.Item>
@@ -191,21 +190,18 @@ export default function SecuritySettingsCard() {
           <Form.Item
             name="sessionAbsoluteLifetimeHours"
             label="会话绝对寿命（小时）"
-            extra="从登录起算，活动不会延长。"
           >
             <InputNumber min={1} max={720} style={{ width: 170 }} />
           </Form.Item>
           <Form.Item
             name="sessionAdminAbsoluteLifetimeHours"
             label="管理员会话绝对寿命（小时）"
-            extra="持有平台管理员权限的会话单独计算。"
           >
             <InputNumber min={1} max={168} style={{ width: 190 }} />
           </Form.Item>
           <Form.Item
             name="sessionStepUpWindowMinutes"
             label="再认证豁免窗口（分钟）"
-            extra="敏感操作在该窗口内免于重复验证。"
           >
             <InputNumber min={1} max={60} style={{ width: 180 }} />
           </Form.Item>

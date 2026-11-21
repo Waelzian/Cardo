@@ -122,7 +122,7 @@ export default function ClientBasicsCard({
         <Form.Item label="应用类型">
           <Space direction="vertical" size={2}>
             <Tag color="blue">{typeLabels[client.summary.type] ?? client.summary.type}</Tag>
-            <Typography.Text type="secondary">类型决定可用授权模式，创建后不可更改。</Typography.Text>
+            <Typography.Text type="secondary">创建后不可更改。</Typography.Text>
           </Space>
         </Form.Item>
 

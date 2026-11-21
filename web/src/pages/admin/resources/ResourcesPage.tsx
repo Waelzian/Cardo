@@ -229,7 +229,7 @@ export default function ResourcesPage() {
           <Form.Item
             name="identifier"
             label="资源标识符"
-            extra="固定格式 urn:mc609:resource:<slug>，slug 使用小写字母、数字、点、下划线或连字符。创建后不可更改。"
+            extra="固定格式 urn:mc609:resource:<标识>，标识使用小写字母、数字、点、下划线或连字符。创建后不可更改。"
             rules={[
               { required: true, message: '请输入资源标识符。' },
               { pattern: /^urn:mc609:resource:[a-z0-9][a-z0-9._-]*$/, message: '格式不正确。' },

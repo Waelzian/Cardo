@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Mc609.Management.Endpoints;
 
-/// <summary>网关业务应用。读要 gateway.read，写要 gateway.write 且做 mfa 级 step-up。</summary>
+/// <summary>网关业务应用。读写都要 gateway.write；保存只改草稿，发布与回滚另行再认证。</summary>
 public static class GatewayApplicationsEndpoints
 {
     public static void MapGatewayApplicationsEndpoints(this IEndpointRouteBuilder app)
@@ -22,14 +22,11 @@ public static class GatewayApplicationsEndpoints
         applications.MapGet("/{id:guid}", GetAsync)
             .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayRead));
         applications.MapPost("", CreateAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite))
-            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite));
         applications.MapPut("/{id:guid}", UpdateAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite))
-            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite));
         applications.MapDelete("/{id:guid}", DeleteAsync)
-            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite))
-            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+            .RequireAuthorization(PermissionPolicies.For(Mc609Permissions.GatewayWrite));
     }
 
     private static async Task<IResult> ListAsync(

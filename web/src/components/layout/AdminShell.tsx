@@ -131,29 +131,29 @@ export default function AdminShell() {
 
           <Dropdown
             trigger={['click']}
-              menu={{
-                items: [
-                  { key: 'security', icon: <SafetyCertificateOutlined />, label: '账号安全' },
-                  { type: 'divider' },
-                  ...accountMenu.accountItems,
-                  { type: 'divider' },
-                  { key: 'logout', icon: <LogoutOutlined />, label: '退出登录', disabled: accountMenu.busy },
-                ],
-                onClick: ({ key }) => {
-                  if (accountMenu.handleAccountKey(key)) {
-                    return;
-                  }
+            menu={{
+              items: [
+                { key: 'security', icon: <SafetyCertificateOutlined />, label: '账号安全' },
+                { type: 'divider' },
+                ...accountMenu.accountItems,
+                { type: 'divider' },
+                { key: 'logout', icon: <LogoutOutlined />, label: '退出登录', disabled: accountMenu.busy },
+              ],
+              onClick: ({ key }) => {
+                if (accountMenu.handleAccountKey(key)) {
+                  return;
+                }
 
-                  if (key === 'logout') {
-                    accountMenu.logout.mutate();
-                  } else if (key === 'security') {
-                    navigate('/account/security');
-                  }
-                },
-              }}
+                if (key === 'logout') {
+                  accountMenu.logout.mutate();
+                } else if (key === 'security') {
+                  navigate('/account/security');
+                }
+              },
+            }}
           >
             <button type="button" className="topbar-user">
-              <span className="avatar">{initial}</span>
+              <span className="avatar" aria-hidden="true">{initial}</span>
               <span className="topbar-name">{displayName}</span>
             </button>
           </Dropdown>
