@@ -494,3 +494,6 @@ src/Cardo.Host/data/
 
 # Impeccable 工作流产物（评审快照与临时注入）
 .impeccable/
+
+# 身份边缘与示例上游的本地发布输出
+deploy/out/

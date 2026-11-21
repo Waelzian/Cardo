@@ -131,6 +131,46 @@ namespace Cardo.Data.Migrations
                     b.ToTable("credentials", "identity");
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayRoutePolicy", b =>
+                {
+                    b.Property<string>("RouteId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("route_id");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("Protection")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("protection");
+
+                    b.Property<string>("RequiredScopes")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("required_scopes");
+
+                    b.Property<string>("ResourceIdentifier")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("resource_identifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("RouteId")
+                        .HasName("pk_route_policies");
+
+                    b.HasIndex("Enabled")
+                        .HasDatabaseName("ix_route_policies_enabled");
+
+                    b.ToTable("route_policies", "gateway");
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.GroupMember", b =>
                 {
                     b.Property<Guid>("GroupId")

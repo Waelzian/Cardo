@@ -35,6 +35,9 @@ public static class RateLimiting
             options.AddPolicy(AccountRateLimitPolicies.StepUp, context =>
                 SessionWindow(context, "step-up", permitLimit: 10, window: TimeSpan.FromMinutes(1)));
 
+            options.AddPolicy(AccountRateLimitPolicies.PublicWrite, context =>
+                FixedWindow(context, permitLimit: 20, window: TimeSpan.FromMinutes(1)));
+
             options.AddPolicy(OidcRateLimitPolicies.Authorize, context =>
                 FixedWindow(context, permitLimit: 60, window: TimeSpan.FromMinutes(1)));
 

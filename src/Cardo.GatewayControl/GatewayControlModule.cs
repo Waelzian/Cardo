@@ -29,12 +29,16 @@ public static class GatewayControlModule
             client.Timeout = options.Timeout;
         });
 
+        services.AddScoped<Stores.RoutePolicyStore>();
+        services.AddScoped<Services.RoutePolicyService>();
+
         return services;
     }
 
     public static IEndpointRouteBuilder MapGatewayControlEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGatewayProbeEndpoints();
+        app.MapRoutePolicyEndpoints();
         return app;
     }
 }

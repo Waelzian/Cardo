@@ -40,70 +40,20 @@ public static class SessionEndpoints
             || string.IsNullOrEmpty(request.Password)
             || request.Password.Length > PasswordPolicy.MaxLength)
         {
-            return Error(StatusCodes.Status401Unauthorized, "invalid_credentials", "登录名或密码不正确。");
+            return LoginResultMapper.Error(
+                StatusCodes.Status401Unauthorized,
+                "invalid_credentials",
+                "登录名或密码不正确。");
         }
 
         var outcome = await login.LoginAsync(
             request.UserName,
             request.Password,
-            ClientIp(httpContext),
-            UserAgent(httpContext),
+            httpContext.GetClientIp(),
+            httpContext.GetUserAgent(),
             cancellationToken);
 
-        switch (outcome.Status)
-        {
-            case LoginStatus.Success when outcome.User is not null
-                                         && outcome.SessionId is not null
-                                         && outcome.SessionExpiresAt is not null:
-                var sid = Guid.Parse(outcome.SessionId);
-                await rotation.CommitLoginAsync(
-                    httpContext,
-                    sid,
-                    outcome.User.Id,
-                    outcome.SessionExpiresAt.Value,
-                    cancellationToken);
-
-                return Results.Ok(new LoginResponse(
-                    "ok",
-                    null,
-                    null,
-                    await views.BuildAsync(outcome.User, cancellationToken)));
-
-            case LoginStatus.MfaRequired when outcome.ChallengeId is not null:
-                return Results.Ok(new LoginResponse(
-                    "mfa_required",
-                    outcome.ChallengeId,
-                    outcome.AllowedMethods,
-                    null));
-
-            case LoginStatus.MfaEnrollmentRequired when outcome.ChallengeId is not null:
-                return Results.Ok(new LoginResponse(
-                    "mfa_enrollment_required",
-                    outcome.ChallengeId,
-                    null,
-                    null));
-
-            case LoginStatus.LockedOut:
-                return Error(StatusCodes.Status429TooManyRequests, "locked_out", "登录尝试过于频繁，请稍后再试。");
-
-            case LoginStatus.AccountDisabled:
-                return Error(StatusCodes.Status403Forbidden, "account_disabled", "账号已停用，请联系管理员。");
-
-            case LoginStatus.AccountPending:
-                return Error(StatusCodes.Status403Forbidden, "account_pending", "账号尚未激活，请使用邀请链接完成激活。");
-
-            case LoginStatus.EmailNotVerified:
-                return Error(StatusCodes.Status403Forbidden, "email_not_verified", "邮箱尚未验证，请先完成邮箱验证。");
-
-            case LoginStatus.MfaUnavailable:
-                return Error(
-                    StatusCodes.Status403Forbidden,
-                    "mfa_unavailable",
-                    "该账号要求多因素认证，但平台没有启用可用的认证方式，请联系管理员。");
-
-            default:
-                return Error(StatusCodes.Status401Unauthorized, "invalid_credentials", "登录名或密码不正确。");
-        }
+        return await LoginResultMapper.ToResultAsync(outcome, views, rotation, httpContext, cancellationToken);
     }
 
     private static async Task<IResult> MeAsync(
@@ -112,42 +62,29 @@ public static class SessionEndpoints
         SessionViewBuilder views,
         CancellationToken cancellationToken)
     {
-        if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
-        {
-            return Results.Unauthorized();
-        }
-
-        var user = await users.FindByIdAsync(userId, cancellationToken);
-        if (user is null || user.Status != UserStatuses.Active)
-        {
-            return Results.Unauthorized();
-        }
-
-        return Results.Ok(await views.BuildAsync(user, cancellationToken));
+        var user = await AccountUser.LoadActiveAsync(principal, users, cancellationToken);
+        return user is null
+            ? Results.Unauthorized()
+            : Results.Ok(await views.BuildAsync(user, cancellationToken));
     }
 
     private static async Task<IResult> LogoutAsync(
         ClaimsPrincipal principal,
         AccountSessionService accounts,
+        SessionViewBuilder views,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        if (!Guid.TryParse(principal.FindFirstValue(CardoDefaults.SessionIdClaim), out var sid)
-            || !Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        if (principal.GetSessionId() is not { } sid || principal.GetUserId() is not { } userId)
         {
             return Results.Unauthorized();
         }
 
-        await accounts.LogoutAsync(httpContext, sid, userId, cancellationToken);
-        return Results.Ok(new LogoutResponse("ok"));
+        var result = await accounts.LogoutAsync(httpContext, sid, userId, cancellationToken);
+
+        return Results.Ok(new LogoutResponse(
+            result.ActiveUser is null
+                ? null
+                : await views.BuildAsync(result.ActiveUser, cancellationToken)));
     }
-
-    private static string? ClientIp(HttpContext context)
-        => context.Connection.RemoteIpAddress?.ToString();
-
-    private static string? UserAgent(HttpContext context)
-        => context.Request.Headers.UserAgent.ToString() is { Length: > 0 } value ? value : null;
-
-    private static IResult Error(int statusCode, string code, string message)
-        => Results.Json(new { code, message }, statusCode: statusCode);
 }

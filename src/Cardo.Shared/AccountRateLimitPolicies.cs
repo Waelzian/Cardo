@@ -11,4 +11,7 @@ public static class AccountRateLimitPolicies
 
     /// <summary>敏感操作再认证：按会话 + IP 限流。</summary>
     public const string StepUp = "cardo-step-up";
+
+    /// <summary>匿名写入口：注册、邀请接受、邮箱验证与初始化测试。</summary>
+    public const string PublicWrite = "cardo-public-write";
 }

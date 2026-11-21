@@ -6,6 +6,7 @@ using Cardo.Identity.Services.Grants;
 using Cardo.Identity.Stores;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -62,6 +63,11 @@ public static class IdentityModule
         services.AddScoped<InvitationService>();
         services.AddScoped<RegistrationService>();
         services.AddScoped<UserAdminService>();
+        services.AddScoped<SetupService>();
+        services.AddScoped<ConsentInteractionService>();
+        services.AddScoped<DeviceActivationService>();
+        services.AddScoped<SettingsAdminService>();
+        services.AddScoped<IAuthorizationHandler, SensitiveOperationAuthorizationHandler>();
 
         // OIDC 管理面与运行面
         services.AddSingleton<TokenRevocationStore>();
@@ -139,6 +145,29 @@ public static class IdentityModule
         app.MapRevocationEndpoint();
         app.MapDeviceAuthorizationEndpoint();
         app.MapSessionEndpoints();
+        app.MapAccountSessionEndpoints();
+        app.MapMfaEndpoints();
+        app.MapPasskeyEndpoints();
+        app.MapAccountProfileEndpoints();
+        app.MapAccountSecurityEndpoints();
+        app.MapAccountCredentialEndpoints();
+        app.MapAccountAuthorizationEndpoints();
+        app.MapConsentEndpoints();
+        app.MapDeviceActivationEndpoints();
+        app.MapRegistrationEndpoints();
+        app.MapInvitationEndpoints();
+        app.MapPublicEndpoints();
+        app.MapSetupEndpoints();
+
+        // 身份管理面
+        app.MapUsersAdminEndpoints();
+        app.MapUserSessionsAdminEndpoints();
+        app.MapGroupsAdminEndpoints();
+        app.MapRolesAdminEndpoints();
+        app.MapClientsAdminEndpoints();
+        app.MapResourcesAdminEndpoints();
+        app.MapSigningKeysAdminEndpoints();
+        app.MapSettingsAdminEndpoints();
 
         return app;
     }

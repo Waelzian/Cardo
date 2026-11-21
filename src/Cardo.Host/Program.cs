@@ -4,6 +4,7 @@ using Cardo.Data;
 using Cardo.GatewayControl;
 using Cardo.Host.Infrastructure;
 using Cardo.Identity;
+using Cardo.Identity.Security;
 using Cardo.Platform;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
@@ -66,17 +67,33 @@ builder.Services
     .AddAuthentication(CardoDefaults.SessionScheme)
     .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(
         CardoDefaults.SessionScheme,
+        _ => { })
+    .AddScheme<AuthenticationSchemeOptions, AccountBearerAuthenticationHandler>(
+        CardoDefaults.BearerScheme,
         _ => { });
+
+builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationMiddlewareResultHandler, AuthorizationResultHandler>();
 
 builder.Services.AddAuthorization(options =>
 {
-    options.AddPolicy(CardoDefaults.AccountSessionPolicy, policy => policy.RequireAuthenticatedUser());
-    options.AddPolicy(CardoDefaults.AccountApiPolicy, policy => policy.RequireAuthenticatedUser());
+    options.AddPolicy(CardoDefaults.AccountSessionPolicy, policy => policy
+        .AddAuthenticationSchemes(CardoDefaults.SessionScheme)
+        .RequireAuthenticatedUser());
+
+    options.AddPolicy(CardoDefaults.AccountApiPolicy, policy => policy
+        .AddAuthenticationSchemes(CardoDefaults.SessionScheme, CardoDefaults.BearerScheme)
+        .RequireAuthenticatedUser());
+
+    options.AddPolicy(CardoDefaults.SensitivePolicy, policy => policy
+        .AddAuthenticationSchemes(CardoDefaults.SessionScheme)
+        .RequireAuthenticatedUser()
+        .AddRequirements(new SensitiveOperationRequirement()));
 
     foreach (var permission in CardoPermissions.All)
     {
         options.AddPolicy(PermissionPolicies.For(permission), policy =>
-            policy.RequireAuthenticatedUser()
+            policy.AddAuthenticationSchemes(CardoDefaults.SessionScheme)
+                .RequireAuthenticatedUser()
                 .RequireAssertion(context =>
                     context.User.HasClaim(CardoDefaults.PermissionClaim, permission)
                     || context.User.HasClaim(CardoDefaults.PermissionClaim, CardoPermissions.PlatformAdmin)));
@@ -91,6 +108,7 @@ app.UseForwardedHeaders();
 app.UseMiddleware<BusinessErrorMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseRouting();
+app.UseMiddleware<ApiNoStoreMiddleware>();
 app.UseMiddleware<RequestGuardMiddleware>();
 app.UseCors();
 app.UseRateLimiter();
@@ -101,6 +119,11 @@ app.MapHealthChecks("/health");
 app.MapIdentityEndpoints();
 app.MapControlPanelEndpoints();
 app.MapGatewayControlEndpoints();
+
+// 未匹配的 API 路径返回 JSON 404，避免后续前端静态文件把 /api 请求渲染成页面。
+app.Map("/api/{**rest}", () => Results.Json(
+    new { code = "not_found", message = "接口不存在。" },
+    statusCode: StatusCodes.Status404NotFound));
 
 app.Run();
 

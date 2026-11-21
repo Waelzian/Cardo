@@ -1,14 +1,24 @@
 using Cardo.Data.Entities;
 using Cardo.Identity.Contracts;
+using Cardo.Platform;
 
 namespace Cardo.Identity.Services;
 
 /// <summary>把用户与当前有效权限组装成会话视图，避免端点直接拼装权限快照。</summary>
-public sealed class SessionViewBuilder(PermissionService permissions)
+public sealed class SessionViewBuilder(
+    PermissionService permissions,
+    UserService users,
+    PlatformSettingsStore settingsStore)
 {
     public async Task<SessionUserView> BuildAsync(User user, CancellationToken cancellationToken)
     {
         var snapshot = await permissions.GetAsync(user.Id, cancellationToken);
+        var security = (await settingsStore.GetAsync(cancellationToken)).Security;
+
+        var availability = MfaPolicy.CheckAvailability(
+            await users.HasTotpAsync(user.Id, cancellationToken),
+            await users.HasPasskeyAsync(user.Id, cancellationToken),
+            security.Mfa);
 
         return new SessionUserView(
             user.Id,
@@ -17,6 +27,9 @@ public sealed class SessionViewBuilder(PermissionService permissions)
             user.Email,
             snapshot.Roles,
             snapshot.Permissions,
-            snapshot.IsPlatformAdmin);
+            snapshot.IsPlatformAdmin,
+            user.Status,
+            MfaPolicy.AllowedMethods(availability),
+            MfaPolicy.IsRequired(user, security));
     }
 }

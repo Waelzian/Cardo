@@ -10,6 +10,13 @@
 **身份边缘（IdentityEdge）**：
 APISIX `forward-auth` 调用的薄 .NET 身份服务。只校验 opaque 令牌并返回内部 JWT，不代理业务流量。
 
+**内部授权端点**：
+IdentityEdge 的 `POST /internal/authorize`。读取 `X-Cardo-Route-Id` 与 opaque 令牌，成功时返回 `Authorization: Bearer <内部 JWT>`；失败按 401/403/503 fail-closed。
+
+**边缘路由策略**：
+`gateway.route_policies` 中 APISIX `route_id` 到保护类型、业务资源与必需 Scope 的映射；供身份边缘只读，不是网关业务路由模型。
+_Avoid_: 业务路由、APISIX 配置
+
 **业务资源**：
 以 `urn:cardo:resource:<slug>` 标识的授权目标；一枚访问令牌只面向一个业务资源。
 _Avoid_: API、服务、audience
