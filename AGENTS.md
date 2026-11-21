@@ -2,9 +2,11 @@
 
 本文件是本项目的强制约束，优先于默认行为。所有参与本项目的 Agent 和开发者都必须遵守。
 
+> 2026-11-21 项目重构：产品定位与控制面板架构以 `docs/控制面板-方案.md` 与 `docs/adr/0011`–`0020` 为准。本文中旧阶段、旧模块名（Gateway/Management）、YARP 数据面与旧 UI 规则仅适用于已迁至 `D:\tmp\mc609-legacy-2026-11-21` 的历史代码；新技术栈以新方案为准（APISIX 数据面、Go 服务器代理）。新增目录或分层时在 `docs/控制面板-方案.md` 登记。
+
 ## 1. 先找现成方案
 
-遇到问题或需要实现功能时，先在 GitHub 检索同类型的成熟开源项目，评估许可证、活跃度，以及与 .NET 10、YARP、PostgreSQL 的集成成本，优先复用而不是自己造。
+遇到问题或需要实现功能时，先在 GitHub 检索同类型的成熟开源项目，评估许可证、活跃度，以及与 .NET 10、APISIX、PostgreSQL 的集成成本，优先复用而不是自己造。
 
 不要自行编写试验性脚本去"验证可行性"。确实找不到合适项目，或评估后无法判断时，立即停止并说明情况，不要猜测着往下推。
 
@@ -42,13 +44,13 @@
 ## 7. 本地环境
 
 - 应用在本机直接运行，便于调试和观察。
-- 依赖服务（PostgreSQL、WAF 组件）用 Podman 容器运行，由 `deploy/compose` 下的编排文件统一管理。
+- 依赖服务（PostgreSQL、Mailpit、etcd、APISIX、示例上游）用 Podman 容器运行，由 `deploy/compose` 下的编排文件统一管理。
 - 每个阶段结束时必须能用一条命令起环境，并附一份演示步骤说明。
 
 ## 8. 代码组织与分层
 
 - **一个文件一个主题**。端点、服务、存储、契约分开成文件；单文件超过约 300 行必须拆分。"God service"、把所有接口塞进一个 `*Endpoints.cs`、把所有 DTO 塞进一个 `Contracts.cs` 都属于违规。
-- **命名空间即分层**，一律按 `Mc609.<模块>.<层>` 命名，常用层目录：
+- **命名空间即分层**，一律按 `Cardo.<模块>.<层>` 命名，常用层目录：
   - `Endpoints/`：只做参数校验、调用服务、组装响应，不写业务规则、不直接访问数据库。
   - `Services/`：业务规则与流程编排。
   - `Stores/`：数据访问，EF 或 Dapper 按《数据访问约定.md》归属。
@@ -56,14 +58,15 @@
   - `Contracts/`：请求与响应记录，按领域拆分文件（`AuthContracts.cs`、`UserContracts.cs`…）。
   - `Entities/`：持久化实体。
   - `Infrastructure/`：宿主装配、中间件、校验辅助。
-- **模块依赖单向**：`Host` → `Management` → `Gateway` → `Platform` → `Data` → `Shared`；`Management` 同时引用 `IdP`（`IdP` → `Platform` → `Data` → `Shared`）。`Platform` 不引用 `IdP`，`IdP` 不引用 `Management`，`Gateway` 不引用 `IdP` 与 `Management`。跨模块协作走 `Shared` 中的抽象或 Management 编排。
-- 新增目录或分层时，同步在 `docs/开发计划.md` 的目录结构一节登记。
+- **模块依赖单向**：`Host` 只做装配，引用 `ControlPanel`、`Identity`、`GatewayControl`（M2 起也引用 `ServerControl`）；`ControlPanel` 编排业务模块，当前引用 `Identity`。`Identity`、`GatewayControl`、`ServerControl` 只依赖 `Platform` → `Data` → `Shared`；`IdentityEdge` 只依赖 `Identity`。`Platform`、`Data` 不引用业务模块，`Identity` 不引用 `ControlPanel` 或 `GatewayControl`。跨模块协作走服务接口，不直接读对方 schema。
+- 数据面与身份边缘是独立进程：`APISIX` 不嵌入 Host，`IdentityEdge` 不依赖 `ControlPanel`。
+- 新增目录或分层时，同步在 `docs/控制面板-方案.md` 的结构一节登记。
 
 ## 9. 前端设计
 
 - 任何前端界面设计、改版、视觉调整动手前，必须先调用 `impeccable` 技能，按该技能的流程产出设计决策，不得凭默认审美直接写页面。
-- 阶段 1、阶段 2 沿用当前 Ant Design 的既有视觉，只做功能页面的增量，不发起视觉重构。
-- 进入阶段 3（用户门户）之前，必须主动向项目负责人询问前端设计要求（品牌、导航结构、信息密度、视觉风格、深浅色），确认后再实现。
+- 新前端尚未开始；M0 不含界面。进入 M1 前端开发前，必须主动向项目负责人询问设计要求（品牌、导航结构、信息密度、视觉风格、深浅色），确认后再实现。
+- 旧「石英」视觉与旧页面已迁至 `D:\tmp`，不得直接复用。
 - 前端按 feature 分层：`web/src/pages/<domain>/`、`web/src/api/`、`web/src/hooks/`、`web/src/components/`；单个页面文件不超过约 250 行，复杂表单拆子组件。
 
 ## 10. 提交节奏

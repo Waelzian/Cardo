@@ -1,0 +1,14 @@
+namespace Cardo.Shared;
+
+/// <summary>账号与会话端点的限流策略名。策略本体由 Host 注册。</summary>
+public static class AccountRateLimitPolicies
+{
+    /// <summary>登录：按 IP 限制，防止在线暴力破解。</summary>
+    public const string Login = "cardo-login";
+
+    /// <summary>MFA 校验：验证码尝试次数必须单独限流。</summary>
+    public const string MfaVerify = "cardo-mfa-verify";
+
+    /// <summary>敏感操作再认证：按会话 + IP 限流。</summary>
+    public const string StepUp = "cardo-step-up";
+}

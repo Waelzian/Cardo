@@ -1,0 +1,145 @@
+using Cardo.Identity.Endpoints;
+using Cardo.Identity.Security;
+using Cardo.Identity.Security.WebAuthn;
+using Cardo.Identity.Services;
+using Cardo.Identity.Services.Grants;
+using Cardo.Identity.Stores;
+using Cardo.Shared;
+using Cardo.Shared.Abstractions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Cardo.Identity;
+
+/// <summary>
+/// 身份模块：OIDC 协议、会话、账户与身份管理服务。
+/// Host 只做装配；ControlPanel 通过服务接口编排，不直接访问身份表。
+/// </summary>
+public static class IdentityModule
+{
+    public static IServiceCollection AddIdentity(this IServiceCollection services)
+    {
+        // 无状态工具与进程内存储
+        services.AddSingleton<Argon2PasswordHasher>();
+        services.AddSingleton<TotpAuthenticator>();
+        services.AddSingleton<TotpSecretProtector>();
+        services.AddSingleton<SigningKeyProtector>();
+        services.AddSingleton<LogoutConfirmToken>();
+        services.AddSingleton<SessionStore>();
+        services.AddSingleton<LoginChallengeStore>();
+        services.AddSingleton<PendingTotpStore>();
+        services.AddSingleton<PasskeyCeremonyStore>();
+        services.AddSingleton<AccountJarCookie>();
+        services.AddSingleton<AuthorizationRequestCookie>();
+
+        // 会话与权限
+        services.AddScoped<SessionIssuer>();
+        services.AddScoped<SessionRotationService>();
+        services.AddScoped<AccountSessionService>();
+        services.AddScoped<AccountSessionDirectory>();
+        services.AddScoped<PermissionService>();
+        services.AddScoped<RoleService>();
+        services.AddScoped<UserDetailBuilder>();
+        services.AddScoped<UserQueryService>();
+        services.AddScoped<MfaRequirementGuard>();
+        services.AddScoped<SessionViewBuilder>();
+        services.AddScoped<IdentityOverviewService>();
+
+        // 账号、MFA 与注册
+        services.AddScoped<UserService>();
+        services.AddScoped<GroupService>();
+        services.AddScoped<OneTimeTokenStore>();
+        services.AddScoped<LoginService>();
+        services.AddScoped<LoginMfaService>();
+        services.AddScoped<AccountProfileService>();
+        services.AddScoped<AccountPasswordService>();
+        services.AddScoped<AccountAuthorizationService>();
+        services.AddScoped<TotpService>();
+        services.AddScoped<Fido2ServerFactory>();
+        services.AddScoped<PasskeyService>();
+        services.AddScoped<StepUpService>();
+        services.AddScoped<InvitationService>();
+        services.AddScoped<RegistrationService>();
+        services.AddScoped<UserAdminService>();
+
+        // OIDC 管理面与运行面
+        services.AddSingleton<TokenRevocationStore>();
+        services.AddSingleton<IInternalTokenCache, InMemoryInternalTokenCache>();
+        services.AddSingleton<IRevocationSet, DatabaseRevocationSet>();
+        services.AddScoped<InternalTokenIssuer>();
+        services.AddScoped<InternalTokenService>();
+        services.AddScoped<IOpaqueTokenExchange, OpaqueTokenExchange>();
+        services.AddSingleton<AuthorizationRequestStore>();
+        services.AddSingleton<AuthorizationCodeStore>();
+        services.AddSingleton<AccessTokenStore>();
+        services.AddSingleton<RefreshTokenStore>();
+        services.AddSingleton<DeviceCodeStore>();
+        services.AddScoped<ClientStore>();
+        services.AddScoped<ClientAdminService>();
+        services.AddScoped<ResourceAdminService>();
+        services.AddScoped<ScopeAdminService>();
+        services.AddScoped<SigningKeyAdminService>();
+
+        // OIDC 协议
+        services.AddScoped<ClientAuthenticator>();
+        services.AddScoped<ConsentService>();
+        services.AddScoped<AuthorizeRequestValidator>();
+        services.AddScoped<AuthorizeService>();
+        services.AddScoped<DeviceAuthorizationService>();
+        services.AddScoped<TokenIssuer>();
+        services.AddScoped<TokenGrantTransaction>();
+        services.AddScoped<OidcGrantPolicy>();
+        services.AddScoped<TokenEndpointService>();
+        services.AddScoped<AuthorizationCodeGrantHandler>();
+        services.AddScoped<RefreshTokenGrantHandler>();
+        services.AddScoped<ClientCredentialsGrantHandler>();
+        services.AddScoped<DeviceCodeGrantHandler>();
+
+        // 签名与协议元数据
+        services.AddScoped<SigningKeyService>();
+        services.AddScoped<OidcIssuerAccessor>();
+        services.AddScoped<OidcMetadataService>();
+        services.AddScoped<OidcReadyFilter>();
+        services.AddHostedService<OidcCorsRefresher>();
+        services.AddHostedService<OidcCleanupService>();
+
+        services.AddCors(options =>
+        {
+            options.AddPolicy(CardoDefaults.OidcCorsPolicy, policy =>
+            {
+                policy.SetIsOriginAllowed(OidcCorsOrigins.IsAllowed);
+                policy.AllowAnyHeader();
+                policy.WithMethods("GET", "POST", "OPTIONS");
+                policy.WithExposedHeaders("WWW-Authenticate");
+                policy.SetPreflightMaxAge(TimeSpan.FromMinutes(10));
+            });
+
+            options.AddPolicy(CardoDefaults.AccountCorsPolicy, policy =>
+            {
+                policy.SetIsOriginAllowed(OidcCorsOrigins.IsAllowed);
+                policy.WithMethods("GET", "PUT", "OPTIONS");
+                policy.WithHeaders("Authorization", "Content-Type");
+                policy.WithExposedHeaders("WWW-Authenticate");
+                policy.SetPreflightMaxAge(TimeSpan.FromMinutes(10));
+            });
+        });
+
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapDiscoveryEndpoints();
+        app.MapJwksEndpoints();
+        app.MapAuthorizeEndpoint();
+        app.MapTokenEndpoint();
+        app.MapUserInfoEndpoint();
+        app.MapEndSessionEndpoint();
+        app.MapRevocationEndpoint();
+        app.MapDeviceAuthorizationEndpoint();
+        app.MapSessionEndpoints();
+
+        return app;
+    }
+}

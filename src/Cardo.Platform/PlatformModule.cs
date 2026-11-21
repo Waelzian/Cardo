@@ -1,0 +1,18 @@
+using Cardo.Platform.Email;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Cardo.Platform;
+
+/// <summary>平台基础能力：设置、审计、邮件。由 Host 装配，供各业务模块消费。</summary>
+public static class PlatformModule
+{
+    public static IServiceCollection AddPlatform(this IServiceCollection services)
+    {
+        services.AddMemoryCache();
+        services.AddScoped<PlatformSettingsStore>();
+        services.AddScoped<AuditEventWriter>();
+        services.AddSingleton<IEmailSender, SmtpEmailSender>();
+
+        return services;
+    }
+}

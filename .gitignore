@@ -481,15 +481,13 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 
-# MC609
+# Cardo
 web/node_modules/
 web/dist/
-src/Mc609.Host/wwwroot/
-samples/spa-client/node_modules/
-samples/spa-client/dist/
+src/Cardo.Host/wwwroot/
 
 # Data Protection 密钥环（本机运行生成，不得入库）
-src/Mc609.Host/data/
+src/Cardo.Host/data/
 
 # ZCode 会话产物
 .zcode/

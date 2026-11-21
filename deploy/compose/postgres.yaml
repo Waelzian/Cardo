@@ -1,20 +1,20 @@
 services:
   postgres:
     image: docker.io/library/postgres:17
-    container_name: mc609-postgres
+    container_name: cardo-postgres
     environment:
-      POSTGRES_USER: mc609
-      POSTGRES_PASSWORD: mc609
-      POSTGRES_DB: mc609
+      POSTGRES_USER: cardo
+      POSTGRES_PASSWORD: cardo
+      POSTGRES_DB: cardo
     ports:
       - "5432:5432"
     volumes:
-      - mc609-pgdata:/var/lib/postgresql/data
+      - cardo-pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U mc609 -d mc609"]
+      test: ["CMD-SHELL", "pg_isready -U cardo -d cardo"]
       interval: 5s
       timeout: 3s
       retries: 20
 
 volumes:
-  mc609-pgdata:
+  cardo-pgdata:

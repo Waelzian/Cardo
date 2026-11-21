@@ -1,0 +1,56 @@
+namespace Cardo.Shared;
+
+public static class CardoDefaults
+{
+    /// <summary>会话认证方案，实现见 Host 的 SessionAuthenticationHandler。</summary>
+    public const string SessionScheme = "Cardo.Session";
+
+    /// <summary>opaque access token 认证方案，实现见 Host 的 AccountBearerAuthenticationHandler。</summary>
+    public const string BearerScheme = "Cardo.Bearer";
+
+    public const string CookieName = "cardo.session";
+
+    /// <summary>浏览器账号 jar：保存最多 5 个账号的 sid，活动账号仍由 <see cref="CookieName"/> 指向。</summary>
+    public const string AccountJarCookieName = "cardo.accounts";
+
+    /// <summary>Bearer 令牌所属客户端；会话请求没有该 claim。</summary>
+    public const string ClientIdClaim = "cardo:client";
+
+    /// <summary>Bearer 令牌携带的授权范围，每个范围一条。</summary>
+    public const string ScopeClaim = "scope";
+
+    /// <summary>账户 API：会话或 Bearer 均可，范围校验在端点上完成。</summary>
+    public const string AccountApiPolicy = "Cardo.AccountApi";
+
+    /// <summary>账户 API：只接受浏览器会话，用于密码、邮箱与授权管理。</summary>
+    public const string AccountSessionPolicy = "Cardo.AccountSession";
+
+    /// <summary>敏感操作策略。级别由端点元数据 <c>SensitiveOperationMetadata</c> 决定。</summary>
+    public const string SensitivePolicy = "Cardo.Sensitive";
+
+    /// <summary>要求所有变更请求携带该请求头，用于阻断跨站表单提交。</summary>
+    public const string RequestedWithHeader = "X-Requested-With";
+    public const string RequestedWithValue = "cardo-console";
+
+    public const string PermissionClaim = CardoPermissions.ClaimType;
+    public const string RoleClaim = "cardo:role";
+    public const string SessionIdClaim = "cardo:sid";
+    public const string AuthMethodClaim = "cardo:amr";
+    public const string AuthTimeClaim = "cardo:auth_time";
+
+    /// <summary>最近一次 step-up 的时间与因子；未做过 step-up 时不存在。</summary>
+    public const string ElevatedAtClaim = "cardo:elevated_at";
+    public const string ElevatedMethodClaim = "cardo:elevated_method";
+
+    /// <summary>OIDC 端点使用的 CORS 策略名。</summary>
+    public const string OidcCorsPolicy = "Cardo.Oidc";
+
+    /// <summary>账户 API 资料端点使用的 CORS 策略名，只放行已登记 SPA origin。</summary>
+    public const string AccountCorsPolicy = "Cardo.AccountApiCors";
+
+    /// <summary>
+    /// 交互式授权请求的浏览器 nonce 映射 Cookie，HttpOnly。
+    /// 值为 requestId → nonce 的小型映射，支持多标签页并行授权。
+    /// </summary>
+    public const string OidcRequestCookieName = "cardo.oidc.requests";
+}

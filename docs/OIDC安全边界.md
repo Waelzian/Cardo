@@ -177,7 +177,7 @@ userinfo 只返回该用户自己的身份 claims，不做业务授权。平台�
 
 - 客户端密钥存 SHA-256 哈希 + 提示前缀，不存可解密明文；签名私钥用 Data Protection 加密。基线文档同步修改。
 - 会话 Cookie 使用 `SameSite=Lax`；跨站 iframe silent renew 不支持，SPA 使用 refresh token 续期。
-- 浏览器账号 jar 使用 `SameSite=Lax`、`HttpOnly`、Data Protection 加密，最多 5 个账号；活动账号仍由 `mc609.session` 表示。[多账号同时登录方案](多账号同时登录方案.md)
+- 浏览器账号 jar 使用 `SameSite=Lax`、`HttpOnly`、Data Protection 加密，最多 5 个账号；活动账号仍由 `cardo.session` 表示。[多账号同时登录方案](多账号同时登录方案.md)
 - 授权请求 nonce 使用 `requestId → nonce` 映射 Cookie，最多 10 条；并行授权互不覆盖。
 - `scopes_supported` 只列平台 Scope，不暴露业务资源 Scope 清单。
 - `groups` 只放 userinfo，不放大 ID Token。

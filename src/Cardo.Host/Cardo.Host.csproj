@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Cardo.ControlPanel\Cardo.ControlPanel.csproj" />
+    <ProjectReference Include="..\Cardo.Data\Cardo.Data.csproj" />
+    <ProjectReference Include="..\Cardo.GatewayControl\Cardo.GatewayControl.csproj" />
+    <ProjectReference Include="..\Cardo.Identity\Cardo.Identity.csproj" />
+    <ProjectReference Include="..\Cardo.Platform\Cardo.Platform.csproj" />
+  </ItemGroup>
+
+</Project>
