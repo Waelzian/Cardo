@@ -100,9 +100,9 @@ Cardo is the hinge between identity, traffic, and servers. The interface is a bl
 
 The world enters through four things only: a neutral near-black palette, a Swiss workhorse grotesk with tabular numerals, high information density with 44px rows, and the C+pin pivot taken from the supplied Cardo logo. The layout stays a working product of its category; no page should read as an artifact of a poster or a terminal.
 
-**Status (2026-11-21):** direction confirmed by the project owner. The Users first surface is implemented in `web/` (React + TypeScript + Vite). Remaining identity pages, the overview, and the portal are being built on the same system; responsive leaf stacking below 1024px is the next pass.
+**Status (2026-11-22):** direction confirmed by the project owner; M1-B is delivered in `web/` (React + TypeScript + Vite). The control panel covers overview, users, groups, roles, clients, resources, scopes, signing keys, and settings; the portal covers login/MFA/passkey, account selection, consent, device activation, registration/invitation/email verification, and account self-service. Responsive leaf stacking below 1024px is implemented in CSS; breakpoints were verified at the 1280×720 desktop viewport, not captured step by step.
 
-**Implementation map:** `web/src/theme/tokens.css` (tokens), `web/src/components/shell` (rail, top bar, shell), `web/src/components/brand` (logo lockup and C+pin pivot), `web/src/components/ui` (status marks), `web/src/pages/identity` (Users first surface), `web/src/i18n` (bilingual dictionary).
+**Implementation map:** `web/src/theme/tokens.css` (tokens), `web/src/theme/layout.css` / `controls.css` / `leaf.css` (page, controls, leaf), `web/src/components/shell` (rail, top bar, shell), `web/src/components/brand` (logo lockup and C+pin pivot), `web/src/components/layout` (page header, summary strip, tabs, pagination, detail leaf), `web/src/components/ui` (status marks, modal, toast, OTP setup), `web/src/pages/identity` (admin surfaces), `web/src/pages/account` (portal self-service), `web/src/pages/portal` (login, account selection, consent, device, registration), `web/src/pages/setup` (initialization wizard), `web/src/i18n` (bilingual dictionary), `web/src/api` (typed API client).
 
 **Key Characteristics:**
 - Monochrome near-black surfaces, white primary actions, neutral gray hierarchy.
@@ -237,7 +237,7 @@ The corner language is 8px for cards, summary strips, and the detail leaf; 6px f
 
 ### Detail Leaf
 
-The signature component. A 340px Graphite Panel with an 8px radius, 1px Hairline, and the leaf-lift shadow. A 1px hinge line runs down its left edge; the supplied logo's 16px C+pin mark sits at the top of that line. The content order: record label (`档案 U-0184`), 20px name, email, status mark, a 2×2 meta grid, a `See also` list of 36px rows with monochrome dots and tabular counts, and a footer with the data source and timestamp. When the selected record changes, the leaf enters with a 180ms ease-out 8px pivot from the hinge; reduced motion renders it instantly.
+The signature component. A 340px Graphite Panel with an 8px radius, 1px Hairline, and the leaf-lift shadow. A 1px hinge line runs down its left edge; the supplied logo's 16px C+pin mark sits at the top of that line. The content order: record label (`档案 U-0184`), 20px name, email, status mark, a 2×2 meta grid, a `See also` list of 36px rows with monochrome dots and tabular counts, and a footer with the data source and timestamp. When the selected record changes, the leaf enters with a 180ms ease-out 8px pivot from the hinge (transform only); reduced motion renders it instantly.
 
 ### Status Marks
 

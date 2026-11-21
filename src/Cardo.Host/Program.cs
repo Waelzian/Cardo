@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -104,9 +105,18 @@ var app = builder.Build();
 
 await ApplyMigrationsAsync(app);
 
+var webRoot = ResolveWebRoot(app);
+
 app.UseForwardedHeaders();
 app.UseMiddleware<BusinessErrorMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>();
+
+if (webRoot is not null)
+{
+    app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = webRoot });
+    app.UseStaticFiles(new StaticFileOptions { FileProvider = webRoot });
+}
+
 app.UseRouting();
 app.UseMiddleware<ApiNoStoreMiddleware>();
 app.UseMiddleware<RequestGuardMiddleware>();
@@ -125,10 +135,51 @@ app.Map("/api/{**rest}", () => Results.Json(
     new { code = "not_found", message = "接口不存在。" },
     statusCode: StatusCodes.Status404NotFound));
 
+// Portal routes (/login, /consent, /device, /account/*) are client-side routes.
+// Missing assets still return 404 instead of an HTML shell.
+if (webRoot is not null)
+{
+    var indexFile = webRoot.GetFileInfo("index.html");
+    app.MapFallback(async context =>
+    {
+        var path = context.Request.Path.Value ?? string.Empty;
+
+        if (path.StartsWith("/assets/", StringComparison.OrdinalIgnoreCase)
+            || Path.HasExtension(path))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        context.Response.ContentType = "text/html; charset=utf-8";
+        await context.Response.SendFileAsync(indexFile);
+    });
+}
+
 app.Run();
 
-static DirectoryInfo ResolveKeysDirectory(WebApplicationBuilder builder)
+static PhysicalFileProvider? ResolveWebRoot(WebApplication app)
 {
+    var configured = app.Configuration["Web:DistPath"];
+    if (!string.IsNullOrWhiteSpace(configured))
+    {
+        var configuredPath = Path.GetFullPath(configured);
+        return Directory.Exists(configuredPath) ? new PhysicalFileProvider(configuredPath) : null;
+    }
+
+    // dotnet publish copies web/dist into wwwroot; dotnet run uses the repo build.
+    var webRoot = app.Environment.WebRootPath;
+    if (!string.IsNullOrWhiteSpace(webRoot) && File.Exists(Path.Combine(webRoot, "index.html")))
+    {
+        return new PhysicalFileProvider(webRoot);
+    }
+
+    var devPath = Path.GetFullPath(
+        Path.Combine(app.Environment.ContentRootPath, "..", "..", "web", "dist"));
+    return Directory.Exists(devPath) ? new PhysicalFileProvider(devPath) : null;
+}
+
+static DirectoryInfo ResolveKeysDirectory(WebApplicationBuilder builder){
     var configured = builder.Configuration["DataProtection:KeysPath"];
     var directory = new DirectoryInfo(
         string.IsNullOrWhiteSpace(configured)

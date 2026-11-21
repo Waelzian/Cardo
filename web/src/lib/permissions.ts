@@ -1,0 +1,59 @@
+import type { SessionUser } from "@/api/types";
+
+export const PERMISSIONS = {
+  platformAdmin: "platform.admin",
+  platformRead: "platform.read",
+  platformSettingsRead: "platform.settings.read",
+  platformSettingsWrite: "platform.settings.write",
+  usersRead: "users.read",
+  usersWrite: "users.write",
+  groupsRead: "groups.read",
+  groupsWrite: "groups.write",
+  sessionsRead: "sessions.read",
+  sessionsRevoke: "sessions.revoke",
+  clientsRead: "clients.read",
+  clientsWrite: "clients.write",
+  resourcesRead: "resources.read",
+  resourcesWrite: "resources.write",
+  rolesRead: "roles.read",
+  rolesWrite: "roles.write",
+  signingKeysRead: "signing_keys.read",
+  signingKeysRotate: "signing_keys.rotate",
+} as const;
+
+export function hasPermission(user: SessionUser | null | undefined, permission: string): boolean {
+  if (!user) {
+    return false;
+  }
+
+  return user.isPlatformAdmin
+    || user.permissions.includes(PERMISSIONS.platformAdmin)
+    || user.permissions.includes(permission);
+}
+
+export function hasAnyPermission(
+  user: SessionUser | null | undefined,
+  permissions: string[],
+): boolean {
+  return permissions.some((permission) => hasPermission(user, permission));
+}
+
+export function homePathFor(user: SessionUser | null | undefined): string {
+  if (!user) {
+    return "/login";
+  }
+
+  if (hasPermission(user, PERMISSIONS.platformRead)) {
+    return "/overview";
+  }
+
+  if (hasPermission(user, PERMISSIONS.usersRead)) {
+    return "/identity/users";
+  }
+
+  if (hasPermission(user, PERMISSIONS.groupsRead)) {
+    return "/identity/groups";
+  }
+
+  return "/account/profile";
+}

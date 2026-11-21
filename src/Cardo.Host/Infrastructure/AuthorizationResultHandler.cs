@@ -52,7 +52,12 @@ public sealed class AuthorizationResultHandler(ILogger<AuthorizationResultHandle
                 reason.Reason,
                 reason.Reason == "mfa_enrollment_required"
                     ? "该操作需要多因素认证，请先绑定验证器或通行密钥。"
-                    : "需要重新验证后才能执行该操作。");
+                    : "需要重新验证后才能执行该操作。",
+                new Dictionary<string, object?>
+                {
+                    ["required"] = reason.Required,
+                    ["windowSeconds"] = reason.WindowSeconds,
+                });
             return;
         }
 
@@ -61,15 +66,33 @@ public sealed class AuthorizationResultHandler(ILogger<AuthorizationResultHandle
         logger.LogDebug("权限不足：{Path}", context.Request.Path);
     }
 
-    private static async Task WriteAsync(HttpContext context, string code, string message)
+    private static async Task WriteAsync(
+        HttpContext context,
+        string code,
+        string message,
+        IReadOnlyDictionary<string, object?>? extra = null)
     {
         if (context.Response.HasStarted)
         {
             return;
         }
 
+        var payload = new Dictionary<string, object?>
+        {
+            ["code"] = code,
+            ["message"] = message,
+        };
+
+        if (extra is not null)
+        {
+            foreach (var pair in extra)
+            {
+                payload[pair.Key] = pair.Value;
+            }
+        }
+
         context.Response.ContentType = "application/json; charset=utf-8";
         await context.Response.WriteAsync(
-            JsonSerializer.Serialize(new { code, message }, JsonOptions));
+            JsonSerializer.Serialize(payload, JsonOptions));
     }
 }

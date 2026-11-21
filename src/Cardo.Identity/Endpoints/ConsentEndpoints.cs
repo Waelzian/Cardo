@@ -89,7 +89,13 @@ public static class ConsentEndpoints
 
         if (result.Status == ConsentInteractionStatus.Ok && result.RedirectUrl is not null)
         {
-            requestCookies.Remove(httpContext, requestId);
+            // 批准后仍要回到 /connect/authorize 发码；浏览器 nonce 必须保留到那时。
+            // 拒绝会直接返回客户端回调，不再需要该请求。
+            if (!decision.Approve)
+            {
+                requestCookies.Remove(httpContext, requestId);
+            }
+
             return Results.Ok(new ConsentDecisionResponse(result.RedirectUrl));
         }
 

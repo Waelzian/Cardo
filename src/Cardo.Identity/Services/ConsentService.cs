@@ -79,15 +79,21 @@ public sealed class ConsentService(
             return;
         }
 
-        // 请求携带资源但资源已不存在（授权进行中被删除）：拒绝而不是降级为平台级同意。
-        if (!TryGetResourceIdentifier(resourceIdentifier, out var trimmedResource))
-        {
-            throw BusinessErrorException.Invalid(
-                "invalid_resource",
-                "授权请求中的业务资源不存在，请重新发起授权。");
-        }
+        // 平台级授权没有资源标识；只有携带资源但资源已不存在时才拒绝，
+        // 不能降级为平台级同意。
+        var trimmedResource = resourceIdentifier?.Trim() ?? string.Empty;
+        Guid? offlineResourceId = null;
 
-        var offlineResourceId = await ResolveResourceIdAsync(trimmedResource, cancellationToken);
+        if (trimmedResource.Length > 0)
+        {
+            offlineResourceId = await ResolveResourceIdAsync(trimmedResource, cancellationToken);
+            if (offlineResourceId is null)
+            {
+                throw BusinessErrorException.Invalid(
+                    "invalid_resource",
+                    "授权请求中的业务资源不存在，请重新发起授权。");
+            }
+        }
 
         var existing = await db.OidcConsents
             .AsNoTracking()
@@ -140,8 +146,9 @@ public sealed class ConsentService(
     }
 
     /// <summary>
-    /// 用户拒绝离线访问：撤销该资源的 offline_access 同意行，并只撤销该资源的刷新令牌。
-    /// 资源已不存在时直接返回，不误伤平台级（resource_id IS NULL）的同意行与刷新令牌。
+    /// 用户拒绝离线访问：撤销对应资源的 offline_access 同意行，并只撤销该资源的刷新令牌。
+    /// 空资源标识表示平台级授权（resource_id IS NULL）；携带但资源不存在时不做任何处理，
+    /// 避免误伤其他资源或平台级的同意行与刷新令牌。
     /// </summary>
     public async Task RevokeOfflineAccessAsync(
         Guid userId,
@@ -150,15 +157,16 @@ public sealed class ConsentService(
         string? resourceIdentifier,
         CancellationToken cancellationToken)
     {
-        if (!TryGetResourceIdentifier(resourceIdentifier, out var trimmedResource))
-        {
-            return;
-        }
+        var trimmedResource = resourceIdentifier?.Trim() ?? string.Empty;
+        Guid? resourceId = null;
 
-        var resourceId = await ResolveResourceIdAsync(trimmedResource, cancellationToken);
-        if (resourceId is null)
+        if (trimmedResource.Length > 0)
         {
-            return;
+            resourceId = await ResolveResourceIdAsync(trimmedResource, cancellationToken);
+            if (resourceId is null)
+            {
+                return;
+            }
         }
 
         var rows = await db.OidcConsents
@@ -183,7 +191,7 @@ public sealed class ConsentService(
         await revocations.RevokeRefreshByUserClientResourceAsync(
             userId,
             externalClientId,
-            trimmedResource,
+            trimmedResource.Length == 0 ? null : trimmedResource,
             cancellationToken);
     }
 

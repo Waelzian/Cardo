@@ -505,3 +505,8 @@ src/Cardo.Host/data/
 
 # 身份边缘与示例上游的本地发布输出
 deploy/out/
+
+# web build artifacts
+web/vite.config.js
+web/vite.config.d.ts
+web/*.tsbuildinfo

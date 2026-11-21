@@ -11,10 +11,12 @@ import { messages, type Lang, type MessageKey } from "./messages";
 
 const STORAGE_KEY = "cardo.lang";
 
+type Vars = Record<string, string | number>;
+
 type I18nValue = {
   lang: Lang;
   setLang: (lang: Lang) => void;
-  t: (key: MessageKey) => string;
+  t: (key: MessageKey, vars?: Vars) => string;
 };
 
 const I18nContext = createContext<I18nValue | null>(null);
@@ -25,6 +27,16 @@ function readStoredLang(): Lang {
   } catch {
     return "zh";
   }
+}
+
+function interpolate(text: string, vars: Vars | undefined): string {
+  if (!vars) {
+    return text;
+  }
+
+  return text.replace(/\{(\w+)\}/g, (match, name: string) =>
+    name in vars ? String(vars[name]) : match,
+  );
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {
@@ -47,7 +59,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     () => ({
       lang,
       setLang,
-      t: (key) => messages[lang][key],
+      t: (key, vars) => interpolate(messages[lang][key], vars),
     }),
     [lang, setLang],
   );

@@ -9,7 +9,7 @@ related_targets: ["web/src/pages/overview/OverviewPage.tsx","web/src/pages/auth/
 
 ## Scope
 
-Operate. The control panel shell, global overview, identity admin pages (users, groups, roles, clients, resources, scopes, signing keys, settings), and the user portal (login, account selection, consent, device activation, account self-service). M1-B only; gateway, server, and audit pages arrive in later milestones.
+Operate. The control panel shell, global overview, identity admin pages (users, groups, roles, clients, resources, scopes, signing keys, settings), and the user portal (login, account selection, consent, device activation, account self-service). Delivered in M1-B; gateway, server, and audit pages arrive in later milestones.
 
 ## Audience and job
 
@@ -39,6 +39,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 ## Unresolved
 
-- English copy for every Chinese string.
 - Whether a light theme is required later; tokens are structured for it but only the dark theme ships in M1-B.
-- Responsive detail-leaf stacking below 1024px is the next pass.
+- Passkey ceremonies need a real authenticator for final visual/success verification.
+- Responsive breakpoints (1180/1024/900) are implemented in CSS; only the 1280×720 desktop viewport was captured during M1-B acceptance.

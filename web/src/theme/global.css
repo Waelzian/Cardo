@@ -1,3 +1,7 @@
+@import "./layout.css";
+@import "./controls.css";
+@import "./leaf.css";
+
 *,
 *::before,
 *::after {
@@ -15,7 +19,7 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -80,6 +84,16 @@ a {
 
 .tnum {
   font-variant-numeric: tabular-nums;
+}
+
+.mono {
+  font-family: ui-monospace, "Geist Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0;
+}
+
+.muted {
+  color: var(--ink-3);
 }
 
 @media (prefers-reduced-motion: reduce) {

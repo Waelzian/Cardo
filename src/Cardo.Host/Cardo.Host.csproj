@@ -8,4 +8,15 @@
     <ProjectReference Include="..\Cardo.Platform\Cardo.Platform.csproj" />
   </ItemGroup>
 
+  <!-- dotnet publish 带上已构建的前端；开发时直接读取 web/dist。 -->
+  <Target Name="CopyWebDistToPublish" AfterTargets="ComputeFilesToPublish"
+          Condition="Exists('$(MSBuildThisFileDirectory)..\..\web\dist\index.html')">
+    <ItemGroup>
+      <_CardoWebDist Include="$(MSBuildThisFileDirectory)..\..\web\dist\**\*" />
+      <ResolvedFileToPublish Include="@(_CardoWebDist)"
+                             RelativePath="wwwroot\%(RecursiveDir)%(Filename)%(Extension)"
+                             CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
 </Project>

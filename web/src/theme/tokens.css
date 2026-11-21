@@ -24,9 +24,12 @@
   --focus: #ffffff;
 
   --rail: 248px;
+  --rail-collapsed: 72px;
   --top: 64px;
+  --leaf: 340px;
   --radius: 8px;
   --radius-sm: 6px;
+  --radius-xs: 2px;
 
   --font-ui: "Geist Variable", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   --font-han: "Songti SC", "Noto Serif SC", "Source Han Serif SC", serif;
