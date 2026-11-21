@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Cardo">
+<title>Cardo</title>
+<style>g { fill: #171918; } @media (prefers-color-scheme: dark) { g { fill: #FFFFFF; } }</style>
+<g><path d="M47 8H24c-2.65 0-5.2 1.05-7.07 2.93l-8 8A10 10 0 0 0 6 26v12c0 2.65 1.05 5.2 2.93 7.07l8 8A10 10 0 0 0 24 56h23l10-10H25.3a4 4 0 0 1-2.83-1.17l-5.3-5.3A4 4 0 0 1 16 36.7v-9.4a4 4 0 0 1 1.17-2.83l5.3-5.3A4 4 0 0 1 25.3 18H57Z"/><path d="M46 24h5l2 2v12l-2 2h-5l-2-2V26Z"/>
+</g>
+</svg>

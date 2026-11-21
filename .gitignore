@@ -492,8 +492,16 @@ src/Cardo.Host/data/
 # ZCode 会话产物
 .zcode/
 
-# Impeccable 工作流产物（评审快照与临时注入）
-.impeccable/
+# Impeccable 运行时产物（评审快照、草稿、临时注入）；DESIGN.md、design.json 与 surfaces/ 需要入库
+.impeccable/mocks/
+.impeccable/review/
+.impeccable/build/
+.impeccable/questions/
+.impeccable/critique/
+.impeccable/config.local.json
+.impeccable/*.txt
+.impeccable/options-payload.json
+.impeccable/surface-brief-body.md
 
 # 身份边缘与示例上游的本地发布输出
 deploy/out/

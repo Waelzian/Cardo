@@ -1,0 +1,51 @@
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.status i {
+  position: relative;
+  width: 6px;
+  height: 6px;
+  border: 1px solid currentColor;
+  flex: none;
+}
+
+.status--active {
+  color: var(--state-active);
+}
+
+.status--active i {
+  background: currentColor;
+}
+
+.status--pending {
+  color: var(--state-pending);
+}
+
+.status--pending i {
+  background: transparent;
+}
+
+.status--disabled {
+  color: var(--state-disabled);
+}
+
+.status--disabled i {
+  background: transparent;
+}
+
+.status--disabled i::after {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 2px;
+  width: 6px;
+  height: 1px;
+  background: currentColor;
+  transform: rotate(-45deg);
+}

@@ -1,0 +1,180 @@
+.rail {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg);
+  border-right: 1px solid var(--line);
+  padding-top: 22px;
+}
+
+/* A single hairline along the rail edge; the active pivot sits on it. */
+.rail::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  background: linear-gradient(
+    to bottom,
+    transparent 0,
+    var(--line-strong) 10%,
+    var(--line-strong) 90%,
+    transparent 100%
+  );
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.rail-brand {
+  padding: 0 22px 24px;
+}
+
+.brand-icon,
+.brand-word {
+  fill: var(--ink);
+}
+
+.brand-han {
+  stroke: var(--ink);
+}
+
+.rail-tagline {
+  margin: 8px 0 0;
+  font-size: 9.5px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.rail-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 12px;
+}
+
+.rail-group {
+  padding: 20px 10px 7px;
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.rail-nav a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  text-decoration: none;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.rail-nav a:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.rail-nav a.is-active {
+  background: var(--bg-panel);
+  color: var(--ink);
+}
+
+/* The logo's C-bracket and pin sit on the hinge line. */
+.rail-pivot {
+  position: absolute;
+  right: -17px;
+  top: 50%;
+  margin-top: -6px;
+  color: var(--ink);
+  opacity: 0;
+  background: var(--bg);
+}
+
+.rail-nav a.is-active .rail-pivot {
+  opacity: 1;
+}
+
+.rail-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding: 14px 18px 18px;
+  border-top: 1px solid var(--line);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+}
+
+.rail-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  flex: none;
+}
+
+.rail-env {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail-toggle {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-3);
+  flex: none;
+}
+
+.rail-toggle:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.shell.is-collapsed {
+  --rail: 72px;
+}
+
+.shell.is-collapsed .rail-brand {
+  display: flex;
+  justify-content: center;
+  padding: 0 0 24px;
+}
+
+.shell.is-collapsed .rail-tagline,
+.shell.is-collapsed .rail-group,
+.shell.is-collapsed .rail-nav a span,
+.shell.is-collapsed .rail-env,
+.shell.is-collapsed .rail-dot {
+  display: none;
+}
+
+.shell.is-collapsed .rail-nav a {
+  justify-content: center;
+  padding: 0;
+}
+
+.shell.is-collapsed .rail-foot {
+  justify-content: center;
+  padding: 14px 0 18px;
+}
+
+.shell.is-collapsed .rail-toggle {
+  margin-left: 0;
+}

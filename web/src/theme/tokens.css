@@ -1,0 +1,36 @@
+:root {
+  color-scheme: dark;
+
+  /* Monochrome: near-black ground, neutral ink, no warm accent. */
+  --bg: #0a0b0d;
+  --bg-elev: #101216;
+  --bg-panel: #14161a;
+  --bg-hover: #1a1d22;
+  --bg-active: #20242a;
+
+  --line: #262a31;
+  --line-strong: #363b44;
+
+  --ink: #f4f5f7;
+  --ink-2: #a9aeb8;
+  --ink-3: #7f8590;
+
+  /* Monochrome semantic tokens: the pivot is white, the hinge is a gray hairline. */
+  --pivot: #f4f5f7;
+  --hinge: #4a505a;
+  --state-active: #dde0e5;
+  --state-pending: #c3c8d0;
+  --state-disabled: #8f959f;
+  --focus: #ffffff;
+
+  --rail: 248px;
+  --top: 64px;
+  --radius: 8px;
+  --radius-sm: 6px;
+
+  --font-ui: "Geist Variable", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-han: "Songti SC", "Noto Serif SC", "Source Han Serif SC", serif;
+
+  --shadow-leaf: 0 24px 60px rgb(0 0 0 / 42%), 0 2px 8px rgb(0 0 0 / 30%);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}

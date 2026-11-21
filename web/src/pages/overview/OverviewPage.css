@@ -1,0 +1,30 @@
+.overview-ledger {
+  margin-top: 28px;
+  max-width: 620px;
+  border-top: 1px solid var(--line);
+}
+
+.overview-row {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  height: 54px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.overview-row:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.overview-row b {
+  margin-left: auto;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}

@@ -1,0 +1,285 @@
+---
+name: Cardo（枢）
+description: Monochrome control panel for identity, traffic, and servers.
+colors:
+  bg: "#0a0b0d"
+  surface: "#14161a"
+  surface-raised: "#101216"
+  surface-hover: "#1a1d22"
+  surface-active: "#20242a"
+  line: "#262a31"
+  line-strong: "#363b44"
+  ink: "#f4f5f7"
+  ink-secondary: "#a9aeb8"
+  ink-tertiary: "#7f8590"
+  state-active: "#dde0e5"
+  state-pending: "#c3c8d0"
+  state-disabled: "#8f959f"
+  focus: "#ffffff"
+typography:
+  headline:
+    fontFamily: "Geist Variable, PingFang SC, Microsoft YaHei, Noto Sans SC, sans-serif"
+    fontSize: "26px"
+    fontWeight: 600
+    lineHeight: 1.1
+    letterSpacing: "-0.03em"
+  title:
+    fontFamily: "Geist Variable, PingFang SC, Microsoft YaHei, Noto Sans SC, sans-serif"
+    fontSize: "20px"
+    fontWeight: 600
+    lineHeight: 1.2
+    letterSpacing: "-0.02em"
+  body:
+    fontFamily: "Geist Variable, PingFang SC, Microsoft YaHei, Noto Sans SC, sans-serif"
+    fontSize: "12px"
+    fontWeight: 400
+    lineHeight: 1.45
+  label:
+    fontFamily: "Geist Variable, PingFang SC, Microsoft YaHei, Noto Sans SC, sans-serif"
+    fontSize: "9.5px"
+    fontWeight: 500
+    lineHeight: 1.3
+    letterSpacing: "0.1em"
+  numeric:
+    fontFamily: "Geist Variable, PingFang SC, Microsoft YaHei, Noto Sans SC, sans-serif"
+    fontSize: "10.5px"
+    fontWeight: 400
+    lineHeight: 1.3
+    fontFeature: "tnum"
+rounded:
+  xs: "2px"
+  sm: "6px"
+  md: "8px"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "12px"
+  lg: "16px"
+  xl: "20px"
+  section: "32px"
+components:
+  button-primary:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.bg}"
+    rounded: "{rounded.sm}"
+    padding: "0 13px"
+    height: "34px"
+  button-ghost:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink-secondary}"
+    rounded: "{rounded.sm}"
+    padding: "0 13px"
+    height: "34px"
+  input:
+    backgroundColor: "{colors.surface-raised}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.sm}"
+    padding: "0 10px"
+    height: "30px"
+  card:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.md}"
+  nav-item-active:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.sm}"
+  tab-active:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink}"
+    height: "38px"
+---
+
+# Design System: Cardo（枢）
+
+## Overview
+
+**Creative North Star: "The Monochrome Hinge"**
+
+Cardo is the hinge between identity, traffic, and servers. The interface is a black-and-white precision instrument: records sit in a dense index and pivot into a detail leaf along a single hairline hinge. Cloudflare Dashboard is the layout reference — grouped collapsible rail, top bar, page header, summary strip, tabs, table card, and a fixed right-hand detail leaf — not a palette reference. The surface is monochrome by decision: hierarchy is carried by value, weight, hairline geometry, and label, never by a chromatic accent.
+
+The world enters through four things only: a neutral near-black palette, a Swiss workhorse grotesk with tabular numerals, high information density with 44px rows, and the C+pin pivot taken from the supplied Cardo logo. The layout stays a working product of its category; no page should read as an artifact of a poster or a terminal.
+
+**Status (2026-11-21):** direction confirmed by the project owner. The Users first surface is implemented in `web/` (React + TypeScript + Vite). Remaining identity pages, the overview, and the portal are being built on the same system; responsive leaf stacking below 1024px is the next pass.
+
+**Implementation map:** `web/src/theme/tokens.css` (tokens), `web/src/components/shell` (rail, top bar, shell), `web/src/components/brand` (logo lockup and C+pin pivot), `web/src/components/ui` (status marks), `web/src/pages/identity` (Users first surface), `web/src/i18n` (bilingual dictionary).
+
+**Key Characteristics:**
+- Monochrome near-black surfaces, white primary actions, neutral gray hierarchy.
+- Cloudflare-style information architecture: grouped collapsible rail, top bar, summary strip, tabs, table card, right detail leaf.
+- 44px table rows, 36px sticky headers, 30px controls, 34px buttons.
+- Hairline borders and tonal layering; one soft shadow on the detail leaf only.
+- The supplied logo's C-bracket + pin is the pivot marker; no other brand mark is invented.
+- Bilingual Chinese/English, Simplified Chinese default.
+
+## Colors
+
+A purely neutral palette. There is no accent hue; white is the action color, and gray value carries structure.
+
+### Primary
+
+- **Paper White** (#F4F5F7): primary action fill, active tab underline, selected-state pivot, primary text. It is the only filled white area on a page and is used sparingly.
+
+### Neutral
+
+- **Obsidian Ground** (#0A0B0D): page and rail background.
+- **Graphite Panel** (#14161A): cards, summary strip, detail leaf, active navigation item.
+- **Deep Graphite** (#101216): inputs, table header, control wells.
+- **Hover Graphite** (#1A1D22): row and navigation hover.
+- **Active Graphite** (#20242A): selected table row.
+- **Hairline** (#262A31): default 1px borders and row rules.
+- **Strong Hairline** (#363B44): secondary button borders, table tags, focus-adjacent edges.
+- **Muted Silver** (#A9AEB8): secondary text, values, navigation labels.
+- **Dim Silver** (#7F8590): captions, metadata, placeholders, footer.
+- **Active Silver** (#DDE0E5): active state label.
+- **Pending Silver** (#C3C8D0): pending state label.
+- **Disabled Silver** (#8F959F): disabled state label.
+- **Focus White** (#FFFFFF): focus ring only.
+
+### Named Rules
+
+**The No-Chroma Rule.** No chromatic accent appears anywhere in the product UI. Do not introduce blue, green, amber, red, bronze, or purple; state and hierarchy are carried by value, weight, shape, and label.
+
+**The White-Action Rule.** The primary action is the only filled white surface on a page. Secondary actions are hairline outlines; never introduce a colored primary or a second filled action.
+
+**The Shape-Not-Color Rule.** Active is a filled square, pending a hollow square, disabled a hollow square with a diagonal strike; every mark is accompanied by its label. Color is never the only carrier of state.
+
+## Typography
+
+**Display Font:** Geist Variable (with PingFang SC, Microsoft YaHei, Noto Sans SC fallbacks for Chinese)
+**Body Font:** Geist Variable (same stack)
+**Label / Numeric Font:** Geist Variable with `font-variant-numeric: tabular-nums`
+
+**Character:** A neutral Swiss grotesk that stays quiet at 9.5px labels and dense 12px tables; the Chinese fallbacks keep the same weight and color. The only serif in the system is the `枢` inside the supplied logo — it is part of the mark, not a display face. The logo wordmark is supplied artwork, not a UI typeface; never substitute Geist for it or rebuild it from type.
+
+### Hierarchy
+
+- **Headline** (600, 26px/1.1, -0.03em): page title only, once per page.
+- **Title** (600, 20px/1.2, -0.02em): detail-leaf name and the largest in-page emphasis.
+- **Body** (400, 12px/1.45): table cells, form values, descriptions. Secondary copy at 11px, captions at 10.5px.
+- **Label** (500, 9.5px/1.3, 0.1em, uppercase): table headers, summary labels, metadata labels, rail group names.
+- **Numeric** (400, 10.5–20px, tabular): IDs, dates, counts, MFA ratios, pagination.
+
+### Named Rules
+
+**The Tabular Rule.** Every identifier, count, date, and numeric ratio uses tabular numerals; proportional figures in a table are a defect.
+
+**The One Serif Rule.** No serif display type in the interface. The serif `枢` exists only inside the supplied logo artwork.
+
+**The Label-Case Rule.** Labels are the only uppercase text; headings and body copy are sentence case in both languages.
+
+## Layout
+
+The shell is a two-column grid: a 248px rail and a fluid main column. At 1180px and below the rail collapses to 72px, keeping icons and the white C+pin pivot; the toggle sits at the rail foot. The top bar is 64px. Content padding is 24px top, 32px sides, 28px bottom.
+
+The page template, top to bottom: page header (title + subtitle on the left, primary action on the right); a four-cell summary strip (1px separators, 8px radius); a tab row with a 2px active underline; then a body grid of `minmax(0, 1fr) 340px` with an 18px gap. The left column is a table card (toolbar + table + footer); the right column is the detail leaf. At 1024px and below the leaf stacks under the table; at 900px and below the table scrolls horizontally without collapsing columns.
+
+Density is deliberate: 44px table rows, 36px sticky header, 30px inputs and selects, 34px buttons, 38px tabs, 13/16px summary padding. The table scrolls inside its card; the page itself does not grow beyond the viewport.
+
+## Elevation & Depth
+
+Flat by default. Depth is tonal: Obsidian Ground → Graphite Panel → Hover Graphite → Active Graphite, separated by 1px hairlines. The only shadow in the system belongs to the detail leaf, which lifts off the page as a second surface.
+
+### Shadow Vocabulary
+
+- **Leaf lift** (`box-shadow: 0 24px 60px rgb(0 0 0 / 42%), 0 2px 8px rgb(0 0 0 / 30%)`): the right-hand record leaf only.
+
+### Named Rules
+
+**The One Shadow Rule.** Only the detail leaf carries a shadow. Cards, summary strips, tables, buttons, and inputs are flat with hairlines; a shadow anywhere else is a defect.
+
+**The No-Glow Rule.** No colored shadows, halos, blurs, or glass. Depth comes from value and one soft black shadow.
+
+## Shapes
+
+The corner language is 8px for cards, summary strips, and the detail leaf; 6px for buttons, inputs, selects, and navigation items; 2px for tags and small badges. Hairlines are always 1px. There are no pill-shaped cards and no fully round controls; the avatar and the status square are the only circular or square exceptions. The supplied logo's C-bracket, with its flat faces and rounded corners, is the reference for the 6–8px radius and the C+pin pivot.
+
+## Components
+
+### Buttons
+
+**Character:** quiet, precise, and unmistakably secondary except for the one white primary.
+
+- **Shape:** 6px radius, 34px height, 0 13px padding, 12px label.
+- **Primary:** Paper White fill, Obsidian Ground text, 600 weight; hover becomes pure white.
+- **Ghost:** transparent fill, Strong Hairline border, Muted Silver text; hover raises text to Paper White and border to Dim Silver.
+- **Small:** 30px height, 0 10px padding, 11.5px label, used inside table toolbars.
+
+### Inputs / Fields
+
+- **Style:** 30px height, 6px radius, Deep Graphite fill, Hairline border, 10px horizontal padding, 12px text.
+- **Focus:** 1px Focus White border; the browser outline is replaced by this border.
+- **Placeholder:** Dim Silver; it must remain distinguishable from a value.
+- **Selects:** native selects with `color-scheme: dark`; no custom popup.
+
+### Tabs
+
+- **Style:** 38px height, 12px label, 26px gap, 1px Hairline baseline.
+- **Active:** 2px Paper White bottom border and Paper White text; count in Muted Silver.
+- **Inactive:** Dim Silver; hover Muted Silver. Arrow keys move selection and focus.
+
+### Summary Strip
+
+- **Style:** four equal cells in one Graphite Panel rectangle, 8px radius, 1px Hairline separators.
+- **Label:** 9.5px uppercase Dim Silver.
+- **Value:** 20px tabular Paper White, 500 weight; ratios use a smaller Dim Silver denominator.
+- No icons, no accent, no cards inside cards.
+
+### Table
+
+- **Header:** 36px sticky row, Deep Graphite fill, 9.5px uppercase Dim Silver labels, 1px Hairline bottom border.
+- **Rows:** 44px, 1px Hairline rules, Muted Silver values, Paper White primary cell text.
+- **Hover:** Hover Graphite; no zebra striping.
+- **Selected:** Active Graphite with a 5px Paper White pivot dot before the accession number.
+- **Status:** shaped marks with labels (see Status Marks).
+- **Tags:** 2px radius, 1px Strong Hairline, 9.5px Muted Silver; no colored tags.
+- **Toolbar:** 30px controls, search 240px, a right-aligned result count, and a ghost export button.
+
+### Detail Leaf
+
+The signature component. A 340px Graphite Panel with an 8px radius, 1px Hairline, and the leaf-lift shadow. A 1px hinge line runs down its left edge; the supplied logo's 16px C+pin mark sits at the top of that line. The content order: record label (`档案 U-0184`), 20px name, email, status mark, a 2×2 meta grid, a `See also` list of 36px rows with monochrome dots and tabular counts, and a footer with the data source and timestamp. When the selected record changes, the leaf enters with a 180ms ease-out 8px pivot from the hinge; reduced motion renders it instantly.
+
+### Status Marks
+
+- **Active:** 6px filled Paper White square + Active Silver label.
+- **Pending:** 6px hollow Paper White square + Pending Silver label.
+- **Disabled:** 6px hollow Dim Silver square with a 1px diagonal strike + Disabled Silver label.
+- The label is mandatory; shape is the secondary signal.
+
+### Navigation
+
+- **Rail:** 248px (72px collapsed), Obsidian Ground, 1px Hairline right border, 26px white logo lockup, 9.5px uppercase group labels (身份 / 平台), 34px items with 15px icons.
+- **Hover:** Hover Graphite fill; active is Graphite Panel fill with Paper White text and a 12px C+pin mark on the rail-edge hairline.
+- **Collapse:** a 26px square toggle at the rail foot; below 1180px the rail collapses automatically.
+- **Top bar:** 64px, breadcrumb in 10.5px uppercase, a 300px search control, the Demo chip, a 中/EN segmented toggle, and a static account identity. No notification or help icons until they have real behavior.
+
+### Logo
+
+The supplied lockup is the only brand mark: C-bracket + pin, `Cardo`, and `枢` in one SVG. On the dark surface it renders all-white; the C+pin is reused as the rail and leaf pivot. Source copies live in `web/public/brand/`; the components are `BrandLogo.tsx` (full and icon-only) and `PivotMark.tsx`. Minimum height is 24px; keep clear space equal to the pin width; never recolor the mark or rebuild it from type.
+
+### Empty State
+
+Centered in the table card: 14px Paper White title, 11.5px Dim Silver guidance, no illustration. The detail leaf shows a matching empty panel when no record matches.
+
+## Do's and Don'ts
+
+### Do:
+
+- **Do** keep every surface monochrome; use Paper White as the only filled primary action.
+- **Do** use the supplied C+pin mark as the pivot on the rail active item and the detail leaf.
+- **Do** keep the Cloudflare-style page order: header → summary strip → tabs → table card + detail leaf.
+- **Do** keep 44px table rows, 36px sticky headers, 30px controls, and 8px cards.
+- **Do** set identifiers, dates, counts, and ratios in tabular numerals.
+- **Do** pair every status shape with its text label.
+- **Do** keep Chinese and English in one dictionary, Simplified Chinese by default.
+- **Do** show a 1px Focus White ring with 2px offset on every keyboard focus.
+
+### Don't:
+
+- **Don't** use bronze, blue, green, amber, red, purple, or any chromatic accent — including for destructive actions; use a clear label and confirmation instead.
+- **Don't** use neon, glass, blur, pure black (#000), gradient text, or decorative background gradients.
+- **Don't** add colored `border-left` or `border-right` accents, colored shadows, or glow.
+- **Don't** use serif display type outside the `枢` inside the supplied logo.
+- **Don't** introduce floating metric cards, nested cards, pill-shaped containers, or emoji in place of icons.
+- **Don't** add navigation items or toolbar icons that do not have real behavior.
+- **Don't** change the logo's colors, proportions, or letterforms.

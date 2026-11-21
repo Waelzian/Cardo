@@ -1,0 +1,354 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-21T15:05:07.137334+00:00",
+  "title": "Design System: Cardo（枢）",
+  "extensions": {
+    "colorMeta": {
+      "bg": {
+        "role": "neutral",
+        "displayName": "Obsidian Ground",
+        "canonical": "#0a0b0d",
+        "tonalRamp": [
+          "#050607",
+          "#0a0b0d",
+          "#101216",
+          "#171a1f",
+          "#23262c",
+          "#4a4e55",
+          "#8a8f97",
+          "#e6e7e9"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Graphite Panel",
+        "canonical": "#14161a",
+        "tonalRamp": [
+          "#08090b",
+          "#0e1013",
+          "#14161a",
+          "#1a1d22",
+          "#20242a",
+          "#3a3f47",
+          "#7f8590",
+          "#e3e5e8"
+        ]
+      },
+      "surface-raised": {
+        "role": "neutral",
+        "displayName": "Deep Graphite",
+        "canonical": "#101216",
+        "tonalRamp": [
+          "#060708",
+          "#0b0c0f",
+          "#101216",
+          "#16191e",
+          "#1d2026",
+          "#363b44",
+          "#7a808a",
+          "#dfe1e5"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#262a31",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#14161a",
+          "#1d2026",
+          "#262a31",
+          "#363b44",
+          "#5b616b",
+          "#a9aeb8",
+          "#f4f5f7"
+        ]
+      },
+      "ink": {
+        "role": "primary",
+        "displayName": "Paper White",
+        "canonical": "#f4f5f7",
+        "tonalRamp": [
+          "#1a1d22",
+          "#3a3f47",
+          "#5e646d",
+          "#828892",
+          "#a9aeb8",
+          "#c9cdd4",
+          "#e3e5e8",
+          "#f4f5f7"
+        ]
+      },
+      "ink-secondary": {
+        "role": "neutral",
+        "displayName": "Muted Silver",
+        "canonical": "#a9aeb8",
+        "tonalRamp": [
+          "#1a1d22",
+          "#343941",
+          "#4f555e",
+          "#6a707a",
+          "#868c96",
+          "#a9aeb8",
+          "#c9cdd4",
+          "#e7e9ec"
+        ]
+      },
+      "ink-tertiary": {
+        "role": "neutral",
+        "displayName": "Dim Silver",
+        "canonical": "#7f8590",
+        "tonalRamp": [
+          "#15181c",
+          "#292d33",
+          "#3d424a",
+          "#51575f",
+          "#666c75",
+          "#7f8590",
+          "#a9aeb8",
+          "#d6d8dd"
+        ]
+      },
+      "state-active": {
+        "role": "neutral",
+        "displayName": "Active Silver",
+        "canonical": "#dde0e5",
+        "tonalRamp": [
+          "#22252a",
+          "#3f444b",
+          "#5c626a",
+          "#7a8089",
+          "#999fa7",
+          "#b9bec5",
+          "#dde0e5",
+          "#f7f8f9"
+        ]
+      },
+      "state-pending": {
+        "role": "neutral",
+        "displayName": "Pending Silver",
+        "canonical": "#c3c8d0",
+        "tonalRamp": [
+          "#1e2126",
+          "#393d44",
+          "#545a62",
+          "#70767f",
+          "#8d939c",
+          "#a9b0b9",
+          "#c3c8d0",
+          "#eff1f3"
+        ]
+      },
+      "state-disabled": {
+        "role": "neutral",
+        "displayName": "Disabled Silver",
+        "canonical": "#8f959f",
+        "tonalRamp": [
+          "#171a1e",
+          "#2d3137",
+          "#444950",
+          "#5b6169",
+          "#727983",
+          "#8f959f",
+          "#b7bcc4",
+          "#e5e7ea"
+        ]
+      },
+      "focus": {
+        "role": "primary",
+        "displayName": "Focus White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#1a1d22",
+          "#3a3f47",
+          "#5e646d",
+          "#828892",
+          "#a9aeb8",
+          "#c9cdd4",
+          "#e3e5e8",
+          "#ffffff"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page title only."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Detail-leaf record name and largest in-page emphasis."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Table cells, form values, descriptions."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Table headers, summary labels, metadata labels, rail groups."
+      },
+      "numeric": {
+        "displayName": "Numeric",
+        "purpose": "Identifiers, dates, counts, ratios; tabular figures."
+      }
+    },
+    "shadows": [
+      {
+        "name": "leaf-lift",
+        "value": "0 24px 60px rgb(0 0 0 / 42%), 0 2px 8px rgb(0 0 0 / 30%)",
+        "purpose": "The right-hand detail leaf only."
+      }
+    ],
+    "motion": [
+      {
+        "name": "leaf-in",
+        "value": "opacity 0->1, translateX(8px)->0 over 180ms cubic-bezier(0.2, 0.8, 0.2, 1)",
+        "purpose": "The detail leaf pivots in from the hinge when the selected record changes."
+      },
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+        "purpose": "Default easing for state transitions."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animation: none",
+        "purpose": "All authored motion is removed under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "rail-collapse",
+        "value": "1180px",
+        "purpose": "The 248px rail collapses to 72px."
+      },
+      {
+        "name": "leaf-stack",
+        "value": "1024px",
+        "purpose": "Detail leaf stacks under the table; next responsive pass."
+      },
+      {
+        "name": "table-scroll",
+        "value": "900px",
+        "purpose": "Table scrolls horizontally without collapsing columns."
+      }
+    ],
+    "components": [
+      {
+        "name": "Primary Button",
+        "kind": "button",
+        "refersTo": "button-primary",
+        "description": "The only filled white action on a page.",
+        "html": "<button class=\"ds-btn-primary\">邀请用户</button>",
+        "css": ".ds-btn-primary{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border:1px solid #f4f5f7;border-radius:6px;background:#f4f5f7;color:#0a0b0d;font:600 12px/1.45 'Geist Variable, PingFang SC, Microsoft YaHei, sans-serif';cursor:pointer;transition:background 120ms ease}.ds-btn-primary:hover{background:#fff;border-color:#fff}.ds-btn-primary:focus-visible{outline:1px solid #fff;outline-offset:2px}"
+      },
+      {
+        "name": "Ghost Button",
+        "kind": "button",
+        "refersTo": "button-ghost",
+        "description": "Secondary and toolbar actions.",
+        "html": "<button class=\"ds-btn-ghost\">导出</button>",
+        "css": ".ds-btn-ghost{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border:1px solid #363b44;border-radius:6px;background:transparent;color:#a9aeb8;font:400 12px/1.45 'Geist Variable, PingFang SC, Microsoft YaHei, sans-serif';cursor:pointer}.ds-btn-ghost:hover{border-color:#7f8590;color:#f4f5f7}.ds-btn-ghost:focus-visible{outline:1px solid #fff;outline-offset:2px}"
+      },
+      {
+        "name": "Search Field",
+        "kind": "input",
+        "refersTo": "input",
+        "description": "Table-scope search, 30px control.",
+        "html": "<label class=\"ds-field\"><input type=\"search\" placeholder=\"按姓名、邮箱或 ID 搜索\" /></label>",
+        "css": ".ds-field{display:flex;align-items:center;width:240px;height:30px;padding:0 10px;border:1px solid #262a31;border-radius:6px;background:#101216}.ds-field:focus-within{border-color:#fff}.ds-field input{width:100%;border:0;outline:none;background:transparent;color:#f4f5f7;font:400 12px/1.45 'Geist Variable, PingFang SC, Microsoft YaHei, sans-serif'}.ds-field input::placeholder{color:#7f8590}"
+      },
+      {
+        "name": "Status Marks",
+        "kind": "custom",
+        "description": "State is a shape plus a label, never color alone.",
+        "html": "<div class=\"ds-statuses\"><span class=\"ds-status ds-status--active\"><i></i>启用</span><span class=\"ds-status ds-status--pending\"><i></i>待激活</span><span class=\"ds-status ds-status--disabled\"><i></i>已停用</span></div>",
+        "css": ".ds-statuses{display:flex;gap:18px;align-items:center}.ds-status{display:inline-flex;align-items:center;gap:7px;font:400 10.5px/1.45 'Geist Variable, PingFang SC, Microsoft YaHei, sans-serif'}.ds-status i{position:relative;width:6px;height:6px;border:1px solid currentColor}.ds-status--active{color:#dde0e5}.ds-status--active i{background:currentColor}.ds-status--pending{color:#c3c8d0}.ds-status--disabled{color:#8f959f}.ds-status--disabled i::after{content:'';position:absolute;left:-1px;top:2px;width:6px;height:1px;background:currentColor;transform:rotate(-45deg)}"
+      },
+      {
+        "name": "Tabs",
+        "kind": "nav",
+        "refersTo": "tab-active",
+        "description": "Status tabs with counts and a 2px active underline.",
+        "html": "<div class=\"ds-tabs\"><button class=\"is-active\">全部 <span>12</span></button><button>启用 <span>9</span></button><button>待激活 <span>2</span></button></div>",
+        "css": ".ds-tabs{display:flex;gap:26px;border-bottom:1px solid #262a31}.ds-tabs button{display:flex;align-items:center;gap:7px;height:38px;padding:0 1px;border:0;border-bottom:2px solid transparent;background:transparent;color:#7f8590;font:400 12px/1.45 'Geist Variable, PingFang SC, Microsoft YaHei, sans-serif';cursor:pointer}.ds-tabs button span{font-size:10px;font-variant-numeric:tabular-nums}.ds-tabs button.is-active{border-bottom-color:#f4f5f7;color:#f4f5f7}.ds-tabs button.is-active span{color:#a9aeb8}.ds-tabs button:focus-visible{outline:1px solid #fff;outline-offset:2px}"
+      },
+      {
+        "name": "Summary Strip",
+        "kind": "card",
+        "refersTo": "card",
+        "description": "Four compact metrics in one panel, not four floating cards.",
+        "html": "<div class=\"ds-summary\"><div><span>用户</span><b>12</b></div><div><span>启用</span><b>9</b></div><div><span>待激活</span><b>2</b></div><div><span>已启用 MFA</span><b>9<em>/12</em></b></div></div>",
+        "css": ".ds-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:hidden;border:1px solid #262a31;border-radius:8px;background:#14161a}.ds-summary>div{display:flex;flex-direction:column;gap:5px;padding:13px 16px;border-right:1px solid #262a31}.ds-summary>div:last-child{border-right:0}.ds-summary span{color:#7f8590;font:500 9.5px/1.3 'Geist Variable, PingFang SC, Microsoft YaHei, sans-serif';letter-spacing:.1em;text-transform:uppercase}.ds-summary b{color:#f4f5f7;font:500 20px/1.2 'Geist Variable, PingFang SC, Microsoft YaHei, sans-serif';letter-spacing:-.02em;font-variant-numeric:tabular-nums}.ds-summary b em{margin-left:2px;color:#7f8590;font-size:11px;font-style:normal}"
+      }
+    ],
+    "narrative": {
+      "northStar": "The Monochrome Hinge",
+      "overview": "Cardo is the hinge between identity, traffic, and servers. The interface is a black-and-white precision instrument: records sit in a dense index and pivot into a detail leaf along a single hairline hinge. Cloudflare Dashboard is the layout reference - grouped collapsible rail, top bar, page header, summary strip, tabs, table card, and a fixed right-hand detail leaf - not a palette reference. The surface is monochrome by decision: hierarchy is carried by value, weight, hairline geometry, and label, never by a chromatic accent.",
+      "keyCharacteristics": [
+        "Monochrome near-black surfaces, white primary actions, neutral gray hierarchy.",
+        "Cloudflare-style information architecture: grouped collapsible rail, top bar, summary strip, tabs, table card, right detail leaf.",
+        "44px table rows, 36px sticky headers, 30px controls, 34px buttons.",
+        "Hairline borders and tonal layering; one soft shadow on the detail leaf only.",
+        "The supplied logo's C-bracket + pin is the pivot marker; no other brand mark is invented.",
+        "Bilingual Chinese/English, Simplified Chinese default."
+      ],
+      "rules": [
+        {
+          "name": "The No-Chroma Rule",
+          "body": "No chromatic accent appears anywhere in the product UI. State and hierarchy are carried by value, weight, shape, and label.",
+          "section": "colors"
+        },
+        {
+          "name": "The White-Action Rule",
+          "body": "The primary action is the only filled white surface on a page. Secondary actions are hairline outlines; never introduce a colored primary or a second filled action.",
+          "section": "colors"
+        },
+        {
+          "name": "The Shape-Not-Color Rule",
+          "body": "Active is a filled square, pending a hollow square, disabled a hollow square with a diagonal strike; every mark is accompanied by its label.",
+          "section": "colors"
+        },
+        {
+          "name": "The Tabular Rule",
+          "body": "Every identifier, count, date, and numeric ratio uses tabular numerals; proportional figures in a table are a defect.",
+          "section": "typography"
+        },
+        {
+          "name": "The One Serif Rule",
+          "body": "No serif display type in the interface. The serif 枢 exists only inside the supplied logo artwork.",
+          "section": "typography"
+        },
+        {
+          "name": "The One Shadow Rule",
+          "body": "Only the detail leaf carries a shadow. Cards, summary strips, tables, buttons, and inputs are flat with hairlines.",
+          "section": "elevation"
+        },
+        {
+          "name": "The No-Glow Rule",
+          "body": "No colored shadows, halos, blurs, or glass. Depth comes from value and one soft black shadow.",
+          "section": "elevation"
+        }
+      ],
+      "dos": [
+        "Do keep every surface monochrome; use Paper White as the only filled primary action.",
+        "Do use the supplied C+pin mark as the pivot on the rail active item and the detail leaf.",
+        "Do keep the Cloudflare-style page order: header -> summary strip -> tabs -> table card + detail leaf.",
+        "Do keep 44px table rows, 36px sticky headers, 30px controls, and 8px cards.",
+        "Do set identifiers, dates, counts, and ratios in tabular numerals.",
+        "Do pair every status shape with its text label.",
+        "Do keep Chinese and English in one dictionary, Simplified Chinese by default.",
+        "Do show a 1px Focus White ring with 2px offset on every keyboard focus."
+      ],
+      "donts": [
+        "Don't use bronze, blue, green, amber, red, purple, or any chromatic accent - including for destructive actions; use a clear label and confirmation instead.",
+        "Don't use neon, glass, blur, pure black (#000), gradient text, or decorative background gradients.",
+        "Don't add colored border-left or border-right accents, colored shadows, or glow.",
+        "Don't use serif display type outside the 枢 inside the supplied logo.",
+        "Don't introduce floating metric cards, nested cards, pill-shaped containers, or emoji in place of icons.",
+        "Don't add navigation items or toolbar icons that do not have real behavior.",
+        "Don't change the logo's colors, proportions, or letterforms."
+      ]
+    }
+  }
+}

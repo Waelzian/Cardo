@@ -1,0 +1,20 @@
+.shell {
+  display: grid;
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.shell-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.shell-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 24px 32px 28px;
+}
