@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -94,7 +94,7 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
         string resourceId,
         CancellationToken cancellationToken)
     {
-        var path = $"apisix/admin/{ApisixResourceKinds.Path(kind)}/{Uri.EscapeDataString(resourceId)}";
+        var path = $"apisix/admin/{ApisixResourceKinds.ResourcePath(kind, resourceId)}";
         using var request = CreateRequest(connection, HttpMethod.Get, path, connection.ViewerKey);
         using var response = await httpClient.SendAsync(request, cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -152,6 +152,71 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
         return result;
     }
 
+    /// <summary>读取插件 schema 全集；subsystem=stream 时返回 stream 插件。</summary>
+    public async Task<IReadOnlyDictionary<string, JsonObject>> GetPluginSchemasAsync(
+        ApisixConnection connection,
+        string? subsystem,
+        CancellationToken cancellationToken)
+    {
+        var query = string.IsNullOrWhiteSpace(subsystem)
+            ? "?all=true"
+            : $"?all=true&subsystem={Uri.EscapeDataString(subsystem)}";
+        using var request = CreateRequest(
+            connection,
+            HttpMethod.Get,
+            "apisix/admin/plugins" + query,
+            connection.ViewerKey);
+        using var response = await httpClient.SendAsync(request, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new ApisixException((int)response.StatusCode, Summarize(body, (int)response.StatusCode));
+        }
+
+        if (JsonNode.Parse(body) is not JsonObject root)
+        {
+            return new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        }
+
+        var result = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+
+        foreach (var pair in root)
+        {
+            if (pair.Value is not JsonObject entry)
+            {
+                continue;
+            }
+
+            var schema = entry["schema"] as JsonObject ?? entry;
+            result[pair.Key] = (JsonObject)schema.DeepClone();
+        }
+
+        return result;
+    }
+
+    /// <summary>读取某个消费者的凭据列表。</summary>
+    public async Task<IReadOnlyList<ApisixObservedResource>> ListCredentialsAsync(
+        ApisixConnection connection,
+        string username,
+        CancellationToken cancellationToken)
+    {
+        var path = $"apisix/admin/consumers/{Uri.EscapeDataString(username)}/credentials"
+                   + $"?page=1&page_size={PageSize}";
+        using var request = CreateRequest(connection, HttpMethod.Get, path, connection.ViewerKey);
+        using var response = await httpClient.SendAsync(request, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new ApisixException(
+                (int)response.StatusCode,
+                Summarize(body, (int)response.StatusCode));
+        }
+
+        return ParseList(ApisixResourceKinds.Credential, body);
+    }
+
     public async Task<ApisixWriteResult> PutResourceAsync(
         ApisixConnection connection,
         string kind,
@@ -159,7 +224,7 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
         JsonNode body,
         CancellationToken cancellationToken)
     {
-        var path = $"apisix/admin/{ApisixResourceKinds.Path(kind)}/{Uri.EscapeDataString(resourceId)}";
+        var path = $"apisix/admin/{ApisixResourceKinds.ResourcePath(kind, resourceId)}";
         using var request = CreateRequest(connection, HttpMethod.Put, path, connection.AdminKey);
         request.Content = new StringContent(body.ToJsonString(JsonOptions), Encoding.UTF8, "application/json");
 
@@ -188,7 +253,7 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
         string resourceId,
         CancellationToken cancellationToken)
     {
-        var path = $"apisix/admin/{ApisixResourceKinds.Path(kind)}/{Uri.EscapeDataString(resourceId)}";
+        var path = $"apisix/admin/{ApisixResourceKinds.ResourcePath(kind, resourceId)}";
         using var request = CreateRequest(connection, HttpMethod.Delete, path, connection.AdminKey);
         using var response = await httpClient.SendAsync(request, cancellationToken);
         var text = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -206,9 +271,17 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
 
     public async Task<IReadOnlyList<string>> ListPluginsAsync(
         ApisixConnection connection,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? subsystem = null)
     {
-        using var request = CreateRequest(connection, HttpMethod.Get, "apisix/admin/plugins/list", connection.ViewerKey);
+        var query = string.IsNullOrWhiteSpace(subsystem)
+            ? string.Empty
+            : $"?subsystem={Uri.EscapeDataString(subsystem)}";
+        using var request = CreateRequest(
+            connection,
+            HttpMethod.Get,
+            "apisix/admin/plugins/list" + query,
+            connection.ViewerKey);
         using var response = await httpClient.SendAsync(request, cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
 

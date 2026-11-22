@@ -15,10 +15,13 @@ public sealed class ApisixOptions
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(10);
 }
 
-/// <summary>身份边缘 forward-auth 地址；编译 bearer 路由时写入 APISIX 插件配置。</summary>
+/// <summary>身份边缘 forward-auth 地址与共享密钥；编译 bearer 路由时写入 APISIX 插件配置。</summary>
 public sealed class IdentityEdgeOptions
 {
     public const string SectionName = "Gateway:IdentityEdge";
 
     public string AuthorizeUrl { get; set; } = "http://cardo-identity-edge:5081/internal/authorize";
+
+    /// <summary>APISIX 调用边缘时注入的共享密钥；空表示未启用（仅本机演示）。</summary>
+    public string EdgeSharedKey { get; set; } = "cardo-dev-edge-key";
 }

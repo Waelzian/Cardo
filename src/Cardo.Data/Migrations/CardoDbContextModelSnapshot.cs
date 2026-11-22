@@ -82,6 +82,87 @@ namespace Cardo.Data.Migrations
                     b.ToTable("audit_events", "platform");
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.CertificateIssuer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AccountEmail")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("account_email");
+
+                    b.Property<string>("AccountKeyCiphertext")
+                        .HasColumnType("text")
+                        .HasColumnName("account_key_ciphertext");
+
+                    b.Property<string>("AcmeDirectory")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("acme_directory");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("ProviderCredentialsCiphertext")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("provider_credentials_ciphertext");
+
+                    b.Property<int>("RenewalLeadDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("renewal_lead_days");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_certificate_issuers");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_certificate_issuers_name");
+
+                    b.ToTable("certificate_issuers", "control", t =>
+                        {
+                            t.HasCheckConstraint("ck_certificate_issuers_directory", "acme_directory IN ('letsencrypt-staging', 'letsencrypt-production') OR acme_directory ~ '^https?://'");
+
+                            t.HasCheckConstraint("ck_certificate_issuers_provider", "provider IN ('cloudflare', 'aliyun')");
+                        });
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.ConfigSnapshot", b =>
                 {
                     b.Property<Guid>("Id")
@@ -409,6 +490,345 @@ namespace Cardo.Data.Migrations
                     b.ToTable("applications", "gateway");
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayCertificate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.PrimitiveCollection<List<string>>("AcmeDomains")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("acme_domains");
+
+                    b.Property<Guid?>("AcmeIssuerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("acme_issuer_id");
+
+                    b.Property<bool>("AutoRenew")
+                        .HasColumnType("boolean")
+                        .HasColumnName("auto_renew");
+
+                    b.Property<string>("ClientCa")
+                        .HasColumnType("text")
+                        .HasColumnName("client_ca");
+
+                    b.Property<int>("ClientDepth")
+                        .HasColumnType("integer")
+                        .HasColumnName("client_depth");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<DateTimeOffset?>("LastAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_attempt_at");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateTimeOffset?>("LastIssuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_issued_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset?>("NotBefore")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("not_before");
+
+                    b.Property<string>("Pairs")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("pairs");
+
+                    b.Property<int>("RenewalFailures")
+                        .HasColumnType("integer")
+                        .HasColumnName("renewal_failures");
+
+                    b.PrimitiveCollection<List<string>>("Snis")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("snis");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("source");
+
+                    b.PrimitiveCollection<List<string>>("SslProtocols")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("ssl_protocols");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<bool>("SystemManaged")
+                        .HasColumnType("boolean")
+                        .HasColumnName("system_managed");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("Usage")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("usage");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_certificates");
+
+                    b.HasIndex("AcmeIssuerId")
+                        .HasDatabaseName("ix_certificates_acme_issuer_id");
+
+                    b.HasIndex("DeploymentId")
+                        .HasDatabaseName("ix_certificates_deployment_id");
+
+                    b.HasIndex("DeploymentId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_certificates_deployment_id_name");
+
+                    b.HasIndex("Source", "AutoRenew", "ExpiresAt")
+                        .HasDatabaseName("ix_certificates_source_auto_renew_expires_at");
+
+                    b.ToTable("certificates", "gateway", t =>
+                        {
+                            t.HasCheckConstraint("ck_certificates_server_sni", "source <> 'manual' OR usage <> 'server' OR cardinality(snis) > 0");
+
+                            t.HasCheckConstraint("ck_certificates_source", "source IN ('manual', 'acme')");
+
+                            t.HasCheckConstraint("ck_certificates_status", "status IN ('pending', 'issuing', 'issued', 'failed', 'expiring', 'expired', 'sync_failed')");
+
+                            t.HasCheckConstraint("ck_certificates_usage", "usage IN ('server', 'client')");
+                        });
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayConsumer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ConsumerGroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("consumer_group_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("display_name");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("username");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_consumers");
+
+                    b.HasIndex("ConsumerGroupId")
+                        .HasDatabaseName("ix_consumers_consumer_group_id");
+
+                    b.HasIndex("DeploymentId", "Username")
+                        .IsUnique()
+                        .HasDatabaseName("ix_consumers_deployment_id_username");
+
+                    b.ToTable("consumers", "gateway");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayConsumerCredential", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ConsumerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("consumer_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("KeyCiphertext")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("key_ciphertext");
+
+                    b.Property<string>("KeyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("key_hash");
+
+                    b.Property<string>("KeyPrefix")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("key_prefix");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_consumer_credentials");
+
+                    b.HasIndex("KeyHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_consumer_credentials_key_hash");
+
+                    b.HasIndex("ConsumerId", "RevokedAt")
+                        .HasDatabaseName("ix_consumer_credentials_consumer_id_revoked_at");
+
+                    b.ToTable("consumer_credentials", "gateway");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayConsumerGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Plugins")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("plugins");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_consumer_groups");
+
+                    b.HasIndex("DeploymentId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_consumer_groups_deployment_id_name");
+
+                    b.ToTable("consumer_groups", "gateway");
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.GatewayDeployment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -438,6 +858,11 @@ namespace Cardo.Data.Migrations
                     b.Property<Guid?>("CreatedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
+
+                    b.Property<string>("DataPlaneUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("data_plane_url");
 
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone")
@@ -472,6 +897,15 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
+                    b.Property<string>("PluginCatalogHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("plugin_catalog_hash");
+
+                    b.Property<DateTimeOffset?>("PluginCatalogUpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("plugin_catalog_updated_at");
+
                     b.Property<string>("PluginInventoryHash")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
@@ -480,6 +914,19 @@ namespace Cardo.Data.Migrations
                     b.Property<int>("SortOrder")
                         .HasColumnType("integer")
                         .HasColumnName("sort_order");
+
+                    b.Property<string>("StreamProbeError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("stream_probe_error");
+
+                    b.Property<DateTimeOffset?>("StreamProbedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("stream_probed_at");
+
+                    b.Property<bool?>("StreamSupported")
+                        .HasColumnType("boolean")
+                        .HasColumnName("stream_supported");
 
                     b.Property<Guid?>("TargetReleaseId")
                         .HasColumnType("uuid")
@@ -578,6 +1025,121 @@ namespace Cardo.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayGlobalPlugin", b =>
+                {
+                    b.Property<Guid>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Plugins")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("plugins");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("DeploymentId")
+                        .HasName("pk_global_plugins");
+
+                    b.ToTable("global_plugins", "gateway");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayPluginCatalogEntry", b =>
+                {
+                    b.Property<Guid>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Schema")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("schema");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("DeploymentId", "Name")
+                        .HasName("pk_plugin_catalog");
+
+                    b.HasIndex("DeploymentId")
+                        .HasDatabaseName("ix_plugin_catalog_deployment_id");
+
+                    b.ToTable("plugin_catalog", "gateway");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayPluginSecret", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Ciphertext")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("ciphertext");
+
+                    b.Property<Guid>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<string>("FieldPath")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("field_path");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("owner_id");
+
+                    b.Property<string>("OwnerKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("owner_kind");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_plugin_secrets");
+
+                    b.HasIndex("DeploymentId")
+                        .HasDatabaseName("ix_plugin_secrets_deployment_id");
+
+                    b.HasIndex("OwnerKind", "OwnerId", "FieldPath")
+                        .IsUnique()
+                        .HasDatabaseName("ix_plugin_secrets_owner_kind_owner_id_field_path");
+
+                    b.ToTable("plugin_secrets", "gateway");
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.GatewayRelease", b =>
                 {
                     b.Property<Guid>("Id")
@@ -633,6 +1195,12 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("previous_release_id");
 
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("scope");
+
                     b.Property<Guid?>("SnapshotId")
                         .HasColumnType("uuid")
                         .HasColumnName("snapshot_id");
@@ -685,6 +1253,10 @@ namespace Cardo.Data.Migrations
 
                     b.ToTable("releases", "gateway", t =>
                         {
+                            t.HasCheckConstraint("ck_releases_scope", "scope IN ('full', 'certificates', 'credentials')");
+
+                            t.HasCheckConstraint("ck_releases_source", "source IN ('publish', 'rollback', 'acme', 'credential_sync')");
+
                             t.HasCheckConstraint("ck_releases_status", "status IN ('queued', 'applying', 'converged', 'rolled_back', 'blocked', 'inconsistent')");
                         });
                 });
@@ -717,6 +1289,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("description");
 
+                    b.Property<bool>("EnableWebsocket")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enable_websocket");
+
                     b.Property<bool>("Enabled")
                         .HasColumnType("boolean")
                         .HasColumnName("enabled");
@@ -725,6 +1301,17 @@ namespace Cardo.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text[]")
                         .HasColumnName("hosts");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("MethodScopes")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("method_scopes");
 
                     b.PrimitiveCollection<List<string>>("Methods")
                         .IsRequired()
@@ -737,17 +1324,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
-                    b.Property<string>("Path")
+                    b.Property<string>("Paths")
                         .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
-                        .HasColumnName("path");
-
-                    b.Property<string>("PathType")
-                        .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)")
-                        .HasColumnName("path_type");
+                        .HasColumnType("jsonb")
+                        .HasColumnName("paths");
 
                     b.Property<string>("Plugins")
                         .IsRequired()
@@ -764,18 +1344,56 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("protection");
 
-                    b.PrimitiveCollection<List<string>>("RequiredScopes")
+                    b.Property<string>("RemoteAddr")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("remote_addr");
+
+                    b.PrimitiveCollection<List<string>>("RemoteAddrs")
                         .IsRequired()
                         .HasColumnType("text[]")
-                        .HasColumnName("required_scopes");
+                        .HasColumnName("remote_addrs");
+
+                    b.Property<string>("ServerAddr")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("server_addr");
+
+                    b.Property<int?>("ServerPort")
+                        .HasColumnType("integer")
+                        .HasColumnName("server_port");
+
+                    b.Property<string>("Sni")
+                        .HasMaxLength(253)
+                        .HasColumnType("character varying(253)")
+                        .HasColumnName("sni");
+
+                    b.PrimitiveCollection<List<string>>("Snis")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("snis");
+
+                    b.Property<bool>("TlsPassthrough")
+                        .HasColumnType("boolean")
+                        .HasColumnName("tls_passthrough");
+
+                    b.Property<string>("TrafficSplit")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("traffic_split");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
-                    b.Property<Guid>("UpstreamClusterId")
+                    b.Property<Guid?>("UpstreamClusterId")
                         .HasColumnType("uuid")
                         .HasColumnName("upstream_cluster_id");
+
+                    b.Property<string>("Vars")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("vars");
 
                     b.Property<uint>("xmin")
                         .IsConcurrencyToken()
@@ -798,9 +1416,57 @@ namespace Cardo.Data.Migrations
 
                     b.ToTable("routes", "gateway", t =>
                         {
-                            t.HasCheckConstraint("ck_routes_path_type", "path_type IN ('exact', 'prefix')");
+                            t.HasCheckConstraint("ck_routes_kind", "kind IN ('http', 'stream')");
 
-                            t.HasCheckConstraint("ck_routes_protection", "protection IN ('bearer', 'public')");
+                            t.HasCheckConstraint("ck_routes_protection", "protection IN ('bearer', 'public', 'api_key')");
+
+                            t.HasCheckConstraint("ck_routes_stream_protection", "kind <> 'stream' OR protection = 'public'");
+                        });
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayRouteConsumerBinding", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ConsumerGroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("consumer_group_id");
+
+                    b.Property<Guid?>("ConsumerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("consumer_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("RouteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("route_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_route_consumer_bindings");
+
+                    b.HasIndex("ConsumerGroupId")
+                        .HasDatabaseName("ix_route_consumer_bindings_consumer_group_id");
+
+                    b.HasIndex("ConsumerId")
+                        .HasDatabaseName("ix_route_consumer_bindings_consumer_id");
+
+                    b.HasIndex("RouteId", "ConsumerGroupId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_route_consumer_bindings_route_id_consumer_group_id");
+
+                    b.HasIndex("RouteId", "ConsumerId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_route_consumer_bindings_route_id_consumer_id");
+
+                    b.ToTable("route_consumer_bindings", "gateway", t =>
+                        {
+                            t.HasCheckConstraint("ck_route_consumer_bindings_target", "(consumer_id IS NOT NULL AND consumer_group_id IS NULL) OR (consumer_id IS NULL AND consumer_group_id IS NOT NULL)");
                         });
                 });
 
@@ -819,16 +1485,16 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("enabled");
 
+                    b.Property<string>("MethodScopes")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("method_scopes");
+
                     b.Property<string>("Protection")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("protection");
-
-                    b.Property<string>("RequiredScopes")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("required_scopes");
 
                     b.Property<string>("ResourceIdentifier")
                         .HasMaxLength(512)
@@ -880,6 +1546,16 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("description");
 
+                    b.Property<string>("HashKey")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("hash_key");
+
+                    b.Property<string>("HashOn")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("hash_on");
+
                     b.Property<bool>("HealthCheckEnabled")
                         .HasColumnType("boolean")
                         .HasColumnName("health_check_enabled");
@@ -902,9 +1578,28 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("health_check_timeout");
 
+                    b.Property<string>("HealthCheckType")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("health_check_type");
+
                     b.Property<int>("HealthCheckUnhealthy")
                         .HasColumnType("integer")
                         .HasColumnName("health_check_unhealthy");
+
+                    b.Property<decimal>("KeepalivePoolIdleTimeout")
+                        .HasPrecision(6, 3)
+                        .HasColumnType("numeric(6,3)")
+                        .HasColumnName("keepalive_pool_idle_timeout");
+
+                    b.Property<int>("KeepalivePoolRequests")
+                        .HasColumnType("integer")
+                        .HasColumnName("keepalive_pool_requests");
+
+                    b.Property<int>("KeepalivePoolSize")
+                        .HasColumnType("integer")
+                        .HasColumnName("keepalive_pool_size");
 
                     b.Property<string>("LbType")
                         .IsRequired()
@@ -924,6 +1619,36 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("pass_host");
 
+                    b.Property<bool>("PassiveHealthCheckEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("passive_health_check_enabled");
+
+                    b.PrimitiveCollection<List<int>>("PassiveHealthyHttpStatuses")
+                        .IsRequired()
+                        .HasColumnType("integer[]")
+                        .HasColumnName("passive_healthy_http_statuses");
+
+                    b.Property<int>("PassiveHealthySuccesses")
+                        .HasColumnType("integer")
+                        .HasColumnName("passive_healthy_successes");
+
+                    b.Property<int>("PassiveUnhealthyHttpFailures")
+                        .HasColumnType("integer")
+                        .HasColumnName("passive_unhealthy_http_failures");
+
+                    b.PrimitiveCollection<List<int>>("PassiveUnhealthyHttpStatuses")
+                        .IsRequired()
+                        .HasColumnType("integer[]")
+                        .HasColumnName("passive_unhealthy_http_statuses");
+
+                    b.Property<int>("PassiveUnhealthyTcpFailures")
+                        .HasColumnType("integer")
+                        .HasColumnName("passive_unhealthy_tcp_failures");
+
+                    b.Property<int>("PassiveUnhealthyTimeouts")
+                        .HasColumnType("integer")
+                        .HasColumnName("passive_unhealthy_timeouts");
+
                     b.Property<decimal>("ReadTimeout")
                         .HasPrecision(6, 3)
                         .HasColumnType("numeric(6,3)")
@@ -932,6 +1657,11 @@ namespace Cardo.Data.Migrations
                     b.Property<int>("Retries")
                         .HasColumnType("integer")
                         .HasColumnName("retries");
+
+                    b.Property<decimal?>("RetryTimeout")
+                        .HasPrecision(6, 3)
+                        .HasColumnType("numeric(6,3)")
+                        .HasColumnName("retry_timeout");
 
                     b.Property<string>("Scheme")
                         .IsRequired()
@@ -944,6 +1674,18 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("numeric(6,3)")
                         .HasColumnName("send_timeout");
 
+                    b.Property<string>("TlsCaCerts")
+                        .HasColumnType("text")
+                        .HasColumnName("tls_ca_certs");
+
+                    b.Property<Guid?>("TlsClientCertId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tls_client_cert_id");
+
+                    b.Property<bool?>("TlsVerify")
+                        .HasColumnType("boolean")
+                        .HasColumnName("tls_verify");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -952,6 +1694,18 @@ namespace Cardo.Data.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)")
                         .HasColumnName("upstream_host");
+
+                    b.Property<bool>("WarmUpEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("warm_up_enabled");
+
+                    b.Property<int>("WarmUpMinWeightPercent")
+                        .HasColumnType("integer")
+                        .HasColumnName("warm_up_min_weight_percent");
+
+                    b.Property<int>("WarmUpSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("warm_up_seconds");
 
                     b.Property<uint>("xmin")
                         .IsConcurrencyToken()
@@ -965,13 +1719,22 @@ namespace Cardo.Data.Migrations
                     b.HasIndex("DeploymentId")
                         .HasDatabaseName("ix_upstream_clusters_deployment_id");
 
+                    b.HasIndex("TlsClientCertId")
+                        .HasDatabaseName("ix_upstream_clusters_tls_client_cert_id");
+
                     b.HasIndex("DeploymentId", "Name")
                         .IsUnique()
                         .HasDatabaseName("ix_upstream_clusters_deployment_id_name");
 
                     b.ToTable("upstream_clusters", "gateway", t =>
                         {
-                            t.HasCheckConstraint("ck_upstream_clusters_lb_type", "lb_type IN ('roundrobin', 'least_conn')");
+                            t.HasCheckConstraint("ck_upstream_clusters_hash_on", "hash_on IS NULL OR hash_on IN ('vars', 'header', 'cookie', 'consumer')");
+
+                            t.HasCheckConstraint("ck_upstream_clusters_health_type", "health_check_type IN ('http', 'https', 'tcp')");
+
+                            t.HasCheckConstraint("ck_upstream_clusters_lb_type", "lb_type IN ('roundrobin', 'least_conn', 'chash', 'ewma')");
+
+                            t.HasCheckConstraint("ck_upstream_clusters_scheme", "scheme IN ('http', 'https', 'grpc', 'grpcs', 'ws', 'wss', 'kafka', 'tcp', 'udp', 'tls')");
                         });
                 });
 
@@ -1010,8 +1773,8 @@ namespace Cardo.Data.Migrations
                         .HasColumnName("kind");
 
                     b.Property<string>("ResourceId")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
                         .HasColumnName("resource_id");
 
                     b.Property<string>("Body")
@@ -1775,6 +2538,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("after_hash");
 
+                    b.Property<string>("AfterSecrets")
+                        .HasColumnType("text")
+                        .HasColumnName("after_secrets");
+
                     b.Property<string>("Before")
                         .HasColumnType("jsonb")
                         .HasColumnName("before");
@@ -1783,6 +2550,10 @@ namespace Cardo.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("before_hash");
+
+                    b.Property<string>("BeforeSecrets")
+                        .HasColumnType("text")
+                        .HasColumnName("before_secrets");
 
                     b.Property<string>("CompensationStatus")
                         .HasMaxLength(20)
@@ -1818,8 +2589,8 @@ namespace Cardo.Data.Migrations
                         .HasColumnName("release_id");
 
                     b.Property<string>("ResourceId")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
                         .HasColumnName("resource_id");
 
                     b.Property<int>("Sequence")
@@ -1974,8 +2745,8 @@ namespace Cardo.Data.Migrations
                         .HasColumnName("kind");
 
                     b.Property<string>("ResourceId")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
                         .HasColumnName("resource_id");
 
                     b.Property<string>("Body")
@@ -1998,6 +2769,50 @@ namespace Cardo.Data.Migrations
                         .HasName("pk_snapshot_resources");
 
                     b.ToTable("snapshot_resources", "gateway");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.SnapshotSecret", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Ciphertext")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("ciphertext");
+
+                    b.Property<string>("FieldPath")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("field_path");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("ResourceId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("resource_id");
+
+                    b.Property<Guid>("SnapshotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("snapshot_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_snapshot_secrets");
+
+                    b.HasIndex("SnapshotId", "Kind", "ResourceId", "FieldPath")
+                        .IsUnique()
+                        .HasDatabaseName("ix_snapshot_secrets_snapshot_id_kind_resource_id_field_path");
+
+                    b.ToTable("snapshot_secrets", "gateway");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.User", b =>
@@ -2184,6 +2999,70 @@ namespace Cardo.Data.Migrations
                     b.Navigation("Deployment");
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayCertificate", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.CertificateIssuer", "AcmeIssuer")
+                        .WithMany()
+                        .HasForeignKey("AcmeIssuerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_certificates_certificate_issuers_acme_issuer_id");
+
+                    b.HasOne("Cardo.Data.Entities.GatewayDeployment", "Deployment")
+                        .WithMany()
+                        .HasForeignKey("DeploymentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_certificates_gateway_deployments_deployment_id");
+
+                    b.Navigation("AcmeIssuer");
+
+                    b.Navigation("Deployment");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayConsumer", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.GatewayConsumerGroup", "ConsumerGroup")
+                        .WithMany("Consumers")
+                        .HasForeignKey("ConsumerGroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_consumers_gateway_consumer_groups_consumer_group_id");
+
+                    b.HasOne("Cardo.Data.Entities.GatewayDeployment", "Deployment")
+                        .WithMany()
+                        .HasForeignKey("DeploymentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_consumers_gateway_deployments_deployment_id");
+
+                    b.Navigation("ConsumerGroup");
+
+                    b.Navigation("Deployment");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayConsumerCredential", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.GatewayConsumer", "Consumer")
+                        .WithMany("Credentials")
+                        .HasForeignKey("ConsumerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_consumer_credentials_consumers_consumer_id");
+
+                    b.Navigation("Consumer");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayConsumerGroup", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.GatewayDeployment", "Deployment")
+                        .WithMany()
+                        .HasForeignKey("DeploymentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_consumer_groups_gateway_deployments_deployment_id");
+
+                    b.Navigation("Deployment");
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.GatewayDeployment", b =>
                 {
                     b.HasOne("Cardo.Data.Entities.ControlEnvironment", "Environment")
@@ -2206,6 +3085,18 @@ namespace Cardo.Data.Migrations
                         .HasConstraintName("fk_destinations_gateway_upstream_clusters_cluster_id");
 
                     b.Navigation("Cluster");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayGlobalPlugin", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.GatewayDeployment", "Deployment")
+                        .WithOne()
+                        .HasForeignKey("Cardo.Data.Entities.GatewayGlobalPlugin", "DeploymentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_global_plugins_gateway_deployments_deployment_id");
+
+                    b.Navigation("Deployment");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.GatewayRelease", b =>
@@ -2239,7 +3130,6 @@ namespace Cardo.Data.Migrations
                         .WithMany()
                         .HasForeignKey("UpstreamClusterId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
                         .HasConstraintName("fk_routes_gateway_upstream_clusters_upstream_cluster_id");
 
                     b.Navigation("Application");
@@ -2247,6 +3137,34 @@ namespace Cardo.Data.Migrations
                     b.Navigation("Deployment");
 
                     b.Navigation("UpstreamCluster");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayRouteConsumerBinding", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.GatewayConsumerGroup", "ConsumerGroup")
+                        .WithMany()
+                        .HasForeignKey("ConsumerGroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_route_consumer_bindings_consumer_groups_consumer_group_id");
+
+                    b.HasOne("Cardo.Data.Entities.GatewayConsumer", "Consumer")
+                        .WithMany()
+                        .HasForeignKey("ConsumerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_route_consumer_bindings_consumers_consumer_id");
+
+                    b.HasOne("Cardo.Data.Entities.GatewayRoute", "Route")
+                        .WithMany("ConsumerBindings")
+                        .HasForeignKey("RouteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_route_consumer_bindings_routes_route_id");
+
+                    b.Navigation("Consumer");
+
+                    b.Navigation("ConsumerGroup");
+
+                    b.Navigation("Route");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.GatewayUpstreamCluster", b =>
@@ -2258,7 +3176,15 @@ namespace Cardo.Data.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_upstream_clusters_gateway_deployments_deployment_id");
 
+                    b.HasOne("Cardo.Data.Entities.GatewayCertificate", "TlsClientCertificate")
+                        .WithMany()
+                        .HasForeignKey("TlsClientCertId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_upstream_clusters_certificates_tls_client_cert_id");
+
                     b.Navigation("Deployment");
+
+                    b.Navigation("TlsClientCertificate");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.GroupMember", b =>
@@ -2476,6 +3402,18 @@ namespace Cardo.Data.Migrations
                     b.Navigation("Snapshot");
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.SnapshotSecret", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.ConfigSnapshot", "Snapshot")
+                        .WithMany()
+                        .HasForeignKey("SnapshotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_snapshot_secrets_config_snapshots_snapshot_id");
+
+                    b.Navigation("Snapshot");
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.ConfigSnapshot", b =>
                 {
                     b.Navigation("Resources");
@@ -2491,6 +3429,16 @@ namespace Cardo.Data.Migrations
                     b.Navigation("Routes");
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayConsumer", b =>
+                {
+                    b.Navigation("Credentials");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayConsumerGroup", b =>
+                {
+                    b.Navigation("Consumers");
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.GatewayDeployment", b =>
                 {
                     b.Navigation("Credential");
@@ -2499,6 +3447,11 @@ namespace Cardo.Data.Migrations
             modelBuilder.Entity("Cardo.Data.Entities.GatewayRelease", b =>
                 {
                     b.Navigation("Steps");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayRoute", b =>
+                {
+                    b.Navigation("ConsumerBindings");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.GatewayUpstreamCluster", b =>

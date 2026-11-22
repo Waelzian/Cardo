@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cardo.Data;
 using Cardo.Data.Entities;
@@ -24,6 +24,8 @@ public sealed class ReconcileService(
     ApisixObservedReader observedReader,
     ApisixPrecheckService precheck,
     ApisixAdminClient apisix,
+    PluginSchemaStore pluginSchemas,
+    Security.GatewaySecretProtector protector,
     ClusterLeaseStore leases,
     AuditEventWriter audit,
     IClock clock)
@@ -112,7 +114,8 @@ public sealed class ReconcileService(
                 return await FinishAsync(run, ReconcileRunStatuses.Failed, "缺少部署凭据。", steps, actor, cancellationToken);
             }
 
-            var desired = ParseDesired(snapshot);
+            var secrets = await LoadSecretsAsync(snapshot.Id, cancellationToken);
+            var desired = ParseDesired(snapshot, secrets);
 
             if (desired is null)
             {
@@ -120,9 +123,18 @@ public sealed class ReconcileService(
             }
 
             var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+            var schemas = await pluginSchemas.GetHttpSchemasAsync(deploymentId, cancellationToken);
+            var priorSecrets = await LoadPriorSecretsAsync(deployment, cancellationToken);
             var remote = await precheck.CheckAsync(
                 deployment,
-                desired.Select(x => new CompiledResource(x.Kind, x.ResourceId, (JsonObject)x.Body, x.Hash)).ToList(),
+                desired.Select(x => new CompiledResource(
+                        x.Kind,
+                        x.ResourceId,
+                        (JsonObject)x.Body,
+                        x.Hash,
+                        x.Secrets,
+                        []))
+                    .ToList(),
                 cancellationToken);
 
             if (!remote.Ok)
@@ -131,10 +143,14 @@ public sealed class ReconcileService(
                 return await FinishAsync(run, ReconcileRunStatuses.Failed, error, steps, actor, cancellationToken);
             }
 
-            var observed = await observedReader.ReadAsync(connection, deploymentId, cancellationToken);
+            var observed = await observedReader.ReadAsync(
+                connection,
+                deploymentId,
+                schemas,
+                cancellationToken);
             var sequence = 0;
 
-            foreach (var operation in BuildOperations(desired, observed))
+            foreach (var operation in BuildOperations(desired, observed, priorSecrets))
             {
                 sequence++;
                 var step = await ExecuteAsync(
@@ -164,7 +180,11 @@ public sealed class ReconcileService(
                         cancellationToken);
                 }
 
-                applied.Add(new AppliedStep(operation.Kind, operation.ResourceId, operation.Before));
+                applied.Add(new AppliedStep(
+                    operation.Kind,
+                    operation.ResourceId,
+                    operation.Before,
+                    operation.BeforeSecrets));
             }
 
             foreach (var resource in desired)
@@ -178,7 +198,9 @@ public sealed class ReconcileService(
 
                 var ok = read.Ok
                          && read.Value is not null
-                         && ApisixVerification.Matches(resource.Body, read.Value);
+                         && ApisixVerification.MatchesManaged(
+                             resource.Body,
+                             ObservedSanitizer.Sanitize(resource.Kind, read.Value, schemas));
 
                 steps.Add(StepJson(sequence, ReleaseStepPhases.Verify, ReleaseStepActions.Verify, resource.Kind, resource.ResourceId, read.StatusCode, ok ? null : "读回不一致。", null));
 
@@ -232,7 +254,7 @@ public sealed class ReconcileService(
                     connection,
                     ReleaseCompensation.ApiKind(operation.Kind),
                     operation.ResourceId,
-                    operation.After!,
+                    WithSecrets(operation.After!, operation.Secrets),
                     cancellationToken);
 
             steps.Add(StepJson(
@@ -289,7 +311,7 @@ public sealed class ReconcileService(
                         connection,
                         ReleaseCompensation.ApiKind(step.Kind),
                         step.ResourceId,
-                        step.Before,
+                        WithSecrets(step.Before, step.BeforeSecrets),
                         cancellationToken);
 
                 if (!result.Ok)
@@ -353,11 +375,15 @@ public sealed class ReconcileService(
         return ToResponse(run);
     }
 
-    private static List<DesiredResource>? ParseDesired(ConfigSnapshot snapshot)
+    private static List<DesiredResource>? ParseDesired(
+        ConfigSnapshot snapshot,
+        IReadOnlyDictionary<string, IReadOnlyList<CompiledSecret>> secrets)
     {
         var result = new List<DesiredResource>();
 
-        foreach (var resource in snapshot.Resources)
+        foreach (var resource in snapshot.Resources
+                     .OrderBy(x => SnapshotResourceKinds.Order(x.Kind))
+                     .ThenBy(x => x.ResourceId, StringComparer.Ordinal))
         {
             try
             {
@@ -367,7 +393,13 @@ public sealed class ReconcileService(
                     return null;
                 }
 
-                result.Add(new DesiredResource(resource.Kind, resource.ResourceId, body, resource.Hash));
+                result.Add(new DesiredResource(
+                    resource.Kind,
+                    resource.ResourceId,
+                    body,
+                    resource.Hash,
+                    secrets.GetValueOrDefault(
+                        $"{resource.Kind}:{resource.ResourceId}") ?? []));
             }
             catch (JsonException)
             {
@@ -380,14 +412,18 @@ public sealed class ReconcileService(
 
     private static List<Operation> BuildOperations(
         IReadOnlyList<DesiredResource> desired,
-        IReadOnlyDictionary<string, ObservedState> observed)
+        IReadOnlyDictionary<string, ObservedState> observed,
+        IReadOnlyDictionary<string, IReadOnlyList<CompiledSecret>> priorSecrets)
     {
         var operations = new List<Operation>();
 
-        foreach (var resource in desired.Where(x => x.Kind == "upstream")
-                     .Concat(desired.Where(x => x.Kind == "route")))
+        foreach (var resource in desired
+                     .OrderBy(x => SnapshotResourceKinds.Order(x.Kind))
+                     .ThenBy(x => x.ResourceId, StringComparer.Ordinal))
         {
-            if (!observed.TryGetValue(ApisixObservedReader.Key(resource.Kind, resource.ResourceId), out var current))
+            var key = ApisixObservedReader.Key(resource.Kind, resource.ResourceId);
+
+            if (!observed.TryGetValue(key, out var current))
             {
                 operations.Add(new Operation(
                     ReleaseStepActions.Create,
@@ -395,11 +431,14 @@ public sealed class ReconcileService(
                     resource.ResourceId,
                     null,
                     resource.Body,
-                    null));
+                    null,
+                    resource.Secrets,
+                    []));
                 continue;
             }
 
-            if (!ApisixVerification.Matches(resource.Body, current.Body))
+            if (resource.Secrets.Count > 0
+                || !ApisixVerification.MatchesManaged(resource.Body, current.Body))
             {
                 operations.Add(new Operation(
                     ReleaseStepActions.Update,
@@ -407,34 +446,27 @@ public sealed class ReconcileService(
                     resource.ResourceId,
                     ApisixObservedReader.SanitizeBefore(current.Body),
                     resource.Body,
-                    null));
+                    null,
+                    resource.Secrets,
+                    priorSecrets.GetValueOrDefault(key) ?? []));
             }
         }
 
         foreach (var current in observed.Values
-                     .Where(x => x.Kind == "route"
-                                 && desired.All(d => d.Kind != "route" || d.ResourceId != x.ResourceId)))
+                     .Where(x => desired.All(d => d.Kind != x.Kind || d.ResourceId != x.ResourceId))
+                     .OrderByDescending(x => SnapshotResourceKinds.Order(x.Kind))
+                     .ThenByDescending(x => x.ResourceId, StringComparer.Ordinal))
         {
+            var key = ApisixObservedReader.Key(current.Kind, current.ResourceId);
             operations.Add(new Operation(
                 ReleaseStepActions.Delete,
                 current.Kind,
                 current.ResourceId,
                 ApisixObservedReader.SanitizeBefore(current.Body),
                 null,
-                null));
-        }
-
-        foreach (var current in observed.Values
-                     .Where(x => x.Kind == "upstream"
-                                 && desired.All(d => d.Kind != "upstream" || d.ResourceId != x.ResourceId)))
-        {
-            operations.Add(new Operation(
-                ReleaseStepActions.Delete,
-                current.Kind,
-                current.ResourceId,
-                ApisixObservedReader.SanitizeBefore(current.Body),
                 null,
-                null));
+                [],
+                priorSecrets.GetValueOrDefault(key) ?? []));
         }
 
         return operations;
@@ -485,13 +517,85 @@ public sealed class ReconcileService(
             steps);
     }
 
+    private JsonObject WithSecrets(JsonNode body, IReadOnlyList<CompiledSecret> secrets)
+    {
+        var result = (JsonObject)body.DeepClone();
+
+        foreach (var secret in secrets)
+        {
+            SecretPaths.Set(result, secret.FieldPath, secret.Value);
+        }
+
+        return result;
+    }
+
+    private async Task<IReadOnlyDictionary<string, IReadOnlyList<CompiledSecret>>> LoadSecretsAsync(
+        Guid snapshotId,
+        CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<string, IReadOnlyList<CompiledSecret>>(StringComparer.Ordinal);
+        var rows = await db.SnapshotSecrets
+            .Where(x => x.SnapshotId == snapshotId)
+            .ToListAsync(cancellationToken);
+
+        foreach (var group in rows.GroupBy(x => $"{x.Kind}:{x.ResourceId}"))
+        {
+            var list = new List<CompiledSecret>();
+
+            foreach (var row in group)
+            {
+                try
+                {
+                    list.Add(new CompiledSecret(
+                        row.Kind,
+                        row.ResourceId,
+                        row.FieldPath,
+                        protector.UnprotectPluginSecret(row.Ciphertext)));
+                }
+                catch (System.Security.Cryptography.CryptographicException)
+                {
+                    return result;
+                }
+            }
+
+            result[group.Key] = list;
+        }
+
+        return result;
+    }
+
+    private async Task<IReadOnlyDictionary<string, IReadOnlyList<CompiledSecret>>> LoadPriorSecretsAsync(
+        GatewayDeployment deployment,
+        CancellationToken cancellationToken)
+    {
+        if (deployment.AppliedReleaseId is not { } releaseId)
+        {
+            return new Dictionary<string, IReadOnlyList<CompiledSecret>>(StringComparer.Ordinal);
+        }
+
+        var snapshotId = await db.GatewayReleases
+            .Where(x => x.Id == releaseId)
+            .Select(x => x.SnapshotId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return snapshotId is null
+            ? new Dictionary<string, IReadOnlyList<CompiledSecret>>(StringComparer.Ordinal)
+            : await LoadSecretsAsync(snapshotId.Value, cancellationToken);
+    }
+
     private sealed record Operation(
         string Action,
         string Kind,
         string ResourceId,
         JsonNode? Before,
         JsonNode? After,
-        string? Error);
+        string? Error,
+        IReadOnlyList<CompiledSecret> Secrets,
+        IReadOnlyList<CompiledSecret> BeforeSecrets);
 
-    private sealed record AppliedStep(string Kind, string ResourceId, JsonNode? Before);
+    private sealed record AppliedStep(
+        string Kind,
+        string ResourceId,
+        JsonNode? Before,
+        IReadOnlyList<CompiledSecret> BeforeSecrets);
 }

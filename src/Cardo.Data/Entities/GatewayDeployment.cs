@@ -25,10 +25,26 @@ public sealed class GatewayDeployment
     /// <summary>APISIX Admin API 基址，仅 http/https；未删除部署间唯一。</summary>
     public string AdminUrl { get; set; } = string.Empty;
 
+    /// <summary>业务访问地址（例如 https://api.example.com），仅用于界面展示与 L4 端口探测。</summary>
+    public string? DataPlaneUrl { get; set; }
+
     public string? ApisixVersion { get; set; }
 
     /// <summary>已启用插件清单的 hash，用于发布预检与升级提示。</summary>
     public string? PluginInventoryHash { get; set; }
+
+    /// <summary>插件 schema 目录的 hash；探测时刷新。</summary>
+    public string? PluginCatalogHash { get; set; }
+
+    public DateTimeOffset? PluginCatalogUpdatedAt { get; set; }
+
+    /// <summary>stream 模式探测结果；null 表示未探测。</summary>
+    public bool? StreamSupported { get; set; }
+
+    /// <summary>不含密钥的 stream 探测错误摘要。</summary>
+    public string? StreamProbeError { get; set; }
+
+    public DateTimeOffset? StreamProbedAt { get; set; }
 
     /// <summary>取值见 <see cref="DeploymentHealthStatuses"/>。</summary>
     public string LastHealthStatus { get; set; } = DeploymentHealthStatuses.Unknown;

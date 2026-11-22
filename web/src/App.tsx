@@ -11,6 +11,9 @@ import { EnvironmentsPage } from "@/pages/gateway/environments/EnvironmentsPage"
 import { ApplicationsPage } from "@/pages/gateway/applications/ApplicationsPage";
 import { RoutesPage } from "@/pages/gateway/routes/RoutesPage";
 import { UpstreamsPage } from "@/pages/gateway/upstreams/UpstreamsPage";
+import { CertificatesPage } from "@/pages/gateway/certificates/CertificatesPage";
+import { ConsumersPage } from "@/pages/gateway/consumers/ConsumersPage";
+import { GlobalPluginsPage } from "@/pages/gateway/global-plugins/GlobalPluginsPage";
 import { ReleasesPage } from "@/pages/gateway/releases/ReleasesPage";
 import { DriftPage } from "@/pages/gateway/drift/DriftPage";
 import { UsersPage } from "@/pages/identity/users/UsersPage";
@@ -21,6 +24,7 @@ import { ResourcesPage } from "@/pages/identity/resources/ResourcesPage";
 import { ScopesPage } from "@/pages/identity/scopes/ScopesPage";
 import { SigningKeysPage } from "@/pages/identity/keys/SigningKeysPage";
 import { SettingsPage } from "@/pages/identity/settings/SettingsPage";
+import { CertificateIssuersPage } from "@/pages/identity/certificate-issuers/CertificateIssuersPage";
 import { AccountLayout } from "@/pages/account/AccountLayout";
 import { ProfilePage } from "@/pages/account/ProfilePage";
 import { SecurityPage } from "@/pages/account/SecurityPage";
@@ -177,6 +181,30 @@ export default function App() {
               }
             />
             <Route
+              path="/gateway/certificates"
+              element={
+                <Guard permission="gateway.read">
+                  <CertificatesPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/gateway/consumers"
+              element={
+                <Guard permission="gateway.read">
+                  <ConsumersPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/gateway/global-plugins"
+              element={
+                <Guard permission="gateway.read">
+                  <GlobalPluginsPage />
+                </Guard>
+              }
+            />
+            <Route
               path="/gateway/releases"
               element={
                 <Guard permission="gateway.read">
@@ -245,6 +273,14 @@ export default function App() {
               element={
                 <Guard permission="platform.settings.read">
                   <SettingsPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/identity/certificate-issuers"
+              element={
+                <Guard permission="platform.settings.read">
+                  <CertificateIssuersPage />
                 </Guard>
               }
             />

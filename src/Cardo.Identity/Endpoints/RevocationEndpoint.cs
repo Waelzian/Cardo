@@ -1,5 +1,6 @@
-using Cardo.Identity.Security;
+﻿using Cardo.Identity.Security;
 using Cardo.Identity.Services;
+using Cardo.Platform;
 using Cardo.Identity.Stores;
 using Cardo.Shared;
 using Microsoft.AspNetCore.Builder;
@@ -25,6 +26,7 @@ public static class RevocationEndpoint
         AccessTokenStore accessTokens,
         RefreshTokenStore refreshTokens,
         TokenRevocationStore revocations,
+        AuditEventWriter audit,
         CancellationToken cancellationToken)
     {
         httpContext.Response.Headers.CacheControl = "no-store";
@@ -65,21 +67,47 @@ public static class RevocationEndpoint
         var hint = form["token_type_hint"].ToString();
 
         var tokenHash = SecureTokens.Hash(token);
+        string? revokedType = null;
 
         // hint 只影响查找顺序；未命中时必须再查另一类，否则会返回 200 但没有撤销。
         if (string.Equals(hint, "refresh_token", StringComparison.Ordinal))
         {
-            if (!await RevokeRefreshAsync())
+            if (await RevokeRefreshAsync())
             {
-                await RevokeAccessAsync();
+                revokedType = "refresh_token";
+            }
+            else if (await RevokeAccessAsync())
+            {
+                revokedType = "access_token";
             }
         }
         else
         {
-            if (!await RevokeAccessAsync())
+            if (await RevokeAccessAsync())
             {
-                await RevokeRefreshAsync();
+                revokedType = "access_token";
             }
+            else if (await RevokeRefreshAsync())
+            {
+                revokedType = "refresh_token";
+            }
+        }
+
+        if (revokedType is not null)
+        {
+            await audit.WriteAsync(
+                "oidc.token.revoked",
+                null,
+                auth.Client.ClientId,
+                "oidc_client",
+                auth.Client.ClientId,
+                System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    token_type = revokedType,
+                    hinted = hint.Length > 0,
+                }),
+                httpContext.Connection.RemoteIpAddress?.ToString(),
+                cancellationToken);
         }
 
         return Results.Ok();

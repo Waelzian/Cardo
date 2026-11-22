@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { deploymentsApi, environmentsApi, errorMessage } from "@/api";
 import type {
   CloneResult,
@@ -13,7 +14,6 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { SummaryStrip } from "@/components/layout/SummaryStrip";
 import { Tabs } from "@/components/layout/Tabs";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { StatusMark } from "@/components/ui/StatusMark";
 import { useToast } from "@/components/ui/Toast";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
 import { useSession } from "@/hooks/session";
@@ -22,22 +22,19 @@ import { hasPermission } from "@/lib/permissions";
 import { CloneDialog } from "./CloneDialog";
 import { CredentialsDialog } from "./CredentialsDialog";
 import { DeploymentFormDialog } from "./DeploymentFormDialog";
-import { DeploymentLeaf } from "./DeploymentLeaf";
-import { DeploymentsTable } from "./DeploymentsTable";
+import { EnvironmentsLeafPanel } from "./EnvironmentsLeafPanel";
+import { EnvironmentsListCard } from "./EnvironmentsListCard";
 import { EnvironmentFormDialog } from "./EnvironmentFormDialog";
-import { EnvironmentLeaf } from "./EnvironmentLeaf";
-import { EnvironmentsTable } from "./EnvironmentsTable";
 import { useGatewayLabels } from "../shared/gatewayFormat";
-import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
 
 type Tab = "environments" | "deployments";
-
 export function EnvironmentsPage() {
   const { t } = useI18n();
   const { notify } = useToast();
   const { user } = useSession();
   const scope = useDeploymentScope();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const labels = useGatewayLabels();
   const [tab, setTab] = useState<Tab>("environments");
   const [envForm, setEnvForm] = useState<{ environment: GatewayEnvironment | null } | null>(null);
@@ -45,11 +42,13 @@ export function EnvironmentsPage() {
   const [credentialsFor, setCredentialsFor] = useState<string | null>(null);
   const [cloneSource, setCloneSource] = useState<DeploymentSummary | null>(null);
   const [confirm, setConfirm] = useState<
-    { kind: "environment"; target: GatewayEnvironment } | { kind: "deployment"; target: DeploymentSummary } | null
+    | { kind: "environment"; target: GatewayEnvironment }
+    | { kind: "offline"; target: DeploymentSummary }
+    | null
   >(null);
   const [probes, setProbes] = useState<Record<string, DeploymentProbe>>({});
-
   const canWrite = hasPermission(user, "gateway.write");
+  const canOffline = canWrite && hasPermission(user, "gateway.publish");
   const environment = scope.environments.find((item) => item.id === scope.envId) ?? null;
   const deployment = scope.deployments.find((item) => item.id === scope.depId) ?? null;
   const health = labels.health(deployment?.lastHealthStatus ?? "unknown");
@@ -62,21 +61,22 @@ export function EnvironmentsPage() {
   };
 
   const remove = useMutation({
-    mutationFn: () =>
-      confirm?.kind === "environment"
-        ? environmentsApi.remove(confirm.target.id)
-        : deploymentsApi.remove((confirm as { target: DeploymentSummary }).target.id),
+    mutationFn: (target: GatewayEnvironment) => environmentsApi.remove(target.id),
     onSuccess: () => {
-      notify(
-        "success",
-        t(
-          confirm?.kind === "environment"
-            ? "gateway.environments.deleted"
-            : "gateway.environments.deploymentDeleted",
-        ),
-      );
+      notify("success", t("gateway.environments.deleted"));
       setConfirm(null);
       invalidate();
+    },
+    onError: (err) => notify("error", errorMessage(err)),
+  });
+
+  const offline = useMutation({
+    mutationFn: (id: string) => deploymentsApi.offline(id),
+    onSuccess: () => {
+      notify("success", t("gateway.environments.offlineDone"));
+      setConfirm(null);
+      invalidate();
+      navigate(scope.envId ? `/gateway/environments?env=${scope.envId}` : "/gateway/environments");
     },
     onError: (err) => notify("error", errorMessage(err)),
   });
@@ -124,7 +124,6 @@ export function EnvironmentsPage() {
           ) : null
         }
       />
-
       <SummaryStrip
         items={[
           { label: t("gateway.environments.summary.environments"), value: scope.environments.length },
@@ -145,51 +144,33 @@ export function EnvironmentsPage() {
       />
 
       <div className="page-body">
-        <section className="list-card" aria-label={t("gateway.environments.title")}>
-          {scope.environments.length === 0 ? (
-            <GatewayScopeEmpty needsDeployment={false} />
-          ) : tab === "environments" ? (
-            <EnvironmentsTable
-              rows={scope.environments}
-              selectedId={scope.envId}
-              onSelect={(id) => scope.setEnv(id)}
-            />
-          ) : (
-            <DeploymentsTable
-              rows={scope.deployments}
-              selectedId={scope.depId}
-              onSelect={(id) => scope.setDep(id)}
-            />
-          )}
-        </section>
+        <EnvironmentsListCard
+          tab={tab}
+          environments={scope.environments}
+          deployments={scope.deployments}
+          envId={scope.envId}
+          depId={scope.depId}
+          ariaLabel={t("gateway.environments.title")}
+          onSelectEnv={scope.setEnv}
+          onSelectDep={scope.setDep}
+        />
 
-        {tab === "environments" && environment ? (
-          <EnvironmentLeaf
-            key={environment.id}
-            environment={environment}
-            canWrite={canWrite}
-            onEdit={() => setEnvForm({ environment })}
-            onDelete={() => setConfirm({ kind: "environment", target: environment })}
-          />
-        ) : tab === "deployments" && deployment ? (
-          <DeploymentLeaf
-            key={deployment.id}
-            deployment={deployment}
-            probe={probes[deployment.id]}
-            canWrite={canWrite}
-            probing={probe.isPending && probe.variables === deployment.id}
-            onEdit={() => setDepForm({ deployment })}
-            onRotate={() => setCredentialsFor(deployment.id)}
-            onProbe={() => probe.mutate(deployment.id)}
-            onClone={() => setCloneSource(deployment)}
-            onDelete={() => setConfirm({ kind: "deployment", target: deployment })}
-          />
-        ) : (
-          <aside className="leaf leaf-empty">
-            <h2>{t("gateway.environments.deploymentEmpty")}</h2>
-            <p>{t("gateway.noDeploymentHint")}</p>
-          </aside>
-        )}
+        <EnvironmentsLeafPanel
+          tab={tab}
+          environment={environment}
+          deployment={deployment}
+          probe={deployment ? probes[deployment.id] : undefined}
+          canWrite={canWrite}
+          canOffline={canOffline}
+          probing={Boolean(probe.isPending && deployment && probe.variables === deployment.id)}
+          onEditEnv={() => environment && setEnvForm({ environment })}
+          onDeleteEnv={() => environment && setConfirm({ kind: "environment", target: environment })}
+          onEditDep={() => deployment && setDepForm({ deployment })}
+          onRotateDep={() => deployment && setCredentialsFor(deployment.id)}
+          onProbeDep={() => deployment && probe.mutate(deployment.id)}
+          onCloneDep={() => deployment && setCloneSource(deployment)}
+          onOfflineDep={() => deployment && setConfirm({ kind: "offline", target: deployment })}
+        />
       </div>
 
       {envForm ? (
@@ -245,23 +226,24 @@ export function EnvironmentsPage() {
           title={
             confirm.kind === "environment"
               ? t("gateway.environments.tabEnvironments")
-              : t("gateway.environments.tabDeployments")
+              : t("gateway.environments.offline")
           }
           message={t(
             confirm.kind === "environment"
               ? "gateway.environments.deleteEnvConfirm"
-              : "gateway.environments.deleteDeploymentConfirm",
+              : "gateway.environments.offlineConfirm",
           )}
-          busy={remove.isPending}
-          onConfirm={() => remove.mutate()}
+          confirmLabel={
+            confirm.kind === "offline" ? t("gateway.environments.offline") : undefined
+          }
+          busy={confirm.kind === "offline" ? offline.isPending : remove.isPending}
+          onConfirm={() =>
+            confirm.kind === "offline"
+              ? offline.mutate(confirm.target.id)
+              : remove.mutate(confirm.target)
+          }
           onClose={() => setConfirm(null)}
         />
-      ) : null}
-
-      {deployment ? (
-        <span className="sr-only" aria-live="polite">
-          <StatusMark status={health.status} label={health.label} />
-        </span>
       ) : null}
     </div>
   );

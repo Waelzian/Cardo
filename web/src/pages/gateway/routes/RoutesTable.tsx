@@ -28,10 +28,10 @@ export function RoutesTable({
         <thead>
           <tr>
             <th scope="col">{t("gateway.routes.table.name")}</th>
+            <th scope="col">{t("gateway.routes.table.kind")}</th>
             <th scope="col">{t("gateway.routes.table.application")}</th>
-            <th scope="col">{t("gateway.routes.table.path")}</th>
+            <th scope="col">{t("gateway.routes.table.matching")}</th>
             <th scope="col">{t("gateway.routes.table.protection")}</th>
-            <th scope="col">{t("gateway.routes.table.scopes")}</th>
             <th scope="col">{t("gateway.routes.table.upstream")}</th>
             <th scope="col">{t("gateway.routes.table.status")}</th>
           </tr>
@@ -39,6 +39,10 @@ export function RoutesTable({
         <tbody>
           {rows.map((row) => {
             const selected = row.id === selectedId;
+            const matching =
+              row.kind === "stream"
+                ? `:${row.serverPort ?? "—"}${row.sni ? ` · ${row.sni}` : ""}${row.snis.length ? ` · ${row.snis.length} sni` : ""}`
+                : row.paths.map((path) => path.value).join(", ") || "—";
 
             return (
               <tr
@@ -53,15 +57,22 @@ export function RoutesTable({
                     <span className="tnum">{row.id.slice(0, 8)}</span>
                   </div>
                 </td>
-                <td>{row.applicationName}</td>
-                <td className="tnum">
-                  {row.path}
-                  <span className="muted"> · {row.pathType}</span>
+                <td>
+                  <span className="tag">{row.kind}</span>
                 </td>
+                <td>{row.applicationName}</td>
+                <td className="tnum">{matching}</td>
                 <td>
                   <span className="tag">{row.protection}</span>
+                  {row.consumerBinding ? (
+                    <span className="muted">
+                      {" "}
+                      ·{" "}
+                      {row.consumerBinding.consumerGroupName
+                        ?? row.consumerBinding.consumerNames.join(", ")}
+                    </span>
+                  ) : null}
                 </td>
-                <td className="tnum">{row.requiredScopes.join(" ") || "—"}</td>
                 <td>{row.upstreamClusterName}</td>
                 <td>
                   <StatusMark status={row.enabled ? "active" : "disabled"} />

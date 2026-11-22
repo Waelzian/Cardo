@@ -16,20 +16,29 @@ export function RouteLeaf({
 }) {
   const { t, lang } = useI18n();
   const plugins = Object.keys(route.plugins);
+  const stream = route.kind === "stream";
+  const binding = route.consumerBinding;
+  const methodScopes = Object.entries(route.methodScopes)
+    .map(([method, scopes]) => `${method}: ${scopes.join(" ")}`)
+    .join(" · ");
 
   return (
     <DetailLeaf
       recordLabel={`${t("gateway.routes.leafRecord")} · ${route.id.slice(0, 8)}`}
       title={route.name}
-      subtitle={`${route.applicationName} · ${route.path}`}
+      subtitle={
+        stream
+          ? `${route.applicationName} · :${route.serverPort ?? "—"}`
+          : `${route.applicationName} · ${route.paths.map((path) => path.value).join(", ")}`
+      }
       status={{ status: route.enabled ? "active" : "disabled" }}
-      footerLeft="gateway.routes"
+      footerLeft={`gateway.routes · ${route.kind}`}
       footerRight={formatDateTime(route.updatedAt, lang)}
     >
       <dl className="leaf-meta">
         <div>
-          <dt>{t("gateway.routes.form.pathType")}</dt>
-          <dd>{route.pathType}</dd>
+          <dt>{t("gateway.routes.form.kind")}</dt>
+          <dd>{route.kind}</dd>
         </div>
         <div>
           <dt>{t("gateway.routes.form.protection")}</dt>
@@ -43,18 +52,74 @@ export function RouteLeaf({
           <dt>{t("gateway.routes.form.priority")}</dt>
           <dd className="tnum">{route.priority}</dd>
         </div>
-        <div>
-          <dt>{t("gateway.routes.form.hosts")}</dt>
-          <dd>{route.hosts.join(", ") || "—"}</dd>
-        </div>
-        <div>
-          <dt>{t("gateway.routes.form.methods")}</dt>
-          <dd>{route.methods.join(", ") || "—"}</dd>
-        </div>
-        <div>
-          <dt>{t("gateway.routes.form.scopes")}</dt>
-          <dd>{route.requiredScopes.join(" ") || "—"}</dd>
-        </div>
+
+        {stream ? (
+          <>
+            <div>
+              <dt>{t("gateway.routes.form.serverAddr")}</dt>
+              <dd className="tnum">{route.serverAddr ?? "—"}</dd>
+            </div>
+            <div>
+              <dt>{t("gateway.routes.form.serverPort")}</dt>
+              <dd className="tnum">{route.serverPort ?? "—"}</dd>
+            </div>
+            <div>
+              <dt>{t("gateway.routes.form.remoteAddr")}</dt>
+              <dd>{route.remoteAddr ?? "—"}</dd>
+            </div>
+            <div>
+              <dt>{t("gateway.routes.form.sniMode")}</dt>
+              <dd>{route.sni ?? (route.snis.length ? route.snis.join(", ") : "—")}</dd>
+            </div>
+            <div>
+              <dt>tls_passthrough</dt>
+              <dd>{route.tlsPassthrough ? t("common.enabled") : t("common.disabled")}</dd>
+            </div>
+          </>
+        ) : (
+          <>
+            <div>
+              <dt>{t("gateway.routes.form.hosts")}</dt>
+              <dd>{route.hosts.join(", ") || "—"}</dd>
+            </div>
+            <div>
+              <dt>{t("gateway.routes.form.methods")}</dt>
+              <dd>{route.methods.join(", ") || "—"}</dd>
+            </div>
+            <div>
+              <dt>{t("gateway.routes.form.remoteAddrs")}</dt>
+              <dd>{route.remoteAddrs.join(", ") || "—"}</dd>
+            </div>
+            <div>
+              <dt>{t("gateway.routes.form.websocket")}</dt>
+              <dd>{route.enableWebsocket ? t("common.enabled") : t("common.disabled")}</dd>
+            </div>
+            <div>
+              <dt>{t("gateway.routes.form.vars")}</dt>
+              <dd className="tnum">
+                {route.vars.map((item) => `${item.subject} ${item.operator} ${item.values.join(" ")}`).join(" · ")
+                  || "—"}
+              </dd>
+            </div>
+            <div>
+              <dt>{t("gateway.routes.form.methodScopes")}</dt>
+              <dd className="tnum">{methodScopes || "—"}</dd>
+            </div>
+            <div>
+              <dt>{t("gateway.routes.form.consumerBinding")}</dt>
+              <dd>
+                {binding
+                  ? binding.consumerGroupName ?? binding.consumerNames.join(", ")
+                  : "—"}
+              </dd>
+            </div>
+            <div>
+              <dt>{t("gateway.routes.form.trafficSplit")}</dt>
+              <dd className="tnum">{route.trafficSplit.rules.length}</dd>
+            </div>
+          </>
+        )}
+
         <div>
           <dt>{t("gateway.routes.pluginsTitle")}</dt>
           <dd>{plugins.length === 0 ? t("gateway.routes.pluginsEmpty") : plugins.join(", ")}</dd>

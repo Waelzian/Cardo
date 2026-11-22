@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Contracts;
@@ -28,6 +28,7 @@ public sealed class ClusterService(
 
         var source = db.GatewayUpstreamClusters
             .Include(x => x.Destinations)
+            .Include(x => x.TlsClientCertificate)
             .Where(x => x.DeploymentId == deploymentId);
 
         if (query.NormalizedSearch is { } search)
@@ -63,7 +64,8 @@ public sealed class ClusterService(
         CancellationToken cancellationToken)
     {
         await deployments.FindAsync(deploymentId, cancellationToken);
-        var values = Validate(request);
+        var values = ClusterRules.Validate(request);
+        await ValidateTlsCertificateAsync(values.TlsClientCertId, cancellationToken);
         await EnsureNameAvailableAsync(deploymentId, null, values.Name, cancellationToken);
 
         var now = clock.UtcNow;
@@ -100,7 +102,8 @@ public sealed class ClusterService(
         CancellationToken cancellationToken)
     {
         var cluster = await FindAsync(id, cancellationToken);
-        var values = Validate(request.Cluster);
+        var values = ClusterRules.Validate(request.Cluster);
+        await ValidateTlsCertificateAsync(values.TlsClientCertId, cancellationToken);
         await EnsureNameAvailableAsync(cluster.DeploymentId, id, values.Name, cancellationToken);
 
         RowVersion.Apply(db, cluster, request.Version);
@@ -137,6 +140,23 @@ public sealed class ClusterService(
             throw BusinessErrorException.Conflict(
                 "cluster_in_use",
                 $"该上游集群仍被路由引用：{string.Join('、', routes)}。");
+        }
+
+        var splitRoutes = await db.GatewayRoutes
+            .Where(x => x.DeploymentId == cluster.DeploymentId)
+            .ToListAsync(cancellationToken);
+
+        var splitReferences = splitRoutes
+            .Where(x => x.TrafficSplit.Contains(id.ToString(), StringComparison.Ordinal))
+            .Select(x => x.Name)
+            .Take(10)
+            .ToList();
+
+        if (splitReferences.Count > 0)
+        {
+            throw BusinessErrorException.Conflict(
+                "cluster_in_use",
+                $"该上游集群仍被分流规则引用：{string.Join('、', splitReferences)}。");
         }
 
         db.GatewayUpstreamClusters.Remove(cluster);
@@ -255,85 +275,29 @@ public sealed class ClusterService(
     internal async Task<GatewayUpstreamCluster> FindAsync(Guid id, CancellationToken cancellationToken)
         => await db.GatewayUpstreamClusters
                .Include(x => x.Destinations)
+               .Include(x => x.TlsClientCertificate)
                .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
            ?? throw BusinessErrorException.NotFound("上游集群");
 
-    private static ClusterValues Validate(ClusterUpsertRequest request)
+    private async Task ValidateTlsCertificateAsync(
+        Guid? certificateId,
+        CancellationToken cancellationToken)
     {
-        var name = GatewayValidation.RequiredText(request.Name, 100, "上游名称");
-        var scheme = request.Scheme?.Trim().ToLowerInvariant() ?? string.Empty;
-
-        if (scheme is not ("http" or "https"))
+        if (certificateId is not { } id)
         {
-            throw BusinessErrorException.Invalid("invalid_scheme", "上游协议只能是 http 或 https。");
+            return;
         }
 
-        if (!UpstreamLoadBalancers.IsValid(request.LbType))
+        var certificate = await db.GatewayCertificates
+                              .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+                          ?? throw BusinessErrorException.NotFound("客户端证书");
+
+        if (certificate.Usage != CertificateUsages.Client)
         {
-            throw BusinessErrorException.Invalid("invalid_lb", "负载均衡只能是 roundrobin 或 least_conn。");
+            throw BusinessErrorException.Invalid(
+                "client_certificate_usage",
+                $"证书 {certificate.Name} 不是 client 用途，不能用于上游 mTLS。");
         }
-
-        if (!UpstreamPassHosts.IsValid(request.PassHost))
-        {
-            throw BusinessErrorException.Invalid("invalid_pass_host", "pass_host 只能是 node 或 rewrite。");
-        }
-
-        var upstreamHost = GatewayValidation.OptionalText(request.UpstreamHost, 255, "上游 Host");
-
-        if (request.PassHost == UpstreamPassHosts.Rewrite && upstreamHost is null)
-        {
-            throw BusinessErrorException.Invalid("missing_upstream_host", "pass_host=rewrite 时必须填写上游 Host。");
-        }
-
-        if (upstreamHost is not null && !IsValidHost(upstreamHost))
-        {
-            throw BusinessErrorException.Invalid("invalid_upstream_host", "上游 Host 不是合法主机名。");
-        }
-
-        ValidateTimeout(request.ConnectTimeout, "连接超时");
-        ValidateTimeout(request.SendTimeout, "发送超时");
-        ValidateTimeout(request.ReadTimeout, "读取超时");
-
-        if (request.Retries is < 0 or > 5)
-        {
-            throw BusinessErrorException.Invalid("invalid_retries", "重试次数需在 0 到 5 之间。");
-        }
-
-        var healthPath = GatewayValidation.OptionalText(request.HealthCheckPath, 255, "健康检查路径") ?? "/";
-
-        if (!healthPath.StartsWith('/'))
-        {
-            throw BusinessErrorException.Invalid("invalid_health_path", "健康检查路径必须以 / 开头。");
-        }
-
-        if (request.HealthCheckInterval is < 1 or > 3600
-            || request.HealthCheckTimeout is < 1 or > 3600)
-        {
-            throw BusinessErrorException.Invalid("invalid_health_interval", "健康检查间隔与超时需在 1 到 3600 秒之间。");
-        }
-
-        if (request.HealthCheckHealthy is < 1 or > 100 || request.HealthCheckUnhealthy is < 1 or > 100)
-        {
-            throw BusinessErrorException.Invalid("invalid_health_threshold", "健康/不健康阈值需在 1 到 100 之间。");
-        }
-
-        return new ClusterValues(
-            name,
-            GatewayValidation.OptionalText(request.Description, 500, "上游描述"),
-            scheme,
-            request.LbType,
-            request.PassHost,
-            upstreamHost,
-            request.ConnectTimeout,
-            request.SendTimeout,
-            request.ReadTimeout,
-            request.Retries,
-            request.HealthCheckEnabled,
-            healthPath,
-            request.HealthCheckInterval,
-            request.HealthCheckTimeout,
-            request.HealthCheckHealthy,
-            request.HealthCheckUnhealthy);
     }
 
     private static void ValidateTimeout(decimal value, string field)
@@ -382,18 +346,38 @@ public sealed class ClusterService(
         cluster.Description = values.Description;
         cluster.Scheme = values.Scheme;
         cluster.LbType = values.LbType;
+        cluster.HashOn = values.HashOn;
+        cluster.HashKey = values.HashKey;
         cluster.PassHost = values.PassHost;
         cluster.UpstreamHost = values.UpstreamHost;
         cluster.ConnectTimeout = values.ConnectTimeout;
         cluster.SendTimeout = values.SendTimeout;
         cluster.ReadTimeout = values.ReadTimeout;
         cluster.Retries = values.Retries;
+        cluster.RetryTimeout = values.RetryTimeout;
         cluster.HealthCheckEnabled = values.HealthCheckEnabled;
+        cluster.HealthCheckType = values.HealthCheckType;
         cluster.HealthCheckPath = values.HealthCheckPath;
         cluster.HealthCheckInterval = values.HealthCheckInterval;
         cluster.HealthCheckTimeout = values.HealthCheckTimeout;
         cluster.HealthCheckHealthy = values.HealthCheckHealthy;
         cluster.HealthCheckUnhealthy = values.HealthCheckUnhealthy;
+        cluster.PassiveHealthCheckEnabled = values.PassiveHealthCheckEnabled;
+        cluster.PassiveHealthyHttpStatuses = [.. values.PassiveHealthyHttpStatuses];
+        cluster.PassiveUnhealthyHttpStatuses = [.. values.PassiveUnhealthyHttpStatuses];
+        cluster.PassiveHealthySuccesses = values.PassiveHealthySuccesses;
+        cluster.PassiveUnhealthyHttpFailures = values.PassiveUnhealthyHttpFailures;
+        cluster.PassiveUnhealthyTcpFailures = values.PassiveUnhealthyTcpFailures;
+        cluster.PassiveUnhealthyTimeouts = values.PassiveUnhealthyTimeouts;
+        cluster.KeepalivePoolSize = values.KeepalivePoolSize;
+        cluster.KeepalivePoolIdleTimeout = values.KeepalivePoolIdleTimeout;
+        cluster.KeepalivePoolRequests = values.KeepalivePoolRequests;
+        cluster.WarmUpEnabled = values.WarmUpEnabled;
+        cluster.WarmUpSeconds = values.WarmUpSeconds;
+        cluster.WarmUpMinWeightPercent = values.WarmUpMinWeightPercent;
+        cluster.TlsVerify = values.TlsVerify;
+        cluster.TlsClientCertId = values.TlsClientCertId;
+        cluster.TlsCaCerts = values.TlsCaCerts;
         cluster.UpdatedAt = now;
     }
 
@@ -445,8 +429,8 @@ public sealed class ClusterService(
         }
 
         return await db.GatewayRoutes
-            .Where(x => clusterIds.Contains(x.UpstreamClusterId))
-            .GroupBy(x => x.UpstreamClusterId)
+            .Where(x => x.UpstreamClusterId != null && clusterIds.Contains(x.UpstreamClusterId.Value))
+            .GroupBy(x => x.UpstreamClusterId!.Value)
             .Select(g => new { Id = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Id, x => x.Count, cancellationToken);
     }
@@ -459,18 +443,39 @@ public sealed class ClusterService(
             cluster.Description,
             cluster.Scheme,
             cluster.LbType,
+            cluster.HashOn,
+            cluster.HashKey,
             cluster.PassHost,
             cluster.UpstreamHost,
             cluster.ConnectTimeout,
             cluster.SendTimeout,
             cluster.ReadTimeout,
             cluster.Retries,
+            cluster.RetryTimeout,
             cluster.HealthCheckEnabled,
+            cluster.HealthCheckType,
             cluster.HealthCheckPath,
             cluster.HealthCheckInterval,
             cluster.HealthCheckTimeout,
             cluster.HealthCheckHealthy,
             cluster.HealthCheckUnhealthy,
+            cluster.PassiveHealthCheckEnabled,
+            cluster.PassiveHealthyHttpStatuses,
+            cluster.PassiveUnhealthyHttpStatuses,
+            cluster.PassiveHealthySuccesses,
+            cluster.PassiveUnhealthyHttpFailures,
+            cluster.PassiveUnhealthyTcpFailures,
+            cluster.PassiveUnhealthyTimeouts,
+            cluster.KeepalivePoolSize,
+            cluster.KeepalivePoolIdleTimeout,
+            cluster.KeepalivePoolRequests,
+            cluster.WarmUpEnabled,
+            cluster.WarmUpSeconds,
+            cluster.WarmUpMinWeightPercent,
+            cluster.TlsVerify,
+            cluster.TlsClientCertId,
+            cluster.TlsClientCertificate?.Name,
+            !string.IsNullOrWhiteSpace(cluster.TlsCaCerts),
             routeCount,
             cluster.Destinations
                 .OrderBy(x => x.Host)
@@ -509,22 +514,4 @@ public sealed class ClusterService(
             null,
             actor.IpAddress,
             cancellationToken);
-
-    private sealed record ClusterValues(
-        string Name,
-        string? Description,
-        string Scheme,
-        string LbType,
-        string PassHost,
-        string? UpstreamHost,
-        decimal ConnectTimeout,
-        decimal SendTimeout,
-        decimal ReadTimeout,
-        int Retries,
-        bool HealthCheckEnabled,
-        string HealthCheckPath,
-        int HealthCheckInterval,
-        int HealthCheckTimeout,
-        int HealthCheckHealthy,
-        int HealthCheckUnhealthy);
 }

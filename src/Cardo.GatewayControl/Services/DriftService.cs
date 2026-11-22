@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cardo.Data;
 using Cardo.Data.Entities;
@@ -21,6 +21,7 @@ public sealed class DriftService(
     CardoDbContext db,
     DeploymentCredentialStore credentials,
     ApisixObservedReader observedReader,
+    Stores.PluginSchemaStore pluginSchemas,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -99,7 +100,11 @@ public sealed class DriftService(
 
         try
         {
-            observed = await observedReader.ReadAsync(connection, deploymentId, cancellationToken);
+            observed = await observedReader.ReadAsync(
+                connection,
+                deploymentId,
+                await pluginSchemas.GetHttpSchemasAsync(deploymentId, cancellationToken),
+                cancellationToken);
         }
         catch (Exception ex) when (ex is ApisixException or HttpRequestException)
         {
@@ -245,7 +250,7 @@ public sealed class DriftService(
                 continue;
             }
 
-            if (!ApisixVerification.Matches(pair.Value.Body, current.Body))
+            if (!ApisixVerification.MatchesManaged(pair.Value.Body, current.Body))
             {
                 items.Add(Item(kind, resourceId, current, DriftItemTypes.Modified, pair.Value.Hash));
             }

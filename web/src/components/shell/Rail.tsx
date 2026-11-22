@@ -2,6 +2,8 @@ import {
   AppWindow,
   Boxes,
   CloudUpload,
+  FileBadge,
+  FileKey2,
   Fingerprint,
   GitCompareArrows,
   KeyRound,
@@ -10,10 +12,12 @@ import {
   Network,
   PanelLeftClose,
   PanelLeftOpen,
+  Puzzle,
   Route,
   Server,
   Settings,
   ShieldCheck,
+  UserRound,
   Users,
   UsersRound,
 } from "lucide-react";
@@ -58,6 +62,24 @@ const gateway: NavItem[] = [
     permission: "gateway.read",
   },
   {
+    to: "/gateway/certificates",
+    labelKey: "nav.gatewayCertificates",
+    icon: FileBadge,
+    permission: "gateway.read",
+  },
+  {
+    to: "/gateway/consumers",
+    labelKey: "nav.gatewayConsumers",
+    icon: UserRound,
+    permission: "gateway.read",
+  },
+  {
+    to: "/gateway/global-plugins",
+    labelKey: "nav.gatewayGlobalPlugins",
+    icon: Puzzle,
+    permission: "gateway.read",
+  },
+  {
     to: "/gateway/releases",
     labelKey: "nav.gatewayReleases",
     icon: CloudUpload,
@@ -87,6 +109,12 @@ const identity: NavItem[] = [
 ];
 
 const platform: NavItem[] = [
+  {
+    to: "/identity/certificate-issuers",
+    labelKey: "nav.certificateIssuers",
+    icon: FileKey2,
+    permission: "platform.settings.read",
+  },
   {
     to: "/identity/settings",
     labelKey: "nav.settings",

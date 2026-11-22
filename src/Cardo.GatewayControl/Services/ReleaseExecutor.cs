@@ -1,9 +1,11 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Apisix;
 using Cardo.GatewayControl.Compilation;
+using Cardo.GatewayControl.Security;
 using Cardo.GatewayControl.Stores;
 using Cardo.Platform;
 using Cardo.Shared;
@@ -17,6 +19,7 @@ namespace Cardo.GatewayControl.Services;
 /// <summary>
 /// 发布执行器：远程预检 → 设置目标发布 → 抢部署租约 → 读取 observed → 资源级 apply
 /// → 读回验证 → 更新 observed 与 route_policies → converged；失败按步骤补偿。
+/// 系统发布（仅证书/仅凭据）只 apply 对应 kind，不切换 route_policies。
 /// </summary>
 public sealed class ReleaseExecutor(
     CardoDbContext db,
@@ -28,6 +31,8 @@ public sealed class ReleaseExecutor(
     ReleaseVerification verification,
     ReleaseCompensation compensation,
     RoutePolicySwitcher policies,
+    PluginSchemaStore pluginSchemas,
+    GatewaySecretProtector protector,
     ClusterLeaseStore leases,
     AuditEventWriter audit,
     IServiceScopeFactory scopeFactory,
@@ -59,7 +64,7 @@ public sealed class ReleaseExecutor(
             return;
         }
 
-        var desired = LoadDesired(snapshot);
+        var desired = await LoadDesiredAsync(snapshot, release.Scope, cancellationToken);
 
         if (desired is null)
         {
@@ -67,10 +72,20 @@ public sealed class ReleaseExecutor(
             return;
         }
 
+        var schemas = await pluginSchemas.GetHttpSchemasAsync(release.DeploymentId, cancellationToken);
+        var priorSecrets = await LoadPriorSecretsAsync(deployment, cancellationToken);
         var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+
         var remote = await precheck.CheckAsync(
             deployment,
-            desired.Select(x => new CompiledResource(x.Kind, x.ResourceId, (JsonObject)x.Body, x.Hash)).ToList(),
+            desired.Select(x => new CompiledResource(
+                    x.Kind,
+                    x.ResourceId,
+                    (JsonObject)x.Body,
+                    x.Hash,
+                    x.Secrets,
+                    []))
+                .ToList(),
             cancellationToken);
 
         if (!remote.Ok)
@@ -87,6 +102,7 @@ public sealed class ReleaseExecutor(
             warnings = remote.Warnings,
             version = remote.Version,
             plugin_count = remote.PluginCount,
+            scope = release.Scope,
         });
 
         await db.SaveChangesAsync(cancellationToken);
@@ -102,8 +118,25 @@ public sealed class ReleaseExecutor(
 
         try
         {
-            var observed = await observedReader.ReadAsync(connection, release.DeploymentId, cancellationToken);
-            var apply = await applier.ApplyAsync(release, desired, observed, connection, 0, cancellationToken);
+            var observed = await observedReader.ReadAsync(
+                connection,
+                release.DeploymentId,
+                schemas,
+                cancellationToken);
+
+            if (release.Scope != ReleaseScopes.Full)
+            {
+                observed = FilterObserved(observed, release.Scope);
+            }
+
+            var apply = await applier.ApplyAsync(
+                release,
+                desired,
+                observed,
+                priorSecrets,
+                connection,
+                0,
+                cancellationToken);
 
             if (!apply.Success)
             {
@@ -112,6 +145,7 @@ public sealed class ReleaseExecutor(
                     deployment,
                     apply.Executed,
                     connection,
+                    schemas,
                     apply.NextSequence,
                     apply.Error ?? "apply 失败。",
                     cancellationToken);
@@ -122,6 +156,7 @@ public sealed class ReleaseExecutor(
                 release,
                 desired,
                 connection,
+                schemas,
                 apply.NextSequence,
                 cancellationToken);
 
@@ -132,6 +167,7 @@ public sealed class ReleaseExecutor(
                     deployment,
                     apply.Executed,
                     connection,
+                    schemas,
                     apply.NextSequence + desired.Count,
                     verify.Error ?? "读回验证失败。",
                     cancellationToken);
@@ -144,7 +180,10 @@ public sealed class ReleaseExecutor(
                 verify.LiveBodies,
                 cancellationToken);
 
-            await policies.SwitchAsync(release.DeploymentId, snapshot.RoutePolicies, cancellationToken);
+            if (release.Scope == ReleaseScopes.Full)
+            {
+                await policies.SwitchAsync(release.DeploymentId, snapshot.RoutePolicies, cancellationToken);
+            }
 
             release.Status = ReleaseStatuses.Converged;
             release.FailureSummary = null;
@@ -177,6 +216,7 @@ public sealed class ReleaseExecutor(
         GatewayDeployment deployment,
         IReadOnlyList<ReleaseStep> executed,
         ApisixConnection connection,
+        IReadOnlyDictionary<string, JsonObject> schemas,
         int sequenceStart,
         string error,
         CancellationToken cancellationToken)
@@ -185,6 +225,7 @@ public sealed class ReleaseExecutor(
             release,
             executed,
             connection,
+            schemas,
             sequenceStart,
             cancellationToken);
 
@@ -239,6 +280,149 @@ public sealed class ReleaseExecutor(
         await WriteAuditAsync("gateway.release.inconsistent", release, cancellationToken);
     }
 
+    private async Task<List<DesiredResource>?> LoadDesiredAsync(
+        ConfigSnapshot snapshot,
+        string scope,
+        CancellationToken cancellationToken)
+    {
+        var resources = await db.SnapshotResources
+            .Where(x => x.SnapshotId == snapshot.Id)
+            .ToListAsync(cancellationToken);
+
+        var secrets = await db.SnapshotSecrets
+            .Where(x => x.SnapshotId == snapshot.Id)
+            .ToListAsync(cancellationToken);
+
+        var secretsByResource = new Dictionary<string, List<CompiledSecret>>(StringComparer.Ordinal);
+
+        foreach (var secret in secrets)
+        {
+            string value;
+
+            try
+            {
+                value = protector.UnprotectPluginSecret(secret.Ciphertext);
+            }
+            catch (CryptographicException)
+            {
+                return null;
+            }
+
+            var key = $"{secret.Kind}:{secret.ResourceId}";
+
+            if (!secretsByResource.TryGetValue(key, out var list))
+            {
+                list = [];
+                secretsByResource[key] = list;
+            }
+
+            list.Add(new CompiledSecret(secret.Kind, secret.ResourceId, secret.FieldPath, value));
+        }
+
+        var result = new List<DesiredResource>();
+
+        foreach (var resource in resources
+                     .OrderBy(x => SnapshotResourceKinds.Order(x.Kind))
+                     .ThenBy(x => x.ResourceId, StringComparer.Ordinal))
+        {
+            if (scope == ReleaseScopes.Certificates && resource.Kind != SnapshotResourceKinds.Ssl)
+            {
+                continue;
+            }
+
+            if (scope == ReleaseScopes.Credentials && resource.Kind != SnapshotResourceKinds.Credential)
+            {
+                continue;
+            }
+
+            try
+            {
+                var body = JsonNode.Parse(resource.Body);
+
+                if (body is null)
+                {
+                    return null;
+                }
+
+                result.Add(new DesiredResource(
+                    resource.Kind,
+                    resource.ResourceId,
+                    body,
+                    resource.Hash,
+                    secretsByResource.GetValueOrDefault(
+                        $"{resource.Kind}:{resource.ResourceId}") ?? []));
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+
+        return result;
+    }
+
+    private async Task<IReadOnlyDictionary<string, IReadOnlyList<CompiledSecret>>> LoadPriorSecretsAsync(
+        GatewayDeployment deployment,
+        CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<string, IReadOnlyList<CompiledSecret>>(StringComparer.Ordinal);
+
+        if (deployment.AppliedReleaseId is not { } releaseId)
+        {
+            return result;
+        }
+
+        var snapshotId = await db.GatewayReleases
+            .Where(x => x.Id == releaseId)
+            .Select(x => x.SnapshotId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (snapshotId is null)
+        {
+            return result;
+        }
+
+        var rows = await db.SnapshotSecrets
+            .Where(x => x.SnapshotId == snapshotId)
+            .ToListAsync(cancellationToken);
+
+        foreach (var group in rows.GroupBy(x => $"{x.Kind}:{x.ResourceId}"))
+        {
+            var list = new List<CompiledSecret>();
+
+            foreach (var row in group)
+            {
+                try
+                {
+                    list.Add(new CompiledSecret(
+                        row.Kind,
+                        row.ResourceId,
+                        row.FieldPath,
+                        protector.UnprotectPluginSecret(row.Ciphertext)));
+                }
+                catch (CryptographicException)
+                {
+                    logger.LogWarning(
+                        "历史快照 {SnapshotId} 的密钥无法解密，补偿可能不完整。",
+                        snapshotId);
+                }
+            }
+
+            result[group.Key] = list;
+        }
+
+        return result;
+    }
+
+    private static Dictionary<string, ObservedState> FilterObserved(
+        Dictionary<string, ObservedState> observed,
+        string scope)
+        => observed
+            .Where(x => scope == ReleaseScopes.Certificates
+                ? x.Value.Kind == SnapshotResourceKinds.Ssl
+                : x.Value.Kind == SnapshotResourceKinds.Credential)
+            .ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
+
     private async Task HeartbeatAsync(Guid releaseId, string executorId, CancellationToken cancellationToken)
     {
         try
@@ -269,31 +453,6 @@ public sealed class ReleaseExecutor(
         }
     }
 
-    private static List<DesiredResource>? LoadDesired(ConfigSnapshot snapshot)
-    {
-        var resources = new List<DesiredResource>();
-
-        foreach (var resource in snapshot.Resources)
-        {
-            try
-            {
-                var body = JsonNode.Parse(resource.Body);
-                if (body is null)
-                {
-                    return null;
-                }
-
-                resources.Add(new DesiredResource(resource.Kind, resource.ResourceId, body, resource.Hash));
-            }
-            catch (JsonException)
-            {
-                return null;
-            }
-        }
-
-        return resources;
-    }
-
     private Task WriteAuditAsync(string action, GatewayRelease release, CancellationToken cancellationToken)
         => audit.WriteAsync(
             action,
@@ -306,6 +465,7 @@ public sealed class ReleaseExecutor(
                 deployment_id = release.DeploymentId,
                 status = release.Status,
                 version = release.Version,
+                scope = release.Scope,
                 failure = release.FailureSummary,
             }),
             null,

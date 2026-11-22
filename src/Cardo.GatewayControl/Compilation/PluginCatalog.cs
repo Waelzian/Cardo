@@ -3,99 +3,289 @@ using Cardo.GatewayControl.Contracts;
 namespace Cardo.GatewayControl.Compilation;
 
 /// <summary>
-/// 受控插件目录：第一版 8 个插件，字段与前端表单、服务端校验共用同一份定义。
-/// forward-auth 由保护类型生成，不进入目录；健康检查/超时/重试属于上游集群字段。
+/// 类型化插件目录：约 24 个高频插件由我们定义字段、类型、枚举与安全默认值。
+/// 复杂嵌套字段用 json 类型保留原始对象，但仍受服务端基础校验与 APISIX schema 兜底。
 /// </summary>
 public static class PluginCatalog
 {
     public static readonly IReadOnlyList<PluginDefinition> Plugins =
     [
-        new(
+        Row(
             "limit-req",
             "请求速率限制",
-            "按客户端地址或请求头做漏桶限速。",
+            "按变量做漏桶限速。",
             [
                 Number("rate", required: true, min: 1, description: "每秒允许的请求数。"),
                 Number("burst", required: true, min: 0, description: "允许的突发请求数。"),
-                Enum("key_type", ["remote_addr", "header"], defaultValue: "remote_addr", description: "限速键来源。"),
-                Text("key", description: "key_type=header 时使用的请求头名称。"),
-                Integer("rejected_code", min: 200, max: 599, defaultValue: 503, description: "被限速时返回的状态码。"),
-                Boolean("nodelay", defaultValue: false, description: "是否不延迟突发请求。"),
+                Text("key", required: true, description: "限速键变量，例如 remote_addr 或 http_x_key。"),
+                Integer("rejected_code", min: 200, max: 599, defaultValue: 503),
+                Boolean("nodelay", defaultValue: false),
+                Enum("policy", ["local", "redis", "redis-cluster"], defaultValue: "local"),
+                Boolean("allow_degradation", defaultValue: false),
+                Text("rejected_msg"),
             ]),
-        new(
+        Row(
             "limit-conn",
             "并发连接限制",
             "限制单键的并发连接数。",
             [
-                Integer("conn", required: true, min: 1, description: "允许的并发连接数。"),
-                Integer("burst", required: true, min: 0, description: "允许的额外突发连接数。"),
-                Number("default_conn_delay", required: true, min: 0, description: "超出连接数时的延迟秒数。"),
-                Enum("key_type", ["remote_addr", "header"], defaultValue: "remote_addr", description: "连接键来源。"),
-                Text("key", description: "key_type=header 时使用的请求头名称。"),
-                Integer("rejected_code", min: 200, max: 599, defaultValue: 503, description: "被拒绝时返回的状态码。"),
+                Integer("conn", required: true, min: 1),
+                Integer("burst", min: 0, defaultValue: 0),
+                Number("default_conn_delay", min: 0, defaultValue: 0.1),
+                Text("key", required: true, description: "连接键变量，例如 remote_addr。"),
+                Integer("rejected_code", min: 200, max: 599, defaultValue: 503),
+                Enum("policy", ["local", "redis", "redis-cluster"], defaultValue: "local"),
+                Boolean("only_use_default_delay", defaultValue: false),
+                Boolean("allow_degradation", defaultValue: false),
+                Text("rejected_msg"),
             ]),
-        new(
+        Row(
+            "limit-count",
+            "请求计数限制",
+            "在时间窗口内限制请求数。",
+            [
+                Integer("count", required: true, min: 1),
+                Integer("time_window", required: true, min: 1, description: "窗口秒数。"),
+                Text("key", defaultValue: "remote_addr", description: "计数键变量。"),
+                Enum(
+                    "policy",
+                    ["local", "redis", "redis-cluster", "redis-sentinel"],
+                    defaultValue: "local"),
+                Integer("rejected_code", min: 200, max: 599, defaultValue: 503),
+                Boolean("show_limit_quota_header", defaultValue: true),
+                Enum("window_type", ["fixed", "sliding"], defaultValue: "fixed"),
+                Boolean("allow_degradation", defaultValue: false),
+                Text("rejected_msg"),
+            ]),
+        Row(
             "cors",
             "跨域",
-            "为路由添加 CORS 响应头。",
+            "为路由添加 CORS 响应头；启用时自动补 OPTIONS。",
             [
-                StringList("allow_origins", description: "允许的来源；* 表示全部。"),
-                StringList("allow_methods", description: "允许的方法。"),
-                StringList("allow_headers", description: "允许的请求头。"),
-                StringList("expose_headers", description: "暴露给浏览器的响应头。"),
-                Integer("max_age", required: true, min: 0, defaultValue: 5, description: "预检缓存秒数。"),
-                Boolean("allow_credential", defaultValue: false, description: "是否允许携带凭证。"),
-            ]),
-        new(
+                Text("allow_origins", defaultValue: "*", description: "逗号分隔；* 表示全部。"),
+                Text("allow_methods", defaultValue: "*"),
+                Text("allow_headers", defaultValue: "*"),
+                Text("expose_headers"),
+                Integer("max_age", min: 0, defaultValue: 5),
+                Boolean("allow_credential", defaultValue: false),
+            ],
+            positions: [PluginPositions.Route]),
+        Row(
             "api-breaker",
             "熔断",
             "按上游错误率自动熔断。",
             [
-                Integer("break_response_code", required: true, min: 200, max: 599, description: "熔断期间返回的状态码。"),
-                Integer("max_breaker_sec", required: true, min: 1, description: "最长熔断秒数。"),
+                Integer("break_response_code", required: true, min: 200, max: 599),
+                Integer("max_breaker_sec", min: 1, defaultValue: 300),
                 IntList("unhealthy.http_statuses", description: "视为不健康的状态码。"),
-                Integer("unhealthy.failures", required: true, min: 1, defaultValue: 3, description: "连续失败次数阈值。"),
+                Integer("unhealthy.failures", min: 1, defaultValue: 3),
                 IntList("healthy.http_statuses", description: "视为健康的状态码。"),
-                Integer("healthy.successes", required: true, min: 1, defaultValue: 2, description: "恢复所需的成功次数。"),
+                Integer("healthy.successes", min: 1, defaultValue: 3),
+                Text("break_response_body"),
             ]),
-        new(
+        Row(
             "proxy-rewrite",
             "路径与请求头改写",
-            "改写上游路径、Host 与请求头。Authorization 与 X-Cardo-Route-Id 的系统剥离不可覆盖。",
+            "改写上游路径、Host 与请求头；Authorization 与 X-Cardo-Route-Id 的系统剥离不可覆盖。",
             [
-                Text("uri", description: "改写后的上游路径。"),
-                Text("host", description: "改写后的 Host。"),
-                Headers("headers.set", description: "覆盖请求头。"),
-                Headers("headers.add", description: "追加请求头。"),
-                StringList("headers.remove", description: "删除请求头。"),
-            ]),
-        new(
-            "prometheus",
-            "Prometheus 指标",
-            "暴露该路由的 Prometheus 指标。",
-            [
-                Boolean("prefer_name", defaultValue: false, description: "指标标签优先使用路由名称。"),
-            ]),
-        new(
-            "opentelemetry",
-            "OpenTelemetry 链路",
-            "为该路由开启链路追踪；实际导出在 M4 验证。",
-            [
+                Text("uri"),
+                Text("host"),
                 Enum(
-                    "sampler.name",
-                    ["always_on", "always_off", "trace_id_ratio", "parent_base"],
-                    defaultValue: "always_off",
-                    description: "采样器。"),
-                Number("sampler.options.ratio", min: 0, max: 1, description: "trace_id_ratio 的采样比例。"),
+                    "method",
+                    [
+                        "OPTIONS", "PROPFIND", "LOCK", "UNLOCK", "PATCH", "TRACE", "GET",
+                        "HEAD", "POST", "PUT", "DELETE", "MKCOL", "COPY", "MOVE",
+                    ]),
+                Headers("headers.set"),
+                Headers("headers.add"),
+                StringList("headers.remove"),
+                StringList("regex_uri"),
             ]),
-        new(
+        Row(
+            "response-rewrite",
+            "响应改写",
+            "改写响应状态码、响应头与响应体。",
+            [
+                Integer("status_code", min: 200, max: 599),
+                Text("body"),
+                Boolean("body_base64", defaultValue: false),
+                Headers("headers.set"),
+                Headers("headers.add"),
+                StringList("headers.remove"),
+                Json("vars", description: "复杂的响应变量条件。"),
+                Json("filters", description: "正则替换过滤器。"),
+            ]),
+        Row(
+            "redirect",
+            "重定向",
+            "按 URI 或正则重定向。",
+            [
+                Text("uri"),
+                StringList("regex_uri", description: "正则与目标成对出现。"),
+                Boolean("http_to_https", defaultValue: false),
+                Integer("ret_code", min: 300, max: 399, defaultValue: 302),
+                Boolean("encode_uri", defaultValue: false),
+                Boolean("append_query_string", defaultValue: false),
+            ]),
+        Row(
+            "ip-restriction",
+            "IP 访问控制",
+            "按来源地址白名单或黑名单放行。",
+            [
+                StringList("whitelist", description: "IP 或 CIDR。"),
+                StringList("blacklist", description: "IP 或 CIDR。"),
+                Integer("response_code", min: 200, max: 599, defaultValue: 403),
+                Text("message"),
+            ],
+            positions: [PluginPositions.Route, PluginPositions.Global, PluginPositions.ConsumerGroup, PluginPositions.Stream]),
+        Row(
+            "ua-restriction",
+            "User-Agent 访问控制",
+            "按 User-Agent 白名单或黑名单放行。",
+            [
+                StringList("allowlist"),
+                StringList("denylist"),
+                Boolean("bypass_missing", defaultValue: false),
+                Text("message"),
+            ]),
+        Row(
+            "referer-restriction",
+            "Referer 访问控制",
+            "按 Referer 白名单或黑名单放行。",
+            [
+                StringList("whitelist"),
+                StringList("blacklist"),
+                Boolean("bypass_missing", defaultValue: false),
+                Text("message"),
+            ]),
+        Row(
+            "csrf",
+            "CSRF 防护",
+            "校验 CSRF 令牌；key 按密钥字段处理。",
+            [
+                Text("key", required: true, description: "令牌签名密钥，至少 32 字符。"),
+                Integer("expires", min: 1, defaultValue: 7200),
+                Text("name", defaultValue: "apisix-csrf-token"),
+            ]),
+        Row(
+            "uri-blocker",
+            "URI 拦截",
+            "按正则拦截请求 URI。",
+            [
+                StringList("block_rules", required: true),
+                Boolean("case_insensitive", defaultValue: false),
+                Integer("rejected_code", min: 200, max: 599, defaultValue: 403),
+                Text("rejected_msg"),
+            ]),
+        Row(
+            "request-validation",
+            "请求校验",
+            "用 JSON Schema 校验请求头与请求体。",
+            [
+                Json("header_schema"),
+                Json("body_schema"),
+                Integer("rejected_code", min: 200, max: 599, defaultValue: 400),
+                Integer("max_req_body_size", min: 1),
+                Text("rejected_msg"),
+            ]),
+        Row(
+            "mocking",
+            "Mock 响应",
+            "直接返回示例响应，不访问上游。",
+            [
+                Text("response_example"),
+                Json("response_schema"),
+                Integer("response_status", min: 200, max: 599, defaultValue: 200),
+                Text("content_type", defaultValue: "application/json;charset=utf8"),
+                Integer("delay", min: 0, defaultValue: 0),
+                Boolean("with_mock_header", defaultValue: true),
+            ]),
+        Row(
+            "proxy-cache",
+            "响应缓存",
+            "按缓存键缓存上游响应。",
+            [
+                Text("cache_zone", defaultValue: "disk_cache_one"),
+                Enum("cache_strategy", ["disk", "memory"], defaultValue: "disk"),
+                Integer("cache_ttl", min: 1, defaultValue: 300),
+                StringList("cache_method"),
+                IntList("cache_http_status"),
+                StringList("cache_key"),
+                Boolean("cache_control", defaultValue: false),
+                Boolean("hide_cache_headers", defaultValue: false),
+                Boolean("cache_set_cookie", defaultValue: false),
+                Boolean("consumer_isolation", defaultValue: true),
+            ]),
+        Row(
+            "gzip",
+            "Gzip 压缩",
+            "按内容类型压缩响应。",
+            [
+                StringList("types"),
+                Integer("comp_level", min: 1, max: 9, defaultValue: 1),
+                Integer("min_length", min: 1, defaultValue: 20),
+                Json("buffers"),
+                Boolean("vary"),
+            ]),
+        Row(
             "request-id",
             "请求 ID",
             "为请求生成 ID，可选择写回响应头。",
             [
-                Text("header_name", defaultValue: "X-Request-Id", description: "请求 ID 头名称。"),
-                Boolean("include_in_response", defaultValue: true, description: "是否写入响应头。"),
-                Enum("algorithm", ["uuid", "counter", "range_id"], defaultValue: "uuid", description: "ID 生成算法。"),
+                Text("header_name", defaultValue: "X-Request-Id"),
+                Boolean("include_in_response", defaultValue: true),
+                Enum(
+                    "algorithm",
+                    ["uuid", "nanoid", "range_id", "ksuid", "uuidv7"],
+                    defaultValue: "uuid"),
+                Json("range_id"),
+            ]),
+        Row(
+            "prometheus",
+            "Prometheus 指标",
+            "暴露该路由的 Prometheus 指标。",
+            [Boolean("prefer_name", defaultValue: false)]),
+        Row(
+            "fault-injection",
+            "故障注入",
+            "按条件注入延迟或中止。",
+            [
+                Json("abort"),
+                Json("delay"),
+            ],
+            positions: [PluginPositions.Route]),
+        Row(
+            "client-control",
+            "客户端控制",
+            "限制请求体大小。",
+            [Integer("max_body_size", min: 1)]),
+        Row(
+            "real-ip",
+            "真实 IP",
+            "从代理头还原客户端地址。",
+            [
+                Text("source", required: true),
+                StringList("trusted_addresses"),
+                Boolean("recursive", defaultValue: false),
+            ]),
+        Row(
+            "proxy-mirror",
+            "流量镜像",
+            "把请求复制到镜像主机。",
+            [
+                Text("host", required: true),
+                Text("path"),
+                Enum("path_concat_mode", ["replace", "prefix"], defaultValue: "replace"),
+                Number("sample_ratio", min: 0, max: 1, defaultValue: 1),
+            ]),
+        Row(
+            "data-mask",
+            "数据脱敏",
+            "对请求中的敏感字段脱敏。",
+            [
+                Json("request"),
+                Integer("max_body_size", min: 1),
+                Integer("max_req_post_args", min: 1),
             ]),
     ];
 
@@ -105,7 +295,10 @@ public static class PluginCatalog
     public static PluginDefinition? Find(string name) => ByName.GetValueOrDefault(name);
 
     public static PluginCatalogResponse ToResponse()
-        => new(Plugins.Select(plugin => new PluginDefinitionResponse(
+        => new(Plugins.Select(ToDefinitionResponse).ToList());
+
+    public static PluginDefinitionResponse ToDefinitionResponse(PluginDefinition plugin)
+        => new(
             plugin.Name,
             plugin.DisplayName,
             plugin.Description,
@@ -117,7 +310,34 @@ public static class PluginCatalog
                 field.EnumValues,
                 field.Min,
                 field.Max,
-                field.Default)).ToList())).ToList());
+                field.Default)).ToList(),
+            plugin.Positions,
+            plugin.RequiresConsumer,
+            plugin.RequiresApiKeyAuth,
+            plugin.RequiredUpstreamScheme,
+            plugin.HasMetadataSchema,
+            PluginFormModes.Typed);
+
+    private static PluginDefinition Row(
+        string name,
+        string displayName,
+        string description,
+        IReadOnlyList<PluginField> fields,
+        IReadOnlyList<string>? positions = null,
+        bool requiresConsumer = false,
+        bool requiresApiKeyAuth = false,
+        string? requiredUpstreamScheme = null,
+        bool hasMetadataSchema = false)
+        => new(
+            name,
+            displayName,
+            description,
+            fields,
+            positions ?? [PluginPositions.Route, PluginPositions.Global, PluginPositions.ConsumerGroup],
+            requiresConsumer,
+            requiresApiKeyAuth,
+            requiredUpstreamScheme,
+            hasMetadataSchema);
 
     private static PluginField Number(
         string name,
@@ -155,21 +375,47 @@ public static class PluginCatalog
         string? description = null)
         => new(name, PluginFieldTypes.Enum, required, description, values, null, null, defaultValue);
 
-    private static PluginField StringList(string name, string? description = null)
-        => new(name, PluginFieldTypes.StringList, false, description, null, null, null, null);
+    private static PluginField StringList(
+        string name,
+        bool required = false,
+        string? description = null)
+        => new(name, PluginFieldTypes.StringList, required, description, null, null, null, null);
 
-    private static PluginField IntList(string name, string? description = null)
-        => new(name, PluginFieldTypes.IntList, false, description, null, null, null, null);
+    private static PluginField IntList(string name, bool required = false, string? description = null)
+        => new(name, PluginFieldTypes.IntList, required, description, null, null, null, null);
 
     private static PluginField Headers(string name, string? description = null)
         => new(name, PluginFieldTypes.Headers, false, description, null, null, null, null);
+
+    private static PluginField Json(string name, bool required = false, string? description = null)
+        => new(name, PluginFieldTypes.Json, required, description, null, null, null, null);
+}
+
+public static class PluginPositions
+{
+    public const string Route = "route";
+    public const string Global = "global";
+    public const string ConsumerGroup = "consumer_group";
+    public const string Stream = "stream";
+}
+
+public static class PluginFormModes
+{
+    public const string Typed = "typed";
+    public const string Schema = "schema";
+    public const string ReadOnly = "readonly";
 }
 
 public sealed record PluginDefinition(
     string Name,
     string DisplayName,
     string Description,
-    IReadOnlyList<PluginField> Fields);
+    IReadOnlyList<PluginField> Fields,
+    IReadOnlyList<string> Positions,
+    bool RequiresConsumer,
+    bool RequiresApiKeyAuth,
+    string? RequiredUpstreamScheme,
+    bool HasMetadataSchema);
 
 public sealed record PluginField(
     string Name,

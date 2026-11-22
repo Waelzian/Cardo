@@ -1,0 +1,199 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { errorMessage, globalPluginsApi } from "@/api";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { SummaryStrip } from "@/components/layout/SummaryStrip";
+import { useToast } from "@/components/ui/Toast";
+import { useDeploymentScope } from "@/hooks/deploymentScope";
+import { useSession } from "@/hooks/session";
+import { useI18n } from "@/i18n/I18nProvider";
+import { hasPermission } from "@/lib/permissions";
+import { formatDate } from "@/lib/format";
+import { PluginEditor, toPluginPayload } from "../shared/plugins/PluginEditor";
+import { filterByPosition, type PluginValues } from "../shared/plugins/pluginModel";
+import { useDeploymentPlugins } from "../shared/plugins/useDeploymentPlugins";
+import { shortHash } from "../shared/gatewayFormat";
+import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
+import { GlobalPluginsLeaf } from "./GlobalPluginsLeaf";
+
+const NOT_GLOBAL = [
+  "cors",
+  "forward-auth",
+  "key-auth",
+  "consumer-restriction",
+  "traffic-split",
+  "proxy-rewrite",
+  "acl",
+  "kafka-proxy",
+  "websocket-proxy",
+];
+
+export function GlobalPluginsPage() {
+  const { t, lang } = useI18n();
+  const { notify } = useToast();
+  const { user } = useSession();
+  const scope = useDeploymentScope();
+  const queryClient = useQueryClient();
+  const [value, setValue] = useState<PluginValues>({});
+  const [version, setVersion] = useState<string | null>(null);
+  const [jsonErrors, setJsonErrors] = useState(false);
+  const loadedKey = useRef<string | null>(null);
+  const canWrite = hasPermission(user, "gateway.write");
+
+  const global = useQuery({
+    queryKey: ["gateway-global-plugins", scope.depId],
+    queryFn: () => globalPluginsApi.get(scope.depId!),
+    enabled: Boolean(scope.depId),
+  });
+  const { catalog, httpSchemas, loading: pluginsLoading } = useDeploymentPlugins(scope.depId);
+
+  useEffect(() => {
+    if (!scope.depId || !global.data) {
+      return;
+    }
+
+    const key = `${scope.depId}:${global.data.updatedAt}`;
+    if (loadedKey.current === key) {
+      return;
+    }
+
+    loadedKey.current = key;
+    setValue((global.data.plugins as PluginValues | undefined) ?? {});
+    setVersion(global.data.version ?? null);
+  }, [global.data, scope.depId]);
+
+  const typed = filterByPosition(catalog?.typed ?? [], "global", NOT_GLOBAL);
+  const schemaPlugins = filterByPosition(catalog?.schemaDriven ?? [], "global", NOT_GLOBAL);
+  const deploymentName =
+    scope.deployments.find((item) => item.id === scope.depId)?.name ?? "—";
+
+  const save = useMutation({
+    mutationFn: () =>
+      globalPluginsApi.save(scope.depId!, {
+        plugins: toPluginPayload(value),
+        version,
+      }),
+    onSuccess: (saved) => {
+      setVersion(saved.version ?? null);
+      notify("success", t("gateway.globalPlugins.saved"));
+      queryClient.invalidateQueries({ queryKey: ["gateway-global-plugins", scope.depId] });
+      queryClient.invalidateQueries({ queryKey: ["gateway-changeset"] });
+    },
+    onError: (err) => notify("error", errorMessage(err)),
+  });
+
+  const configured = Object.keys(value).length;
+  const updatedAt = global.data?.updatedAt ?? null;
+  const loaded = Boolean(global.data && global.data.deploymentId === scope.depId);
+
+  return (
+    <div className="page">
+      <PageHeader
+        title={t("gateway.globalPlugins.title")}
+        subtitle={t("gateway.globalPlugins.subtitle")}
+        actions={
+          canWrite && scope.depId ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => save.mutate()}
+              disabled={save.isPending || jsonErrors || !loaded || pluginsLoading}
+            >
+              {save.isPending ? t("common.saving") : t("common.save")}
+            </button>
+          ) : null
+        }
+      />
+
+      <SummaryStrip
+        items={[
+          { label: t("gateway.globalPlugins.configuredTitle"), value: configured },
+          { label: t("gateway.globalPlugins.typedAvailable"), value: typed.length },
+          { label: t("gateway.globalPlugins.schemaAvailable"), value: schemaPlugins.length },
+          { label: t("common.updated"), value: updatedAt ? formatDate(updatedAt, lang) : "—" },
+        ]}
+      />
+
+      <div className="page-body">
+        <section className="list-card" aria-label={t("gateway.globalPlugins.title")}>
+          {!scope.depId ? (
+            <GatewayScopeEmpty />
+          ) : (
+            <>
+              <div className="table-toolbar">
+                <span className="cell-strong">{deploymentName}</span>
+                <span className="tag tag--dim tnum">
+                  {shortHash(catalog?.catalogHash)}
+                </span>
+                <span className="toolbar-count tnum">
+                  {t("gateway.globalPlugins.positionFilter")}
+                </span>
+              </div>
+
+              <div className="plugin-page">
+                {global.isError ? (
+                  <p className="hint">{errorMessage(global.error)}</p>
+                ) : !loaded ? (
+                  <div className="loading-block">
+                    <span className="spinner" aria-hidden="true" />
+                    {t("common.loading")}
+                  </div>
+                ) : pluginsLoading ? (
+                  <div className="loading-block">
+                    <span className="spinner" aria-hidden="true" />
+                    {t("common.loading")}
+                  </div>
+                ) : canWrite ? (
+                  <PluginEditor
+                    typed={typed}
+                    schemaPlugins={schemaPlugins}
+                    schemas={httpSchemas}
+                    value={value}
+                    onChange={setValue}
+                    onJsonErrorChange={setJsonErrors}
+                    emptyLabel={t("gateway.globalPlugins.nothingAvailable")}
+                  />
+                ) : configured === 0 ? (
+                  <p className="hint">{t("gateway.globalPlugins.none")}</p>
+                ) : (
+                  <>
+                    <p className="hint">{t("gateway.globalPlugins.readOnly")}</p>
+                    <ul className="leaf-refs">
+                      {Object.keys(value).map((plugin) => (
+                        <li key={plugin} className="ref ref--medium">
+                          <i aria-hidden="true" />
+                          <span>{plugin}</span>
+                          <b>{Object.keys(value[plugin] ?? {}).length}</b>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </div>
+
+              <footer className="list-foot">
+                <span>{t("gateway.globalPlugins.probeHint")}</span>
+                <span className="tnum">{configured}</span>
+              </footer>
+            </>
+          )}
+        </section>
+
+        {scope.depId ? (
+          <GlobalPluginsLeaf
+            deploymentName={deploymentName}
+            data={global.data ?? null}
+            catalog={catalog}
+            typedCount={typed.length}
+            schemaCount={schemaPlugins.length}
+          />
+        ) : (
+          <aside className="leaf leaf-empty">
+            <h2>{t("gateway.globalPlugins.title")}</h2>
+            <p>{t("gateway.globalPlugins.noDeployment")}</p>
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+}

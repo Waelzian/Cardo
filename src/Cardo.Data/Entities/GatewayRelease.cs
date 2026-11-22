@@ -1,5 +1,19 @@
 namespace Cardo.Data.Entities;
 
+public static class ReleaseScopes
+{
+    /// <summary>全量发布：快照内所有资源。</summary>
+    public const string Full = "full";
+
+    /// <summary>系统发布：只 apply/验证证书。</summary>
+    public const string Certificates = "certificates";
+
+    /// <summary>系统发布：只同步凭据（过期/撤销）。</summary>
+    public const string Credentials = "credentials";
+
+    public static bool IsValid(string value) => value is Full or Certificates or Credentials;
+}
+
 public static class ReleaseStatuses
 {
     public const string Queued = "queued";
@@ -36,6 +50,9 @@ public sealed class GatewayRelease
 
     /// <summary>取值见 <see cref="SnapshotSources"/>。</summary>
     public string Source { get; set; } = SnapshotSources.Publish;
+
+    /// <summary>发布范围：全量 / 仅证书 / 仅凭据；系统发布不进入草稿差异。</summary>
+    public string Scope { get; set; } = ReleaseScopes.Full;
 
     public Guid? TargetReleaseId { get; set; }
 

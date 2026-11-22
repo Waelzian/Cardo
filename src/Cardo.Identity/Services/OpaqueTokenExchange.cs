@@ -1,4 +1,4 @@
-using Cardo.Identity.Stores;
+﻿using Cardo.Identity.Stores;
 using Cardo.Platform;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
@@ -58,15 +58,18 @@ public sealed class OpaqueTokenExchange(
 
         if (missing.Count > 0)
         {
-            return OpaqueTokenExchangeResult.Insufficient(missing);
+            return OpaqueTokenExchangeResult.Insufficient(missing, record.ClientId);
         }
 
         try
         {
             var internalToken = await internalTokens.GetOrIssueAsync(record, cancellationToken);
             return internalToken is null
-                ? OpaqueTokenExchangeResult.Invalid()
-                : OpaqueTokenExchangeResult.Success(internalToken.Token, internalToken.ExpiresAt);
+                ? OpaqueTokenExchangeResult.Invalid(record.ClientId)
+                : OpaqueTokenExchangeResult.Success(
+                    internalToken.Token,
+                    internalToken.ExpiresAt,
+                    record.ClientId);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

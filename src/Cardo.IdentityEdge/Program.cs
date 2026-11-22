@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using Cardo.Data;
 using Cardo.Identity.Security;
 using Cardo.Platform;
@@ -50,10 +50,12 @@ builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<SigningKeyProtector>();
 builder.Services.AddIdentityEdgeCore();
 builder.Services.AddRoutePolicyReader();
+builder.Services.AddSingleton<EdgeMetrics>();
 
 var app = builder.Build();
 
 app.MapInternalAuthorizeEndpoint();
+app.MapInternalMetricsEndpoint();
 
 app.MapGet("/health", async (DatabaseProbe probe, CancellationToken cancellationToken) =>
 {

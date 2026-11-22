@@ -1,0 +1,106 @@
+﻿using System.Text.Json;
+using System.Text.Json.Nodes;
+using Cardo.Data;
+using Cardo.Data.Entities;
+using Cardo.GatewayControl.Compilation;
+using Cardo.GatewayControl.Contracts;
+using Cardo.GatewayControl.Infrastructure;
+using Cardo.GatewayControl.Models;
+using Cardo.GatewayControl.Stores;
+using Cardo.Platform;
+using Cardo.Shared.Abstractions;
+using Microsoft.EntityFrameworkCore;
+
+namespace Cardo.GatewayControl.Services;
+
+/// <summary>部署级全局插件单例：系统生成插件与 cors 不允许挂全局。</summary>
+public sealed class GlobalPluginService(
+    CardoDbContext db,
+    DeploymentService deployments,
+    PluginSecretService pluginSecrets,
+    PluginSchemaStore pluginSchemas,
+    AuditEventWriter audit,
+    IClock clock)
+{
+    public async Task<GlobalPluginResponse> GetAsync(
+        Guid deploymentId,
+        CancellationToken cancellationToken)
+    {
+        await deployments.FindAsync(deploymentId, cancellationToken);
+        var row = await db.GatewayGlobalPlugins
+            .FirstOrDefaultAsync(x => x.DeploymentId == deploymentId, cancellationToken);
+
+        return row is null
+            ? new GlobalPluginResponse(deploymentId, [], default, null)
+            : new GlobalPluginResponse(
+                row.DeploymentId,
+                RouteModelJson.ParsePlugins(row.Plugins),
+                row.UpdatedAt,
+                RowVersion.Read(db, row));
+    }
+
+    public async Task<GlobalPluginResponse> SaveAsync(
+        Guid deploymentId,
+        GlobalPluginUpsertRequest request,
+        Actor actor,
+        CancellationToken cancellationToken)
+    {
+        await deployments.FindAsync(deploymentId, cancellationToken);
+
+        var schemas = await pluginSchemas.GetHttpSchemasAsync(deploymentId, cancellationToken);
+        var plugins = PluginValidator.ValidateAndNormalize(
+            request.Plugins?.ToJsonString(),
+            new PluginValidationContext(PluginPositions.Global, false, null, schemas));
+
+        var now = clock.UtcNow;
+        var row = await db.GatewayGlobalPlugins
+            .FirstOrDefaultAsync(x => x.DeploymentId == deploymentId, cancellationToken);
+
+        if (row is null)
+        {
+            row = new GatewayGlobalPlugin
+            {
+                DeploymentId = deploymentId,
+                CreatedAt = now,
+            };
+            db.GatewayGlobalPlugins.Add(row);
+        }
+        else
+        {
+            RowVersion.Apply(db, row, request.Version);
+        }
+
+        await pluginSecrets.PrepareAsync(
+            deploymentId,
+            "global",
+            deploymentId.ToString(),
+            plugins,
+            schemas,
+            cancellationToken);
+
+        row.Plugins = plugins.ToJsonString();
+        row.UpdatedAt = now;
+        row.UpdatedBy = actor.Id;
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw RowVersion.Conflict();
+        }
+
+        await audit.WriteAsync(
+            "gateway.global_plugin.updated",
+            actor.Id,
+            actor.Name,
+            "gateway_deployment",
+            deploymentId.ToString(),
+            JsonSerializer.Serialize(new { plugins = plugins.Select(x => x.Key).ToList() }),
+            actor.IpAddress,
+            cancellationToken);
+
+        return await GetAsync(deploymentId, cancellationToken);
+    }
+}

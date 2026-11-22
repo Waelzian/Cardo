@@ -9,29 +9,54 @@ public sealed class GatewayUpstreamClusterConfiguration : IEntityTypeConfigurati
     public void Configure(EntityTypeBuilder<GatewayUpstreamCluster> entity)
     {
         entity.ToTable("upstream_clusters", "gateway", table =>
+        {
             table.HasCheckConstraint(
                 "ck_upstream_clusters_lb_type",
-                "lb_type IN ('roundrobin', 'least_conn')"));
+                "lb_type IN ('roundrobin', 'least_conn', 'chash', 'ewma')");
+            table.HasCheckConstraint(
+                "ck_upstream_clusters_scheme",
+                "scheme IN ('http', 'https', 'grpc', 'grpcs', 'ws', 'wss', 'kafka', 'tcp', 'udp', 'tls')");
+            table.HasCheckConstraint(
+                "ck_upstream_clusters_hash_on",
+                "hash_on IS NULL OR hash_on IN ('vars', 'header', 'cookie', 'consumer')");
+            table.HasCheckConstraint(
+                "ck_upstream_clusters_health_type",
+                "health_check_type IN ('http', 'https', 'tcp')");
+        });
 
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Name).HasMaxLength(100).IsRequired();
         entity.Property(x => x.Description).HasMaxLength(500);
         entity.Property(x => x.Scheme).HasMaxLength(10).IsRequired();
         entity.Property(x => x.LbType).HasMaxLength(20).IsRequired();
+        entity.Property(x => x.HashOn).HasMaxLength(20);
+        entity.Property(x => x.HashKey).HasMaxLength(255);
         entity.Property(x => x.PassHost).HasMaxLength(20).IsRequired();
         entity.Property(x => x.UpstreamHost).HasMaxLength(255);
+        entity.Property(x => x.HealthCheckType).HasMaxLength(10).IsRequired();
         entity.Property(x => x.HealthCheckPath).HasMaxLength(255).IsRequired();
         entity.Property(x => x.ConnectTimeout).HasPrecision(6, 3);
         entity.Property(x => x.SendTimeout).HasPrecision(6, 3);
         entity.Property(x => x.ReadTimeout).HasPrecision(6, 3);
+        entity.Property(x => x.RetryTimeout).HasPrecision(6, 3);
+        entity.Property(x => x.KeepalivePoolIdleTimeout).HasPrecision(6, 3);
+        entity.Property(x => x.PassiveHealthyHttpStatuses).HasColumnType("integer[]");
+        entity.Property(x => x.PassiveUnhealthyHttpStatuses).HasColumnType("integer[]");
+        entity.Property(x => x.TlsCaCerts);
 
         entity.HasIndex(x => new { x.DeploymentId, x.Name }).IsUnique();
         entity.HasIndex(x => x.DeploymentId);
+        entity.HasIndex(x => x.TlsClientCertId);
 
         entity.HasOne(x => x.Deployment)
             .WithMany()
             .HasForeignKey(x => x.DeploymentId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        entity.HasOne(x => x.TlsClientCertificate)
+            .WithMany()
+            .HasForeignKey(x => x.TlsClientCertId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         entity.HasMany(x => x.Destinations)
             .WithOne(x => x.Cluster)

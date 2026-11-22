@@ -4,8 +4,13 @@ public static class SnapshotSources
 {
     public const string Publish = "publish";
     public const string Rollback = "rollback";
+    public const string Acme = "acme";
+    public const string CredentialSync = "credential_sync";
 
-    public static bool IsValid(string value) => value is Publish or Rollback;
+    public static bool IsValid(string value)
+        => value is Publish or Rollback or Acme or CredentialSync;
+
+    public static bool IsSystem(string value) => value is Acme or CredentialSync;
 }
 
 /// <summary>

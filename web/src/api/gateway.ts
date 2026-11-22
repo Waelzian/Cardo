@@ -2,21 +2,34 @@ import { queryString, request } from "./http";
 import type {
   Changeset,
   CloneResult,
+  ConsumerCredential,
+  CreatedConsumerCredential,
   DeploymentDetail,
+  DeploymentPluginCatalog,
   DeploymentProbe,
   DeploymentSummary,
+  Destination,
   DriftReport,
   GatewayApplication,
+  GatewayCertificate,
+  GatewayConsumer,
+  GatewayConsumerGroup,
   GatewayEnvironment,
   GatewayRoute,
+  CertificateIssuer,
+  CertificateIssuerTestResult,
+  GlobalPlugins,
   PagedResponse,
   PluginCatalog,
+  PluginSchema,
   PrecheckResult,
   ReconcileRun,
   ReleaseDetail,
   ReleaseSummary,
+  RouteCondition,
+  RoutePath,
+  TrafficSplit,
   UpstreamCluster,
-  Destination,
   CredentialSummary,
   GatewayResourceOption,
 } from "./types";
@@ -36,6 +49,7 @@ export interface EnvironmentPayload {
 export interface DeploymentPayload {
   name: string;
   adminUrl: string;
+  dataPlaneUrl: string | null;
   sortOrder: number;
 }
 
@@ -51,18 +65,35 @@ export interface ApplicationPayload {
   enabled: boolean;
 }
 
+export interface RouteConsumerBindingPayload {
+  mode: string;
+  consumerIds: string[] | null;
+  consumerGroupId: string | null;
+}
+
 export interface RoutePayload {
+  kind: string;
   applicationId: string;
   name: string;
   description: string | null;
   hosts: string[];
-  path: string;
-  pathType: string;
+  paths: RoutePath[];
+  vars: RouteCondition[];
+  remoteAddrs: string[];
   methods: string[];
+  methodScopes: Record<string, string[]> | null;
   priority: number;
+  enableWebsocket: boolean;
   protection: string;
-  requiredScopes: string[];
   upstreamClusterId: string;
+  trafficSplit: TrafficSplit | null;
+  consumerBinding: RouteConsumerBindingPayload | null;
+  serverAddr: string | null;
+  serverPort: number | null;
+  remoteAddr: string | null;
+  sni: string | null;
+  snis: string[];
+  tlsPassthrough: boolean;
   plugins: Record<string, unknown>;
   enabled: boolean;
 }
@@ -72,18 +103,38 @@ export interface ClusterPayload {
   description: string | null;
   scheme: string;
   lbType: string;
+  hashOn: string | null;
+  hashKey: string | null;
   passHost: string;
   upstreamHost: string | null;
   connectTimeout: number;
   sendTimeout: number;
   readTimeout: number;
   retries: number;
+  retryTimeout: number | null;
   healthCheckEnabled: boolean;
+  healthCheckType: string;
   healthCheckPath: string;
   healthCheckInterval: number;
   healthCheckTimeout: number;
   healthCheckHealthy: number;
   healthCheckUnhealthy: number;
+  passiveHealthCheckEnabled: boolean;
+  passiveHealthyHttpStatuses: number[];
+  passiveUnhealthyHttpStatuses: number[];
+  passiveHealthySuccesses: number;
+  passiveUnhealthyHttpFailures: number;
+  passiveUnhealthyTcpFailures: number;
+  passiveUnhealthyTimeouts: number;
+  keepalivePoolSize: number;
+  keepalivePoolIdleTimeout: number;
+  keepalivePoolRequests: number;
+  warmUpEnabled: boolean;
+  warmUpSeconds: number;
+  warmUpMinWeightPercent: number;
+  tlsVerify: boolean | null;
+  tlsClientCertId: string | null;
+  tlsCaCerts: string | null;
 }
 
 export interface DestinationPayload {
@@ -91,6 +142,67 @@ export interface DestinationPayload {
   port: number;
   weight: number;
   enabled: boolean;
+}
+
+export interface CertificatePairPayload {
+  cert: string;
+  key: string;
+}
+
+export interface CertificatePayload {
+  name: string;
+  usage: string;
+  source: string | null;
+  pairs: CertificatePairPayload[] | null;
+  snis: string[];
+  sslProtocols: string[];
+  clientCa: string | null;
+  clientDepth: number;
+  acmeIssuerId: string | null;
+  acmeDomains: string[];
+  autoRenew: boolean;
+}
+
+export interface CertificateIssuerPayload {
+  name: string;
+  provider: string;
+  acmeDirectory: string;
+  accountEmail: string;
+  renewalLeadDays: number;
+  enabled: boolean;
+  providerCredentials: Record<string, string> | null;
+}
+
+export interface CreateConsumerPayload {
+  username: string;
+  displayName: string;
+  enabled: boolean;
+  consumerGroupId: string | null;
+}
+
+export interface UpdateConsumerPayload {
+  displayName: string;
+  enabled: boolean;
+  consumerGroupId: string | null;
+  version: string;
+}
+
+export interface CredentialPayload {
+  name: string | null;
+  expiresAt: string | null;
+  key: string | null;
+}
+
+export interface ConsumerGroupPayload {
+  name: string;
+  description: string | null;
+  plugins: Record<string, unknown>;
+  enabled: boolean;
+}
+
+export interface GlobalPluginsPayload {
+  plugins: Record<string, unknown>;
+  version: string | null;
 }
 
 export const environmentsApi = {
@@ -131,6 +243,8 @@ export const deploymentsApi = {
     }),
   remove: (id: string) =>
     request<void>(`/api/gateway/deployments/${id}`, { method: "DELETE" }),
+  offline: (id: string) =>
+    request<void>(`/api/gateway/deployments/${id}/offline`, { method: "POST" }),
   credentials: (id: string, payload: { adminKey: string; viewerKey: string }) =>
     request<CredentialSummary>(`/api/gateway/deployments/${id}/credentials`, {
       method: "PUT",
@@ -166,7 +280,10 @@ export const applicationsApi = {
 };
 
 export const routesApi = {
-  list: (deploymentId: string, query: PagedQuery & { applicationId?: string } = {}) =>
+  list: (
+    deploymentId: string,
+    query: PagedQuery & { applicationId?: string; kind?: string } = {},
+  ) =>
     request<PagedResponse<GatewayRoute>>(
       `/api/gateway/deployments/${deploymentId}/routes${queryString({ ...query })}`,
     ),
@@ -221,6 +338,119 @@ export const clustersApi = {
     request<void>(`/api/gateway/destinations/${id}`, { method: "DELETE" }),
 };
 
+export const certificatesApi = {
+  list: (
+    deploymentId: string,
+    query: PagedQuery & { usage?: string; source?: string } = {},
+  ) =>
+    request<PagedResponse<GatewayCertificate>>(
+      `/api/gateway/deployments/${deploymentId}/certificates${queryString({ ...query })}`,
+    ),
+  get: (id: string) => request<GatewayCertificate>(`/api/gateway/certificates/${id}`),
+  create: (deploymentId: string, payload: CertificatePayload) =>
+    request<GatewayCertificate>(`/api/gateway/deployments/${deploymentId}/certificates`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  update: (id: string, payload: CertificatePayload & { version: string }) => {
+    const { version, ...certificate } = payload;
+    return request<GatewayCertificate>(`/api/gateway/certificates/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({ certificate, version }),
+    });
+  },
+  remove: (id: string) =>
+    request<void>(`/api/gateway/certificates/${id}`, { method: "DELETE" }),
+  renew: (id: string) =>
+    request<GatewayCertificate>(`/api/gateway/certificates/${id}/renew`, { method: "POST" }),
+};
+
+export const certificateIssuersApi = {
+  list: () => request<CertificateIssuer[]>("/api/control/certificate-issuers"),
+  get: (id: string) =>
+    request<CertificateIssuer>(`/api/control/certificate-issuers/${id}`),
+  create: (payload: CertificateIssuerPayload) =>
+    request<CertificateIssuer>("/api/control/certificate-issuers", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  update: (id: string, payload: CertificateIssuerPayload & { version: string }) => {
+    const { version, ...issuer } = payload;
+    return request<CertificateIssuer>(`/api/control/certificate-issuers/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({ issuer, version }),
+    });
+  },
+  remove: (id: string) =>
+    request<void>(`/api/control/certificate-issuers/${id}`, { method: "DELETE" }),
+  test: (id: string) =>
+    request<CertificateIssuerTestResult>(`/api/control/certificate-issuers/${id}/test`, {
+      method: "POST",
+    }),
+};
+
+export const consumersApi = {
+  list: (deploymentId: string, query: PagedQuery = {}) =>
+    request<PagedResponse<GatewayConsumer>>(
+      `/api/gateway/deployments/${deploymentId}/consumers${queryString({ ...query })}`,
+    ),
+  get: (id: string) => request<GatewayConsumer>(`/api/gateway/consumers/${id}`),
+  create: (deploymentId: string, payload: CreateConsumerPayload) =>
+    request<GatewayConsumer>(`/api/gateway/deployments/${deploymentId}/consumers`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  update: (id: string, payload: UpdateConsumerPayload) =>
+    request<GatewayConsumer>(`/api/gateway/consumers/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  remove: (id: string) => request<void>(`/api/gateway/consumers/${id}`, { method: "DELETE" }),
+  credentials: (id: string) =>
+    request<ConsumerCredential[]>(`/api/gateway/consumers/${id}/credentials`),
+  createCredential: (id: string, payload: CredentialPayload) =>
+    request<CreatedConsumerCredential>(`/api/gateway/consumers/${id}/credentials`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  revokeCredential: (credentialId: string) =>
+    request<ConsumerCredential>(`/api/gateway/consumer-credentials/${credentialId}`, {
+      method: "DELETE",
+    }),
+};
+
+export const consumerGroupsApi = {
+  list: (deploymentId: string, query: PagedQuery = {}) =>
+    request<PagedResponse<GatewayConsumerGroup>>(
+      `/api/gateway/deployments/${deploymentId}/consumer-groups${queryString({ ...query })}`,
+    ),
+  get: (id: string) => request<GatewayConsumerGroup>(`/api/gateway/consumer-groups/${id}`),
+  create: (deploymentId: string, payload: ConsumerGroupPayload) =>
+    request<GatewayConsumerGroup>(`/api/gateway/deployments/${deploymentId}/consumer-groups`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  update: (id: string, payload: ConsumerGroupPayload & { version: string }) => {
+    const { version, ...group } = payload;
+    return request<GatewayConsumerGroup>(`/api/gateway/consumer-groups/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({ group, version }),
+    });
+  },
+  remove: (id: string) =>
+    request<void>(`/api/gateway/consumer-groups/${id}`, { method: "DELETE" }),
+};
+
+export const globalPluginsApi = {
+  get: (deploymentId: string) =>
+    request<GlobalPlugins>(`/api/gateway/deployments/${deploymentId}/global-plugins`),
+  save: (deploymentId: string, payload: GlobalPluginsPayload) =>
+    request<GlobalPlugins>(`/api/gateway/deployments/${deploymentId}/global-plugins`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+};
+
 export const changesetsApi = {
   get: (deploymentId: string) =>
     request<Changeset>(`/api/gateway/deployments/${deploymentId}/changeset`),
@@ -267,7 +497,14 @@ export const driftApi = {
 };
 
 export const pluginCatalogApi = {
+  /** Typed catalog bundled with the control panel (no deployment probe needed). */
   get: () => request<PluginCatalog>("/api/gateway/plugin-catalog"),
+  deployment: (deploymentId: string) =>
+    request<DeploymentPluginCatalog>(
+      `/api/gateway/deployments/${deploymentId}/plugin-catalog`,
+    ),
+  schemas: (deploymentId: string) =>
+    request<PluginSchema[]>(`/api/gateway/deployments/${deploymentId}/plugin-schemas`),
 };
 
 export const gatewayResourcesApi = {

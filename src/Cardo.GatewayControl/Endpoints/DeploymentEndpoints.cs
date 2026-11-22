@@ -1,4 +1,4 @@
-using Cardo.GatewayControl.Contracts;
+﻿using Cardo.GatewayControl.Contracts;
 using Cardo.GatewayControl.Infrastructure;
 using Cardo.GatewayControl.Services;
 using Cardo.Platform.Security;
@@ -13,6 +13,7 @@ public static class DeploymentEndpoints
 {
     private static readonly string Read = PermissionPolicies.For(CardoPermissions.GatewayRead);
     private static readonly string Write = PermissionPolicies.For(CardoPermissions.GatewayWrite);
+    private static readonly string Publish = PermissionPolicies.For(CardoPermissions.GatewayPublish);
 
     public static void MapDeploymentEndpoints(this IEndpointRouteBuilder app)
     {
@@ -24,7 +25,12 @@ public static class DeploymentEndpoints
         var deployments = app.MapGroup("/api/gateway/deployments");
         deployments.MapGet("/{id:guid}", GetAsync).RequireAuthorization(Read);
         deployments.MapPut("/{id:guid}", UpdateAsync).RequireAuthorization(Write);
-        deployments.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(Write);
+        deployments.MapDelete("/{id:guid}", OfflineAsync)
+            .RequireAuthorization(Write, Publish)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
+        deployments.MapPost("/{id:guid}/offline", OfflineAsync)
+            .RequireAuthorization(Write, Publish)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
         deployments.MapPut("/{id:guid}/credentials", UpdateCredentialsAsync)
             .RequireAuthorization(Write)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
@@ -74,13 +80,13 @@ public static class DeploymentEndpoints
             ActorContext.From(context),
             cancellationToken));
 
-    private static async Task<IResult> DeleteAsync(
+    private static async Task<IResult> OfflineAsync(
         Guid id,
         HttpContext context,
-        DeploymentService deployments,
+        DeploymentOfflineService offline,
         CancellationToken cancellationToken)
     {
-        await deployments.DeleteAsync(id, ActorContext.From(context), cancellationToken);
+        await offline.OfflineAsync(id, ActorContext.From(context), cancellationToken);
         return Results.NoContent();
     }
 

@@ -29,6 +29,7 @@ public static class RouteEndpoints
     private static async Task<IResult> ListAsync(
         Guid deploymentId,
         Guid? applicationId,
+        string? kind,
         int? page,
         int? pageSize,
         string? search,
@@ -37,6 +38,7 @@ public static class RouteEndpoints
         => Results.Ok(await routes.ListAsync(
             deploymentId,
             applicationId,
+            kind,
             new PageQuery(page ?? 1, pageSize ?? 25, search),
             cancellationToken));
 

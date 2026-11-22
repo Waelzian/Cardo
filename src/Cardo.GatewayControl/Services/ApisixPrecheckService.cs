@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using System.Text.Json.Nodes;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Apisix;
@@ -16,8 +17,8 @@ public sealed record PrecheckOutcome(
     bool ViewerKeyValid);
 
 /// <summary>
-/// 发布前远程预检：连通性、两把 key、版本、插件清单与逐资源 schema 校验。
-/// 任一失败即 blocked，不写任何资源。
+/// 发布前远程预检：连通性、两把 key、版本、插件装载与位置、stream 模式、L4 端口可达性
+/// 与逐资源 schema 校验。任一失败即 blocked，不写任何资源。
 /// </summary>
 public sealed class ApisixPrecheckService(
     DeploymentCredentialStore credentials,
@@ -60,7 +61,8 @@ public sealed class ApisixPrecheckService(
         }
 
         var pluginCount = 0;
-        var availablePlugins = new HashSet<string>(StringComparer.Ordinal);
+        var httpPlugins = new HashSet<string>(StringComparer.Ordinal);
+        var streamPlugins = new HashSet<string>(StringComparer.Ordinal);
 
         if (viewerOk)
         {
@@ -68,11 +70,21 @@ public sealed class ApisixPrecheckService(
             {
                 var plugins = await apisix.ListPluginsAsync(connection, cancellationToken);
                 pluginCount = plugins.Count;
-                availablePlugins = plugins.ToHashSet(StringComparer.Ordinal);
+                httpPlugins = plugins.ToHashSet(StringComparer.Ordinal);
             }
             catch (Exception ex) when (ex is ApisixException or HttpRequestException)
             {
                 issues.Add(new CompileIssue("plugin_list_failed", "读取 APISIX 插件清单失败。"));
+            }
+
+            try
+            {
+                var plugins = await apisix.ListPluginsAsync(connection, cancellationToken, "stream");
+                streamPlugins = plugins.ToHashSet(StringComparer.Ordinal);
+            }
+            catch (Exception ex) when (ex is ApisixException or HttpRequestException)
+            {
+                // 部分部署不暴露 stream 子系统；L4 资源存在时会单独校验模式。
             }
         }
 
@@ -88,23 +100,25 @@ public sealed class ApisixPrecheckService(
             }
         }
 
-        var usedPlugins = UsedPlugins(resources);
-        if (availablePlugins.Count > 0)
+        CheckPluginAvailability(resources, httpPlugins, streamPlugins, issues);
+
+        var streamRoutes = resources
+            .Where(x => x.Kind == SnapshotResourceKinds.StreamRoute)
+            .ToList();
+
+        if (streamRoutes.Count > 0)
         {
-            foreach (var plugin in usedPlugins.Where(x => !availablePlugins.Contains(x)))
-            {
-                issues.Add(new CompileIssue("plugin_not_enabled", $"APISIX 未启用插件 {plugin}。"));
-            }
+            await CheckStreamAsync(deployment, connection, streamRoutes, warnings, issues, cancellationToken);
         }
 
         if (adminOk)
         {
-            foreach (var resource in resources)
+            foreach (var resource in resources.Where(x => x.Kind != SnapshotResourceKinds.Credential))
             {
                 var result = await apisix.ValidateSchemaAsync(
                     connection,
                     resource.Kind,
-                    resource.Body,
+                    resource.RuntimeBody(),
                     cancellationToken);
 
                 if (!result.Ok)
@@ -128,22 +142,119 @@ public sealed class ApisixPrecheckService(
             viewerOk);
     }
 
-    private static HashSet<string> UsedPlugins(IReadOnlyList<CompiledResource> resources)
+    private static void CheckPluginAvailability(
+        IReadOnlyList<CompiledResource> resources,
+        IReadOnlySet<string> httpPlugins,
+        IReadOnlySet<string> streamPlugins,
+        List<CompileIssue> issues)
     {
-        var result = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (var resource in resources.Where(x => x.Kind == "route"))
+        if (httpPlugins.Count == 0 && streamPlugins.Count == 0)
         {
-            if (resource.Body["plugins"] is JsonObject plugins)
+            return;
+        }
+
+        foreach (var resource in resources)
+        {
+            if (resource.Body["plugins"] is not JsonObject plugins)
             {
-                foreach (var pair in plugins)
+                continue;
+            }
+
+            var available = resource.Kind == SnapshotResourceKinds.StreamRoute
+                ? streamPlugins
+                : httpPlugins;
+
+            foreach (var plugin in plugins.Select(x => x.Key))
+            {
+                if (available.Count > 0 && !available.Contains(plugin))
                 {
-                    result.Add(pair.Key);
+                    issues.Add(new CompileIssue(
+                        "plugin_not_enabled",
+                        $"{resource.Kind} {resource.ResourceId} 使用了 APISIX 未装载的插件 {plugin}。",
+                        resource.Kind,
+                        resource.ResourceId));
                 }
             }
         }
+    }
 
-        return result;
+    private async Task CheckStreamAsync(
+        GatewayDeployment deployment,
+        ApisixConnection connection,
+        IReadOnlyList<CompiledResource> streamRoutes,
+        List<string> warnings,
+        List<CompileIssue> issues,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await apisix.ListResourcesAsync(
+                connection,
+                ApisixResourceKinds.StreamRoute,
+                cancellationToken);
+        }
+        catch (ApisixException ex) when (ex.StatusCode == 400)
+        {
+            issues.Add(new CompileIssue(
+                "stream_mode_disabled",
+                "该部署未启用 APISIX stream 模式，不能发布 L4 路由。"));
+            return;
+        }
+        catch (Exception ex) when (ex is ApisixException or HttpRequestException)
+        {
+            issues.Add(new CompileIssue("stream_probe_failed", "读取 stream_routes 失败。"));
+            return;
+        }
+
+        var host = ParseHost(deployment.DataPlaneUrl);
+
+        if (host is null)
+        {
+            warnings.Add("部署未配置数据面地址，已跳过 L4 监听端口可达性探测。");
+            return;
+        }
+
+        foreach (var port in streamRoutes
+                     .Select(x => x.Body["server_port"]?.GetValue<int>())
+                     .Where(x => x is not null)
+                     .Select(x => x!.Value)
+                     .Distinct())
+        {
+            if (!await CanConnectAsync(host, port, cancellationToken))
+            {
+                warnings.Add($"数据面 {host}:{port} 当前不可达，请确认 stream_proxy.listen 已包含该端口。");
+            }
+        }
+    }
+
+    private static string? ParseHost(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)
+            || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            return null;
+        }
+
+        return uri.Host;
+    }
+
+    private static async Task<bool> CanConnectAsync(
+        string host,
+        int port,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var client = new TcpClient();
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromMilliseconds(1500));
+            await client.ConnectAsync(host, port, timeout.Token);
+            return true;
+        }
+        catch (Exception ex) when (ex is SocketException or OperationCanceledException)
+        {
+            return false;
+        }
     }
 
     private static bool IsAtLeast(string version, int major, int minor)

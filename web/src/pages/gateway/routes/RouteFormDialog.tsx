@@ -1,20 +1,34 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  consumerGroupsApi,
+  consumersApi,
   errorMessage,
   fieldError,
   gatewayResourcesApi,
-  pluginCatalogApi,
   routesApi,
 } from "@/api";
 import type { GatewayApplication, GatewayRoute, UpstreamCluster } from "@/api/types";
-import { Field } from "@/components/layout/Field";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
-import { RouteFormPlugins, cleanPlugins, type PluginValues } from "./RouteFormPlugins";
-
-const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
+import { PluginEditor } from "../shared/plugins/PluginEditor";
+import { filterByPosition, filterTypedForRoute } from "../shared/plugins/pluginModel";
+import { useDeploymentPlugins } from "../shared/plugins/useDeploymentPlugins";
+import { RouteBasicsFields } from "./form/RouteBasicsFields";
+import { RouteMatchFields } from "./form/RouteMatchFields";
+import { RouteProtectionFields } from "./form/RouteProtectionFields";
+import { RouteStreamFields } from "./form/RouteStreamFields";
+import { RouteTrafficSplitFields } from "./form/RouteTrafficSplitFields";
+import {
+  buildRoutePayload,
+  clusterFitsKind,
+  conditionRowIncomplete,
+  initialRouteForm,
+  splitList,
+  unmappedScopeMethods,
+  type RouteFormState,
+} from "./form/routeFormModel";
 
 export function RouteFormDialog({
   deploymentId,
@@ -33,63 +47,105 @@ export function RouteFormDialog({
 }) {
   const { t } = useI18n();
   const { notify } = useToast();
-  const [applicationId, setApplicationId] = useState(
-    route?.applicationId ?? applications[0]?.id ?? "",
-  );
-  const [name, setName] = useState(route?.name ?? "");
-  const [description, setDescription] = useState(route?.description ?? "");
-  const [path, setPath] = useState(route?.path ?? "/");
-  const [pathType, setPathType] = useState(route?.pathType ?? "prefix");
-  const [hosts, setHosts] = useState(route?.hosts.join(", ") ?? "");
-  const [methods, setMethods] = useState(route?.methods ?? []);
-  const [priority, setPriority] = useState(route?.priority ?? 0);
-  const [protection, setProtection] = useState(route?.protection ?? "bearer");
-  const [scopes, setScopes] = useState<string[]>(route?.requiredScopes ?? []);
-  const [upstreamClusterId, setUpstreamClusterId] = useState(
-    route?.upstreamClusterId ?? clusters[0]?.id ?? "",
-  );
-  const [enabled, setEnabled] = useState(route?.enabled ?? true);
-  const [plugins, setPlugins] = useState<PluginValues>(
-    (route?.plugins as PluginValues | undefined) ?? {},
+  const [state, setState] = useState<RouteFormState>(() =>
+    initialRouteForm(route, {
+      applicationId: applications[0]?.id ?? "",
+      clusterId: clusters[0]?.id ?? "",
+    }),
   );
   const [error, setError] = useState<unknown>(null);
+  const [pluginJsonErrors, setPluginJsonErrors] = useState(false);
+  const patch = (value: Partial<RouteFormState>) =>
+    setState((current) => ({ ...current, ...value }));
 
-  const catalog = useQuery({
-    queryKey: ["gateway-plugin-catalog"],
-    queryFn: pluginCatalogApi.get,
-    staleTime: 300_000,
-  });
   const resources = useQuery({
     queryKey: ["gateway-resources"],
     queryFn: gatewayResourcesApi.list,
     staleTime: 60_000,
   });
+  const consumers = useQuery({
+    queryKey: ["gateway-consumers", "options", deploymentId],
+    queryFn: () => consumersApi.list(deploymentId, { pageSize: 100 }),
+    enabled: Boolean(deploymentId),
+    staleTime: 30_000,
+  });
+  const groups = useQuery({
+    queryKey: ["gateway-consumer-groups", "options", deploymentId],
+    queryFn: () => consumerGroupsApi.list(deploymentId, { pageSize: 100 }),
+    enabled: Boolean(deploymentId),
+    staleTime: 30_000,
+  });
+  const { catalog, httpSchemas, streamSchemas } = useDeploymentPlugins(deploymentId);
 
-  const application = applications.find((item) => item.id === applicationId);
+  const primaryClusters = clusters.filter((cluster) =>
+    clusterFitsKind(cluster.scheme, state.kind),
+  );
+
+  useEffect(() => {
+    if (primaryClusters.length === 0) {
+      return;
+    }
+
+    if (!primaryClusters.some((cluster) => cluster.id === state.upstreamClusterId)) {
+      setState((current) => ({ ...current, upstreamClusterId: primaryClusters[0].id }));
+    }
+  }, [primaryClusters, state.upstreamClusterId]);
+
+  const enabledConsumers = (consumers.data?.items ?? []).filter((item) => item.enabled);
+  const enabledGroups = (groups.data?.items ?? []).filter((item) => item.enabled);
+
+  const application = applications.find((item) => item.id === state.applicationId);
   const catalogResource = resources.data?.find(
     (item) => item.identifier === application?.resourceIdentifier,
   );
-
   const scopeOptions = catalogResource?.scopes ?? [];
+  const clusterScheme =
+    clusters.find((item) => item.id === state.upstreamClusterId)?.scheme ?? "http";
+  const isStream = state.kind === "stream";
+  const position = isStream ? "stream" : "route";
+  const typedPlugins = filterTypedForRoute(catalog?.typed ?? [], position, {
+    apiKey: state.protection === "api_key",
+    upstreamScheme: clusterScheme,
+  });
+  const schemaBlocked = isStream
+    ? ["acl", "consumer-restriction"]
+    : state.protection === "api_key"
+      ? ["consumer-restriction"]
+      : ["acl", "consumer-restriction"];
+
+  if (clusterScheme !== "kafka") {
+    schemaBlocked.push("kafka-proxy");
+  }
+
+  if (clusterScheme !== "ws" && clusterScheme !== "wss") {
+    schemaBlocked.push("websocket-proxy");
+  }
+
+  const schemaPlugins = filterByPosition(catalog?.schemaDriven ?? [], position, schemaBlocked);
+
+  const hasScopes = Object.values(state.methodScopes).some((scopes) => scopes.length > 0);
+  const scopeGap = unmappedScopeMethods(state);
+  const bindingMissing =
+    state.protection === "api_key"
+    && (state.bindingMode === "consumer"
+      ? state.consumerIds.length === 0
+      : !state.consumerGroupId);
+  const splitInvalid = !isStream && state.splitRules.some((rule) => {
+    const conditionsValid =
+      rule.conditions.length > 0
+      && rule.conditions.every(
+        (condition) => condition.subject.trim() && splitList(condition.values).length > 0,
+      );
+    const weight = rule.targets.reduce((sum, target) => sum + (target.weight || 0), 0);
+    return !conditionsValid || rule.targets.length === 0 || rule.targets.some((target) => target.weight < 0) || weight <= 0;
+  });
+  const streamPortInvalid = isStream && (state.serverPort < 1 || state.serverPort > 65535);
+  const pathsInvalid = !isStream && state.paths.every((path) => !path.value.trim());
+  const varsInvalid = !isStream && state.vars.some(conditionRowIncomplete);
 
   const mutation = useMutation({
     mutationFn: () => {
-      const payload = {
-        applicationId,
-        name: name.trim(),
-        description: description.trim() || null,
-        hosts: hosts.split(/[\s,]+/).map((item) => item.trim()).filter(Boolean),
-        path: path.trim(),
-        pathType,
-        methods,
-        priority,
-        protection,
-        requiredScopes: protection === "public" ? [] : scopes,
-        upstreamClusterId,
-        plugins: cleanPlugins(plugins),
-        enabled,
-      };
-
+      const payload = buildRoutePayload(state);
       return route
         ? routesApi.update(route.id, { ...payload, version: route.version ?? "" })
         : routesApi.create(deploymentId, payload);
@@ -104,16 +160,19 @@ export function RouteFormDialog({
     },
   });
 
-  const toggleMethod = (method: string, checked: boolean) => {
-    if (scopes.length > 0) {
-      setMethods(checked ? [method] : []);
-      return;
-    }
-
-    setMethods((current) =>
-      checked ? [...new Set([...current, method])] : current.filter((item) => item !== method),
-    );
-  };
+  const disabled =
+    mutation.isPending
+    || !state.name.trim()
+    || !state.applicationId
+    || !state.upstreamClusterId
+    || pathsInvalid
+    || varsInvalid
+    || streamPortInvalid
+    || splitInvalid
+    || pluginJsonErrors
+    || (state.protection === "bearer" && !isStream && !application?.resourceIdentifier)
+    || (state.protection === "bearer" && hasScopes && (state.methods.length === 0 || scopeGap.length > 0))
+    || bindingMissing;
 
   return (
     <Modal
@@ -129,231 +188,50 @@ export function RouteFormDialog({
             type="button"
             className="btn btn-primary"
             onClick={() => mutation.mutate()}
-            disabled={
-              mutation.isPending
-              || !name.trim()
-              || !path.trim()
-              || !applicationId
-              || !upstreamClusterId
-              || (protection === "bearer" && !application?.resourceIdentifier)
-              || (protection === "bearer" && scopes.length > 0 && methods.length !== 1)
-            }
+            disabled={disabled}
           >
             {mutation.isPending ? t("common.saving") : t("common.save")}
           </button>
         </>
       }
     >
-      <div className="form-grid">
-        <Field label={t("gateway.routes.form.application")} htmlFor="gateway-route-app">
-          <div className="field">
-            <select
-              id="gateway-route-app"
-              value={applicationId}
-              onChange={(event) => setApplicationId(event.target.value)}
-            >
-              {applications.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </Field>
+      <RouteBasicsFields
+        state={state}
+        patch={patch}
+        applications={applications}
+        nameError={fieldError(error, "name")}
+      />
 
-        <Field
-          label={t("common.name")}
-          htmlFor="gateway-route-name"
-          error={fieldError(error, "name")}
-        >
-          <div className="field">
-            <input
-              id="gateway-route-name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              autoFocus
-            />
-          </div>
-        </Field>
-
-        <Field label={t("common.description")} htmlFor="gateway-route-description">
-          <div className="field">
-            <input
-              id="gateway-route-description"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-            />
-          </div>
-        </Field>
-
-        <Field
-          label={t("gateway.routes.form.path")}
-          htmlFor="gateway-route-path"
-          error={fieldError(error, "path")}
-        >
-          <div className="field">
-            <input
-              id="gateway-route-path"
-              value={path}
-              onChange={(event) => setPath(event.target.value)}
-              placeholder="/api/orders"
-            />
-          </div>
-        </Field>
-
-        <Field label={t("gateway.routes.form.pathType")} htmlFor="gateway-route-path-type">
-          <div className="field">
-            <select
-              id="gateway-route-path-type"
-              value={pathType}
-              onChange={(event) => setPathType(event.target.value)}
-            >
-              <option value="prefix">{t("gateway.routes.form.prefix")}</option>
-              <option value="exact">{t("gateway.routes.form.exact")}</option>
-            </select>
-          </div>
-        </Field>
-
-        <Field
-          label={t("gateway.routes.form.hosts")}
-          htmlFor="gateway-route-hosts"
-          hint={t("gateway.routes.form.hostsHint")}
-        >
-          <div className="field">
-            <input
-              id="gateway-route-hosts"
-              value={hosts}
-              onChange={(event) => setHosts(event.target.value)}
-              placeholder="api.example.com, *.example.com"
-            />
-          </div>
-        </Field>
-
-        <Field label={t("gateway.routes.form.priority")} htmlFor="gateway-route-priority">
-          <div className="field">
-            <input
-              id="gateway-route-priority"
-              type="number"
-              value={priority}
-              onChange={(event) => setPriority(Number(event.target.value) || 0)}
-            />
-          </div>
-        </Field>
-
-        <Field
-          label={t("gateway.routes.form.methods")}
-          htmlFor="gateway-route-methods"
-          hint={t("gateway.routes.form.methodsHint")}
-        >
-          <div className="check-group" id="gateway-route-methods">
-            {METHODS.map((method) => (
-              <label className="check" key={method}>
-                <input
-                  type="checkbox"
-                  checked={methods.includes(method)}
-                  onChange={(event) => toggleMethod(method, event.target.checked)}
-                />
-                <span>{method}</span>
-              </label>
-            ))}
-          </div>
-        </Field>
-
-        <Field
-          label={t("gateway.routes.form.protection")}
-          htmlFor="gateway-route-protection"
-          hint={
-            protection === "bearer"
-              ? t("gateway.routes.form.bearerHint")
-              : t("gateway.routes.form.publicHint")
-          }
-        >
-          <div className="field">
-            <select
-              id="gateway-route-protection"
-              value={protection}
-              onChange={(event) => {
-                setProtection(event.target.value);
-                if (event.target.value === "public") {
-                  setScopes([]);
-                }
-              }}
-            >
-              <option value="bearer">bearer</option>
-              <option value="public">public</option>
-            </select>
-          </div>
-        </Field>
-
-        {protection === "bearer" ? (
-          <Field
-            label={t("gateway.routes.form.scopes")}
-            htmlFor="gateway-route-scopes"
-            hint={t("gateway.routes.form.scopesHint")}
-            error={
-              protection === "bearer" && scopes.length > 0 && methods.length !== 1
-                ? t("gateway.routes.form.methodConstraint")
-                : null
-            }
-          >
-            <div className="check-group" id="gateway-route-scopes">
-              {scopeOptions.length === 0 ? (
-                <span className="hint">{t("gateway.applications.form.resourceHint")}</span>
-              ) : (
-                scopeOptions.map((scope) => (
-                  <label className="check" key={scope}>
-                    <input
-                      type="checkbox"
-                      checked={scopes.includes(scope)}
-                      onChange={(event) => {
-                        const next = event.target.checked
-                          ? [...scopes, scope]
-                          : scopes.filter((item) => item !== scope);
-                        setScopes(next);
-                        if (next.length > 0 && methods.length > 1) {
-                          setMethods(methods.slice(0, 1));
-                        }
-                      }}
-                    />
-                    <span>{scope}</span>
-                  </label>
-                ))
-              )}
-            </div>
-          </Field>
-        ) : null}
-
-        <Field label={t("gateway.routes.form.upstream")} htmlFor="gateway-route-cluster">
-          <div className="field">
-            <select
-              id="gateway-route-cluster"
-              value={upstreamClusterId}
-              onChange={(event) => setUpstreamClusterId(event.target.value)}
-            >
-              {clusters.map((cluster) => (
-                <option key={cluster.id} value={cluster.id}>
-                  {cluster.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </Field>
-
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(event) => setEnabled(event.target.checked)}
+      {isStream ? (
+        <RouteStreamFields state={state} patch={patch} />
+      ) : (
+        <>
+          <RouteMatchFields state={state} patch={patch} varsInvalid={varsInvalid} />
+          <RouteProtectionFields
+            state={state}
+            patch={patch}
+            scopeOptions={scopeOptions}
+            hasResource={Boolean(application?.resourceIdentifier)}
+            consumers={enabledConsumers}
+            groups={enabledGroups}
           />
-          <span>{t("gateway.routes.form.enabled")}</span>
-        </label>
-      </div>
+          <RouteTrafficSplitFields
+            state={state}
+            patch={patch}
+            clusters={clusters}
+            primaryClusters={primaryClusters}
+          />
+        </>
+      )}
 
       <h3 className="form-section">{t("gateway.routes.form.pluginsSection")}</h3>
-      <RouteFormPlugins
-        plugins={catalog.data?.plugins ?? []}
-        value={plugins}
-        onChange={setPlugins}
+      <PluginEditor
+        typed={typedPlugins}
+        schemaPlugins={schemaPlugins}
+        schemas={isStream ? streamSchemas : httpSchemas}
+        value={state.plugins}
+        onChange={(plugins) => patch({ plugins })}
+        onJsonErrorChange={setPluginJsonErrors}
       />
     </Modal>
   );

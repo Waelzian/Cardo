@@ -1,22 +1,103 @@
+import { useState } from "react";
 import type { PluginField } from "@/api/types";
 import { Field } from "@/components/layout/Field";
+import { useI18n } from "@/i18n/I18nProvider";
 
 type Headers = Record<string, string>;
 
-export function PluginFieldInput({
+/**
+ * Free-form JSON field. The text stays local so typing does not reformat the
+ * value on every keystroke; invalid JSON is reported upward and blocks saving.
+ */
+export function JsonTextInput({
+  id,
+  label,
+  hint,
+  value,
+  rows = 4,
+  onChange,
+  onError,
+}: {
+  id: string;
+  label: string;
+  hint?: string;
+  value: unknown;
+  rows?: number;
+  onChange: (value: unknown) => void;
+  onError?: (message: string | null) => void;
+}) {
+  const { t } = useI18n();
+  const [text, setText] = useState(() =>
+    value === undefined || value === null ? "" : JSON.stringify(value, null, 2),
+  );
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <Field label={label} htmlFor={id} hint={hint} error={error}>
+      <div className="field field-area">
+        <textarea
+          id={id}
+          rows={rows}
+          value={text}
+          spellCheck={false}
+          placeholder="{ }"
+          onChange={(event) => {
+            const next = event.target.value;
+            setText(next);
+
+            if (next.trim().length === 0) {
+              setError(null);
+              onError?.(null);
+              onChange(undefined);
+              return;
+            }
+
+            try {
+              const parsed = JSON.parse(next);
+              setError(null);
+              onError?.(null);
+              onChange(parsed);
+            } catch {
+              const message = t("gateway.plugins.invalidJson");
+              setError(message);
+              onError?.(message);
+            }
+          }}
+        />
+      </div>
+    </Field>
+  );
+}
+
+export function TypedFieldInput({
   plugin,
   field,
   value,
   onChange,
+  onJsonError,
 }: {
   plugin: string;
   field: PluginField;
   value: unknown;
   onChange: (value: unknown) => void;
+  onJsonError?: (message: string | null) => void;
 }) {
   const id = `plugin-${plugin}-${field.name}`.replaceAll(".", "-");
   const label = field.name;
   const hint = field.description ?? undefined;
+
+  if (field.type === "json") {
+    return (
+      <JsonTextInput
+        id={id}
+        label={label}
+        hint={hint}
+        value={value}
+        onChange={onChange}
+        onError={onJsonError}
+      />
+    );
+  }
 
   if (field.type === "boolean") {
     return (
@@ -154,53 +235,4 @@ export function PluginFieldInput({
       </div>
     </Field>
   );
-}
-
-export function pluginDefaults(fields: PluginField[]): Record<string, unknown> {
-  const value: Record<string, unknown> = {};
-
-  for (const field of fields) {
-    if (field.default === null || field.default === undefined) {
-      continue;
-    }
-
-    if (field.type === "headers") {
-      value[field.name] = {};
-    } else {
-      value[field.name] = field.default;
-    }
-  }
-
-  return value;
-}
-
-export function cleanPlugin(plugin: Record<string, unknown>): Record<string, unknown> {
-  const result: Record<string, unknown> = {};
-
-  for (const [key, value] of Object.entries(plugin)) {
-    if (value === "" || value === null || value === undefined) {
-      continue;
-    }
-
-    if (Array.isArray(value) && value.length === 0) {
-      continue;
-    }
-
-    if (key.endsWith(".headers") || key === "headers.set" || key === "headers.add") {
-      const headers = Object.fromEntries(
-        Object.entries(value as Record<string, string>).filter(([name]) => name.trim()),
-      );
-
-      if (Object.keys(headers).length === 0) {
-        continue;
-      }
-
-      result[key] = headers;
-      continue;
-    }
-
-    result[key] = value;
-  }
-
-  return result;
 }

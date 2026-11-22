@@ -1,4 +1,4 @@
-using Cardo.Data.Entities;
+﻿using Cardo.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -9,13 +9,22 @@ public sealed class GatewayReleaseConfiguration : IEntityTypeConfiguration<Gatew
     public void Configure(EntityTypeBuilder<GatewayRelease> entity)
     {
         entity.ToTable("releases", "gateway", table =>
+        {
             table.HasCheckConstraint(
                 "ck_releases_status",
-                "status IN ('queued', 'applying', 'converged', 'rolled_back', 'blocked', 'inconsistent')"));
+                "status IN ('queued', 'applying', 'converged', 'rolled_back', 'blocked', 'inconsistent')");
+            table.HasCheckConstraint(
+                "ck_releases_source",
+                "source IN ('publish', 'rollback', 'acme', 'credential_sync')");
+            table.HasCheckConstraint(
+                "ck_releases_scope",
+                "scope IN ('full', 'certificates', 'credentials')");
+        });
 
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Status).HasMaxLength(20).IsRequired();
         entity.Property(x => x.Source).HasMaxLength(16).IsRequired();
+        entity.Property(x => x.Scope).HasMaxLength(16).IsRequired();
         entity.Property(x => x.Diff).HasColumnType("jsonb").IsRequired();
         entity.Property(x => x.Validation).HasColumnType("jsonb").IsRequired();
         entity.Property(x => x.Note).HasMaxLength(500);
@@ -50,11 +59,13 @@ public sealed class ReleaseStepConfiguration : IEntityTypeConfiguration<ReleaseS
         entity.Property(x => x.Phase).HasMaxLength(20).IsRequired();
         entity.Property(x => x.Action).HasMaxLength(20).IsRequired();
         entity.Property(x => x.Kind).HasMaxLength(20);
-        entity.Property(x => x.ResourceId).HasMaxLength(64);
+        entity.Property(x => x.ResourceId).HasMaxLength(200);
         entity.Property(x => x.Before).HasColumnType("jsonb");
         entity.Property(x => x.After).HasColumnType("jsonb");
         entity.Property(x => x.BeforeHash).HasMaxLength(64);
         entity.Property(x => x.AfterHash).HasMaxLength(64);
+        entity.Property(x => x.BeforeSecrets);
+        entity.Property(x => x.AfterSecrets);
         entity.Property(x => x.Error).HasMaxLength(1000);
         entity.Property(x => x.CompensationStatus).HasMaxLength(20);
 

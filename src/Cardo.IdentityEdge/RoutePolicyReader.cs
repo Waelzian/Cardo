@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Cardo.Data.Entities;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
@@ -10,7 +12,7 @@ public sealed record EdgeRoutePolicy(
     string RouteId,
     string Protection,
     string? ResourceIdentifier,
-    IReadOnlyList<string> RequiredScopes,
+    IReadOnlyDictionary<string, IReadOnlyList<string>> MethodScopes,
     bool Enabled);
 
 /// <summary>
@@ -23,7 +25,7 @@ public sealed class RoutePolicyReader(
     IOptions<IdentityEdgeOptions> options)
 {
     private const string SelectSql = """
-        SELECT route_id, protection, resource_identifier, required_scopes, enabled
+        SELECT route_id, protection, resource_identifier, method_scopes, enabled
         FROM gateway.route_policies
         WHERE route_id = @routeId
         """;
@@ -51,8 +53,7 @@ public sealed class RoutePolicyReader(
             row.RouteId,
             row.Protection,
             row.ResourceIdentifier,
-            row.RequiredScopes
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            ParseMethodScopes(row.MethodScopes),
             row.Enabled);
 
         if (policy is { Enabled: true, Protection: RouteProtections.Bearer })
@@ -66,6 +67,31 @@ public sealed class RoutePolicyReader(
         return policy;
     }
 
+    private static IReadOnlyDictionary<string, IReadOnlyList<string>> ParseMethodScopes(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        }
+
+        try
+        {
+            return (JsonNode.Parse(json) as JsonObject ?? [])
+                .ToDictionary(
+                    x => x.Key.ToUpperInvariant(),
+                    x => (IReadOnlyList<string>)((x.Value as JsonArray)?
+                        .Select(item => item?.GetValue<string>())
+                        .Where(item => !string.IsNullOrWhiteSpace(item))
+                        .Select(item => item!)
+                        .ToList() ?? []),
+                    StringComparer.Ordinal);
+        }
+        catch (JsonException)
+        {
+            return new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        }
+    }
+
     private sealed class Row
     {
         public string RouteId { get; set; } = string.Empty;
@@ -74,7 +100,7 @@ public sealed class RoutePolicyReader(
 
         public string? ResourceIdentifier { get; set; }
 
-        public string RequiredScopes { get; set; } = string.Empty;
+        public string? MethodScopes { get; set; }
 
         public bool Enabled { get; set; }
     }

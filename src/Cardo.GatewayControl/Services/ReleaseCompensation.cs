@@ -1,7 +1,11 @@
+using System.Security.Cryptography;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Apisix;
+using Cardo.GatewayControl.Compilation;
+using Cardo.GatewayControl.Security;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
@@ -9,17 +13,19 @@ namespace Cardo.GatewayControl.Services;
 
 /// <summary>
 /// 按已执行步骤的逆序补偿：before 为空则删除，before 非空则写回旧体。
-/// 补偿后逐项读回确认；任一失败即 inconsistent。
+/// 密钥从步骤密文恢复；补偿后逐项读回确认，任一失败即 inconsistent。
 /// </summary>
 public sealed class ReleaseCompensation(
     CardoDbContext db,
     ApisixAdminClient apisix,
+    GatewaySecretProtector protector,
     IClock clock)
 {
     public async Task<bool> CompensateAsync(
         GatewayRelease release,
         IReadOnlyList<ReleaseStep> executed,
         ApisixConnection connection,
+        IReadOnlyDictionary<string, JsonObject> pluginSchemas,
         int sequenceStart,
         CancellationToken cancellationToken)
     {
@@ -45,6 +51,8 @@ public sealed class ReleaseCompensation(
                 After = step.Before,
                 BeforeHash = step.AfterHash,
                 AfterHash = step.BeforeHash,
+                BeforeSecrets = step.AfterSecrets,
+                AfterSecrets = step.BeforeSecrets,
                 StartedAt = clock.UtcNow,
             };
 
@@ -62,7 +70,7 @@ public sealed class ReleaseCompensation(
                         connection,
                         ApiKind(step.Kind),
                         step.ResourceId!,
-                        before,
+                        WithSecrets(before, step.BeforeSecrets),
                         cancellationToken);
 
                 compensation.HttpStatus = result.StatusCode;
@@ -85,7 +93,9 @@ public sealed class ReleaseCompensation(
                         ? !readBack.Ok && readBack.StatusCode == 404
                         : readBack.Ok
                           && readBack.Value is not null
-                          && ApisixVerification.Matches(before, readBack.Value);
+                          && ApisixVerification.Matches(
+                              before,
+                              ObservedSanitizer.Sanitize(step.Kind!, readBack.Value, pluginSchemas));
 
                     compensation.CompensationStatus = confirmed
                         ? CompensationStatuses.Succeeded
@@ -98,7 +108,7 @@ public sealed class ReleaseCompensation(
                     }
                 }
             }
-            catch (Exception ex) when (ex is ApisixException or HttpRequestException)
+            catch (Exception ex) when (ex is ApisixException or HttpRequestException or InvalidOperationException)
             {
                 compensation.CompensationStatus = CompensationStatuses.Failed;
                 compensation.Error = Truncate(ex.Message);
@@ -112,6 +122,37 @@ public sealed class ReleaseCompensation(
         return allSucceeded;
     }
 
+    private JsonObject WithSecrets(JsonNode body, string? sealedSecrets)
+    {
+        var result = (JsonObject)body.DeepClone();
+
+        foreach (var pair in OpenSecrets(sealedSecrets))
+        {
+            SecretPaths.Set(result, pair.Key, pair.Value);
+        }
+
+        return result;
+    }
+
+    private IReadOnlyDictionary<string, string> OpenSecrets(string? sealedSecrets)
+    {
+        if (string.IsNullOrEmpty(sealedSecrets))
+        {
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(
+                       protector.UnprotectPluginSecret(sealedSecrets))
+                   ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+        catch (Exception ex) when (ex is CryptographicException or JsonException)
+        {
+            throw new InvalidOperationException("步骤密钥无法解密，补偿中止。");
+        }
+    }
+
     private static JsonNode? Parse(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
@@ -123,14 +164,24 @@ public sealed class ReleaseCompensation(
         {
             return JsonNode.Parse(json);
         }
-        catch (System.Text.Json.JsonException)
+        catch (JsonException)
         {
             return null;
         }
     }
 
-    internal static string ApiKind(string? kind)
-        => kind == "route" ? ApisixResourceKinds.Route : ApisixResourceKinds.Upstream;
+    internal static string ApiKind(string? kind) => kind switch
+    {
+        SnapshotResourceKinds.Route => ApisixResourceKinds.Route,
+        SnapshotResourceKinds.StreamRoute => ApisixResourceKinds.StreamRoute,
+        SnapshotResourceKinds.Upstream => ApisixResourceKinds.Upstream,
+        SnapshotResourceKinds.Ssl => ApisixResourceKinds.Ssl,
+        SnapshotResourceKinds.Consumer => ApisixResourceKinds.Consumer,
+        SnapshotResourceKinds.Credential => ApisixResourceKinds.Credential,
+        SnapshotResourceKinds.ConsumerGroup => ApisixResourceKinds.ConsumerGroup,
+        SnapshotResourceKinds.GlobalRule => ApisixResourceKinds.GlobalRule,
+        _ => ApisixResourceKinds.Upstream,
+    };
 
     private static string? Truncate(string? value)
         => value is null || value.Length <= 1000 ? value : value[..1000];

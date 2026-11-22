@@ -1,7 +1,10 @@
+﻿using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Apisix;
+using Cardo.GatewayControl.Compilation;
+using Cardo.GatewayControl.Security;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,23 +17,26 @@ public sealed record ApplyOutcome(
     IReadOnlyList<ReleaseStep> Executed);
 
 /// <summary>
-/// 资源级 apply：新增/更新 upstream → 新增/更新 route → 删除多余 route → 删除多余 upstream。
-/// 每步写 release_steps，失败时停止后续步骤并由调用方补偿。
+/// 资源级 apply：按快照顺序 upsert（ssl → upstream → consumer_group → consumer → credential
+/// → route/stream_route → global_rule），再按逆序删除多余资源。每步写 release_steps；
+/// PUT 使用合并密钥后的运行时 body，步骤只保存脱敏体与密文。
 /// </summary>
 public sealed class ReleaseApplier(
     CardoDbContext db,
     ApisixAdminClient apisix,
+    GatewaySecretProtector protector,
     IClock clock)
 {
     public async Task<ApplyOutcome> ApplyAsync(
         GatewayRelease release,
         IReadOnlyList<DesiredResource> desired,
         IReadOnlyDictionary<string, ObservedState> observed,
+        IReadOnlyDictionary<string, IReadOnlyList<CompiledSecret>> priorSecrets,
         ApisixConnection connection,
         int sequenceStart,
         CancellationToken cancellationToken)
     {
-        var operations = BuildOperations(desired, observed);
+        var operations = BuildOperations(desired, observed, priorSecrets);
         var sequence = sequenceStart;
         var executed = new List<ReleaseStep>();
 
@@ -48,8 +54,14 @@ public sealed class ReleaseApplier(
                 ResourceId = operation.Resource.ResourceId,
                 Before = operation.Before?.ToJsonString(),
                 After = operation.After?.ToJsonString(),
-                BeforeHash = operation.Before is null ? null : Compilation.ResourceNormalizer.Hash(operation.Before),
-                AfterHash = operation.After is null ? null : Compilation.ResourceNormalizer.Hash(operation.After),
+                BeforeHash = operation.Before is null
+                    ? null
+                    : Compilation.ResourceNormalizer.Hash(operation.Before),
+                AfterHash = operation.After is null
+                    ? null
+                    : Compilation.ResourceNormalizer.Hash(operation.After),
+                BeforeSecrets = SealSecrets(operation.BeforeSecrets),
+                AfterSecrets = SealSecrets(operation.AfterSecrets),
                 StartedAt = clock.UtcNow,
             };
 
@@ -67,7 +79,7 @@ public sealed class ReleaseApplier(
                         connection,
                         ReleaseCompensation.ApiKind(operation.Resource.Kind),
                         operation.Resource.ResourceId,
-                        operation.After!,
+                        operation.RuntimeBody!,
                         cancellationToken);
 
                 step.HttpStatus = result.StatusCode;
@@ -84,7 +96,7 @@ public sealed class ReleaseApplier(
                         executed);
                 }
             }
-            catch (Exception ex) when (ex is ApisixException or HttpRequestException)
+            catch (Exception ex) when (ex is ApisixException or HttpRequestException or InvalidOperationException)
             {
                 step.Error = Truncate(ex.Message);
                 step.CompletedAt = clock.UtcNow;
@@ -139,70 +151,90 @@ public sealed class ReleaseApplier(
 
     private static List<Operation> BuildOperations(
         IReadOnlyList<DesiredResource> desired,
-        IReadOnlyDictionary<string, ObservedState> observed)
+        IReadOnlyDictionary<string, ObservedState> observed,
+        IReadOnlyDictionary<string, IReadOnlyList<CompiledSecret>> priorSecrets)
     {
         var operations = new List<Operation>();
 
-        foreach (var resource in desired.Where(x => x.Kind == "upstream"))
+        foreach (var resource in desired
+                     .OrderBy(x => SnapshotResourceKinds.Order(x.Kind))
+                     .ThenBy(x => x.ResourceId, StringComparer.Ordinal))
         {
-            AddUpsert(resource, observed, operations);
-        }
+            var key = ApisixObservedReader.Key(resource.Kind, resource.ResourceId);
+            observed.TryGetValue(key, out var current);
+            var operation = BuildUpsert(
+                resource,
+                current,
+                priorSecrets.GetValueOrDefault(key) ?? []);
 
-        foreach (var resource in desired.Where(x => x.Kind == "route"))
-        {
-            AddUpsert(resource, observed, operations);
+            if (operation is not null)
+            {
+                operations.Add(operation);
+            }
         }
 
         foreach (var current in observed.Values
-                     .Where(x => x.Kind == "route"
-                                 && desired.All(d => d.Kind != "route" || d.ResourceId != x.ResourceId)))
+                     .Where(x => desired.All(d => d.Kind != x.Kind || d.ResourceId != x.ResourceId))
+                     .OrderByDescending(x => SnapshotResourceKinds.Order(x.Kind))
+                     .ThenByDescending(x => x.ResourceId, StringComparer.Ordinal))
         {
-            operations.Add(DeleteOperation(current));
-        }
-
-        foreach (var current in observed.Values
-                     .Where(x => x.Kind == "upstream"
-                                 && desired.All(d => d.Kind != "upstream" || d.ResourceId != x.ResourceId)))
-        {
-            operations.Add(DeleteOperation(current));
+            var key = ApisixObservedReader.Key(current.Kind, current.ResourceId);
+            operations.Add(new Operation(
+                ReleaseStepActions.Delete,
+                new DesiredResource(current.Kind, current.ResourceId, current.Body, string.Empty, []),
+                current.Body.DeepClone(),
+                null,
+                priorSecrets.GetValueOrDefault(key) ?? [],
+                [],
+                null));
         }
 
         return operations;
     }
 
-    private static void AddUpsert(
+    private static Operation? BuildUpsert(
         DesiredResource resource,
-        IReadOnlyDictionary<string, ObservedState> observed,
-        List<Operation> operations)
+        ObservedState? current,
+        IReadOnlyList<CompiledSecret> beforeSecrets)
     {
-        if (!observed.TryGetValue(ApisixObservedReader.Key(resource.Kind, resource.ResourceId), out var current))
+        if (current is null)
         {
-            operations.Add(new Operation(
+            return new Operation(
                 ReleaseStepActions.Create,
                 resource,
                 null,
-                resource.Body.DeepClone()));
-            return;
+                resource.Body.DeepClone(),
+                [],
+                resource.Secrets,
+                resource.RuntimeBody());
         }
 
-        if (ApisixVerification.Matches(resource.Body, current.Body))
+        if (resource.Secrets.Count == 0
+            && ApisixVerification.MatchesManaged(resource.Body, current.Body))
         {
-            return;
+            return null;
         }
 
-        operations.Add(new Operation(
+        return new Operation(
             ReleaseStepActions.Update,
             resource,
             ApisixObservedReader.SanitizeBefore(current.Body),
-            resource.Body.DeepClone()));
+            resource.Body.DeepClone(),
+            beforeSecrets,
+            resource.Secrets,
+            resource.RuntimeBody());
     }
 
-    private static Operation DeleteOperation(ObservedState current)
-        => new(
-            ReleaseStepActions.Delete,
-            new DesiredResource(current.Kind, current.ResourceId, current.Body, string.Empty),
-            ApisixObservedReader.SanitizeBefore(current.Body),
-            null);
+    private string? SealSecrets(IReadOnlyList<CompiledSecret>? secrets)
+    {
+        if (secrets is null || secrets.Count == 0)
+        {
+            return null;
+        }
+
+        var map = secrets.ToDictionary(x => x.FieldPath, x => x.Value, StringComparer.Ordinal);
+        return protector.ProtectPluginSecret(JsonSerializer.Serialize(map));
+    }
 
     private static string? Truncate(string? value)
         => value is null || value.Length <= 1000 ? value : value[..1000];
@@ -211,5 +243,8 @@ public sealed class ReleaseApplier(
         string Action,
         DesiredResource Resource,
         JsonNode? Before,
-        JsonNode? After);
+        JsonNode? After,
+        IReadOnlyList<CompiledSecret> BeforeSecrets,
+        IReadOnlyList<CompiledSecret> AfterSecrets,
+        JsonObject? RuntimeBody);
 }

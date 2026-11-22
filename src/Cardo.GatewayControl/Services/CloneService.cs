@@ -1,7 +1,11 @@
+using System.Text.Json;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Contracts;
 using Cardo.GatewayControl.Infrastructure;
+using Cardo.GatewayControl.Models;
+using Cardo.GatewayControl.Security;
+using Cardo.GatewayControl.Stores;
 using Cardo.Platform;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
@@ -11,9 +15,16 @@ namespace Cardo.GatewayControl.Services;
 
 /// <summary>
 /// 部署克隆：把源部署的当前草稿深拷贝到同环境的空部署，为所有实体生成全新 ID
-/// 并重映射引用。一次性复制，不复制发布、快照、运行时观测与凭据。
+/// 并重映射引用。证书私钥与插件密钥重新加密；ACME 证书关闭自动续期；API Key 不复制。
 /// </summary>
-public sealed class CloneService(CardoDbContext db, DeploymentService deployments, AuditEventWriter audit, IClock clock)
+public sealed class CloneService(
+    CardoDbContext db,
+    DeploymentService deployments,
+    PluginSecretService pluginSecrets,
+    PluginSchemaStore pluginSchemas,
+    GatewaySecretProtector protector,
+    AuditEventWriter audit,
+    IClock clock)
 {
     public async Task<CloneResponse> CloneAsync(
         Guid sourceDeploymentId,
@@ -45,8 +56,44 @@ public sealed class CloneService(CardoDbContext db, DeploymentService deployment
 
         await EnsureTargetEmptyAsync(target.Id, cancellationToken);
 
-        var (applications, routes, clusters, destinations) =
-            await CopyConfigurationAsync(source.Id, target.Id, actor, cancellationToken);
+        var schemas = await pluginSchemas.GetHttpSchemasAsync(source.Id, cancellationToken);
+        var now = clock.UtcNow;
+
+        var certificateMap = await CopyCertificatesAsync(source.Id, target.Id, actor, now, cancellationToken);
+        var (clusterMap, destinationCount) = await CopyClustersAsync(
+            source.Id,
+            target.Id,
+            actor,
+            now,
+            certificateMap,
+            cancellationToken);
+        var applicationMap = await CopyApplicationsAsync(source.Id, target.Id, actor, now, cancellationToken);
+        var (groupMap, consumerMap) = await CopyConsumersAsync(
+            source.Id,
+            target.Id,
+            actor,
+            now,
+            schemas,
+            cancellationToken);
+        var routeCount = await CopyRoutesAsync(
+            source.Id,
+            target.Id,
+            actor,
+            now,
+            clusterMap,
+            applicationMap,
+            certificateMap,
+            consumerMap,
+            groupMap,
+            schemas,
+            cancellationToken);
+        var globalCount = await CopyGlobalPluginsAsync(
+            source.Id,
+            target.Id,
+            actor,
+            now,
+            schemas,
+            cancellationToken);
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -57,26 +104,37 @@ public sealed class CloneService(CardoDbContext db, DeploymentService deployment
             actor.Name,
             "gateway_deployment",
             target.Id.ToString(),
-            System.Text.Json.JsonSerializer.Serialize(new
+            JsonSerializer.Serialize(new
             {
                 source_deployment_id = source.Id,
                 target_deployment_id = target.Id,
-                applications,
-                routes,
-                clusters,
-                destinations,
+                routes = routeCount,
             }),
             actor.IpAddress,
             cancellationToken);
 
-        return new CloneResponse(source.Id, target.Id, applications, routes, clusters, destinations);
+        return new CloneResponse(
+            source.Id,
+            target.Id,
+            applicationMap.Count,
+            routeCount,
+            clusterMap.Count,
+            destinationCount,
+            certificateMap.Count,
+            consumerMap.Count,
+            groupMap.Count,
+            globalCount);
     }
 
     private async Task EnsureTargetEmptyAsync(Guid targetId, CancellationToken cancellationToken)
     {
         var hasConfiguration = await db.GatewayApplications.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
                                || await db.GatewayUpstreamClusters.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
-                               || await db.GatewayRoutes.AnyAsync(x => x.DeploymentId == targetId, cancellationToken);
+                               || await db.GatewayRoutes.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
+                               || await db.GatewayCertificates.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
+                               || await db.GatewayConsumers.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
+                               || await db.GatewayConsumerGroups.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
+                               || await db.GatewayGlobalPlugins.AnyAsync(x => x.DeploymentId == targetId, cancellationToken);
 
         var hasHistory = await db.ConfigSnapshots.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
                          || await db.GatewayReleases.AnyAsync(x => x.DeploymentId == targetId, cancellationToken);
@@ -85,30 +143,30 @@ public sealed class CloneService(CardoDbContext db, DeploymentService deployment
         {
             throw BusinessErrorException.Conflict(
                 "target_not_empty",
-                "目标部署已有应用、路由、上游或发布历史，不能作为克隆目标。");
+                "目标部署已有配置或发布历史，不能作为克隆目标。");
         }
     }
 
-    private async Task<(int Apps, int Routes, int Clusters, int Destinations)> CopyConfigurationAsync(
+    private async Task<(Dictionary<Guid, Guid> Map, int Destinations)> CopyClustersAsync(
         Guid sourceId,
         Guid targetId,
         Actor actor,
+        DateTimeOffset now,
+        Dictionary<Guid, Guid> certificateMap,
         CancellationToken cancellationToken)
     {
-        var now = clock.UtcNow;
-
-        var sourceClusters = await db.GatewayUpstreamClusters
+        var clusters = await db.GatewayUpstreamClusters
             .Include(x => x.Destinations)
             .Where(x => x.DeploymentId == sourceId)
             .ToListAsync(cancellationToken);
 
-        var clusterMap = new Dictionary<Guid, Guid>();
+        var map = new Dictionary<Guid, Guid>();
         var destinationCount = 0;
 
-        foreach (var cluster in sourceClusters)
+        foreach (var cluster in clusters)
         {
             var newId = Guid.CreateVersion7();
-            clusterMap[cluster.Id] = newId;
+            map[cluster.Id] = newId;
 
             var copy = new GatewayUpstreamCluster
             {
@@ -118,18 +176,40 @@ public sealed class CloneService(CardoDbContext db, DeploymentService deployment
                 Description = cluster.Description,
                 Scheme = cluster.Scheme,
                 LbType = cluster.LbType,
+                HashOn = cluster.HashOn,
+                HashKey = cluster.HashKey,
                 PassHost = cluster.PassHost,
                 UpstreamHost = cluster.UpstreamHost,
                 ConnectTimeout = cluster.ConnectTimeout,
                 SendTimeout = cluster.SendTimeout,
                 ReadTimeout = cluster.ReadTimeout,
                 Retries = cluster.Retries,
+                RetryTimeout = cluster.RetryTimeout,
                 HealthCheckEnabled = cluster.HealthCheckEnabled,
+                HealthCheckType = cluster.HealthCheckType,
                 HealthCheckPath = cluster.HealthCheckPath,
                 HealthCheckInterval = cluster.HealthCheckInterval,
                 HealthCheckTimeout = cluster.HealthCheckTimeout,
                 HealthCheckHealthy = cluster.HealthCheckHealthy,
                 HealthCheckUnhealthy = cluster.HealthCheckUnhealthy,
+                PassiveHealthCheckEnabled = cluster.PassiveHealthCheckEnabled,
+                PassiveHealthyHttpStatuses = [.. cluster.PassiveHealthyHttpStatuses],
+                PassiveUnhealthyHttpStatuses = [.. cluster.PassiveUnhealthyHttpStatuses],
+                PassiveHealthySuccesses = cluster.PassiveHealthySuccesses,
+                PassiveUnhealthyHttpFailures = cluster.PassiveUnhealthyHttpFailures,
+                PassiveUnhealthyTcpFailures = cluster.PassiveUnhealthyTcpFailures,
+                PassiveUnhealthyTimeouts = cluster.PassiveUnhealthyTimeouts,
+                KeepalivePoolSize = cluster.KeepalivePoolSize,
+                KeepalivePoolIdleTimeout = cluster.KeepalivePoolIdleTimeout,
+                KeepalivePoolRequests = cluster.KeepalivePoolRequests,
+                WarmUpEnabled = cluster.WarmUpEnabled,
+                WarmUpSeconds = cluster.WarmUpSeconds,
+                WarmUpMinWeightPercent = cluster.WarmUpMinWeightPercent,
+                TlsVerify = cluster.TlsVerify,
+                TlsClientCertId = cluster.TlsClientCertId is { } certId
+                    ? certificateMap.GetValueOrDefault(certId)
+                    : null,
+                TlsCaCerts = cluster.TlsCaCerts,
                 CreatedAt = now,
                 UpdatedAt = now,
                 CreatedBy = actor.Id,
@@ -154,16 +234,26 @@ public sealed class CloneService(CardoDbContext db, DeploymentService deployment
             db.GatewayUpstreamClusters.Add(copy);
         }
 
-        var sourceApplications = await db.GatewayApplications
+        return (map, destinationCount);
+    }
+
+    private async Task<Dictionary<Guid, Guid>> CopyApplicationsAsync(
+        Guid sourceId,
+        Guid targetId,
+        Actor actor,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var applications = await db.GatewayApplications
             .Where(x => x.DeploymentId == sourceId)
             .ToListAsync(cancellationToken);
 
-        var applicationMap = new Dictionary<Guid, Guid>();
+        var map = new Dictionary<Guid, Guid>();
 
-        foreach (var application in sourceApplications)
+        foreach (var application in applications)
         {
             var newId = Guid.CreateVersion7();
-            applicationMap[application.Id] = newId;
+            map[application.Id] = newId;
 
             db.GatewayApplications.Add(new GatewayApplication
             {
@@ -179,44 +269,287 @@ public sealed class CloneService(CardoDbContext db, DeploymentService deployment
             });
         }
 
-        var sourceRoutes = await db.GatewayRoutes
+        return map;
+    }
+
+    private async Task<Dictionary<Guid, Guid>> CopyCertificatesAsync(
+        Guid sourceId,
+        Guid targetId,
+        Actor actor,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var certificates = await db.GatewayCertificates
             .Where(x => x.DeploymentId == sourceId)
             .ToListAsync(cancellationToken);
 
-        foreach (var route in sourceRoutes)
-        {
-            if (!applicationMap.TryGetValue(route.ApplicationId, out var applicationId)
-                || !clusterMap.TryGetValue(route.UpstreamClusterId, out var clusterId))
-            {
-                // 源部署若存在脏引用，克隆直接失败而不是复制出不可发布的配置。
-                throw BusinessErrorException.Conflict(
-                    "source_config_invalid",
-                    "源部署存在失效的应用或上游引用，请先修复后再克隆。");
-            }
+        var map = new Dictionary<Guid, Guid>();
 
-            db.GatewayRoutes.Add(new GatewayRoute
+        foreach (var certificate in certificates)
+        {
+            var newId = Guid.CreateVersion7();
+            map[certificate.Id] = newId;
+
+            var materials = CertificateMaterialJson.Parse(certificate.Pairs)
+                .Select(material => new CertificateMaterial(
+                    material.Cert,
+                    protector.ProtectCertificateKey(
+                        protector.UnprotectCertificateKey(material.KeyCiphertext)),
+                    material.KeyFingerprint))
+                .ToList();
+
+            db.GatewayCertificates.Add(new GatewayCertificate
             {
-                Id = Guid.CreateVersion7(),
+                Id = newId,
                 DeploymentId = targetId,
-                ApplicationId = applicationId,
-                Name = route.Name,
-                Description = route.Description,
-                Hosts = [.. route.Hosts],
-                Path = route.Path,
-                PathType = route.PathType,
-                Methods = [.. route.Methods],
-                Priority = route.Priority,
-                Protection = route.Protection,
-                RequiredScopes = [.. route.RequiredScopes],
-                UpstreamClusterId = clusterId,
-                Plugins = route.Plugins,
-                Enabled = route.Enabled,
+                Name = certificate.Name,
+                Usage = certificate.Usage,
+                Source = certificate.Source,
+                SystemManaged = certificate.SystemManaged,
+                Pairs = CertificateMaterialJson.Serialize(materials),
+                Snis = [.. certificate.Snis],
+                SslProtocols = [.. certificate.SslProtocols],
+                ClientCa = certificate.ClientCa,
+                ClientDepth = certificate.ClientDepth,
+                AcmeIssuerId = certificate.AcmeIssuerId,
+                AcmeDomains = [.. certificate.AcmeDomains],
+                AutoRenew = false,
+                Status = certificate.Status,
+                NotBefore = certificate.NotBefore,
+                ExpiresAt = certificate.ExpiresAt,
+                LastIssuedAt = certificate.LastIssuedAt,
+                LastError = certificate.LastError,
                 CreatedAt = now,
                 UpdatedAt = now,
                 CreatedBy = actor.Id,
             });
         }
 
-        return (sourceApplications.Count, sourceRoutes.Count, sourceClusters.Count, destinationCount);
+        return map;
+    }
+
+    private async Task<(Dictionary<Guid, Guid> Groups, Dictionary<Guid, Guid> Consumers)> CopyConsumersAsync(
+        Guid sourceId,
+        Guid targetId,
+        Actor actor,
+        DateTimeOffset now,
+        IReadOnlyDictionary<string, System.Text.Json.Nodes.JsonObject> schemas,
+        CancellationToken cancellationToken)
+    {
+        var groups = await db.GatewayConsumerGroups
+            .Where(x => x.DeploymentId == sourceId)
+            .ToListAsync(cancellationToken);
+
+        var groupMap = new Dictionary<Guid, Guid>();
+
+        foreach (var group in groups)
+        {
+            var newId = Guid.CreateVersion7();
+            groupMap[group.Id] = newId;
+
+            db.GatewayConsumerGroups.Add(new GatewayConsumerGroup
+            {
+                Id = newId,
+                DeploymentId = targetId,
+                Name = group.Name,
+                Description = group.Description,
+                Plugins = group.Plugins,
+                Enabled = group.Enabled,
+                CreatedAt = now,
+                UpdatedAt = now,
+                CreatedBy = actor.Id,
+            });
+
+            await pluginSecrets.CopyAsync(
+                sourceId,
+                targetId,
+                "consumer_group",
+                group.Id.ToString(),
+                newId.ToString(),
+                RouteModelJson.ParsePlugins(group.Plugins),
+                schemas,
+                cancellationToken);
+        }
+
+        var consumers = await db.GatewayConsumers
+            .Where(x => x.DeploymentId == sourceId)
+            .ToListAsync(cancellationToken);
+
+        var consumerMap = new Dictionary<Guid, Guid>();
+
+        foreach (var consumer in consumers)
+        {
+            var newId = Guid.CreateVersion7();
+            consumerMap[consumer.Id] = newId;
+
+            db.GatewayConsumers.Add(new GatewayConsumer
+            {
+                Id = newId,
+                DeploymentId = targetId,
+                Username = consumer.Username,
+                DisplayName = consumer.DisplayName,
+                Enabled = consumer.Enabled,
+                ConsumerGroupId = consumer.ConsumerGroupId is { } groupId
+                    ? groupMap.GetValueOrDefault(groupId)
+                    : null,
+                CreatedAt = now,
+                UpdatedAt = now,
+                CreatedBy = actor.Id,
+            });
+        }
+
+        return (groupMap, consumerMap);
+    }
+
+    private async Task<int> CopyRoutesAsync(
+        Guid sourceId,
+        Guid targetId,
+        Actor actor,
+        DateTimeOffset now,
+        Dictionary<Guid, Guid> clusterMap,
+        Dictionary<Guid, Guid> applicationMap,
+        Dictionary<Guid, Guid> certificateMap,
+        Dictionary<Guid, Guid> consumerMap,
+        Dictionary<Guid, Guid> groupMap,
+        IReadOnlyDictionary<string, System.Text.Json.Nodes.JsonObject> schemas,
+        CancellationToken cancellationToken)
+    {
+        var routes = await db.GatewayRoutes
+            .Include(x => x.ConsumerBindings)
+            .Where(x => x.DeploymentId == sourceId)
+            .ToListAsync(cancellationToken);
+
+        foreach (var route in routes)
+        {
+            if (!applicationMap.TryGetValue(route.ApplicationId, out var applicationId))
+            {
+                throw BusinessErrorException.Conflict(
+                    "source_config_invalid",
+                    "源部署存在失效的应用引用，请先修复后再克隆。");
+            }
+
+            var newId = Guid.CreateVersion7();
+            var split = RouteModelJson.ParseTrafficSplit(route.TrafficSplit);
+            var remappedSplit = new TrafficSplitSpec(split.Rules
+                .Select(rule => new TrafficSplitRuleSpec(
+                    rule.Conditions,
+                    rule.Targets
+                        .Where(target => clusterMap.ContainsKey(target.ClusterId))
+                        .Select(target => new TrafficSplitTargetSpec(
+                            clusterMap[target.ClusterId],
+                            target.Weight))
+                        .ToList()))
+                .ToList());
+
+            var copy = new GatewayRoute
+            {
+                Id = newId,
+                DeploymentId = targetId,
+                ApplicationId = applicationId,
+                Kind = route.Kind,
+                Name = route.Name,
+                Description = route.Description,
+                Hosts = [.. route.Hosts],
+                Paths = route.Paths,
+                Vars = route.Vars,
+                RemoteAddrs = [.. route.RemoteAddrs],
+                Methods = [.. route.Methods],
+                MethodScopes = route.MethodScopes,
+                Priority = route.Priority,
+                EnableWebsocket = route.EnableWebsocket,
+                Protection = route.Protection,
+                UpstreamClusterId = route.UpstreamClusterId is { } clusterId
+                    ? clusterMap.GetValueOrDefault(clusterId)
+                    : null,
+                TrafficSplit = RouteModelJson.SerializeTrafficSplit(remappedSplit),
+                ServerAddr = route.ServerAddr,
+                ServerPort = route.ServerPort,
+                RemoteAddr = route.RemoteAddr,
+                Sni = route.Sni,
+                Snis = [.. route.Snis],
+                TlsPassthrough = route.TlsPassthrough,
+                Plugins = route.Plugins,
+                Enabled = route.Enabled,
+                CreatedAt = now,
+                UpdatedAt = now,
+                CreatedBy = actor.Id,
+            };
+
+            foreach (var binding in route.ConsumerBindings)
+            {
+                if (binding.ConsumerId is { } consumerId
+                    && consumerMap.TryGetValue(consumerId, out var newConsumerId))
+                {
+                    copy.ConsumerBindings.Add(new GatewayRouteConsumerBinding
+                    {
+                        Id = Guid.CreateVersion7(),
+                        RouteId = newId,
+                        ConsumerId = newConsumerId,
+                    });
+                }
+                else if (binding.ConsumerGroupId is { } groupId
+                         && groupMap.TryGetValue(groupId, out var newGroupId))
+                {
+                    copy.ConsumerBindings.Add(new GatewayRouteConsumerBinding
+                    {
+                        Id = Guid.CreateVersion7(),
+                        RouteId = newId,
+                        ConsumerGroupId = newGroupId,
+                    });
+                }
+            }
+
+            await pluginSecrets.CopyAsync(
+                sourceId,
+                targetId,
+                "route",
+                route.Id.ToString(),
+                newId.ToString(),
+                RouteModelJson.ParsePlugins(route.Plugins),
+                schemas,
+                cancellationToken);
+
+            db.GatewayRoutes.Add(copy);
+        }
+
+        return routes.Count;
+    }
+
+    private async Task<int> CopyGlobalPluginsAsync(
+        Guid sourceId,
+        Guid targetId,
+        Actor actor,
+        DateTimeOffset now,
+        IReadOnlyDictionary<string, System.Text.Json.Nodes.JsonObject> schemas,
+        CancellationToken cancellationToken)
+    {
+        var global = await db.GatewayGlobalPlugins
+            .FirstOrDefaultAsync(x => x.DeploymentId == sourceId, cancellationToken);
+
+        if (global is null)
+        {
+            return 0;
+        }
+
+        db.GatewayGlobalPlugins.Add(new GatewayGlobalPlugin
+        {
+            DeploymentId = targetId,
+            Plugins = global.Plugins,
+            CreatedAt = now,
+            UpdatedAt = now,
+            UpdatedBy = actor.Id,
+        });
+
+        await pluginSecrets.CopyAsync(
+            sourceId,
+            targetId,
+            "global",
+            sourceId.ToString(),
+            targetId.ToString(),
+            RouteModelJson.ParsePlugins(global.Plugins),
+            schemas,
+            cancellationToken);
+
+        return 1;
     }
 }

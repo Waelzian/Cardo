@@ -1,4 +1,4 @@
----
+﻿---
 name: Cardo（枢）
 description: Monochrome control panel for identity, traffic, and servers.
 colors:
@@ -100,9 +100,9 @@ Cardo is the hinge between identity, traffic, and servers. The interface is a bl
 
 The world enters through four things only: a neutral near-black palette, a Swiss workhorse grotesk with tabular numerals, high information density with 44px rows, and the C+pin pivot taken from the supplied Cardo logo. The layout stays a working product of its category; no page should read as an artifact of a poster or a terminal.
 
-**Status (2026-11-22):** direction confirmed by the project owner; M1-B is delivered in `web/` (React + TypeScript + Vite). The control panel covers overview, users, groups, roles, clients, resources, scopes, signing keys, and settings; the portal covers login/MFA/passkey, account selection, consent, device activation, registration/invitation/email verification, and account self-service. M2-B adds the gateway group (environments & deployments, applications, routes, upstreams, releases, drift) and the top-bar environment + deployment selector. Responsive leaf stacking below 1024px is implemented in CSS; checked at 1280×720 and 390×844.
+**Status (2026-11-22):** direction confirmed by the project owner; M1-B is delivered in `web/` (React + TypeScript + Vite). The control panel covers overview, users, groups, roles, clients, resources, scopes, signing keys, and settings; the portal covers login/MFA/passkey, account selection, consent, device activation, registration/invitation/email verification, and account self-service. M2-B adds the gateway group and the top-bar environment + deployment selector. M2.5-C extends the same index-plus-leaf workbench with certificates, consumers/consumer groups, global plugins, deployment-scoped plugin catalog and forms, certificate issuance settings, and the expanded route/upstream forms; the vocabulary stays monochrome and adds no new colour.
 
-**Implementation map:** `web/src/theme/tokens.css` (tokens), `web/src/theme/layout.css` / `controls.css` / `leaf.css` / `gateway.css` (page, controls, leaf, gateway vocabulary), `web/src/components/shell` (rail, top bar, deployment selector, shell), `web/src/components/brand` (logo lockup and C+pin pivot), `web/src/components/layout` (page header, summary strip, tabs, pagination, detail leaf), `web/src/components/ui` (status marks, modal, toast, OTP setup), `web/src/pages/identity` (admin surfaces), `web/src/pages/gateway` (environments/applications/routes/upstreams/releases/drift), `web/src/pages/account` (portal self-service), `web/src/pages/portal` (login, account selection, consent, device, registration), `web/src/pages/setup` (initialization wizard), `web/src/i18n` (bilingual dictionary + `gateway.ts`), `web/src/api` (typed API client).
+**Implementation map:** `web/src/theme/tokens.css` (tokens), `web/src/theme/layout.css` / `controls.css` / `leaf.css` / `gateway.css` (page, controls, leaf, gateway vocabulary), `web/src/components/shell` (rail, top bar, deployment selector, shell), `web/src/components/brand` (logo lockup and C+pin pivot), `web/src/components/layout` (page header, summary strip, tabs, pagination, detail leaf), `web/src/components/ui` (status marks, modal, toast, OTP setup), `web/src/pages/identity` (admin surfaces and certificate issuers), `web/src/pages/gateway` (environments/applications/routes/upstreams/certificates/consumers/global-plugins/releases/drift, shared plugin editor), `web/src/pages/account` (portal self-service), `web/src/pages/portal` (login, account selection, consent, device, registration), `web/src/pages/setup` (initialization wizard), `web/src/i18n` (bilingual dictionary + `gateway.ts`), `web/src/api` (typed API client).
 
 **Key Characteristics:**
 - Monochrome near-black surfaces, white primary actions, neutral gray hierarchy.
@@ -111,7 +111,7 @@ The world enters through four things only: a neutral near-black palette, a Swiss
 - Hairline borders and tonal layering; one soft shadow on the detail leaf only.
 - The supplied logo's C-bracket + pin is the pivot marker; no other brand mark is invented.
 - Bilingual Chinese/English, Simplified Chinese default.
-- Gateway pages add only three vocabulary pieces: the environment/deployment selector, the changeset diff list, and the release step log.
+- Gateway pages add: environment/deployment selector, changeset diff list, release step log, plugin editor (typed + schema-driven), credential reveal-once dialog, and certificate material redaction. All remain monochrome; status is shape + label.
 
 ## Colors
 

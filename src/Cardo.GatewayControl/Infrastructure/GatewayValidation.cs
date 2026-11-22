@@ -53,6 +53,26 @@ public static class GatewayValidation
         return uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
     }
 
+    public static string? NormalizeDataPlaneUrl(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var text = value.Trim();
+
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            throw BusinessErrorException.Invalid(
+                "invalid_data_plane_url",
+                "数据面地址必须是 http 或 https 绝对地址。");
+        }
+
+        return uri.GetLeftPart(UriPartial.Authority);
+    }
+
     public static string RequiredKey(string? value, string field)
     {
         var text = value?.Trim() ?? string.Empty;

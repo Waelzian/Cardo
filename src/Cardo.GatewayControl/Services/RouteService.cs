@@ -1,8 +1,9 @@
-using System.Text.Json.Nodes;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Contracts;
 using Cardo.GatewayControl.Infrastructure;
+using Cardo.GatewayControl.Models;
+using Cardo.GatewayControl.Stores;
 using Cardo.Platform;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
@@ -11,12 +12,15 @@ using Microsoft.EntityFrameworkCore;
 namespace Cardo.GatewayControl.Services;
 
 /// <summary>
-/// 部署内的路由。草稿保存不编译；检查引用、Scope 归属与阻断级冲突，
-/// 前缀重叠与通配 Host 只作为警告返回。
+/// 部署内的路由（HTTP 与 L4）。草稿保存不编译；检查 kind 字段组、引用、Scope、
+/// 绑定、分流与阻断级冲突，前缀重叠与通配 Host 作为警告返回。
 /// </summary>
 public sealed class RouteService(
     CardoDbContext db,
     DeploymentService deployments,
+    RouteBindingService bindings,
+    PluginSecretService pluginSecrets,
+    PluginSchemaStore pluginSchemas,
     IResourceCatalog catalog,
     AuditEventWriter audit,
     IClock clock)
@@ -24,6 +28,7 @@ public sealed class RouteService(
     public async Task<PagedResponse<RouteResponse>> ListAsync(
         Guid deploymentId,
         Guid? applicationId,
+        string? kind,
         PageQuery query,
         CancellationToken cancellationToken)
     {
@@ -32,6 +37,10 @@ public sealed class RouteService(
         var source = db.GatewayRoutes
             .Include(x => x.Application)
             .Include(x => x.UpstreamCluster)
+            .Include(x => x.ConsumerBindings)
+                .ThenInclude(x => x.Consumer)
+            .Include(x => x.ConsumerBindings)
+                .ThenInclude(x => x.ConsumerGroup)
             .Where(x => x.DeploymentId == deploymentId);
 
         if (applicationId is { } appId)
@@ -39,10 +48,15 @@ public sealed class RouteService(
             source = source.Where(x => x.ApplicationId == appId);
         }
 
+        if (!string.IsNullOrWhiteSpace(kind))
+        {
+            source = source.Where(x => x.Kind == kind);
+        }
+
         if (query.NormalizedSearch is { } search)
         {
             source = source.Where(x => EF.Functions.ILike(x.Name, $"%{search}%")
-                                       || EF.Functions.ILike(x.Path, $"%{search}%"));
+                                       || EF.Functions.ILike(x.Paths, $"%{search}%"));
         }
 
         var total = await source.CountAsync(cancellationToken);
@@ -53,23 +67,18 @@ public sealed class RouteService(
             .Take(query.NormalizedPageSize)
             .ToListAsync(cancellationToken);
 
-        var siblings = await db.GatewayRoutes
-            .Where(x => x.DeploymentId == deploymentId)
-            .ToListAsync(cancellationToken);
+        var siblings = await LoadSiblingsAsync(deploymentId, cancellationToken);
 
         return new PagedResponse<RouteResponse>(
-            routes.Select(x => ToResponse(db, x, siblings)).ToList(),
+            routes.Select(x => RouteResponseMapper.ToResponse(db, x, siblings)).ToList(),
             total);
     }
 
     public async Task<RouteResponse> GetAsync(Guid id, CancellationToken cancellationToken)
     {
         var route = await FindAsync(id, cancellationToken);
-        var siblings = await db.GatewayRoutes
-            .Where(x => x.DeploymentId == route.DeploymentId)
-            .ToListAsync(cancellationToken);
-
-        return ToResponse(db, route, siblings);
+        var siblings = await LoadSiblingsAsync(route.DeploymentId, cancellationToken);
+        return RouteResponseMapper.ToResponse(db, route, siblings);
     }
 
     public async Task<RouteResponse> CreateAsync(
@@ -89,38 +98,37 @@ public sealed class RouteService(
             throw BusinessErrorException.Invalid("invalid_application", "应用不属于该部署。");
         }
 
-        var cluster = await db.GatewayUpstreamClusters
-                          .FirstOrDefaultAsync(x => x.Id == request.UpstreamClusterId, cancellationToken)
-                      ?? throw BusinessErrorException.NotFound("上游集群");
-
-        if (cluster.DeploymentId != deploymentId)
-        {
-            throw BusinessErrorException.Invalid("invalid_cluster", "上游集群不属于该部署。");
-        }
-
+        var cluster = await FindClusterAsync(request.UpstreamClusterId, deploymentId, cancellationToken);
         var resource = await FindResourceAsync(application, cancellationToken);
-        var values = RouteRules.Validate(request, application, cluster, resource);
+        var schemas = await pluginSchemas.GetHttpSchemasAsync(deploymentId, cancellationToken);
+        var values = RouteRules.Validate(request, application, cluster, resource, schemas);
+
         await EnsureNameAvailableAsync(application.Id, null, values.Name, cancellationToken);
 
-        var siblings = await db.GatewayRoutes
-            .Where(x => x.DeploymentId == deploymentId)
-            .ToListAsync(cancellationToken);
-
-        RouteRules.EnsureNoBlockingConflict(deploymentId, null, values, siblings);
+        var siblings = await LoadSiblingsAsync(deploymentId, cancellationToken);
+        RouteRules.EnsureNoBlockingConflict(null, values, siblings);
 
         var now = clock.UtcNow;
         var route = new GatewayRoute
         {
             Id = Guid.CreateVersion7(),
             DeploymentId = deploymentId,
-            ApplicationId = values.ApplicationId,
-            UpstreamClusterId = values.UpstreamClusterId,
             CreatedAt = now,
             UpdatedAt = now,
             CreatedBy = actor.Id,
         };
 
         Apply(route, values, now);
+        route.Enabled = request.Enabled;
+        await bindings.ReplaceAsync(route, values.ConsumerBinding, cancellationToken);
+        await pluginSecrets.PrepareAsync(
+            deploymentId,
+            "route",
+            route.Id.ToString(),
+            values.Plugins,
+            schemas,
+            cancellationToken);
+        route.Plugins = RouteRules.SerializePlugins(values.Plugins);
         db.GatewayRoutes.Add(route);
 
         try
@@ -143,6 +151,7 @@ public sealed class RouteService(
         CancellationToken cancellationToken)
     {
         var route = await FindAsync(id, cancellationToken);
+
         var application = await db.GatewayApplications
                               .FirstOrDefaultAsync(x => x.Id == request.Route.ApplicationId, cancellationToken)
                           ?? throw BusinessErrorException.NotFound("业务应用");
@@ -152,27 +161,28 @@ public sealed class RouteService(
             throw BusinessErrorException.Invalid("invalid_application", "应用不属于该部署。");
         }
 
-        var cluster = await db.GatewayUpstreamClusters
-                          .FirstOrDefaultAsync(x => x.Id == request.Route.UpstreamClusterId, cancellationToken)
-                      ?? throw BusinessErrorException.NotFound("上游集群");
-
-        if (cluster.DeploymentId != route.DeploymentId)
-        {
-            throw BusinessErrorException.Invalid("invalid_cluster", "上游集群不属于该部署。");
-        }
-
+        var cluster = await FindClusterAsync(request.Route.UpstreamClusterId, route.DeploymentId, cancellationToken);
         var resource = await FindResourceAsync(application, cancellationToken);
-        var values = RouteRules.Validate(request.Route, application, cluster, resource);
+        var schemas = await pluginSchemas.GetHttpSchemasAsync(route.DeploymentId, cancellationToken);
+        var values = RouteRules.Validate(request.Route, application, cluster, resource, schemas);
+
         await EnsureNameAvailableAsync(application.Id, id, values.Name, cancellationToken);
 
-        var siblings = await db.GatewayRoutes
-            .Where(x => x.DeploymentId == route.DeploymentId)
-            .ToListAsync(cancellationToken);
-
-        RouteRules.EnsureNoBlockingConflict(route.DeploymentId, id, values, siblings);
+        var siblings = await LoadSiblingsAsync(route.DeploymentId, cancellationToken);
+        RouteRules.EnsureNoBlockingConflict(id, values, siblings);
 
         RowVersion.Apply(db, route, request.Version);
         Apply(route, values, clock.UtcNow);
+        route.Enabled = request.Route.Enabled;
+        await bindings.ReplaceAsync(route, values.ConsumerBinding, cancellationToken);
+        await pluginSecrets.PrepareAsync(
+            route.DeploymentId,
+            "route",
+            route.Id.ToString(),
+            values.Plugins,
+            schemas,
+            cancellationToken);
+        route.Plugins = RouteRules.SerializePlugins(values.Plugins);
 
         try
         {
@@ -194,6 +204,7 @@ public sealed class RouteService(
     public async Task DeleteAsync(Guid id, Actor actor, CancellationToken cancellationToken)
     {
         var route = await FindAsync(id, cancellationToken);
+        db.GatewayRouteConsumerBindings.RemoveRange(route.ConsumerBindings);
         db.GatewayRoutes.Remove(route);
         await db.SaveChangesAsync(cancellationToken);
         await WriteAuditAsync("gateway.route.deleted", id, actor, cancellationToken);
@@ -203,8 +214,42 @@ public sealed class RouteService(
         => await db.GatewayRoutes
                .Include(x => x.Application)
                .Include(x => x.UpstreamCluster)
+               .Include(x => x.ConsumerBindings)
+                   .ThenInclude(x => x.Consumer)
+               .Include(x => x.ConsumerBindings)
+                   .ThenInclude(x => x.ConsumerGroup)
                .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
            ?? throw BusinessErrorException.NotFound("路由");
+
+    private async Task<GatewayUpstreamCluster> FindClusterAsync(
+        Guid? clusterId,
+        Guid deploymentId,
+        CancellationToken cancellationToken)
+    {
+        if (clusterId is null)
+        {
+            throw BusinessErrorException.Invalid("invalid_cluster", "路由必须选择上游集群。");
+        }
+
+        var cluster = await db.GatewayUpstreamClusters
+                          .Include(x => x.Destinations)
+                          .FirstOrDefaultAsync(x => x.Id == clusterId, cancellationToken)
+                      ?? throw BusinessErrorException.NotFound("上游集群");
+
+        if (cluster.DeploymentId != deploymentId)
+        {
+            throw BusinessErrorException.Invalid("invalid_cluster", "上游集群不属于该部署。");
+        }
+
+        return cluster;
+    }
+
+    private async Task<IReadOnlyList<GatewayRoute>> LoadSiblingsAsync(
+        Guid deploymentId,
+        CancellationToken cancellationToken)
+        => await db.GatewayRoutes
+            .Where(x => x.DeploymentId == deploymentId)
+            .ToListAsync(cancellationToken);
 
     private async Task<CatalogResource?> FindResourceAsync(
         GatewayApplication application,
@@ -238,63 +283,29 @@ public sealed class RouteService(
 
     private static void Apply(GatewayRoute route, RouteValues values, DateTimeOffset now)
     {
+        route.Kind = values.Kind;
         route.ApplicationId = values.ApplicationId;
         route.UpstreamClusterId = values.UpstreamClusterId;
         route.Name = values.Name;
         route.Description = values.Description;
         route.Hosts = [.. values.Hosts];
-        route.Path = values.Path;
-        route.PathType = values.PathType;
+        route.Paths = RouteModelJson.SerializePaths(values.Paths);
+        route.Vars = RouteModelJson.SerializeConditions(values.Vars);
+        route.RemoteAddrs = [.. values.RemoteAddrs];
         route.Methods = [.. values.Methods];
+        route.MethodScopes = RouteModelJson.SerializeMethodScopes(values.MethodScopes);
         route.Priority = values.Priority;
+        route.EnableWebsocket = values.EnableWebsocket;
         route.Protection = values.Protection;
-        route.RequiredScopes = [.. values.RequiredScopes];
-        route.Plugins = RouteRules.SerializePlugins(values.Plugins);
+        route.TrafficSplit = RouteModelJson.SerializeTrafficSplit(values.TrafficSplit);
+        route.ServerAddr = values.ServerAddr;
+        route.ServerPort = values.ServerPort;
+        route.RemoteAddr = values.RemoteAddr;
+        route.Sni = values.Sni;
+        route.Snis = [.. values.Snis];
+        route.TlsPassthrough = values.TlsPassthrough;
+        route.Enabled = true;
         route.UpdatedAt = now;
-    }
-
-    private static RouteResponse ToResponse(
-        CardoDbContext db,
-        GatewayRoute route,
-        IReadOnlyList<GatewayRoute> siblings)
-    {
-        var plugins = JsonNode.Parse(route.Plugins) as JsonObject ?? [];
-        var values = new RouteValues(
-            route.Name,
-            route.Description,
-            route.Hosts.ToHashSet(StringComparer.OrdinalIgnoreCase),
-            route.Path,
-            route.PathType,
-            route.Methods.ToHashSet(StringComparer.OrdinalIgnoreCase),
-            route.Priority,
-            route.Protection,
-            [.. route.RequiredScopes],
-            plugins,
-            route.ApplicationId,
-            route.UpstreamClusterId);
-
-        return new RouteResponse(
-            route.Id,
-            route.DeploymentId,
-            route.ApplicationId,
-            route.Application?.Name ?? string.Empty,
-            route.Name,
-            route.Description,
-            route.Hosts,
-            route.Path,
-            route.PathType,
-            route.Methods,
-            route.Priority,
-            route.Protection,
-            route.RequiredScopes,
-            route.UpstreamClusterId,
-            route.UpstreamCluster?.Name ?? string.Empty,
-            plugins,
-            route.Enabled,
-            RouteRules.Warnings(values, route.Id, siblings),
-            route.CreatedAt,
-            route.UpdatedAt,
-            RowVersion.Read(db, route));
     }
 
     private Task WriteAuditAsync(

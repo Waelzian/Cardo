@@ -1,4 +1,4 @@
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 
 namespace Cardo.GatewayControl.Contracts;
 
@@ -24,6 +24,7 @@ public sealed record ReleaseSummary(
     long? Version,
     string Status,
     string Source,
+    string Scope,
     Guid? TargetReleaseId,
     Guid? PreviousReleaseId,
     int ChangeCount,

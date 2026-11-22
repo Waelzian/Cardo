@@ -1,0 +1,300 @@
+﻿using System.Text.Json.Nodes;
+using Cardo.Data.Entities;
+
+namespace Cardo.GatewayControl.Compilation;
+
+/// <summary>证书、消费者、消费者组、凭据与全局规则的编译。</summary>
+public static class GatewayObjectCompiler
+{
+    public static void CompileAll(CompileContext context)
+    {
+        CompileCertificates(context);
+        CompileConsumerGroups(context);
+        CompileConsumers(context);
+        CompileGlobalPlugins(context);
+    }
+
+    private static void CompileCertificates(CompileContext context)
+    {
+        foreach (var certificate in context.Input.Certificates)
+        {
+            var pairs = context.CertificatePairs.GetValueOrDefault(certificate.Id) ?? [];
+
+            if (pairs.Count == 0)
+            {
+                if (certificate.Source == CertificateSources.Acme)
+                {
+                    context.Warn($"ACME 证书 {certificate.Name} 尚未签发，未生成运行时证书。");
+                    continue;
+                }
+
+                context.Block(
+                    "certificate_without_material",
+                    $"证书 {certificate.Name} 没有可用的证书与私钥。",
+                    SnapshotResourceKinds.Ssl,
+                    certificate.Id.ToString(),
+                    certificate.Name);
+                continue;
+            }
+
+            var secrets = new List<CompiledSecret>();
+            var first = pairs[0];
+            var body = new JsonObject
+            {
+                ["id"] = certificate.Id.ToString(),
+                ["type"] = certificate.Usage,
+                ["desc"] = certificate.Name,
+                ["status"] = 1,
+                ["cert"] = first.Cert,
+                ["labels"] = CompileJson.Labels(GatewayLabels.For(
+                    SnapshotResourceKinds.Ssl,
+                    certificate.DeploymentId,
+                    certificate.Id)),
+            };
+
+            secrets.Add(new CompiledSecret(
+                SnapshotResourceKinds.Ssl,
+                certificate.Id.ToString(),
+                "key",
+                first.Key));
+
+            if (certificate.Usage == CertificateUsages.Server)
+            {
+                if (certificate.Snis.Count == 0)
+                {
+                    context.Block(
+                        "certificate_without_sni",
+                        $"server 证书 {certificate.Name} 至少需要一个 SNI。",
+                        SnapshotResourceKinds.Ssl,
+                        certificate.Id.ToString(),
+                        certificate.Name);
+                    continue;
+                }
+
+                body["snis"] = CompileJson.Strings(certificate.Snis);
+
+                if (certificate.SslProtocols.Count > 0)
+                {
+                    body["ssl_protocols"] = CompileJson.Strings(certificate.SslProtocols);
+                }
+
+                if (!string.IsNullOrWhiteSpace(certificate.ClientCa))
+                {
+                    body["client"] = new JsonObject
+                    {
+                        ["ca"] = certificate.ClientCa,
+                        ["depth"] = certificate.ClientDepth,
+                    };
+                }
+            }
+
+            if (pairs.Count > 1)
+            {
+                var certs = new JsonArray();
+
+                for (var i = 1; i < pairs.Count; i++)
+                {
+                    certs.Add(pairs[i].Cert);
+                    secrets.Add(new CompiledSecret(
+                        SnapshotResourceKinds.Ssl,
+                        certificate.Id.ToString(),
+                        $"keys[{i - 1}]",
+                        pairs[i].Key));
+                }
+
+                body["certs"] = certs;
+            }
+
+            context.Add(SnapshotResourceKinds.Ssl, certificate.Id.ToString(), body, secrets, []);
+        }
+    }
+
+    private static void CompileConsumerGroups(CompileContext context)
+    {
+        foreach (var group in context.Input.ConsumerGroups.Where(x => x.Enabled))
+        {
+            var secrets = new List<CompiledSecret>();
+
+            try
+            {
+                var plugins = PluginCompiler.BuildSimplePlugins(
+                    context,
+                    PluginPositions.ConsumerGroup,
+                    "consumer_group",
+                    group.Id.ToString(),
+                    SnapshotResourceKinds.ConsumerGroup,
+                    group.Plugins,
+                    secrets);
+
+                var body = new JsonObject
+                {
+                    ["id"] = group.Id.ToString(),
+                    ["name"] = group.Name,
+                    ["plugins"] = plugins,
+                    ["labels"] = CompileJson.Labels(GatewayLabels.For(
+                        SnapshotResourceKinds.ConsumerGroup,
+                        group.DeploymentId,
+                        group.Id)),
+                };
+
+                if (group.Description is { Length: > 0 })
+                {
+                    body["desc"] = group.Description.Length <= 256
+                        ? group.Description
+                        : group.Description[..256];
+                }
+
+                context.Add(
+                    SnapshotResourceKinds.ConsumerGroup,
+                    group.Id.ToString(),
+                    body,
+                    secrets,
+                    []);
+            }
+            catch (Shared.Abstractions.BusinessErrorException ex)
+            {
+                context.Block(
+                    "invalid_consumer_group_plugin",
+                    $"消费者组 {group.Name} 的插件配置无效：{ex.Message}",
+                    SnapshotResourceKinds.ConsumerGroup,
+                    group.Id.ToString(),
+                    group.Name);
+            }
+        }
+    }
+
+    private static void CompileConsumers(CompileContext context)
+    {
+        foreach (var consumer in context.Input.Consumers.Where(x => x.Enabled))
+        {
+            var body = new JsonObject
+            {
+                ["username"] = consumer.Username,
+                ["desc"] = consumer.DisplayName,
+                ["plugins"] = new JsonObject(),
+                ["labels"] = CompileJson.Labels(GatewayLabels.For(
+                    SnapshotResourceKinds.Consumer,
+                    consumer.DeploymentId,
+                    consumer.Id)),
+            };
+
+            if (consumer.ConsumerGroupId is { } groupId
+                && context.Groups.TryGetValue(groupId, out var group)
+                && group.Enabled)
+            {
+                body["group_id"] = groupId.ToString();
+            }
+
+            context.Add(
+                SnapshotResourceKinds.Consumer,
+                consumer.Username,
+                body,
+                [],
+                consumer.ConsumerGroupId is { } dependencyGroup
+                    ? [new ResourceDependency(SnapshotResourceKinds.ConsumerGroup, dependencyGroup.ToString())]
+                    : []);
+
+            foreach (var credential in context.CredentialsByConsumer.GetValueOrDefault(consumer.Id) ?? [])
+            {
+                if (!IsCredentialActive(credential))
+                {
+                    continue;
+                }
+
+                var key = context.CredentialKeys.GetValueOrDefault(credential.Id);
+
+                if (string.IsNullOrEmpty(key))
+                {
+                    context.Block(
+                        "credential_key_missing",
+                        $"消费者 {consumer.DisplayName} 的凭据无法解密。",
+                        SnapshotResourceKinds.Credential,
+                        credential.Id.ToString());
+                    continue;
+                }
+
+                var resourceId = $"{consumer.Username}/{credential.Id}";
+                var credentialBody = new JsonObject
+                {
+                    ["id"] = credential.Id.ToString(),
+                    ["plugins"] = new JsonObject
+                    {
+                        ["key-auth"] = new JsonObject { ["key"] = SecretMarker.For(key) },
+                    },
+                };
+
+                context.Add(
+                    SnapshotResourceKinds.Credential,
+                    resourceId,
+                    credentialBody,
+                    [
+                        new CompiledSecret(
+                            SnapshotResourceKinds.Credential,
+                            resourceId,
+                            "plugins.key-auth.key",
+                            key),
+                    ],
+                    [new ResourceDependency(SnapshotResourceKinds.Consumer, consumer.Username)]);
+            }
+        }
+    }
+
+    private static void CompileGlobalPlugins(CompileContext context)
+    {
+        if (context.Input.GlobalPlugins is not { } global)
+        {
+            return;
+        }
+
+        var parsed = Models.RouteModelJson.ParsePlugins(global.Plugins);
+
+        if (parsed.Count == 0)
+        {
+            return;
+        }
+
+        var secrets = new List<CompiledSecret>();
+
+        try
+        {
+            var plugins = PluginCompiler.BuildSimplePlugins(
+                context,
+                PluginPositions.Global,
+                "global",
+                global.DeploymentId.ToString(),
+                SnapshotResourceKinds.GlobalRule,
+                global.Plugins,
+                secrets);
+
+            if (plugins.Count == 0)
+            {
+                return;
+            }
+
+            var body = new JsonObject
+            {
+                ["id"] = global.DeploymentId.ToString(),
+                ["plugins"] = plugins,
+            };
+
+            context.Add(
+                SnapshotResourceKinds.GlobalRule,
+                global.DeploymentId.ToString(),
+                body,
+                secrets,
+                []);
+        }
+        catch (Shared.Abstractions.BusinessErrorException ex)
+        {
+            context.Block(
+                "invalid_global_plugin",
+                $"全局插件配置无效：{ex.Message}",
+                SnapshotResourceKinds.GlobalRule,
+                global.DeploymentId.ToString());
+        }
+    }
+
+    private static bool IsCredentialActive(GatewayConsumerCredential credential)
+        => credential.RevokedAt is null
+           && (credential.ExpiresAt is null || credential.ExpiresAt > DateTimeOffset.UtcNow);
+}

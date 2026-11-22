@@ -1,4 +1,4 @@
-using Cardo.GatewayControl.Apisix;
+﻿using Cardo.GatewayControl.Apisix;
 using Cardo.GatewayControl.Endpoints;
 using Cardo.GatewayControl.Security;
 using Cardo.GatewayControl.Services;
@@ -38,15 +38,41 @@ public static class GatewayControlModule
         });
 
         services.AddSingleton<DeploymentCredentialProtector>();
+        services.AddSingleton<Security.GatewaySecretProtector>();
         services.AddScoped<DeploymentCredentialStore>();
+        services.AddScoped<Stores.PluginSchemaStore>();
+        services.AddScoped<PluginSecretService>();
+        services.AddScoped<PluginCatalogService>();
         services.AddSingleton<ClusterLeaseStore>();
 
         services.AddScoped<EnvironmentService>();
         services.AddScoped<DeploymentService>();
+        services.AddScoped<DeploymentOfflineService>();
         services.AddScoped<CloneService>();
         services.AddScoped<ApplicationService>();
         services.AddScoped<RouteService>();
+        services.AddScoped<RouteBindingService>();
         services.AddScoped<ClusterService>();
+        services.AddHttpClient<Security.Dns.CloudflareDnsProvider>();
+        services.AddScoped<Security.Dns.AliyunDnsProvider>();
+        services.AddScoped<Security.Dns.DnsProviderResolver>();
+        services.AddScoped<Security.Dns.DnsPropagation>();
+        services.AddScoped<CertificateIssuerService>();
+        services.AddScoped<CertificateIssuerTestService>();
+        services.AddScoped<AcmeCertificateService>();
+        services.AddScoped<CertificateSyncReleaseService>();
+        services.AddSingleton<Background.AcmeIssuanceQueue>();
+        services.AddHostedService(provider => provider.GetRequiredService<Background.AcmeIssuanceQueue>());
+        services.AddHostedService<Background.CertificateRenewalService>();
+        services.AddHostedService<Background.CertificateSyncRetryService>();
+        services.AddScoped<CertificateService>();
+        services.AddScoped<ConsumerService>();
+        services.AddScoped<CredentialService>();
+        services.AddScoped<ConsumerGroupService>();
+        services.AddScoped<GlobalPluginService>();
+        services.AddScoped<CredentialSyncReleaseService>();
+        services.AddSingleton<Background.CredentialSyncService>();
+        services.AddHostedService(provider => provider.GetRequiredService<Background.CredentialSyncService>());
         services.AddSingleton<Compilation.GatewayCompiler>();
         services.AddScoped<GatewayCompilationService>();
         services.AddScoped<ChangesetService>();
@@ -85,6 +111,10 @@ public static class GatewayControlModule
         app.MapReleaseEndpoints();
         app.MapDriftEndpoints();
         app.MapPluginCatalogEndpoints();
+        app.MapCertificateEndpoints();
+        app.MapCertificateIssuerEndpoints();
+        app.MapConsumerEndpoints();
+        app.MapGlobalPluginEndpoints();
         app.MapResourceCatalogEndpoints();
         return app;
     }

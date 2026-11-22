@@ -4,13 +4,13 @@ namespace Cardo.GatewayControl.Models;
 public sealed record RoutePolicyRequest(
     string Protection,
     string? ResourceIdentifier,
-    IReadOnlyList<string>? RequiredScopes,
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? MethodScopes,
     bool Enabled);
 
 public sealed record RoutePolicyResponse(
     string RouteId,
     string Protection,
     string? ResourceIdentifier,
-    IReadOnlyList<string> RequiredScopes,
+    IReadOnlyDictionary<string, IReadOnlyList<string>> MethodScopes,
     bool Enabled,
     DateTimeOffset UpdatedAt);

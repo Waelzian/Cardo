@@ -33,7 +33,7 @@ public sealed class RoutePolicyStore(CardoDbContext db)
         {
             existing.Protection = policy.Protection;
             existing.ResourceIdentifier = policy.ResourceIdentifier;
-            existing.RequiredScopes = policy.RequiredScopes;
+            existing.MethodScopes = policy.MethodScopes;
             existing.Enabled = policy.Enabled;
             existing.UpdatedAt = policy.UpdatedAt;
             policy = existing;

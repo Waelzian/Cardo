@@ -23,6 +23,7 @@ public sealed class ReleaseService(
     GatewayCompilationService compilation,
     ChangesetService changesets,
     ApisixPrecheckService precheck,
+    Security.GatewaySecretProtector protector,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -155,13 +156,21 @@ public sealed class ReleaseService(
                 ResourceId = resource.ResourceId,
                 Body = ResourceNormalizer.Serialize(resource.Body),
                 Hash = resource.Hash,
-                Dependencies = resource.Kind == "route"
-                    ? JsonSerializer.Serialize(new[]
-                    {
-                        new { kind = "upstream", id = resource.Body["upstream_id"]?.GetValue<string>() },
-                    })
-                    : "[]",
+                Dependencies = JsonSerializer.Serialize(resource.Dependencies),
             });
+
+            foreach (var secret in resource.Secrets)
+            {
+                db.SnapshotSecrets.Add(new SnapshotSecret
+                {
+                    Id = Guid.CreateVersion7(),
+                    SnapshotId = snapshot.Id,
+                    Kind = secret.Kind,
+                    ResourceId = secret.ResourceId,
+                    FieldPath = secret.FieldPath,
+                    Ciphertext = protector.ProtectPluginSecret(secret.Value),
+                });
+            }
         }
 
         db.ConfigSnapshots.Add(snapshot);
@@ -176,6 +185,7 @@ public sealed class ReleaseService(
             Version = version,
             Status = ReleaseStatuses.Queued,
             Source = SnapshotSources.Publish,
+            Scope = ReleaseScopes.Full,
             PreviousReleaseId = deployment.AppliedReleaseId,
             ChangeCount = diff.Count,
             Diff = JsonSerializer.Serialize(new { items = diff }, JsonWeb),
@@ -309,6 +319,21 @@ public sealed class ReleaseService(
         CompiledGateway compiled,
         CancellationToken cancellationToken)
     {
+        // 编译 hash 含密钥指纹；密钥轮换而 body 仍是通用占位符时也能识别为变更。
+        var targetHash = await (
+                from deployment in db.GatewayDeployments
+                join release in db.GatewayReleases on deployment.TargetReleaseId equals release.Id
+                join snapshot in db.ConfigSnapshots on release.SnapshotId equals snapshot.Id
+                where deployment.Id == deploymentId
+                select snapshot.Hash)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (targetHash is not null
+            && !string.Equals(targetHash, compiled.Hash, StringComparison.Ordinal))
+        {
+            return;
+        }
+
         var observed = await db.ObservedResources
             .Where(x => x.DeploymentId == deploymentId)
             .ToListAsync(cancellationToken);
@@ -342,7 +367,7 @@ public sealed class ReleaseService(
         try
         {
             return JsonNode.Parse(observedBody) is { } observed
-                   && ApisixVerification.Matches(expected, observed);
+                   && ApisixVerification.MatchesManaged(expected, observed);
         }
         catch (JsonException)
         {
@@ -356,7 +381,7 @@ public sealed class ReleaseService(
             routeId = x.RouteId,
             protection = x.Protection,
             resourceIdentifier = x.ResourceIdentifier,
-            requiredScopes = x.RequiredScopes,
+            methodScopes = x.MethodScopes,
         }));
 
     private static ReleaseSummary ToSummary(GatewayRelease release)
@@ -367,6 +392,7 @@ public sealed class ReleaseService(
             release.Version,
             release.Status,
             release.Source,
+            release.Scope,
             release.TargetReleaseId,
             release.PreviousReleaseId,
             release.ChangeCount,

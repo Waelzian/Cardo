@@ -9,17 +9,53 @@ public static class ApisixResourceKinds
 {
     public const string Upstream = "upstreams";
     public const string Route = "routes";
+    public const string StreamRoute = "stream_routes";
+    public const string Ssl = "ssls";
+    public const string Consumer = "consumers";
+    public const string Credential = "credentials";
+    public const string ConsumerGroup = "consumer_groups";
+    public const string GlobalRule = "global_rules";
 
-    /// <summary>Admin API 中的复数路径段。</summary>
-    public static string Path(string kind) => kind switch
+    /// <summary>Admin API 中的路径段。credential 的 resourceId 是 username/credentialId。</summary>
+    public static string Path(string kind, string? resourceId = null) => kind switch
     {
         Upstream or "upstream" => "upstreams",
         Route or "route" => "routes",
+        StreamRoute or "stream_route" => "stream_routes",
+        Ssl or "ssl" => "ssls",
+        Consumer or "consumer" => "consumers",
+        ConsumerGroup or "consumer_group" => "consumer_groups",
+        GlobalRule or "global_rule" => "global_rules",
+        Credential or "credential" => CredentialPath(resourceId),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "未知的 APISIX 资源类型。"),
     };
 
-    /// <summary>schema 校验端点使用与 Admin API 相同的复数资源名。</summary>
-    public static string SchemaName(string kind) => Path(kind);
+    /// <summary>schema 校验端点使用与 Admin API 相同的资源名。</summary>
+    public static string SchemaName(string kind) => kind switch
+    {
+        Credential or "credential" => "consumers",
+        _ => Path(kind),
+    };
+
+    /// <summary>单个资源在 Admin API 中的相对路径。</summary>
+    public static string ResourcePath(string kind, string resourceId)
+        => kind is Credential or "credential"
+            ? Path(kind, resourceId)
+            : $"{Path(kind)}/{Uri.EscapeDataString(resourceId)}";
+
+    private static string CredentialPath(string? resourceId)
+    {
+        var parts = resourceId?.Split('/', 2) ?? [];
+        if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(resourceId),
+                resourceId,
+                "凭据资源标识必须是 username/credentialId。");
+        }
+
+        return $"consumers/{Uri.EscapeDataString(parts[0])}/credentials/{Uri.EscapeDataString(parts[1])}";
+    }
 }
 
 public sealed record ApisixProbeResult(

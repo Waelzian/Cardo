@@ -63,6 +63,12 @@ export function useGatewayLabels() {
       const key = `gateway.drift.item.${value}` as MessageKey;
       return t(key in gatewayKeys ? key : "gateway.drift.item.modified");
     },
+    streamSupport: (value: boolean | null | undefined) =>
+      value === true
+        ? t("gateway.environments.stream.supported")
+        : value === false
+          ? t("gateway.environments.stream.unsupported")
+          : t("gateway.environments.stream.unknown"),
   };
 }
 

@@ -51,6 +51,11 @@ public sealed class ReleaseStep
 
     public string? AfterHash { get; set; }
 
+    /// <summary>before/after 密文字段（Data Protection 加密的 path→明文 JSON）；步骤本身只存脱敏体。</summary>
+    public string? BeforeSecrets { get; set; }
+
+    public string? AfterSecrets { get; set; }
+
     public int? HttpStatus { get; set; }
 
     /// <summary>不含密钥的错误摘要。</summary>

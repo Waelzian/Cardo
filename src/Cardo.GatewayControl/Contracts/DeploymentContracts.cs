@@ -1,4 +1,4 @@
-namespace Cardo.GatewayControl.Contracts;
+﻿namespace Cardo.GatewayControl.Contracts;
 
 public sealed record CredentialSummary(
     string AdminKeyFingerprint,
@@ -11,8 +11,14 @@ public sealed record DeploymentSummary(
     string EnvironmentName,
     string Name,
     string AdminUrl,
+    string? DataPlaneUrl,
     string? ApisixVersion,
     string? PluginInventoryHash,
+    string? PluginCatalogHash,
+    DateTimeOffset? PluginCatalogUpdatedAt,
+    bool? StreamSupported,
+    string? StreamProbeError,
+    DateTimeOffset? StreamProbedAt,
     string LastHealthStatus,
     int? LastHealthLatencyMs,
     string? LastHealthError,
@@ -37,6 +43,7 @@ public sealed record DeploymentDetail(
 public sealed record CreateDeploymentRequest(
     string Name,
     string AdminUrl,
+    string? DataPlaneUrl,
     string AdminKey,
     string ViewerKey,
     int SortOrder);
@@ -44,6 +51,7 @@ public sealed record CreateDeploymentRequest(
 public sealed record UpdateDeploymentRequest(
     string Name,
     string AdminUrl,
+    string? DataPlaneUrl,
     int SortOrder,
     string Version);
 
@@ -59,6 +67,10 @@ public sealed record DeploymentProbeResponse(
     bool AdminKeyValid,
     bool ViewerKeyValid,
     int PluginCount,
+    int StreamPluginCount,
+    bool? StreamSupported,
+    string? StreamError,
+    string? PluginCatalogHash,
     string? Error,
     DateTimeOffset CheckedAt);
 
@@ -70,4 +82,8 @@ public sealed record CloneResponse(
     int Applications,
     int Routes,
     int Clusters,
-    int Destinations);
+    int Destinations,
+    int Certificates,
+    int Consumers,
+    int ConsumerGroups,
+    int GlobalPlugins);

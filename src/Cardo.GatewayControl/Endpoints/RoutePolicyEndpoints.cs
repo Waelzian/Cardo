@@ -1,3 +1,4 @@
+﻿using Cardo.GatewayControl.Infrastructure;
 using Cardo.GatewayControl.Models;
 using Cardo.GatewayControl.Services;
 using Cardo.Shared;
@@ -40,16 +41,22 @@ public static class RoutePolicyEndpoints
     private static async Task<IResult> UpsertAsync(
         string routeId,
         RoutePolicyRequest request,
+        HttpContext context,
         RoutePolicyService policies,
         CancellationToken cancellationToken)
-        => Results.Ok(await policies.UpsertAsync(routeId, request, cancellationToken));
+        => Results.Ok(await policies.UpsertAsync(
+            routeId,
+            request,
+            ActorContext.From(context),
+            cancellationToken));
 
     private static async Task<IResult> DeleteAsync(
         string routeId,
+        HttpContext context,
         RoutePolicyService policies,
         CancellationToken cancellationToken)
     {
-        await policies.DeleteAsync(routeId, cancellationToken);
+        await policies.DeleteAsync(routeId, ActorContext.From(context), cancellationToken);
         return Results.NoContent();
     }
 }

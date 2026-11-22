@@ -94,13 +94,21 @@ function Get-CardoAddress([int]$Suffix) {
 }
 
 function Ensure-Apisix {
-    param([string]$Name, [int]$HttpPort, [int]$AdminHostPort, [string]$Ip, [string]$ConfigFile)
+    param(
+        [string]$Name,
+        [int]$HttpPort,
+        [int]$AdminHostPort,
+        [int]$SslPort,
+        [int]$StreamPort,
+        [string]$Ip,
+        [string]$ConfigFile)
 
     if (Test-ContainerExists $Name) {
         $current = (& $podman inspect $Name --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}').Trim()
-        if ($current -ne $Ip) {
+        $published = (& $podman inspect $Name --format '{{json .HostConfig.PortBindings}}').Trim()
+        if ($current -ne $Ip -or $published -notmatch "${SslPort}|${StreamPort}") {
             # APISIX 本身无状态，路由/上游都在 etcd，重建只换容器。
-            Write-Host "重建 $Name 以固定 IP $Ip ..."
+            Write-Host "重建 $Name 以固定 IP 与 M2.5 端口 ..."
             & $podman rm -f $Name | Out-Null
         }
     }
@@ -110,6 +118,8 @@ function Ensure-Apisix {
         & $podman create --name $Name --network cardo --ip $Ip `
             -p "${HttpPort}:${HttpPort}" `
             -p "${AdminHostPort}:9180" `
+            -p "${SslPort}:${SslPort}" `
+            -p "${StreamPort}:${StreamPort}" `
             docker.io/apache/apisix:3.21.0-debian | Out-Null
     }
 
@@ -119,6 +129,7 @@ function Ensure-Apisix {
 }
 
 Ensure-Apisix -Name 'cardo-apisix' -HttpPort 9080 -AdminHostPort 9180 `
+    -SslPort 9443 -StreamPort 9100 `
     -Ip (Get-CardoAddress 200) -ConfigFile (Join-Path $repoRoot 'deploy\apisix\config.yaml')
 
 # ---- M2: 第二套网关部署、双上游、HAProxy、故障注入代理 ----
@@ -139,6 +150,7 @@ else {
 }
 
 Ensure-Apisix -Name 'cardo-apisix-b' -HttpPort 9081 -AdminHostPort 9181 `
+    -SslPort 9444 -StreamPort 9101 `
     -Ip (Get-CardoAddress 201) -ConfigFile (Join-Path $repoRoot 'deploy\apisix\config-b.yaml')
 
 function Ensure-Image([string]$Tag, [string]$Context) {
@@ -170,6 +182,55 @@ foreach ($echo in @(@{ Name = 'cardo-upstream-a'; Alias = 'upstream-a'; Instance
             -e 'ASPNETCORE_URLS=http://0.0.0.0:8080' `
             cardo-upstream-echo:local | Out-Null
     }
+}
+
+if (Test-ContainerExists 'cardo-tcp-echo') {
+    Start-Existing 'cardo-tcp-echo'
+}
+else {
+    Write-Host '创建 TCP echo 容器（L4 验收）...'
+    & $podman run -d --name cardo-tcp-echo --network cardo --network-alias tcp-echo `
+        docker.io/library/alpine:3.21 sh -c 'while true; do nc -l -p 9000 -e /bin/cat; done' | Out-Null
+}
+
+# ---- M2.5 ACME：Pebble + challtestsrv + DNS mock ----
+if (Test-ContainerExists 'cardo-challtestsrv') {
+    Start-Existing 'cardo-challtestsrv'
+}
+else {
+    Write-Host '创建 challtestsrv 容器...'
+    & $podman run -d --name cardo-challtestsrv --network cardo --network-alias challtestsrv `
+        -p 8053:8053/udp `
+        -p 8055:8055 `
+        ghcr.io/letsencrypt/pebble-challtestsrv:latest `
+        -dns01 :8053 -management :8055 | Out-Null
+}
+
+if (-not (Test-ContainerExists 'cardo-pebble')) {
+    Write-Host '创建 Pebble 容器...'
+    & $podman create --name cardo-pebble --network cardo --network-alias pebble `
+        -p 14000:14000 `
+        -p 15000:15000 `
+        ghcr.io/letsencrypt/pebble:latest `
+        -config /test/config/pebble-config.json -dnsserver challtestsrv:8053 -strict | Out-Null
+}
+
+& $podman cp (Join-Path $repoRoot 'deploy\pebble\config.json') 'cardo-pebble:/test/config/pebble-config.json'
+Start-Existing 'cardo-pebble'
+
+Ensure-Image 'cardo-dns-mock:local' (Join-Path $repoRoot 'samples\dns-provider-mock')
+
+if (Test-ContainerExists 'cardo-dns-mock') {
+    Start-Existing 'cardo-dns-mock'
+}
+else {
+    Write-Host '创建 DNS mock 容器...'
+    & $podman run -d --name cardo-dns-mock --network cardo --network-alias dns-mock `
+        -p 8080:8080 `
+        -e 'ASPNETCORE_URLS=http://0.0.0.0:8080' `
+        -e 'DNS_MOCK_ZONES=example.test' `
+        -e 'DNS_MOCK_CHALLTESTSRV=http://challtestsrv:8055' `
+        cardo-dns-mock:local | Out-Null
 }
 
 if (Test-ContainerExists 'cardo-haproxy') {
@@ -283,7 +344,8 @@ Write-Host '  APISIX A     http://127.0.0.1:9080，Admin http://127.0.0.1:9180�
 Write-Host '  APISIX B     http://127.0.0.1:9081，Admin http://127.0.0.1:9181（cardo-dev-admin-key-b / cardo-dev-viewer-key-b）'
 Write-Host '  HAProxy      http://127.0.0.1:9088（统计 http://127.0.0.1:8404）'
 Write-Host '  上游 A/B     cardo-upstream-a / cardo-upstream-b:8080'
-Write-Host '  故障代理     http://127.0.0.1:9281（第 3 个写请求返回 500）'
+Write-Host '  故障代理     http://127.0.0.1:9281（第 3 个写请求返回 500）
+  ACME         Pebble https://127.0.0.1:14000/dir；DNS mock http://localhost:8080（Cloudflare v4 / Alidns 子集）'
 Write-Host ''
 Write-Host '启动控制面板：dotnet run --project src/Cardo.Host'
 Write-Host '准备 bearer 压测令牌：pwsh tools/m2-seed-token.ps1'

@@ -1,7 +1,15 @@
-# Cardo 本地网关部署 A 的 APISIX 配置。生产环境由部署流水线提供，面板不管理 etcd。
+﻿# Cardo 本地网关部署 A 的 APISIX 配置。生产环境由部署流水线提供，面板不管理 etcd。
 apisix:
   node_listen: 9080
+  proxy_mode: http&stream
   enable_ipv6: false
+  ssl:
+    enable: true
+    listen:
+      - port: 9443
+  stream_proxy:
+    tcp:
+      - 9100
   enable_control: true
   control:
     ip: "0.0.0.0"

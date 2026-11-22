@@ -9,22 +9,24 @@ export function DeploymentLeaf({
   deployment,
   probe,
   canWrite,
+  canOffline,
   onEdit,
   onRotate,
   onProbe,
   onClone,
-  onDelete,
+  onOffline,
   probing,
 }: {
   deployment: DeploymentSummary;
   probe?: DeploymentProbe;
   canWrite: boolean;
+  canOffline: boolean;
   probing: boolean;
   onEdit: () => void;
   onRotate: () => void;
   onProbe: () => void;
   onClone: () => void;
-  onDelete: () => void;
+  onOffline: () => void;
 }) {
   const { t, lang } = useI18n();
   const labels = useGatewayLabels();
@@ -44,6 +46,26 @@ export function DeploymentLeaf({
         <div>
           <dt>{t("gateway.environments.version")}</dt>
           <dd className="tnum">{deployment.apisixVersion ?? "—"}</dd>
+        </div>
+        <div>
+          <dt>{t("gateway.environments.dataPlaneUrl")}</dt>
+          <dd>{deployment.dataPlaneUrl ?? "—"}</dd>
+        </div>
+        <div>
+          <dt>{t("gateway.environments.catalogHash")}</dt>
+          <dd className="tnum">{deployment.pluginCatalogHash?.slice(0, 16) ?? "—"}</dd>
+        </div>
+        <div>
+          <dt>{t("gateway.environments.catalogUpdated")}</dt>
+          <dd className="tnum">{formatDateTime(deployment.pluginCatalogUpdatedAt, lang)}</dd>
+        </div>
+        <div>
+          <dt>{t("gateway.environments.streamSupport")}</dt>
+          <dd>{labels.streamSupport(deployment.streamSupported)}</dd>
+        </div>
+        <div>
+          <dt>{t("gateway.environments.streamProbedAt")}</dt>
+          <dd className="tnum">{formatDateTime(deployment.streamProbedAt, lang)}</dd>
         </div>
         <div>
           <dt>{t("gateway.environments.latency")}</dt>
@@ -83,6 +105,12 @@ export function DeploymentLeaf({
         </div>
       ) : null}
 
+      {deployment.streamProbeError ? (
+        <div className="notice" role="status">
+          {deployment.streamProbeError}
+        </div>
+      ) : null}
+
       {probe ? (
         <div className="notice" role="status">
           <StatusMark
@@ -90,9 +118,18 @@ export function DeploymentLeaf({
             label={labels.health(probe.healthStatus).label}
           />
           <span className="tnum">
-            {probe.latencyMs} ms · {probe.pluginCount} plugins · Admin {probe.adminKeyValid ? "✓" : "✕"} ·
-            Viewer {probe.viewerKeyValid ? "✓" : "✕"}
+            {probe.latencyMs} ms · {probe.pluginCount} http · {probe.streamPluginCount} stream ·
+            Admin {probe.adminKeyValid ? "✓" : "✕"} · Viewer {probe.viewerKeyValid ? "✓" : "✕"}
           </span>
+          <ul>
+            <li>
+              {t("gateway.environments.catalogHash")}: {probe.pluginCatalogHash?.slice(0, 16) ?? "—"}
+            </li>
+            <li>
+              {t("gateway.environments.streamSupport")}: {labels.streamSupport(probe.streamSupported)}
+            </li>
+            {probe.streamError || probe.error ? <li>{probe.streamError ?? probe.error}</li> : null}
+          </ul>
         </div>
       ) : null}
 
@@ -110,8 +147,15 @@ export function DeploymentLeaf({
           <button type="button" className="btn btn-small" onClick={onClone}>
             {t("gateway.environments.clone")}
           </button>
-          <button type="button" className="btn btn-small btn-quiet" onClick={onDelete}>
-            {t("common.delete")}
+        </div>
+      ) : null}
+
+      {canOffline ? (
+        <div className="danger-zone">
+          <h3>{t("gateway.environments.dangerZone")}</h3>
+          <p className="hint">{t("gateway.environments.offlineHint")}</p>
+          <button type="button" className="btn btn-small btn-quiet" onClick={onOffline}>
+            {t("gateway.environments.offline")}
           </button>
         </div>
       ) : null}

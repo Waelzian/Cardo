@@ -16,8 +16,11 @@ public sealed class GatewayDeploymentConfiguration : IEntityTypeConfiguration<Ga
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Name).HasMaxLength(100).IsRequired();
         entity.Property(x => x.AdminUrl).HasMaxLength(500).IsRequired();
+        entity.Property(x => x.DataPlaneUrl).HasMaxLength(500);
         entity.Property(x => x.ApisixVersion).HasMaxLength(50);
         entity.Property(x => x.PluginInventoryHash).HasMaxLength(64);
+        entity.Property(x => x.PluginCatalogHash).HasMaxLength(64);
+        entity.Property(x => x.StreamProbeError).HasMaxLength(500);
         entity.Property(x => x.LastHealthStatus).HasMaxLength(20).IsRequired();
         entity.Property(x => x.LastHealthError).HasMaxLength(500);
 

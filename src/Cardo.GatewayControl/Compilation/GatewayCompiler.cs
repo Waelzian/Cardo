@@ -1,445 +1,192 @@
-using System.Globalization;
-using System.Text.Json.Nodes;
-using Cardo.Data.Entities;
-using Cardo.GatewayControl.Infrastructure;
+﻿using Cardo.Data.Entities;
+using Cardo.GatewayControl.Models;
 using Cardo.Shared;
 
 namespace Cardo.GatewayControl.Compilation;
 
 /// <summary>
-/// 把部署草稿编译为 APISIX upstream/route 与 route_policies。稳定 ID、受管标签、
-/// 系统插件与规范化 hash 都在这层产生；不生成 service、plugin_config、consumer、ssl。
+/// 把部署草稿编译为 APISIX 资源集合与 route_policies。稳定 ID、受管标签、
+/// 系统插件、密文字段引用与规范化 hash 都在这一层产生。
 /// </summary>
 public sealed class GatewayCompiler
 {
     public CompiledGateway Compile(GatewayCompileInput input)
     {
-        var blocking = new List<CompileIssue>();
-        var warnings = new List<string>();
-
-        var applications = input.Applications.ToDictionary(x => x.Id);
-        var clusters = input.Clusters.ToDictionary(x => x.Id);
+        var context = new CompileContext(input);
         var activeRoutes = input.Routes
             .Where(route => route.Enabled
-                            && applications.TryGetValue(route.ApplicationId, out var app)
+                            && context.Applications.TryGetValue(route.ApplicationId, out var app)
                             && app.Enabled)
             .ToList();
 
-        DetectConflicts(activeRoutes, blocking);
+        DetectConflicts(context, activeRoutes);
 
-        var upstreams = new Dictionary<Guid, CompiledResource>();
-        var routes = new List<CompiledResource>();
         var policies = new List<CompiledRoutePolicy>();
 
         foreach (var route in activeRoutes)
         {
-            var application = applications[route.ApplicationId];
-            var resource = ResolveResource(application, input.Resources);
-            var routeIssue = ValidateRoute(route, application, resource, clusters, input.AuthorizeUrl);
+            var application = context.Applications[route.ApplicationId];
 
-            if (routeIssue is not null)
+            if (route.UpstreamClusterId is not { } clusterId
+                || !context.Clusters.TryGetValue(clusterId, out var upstream))
             {
-                blocking.Add(routeIssue);
-                continue;
-            }
-
-            if (!clusters.TryGetValue(route.UpstreamClusterId, out var cluster)
-                || cluster.Destinations.All(x => !x.Enabled))
-            {
-                blocking.Add(new CompileIssue(
-                    "cluster_without_destination",
-                    $"路由 {route.Name} 的上游集群没有启用的目标实例。",
+                context.Block(
+                    "missing_cluster",
+                    $"路由 {route.Name} 的上游集群不存在。",
                     "route",
                     route.Id.ToString(),
-                    route.Name));
+                    route.Name);
                 continue;
             }
 
-            if (!upstreams.ContainsKey(cluster.Id))
-            {
-                upstreams[cluster.Id] = BuildUpstream(cluster, input.DeploymentId);
-            }
+            var policy = RouteCompiler.Compile(context, route, application, upstream);
 
-            var (plugins, pluginIssue) = BuildPlugins(route, input.AuthorizeUrl);
-            if (pluginIssue is not null)
+            if (policy is not null)
             {
-                blocking.Add(new CompileIssue(
-                    pluginIssue,
-                    $"路由 {route.Name} 的插件配置无效。",
-                    "route",
-                    route.Id.ToString(),
-                    route.Name));
-                continue;
+                policies.Add(policy);
             }
-
-            routes.Add(BuildRoute(route, application, plugins, input.DeploymentId));
-            policies.Add(new CompiledRoutePolicy(
-                route.Id.ToString(),
-                route.Protection,
-                route.Protection == RouteProtections.Bearer ? application.ResourceIdentifier : null,
-                [.. route.RequiredScopes]));
         }
+
+        GatewayObjectCompiler.CompileAll(context);
 
         foreach (var cluster in input.Clusters)
         {
             if (cluster.Destinations.All(x => !x.Enabled))
             {
-                warnings.Add($"上游集群 {cluster.Name} 没有启用的目标实例，未生成运行配置。");
+                context.Warn($"上游集群 {cluster.Name} 没有启用的目标实例，未生成运行配置。");
             }
         }
 
-        var allResources = upstreams.Values
-            .Concat(routes)
-            .OrderBy(x => x.Kind, StringComparer.Ordinal)
+        var resources = context.Resources
+            .OrderBy(x => SnapshotResourceKinds.Order(x.Kind))
+            .ThenBy(x => x.Kind, StringComparer.Ordinal)
             .ThenBy(x => x.ResourceId, StringComparer.Ordinal)
             .ToList();
 
-        var hash = ComputeHash(allResources);
-        var baseline = GatewayBaseline.Build(input.Applications, input.Routes, input.Clusters);
+        var hash = ComputeHash(resources);
+        var baseline = GatewayBaseline.Build(input);
 
         return new CompiledGateway(
-            upstreams.Values.OrderBy(x => x.ResourceId, StringComparer.Ordinal).ToList(),
-            routes.OrderBy(x => x.ResourceId, StringComparer.Ordinal).ToList(),
-            policies,
+            resources,
+            policies
+                .OrderBy(x => x.RouteId, StringComparer.Ordinal)
+                .ToList(),
             baseline,
             hash,
-            blocking,
-            warnings.Distinct(StringComparer.Ordinal).ToList());
+            context.Blocking,
+            context.Warnings.Distinct(StringComparer.Ordinal).ToList());
     }
 
-    private static CompileIssue? ValidateRoute(
-        GatewayRoute route,
-        GatewayApplication application,
-        CatalogResource? resource,
-        IReadOnlyDictionary<Guid, GatewayUpstreamCluster> clusters,
-        string authorizeUrl)
+    private static void DetectConflicts(CompileContext context, IReadOnlyList<GatewayRoute> routes)
     {
-        var routeId = route.Id.ToString();
+        var httpRoutes = routes
+            .Where(x => x.Kind == RouteKinds.Http)
+            .Select(route => new
+            {
+                Route = route,
+                PathSpecs = RouteModelJson.ParsePaths(route.Paths),
+                Paths = RouteModelJson.ParsePaths(route.Paths)
+                    .Select(x => $"{x.Type}:{x.Value}")
+                    .OrderBy(x => x, StringComparer.Ordinal)
+                    .ToList(),
+                Hosts = route.Hosts.ToHashSet(StringComparer.OrdinalIgnoreCase),
+                Methods = route.Methods.ToHashSet(StringComparer.OrdinalIgnoreCase),
+            })
+            .ToList();
 
-        if (!clusters.ContainsKey(route.UpstreamClusterId))
+        foreach (var group in httpRoutes.GroupBy(x => (
+                     string.Join('\n', x.Paths),
+                     string.Join('\n', x.Hosts.OrderBy(h => h, StringComparer.OrdinalIgnoreCase)),
+                     string.Join('\n', x.Methods.OrderBy(m => m, StringComparer.Ordinal)))))
         {
-            return new CompileIssue("missing_cluster", $"路由 {route.Name} 的上游集群不存在。", "route", routeId, route.Name);
-        }
+            var items = group.ToList();
 
-        var cluster = clusters[route.UpstreamClusterId];
-
-        if (cluster.PassHost == UpstreamPassHosts.Rewrite && string.IsNullOrWhiteSpace(cluster.UpstreamHost))
-        {
-            return new CompileIssue(
-                "missing_upstream_host",
-                $"路由 {route.Name} 的上游集群使用 pass_host=rewrite 但未填写上游 Host。",
-                "route",
-                routeId,
-                route.Name);
-        }
-
-        if (route.Protection == RouteProtections.Bearer)
-        {
-            if (resource is null || application.ResourceIdentifier is null)
+            if (items.Count > 1)
             {
-                return new CompileIssue(
-                    "resource_required",
-                    $"路由 {route.Name} 是 bearer 路由，但应用未绑定有效资源。",
+                context.Block(
+                    "route_conflict",
+                    $"路由 {items[0].Route.Name} 与 {items[1].Route.Name} 的 Host、路径与方法完全相同。",
                     "route",
-                    routeId,
-                    route.Name);
-            }
-
-            if (!resource.Enabled)
-            {
-                return new CompileIssue(
-                    "resource_disabled",
-                    $"路由 {route.Name} 绑定的资源已停用。",
-                    "route",
-                    routeId,
-                    route.Name);
-            }
-
-            var allowed = resource.Scopes.ToHashSet(StringComparer.Ordinal);
-            var invalid = route.RequiredScopes.FirstOrDefault(x => !allowed.Contains(x));
-
-            if (invalid is not null)
-            {
-                return new CompileIssue(
-                    "scope_not_in_resource",
-                    $"路由 {route.Name} 的 Scope {invalid} 不属于资源 {resource.DisplayName}。",
-                    "route",
-                    routeId,
-                    route.Name);
-            }
-
-            if (route.RequiredScopes.Count > 0 && route.Methods.Count != 1)
-            {
-                return new CompileIssue(
-                    "scope_method_conflict",
-                    $"路由 {route.Name} 带 Scope 时必须且只能匹配一个方法。",
-                    "route",
-                    routeId,
-                    route.Name);
-            }
-
-            if (string.IsNullOrWhiteSpace(authorizeUrl))
-            {
-                return new CompileIssue(
-                    "missing_authorize_url",
-                    "未配置身份边缘地址，无法发布 bearer 路由。",
-                    "route",
-                    routeId,
-                    route.Name);
+                    items[0].Route.Id.ToString(),
+                    items[0].Route.Name);
             }
         }
 
-        try
-        {
-            PluginValidator.ValidateAndNormalize(route.Plugins);
-        }
-        catch (Exception ex) when (ex is Cardo.Shared.Abstractions.BusinessErrorException)
-        {
-            return new CompileIssue("invalid_plugin", ex.Message, "route", routeId, route.Name);
-        }
+        var regexRoutes = httpRoutes
+            .Where(x => x.PathSpecs.Any(path => RoutePathTypes.IsRegexLike(path.Type)))
+            .ToList();
 
-        return null;
-    }
-
-    private static void DetectConflicts(List<GatewayRoute> routes, List<CompileIssue> blocking)
-    {
-        for (var i = 0; i < routes.Count; i++)
+        foreach (var group in regexRoutes.GroupBy(x => x.Route.Priority))
         {
-            for (var j = i + 1; j < routes.Count; j++)
+            if (group.Count() <= 1)
             {
-                var left = routes[i];
-                var right = routes[j];
+                continue;
+            }
 
-                if (left.Path != right.Path
-                    || left.PathType != right.PathType
-                    || !left.Hosts.ToHashSet(StringComparer.OrdinalIgnoreCase)
-                        .SetEquals(right.Hosts)
-                    || !left.Methods.ToHashSet(StringComparer.OrdinalIgnoreCase)
-                        .SetEquals(right.Methods))
+            foreach (var item in group)
+            {
+                context.Block(
+                    "regex_priority_duplicate",
+                    $"正则或参数化路由 {item.Route.Name} 的 priority={item.Route.Priority} 与其他路由重复；共用 /* 时必须唯一。",
+                    "route",
+                    item.Route.Id.ToString(),
+                    item.Route.Name);
+            }
+        }
+
+        foreach (var item in httpRoutes)
+        {
+            foreach (var other in httpRoutes.Where(x => x.Route.Id != item.Route.Id))
+            {
+                if (item.Route.Id.CompareTo(other.Route.Id) > 0
+                    || !MethodsIntersect(item.Methods, other.Methods)
+                    || !HostsIntersect(item.Hosts, other.Hosts))
                 {
                     continue;
                 }
 
-                blocking.Add(new CompileIssue(
-                    "route_conflict",
-                    $"路由 {left.Name} 与 {right.Name} 的 Host、路径与方法完全相同。",
-                    "route",
-                    left.Id.ToString(),
-                    left.Name));
-            }
-        }
-    }
+                var prefixes = item.PathSpecs
+                    .Where(path => path.Type == RoutePathTypes.Prefix)
+                    .Select(path => path.Value)
+                    .ToList();
+                var otherPrefixes = other.PathSpecs
+                    .Where(path => path.Type == RoutePathTypes.Prefix)
+                    .Select(path => path.Value)
+                    .ToList();
 
-    private static CatalogResource? ResolveResource(
-        GatewayApplication application,
-        IReadOnlyDictionary<string, CatalogResource> resources)
-        => application.ResourceIdentifier is { } identifier
-           && resources.TryGetValue(identifier, out var resource)
-            ? resource
-            : null;
-
-    private static CompiledResource BuildUpstream(GatewayUpstreamCluster cluster, Guid deploymentId)
-    {
-        var nodes = new JsonObject();
-
-        foreach (var destination in cluster.Destinations
-                     .Where(x => x.Enabled)
-                     .OrderBy(x => x.Host, StringComparer.Ordinal)
-                     .ThenBy(x => x.Port))
-        {
-            nodes[NodeKey(destination.Host, destination.Port)] = destination.Weight;
-        }
-
-        var body = new JsonObject
-        {
-            ["id"] = cluster.Id.ToString(),
-            ["type"] = cluster.LbType,
-            ["scheme"] = cluster.Scheme,
-            ["nodes"] = nodes,
-            ["timeout"] = new JsonObject
-            {
-                ["connect"] = Number(cluster.ConnectTimeout),
-                ["send"] = Number(cluster.SendTimeout),
-                ["read"] = Number(cluster.ReadTimeout),
-            },
-            ["retries"] = cluster.Retries,
-            ["pass_host"] = cluster.PassHost,
-        };
-
-        if (cluster.PassHost == UpstreamPassHosts.Rewrite && cluster.UpstreamHost is not null)
-        {
-            body["upstream_host"] = cluster.UpstreamHost;
-        }
-
-        if (cluster.HealthCheckEnabled)
-        {
-            body["checks"] = new JsonObject
-            {
-                ["active"] = new JsonObject
+                if (prefixes.Count > 0
+                    && otherPrefixes.Count > 0
+                    && prefixes.Any(left => otherPrefixes.Any(right => PathsOverlap(left, right))))
                 {
-                    ["type"] = "http",
-                    ["http_path"] = cluster.HealthCheckPath,
-                    ["timeout"] = cluster.HealthCheckTimeout,
-                    ["healthy"] = new JsonObject
-                    {
-                        ["interval"] = cluster.HealthCheckInterval,
-                        ["successes"] = cluster.HealthCheckHealthy,
-                    },
-                    ["unhealthy"] = new JsonObject
-                    {
-                        ["interval"] = cluster.HealthCheckInterval,
-                        ["http_failures"] = cluster.HealthCheckUnhealthy,
-                        ["tcp_failures"] = cluster.HealthCheckUnhealthy,
-                    },
-                },
-            };
-        }
+                    context.Warn($"路由 {item.Route.Name} 与 {other.Route.Name} 的前缀重叠，实际匹配由 priority 决定。");
+                }
 
-        body["labels"] = Labels(GatewayLabels.For("upstream", deploymentId, cluster.Id));
-        return Resource("upstream", cluster.Id.ToString(), body);
-    }
-
-    private static CompiledResource BuildRoute(
-        GatewayRoute route,
-        GatewayApplication application,
-        JsonObject plugins,
-        Guid deploymentId)
-    {
-        var body = new JsonObject
-        {
-            ["id"] = route.Id.ToString(),
-            ["uri"] = ToApisixUri(route.Path, route.PathType),
-            ["priority"] = route.Priority,
-            ["upstream_id"] = route.UpstreamClusterId.ToString(),
-            ["status"] = 1,
-            ["plugins"] = plugins,
-        };
-
-        if (route.Hosts.Count > 0)
-        {
-            body["hosts"] = Strings(route.Hosts);
-        }
-
-        if (route.Methods.Count > 0)
-        {
-            body["methods"] = Strings(route.Methods.Select(x => x.ToUpperInvariant()));
-        }
-
-        body["labels"] = Labels(GatewayLabels.ForRoute(
-            deploymentId,
-            route.Id,
-            application.Id));
-
-        return Resource("route", route.Id.ToString(), body);
-    }
-
-    private static (JsonObject Plugins, string? Error) BuildPlugins(
-        GatewayRoute route,
-        string authorizeUrl)
-    {
-        JsonObject plugins;
-
-        try
-        {
-            var userPlugins = JsonNode.Parse(route.Plugins) as JsonObject ?? [];
-            plugins = PluginValidator.Expand(userPlugins);
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            return ([], "invalid_plugin_json");
-        }
-
-        var proxy = plugins["proxy-rewrite"] as JsonObject ?? [];
-        var headers = proxy["headers"] as JsonObject ?? [];
-        StripReserved(headers["set"] as JsonObject);
-        StripReserved(headers["add"] as JsonObject);
-
-        var remove = (headers["remove"] as JsonArray)?.ToList() ?? [];
-        var names = remove
-            .Select(x => x?.GetValue<string>())
-            .Where(x => !string.IsNullOrWhiteSpace(x))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        names.Add("X-Cardo-Route-Id");
-
-        if (route.Protection == RouteProtections.Public)
-        {
-            names.Add("Authorization");
-        }
-
-        var removeArray = new JsonArray();
-        foreach (var name in names.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
-        {
-            removeArray.Add(name);
-        }
-
-        headers["remove"] = removeArray;
-        proxy["headers"] = headers;
-        plugins["proxy-rewrite"] = proxy;
-
-        if (route.Protection == RouteProtections.Bearer)
-        {
-            if (string.IsNullOrWhiteSpace(authorizeUrl))
-            {
-                return ([], "missing_authorize_url");
-            }
-
-            plugins["forward-auth"] = new JsonObject
-            {
-                ["uri"] = authorizeUrl,
-                ["request_method"] = "POST",
-                ["request_headers"] = new JsonArray("Authorization"),
-                ["extra_headers"] = new JsonObject { ["X-Cardo-Route-Id"] = "$route_id" },
-                ["upstream_headers"] = new JsonArray("Authorization"),
-                ["status_on_error"] = 503,
-                ["allow_degradation"] = false,
-                ["timeout"] = 3000,
-                ["keepalive"] = true,
-            };
-        }
-
-        return (plugins, null);
-    }
-
-    private static void StripReserved(JsonObject? headers)
-    {
-        if (headers is null)
-        {
-            return;
-        }
-
-        foreach (var name in headers.Select(x => x.Key).ToList())
-        {
-            if (string.Equals(name, "Authorization", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(name, "X-Cardo-Route-Id", StringComparison.OrdinalIgnoreCase))
-            {
-                headers.Remove(name);
+                if (item.Hosts.Any(IsWildcard) || other.Hosts.Any(IsWildcard))
+                {
+                    context.Warn($"路由 {item.Route.Name} 与 {other.Route.Name} 的 Host 通配可能重叠。");
+                }
             }
         }
-    }
 
-    private static string ToApisixUri(string path, string pathType)
-    {
-        if (pathType != RoutePathTypes.Prefix)
+        foreach (var group in routes
+                     .Where(x => x.Kind == RouteKinds.Stream)
+                     .GroupBy(x => new
+                     {
+                         x.ServerPort,
+                         x.ServerAddr,
+                         Sni = x.Sni ?? string.Empty,
+                         Snis = string.Join(",", x.Snis.OrderBy(s => s, StringComparer.Ordinal).ToArray()),
+                     })
+                     .Where(x => x.Count() > 1))
         {
-            return path;
+            var items = group.ToList();
+            context.Block(
+                "stream_route_conflict",
+                $"L4 路由 {items[0].Name} 与 {items[1].Name} 的监听与 SNI 匹配完全相同。",
+                "route",
+                items[0].Id.ToString(),
+                items[0].Name);
         }
-
-        var trimmed = path.TrimEnd('/');
-        return trimmed.Length == 0 ? "/*" : trimmed + "/*";
-    }
-
-    private static string NodeKey(string host, int port)
-        => host.Contains(':') && !host.StartsWith('[') ? $"[{host}]:{port}" : $"{host}:{port}";
-
-    private static decimal Number(decimal value) => decimal.Parse(
-        value.ToString("0.###", CultureInfo.InvariantCulture),
-        CultureInfo.InvariantCulture);
-
-    private static CompiledResource Resource(string kind, string id, JsonObject body)
-    {
-        var normalized = (JsonObject)ResourceNormalizer.Normalize(body);
-        return new CompiledResource(kind, id, normalized, ResourceNormalizer.Hash(normalized));
     }
 
     private static string ComputeHash(IReadOnlyList<CompiledResource> resources)
@@ -448,25 +195,41 @@ public sealed class GatewayCompiler
         return ResourceNormalizer.HashText(text);
     }
 
-    private static JsonObject Labels(Dictionary<string, string> labels)
+    private static bool MethodsIntersect(ISet<string> left, IReadOnlyCollection<string> right)
+        => left.Count == 0 || right.Count == 0 || left.Overlaps(right);
+
+    private static bool HostsIntersect(ISet<string> left, IReadOnlyCollection<string> right)
     {
-        var result = new JsonObject();
-        foreach (var pair in labels)
+        if (left.Count == 0 || right.Count == 0)
         {
-            result[pair.Key] = pair.Value;
+            return true;
         }
 
-        return result;
+        return left.Any(a => right.Any(b => HostMatches(a, b)));
     }
 
-    private static JsonArray Strings(IEnumerable<string> values)
+    private static bool HostMatches(string left, string right)
+        => left.Equals(right, StringComparison.OrdinalIgnoreCase)
+           || IsWildcard(left) && DomainMatchesWildcard(left[2..], right)
+           || IsWildcard(right) && DomainMatchesWildcard(right[2..], left);
+
+    private static bool DomainMatchesWildcard(string suffix, string host)
+        => host.EndsWith("." + suffix, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsWildcard(string host) => host.StartsWith("*.", StringComparison.Ordinal);
+
+    private static bool PathsOverlap(string left, string right)
     {
-        var array = new JsonArray();
-        foreach (var value in values)
+        var a = left.TrimEnd('/');
+        var b = right.TrimEnd('/');
+
+        if (a.Length == 0 || b.Length == 0)
         {
-            array.Add(value);
+            return true;
         }
 
-        return array;
+        return a == b
+               || a.StartsWith(b + "/", StringComparison.Ordinal)
+               || b.StartsWith(a + "/", StringComparison.Ordinal);
     }
 }

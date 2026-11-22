@@ -240,7 +240,11 @@ public sealed class ApplicationService(
                     $"路由 {route.Name} 是 bearer 路由，应用必须绑定业务资源。");
             }
 
-            var invalid = route.RequiredScopes.FirstOrDefault(x => !scopes.Contains(x));
+            var methodScopes = Models.RouteModelJson.ParseMethodScopes(route.MethodScopes);
+            var invalid = methodScopes
+                .SelectMany(x => x.Value)
+                .FirstOrDefault(scope => !scopes.Contains(scope));
+
             if (invalid is not null)
             {
                 throw BusinessErrorException.Conflict(

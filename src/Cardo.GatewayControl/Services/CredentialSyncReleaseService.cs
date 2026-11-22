@@ -1,0 +1,210 @@
+﻿using System.Text.Json;
+using System.Text.Json.Nodes;
+using Cardo.Data;
+using Cardo.Data.Entities;
+using Cardo.GatewayControl.Compilation;
+using Cardo.GatewayControl.Contracts;
+using Cardo.Platform;
+using Cardo.Shared;
+using Cardo.Shared.Abstractions;
+using Microsoft.EntityFrameworkCore;
+
+namespace Cardo.GatewayControl.Services;
+
+/// <summary>
+/// credential_sync 系统发布：以当前目标快照为基线，移除已撤销/过期/已删除的凭据，
+/// 生成仅凭据范围的发布。不读取草稿、不切换 route_policies、不进入变更集差异。
+/// </summary>
+public sealed class CredentialSyncReleaseService(
+    CardoDbContext db,
+    AuditEventWriter audit,
+    IClock clock)
+{
+    public async Task<Guid?> TryCreateAsync(Guid deploymentId, CancellationToken cancellationToken)
+    {
+        var deployment = await db.GatewayDeployments
+            .FirstOrDefaultAsync(x => x.Id == deploymentId && x.DeletedAt == null, cancellationToken);
+
+        if (deployment?.TargetReleaseId is not { } targetReleaseId)
+        {
+            return null;
+        }
+
+        if (await db.GatewayReleases.AnyAsync(
+                x => x.DeploymentId == deploymentId
+                     && (x.Status == ReleaseStatuses.Queued || x.Status == ReleaseStatuses.Applying),
+                cancellationToken))
+        {
+            return null;
+        }
+
+        var target = await db.GatewayReleases
+            .FirstOrDefaultAsync(x => x.Id == targetReleaseId, cancellationToken);
+
+        if (target?.SnapshotId is not { } snapshotId)
+        {
+            return null;
+        }
+
+        var snapshot = await db.ConfigSnapshots
+            .Include(x => x.Resources)
+            .FirstOrDefaultAsync(x => x.Id == snapshotId, cancellationToken);
+
+        if (snapshot is null)
+        {
+            return null;
+        }
+
+        var consumers = await db.GatewayConsumers
+            .Where(x => x.DeploymentId == deploymentId)
+            .ToDictionaryAsync(x => x.Id, x => x.Username, cancellationToken);
+
+        var credentials = await db.GatewayConsumerCredentials
+            .Where(x => consumers.Keys.Contains(x.ConsumerId))
+            .ToListAsync(cancellationToken);
+
+        var now = clock.UtcNow;
+        var removed = new List<SnapshotResource>();
+
+        foreach (var resource in snapshot.Resources
+                     .Where(x => x.Kind == SnapshotResourceKinds.Credential))
+        {
+            var parts = resource.ResourceId.Split('/', 2);
+
+            if (parts.Length != 2 || !Guid.TryParse(parts[1], out var credentialId))
+            {
+                continue;
+            }
+
+            var credential = credentials.FirstOrDefault(x => x.Id == credentialId);
+
+            if (credential is null
+                || credential.RevokedAt is not null
+                || (credential.ExpiresAt is not null && credential.ExpiresAt <= now))
+            {
+                removed.Add(resource);
+            }
+        }
+
+        if (removed.Count == 0)
+        {
+            return null;
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        await db.Database.ExecuteSqlRawAsync(
+            "SELECT pg_advisory_xact_lock({0})",
+            [CardoAdvisoryLocks.ForDeployment(deploymentId)],
+            cancellationToken);
+
+        if (await db.GatewayReleases.AnyAsync(
+                x => x.DeploymentId == deploymentId
+                     && (x.Status == ReleaseStatuses.Queued || x.Status == ReleaseStatuses.Applying),
+                cancellationToken))
+        {
+            return null;
+        }
+
+        var version = (await db.ConfigSnapshots
+            .Where(x => x.DeploymentId == deploymentId)
+            .MaxAsync(x => (long?)x.Version, cancellationToken) ?? 0) + 1;
+
+        var kept = snapshot.Resources
+            .Where(x => !removed.Exists(r => r.Kind == x.Kind && r.ResourceId == x.ResourceId))
+            .ToList();
+
+        var newSnapshot = new ConfigSnapshot
+        {
+            Id = Guid.CreateVersion7(),
+            DeploymentId = deploymentId,
+            Version = version,
+            Source = SnapshotSources.CredentialSync,
+            Hash = snapshot.Hash,
+            Baseline = snapshot.Baseline,
+            RoutePolicies = snapshot.RoutePolicies,
+            ResourceCount = kept.Count,
+            CreatedAt = now,
+            CreatedBy = null,
+        };
+
+        foreach (var resource in kept)
+        {
+            newSnapshot.Resources.Add(new SnapshotResource
+            {
+                SnapshotId = newSnapshot.Id,
+                Kind = resource.Kind,
+                ResourceId = resource.ResourceId,
+                Body = resource.Body,
+                Hash = resource.Hash,
+                Dependencies = resource.Dependencies,
+            });
+        }
+
+        var secrets = await db.SnapshotSecrets
+            .Where(x => x.SnapshotId == snapshot.Id)
+            .ToListAsync(cancellationToken);
+
+        foreach (var secret in secrets.Where(x => removed.All(r =>
+                     r.Kind != x.Kind || r.ResourceId != x.ResourceId)))
+        {
+            db.SnapshotSecrets.Add(new SnapshotSecret
+            {
+                Id = Guid.CreateVersion7(),
+                SnapshotId = newSnapshot.Id,
+                Kind = secret.Kind,
+                ResourceId = secret.ResourceId,
+                FieldPath = secret.FieldPath,
+                Ciphertext = secret.Ciphertext,
+            });
+        }
+
+        db.ConfigSnapshots.Add(newSnapshot);
+
+        var release = new GatewayRelease
+        {
+            Id = Guid.CreateVersion7(),
+            DeploymentId = deploymentId,
+            SnapshotId = newSnapshot.Id,
+            Version = version,
+            Status = ReleaseStatuses.Queued,
+            Source = SnapshotSources.CredentialSync,
+            Scope = ReleaseScopes.Credentials,
+            PreviousReleaseId = deployment.AppliedReleaseId,
+            ChangeCount = removed.Count,
+            Diff = JsonSerializer.Serialize(new
+            {
+                items = removed.Select(x => new
+                {
+                    kind = x.Kind,
+                    id = x.ResourceId,
+                    action = "removed",
+                    reason = "credential_revoked_or_expired",
+                }),
+            }),
+            Validation = JsonSerializer.Serialize(new
+            {
+                blocking = Array.Empty<object>(),
+                warnings = Array.Empty<string>(),
+            }),
+            Note = "系统同步：移除已撤销或过期的 API Key。",
+            CreatedAt = now,
+        };
+
+        db.GatewayReleases.Add(release);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        await audit.WriteAsync(
+            "gateway.credential.sync_requested",
+            null,
+            "credential-sync",
+            "gateway_release",
+            release.Id.ToString(),
+            JsonSerializer.Serialize(new { deployment_id = deploymentId, removed = removed.Count }),
+            null,
+            cancellationToken);
+
+        return release.Id;
+    }
+}

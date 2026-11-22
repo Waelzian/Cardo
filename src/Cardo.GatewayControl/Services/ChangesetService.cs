@@ -1,4 +1,4 @@
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Compilation;
@@ -125,17 +125,30 @@ public sealed class ChangesetService(
     private static readonly (string Kind, string Property, string NameProperty)[] Collections =
     [
         ("application", "applications", "name"),
+        ("certificate", "certificates", "name"),
+        ("consumerGroup", "consumerGroups", "name"),
+        ("consumer", "consumers", "username"),
+        ("credential", "credentials", "keyPrefix"),
         ("upstream", "clusters", "name"),
         ("destination", "destinations", "host"),
         ("route", "routes", "name"),
+        ("routeBinding", "bindings", "id"),
+        ("globalPlugin", "globalPlugins", "name"),
     ];
 
     private static int KindOrder(string kind) => kind switch
     {
         "application" => 0,
-        "upstream" => 1,
-        "destination" => 2,
-        _ => 3,
+        "certificate" => 1,
+        "consumerGroup" => 2,
+        "consumer" => 3,
+        "credential" => 4,
+        "upstream" => 5,
+        "destination" => 6,
+        "route" => 7,
+        "routeBinding" => 8,
+        "globalPlugin" => 9,
+        _ => 10,
     };
 
     private static JsonObject Parse(string json)

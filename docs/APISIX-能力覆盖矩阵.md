@@ -1,4 +1,4 @@
-# APISIX 能力覆盖矩阵
+﻿# APISIX 能力覆盖矩阵
 
 > 基线：APISIX 3.21.0-debian（本地部署 A/B 实测，2026-11-22）。HTTP 插件 109 个、stream 插件 5 个、镜像内另有 13 个未装载。本表是 M2.5「能力健全」的量化验收标准：每个已装载插件都必须有支持方式，或写明不开放的理由，不允许沉默缺失。
 
@@ -207,7 +207,7 @@
 | 插件 | 支持方式 | 说明 |
 |---|---|---|
 | `ip-restriction` | 类型化 | L4 来源网段黑白名单，L4 的主要身份外保护手段 |
-| `limit-conn` | 类型化 | L4 并发限制 |
+| `limit-conn` | schema 驱动 | L4 并发限制；使用 stream 子系统 schema |
 | `traffic-split` | 系统生成 | 路由分流规则的编译产物 |
 | `syslog` | schema 驱动 | L4 日志 |
 | `mqtt-proxy` | schema 驱动 | 需配置 `protocol.name=mqtt` |

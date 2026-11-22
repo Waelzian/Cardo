@@ -1,12 +1,13 @@
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Apisix;
+using Cardo.GatewayControl.Compilation;
 using Cardo.Shared.Abstractions;
 
 namespace Cardo.GatewayControl.Services;
 
-/// <summary>读回验证：每个期望资源 GET，状态码与期望字段子集一致才通过。</summary>
+/// <summary>读回验证：每个期望资源 GET，脱敏后与期望字段子集一致才通过。</summary>
 public sealed class ReleaseVerification(
     CardoDbContext db,
     ApisixAdminClient apisix,
@@ -16,6 +17,7 @@ public sealed class ReleaseVerification(
         GatewayRelease release,
         IReadOnlyList<DesiredResource> desired,
         ApisixConnection connection,
+        IReadOnlyDictionary<string, JsonObject> pluginSchemas,
         int sequenceStart,
         CancellationToken cancellationToken)
     {
@@ -23,7 +25,9 @@ public sealed class ReleaseVerification(
         var liveBodies = new Dictionary<string, JsonNode>(StringComparer.Ordinal);
         string? error = null;
 
-        foreach (var resource in desired)
+        foreach (var resource in desired
+                     .OrderBy(x => SnapshotResourceKinds.Order(x.Kind))
+                     .ThenBy(x => x.ResourceId, StringComparer.Ordinal))
         {
             sequence++;
             var step = new ReleaseStep
@@ -56,14 +60,19 @@ public sealed class ReleaseVerification(
                     step.Error = "读回失败。";
                     error ??= $"{resource.Kind} {resource.ResourceId} 读回失败。";
                 }
-                else if (!ApisixVerification.Matches(resource.Body, read.Value))
-                {
-                    step.Error = "读回字段与期望不一致。";
-                    error ??= $"{resource.Kind} {resource.ResourceId} 读回不一致。";
-                }
                 else
                 {
-                    liveBodies[ApisixObservedReader.Key(resource.Kind, resource.ResourceId)] = read.Value;
+                    var live = ObservedSanitizer.Sanitize(resource.Kind, read.Value, pluginSchemas);
+
+                    if (!ApisixVerification.MatchesManaged(resource.Body, live))
+                    {
+                        step.Error = "读回字段与期望不一致。";
+                        error ??= $"{resource.Kind} {resource.ResourceId} 读回不一致。";
+                    }
+                    else
+                    {
+                        liveBodies[ApisixObservedReader.Key(resource.Kind, resource.ResourceId)] = live;
+                    }
                 }
             }
             catch (Exception ex) when (ex is ApisixException or HttpRequestException)

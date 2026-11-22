@@ -1,0 +1,133 @@
+﻿using System.Text.Json;
+using Cardo.Data;
+using Cardo.Data.Entities;
+using Cardo.GatewayControl.Apisix;
+using Cardo.GatewayControl.Compilation;
+using Cardo.GatewayControl.Infrastructure;
+using Cardo.GatewayControl.Stores;
+using Cardo.Platform;
+using Cardo.Shared.Abstractions;
+using Microsoft.EntityFrameworkCore;
+
+namespace Cardo.GatewayControl.Services;
+
+/// <summary>
+/// 部署下线：停用 route_policies，按逆序删除数据面受管资源，再软删除部署并保留记录。
+/// APISIX 不可达或删除失败时阻断下线，不做“假下线”。
+/// </summary>
+public sealed class DeploymentOfflineService(
+    CardoDbContext db,
+    DeploymentService deployments,
+    DeploymentCredentialStore credentials,
+    ApisixObservedReader observedReader,
+    PluginSchemaStore pluginSchemas,
+    ApisixAdminClient apisix,
+    ClusterLeaseStore leases,
+    AuditEventWriter audit,
+    IClock clock)
+{
+    public async Task OfflineAsync(Guid id, Actor actor, CancellationToken cancellationToken)
+    {
+        var deployment = await deployments.FindAsync(id, cancellationToken);
+
+        if (await db.GatewayReleases.AnyAsync(
+                x => x.DeploymentId == id
+                     && (x.Status == ReleaseStatuses.Queued || x.Status == ReleaseStatuses.Applying),
+                cancellationToken))
+        {
+            throw BusinessErrorException.Conflict(
+                "deployment_has_active_release",
+                "该部署有进行中的发布，请等待完成或失败后再下线。");
+        }
+
+        var owner = $"offline:{Guid.CreateVersion7()}";
+
+        if (!await leases.TryAcquireAsync(id, owner, cancellationToken))
+        {
+            throw BusinessErrorException.Conflict("deployment_busy", "该部署正在被发布或收敛任务占用。");
+        }
+
+        try
+        {
+            var keys = await credentials.FindAsync(id, cancellationToken)
+                       ?? throw BusinessErrorException.Conflict(
+                           "credential_missing",
+                           "缺少部署 Admin/Viewer 凭据，无法下线数据面资源。");
+
+            var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+            var schemas = await pluginSchemas.GetHttpSchemasAsync(id, cancellationToken);
+            Dictionary<string, ObservedState> observed;
+
+            try
+            {
+                observed = await observedReader.ReadAsync(connection, id, schemas, cancellationToken);
+            }
+            catch (Exception ex) when (ex is ApisixException or HttpRequestException)
+            {
+                throw BusinessErrorException.Conflict(
+                    "data_plane_unreachable",
+                    $"无法读取数据面受管资源：{ex.Message}。请确认 APISIX 可达后重试。");
+            }
+
+            var deleted = 0;
+
+            foreach (var resource in observed.Values
+                         .OrderByDescending(x => SnapshotResourceKinds.Order(x.Kind))
+                         .ThenByDescending(x => x.ResourceId, StringComparer.Ordinal))
+            {
+                var result = await apisix.DeleteResourceAsync(
+                    connection,
+                    ReleaseCompensation.ApiKind(resource.Kind),
+                    resource.ResourceId,
+                    cancellationToken);
+
+                if (!result.Ok)
+                {
+                    throw BusinessErrorException.Conflict(
+                        "offline_failed",
+                        $"删除 {resource.Kind} {resource.ResourceId} 失败：{result.Error}");
+                }
+
+                deleted++;
+            }
+
+            var now = clock.UtcNow;
+
+            await db.GatewayRoutePolicies
+                .Where(x => x.DeploymentId == id)
+                .ExecuteDeleteAsync(cancellationToken);
+
+            db.ObservedResources.RemoveRange(
+                await db.ObservedResources
+                    .Where(x => x.DeploymentId == id)
+                    .ToListAsync(cancellationToken));
+
+            foreach (var report in await db.DriftReports
+                         .Where(x => x.DeploymentId == id && x.Status == DriftReportStatuses.Open)
+                         .ToListAsync(cancellationToken))
+            {
+                report.Status = DriftReportStatuses.Resolved;
+                report.ResolvedAt = now;
+            }
+
+            deployment.DeletedAt = now;
+            deployment.UpdatedAt = now;
+
+            await db.SaveChangesAsync(cancellationToken);
+
+            await audit.WriteAsync(
+                "gateway.deployment.offlined",
+                actor.Id,
+                actor.Name,
+                "gateway_deployment",
+                id.ToString(),
+                JsonSerializer.Serialize(new { deleted_resources = deleted }),
+                actor.IpAddress,
+                cancellationToken);
+        }
+        finally
+        {
+            await leases.ReleaseAsync(id, owner, CancellationToken.None);
+        }
+    }
+}

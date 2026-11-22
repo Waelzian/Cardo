@@ -22,11 +22,26 @@ export function DeploymentFormDialog({
   const { notify } = useToast();
   const [name, setName] = useState(deployment?.name ?? "");
   const [adminUrl, setAdminUrl] = useState(deployment?.adminUrl ?? "http://127.0.0.1:9180");
+  const [dataPlaneUrl, setDataPlaneUrl] = useState(deployment?.dataPlaneUrl ?? "");
   const [adminKey, setAdminKey] = useState("");
   const [viewerKey, setViewerKey] = useState("");
   const [sortOrder, setSortOrder] = useState(deployment?.sortOrder ?? 0);
   const [error, setError] = useState<unknown>(null);
   const editing = Boolean(deployment);
+
+  const dataPlaneValid = (() => {
+    const text = dataPlaneUrl.trim();
+    if (!text) {
+      return true;
+    }
+
+    try {
+      const url = new URL(text);
+      return url.protocol === "http:" || url.protocol === "https:";
+    } catch {
+      return false;
+    }
+  })();
 
   const mutation = useMutation({
     mutationFn: () => {
@@ -34,6 +49,7 @@ export function DeploymentFormDialog({
         return deploymentsApi.update(deployment.id, {
           name: name.trim(),
           adminUrl: adminUrl.trim(),
+          dataPlaneUrl: dataPlaneUrl.trim() || null,
           sortOrder,
           version: deployment.version ?? "",
         });
@@ -42,6 +58,7 @@ export function DeploymentFormDialog({
       return deploymentsApi.create(environmentId, {
         name: name.trim(),
         adminUrl: adminUrl.trim(),
+        dataPlaneUrl: dataPlaneUrl.trim() || null,
         adminKey: adminKey.trim(),
         viewerKey: viewerKey.trim(),
         sortOrder,
@@ -85,6 +102,7 @@ export function DeploymentFormDialog({
               mutation.isPending
               || !name.trim()
               || !adminUrl.trim()
+              || !dataPlaneValid
               || (!editing && (!adminKey.trim() || !viewerKey.trim()))
             }
           >
@@ -120,6 +138,26 @@ export function DeploymentFormDialog({
               value={adminUrl}
               onChange={(event) => setAdminUrl(event.target.value)}
               placeholder="http://127.0.0.1:9180"
+            />
+          </div>
+        </Field>
+
+        <Field
+          label={t("gateway.environments.dataPlaneUrl")}
+          htmlFor="gateway-dep-data-plane-url"
+          hint={t("gateway.environments.dataPlaneUrlHint")}
+          error={
+            dataPlaneValid
+              ? fieldError(error, "dataPlaneUrl")
+              : t("gateway.environments.dataPlaneUrlInvalid")
+          }
+        >
+          <div className="field">
+            <input
+              id="gateway-dep-data-plane-url"
+              value={dataPlaneUrl}
+              onChange={(event) => setDataPlaneUrl(event.target.value)}
+              placeholder="https://gateway.example.com"
             />
           </div>
         </Field>

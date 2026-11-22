@@ -21,8 +21,14 @@ export interface DeploymentSummary {
   environmentName: string;
   name: string;
   adminUrl: string;
+  dataPlaneUrl: string | null;
   apisixVersion: string | null;
   pluginInventoryHash: string | null;
+  pluginCatalogHash: string | null;
+  pluginCatalogUpdatedAt: string | null;
+  streamSupported: boolean | null;
+  streamProbeError: string | null;
+  streamProbedAt: string | null;
   lastHealthStatus: string;
   lastHealthLatencyMs: number | null;
   lastHealthError: string | null;
@@ -79,18 +85,39 @@ export interface UpstreamCluster {
   description: string | null;
   scheme: string;
   lbType: string;
+  hashOn: string | null;
+  hashKey: string | null;
   passHost: string;
   upstreamHost: string | null;
   connectTimeout: number;
   sendTimeout: number;
   readTimeout: number;
   retries: number;
+  retryTimeout: number | null;
   healthCheckEnabled: boolean;
+  healthCheckType: string;
   healthCheckPath: string;
   healthCheckInterval: number;
   healthCheckTimeout: number;
   healthCheckHealthy: number;
   healthCheckUnhealthy: number;
+  passiveHealthCheckEnabled: boolean;
+  passiveHealthyHttpStatuses: number[];
+  passiveUnhealthyHttpStatuses: number[];
+  passiveHealthySuccesses: number;
+  passiveUnhealthyHttpFailures: number;
+  passiveUnhealthyTcpFailures: number;
+  passiveUnhealthyTimeouts: number;
+  keepalivePoolSize: number;
+  keepalivePoolIdleTimeout: number;
+  keepalivePoolRequests: number;
+  warmUpEnabled: boolean;
+  warmUpSeconds: number;
+  warmUpMinWeightPercent: number;
+  tlsVerify: boolean | null;
+  tlsClientCertId: string | null;
+  tlsClientCertName: string | null;
+  hasTlsCaCerts: boolean;
   routeCount: number;
   destinations: Destination[];
   createdAt: string;
@@ -98,22 +125,65 @@ export interface UpstreamCluster {
   version: string | null;
 }
 
+export interface RoutePath {
+  value: string;
+  type: string;
+}
+
+export interface RouteCondition {
+  subject: string;
+  operator: string;
+  values: string[];
+}
+
+export interface TrafficSplitTarget {
+  clusterId: string;
+  weight: number;
+}
+
+export interface TrafficSplitRule {
+  conditions: RouteCondition[];
+  targets: TrafficSplitTarget[];
+}
+
+export interface TrafficSplit {
+  rules: TrafficSplitRule[];
+}
+
+export interface RouteConsumerBinding {
+  consumerIds: string[];
+  consumerGroupId: string | null;
+  consumerNames: string[];
+  consumerGroupName: string | null;
+}
+
 export interface GatewayRoute {
   id: string;
   deploymentId: string;
   applicationId: string;
   applicationName: string;
+  kind: string;
   name: string;
   description: string | null;
   hosts: string[];
-  path: string;
-  pathType: string;
+  paths: RoutePath[];
+  vars: RouteCondition[];
+  remoteAddrs: string[];
   methods: string[];
+  methodScopes: Record<string, string[]>;
   priority: number;
+  enableWebsocket: boolean;
   protection: string;
-  requiredScopes: string[];
-  upstreamClusterId: string;
+  upstreamClusterId: string | null;
   upstreamClusterName: string;
+  trafficSplit: TrafficSplit;
+  consumerBinding: RouteConsumerBinding | null;
+  serverAddr: string | null;
+  serverPort: number | null;
+  remoteAddr: string | null;
+  sni: string | null;
+  snis: string[];
+  tlsPassthrough: boolean;
   plugins: Record<string, unknown>;
   enabled: boolean;
   warnings: string[];
@@ -157,6 +227,7 @@ export interface ReleaseSummary {
   version: number | null;
   status: string;
   source: string;
+  scope: string;
   targetReleaseId: string | null;
   previousReleaseId: string | null;
   changeCount: number;
@@ -251,10 +322,150 @@ export interface PluginDefinition {
   displayName: string;
   description: string;
   fields: PluginField[];
+  positions: string[];
+  requiresConsumer: boolean;
+  requiresApiKeyAuth: boolean;
+  requiredUpstreamScheme: string | null;
+  hasMetadataSchema: boolean;
+  formMode: string;
 }
 
 export interface PluginCatalog {
   plugins: PluginDefinition[];
+}
+
+export interface SchemaPlugin {
+  name: string;
+  positions: string[];
+  hasMetadataSchema: boolean;
+  isStream: boolean;
+}
+
+export interface AuthPluginCoverage {
+  name: string;
+  coveredBy: string;
+}
+
+export interface DeploymentPluginCatalog {
+  deploymentId: string;
+  apisixVersion: string | null;
+  catalogHash: string | null;
+  updatedAt: string | null;
+  httpPluginCount: number;
+  streamPluginCount: number;
+  typed: PluginDefinition[];
+  schemaDriven: SchemaPlugin[];
+  streamPlugins: string[];
+  rejected: string[];
+  identityCovered: AuthPluginCoverage[];
+}
+
+export interface PluginSchema {
+  name: string;
+  schema: string;
+}
+
+export interface GlobalPlugins {
+  deploymentId: string;
+  plugins: Record<string, unknown>;
+  updatedAt: string;
+  version: string | null;
+}
+
+export interface CertificateMaterial {
+  cert: string;
+  keyFingerprint: string;
+}
+
+export interface GatewayCertificate {
+  id: string;
+  deploymentId: string;
+  name: string;
+  usage: string;
+  source: string;
+  systemManaged: boolean;
+  snis: string[];
+  sslProtocols: string[];
+  hasClientCa: boolean;
+  clientDepth: number;
+  materials: CertificateMaterial[];
+  acmeIssuerId: string | null;
+  acmeDomains: string[];
+  autoRenew: boolean;
+  status: string;
+  notBefore: string | null;
+  expiresAt: string | null;
+  lastIssuedAt: string | null;
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+  version: string | null;
+}
+
+export interface GatewayConsumer {
+  id: string;
+  deploymentId: string;
+  username: string;
+  displayName: string;
+  enabled: boolean;
+  consumerGroupId: string | null;
+  consumerGroupName: string | null;
+  credentialCount: number;
+  bindingCount: number;
+  createdAt: string;
+  updatedAt: string;
+  version: string | null;
+}
+
+export interface ConsumerCredential {
+  id: string;
+  consumerId: string;
+  name: string | null;
+  keyPrefix: string;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  version: string | null;
+}
+
+export interface CreatedConsumerCredential {
+  credential: ConsumerCredential;
+  key: string;
+}
+
+export interface GatewayConsumerGroup {
+  id: string;
+  deploymentId: string;
+  name: string;
+  description: string | null;
+  plugins: Record<string, unknown>;
+  enabled: boolean;
+  consumerCount: number;
+  bindingCount: number;
+  createdAt: string;
+  updatedAt: string;
+  version: string | null;
+}
+
+export interface CertificateIssuer {
+  id: string;
+  name: string;
+  provider: string;
+  acmeDirectory: string;
+  accountEmail: string;
+  renewalLeadDays: number;
+  enabled: boolean;
+  hasCredentials: boolean;
+  certificateCount: number;
+  createdAt: string;
+  updatedAt: string;
+  version: string | null;
+}
+
+export interface CertificateIssuerTestResult {
+  ok: boolean;
+  message: string;
 }
 
 export interface GatewayResourceOption {
@@ -272,6 +483,10 @@ export interface DeploymentProbe {
   adminKeyValid: boolean;
   viewerKeyValid: boolean;
   pluginCount: number;
+  streamPluginCount: number;
+  streamSupported: boolean | null;
+  streamError: string | null;
+  pluginCatalogHash: string | null;
   error: string | null;
   checkedAt: string;
 }
@@ -283,6 +498,10 @@ export interface CloneResult {
   routes: number;
   clusters: number;
   destinations: number;
+  certificates: number;
+  consumers: number;
+  consumerGroups: number;
+  globalPlugins: number;
 }
 
 export interface PagedResponse<T> {

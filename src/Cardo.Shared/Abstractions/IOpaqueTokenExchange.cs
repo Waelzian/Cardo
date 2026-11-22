@@ -1,4 +1,4 @@
-namespace Cardo.Shared.Abstractions;
+﻿namespace Cardo.Shared.Abstractions;
 
 /// <summary>
 /// 网关把客户端持有的 opaque 访问令牌换成内部 JWT 的抽象。
@@ -24,14 +24,20 @@ public sealed record OpaqueTokenExchangeResult(
     OpaqueTokenExchangeStatus Status,
     string? InternalToken,
     DateTimeOffset? InternalTokenExpiresAt,
-    IReadOnlyList<string> MissingScopes)
+    IReadOnlyList<string> MissingScopes,
+    string? ClientId = null)
 {
-    public static OpaqueTokenExchangeResult Invalid()
-        => new(OpaqueTokenExchangeStatus.InvalidToken, null, null, []);
+    public static OpaqueTokenExchangeResult Invalid(string? clientId = null)
+        => new(OpaqueTokenExchangeStatus.InvalidToken, null, null, [], clientId);
 
-    public static OpaqueTokenExchangeResult Insufficient(IReadOnlyList<string> missing)
-        => new(OpaqueTokenExchangeStatus.InsufficientScope, null, null, missing);
+    public static OpaqueTokenExchangeResult Insufficient(
+        IReadOnlyList<string> missing,
+        string? clientId = null)
+        => new(OpaqueTokenExchangeStatus.InsufficientScope, null, null, missing, clientId);
 
-    public static OpaqueTokenExchangeResult Success(string token, DateTimeOffset expiresAt)
-        => new(OpaqueTokenExchangeStatus.Success, token, expiresAt, []);
+    public static OpaqueTokenExchangeResult Success(
+        string token,
+        DateTimeOffset expiresAt,
+        string? clientId = null)
+        => new(OpaqueTokenExchangeStatus.Success, token, expiresAt, [], clientId);
 }

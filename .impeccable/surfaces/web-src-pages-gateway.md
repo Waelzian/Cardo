@@ -1,4 +1,4 @@
----
+﻿---
 version: 1
 slug: "web-src-pages-gateway"
 primary_target: "web/src/pages/gateway"
@@ -9,7 +9,7 @@ related_targets: ["web/src/components/shell/DeploymentScopeSelect.tsx"]
 
 ## Scope
 
-Operate. Six gateway surfaces under a new "网关" rail group: environments & deployments (including clone), applications, routes, upstream clusters (with destinations), releases (pending changes + history), and drift/reconcile. A top-bar environment + deployment selector scopes every gateway page and writes `?env=&dep=`. Overview gains a gateway summary. No session protection, SSL, consumers, or audit query pages in this round.
+Operate. Nine gateway surfaces under the "网关" rail group: environments & deployments (including clone/offline), applications, routes (HTTP + L4), upstream clusters, certificates (manual + ACME read-only), consumers/consumer groups and credentials, global plugins, releases, and drift/reconcile. A top-bar environment + deployment selector scopes every deployment gateway page and writes `?env=&dep=`. Platform settings adds certificate issuers. Overview gains a gateway summary. No session protection or audit query pages in this round.
 
 ## Audience and job
 

@@ -1,4 +1,4 @@
-using Cardo.Data.Entities;
+﻿using Cardo.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -11,7 +11,7 @@ public sealed class ObservedResourceConfiguration : IEntityTypeConfiguration<Obs
         entity.ToTable("observed_resources", "gateway");
         entity.HasKey(x => new { x.DeploymentId, x.Kind, x.ResourceId });
         entity.Property(x => x.Kind).HasMaxLength(20).IsRequired();
-        entity.Property(x => x.ResourceId).HasMaxLength(64).IsRequired();
+        entity.Property(x => x.ResourceId).HasMaxLength(200).IsRequired();
         entity.Property(x => x.Body).HasColumnType("jsonb").IsRequired();
         entity.Property(x => x.Hash).HasMaxLength(64).IsRequired();
     }

@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text;
 using Cardo.Data;
 using Cardo.Data.Entities;
@@ -23,6 +23,7 @@ public sealed class DeploymentService(
     DeploymentCredentialStore credentialStore,
     ClusterLeaseStore leases,
     ApisixAdminClient apisix,
+    PluginCatalogService pluginCatalog,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -103,6 +104,7 @@ public sealed class DeploymentService(
 
         var name = GatewayValidation.RequiredText(request.Name, 100, "部署名称");
         var adminUrl = GatewayValidation.NormalizeAdminUrl(request.AdminUrl);
+        var dataPlaneUrl = GatewayValidation.NormalizeDataPlaneUrl(request.DataPlaneUrl);
         var adminKey = GatewayValidation.RequiredKey(request.AdminKey, "Admin key");
         var viewerKey = GatewayValidation.RequiredKey(request.ViewerKey, "Viewer key");
 
@@ -116,6 +118,7 @@ public sealed class DeploymentService(
             EnvironmentId = environment.Id,
             Name = name,
             AdminUrl = adminUrl,
+            DataPlaneUrl = dataPlaneUrl,
             LastHealthStatus = DeploymentHealthStatuses.Unknown,
             SortOrder = request.SortOrder,
             CreatedAt = now,
@@ -163,6 +166,7 @@ public sealed class DeploymentService(
         var deployment = await FindAsync(id, cancellationToken);
         var name = GatewayValidation.RequiredText(request.Name, 100, "部署名称");
         var adminUrl = GatewayValidation.NormalizeAdminUrl(request.AdminUrl);
+        var dataPlaneUrl = GatewayValidation.NormalizeDataPlaneUrl(request.DataPlaneUrl);
 
         await EnsureNameAvailableAsync(deployment.EnvironmentId, id, name, cancellationToken);
         await EnsureAdminUrlAvailableAsync(id, adminUrl, cancellationToken);
@@ -170,6 +174,7 @@ public sealed class DeploymentService(
         RowVersion.Apply(db, deployment, request.Version);
         deployment.Name = name;
         deployment.AdminUrl = adminUrl;
+        deployment.DataPlaneUrl = dataPlaneUrl;
         deployment.SortOrder = request.SortOrder;
         deployment.UpdatedAt = clock.UtcNow;
 
@@ -243,6 +248,11 @@ public sealed class DeploymentService(
         var pluginCount = 0;
         string? pluginError = null;
 
+        var streamSupported = deployment.StreamSupported;
+        string? streamError = null;
+        string? catalogHash = deployment.PluginCatalogHash;
+        var streamPluginCount = 0;
+
         if (admin.Reachable)
         {
             var viewer = await apisix.ProbeViewerAsync(connection, cancellationToken);
@@ -252,9 +262,12 @@ public sealed class DeploymentService(
             {
                 try
                 {
-                    var plugins = await apisix.ListPluginsAsync(connection, cancellationToken);
-                    pluginCount = plugins.Count;
-                    deployment.PluginInventoryHash = HashPlugins(plugins);
+                    var sync = await pluginCatalog.SyncAsync(deployment, connection, cancellationToken);
+                    pluginCount = sync.HttpCount;
+                    streamPluginCount = sync.StreamCount;
+                    streamSupported = sync.StreamSupported;
+                    streamError = sync.StreamError;
+                    catalogHash = sync.Hash;
                 }
                 catch (Exception ex) when (ex is ApisixException or HttpRequestException)
                 {
@@ -293,6 +306,10 @@ public sealed class DeploymentService(
             admin.Reachable,
             viewerOk,
             pluginCount,
+            streamPluginCount,
+            streamSupported,
+            streamError,
+            catalogHash,
             deployment.LastHealthError,
             now);
     }
@@ -408,8 +425,14 @@ public sealed class DeploymentService(
             deployment.Environment?.Name ?? string.Empty,
             deployment.Name,
             deployment.AdminUrl,
+            deployment.DataPlaneUrl,
             deployment.ApisixVersion,
             deployment.PluginInventoryHash,
+            deployment.PluginCatalogHash,
+            deployment.PluginCatalogUpdatedAt,
+            deployment.StreamSupported,
+            deployment.StreamProbeError,
+            deployment.StreamProbedAt,
             deployment.LastHealthStatus,
             deployment.LastHealthLatencyMs,
             deployment.LastHealthError,

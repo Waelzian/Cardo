@@ -14,6 +14,10 @@ public static class ResourceNormalizer
     {
         "hosts",
         "methods",
+        "remote_addrs",
+        "snis",
+        "ssl_protocols",
+        "tls.ca_certs",
         "plugins.cors.allow_origins",
         "plugins.cors.allow_methods",
         "plugins.cors.allow_headers",
@@ -21,8 +25,12 @@ public static class ResourceNormalizer
         "plugins.proxy-rewrite.headers.remove",
         "plugins.api-breaker.unhealthy.http_statuses",
         "plugins.api-breaker.healthy.http_statuses",
+        "plugins.ip-restriction.whitelist",
+        "plugins.ip-restriction.blacklist",
         "checks.active.healthy.http_statuses",
         "checks.active.unhealthy.http_statuses",
+        "checks.passive.healthy.http_statuses",
+        "checks.passive.unhealthy.http_statuses",
     };
 
     public static JsonNode Normalize(JsonNode node)
@@ -36,6 +44,29 @@ public static class ResourceNormalizer
 
     public static string Hash(JsonNode node)
         => HashText(Serialize(node));
+
+    /// <summary>hash 同时包含脱敏 body 与密钥指纹，密钥轮换也能被识别为变更。</summary>
+    public static string HashWithSecrets(JsonNode body, IReadOnlyList<CompiledSecret> secrets)
+    {
+        var text = new System.Text.StringBuilder(Serialize(body));
+
+        foreach (var secret in secrets
+                     .OrderBy(x => x.Kind, StringComparer.Ordinal)
+                     .ThenBy(x => x.ResourceId, StringComparer.Ordinal)
+                     .ThenBy(x => x.FieldPath, StringComparer.Ordinal))
+        {
+            text.Append('\n')
+                .Append(secret.Kind)
+                .Append(':')
+                .Append(secret.ResourceId)
+                .Append(':')
+                .Append(secret.FieldPath)
+                .Append(':')
+                .Append(secret.Fingerprint);
+        }
+
+        return HashText(text.ToString());
+    }
 
     public static string HashText(string text)
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();

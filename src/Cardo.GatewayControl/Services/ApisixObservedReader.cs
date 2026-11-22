@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Cardo.Data.Entities;
 using Cardo.GatewayControl.Apisix;
 using Cardo.GatewayControl.Compilation;
 
@@ -10,18 +11,27 @@ public sealed record ObservedState(
     JsonNode Body,
     long? ModifiedIndex);
 
-/// <summary>读取部署当前受管资源（Viewer key，分页），只保留 managed-by=cardo 的资源。</summary>
+/// <summary>
+/// 读取部署当前受管资源（Viewer key，分页），只保留 managed-by=cardo 的资源。
+/// SSL 私钥、凭据 key 与插件 encrypt_fields 在返回前脱敏为指纹。
+/// </summary>
 public sealed class ApisixObservedReader(ApisixAdminClient apisix)
 {
     public async Task<Dictionary<string, ObservedState>> ReadAsync(
         ApisixConnection connection,
         Guid deploymentId,
+        IReadOnlyDictionary<string, JsonObject> pluginSchemas,
         CancellationToken cancellationToken)
     {
         var result = new Dictionary<string, ObservedState>(StringComparer.Ordinal);
 
-        await AddAsync(connection, deploymentId, ApisixResourceKinds.Upstream, "upstream", result, cancellationToken);
-        await AddAsync(connection, deploymentId, ApisixResourceKinds.Route, "route", result, cancellationToken);
+        await AddListAsync(connection, deploymentId, ApisixResourceKinds.Upstream, SnapshotResourceKinds.Upstream, pluginSchemas, result, cancellationToken);
+        await AddListAsync(connection, deploymentId, ApisixResourceKinds.Route, SnapshotResourceKinds.Route, pluginSchemas, result, cancellationToken);
+        await AddListAsync(connection, deploymentId, ApisixResourceKinds.StreamRoute, SnapshotResourceKinds.StreamRoute, pluginSchemas, result, cancellationToken, tolerateMissing: true);
+        await AddListAsync(connection, deploymentId, ApisixResourceKinds.Ssl, SnapshotResourceKinds.Ssl, pluginSchemas, result, cancellationToken);
+        await AddListAsync(connection, deploymentId, ApisixResourceKinds.ConsumerGroup, SnapshotResourceKinds.ConsumerGroup, pluginSchemas, result, cancellationToken);
+        await AddGlobalRuleAsync(connection, deploymentId, pluginSchemas, result, cancellationToken);
+        await AddConsumersAsync(connection, deploymentId, pluginSchemas, result, cancellationToken);
 
         return result;
     }
@@ -41,15 +51,27 @@ public sealed class ApisixObservedReader(ApisixAdminClient apisix)
         return clone;
     }
 
-    private async Task AddAsync(
+    private async Task AddListAsync(
         ApisixConnection connection,
         Guid deploymentId,
         string apiKind,
         string kind,
+        IReadOnlyDictionary<string, JsonObject> pluginSchemas,
         Dictionary<string, ObservedState> result,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool tolerateMissing = false)
     {
-        var resources = await apisix.ListResourcesAsync(connection, apiKind, cancellationToken);
+        IReadOnlyList<ApisixObservedResource> resources;
+
+        try
+        {
+            resources = await apisix.ListResourcesAsync(connection, apiKind, cancellationToken);
+        }
+        catch (ApisixException ex) when (tolerateMissing && ex.StatusCode == 400)
+        {
+            // stream 模式未启用时 stream_routes 返回 400；预检会单独阻断 L4 发布。
+            return;
+        }
 
         foreach (var resource in resources)
         {
@@ -61,8 +83,77 @@ public sealed class ApisixObservedReader(ApisixAdminClient apisix)
             result[Key(kind, resource.ResourceId)] = new ObservedState(
                 kind,
                 resource.ResourceId,
-                resource.Value,
+                ObservedSanitizer.Sanitize(kind, resource.Value, pluginSchemas),
                 resource.ModifiedIndex);
+        }
+    }
+
+    private async Task AddGlobalRuleAsync(
+        ApisixConnection connection,
+        Guid deploymentId,
+        IReadOnlyDictionary<string, JsonObject> pluginSchemas,
+        Dictionary<string, ObservedState> result,
+        CancellationToken cancellationToken)
+    {
+        var read = await apisix.GetResourceAsync(
+            connection,
+            ApisixResourceKinds.GlobalRule,
+            deploymentId.ToString(),
+            cancellationToken);
+
+        if (!read.Ok || read.Value is null)
+        {
+            return;
+        }
+
+        result[Key(SnapshotResourceKinds.GlobalRule, deploymentId.ToString())] = new ObservedState(
+            SnapshotResourceKinds.GlobalRule,
+            deploymentId.ToString(),
+            ObservedSanitizer.Sanitize(SnapshotResourceKinds.GlobalRule, read.Value, pluginSchemas),
+            read.ModifiedIndex);
+    }
+
+    private async Task AddConsumersAsync(
+        ApisixConnection connection,
+        Guid deploymentId,
+        IReadOnlyDictionary<string, JsonObject> pluginSchemas,
+        Dictionary<string, ObservedState> result,
+        CancellationToken cancellationToken)
+    {
+        var consumers = await apisix.ListResourcesAsync(
+            connection,
+            ApisixResourceKinds.Consumer,
+            cancellationToken);
+
+        foreach (var consumer in consumers.Where(x => IsManaged(x.Value, deploymentId)))
+        {
+            var username = consumer.ResourceId;
+            result[Key(SnapshotResourceKinds.Consumer, username)] = new ObservedState(
+                SnapshotResourceKinds.Consumer,
+                username,
+                ObservedSanitizer.Sanitize(SnapshotResourceKinds.Consumer, consumer.Value, pluginSchemas),
+                consumer.ModifiedIndex);
+
+            IReadOnlyList<ApisixObservedResource> credentials;
+
+            try
+            {
+                credentials = await apisix.ListCredentialsAsync(connection, username, cancellationToken);
+            }
+            catch (ApisixException)
+            {
+                continue;
+            }
+
+            foreach (var credential in credentials)
+            {
+                var resourceId = $"{username}/{credential.ResourceId}";
+                result[Key(SnapshotResourceKinds.Credential, resourceId)] = new ObservedState(
+                    SnapshotResourceKinds.Credential,
+                    resourceId,
+                    ObservedSanitizer.Sanitize(SnapshotResourceKinds.Credential, credential.Value, pluginSchemas),
+                    credential.ModifiedIndex);
+            }
         }
     }
 

@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cardo.Data;
 using Cardo.Data.Entities;
@@ -39,7 +39,7 @@ public sealed class RoutePolicySwitcher(CardoDbContext db, IClock clock)
                 DeploymentId = deploymentId,
                 Protection = policy.Protection,
                 ResourceIdentifier = policy.ResourceIdentifier,
-                RequiredScopes = string.Join(' ', policy.RequiredScopes),
+                MethodScopes = policy.MethodScopes,
                 Enabled = true,
                 UpdatedAt = now,
             });
@@ -66,17 +66,27 @@ public sealed class RoutePolicySwitcher(CardoDbContext db, IClock clock)
                     continue;
                 }
 
-                var scopes = (item["requiredScopes"] as JsonArray)?
-                    .Select(x => x?.GetValue<string>())
-                    .Where(x => !string.IsNullOrWhiteSpace(x))
-                    .Select(x => x!)
-                    .ToList() ?? [];
+                var methodScopes = new JsonObject();
+
+                if (item["methodScopes"] is JsonObject scopes)
+                {
+                    foreach (var pair in scopes)
+                    {
+                        var values = (pair.Value as JsonArray)?
+                            .Select(x => x?.GetValue<string>())
+                            .Where(x => !string.IsNullOrWhiteSpace(x))
+                            .Select(x => x!)
+                            .ToList() ?? [];
+
+                        methodScopes[pair.Key] = new JsonArray(values.Select(x => (JsonNode?)x).ToArray());
+                    }
+                }
 
                 result.Add(new PolicyRow(
                     routeId,
                     protection,
                     item["resourceIdentifier"]?.GetValue<string>(),
-                    scopes));
+                    methodScopes.ToJsonString()));
             }
 
             return result;
@@ -91,5 +101,5 @@ public sealed class RoutePolicySwitcher(CardoDbContext db, IClock clock)
         string RouteId,
         string Protection,
         string? ResourceIdentifier,
-        IReadOnlyList<string> RequiredScopes);
+        string MethodScopes);
 }

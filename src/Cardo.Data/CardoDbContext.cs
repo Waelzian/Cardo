@@ -65,6 +65,26 @@ public sealed class CardoDbContext(DbContextOptions<CardoDbContext> options) : D
 
     public DbSet<GatewayDestination> GatewayDestinations => Set<GatewayDestination>();
 
+    public DbSet<GatewayCertificate> GatewayCertificates => Set<GatewayCertificate>();
+
+    public DbSet<CertificateIssuer> CertificateIssuers => Set<CertificateIssuer>();
+
+    public DbSet<GatewayConsumer> GatewayConsumers => Set<GatewayConsumer>();
+
+    public DbSet<GatewayConsumerGroup> GatewayConsumerGroups => Set<GatewayConsumerGroup>();
+
+    public DbSet<GatewayConsumerCredential> GatewayConsumerCredentials => Set<GatewayConsumerCredential>();
+
+    public DbSet<GatewayRouteConsumerBinding> GatewayRouteConsumerBindings => Set<GatewayRouteConsumerBinding>();
+
+    public DbSet<GatewayGlobalPlugin> GatewayGlobalPlugins => Set<GatewayGlobalPlugin>();
+
+    public DbSet<GatewayPluginSecret> GatewayPluginSecrets => Set<GatewayPluginSecret>();
+
+    public DbSet<SnapshotSecret> SnapshotSecrets => Set<SnapshotSecret>();
+
+    public DbSet<GatewayPluginCatalogEntry> GatewayPluginCatalogEntries => Set<GatewayPluginCatalogEntry>();
+
     public DbSet<ConfigSnapshot> ConfigSnapshots => Set<ConfigSnapshot>();
 
     public DbSet<SnapshotResource> SnapshotResources => Set<SnapshotResource>();

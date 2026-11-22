@@ -17,9 +17,7 @@ import { RouteFormDialog } from "./RouteFormDialog";
 import { RouteLeaf } from "./RouteLeaf";
 import { RoutesTable } from "./RoutesTable";
 import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
-
 const PAGE_SIZE = 25;
-
 export function RoutesPage() {
   const { t } = useI18n();
   const { notify } = useToast();
@@ -28,6 +26,7 @@ export function RoutesPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [applicationId, setApplicationId] = useState("all");
+  const [kind, setKind] = useState("all");
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [form, setForm] = useState<{ route: GatewayRoute | null } | null>(null);
@@ -49,10 +48,11 @@ export function RoutesPage() {
   });
 
   const list = useQuery({
-    queryKey: ["gateway-routes", scope.depId, applicationId, debounced, page],
+    queryKey: ["gateway-routes", scope.depId, applicationId, kind, debounced, page],
     queryFn: () =>
       routesApi.list(scope.depId!, {
         applicationId: applicationId === "all" ? undefined : applicationId,
+        kind: kind === "all" ? undefined : kind,
         search: debounced || undefined,
         page,
         pageSize: PAGE_SIZE,
@@ -64,7 +64,7 @@ export function RoutesPage() {
   useEffect(() => {
     setPage(1);
     setSelectedId(null);
-  }, [scope.depId, applicationId]);
+  }, [scope.depId, applicationId, kind]);
 
   const rows = list.data?.items ?? [];
 
@@ -98,8 +98,8 @@ export function RoutesPage() {
   });
 
   const bearer = rows.filter((row) => row.protection === "bearer").length;
-  const withPlugins = rows.filter((row) => Object.keys(row.plugins).length > 0).length;
-  const disabled = rows.filter((row) => !row.enabled).length;
+  const apiKey = rows.filter((row) => row.protection === "api_key").length;
+  const stream = rows.filter((row) => row.kind === "stream").length;
   const canCreate = Boolean(scope.depId && applications.data?.items.length && clusters.data?.items.length);
 
   return (
@@ -121,8 +121,8 @@ export function RoutesPage() {
         items={[
           { label: t("gateway.routes.title"), value: list.data?.total ?? "—" },
           { label: t("gateway.routes.form.bearer"), value: bearer },
-          { label: t("gateway.routes.pluginsTitle"), value: withPlugins },
-          { label: t("status.disabled"), value: disabled },
+          { label: t("gateway.routes.form.apiKey"), value: apiKey },
+          { label: t("gateway.routes.kind.stream"), value: stream },
         ]}
       />
 
@@ -158,6 +158,15 @@ export function RoutesPage() {
                         {application.name}
                       </option>
                     ))}
+                  </select>
+                </label>
+
+                <label className="field">
+                  <span className="sr-only">{t("gateway.routes.form.kind")}</span>
+                  <select value={kind} onChange={(event) => setKind(event.target.value)}>
+                    <option value="all">{t("common.all")}</option>
+                    <option value="http">{t("gateway.routes.kind.http")}</option>
+                    <option value="stream">{t("gateway.routes.kind.stream")}</option>
                   </select>
                 </label>
 
@@ -220,6 +229,8 @@ export function RoutesPage() {
             queryClient.invalidateQueries({ queryKey: ["gateway-route", saved.id] });
             queryClient.invalidateQueries({ queryKey: ["gateway-deployments"] });
             queryClient.invalidateQueries({ queryKey: ["gateway-changeset"] });
+            queryClient.invalidateQueries({ queryKey: ["gateway-consumers"] });
+            queryClient.invalidateQueries({ queryKey: ["gateway-consumer-groups"] });
           }}
         />
       ) : null}

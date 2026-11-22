@@ -1,5 +1,6 @@
-using Cardo.Identity.Models;
+﻿using Cardo.Identity.Models;
 using Cardo.Identity.Services.Grants;
+using Cardo.Platform;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
@@ -25,6 +26,7 @@ public sealed class TokenEndpointService(
     RefreshTokenGrantHandler refreshToken,
     ClientCredentialsGrantHandler clientCredentials,
     DeviceCodeGrantHandler deviceCode,
+    AuditEventWriter audit,
     ILogger<TokenEndpointService> logger)
 {
     private const int MaxBodyBytes = 16 * 1024;
@@ -93,10 +95,39 @@ public sealed class TokenEndpointService(
                 _ => throw new OidcTokenException("unsupported_grant_type", "不支持的 grant_type。"),
             };
 
+            await audit.WriteAsync(
+                "oidc.token.issued",
+                null,
+                auth.Client.ClientId,
+                "oidc_client",
+                auth.Client.ClientId,
+                System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    grant_type = grantType,
+                    scope = response.Scope,
+                    has_refresh_token = response.RefreshToken is not null,
+                }),
+                null,
+                cancellationToken);
+
             return TokenEndpointResult.Success(response);
         }
         catch (OidcTokenException ex)
         {
+            await audit.WriteAsync(
+                "oidc.token.denied",
+                null,
+                auth.Client.ClientId,
+                "oidc_client",
+                auth.Client.ClientId,
+                System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    grant_type = grantType,
+                    error = ex.Error,
+                }),
+                null,
+                cancellationToken);
+
             return TokenEndpointResult.Fail(ex.Error, ex.Message);
         }
         catch (Exception ex)

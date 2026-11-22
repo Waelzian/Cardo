@@ -1,7 +1,12 @@
+using System.Security.Cryptography;
 using Cardo.Data;
 using Cardo.GatewayControl.Apisix;
 using Cardo.GatewayControl.Compilation;
+using Cardo.GatewayControl.Models;
+using Cardo.GatewayControl.Security;
+using Cardo.GatewayControl.Stores;
 using Cardo.Shared;
+using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -12,6 +17,8 @@ public sealed class GatewayCompilationService(
     CardoDbContext db,
     IResourceCatalog catalog,
     GatewayCompiler compiler,
+    PluginSchemaStore schemas,
+    GatewaySecretProtector protector,
     IOptions<IdentityEdgeOptions> options)
 {
     public async Task<CompiledGateway> CompileAsync(Guid deploymentId, CancellationToken cancellationToken)
@@ -24,20 +31,116 @@ public sealed class GatewayCompilationService(
             .Where(x => x.DeploymentId == deploymentId)
             .ToListAsync(cancellationToken);
 
+        var bindings = await db.GatewayRouteConsumerBindings
+            .Where(x => db.GatewayRoutes.Any(r => r.Id == x.RouteId && r.DeploymentId == deploymentId))
+            .ToListAsync(cancellationToken);
+
         var clusters = await db.GatewayUpstreamClusters
             .Include(x => x.Destinations)
             .Where(x => x.DeploymentId == deploymentId)
             .ToListAsync(cancellationToken);
 
+        var certificates = await db.GatewayCertificates
+            .Where(x => x.DeploymentId == deploymentId)
+            .ToListAsync(cancellationToken);
+
+        var consumers = await db.GatewayConsumers
+            .Where(x => x.DeploymentId == deploymentId)
+            .ToListAsync(cancellationToken);
+
+        var consumerGroups = await db.GatewayConsumerGroups
+            .Where(x => x.DeploymentId == deploymentId)
+            .ToListAsync(cancellationToken);
+
+        var credentials = await db.GatewayConsumerCredentials
+            .Where(x => db.GatewayConsumers.Any(c => c.Id == x.ConsumerId && c.DeploymentId == deploymentId))
+            .ToListAsync(cancellationToken);
+
+        var globalPlugins = await db.GatewayGlobalPlugins
+            .FirstOrDefaultAsync(x => x.DeploymentId == deploymentId, cancellationToken);
+
         var resources = (await catalog.ListAsync(cancellationToken))
             .ToDictionary(x => x.Identifier, x => x, StringComparer.Ordinal);
+
+        var pluginSchemas = await schemas.GetHttpSchemasAsync(deploymentId, cancellationToken);
+
+        var certificatePairs = new Dictionary<Guid, IReadOnlyList<CertificatePair>>();
+
+        foreach (var certificate in certificates)
+        {
+            var pairs = new List<CertificatePair>();
+
+            foreach (var material in CertificateMaterialJson.Parse(certificate.Pairs))
+            {
+                try
+                {
+                    pairs.Add(new CertificatePair(
+                        material.Cert,
+                        protector.UnprotectCertificateKey(material.KeyCiphertext)));
+                }
+                catch (CryptographicException)
+                {
+                    throw BusinessErrorException.Conflict(
+                        "certificate_key_unreadable",
+                        $"证书 {certificate.Name} 的私钥无法解密；请检查 Data Protection 密钥环或重新上传证书。");
+                }
+            }
+
+            certificatePairs[certificate.Id] = pairs;
+        }
+
+        var credentialKeys = new Dictionary<Guid, string>();
+
+        foreach (var credential in credentials)
+        {
+            try
+            {
+                credentialKeys[credential.Id] = protector.UnprotectCredentialKey(credential.KeyCiphertext);
+            }
+            catch (CryptographicException)
+            {
+                throw BusinessErrorException.Conflict(
+                    "credential_key_unreadable",
+                    "存在无法解密的 API Key 凭据；请撤销并重新签发。");
+            }
+        }
+
+        var pluginSecrets = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var secret in await db.GatewayPluginSecrets
+                     .Where(x => x.DeploymentId == deploymentId)
+                     .ToListAsync(cancellationToken))
+        {
+            try
+            {
+                pluginSecrets[$"{secret.OwnerKind}:{secret.OwnerId}:{secret.FieldPath}"] =
+                    protector.UnprotectPluginSecret(secret.Ciphertext);
+            }
+            catch (CryptographicException)
+            {
+                throw BusinessErrorException.Conflict(
+                    "plugin_secret_unreadable",
+                    $"插件密钥 {secret.FieldPath} 无法解密；请重新填写该字段。");
+            }
+        }
 
         return compiler.Compile(new GatewayCompileInput(
             deploymentId,
             options.Value.AuthorizeUrl,
+            options.Value.EdgeSharedKey,
             applications,
             routes,
+            bindings,
             clusters,
-            resources));
+            certificates,
+            certificatePairs,
+            consumers,
+            consumerGroups,
+            credentials,
+            credentialKeys,
+            globalPlugins,
+            resources,
+            pluginSchemas,
+            pluginSecrets));
     }
 }
