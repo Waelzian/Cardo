@@ -1,6 +1,7 @@
 # APISIX 发布采用资源级 apply、对账与补偿回滚
 
 > 状态：accepted（2026-11-21）。取代阶段 5“不可变快照 + pointer 原子切换”的发布承诺。
+> 2026-11-22 修正：APISIX 3.21 不存在 `/apisix/admin/configs/validate`；实际预检端点为 `POST /apisix/admin/schema/validate/{resource}`，请求体即资源本身。M2 按实际端点实施。
 
 APISIX Admin API 没有跨资源事务：每个请求只写一个 etcd key，route、upstream、plugin 的变更不能原子生效，失败也没有内置回滚。因此，控制面板不能把“发布要么全部生效、要么旧配置继续服务”原样搬到 APISIX 上。
 
