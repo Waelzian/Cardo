@@ -1,0 +1,493 @@
+using System.Security.Cryptography;
+using System.Text;
+using Cardo.Data;
+using Cardo.Data.Entities;
+using Cardo.GatewayControl.Apisix;
+using Cardo.GatewayControl.Contracts;
+using Cardo.GatewayControl.Infrastructure;
+using Cardo.GatewayControl.Security;
+using Cardo.GatewayControl.Stores;
+using Cardo.Platform;
+using Cardo.Shared.Abstractions;
+using Microsoft.EntityFrameworkCore;
+
+namespace Cardo.GatewayControl.Services;
+
+/// <summary>
+/// 网关部署：配置与发布单位。部署拥有自己的业务模型与发布历史；
+/// 删除为软删除，要求没有进行中的发布或租约。
+/// </summary>
+public sealed class DeploymentService(
+    CardoDbContext db,
+    DeploymentCredentialProtector protector,
+    DeploymentCredentialStore credentialStore,
+    ClusterLeaseStore leases,
+    ApisixAdminClient apisix,
+    AuditEventWriter audit,
+    IClock clock)
+{
+    public async Task<PagedResponse<DeploymentSummary>> ListAsync(
+        Guid? environmentId,
+        PageQuery query,
+        CancellationToken cancellationToken)
+    {
+        var page = query.NormalizedPage;
+        var pageSize = query.NormalizedPageSize;
+        var search = query.NormalizedSearch;
+
+        var source = db.GatewayDeployments
+            .Include(x => x.Environment)
+            .Include(x => x.Credential)
+            .Where(x => x.DeletedAt == null);
+
+        if (environmentId is { } envId)
+        {
+            source = source.Where(x => x.EnvironmentId == envId);
+        }
+
+        if (search is not null)
+        {
+            source = source.Where(x => EF.Functions.ILike(x.Name, $"%{search}%")
+                                       || EF.Functions.ILike(x.AdminUrl, $"%{search}%"));
+        }
+
+        var total = await source.CountAsync(cancellationToken);
+        var deployments = await source
+            .OrderBy(x => x.Environment!.SortOrder)
+            .ThenBy(x => x.SortOrder)
+            .ThenBy(x => x.Name)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        var ids = deployments.Select(x => x.Id).ToList();
+        var counts = await GetCountsAsync(ids, cancellationToken);
+
+        return new PagedResponse<DeploymentSummary>(
+            deployments.Select(x => ToSummary(db, x, counts.GetValueOrDefault(x.Id) ?? EmptyCounts)).ToList(),
+            total);
+    }
+
+    public async Task<DeploymentDetail> GetAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var deployment = await FindAsync(id, cancellationToken);
+        var counts = await GetCountsAsync([id], cancellationToken);
+        var destinationCount = await db.GatewayDestinations
+            .CountAsync(x => db.GatewayUpstreamClusters
+                .Any(c => c.Id == x.ClusterId && c.DeploymentId == id), cancellationToken);
+        var latestSnapshotVersion = await db.ConfigSnapshots
+            .Where(x => x.DeploymentId == id)
+            .MaxAsync(x => (long?)x.Version, cancellationToken);
+        var latestReleaseStatus = await db.GatewayReleases
+            .Where(x => x.DeploymentId == id)
+            .OrderByDescending(x => x.CreatedAt)
+            .Select(x => x.Status)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return new DeploymentDetail(
+            ToSummary(db, deployment, counts.GetValueOrDefault(id) ?? EmptyCounts),
+            destinationCount,
+            latestSnapshotVersion,
+            latestReleaseStatus);
+    }
+
+    public async Task<DeploymentSummary> CreateAsync(
+        Guid environmentId,
+        CreateDeploymentRequest request,
+        Actor actor,
+        CancellationToken cancellationToken)
+    {
+        var environment = await db.ControlEnvironments
+            .FirstOrDefaultAsync(x => x.Id == environmentId && x.DeletedAt == null, cancellationToken)
+            ?? throw BusinessErrorException.NotFound("环境");
+
+        var name = GatewayValidation.RequiredText(request.Name, 100, "部署名称");
+        var adminUrl = GatewayValidation.NormalizeAdminUrl(request.AdminUrl);
+        var adminKey = GatewayValidation.RequiredKey(request.AdminKey, "Admin key");
+        var viewerKey = GatewayValidation.RequiredKey(request.ViewerKey, "Viewer key");
+
+        await EnsureNameAvailableAsync(environmentId, null, name, cancellationToken);
+        await EnsureAdminUrlAvailableAsync(null, adminUrl, cancellationToken);
+
+        var now = clock.UtcNow;
+        var deployment = new GatewayDeployment
+        {
+            Id = Guid.CreateVersion7(),
+            EnvironmentId = environment.Id,
+            Name = name,
+            AdminUrl = adminUrl,
+            LastHealthStatus = DeploymentHealthStatuses.Unknown,
+            SortOrder = request.SortOrder,
+            CreatedAt = now,
+            UpdatedAt = now,
+            CreatedBy = actor.Id,
+        };
+
+        deployment.Credential = new DeploymentCredential
+        {
+            DeploymentId = deployment.Id,
+            AdminKeyCiphertext = protector.Protect(adminKey),
+            ViewerKeyCiphertext = protector.Protect(viewerKey),
+            AdminKeyFingerprint = DeploymentCredentialProtector.Fingerprint(adminKey),
+            ViewerKeyFingerprint = DeploymentCredentialProtector.Fingerprint(viewerKey),
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+
+        db.GatewayDeployments.Add(deployment);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, out var constraint))
+        {
+            throw constraint switch
+            {
+                not null when constraint.Contains("admin_url", StringComparison.Ordinal) =>
+                    BusinessErrorException.Conflict("duplicate_admin_url", "该 Admin URL 已被其他部署使用。"),
+                _ => BusinessErrorException.Conflict("duplicate_deployment", "该环境下已存在同名部署。"),
+            };
+        }
+
+        await WriteAuditAsync("gateway.deployment.created", deployment.Id, actor, cancellationToken);
+        return (await GetAsync(deployment.Id, cancellationToken)).Summary;
+    }
+
+    public async Task<DeploymentSummary> UpdateAsync(
+        Guid id,
+        UpdateDeploymentRequest request,
+        Actor actor,
+        CancellationToken cancellationToken)
+    {
+        var deployment = await FindAsync(id, cancellationToken);
+        var name = GatewayValidation.RequiredText(request.Name, 100, "部署名称");
+        var adminUrl = GatewayValidation.NormalizeAdminUrl(request.AdminUrl);
+
+        await EnsureNameAvailableAsync(deployment.EnvironmentId, id, name, cancellationToken);
+        await EnsureAdminUrlAvailableAsync(id, adminUrl, cancellationToken);
+
+        RowVersion.Apply(db, deployment, request.Version);
+        deployment.Name = name;
+        deployment.AdminUrl = adminUrl;
+        deployment.SortOrder = request.SortOrder;
+        deployment.UpdatedAt = clock.UtcNow;
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw RowVersion.Conflict();
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, out _))
+        {
+            throw BusinessErrorException.Conflict("duplicate_deployment", "部署名称或 Admin URL 已被使用。");
+        }
+
+        await WriteAuditAsync("gateway.deployment.updated", deployment.Id, actor, cancellationToken);
+        return (await GetAsync(id, cancellationToken)).Summary;
+    }
+
+    public async Task<CredentialSummary> UpdateCredentialsAsync(
+        Guid id,
+        UpdateCredentialsRequest request,
+        Actor actor,
+        CancellationToken cancellationToken)
+    {
+        var deployment = await FindAsync(id, cancellationToken);
+        var adminKey = GatewayValidation.RequiredKey(request.AdminKey, "Admin key");
+        var viewerKey = GatewayValidation.RequiredKey(request.ViewerKey, "Viewer key");
+        var now = clock.UtcNow;
+
+        var credential = deployment.Credential;
+        if (credential is null)
+        {
+            credential = new DeploymentCredential
+            {
+                DeploymentId = deployment.Id,
+                CreatedAt = now,
+            };
+            db.DeploymentCredentials.Add(credential);
+        }
+
+        credential.AdminKeyCiphertext = protector.Protect(adminKey);
+        credential.ViewerKeyCiphertext = protector.Protect(viewerKey);
+        credential.AdminKeyFingerprint = DeploymentCredentialProtector.Fingerprint(adminKey);
+        credential.ViewerKeyFingerprint = DeploymentCredentialProtector.Fingerprint(viewerKey);
+        credential.UpdatedAt = now;
+
+        await db.SaveChangesAsync(cancellationToken);
+        await WriteAuditAsync("gateway.deployment.credentials.updated", deployment.Id, actor, cancellationToken);
+
+        return new CredentialSummary(
+            credential.AdminKeyFingerprint,
+            credential.ViewerKeyFingerprint,
+            credential.UpdatedAt);
+    }
+
+    public async Task<DeploymentProbeResponse> ProbeAsync(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var deployment = await FindAsync(id, cancellationToken);
+        var keys = await credentialStore.FindAsync(id, cancellationToken)
+                   ?? throw BusinessErrorException.Conflict(
+                       "credential_missing",
+                       "该部署尚未配置可用的 Admin/Viewer 凭据。");
+
+        var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+        var admin = await apisix.ProbeAsync(connection, cancellationToken);
+        var viewerOk = false;
+        var pluginCount = 0;
+        string? pluginError = null;
+
+        if (admin.Reachable)
+        {
+            var viewer = await apisix.ProbeViewerAsync(connection, cancellationToken);
+            viewerOk = viewer.Ok;
+
+            if (viewer.Ok)
+            {
+                try
+                {
+                    var plugins = await apisix.ListPluginsAsync(connection, cancellationToken);
+                    pluginCount = plugins.Count;
+                    deployment.PluginInventoryHash = HashPlugins(plugins);
+                }
+                catch (Exception ex) when (ex is ApisixException or HttpRequestException)
+                {
+                    pluginError = "读取插件清单失败。";
+                }
+            }
+        }
+
+        var status = admin.Reachable
+            ? (viewerOk ? DeploymentHealthStatuses.Healthy : DeploymentHealthStatuses.Unauthorized)
+            : admin.StatusCode is 401 or 403
+                ? DeploymentHealthStatuses.Unauthorized
+                : DeploymentHealthStatuses.Unreachable;
+
+        var now = clock.UtcNow;
+        deployment.LastHealthStatus = status;
+        deployment.LastHealthLatencyMs = (int)Math.Min(admin.LatencyMs, int.MaxValue);
+        deployment.LastHealthError = status == DeploymentHealthStatuses.Healthy
+            ? null
+            : pluginError ?? admin.Error ?? "Viewer key 校验失败。";
+        deployment.LastHealthAt = now;
+        deployment.UpdatedAt = now;
+
+        if (!string.IsNullOrWhiteSpace(admin.Version))
+        {
+            deployment.ApisixVersion = admin.Version;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        return new DeploymentProbeResponse(
+            status,
+            admin.StatusCode,
+            admin.LatencyMs,
+            admin.Version ?? deployment.ApisixVersion,
+            admin.Reachable,
+            viewerOk,
+            pluginCount,
+            deployment.LastHealthError,
+            now);
+    }
+
+    public async Task DeleteAsync(Guid id, Actor actor, CancellationToken cancellationToken)
+    {
+        var deployment = await FindAsync(id, cancellationToken);
+
+        if (await db.GatewayReleases.AnyAsync(
+                x => x.DeploymentId == id
+                     && (x.Status == ReleaseStatuses.Queued || x.Status == ReleaseStatuses.Applying),
+                cancellationToken))
+        {
+            throw BusinessErrorException.Conflict(
+                "deployment_has_active_release",
+                "该部署有进行中的发布，请等待完成或失败后再删除。");
+        }
+
+        if (await leases.IsHeldAsync(id, cancellationToken))
+        {
+            throw BusinessErrorException.Conflict(
+                "deployment_busy",
+                "该部署正在被发布或收敛任务占用，请稍后重试。");
+        }
+
+        var now = clock.UtcNow;
+        deployment.DeletedAt = now;
+        deployment.UpdatedAt = now;
+
+        var observed = await db.ObservedResources
+            .Where(x => x.DeploymentId == id)
+            .ToListAsync(cancellationToken);
+        db.ObservedResources.RemoveRange(observed);
+
+        var openReports = await db.DriftReports
+            .Where(x => x.DeploymentId == id && x.Status == DriftReportStatuses.Open)
+            .ToListAsync(cancellationToken);
+
+        foreach (var report in openReports)
+        {
+            report.Status = DriftReportStatuses.Resolved;
+            report.ResolvedAt = now;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        await WriteAuditAsync("gateway.deployment.deleted", deployment.Id, actor, cancellationToken);
+    }
+
+    internal async Task<GatewayDeployment> FindAsync(Guid id, CancellationToken cancellationToken)
+        => await db.GatewayDeployments
+               .Include(x => x.Environment)
+               .Include(x => x.Credential)
+               .FirstOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, cancellationToken)
+           ?? throw BusinessErrorException.NotFound("网关部署");
+
+    internal async Task<GatewayDeployment> FindInEnvironmentAsync(
+        Guid environmentId,
+        Guid deploymentId,
+        CancellationToken cancellationToken)
+    {
+        var deployment = await FindAsync(deploymentId, cancellationToken);
+
+        if (deployment.EnvironmentId != environmentId)
+        {
+            throw BusinessErrorException.NotFound("网关部署");
+        }
+
+        return deployment;
+    }
+
+    private async Task<Dictionary<Guid, DeploymentCounts>> GetCountsAsync(
+        IReadOnlyList<Guid> ids,
+        CancellationToken cancellationToken)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var applications = await db.GatewayApplications
+            .Where(x => ids.Contains(x.DeploymentId))
+            .GroupBy(x => x.DeploymentId)
+            .Select(g => new { Id = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Id, x => x.Count, cancellationToken);
+
+        var routes = await db.GatewayRoutes
+            .Where(x => ids.Contains(x.DeploymentId))
+            .GroupBy(x => x.DeploymentId)
+            .Select(g => new { Id = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Id, x => x.Count, cancellationToken);
+
+        var clusters = await db.GatewayUpstreamClusters
+            .Where(x => ids.Contains(x.DeploymentId))
+            .GroupBy(x => x.DeploymentId)
+            .Select(g => new { Id = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Id, x => x.Count, cancellationToken);
+
+        return ids.ToDictionary(
+            x => x,
+            x => new DeploymentCounts(
+                applications.GetValueOrDefault(x),
+                routes.GetValueOrDefault(x),
+                clusters.GetValueOrDefault(x)));
+    }
+
+    private static DeploymentSummary ToSummary(
+        CardoDbContext db,
+        GatewayDeployment deployment,
+        DeploymentCounts counts)
+        => new(
+            deployment.Id,
+            deployment.EnvironmentId,
+            deployment.Environment?.Name ?? string.Empty,
+            deployment.Name,
+            deployment.AdminUrl,
+            deployment.ApisixVersion,
+            deployment.PluginInventoryHash,
+            deployment.LastHealthStatus,
+            deployment.LastHealthLatencyMs,
+            deployment.LastHealthError,
+            deployment.LastHealthAt,
+            deployment.TargetReleaseId,
+            deployment.AppliedReleaseId,
+            deployment.SortOrder,
+            counts.Applications,
+            counts.Routes,
+            counts.Clusters,
+            deployment.Credential is { } credential
+                ? new CredentialSummary(
+                    credential.AdminKeyFingerprint,
+                    credential.ViewerKeyFingerprint,
+                    credential.UpdatedAt)
+                : null,
+            deployment.CreatedAt,
+            deployment.UpdatedAt,
+            RowVersion.Read(db, deployment));
+
+    private async Task EnsureNameAvailableAsync(
+        Guid environmentId,
+        Guid? excludeId,
+        string name,
+        CancellationToken cancellationToken)
+    {
+        var exists = await db.GatewayDeployments.AnyAsync(
+            x => x.EnvironmentId == environmentId
+                 && x.DeletedAt == null
+                 && x.Name == name
+                 && (excludeId == null || x.Id != excludeId),
+            cancellationToken);
+
+        if (exists)
+        {
+            throw BusinessErrorException.Conflict("duplicate_deployment", "该环境下已存在同名部署。");
+        }
+    }
+
+    private async Task EnsureAdminUrlAvailableAsync(
+        Guid? excludeId,
+        string adminUrl,
+        CancellationToken cancellationToken)
+    {
+        var exists = await db.GatewayDeployments.AnyAsync(
+            x => x.AdminUrl == adminUrl
+                 && x.DeletedAt == null
+                 && (excludeId == null || x.Id != excludeId),
+            cancellationToken);
+
+        if (exists)
+        {
+            throw BusinessErrorException.Conflict("duplicate_admin_url", "该 Admin URL 已被其他部署使用。");
+        }
+    }
+
+    private static string HashPlugins(IReadOnlyList<string> plugins)
+    {
+        var text = string.Join('\n', plugins.OrderBy(x => x, StringComparer.Ordinal));
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
+    }
+
+    private Task WriteAuditAsync(
+        string action,
+        Guid targetId,
+        Actor actor,
+        CancellationToken cancellationToken)
+        => audit.WriteAsync(
+            action,
+            actor.Id,
+            actor.Name,
+            "gateway_deployment",
+            targetId.ToString(),
+            null,
+            actor.IpAddress,
+            cancellationToken);
+
+    private sealed record DeploymentCounts(int Applications, int Routes, int Clusters);
+
+    private static readonly DeploymentCounts EmptyCounts = new(0, 0, 0);
+}

@@ -4,6 +4,7 @@ using Cardo.Identity.Contracts;
 using Cardo.Identity.Infrastructure;
 using Cardo.Identity.Models;
 using Cardo.Identity.Security;
+using Cardo.Platform.Security;
 using Cardo.Identity.Services;
 using Cardo.Shared;
 using Microsoft.AspNetCore.Builder;

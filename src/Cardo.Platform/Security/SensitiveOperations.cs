@@ -2,7 +2,7 @@ using Cardo.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 
-namespace Cardo.Identity.Security;
+namespace Cardo.Platform.Security;
 
 public static class SensitiveOperationLevels
 {

@@ -7,6 +7,26 @@ export { portalApi } from "./portal";
 export { setupApi } from "./setup";
 export { overviewApi } from "./overview";
 export {
+  environmentsApi,
+  deploymentsApi,
+  applicationsApi,
+  routesApi,
+  clustersApi,
+  changesetsApi,
+  releasesApi,
+  driftApi,
+  pluginCatalogApi,
+  gatewayResourcesApi,
+  type PagedQuery,
+  type EnvironmentPayload,
+  type DeploymentPayload,
+  type DeploymentCreatePayload,
+  type ApplicationPayload,
+  type RoutePayload,
+  type ClusterPayload,
+  type DestinationPayload,
+} from "./gateway";
+export {
   ApiError,
   errorMessage,
   fieldError,

@@ -1,3 +1,4 @@
+import { gatewayEn } from "./gateway";
 import type { zh } from "./zh";
 
 type Dictionary = Record<keyof typeof zh, string>;
@@ -691,4 +692,5 @@ export const en: Dictionary = {
 
   "notFound.title": "Page not found",
   "notFound.body": "There is no page at this address.",
+  ...gatewayEn,
 };

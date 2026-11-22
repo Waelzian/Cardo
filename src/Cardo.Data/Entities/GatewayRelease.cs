@@ -1,0 +1,72 @@
+namespace Cardo.Data.Entities;
+
+public static class ReleaseStatuses
+{
+    public const string Queued = "queued";
+    public const string Applying = "applying";
+    public const string Converged = "converged";
+    public const string RolledBack = "rolled_back";
+    public const string Blocked = "blocked";
+    public const string Inconsistent = "inconsistent";
+
+    public static bool IsValid(string value)
+        => value is Queued or Applying or Converged or RolledBack or Blocked or Inconsistent;
+
+    public static bool IsTerminal(string value)
+        => value is Converged or RolledBack or Blocked or Inconsistent;
+}
+
+/// <summary>
+/// 一次发布或回滚。异步执行：创建时为 queued，后台执行器抢占后进入 applying；
+/// 每个部署同一时间只允许一个 queued/applying 发布。
+/// </summary>
+public sealed class GatewayRelease
+{
+    public Guid Id { get; set; }
+
+    public Guid DeploymentId { get; set; }
+
+    public Guid? SnapshotId { get; set; }
+
+    /// <summary>快照版本；回滚复用目标版本；blocked 保留版本。</summary>
+    public long? Version { get; set; }
+
+    /// <summary>取值见 <see cref="ReleaseStatuses"/>。</summary>
+    public string Status { get; set; } = ReleaseStatuses.Queued;
+
+    /// <summary>取值见 <see cref="SnapshotSources"/>。</summary>
+    public string Source { get; set; } = SnapshotSources.Publish;
+
+    public Guid? TargetReleaseId { get; set; }
+
+    /// <summary>发布前该部署最近一次收敛的发布。</summary>
+    public Guid? PreviousReleaseId { get; set; }
+
+    public int ChangeCount { get; set; }
+
+    /// <summary>冻结的管理级差异。</summary>
+    public string Diff { get; set; } = "{}";
+
+    /// <summary>预检结果（含阻断项）。</summary>
+    public string Validation { get; set; } = "{}";
+
+    public string? Note { get; set; }
+
+    public string? FailureSummary { get; set; }
+
+    public string? ExecutorId { get; set; }
+
+    public DateTimeOffset? HeartbeatAt { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public Guid? CreatedBy { get; set; }
+
+    public DateTimeOffset? StartedAt { get; set; }
+
+    public DateTimeOffset? CompletedAt { get; set; }
+
+    public ConfigSnapshot? Snapshot { get; set; }
+
+    public ICollection<ReleaseStep> Steps { get; set; } = [];
+}

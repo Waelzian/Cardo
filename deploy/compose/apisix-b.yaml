@@ -1,0 +1,34 @@
+services:
+  etcd-b:
+    image: quay.io/coreos/etcd:v3.5.36
+    container_name: cardo-etcd-b
+    command:
+      - etcd
+      - --name=cardo-etcd-b
+      - --data-dir=/etcd-data
+      - --advertise-client-urls=http://0.0.0.0:2379
+      - --listen-client-urls=http://0.0.0.0:2379
+    volumes:
+      - cardo-etcd-b-data:/etcd-data
+    networks:
+      - cardo
+
+  apisix-b:
+    image: docker.io/apache/apisix:3.21.0-debian
+    container_name: cardo-apisix-b
+    depends_on:
+      - etcd-b
+    ports:
+      - "9081:9081"
+      - "9181:9180"
+    volumes:
+      - ../apisix/config-b.yaml:/usr/local/apisix/conf/config.yaml:ro
+    networks:
+      - cardo
+
+networks:
+  cardo:
+    name: cardo
+
+volumes:
+  cardo-etcd-b-data:

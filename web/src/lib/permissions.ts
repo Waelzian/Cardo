@@ -19,6 +19,9 @@ export const PERMISSIONS = {
   rolesWrite: "roles.write",
   signingKeysRead: "signing_keys.read",
   signingKeysRotate: "signing_keys.rotate",
+  gatewayRead: "gateway.read",
+  gatewayWrite: "gateway.write",
+  gatewayPublish: "gateway.publish",
 } as const;
 
 export function hasPermission(user: SessionUser | null | undefined, permission: string): boolean {
@@ -53,6 +56,10 @@ export function homePathFor(user: SessionUser | null | undefined): string {
 
   if (hasPermission(user, PERMISSIONS.groupsRead)) {
     return "/identity/groups";
+  }
+
+  if (hasPermission(user, PERMISSIONS.gatewayRead)) {
+    return "/gateway/environments";
   }
 
   return "/account/profile";

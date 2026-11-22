@@ -12,8 +12,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- 敏感操作元数据与端点扩展复用 ASP.NET Core 授权类型。 -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="MailKit" Version="4.18.2" />
-    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.1" />
   </ItemGroup>
 
 </Project>

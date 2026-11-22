@@ -1,0 +1,40 @@
+services:
+  upstream-a:
+    build:
+      context: ../../samples/upstream-echo
+      dockerfile: Dockerfile
+    container_name: cardo-upstream-a
+    environment:
+      ECHO_INSTANCE: upstream-a
+      ASPNETCORE_URLS: http://0.0.0.0:8080
+    networks:
+      - cardo
+
+  upstream-b:
+    build:
+      context: ../../samples/upstream-echo
+      dockerfile: Dockerfile
+    container_name: cardo-upstream-b
+    environment:
+      ECHO_INSTANCE: upstream-b
+      ASPNETCORE_URLS: http://0.0.0.0:8080
+    networks:
+      - cardo
+
+  haproxy:
+    image: docker.io/library/haproxy:3.0-alpine
+    container_name: cardo-haproxy
+    depends_on:
+      - upstream-a
+      - upstream-b
+    ports:
+      - "9088:9088"
+      - "8404:8404"
+    volumes:
+      - ../haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    networks:
+      - cardo
+
+networks:
+  cardo:
+    name: cardo

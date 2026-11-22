@@ -6,10 +6,17 @@ import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
 import { initials } from "@/lib/format";
 import { hasPermission, homePathFor } from "@/lib/permissions";
+import { DeploymentScopeSelect } from "./DeploymentScopeSelect";
 import "./TopBar.css";
 
 const titles: Record<string, { section: MessageKey; page: MessageKey }> = {
   "/overview": { section: "nav.primary", page: "nav.overview" },
+  "/gateway/environments": { section: "nav.gateway", page: "nav.gatewayEnvironments" },
+  "/gateway/applications": { section: "nav.gateway", page: "nav.gatewayApplications" },
+  "/gateway/routes": { section: "nav.gateway", page: "nav.gatewayRoutes" },
+  "/gateway/upstreams": { section: "nav.gateway", page: "nav.gatewayUpstreams" },
+  "/gateway/releases": { section: "nav.gateway", page: "nav.gatewayReleases" },
+  "/gateway/drift": { section: "nav.gateway", page: "nav.gatewayDrift" },
   "/identity/users": { section: "nav.identity", page: "nav.users" },
   "/identity/groups": { section: "nav.identity", page: "nav.groups" },
   "/identity/roles": { section: "nav.identity", page: "nav.roles" },
@@ -32,6 +39,7 @@ export function TopBar() {
   const [query, setQuery] = useState("");
   const crumb = titles[pathname] ?? { section: "nav.primary", page: "nav.overview" };
   const canSearch = hasPermission(user, "users.read");
+  const isGateway = pathname.startsWith("/gateway");
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -64,7 +72,9 @@ export function TopBar() {
         <b aria-current="page">{t(crumb.page)}</b>
       </nav>
 
-      {canSearch ? (
+      {isGateway ? (
+        <DeploymentScopeSelect />
+      ) : canSearch ? (
         <form
           className="top-search"
           role="search"

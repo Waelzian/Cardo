@@ -100,9 +100,9 @@ Cardo is the hinge between identity, traffic, and servers. The interface is a bl
 
 The world enters through four things only: a neutral near-black palette, a Swiss workhorse grotesk with tabular numerals, high information density with 44px rows, and the C+pin pivot taken from the supplied Cardo logo. The layout stays a working product of its category; no page should read as an artifact of a poster or a terminal.
 
-**Status (2026-11-22):** direction confirmed by the project owner; M1-B is delivered in `web/` (React + TypeScript + Vite). The control panel covers overview, users, groups, roles, clients, resources, scopes, signing keys, and settings; the portal covers login/MFA/passkey, account selection, consent, device activation, registration/invitation/email verification, and account self-service. Responsive leaf stacking below 1024px is implemented in CSS; breakpoints were verified at the 1280×720 desktop viewport, not captured step by step.
+**Status (2026-11-22):** direction confirmed by the project owner; M1-B is delivered in `web/` (React + TypeScript + Vite). The control panel covers overview, users, groups, roles, clients, resources, scopes, signing keys, and settings; the portal covers login/MFA/passkey, account selection, consent, device activation, registration/invitation/email verification, and account self-service. M2-B adds the gateway group (environments & deployments, applications, routes, upstreams, releases, drift) and the top-bar environment + deployment selector. Responsive leaf stacking below 1024px is implemented in CSS; checked at 1280×720 and 390×844.
 
-**Implementation map:** `web/src/theme/tokens.css` (tokens), `web/src/theme/layout.css` / `controls.css` / `leaf.css` (page, controls, leaf), `web/src/components/shell` (rail, top bar, shell), `web/src/components/brand` (logo lockup and C+pin pivot), `web/src/components/layout` (page header, summary strip, tabs, pagination, detail leaf), `web/src/components/ui` (status marks, modal, toast, OTP setup), `web/src/pages/identity` (admin surfaces), `web/src/pages/account` (portal self-service), `web/src/pages/portal` (login, account selection, consent, device, registration), `web/src/pages/setup` (initialization wizard), `web/src/i18n` (bilingual dictionary), `web/src/api` (typed API client).
+**Implementation map:** `web/src/theme/tokens.css` (tokens), `web/src/theme/layout.css` / `controls.css` / `leaf.css` / `gateway.css` (page, controls, leaf, gateway vocabulary), `web/src/components/shell` (rail, top bar, deployment selector, shell), `web/src/components/brand` (logo lockup and C+pin pivot), `web/src/components/layout` (page header, summary strip, tabs, pagination, detail leaf), `web/src/components/ui` (status marks, modal, toast, OTP setup), `web/src/pages/identity` (admin surfaces), `web/src/pages/gateway` (environments/applications/routes/upstreams/releases/drift), `web/src/pages/account` (portal self-service), `web/src/pages/portal` (login, account selection, consent, device, registration), `web/src/pages/setup` (initialization wizard), `web/src/i18n` (bilingual dictionary + `gateway.ts`), `web/src/api` (typed API client).
 
 **Key Characteristics:**
 - Monochrome near-black surfaces, white primary actions, neutral gray hierarchy.
@@ -111,6 +111,7 @@ The world enters through four things only: a neutral near-black palette, a Swiss
 - Hairline borders and tonal layering; one soft shadow on the detail leaf only.
 - The supplied logo's C-bracket + pin is the pivot marker; no other brand mark is invented.
 - Bilingual Chinese/English, Simplified Chinese default.
+- Gateway pages add only three vocabulary pieces: the environment/deployment selector, the changeset diff list, and the release step log.
 
 ## Colors
 
@@ -252,6 +253,16 @@ The signature component. A 340px Graphite Panel with an 8px radius, 1px Hairline
 - **Hover:** Hover Graphite fill; active is Graphite Panel fill with Paper White text and a 12px C+pin mark on the rail-edge hairline.
 - **Collapse:** a 26px square toggle at the rail foot; below 1180px the rail collapses automatically.
 - **Top bar:** 64px, breadcrumb in 10.5px uppercase, a 300px search control, the Demo chip, a 中/EN segmented toggle, and a static account identity. No notification or help icons until they have real behavior.
+
+### Deployment Scope Selector
+
+The only gateway shell control. Two native selects (environment / deployment) in one 34px elevate well at the top bar's right side, separated by a hairline slash. It writes `?env=&dep=` and drives every gateway page. Below 900px the crumb hides, the selector takes the available width, the account name and its chevron hide, and the language toggle narrows to 28px per option. Never duplicate the scope as a page heading.
+
+### Changeset and Release Log
+
+- **Diff list:** 38px rows, kind tag, record name, and a monochrome change label prefixed `+` / `−` / `·`; no color. Added/removed/modified are text, never hue.
+- **Release steps:** a compact ordered list in the leaf: sequence number, phase · action, resource kind and short ID, HTTP status and compensation result. Failure text is Disabled Silver; the row keeps the 1px hairline rhythm.
+- **Release status:** shape + label, reusing the status mark vocabulary (`queued` hollow, `converged` filled, `rolled_back`/`blocked`/`inconsistent` struck hollow).
 
 ### Logo
 

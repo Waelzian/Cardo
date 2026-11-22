@@ -1,6 +1,6 @@
 namespace Cardo.GatewayControl.Apisix;
 
-/// <summary>APISIX Admin API 连接参数。密钥只来自部署配置，不落数据库明文。</summary>
+/// <summary>本地默认 APISIX 连接参数。M2 起部署凭据存数据库，这里只用于本地默认探测。</summary>
 public sealed class ApisixOptions
 {
     public const string SectionName = "Gateway:Apisix";
@@ -12,5 +12,13 @@ public sealed class ApisixOptions
     public string AdminKey { get; set; } = string.Empty;
 
     /// <summary>单次 Admin API 调用超时。</summary>
-    public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(5);
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(10);
+}
+
+/// <summary>身份边缘 forward-auth 地址；编译 bearer 路由时写入 APISIX 插件配置。</summary>
+public sealed class IdentityEdgeOptions
+{
+    public const string SectionName = "Gateway:IdentityEdge";
+
+    public string AuthorizeUrl { get; set; } = "http://cardo-identity-edge:5081/internal/authorize";
 }

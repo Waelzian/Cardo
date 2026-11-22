@@ -94,10 +94,92 @@ else {
         -p 9080:9080 `
         -p 9180:9180 `
         docker.io/apache/apisix:3.21.0-debian | Out-Null
+}
 
-    # Windows 下 bind mount 依赖 Podman 机器共享目录，改用 cp 写入配置。
-    & $podman cp (Join-Path $repoRoot 'deploy\apisix\config.yaml') 'cardo-apisix:/usr/local/apisix/conf/config.yaml'
-    & $podman start cardo-apisix | Out-Null
+# Windows 下 bind mount 依赖 Podman 机器共享目录，统一用 cp 写入并重启，确保 viewer key 生效。
+& $podman cp (Join-Path $repoRoot 'deploy\apisix\config.yaml') 'cardo-apisix:/usr/local/apisix/conf/config.yaml'
+& $podman restart cardo-apisix | Out-Null
+
+# ---- M2: 第二套网关部署、双上游、HAProxy、故障注入代理 ----
+
+if (Test-ContainerExists 'cardo-etcd-b') {
+    Start-Existing 'cardo-etcd-b'
+}
+else {
+    Write-Host '创建 etcd-b 容器...'
+    & $podman run -d --name cardo-etcd-b --network cardo --network-alias etcd-b `
+        -v cardo-etcd-b-data:/etcd-data `
+        quay.io/coreos/etcd:v3.5.36 `
+        etcd `
+        --name=cardo-etcd-b `
+        --data-dir=/etcd-data `
+        --advertise-client-urls=http://0.0.0.0:2379 `
+        --listen-client-urls=http://0.0.0.0:2379 | Out-Null
+}
+
+if (Test-ContainerExists 'cardo-apisix-b') {
+    Start-Existing 'cardo-apisix-b'
+}
+else {
+    Write-Host '创建 APISIX B 容器...'
+    & $podman create --name cardo-apisix-b --network cardo `
+        -p 9081:9081 `
+        -p 9181:9180 `
+        docker.io/apache/apisix:3.21.0-debian | Out-Null
+}
+
+& $podman cp (Join-Path $repoRoot 'deploy\apisix\config-b.yaml') 'cardo-apisix-b:/usr/local/apisix/conf/config.yaml'
+& $podman restart cardo-apisix-b | Out-Null
+
+function Ensure-Image([string]$Tag, [string]$Context) {
+    $images = & $podman images --format '{{.Repository}}:{{.Tag}}'
+    if (-not ($images -contains $Tag)) {
+        Write-Host "构建镜像 $Tag ..."
+        & $podman build -t $Tag $Context | Out-Null
+    }
+}
+
+Ensure-Image 'cardo-upstream-echo:local' (Join-Path $repoRoot 'samples\upstream-echo')
+Ensure-Image 'cardo-fault-proxy:local' (Join-Path $repoRoot 'samples\apisix-fault-proxy')
+
+foreach ($echo in @(@{ Name = 'cardo-upstream-a'; Alias = 'upstream-a'; Instance = 'upstream-a' },
+                    @{ Name = 'cardo-upstream-b'; Alias = 'upstream-b'; Instance = 'upstream-b' })) {
+    if (Test-ContainerExists $echo.Name) {
+        Start-Existing $echo.Name
+    }
+    else {
+        Write-Host "创建 $($echo.Name) 容器..."
+        & $podman run -d --name $echo.Name --network cardo --network-alias $echo.Alias `
+            -e "Echo__Instance=$($echo.Instance)" `
+            -e 'ASPNETCORE_URLS=http://0.0.0.0:8080' `
+            cardo-upstream-echo:local | Out-Null
+    }
+}
+
+if (Test-ContainerExists 'cardo-haproxy') {
+    Start-Existing 'cardo-haproxy'
+}
+else {
+    Write-Host '创建 HAProxy 容器...'
+    & $podman create --name cardo-haproxy --network cardo `
+        -p 9088:9088 `
+        -p 8404:8404 `
+        docker.io/library/haproxy:3.0-alpine | Out-Null
+
+    & $podman cp (Join-Path $repoRoot 'deploy\haproxy\haproxy.cfg') 'cardo-haproxy:/usr/local/etc/haproxy/haproxy.cfg'
+    & $podman start cardo-haproxy | Out-Null
+}
+
+if (Test-ContainerExists 'cardo-fault-proxy') {
+    Start-Existing 'cardo-fault-proxy'
+}
+else {
+    Write-Host '创建故障注入代理容器...'
+    & $podman run -d --name cardo-fault-proxy --network cardo `
+        -p 9281:9281 `
+        -e 'FaultProxy__Target=http://cardo-apisix-b:9180' `
+        -e 'FaultProxy__FailOnWrite=3' `
+        cardo-fault-proxy:local | Out-Null
 }
 
 Write-Host '等待 PostgreSQL 就绪...'
@@ -150,12 +232,35 @@ if (-not $ready) {
     throw 'APISIX Admin API 启动超时，请查看 podman logs cardo-apisix。'
 }
 
+Write-Host '等待 APISIX B Admin API 就绪...'
+$ready = $false
+for ($i = 0; $i -lt 90; $i++) {
+    $status = & curl.exe -s -m 2 -o NUL -w '%{http_code}' `
+        -H 'X-API-KEY: cardo-dev-admin-key-b' `
+        'http://127.0.0.1:9181/apisix/admin/routes' 2>$null
+    if ($LASTEXITCODE -eq 0 -and $status -eq '200') {
+        $ready = $true
+        break
+    }
+
+    Start-Sleep -Seconds 1
+}
+
+if (-not $ready) {
+    throw 'APISIX B Admin API 启动超时，请查看 podman logs cardo-apisix-b。'
+}
+
 Write-Host ''
 Write-Host '依赖环境已就绪：'
 Write-Host "  PostgreSQL   localhost:${PostgresPort}（库 cardo，用户 cardo / cardo）"
 Write-Host '  Mailpit      SMTP localhost:1025，邮件查看 http://127.0.0.1:8025'
-Write-Host '  etcd         localhost:2379（仅供 APISIX 使用）'
-Write-Host '  APISIX 数据面 http://127.0.0.1:9080'
-Write-Host '  APISIX Admin  http://127.0.0.1:9180（X-API-KEY: cardo-dev-admin-key）'
+Write-Host '  etcd A/B     localhost:2379（仅供 APISIX 使用）'
+Write-Host '  APISIX A     http://127.0.0.1:9080，Admin http://127.0.0.1:9180（cardo-dev-admin-key / cardo-dev-viewer-key）'
+Write-Host '  APISIX B     http://127.0.0.1:9081，Admin http://127.0.0.1:9181（cardo-dev-admin-key-b / cardo-dev-viewer-key-b）'
+Write-Host '  HAProxy      http://127.0.0.1:9088（统计 http://127.0.0.1:8404）'
+Write-Host '  上游 A/B     cardo-upstream-a / cardo-upstream-b:8080'
+Write-Host '  故障代理     http://127.0.0.1:9281（第 3 个写请求返回 500）'
 Write-Host ''
 Write-Host '启动控制面板：dotnet run --project src/Cardo.Host'
+Write-Host '准备 bearer 压测令牌：pwsh tools/m2-seed-token.ps1'
+Write-Host '演示：pwsh tools/m2-demo.ps1；压测：pwsh tools/m2-load.ps1'

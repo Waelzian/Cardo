@@ -1,11 +1,17 @@
 import {
   AppWindow,
   Boxes,
+  CloudUpload,
   Fingerprint,
+  GitCompareArrows,
   KeyRound,
+  Layers,
   LayoutDashboard,
+  Network,
   PanelLeftClose,
   PanelLeftOpen,
+  Route,
+  Server,
   Settings,
   ShieldCheck,
   Users,
@@ -29,6 +35,40 @@ type NavItem = {
 
 const overview: NavItem[] = [
   { to: "/overview", labelKey: "nav.overview", icon: LayoutDashboard, permission: "platform.read" },
+];
+
+const gateway: NavItem[] = [
+  {
+    to: "/gateway/environments",
+    labelKey: "nav.gatewayEnvironments",
+    icon: Network,
+    permission: "gateway.read",
+  },
+  {
+    to: "/gateway/applications",
+    labelKey: "nav.gatewayApplications",
+    icon: Layers,
+    permission: "gateway.read",
+  },
+  { to: "/gateway/routes", labelKey: "nav.gatewayRoutes", icon: Route, permission: "gateway.read" },
+  {
+    to: "/gateway/upstreams",
+    labelKey: "nav.gatewayUpstreams",
+    icon: Server,
+    permission: "gateway.read",
+  },
+  {
+    to: "/gateway/releases",
+    labelKey: "nav.gatewayReleases",
+    icon: CloudUpload,
+    permission: "gateway.read",
+  },
+  {
+    to: "/gateway/drift",
+    labelKey: "nav.gatewayDrift",
+    icon: GitCompareArrows,
+    permission: "gateway.read",
+  },
 ];
 
 const identity: NavItem[] = [
@@ -75,6 +115,7 @@ export function Rail({ collapsed, onToggle }: { collapsed: boolean; onToggle: ()
     items.filter((item) => !item.permission || hasPermission(user, item.permission));
 
   const identityItems = visible(identity);
+  const gatewayItems = visible(gateway);
   const platformItems = visible(platform);
 
   return (
@@ -86,6 +127,12 @@ export function Rail({ collapsed, onToggle }: { collapsed: boolean; onToggle: ()
 
       <nav className="rail-nav" aria-label={t("nav.primary")}>
         {overview.map((item) => (
+          <RailLink key={item.to} item={item} label={t(item.labelKey)} />
+        ))}
+
+        {gatewayItems.length > 0 ? <div className="rail-group">{t("nav.gateway")}</div> : null}
+
+        {gatewayItems.map((item) => (
           <RailLink key={item.to} item={item} label={t(item.labelKey)} />
         ))}
 

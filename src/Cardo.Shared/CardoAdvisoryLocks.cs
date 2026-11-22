@@ -12,4 +12,14 @@ public static class CardoAdvisoryLocks
     /// 保证引用检查与删除、路由创建与资源检查互相串行化。
     /// </summary>
     public const long Configuration = 0x4D43363039475457;
+
+    /// <summary>
+    /// 按部署派生的 advisory lock，串行化同一部署的发布创建、克隆目标与凭据变更。
+    /// 不同部署互不阻塞；锁随事务提交或回滚释放。
+    /// </summary>
+    public static long ForDeployment(Guid deploymentId)
+    {
+        var hash = System.Security.Cryptography.SHA256.HashData(deploymentId.ToByteArray());
+        return BitConverter.ToInt64(hash, 0);
+    }
 }

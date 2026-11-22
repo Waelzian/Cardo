@@ -15,5 +15,6 @@ public sealed class GatewayRoutePolicyConfiguration : IEntityTypeConfiguration<G
         entity.Property(x => x.ResourceIdentifier).HasMaxLength(512);
         entity.Property(x => x.RequiredScopes).IsRequired();
         entity.HasIndex(x => x.Enabled);
+        entity.HasIndex(x => x.DeploymentId);
     }
 }

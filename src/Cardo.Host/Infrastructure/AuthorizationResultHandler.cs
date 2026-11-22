@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Cardo.Identity.Security;
+using Cardo.Platform.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
 

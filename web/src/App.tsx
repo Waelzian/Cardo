@@ -7,6 +7,12 @@ import { SetupGate } from "@/components/portal/SetupGate";
 import { useSession } from "@/hooks/session";
 import { hasPermission, homePathFor } from "@/lib/permissions";
 import { OverviewPage } from "@/pages/overview/OverviewPage";
+import { EnvironmentsPage } from "@/pages/gateway/environments/EnvironmentsPage";
+import { ApplicationsPage } from "@/pages/gateway/applications/ApplicationsPage";
+import { RoutesPage } from "@/pages/gateway/routes/RoutesPage";
+import { UpstreamsPage } from "@/pages/gateway/upstreams/UpstreamsPage";
+import { ReleasesPage } from "@/pages/gateway/releases/ReleasesPage";
+import { DriftPage } from "@/pages/gateway/drift/DriftPage";
 import { UsersPage } from "@/pages/identity/users/UsersPage";
 import { GroupsPage } from "@/pages/identity/groups/GroupsPage";
 import { RolesPage } from "@/pages/identity/roles/RolesPage";
@@ -82,6 +88,7 @@ function PanelGate() {
     "resources.read",
     "signing_keys.read",
     "platform.settings.read",
+    "gateway.read",
   ].some((permission) => hasPermission(user, permission));
 
   return allowed ? <AppShell /> : <Navigate to="/account/profile" replace />;
@@ -133,6 +140,55 @@ export default function App() {
               element={
                 <Guard permission="users.read">
                   <UsersPage />
+                </Guard>
+              }
+            />
+
+            <Route
+              path="/gateway/environments"
+              element={
+                <Guard permission="gateway.read">
+                  <EnvironmentsPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/gateway/applications"
+              element={
+                <Guard permission="gateway.read">
+                  <ApplicationsPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/gateway/routes"
+              element={
+                <Guard permission="gateway.read">
+                  <RoutesPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/gateway/upstreams"
+              element={
+                <Guard permission="gateway.read">
+                  <UpstreamsPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/gateway/releases"
+              element={
+                <Guard permission="gateway.read">
+                  <ReleasesPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/gateway/drift"
+              element={
+                <Guard permission="gateway.read">
+                  <DriftPage />
                 </Guard>
               }
             />

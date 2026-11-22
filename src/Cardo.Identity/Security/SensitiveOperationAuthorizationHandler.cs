@@ -3,6 +3,7 @@ using System.Text.Json;
 using Cardo.Identity.Services;
 using Cardo.Identity.Stores;
 using Cardo.Platform;
+using Cardo.Platform.Security;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.AspNetCore.Authorization;

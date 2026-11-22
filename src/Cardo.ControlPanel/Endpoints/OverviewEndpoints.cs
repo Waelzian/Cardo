@@ -19,6 +19,7 @@ public static class OverviewEndpoints
 
     private static async Task<IResult> GetAsync(
         IdentityOverviewService identity,
+        IGatewayOverviewProvider gateway,
         IClock clock,
         CancellationToken cancellationToken)
     {
@@ -30,6 +31,7 @@ public static class OverviewEndpoints
             "Cardo",
             version,
             clock.UtcNow,
-            await identity.GetAsync(cancellationToken)));
+            await identity.GetAsync(cancellationToken),
+            await gateway.GetAsync(cancellationToken)));
     }
 }

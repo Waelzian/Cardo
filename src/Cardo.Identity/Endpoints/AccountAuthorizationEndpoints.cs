@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Cardo.Identity.Security;
+using Cardo.Platform.Security;
 using Cardo.Identity.Services;
 using Cardo.Shared;
 using Microsoft.AspNetCore.Builder;

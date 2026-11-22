@@ -1,3 +1,5 @@
+import { gatewayZh } from "./gateway";
+
 export const zh = {
   "app.name": "Cardo",
   "app.tagline": "身份 · 流量 · 服务器",
@@ -687,4 +689,5 @@ export const zh = {
 
   "notFound.title": "页面不存在",
   "notFound.body": "该地址没有对应的页面。",
+  ...gatewayZh,
 } as const;

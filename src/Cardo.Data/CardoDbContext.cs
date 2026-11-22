@@ -51,6 +51,34 @@ public sealed class CardoDbContext(DbContextOptions<CardoDbContext> options) : D
 
     public DbSet<GatewayRoutePolicy> GatewayRoutePolicies => Set<GatewayRoutePolicy>();
 
+    public DbSet<ControlEnvironment> ControlEnvironments => Set<ControlEnvironment>();
+
+    public DbSet<GatewayDeployment> GatewayDeployments => Set<GatewayDeployment>();
+
+    public DbSet<DeploymentCredential> DeploymentCredentials => Set<DeploymentCredential>();
+
+    public DbSet<GatewayApplication> GatewayApplications => Set<GatewayApplication>();
+
+    public DbSet<GatewayRoute> GatewayRoutes => Set<GatewayRoute>();
+
+    public DbSet<GatewayUpstreamCluster> GatewayUpstreamClusters => Set<GatewayUpstreamCluster>();
+
+    public DbSet<GatewayDestination> GatewayDestinations => Set<GatewayDestination>();
+
+    public DbSet<ConfigSnapshot> ConfigSnapshots => Set<ConfigSnapshot>();
+
+    public DbSet<SnapshotResource> SnapshotResources => Set<SnapshotResource>();
+
+    public DbSet<GatewayRelease> GatewayReleases => Set<GatewayRelease>();
+
+    public DbSet<ReleaseStep> ReleaseSteps => Set<ReleaseStep>();
+
+    public DbSet<ObservedResource> ObservedResources => Set<ObservedResource>();
+
+    public DbSet<DriftReport> DriftReports => Set<DriftReport>();
+
+    public DbSet<ReconcileRun> ReconcileRuns => Set<ReconcileRun>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
         => modelBuilder.ApplyConfigurationsFromAssembly(typeof(CardoDbContext).Assembly);
 }

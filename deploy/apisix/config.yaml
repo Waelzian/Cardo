@@ -1,4 +1,4 @@
-# Cardo 本地网关部署的 APISIX 配置。生产环境由部署流水线提供，面板不管理 etcd。
+# Cardo 本地网关部署 A 的 APISIX 配置。生产环境由部署流水线提供，面板不管理 etcd。
 apisix:
   node_listen: 9080
   enable_ipv6: false
@@ -18,6 +18,9 @@ deployment:
       - name: admin
         key: cardo-dev-admin-key
         role: admin
+      - name: viewer
+        key: cardo-dev-viewer-key
+        role: viewer
   etcd:
     host:
       - "http://etcd:2379"

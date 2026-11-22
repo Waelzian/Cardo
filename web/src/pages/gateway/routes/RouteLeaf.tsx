@@ -1,0 +1,102 @@
+import type { GatewayRoute } from "@/api/types";
+import { DetailLeaf } from "@/components/layout/DetailLeaf";
+import { useI18n } from "@/i18n/I18nProvider";
+import { formatDateTime } from "@/lib/format";
+
+export function RouteLeaf({
+  route,
+  canWrite,
+  onEdit,
+  onDelete,
+}: {
+  route: GatewayRoute;
+  canWrite: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const { t, lang } = useI18n();
+  const plugins = Object.keys(route.plugins);
+
+  return (
+    <DetailLeaf
+      recordLabel={`${t("gateway.routes.leafRecord")} · ${route.id.slice(0, 8)}`}
+      title={route.name}
+      subtitle={`${route.applicationName} · ${route.path}`}
+      status={{ status: route.enabled ? "active" : "disabled" }}
+      footerLeft="gateway.routes"
+      footerRight={formatDateTime(route.updatedAt, lang)}
+    >
+      <dl className="leaf-meta">
+        <div>
+          <dt>{t("gateway.routes.form.pathType")}</dt>
+          <dd>{route.pathType}</dd>
+        </div>
+        <div>
+          <dt>{t("gateway.routes.form.protection")}</dt>
+          <dd>{route.protection}</dd>
+        </div>
+        <div>
+          <dt>{t("gateway.routes.table.upstream")}</dt>
+          <dd>{route.upstreamClusterName}</dd>
+        </div>
+        <div>
+          <dt>{t("gateway.routes.form.priority")}</dt>
+          <dd className="tnum">{route.priority}</dd>
+        </div>
+        <div>
+          <dt>{t("gateway.routes.form.hosts")}</dt>
+          <dd>{route.hosts.join(", ") || "—"}</dd>
+        </div>
+        <div>
+          <dt>{t("gateway.routes.form.methods")}</dt>
+          <dd>{route.methods.join(", ") || "—"}</dd>
+        </div>
+        <div>
+          <dt>{t("gateway.routes.form.scopes")}</dt>
+          <dd>{route.requiredScopes.join(" ") || "—"}</dd>
+        </div>
+        <div>
+          <dt>{t("gateway.routes.pluginsTitle")}</dt>
+          <dd>{plugins.length === 0 ? t("gateway.routes.pluginsEmpty") : plugins.join(", ")}</dd>
+        </div>
+      </dl>
+
+      {route.warnings.length > 0 ? (
+        <div className="notice" role="status">
+          <b>{t("gateway.routes.warnings")}</b>
+          <ul>
+            {route.warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {canWrite ? (
+        <div className="leaf-actions">
+          <button type="button" className="btn btn-small" onClick={onEdit}>
+            {t("common.edit")}
+          </button>
+          <button type="button" className="btn btn-small btn-quiet" onClick={onDelete}>
+            {t("common.delete")}
+          </button>
+        </div>
+      ) : null}
+
+      <h3>{t("gateway.routes.pluginsTitle")}</h3>
+      {plugins.length === 0 ? (
+        <p className="hint">{t("gateway.routes.pluginsEmpty")}</p>
+      ) : (
+        <ul className="leaf-refs">
+          {plugins.map((plugin) => (
+            <li key={plugin} className="ref ref--medium">
+              <i aria-hidden="true" />
+              <span>{plugin}</span>
+              <b>{Object.keys(route.plugins[plugin] as Record<string, unknown>).length}</b>
+            </li>
+          ))}
+        </ul>
+      )}
+    </DetailLeaf>
+  );
+}

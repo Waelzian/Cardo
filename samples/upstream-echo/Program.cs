@@ -7,6 +7,9 @@ var builder = WebApplication.CreateBuilder(args);
 
 var listenAddress = builder.Configuration["Echo:ListenAddress"] ?? "localhost";
 var listenPort = int.TryParse(builder.Configuration["Echo:ListenPort"], out var parsed) ? parsed : 5090;
+var instance = builder.Configuration["Echo:Instance"]
+               ?? Environment.GetEnvironmentVariable("ECHO_INSTANCE")
+               ?? "upstream-echo";
 
 builder.WebHost.ConfigureKestrel(options =>
 {
@@ -40,6 +43,7 @@ app.Map("/{**path}", (HttpContext context) =>
 
     return Results.Json(new
     {
+        instance,
         method = context.Request.Method,
         path = context.Request.Path.Value,
         authorization,

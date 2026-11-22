@@ -30,6 +30,8 @@ export function OverviewPage() {
   });
 
   const identity = overview.data?.identity;
+  const gateway = overview.data?.gateway;
+  const canGateway = hasPermission(user, "gateway.read");
   const total = identity?.users ?? 0;
   const active = identity?.activeUsers ?? 0;
   const activeRatio = total === 0 ? "—" : `${Math.round((active / total) * 100)}%`;
@@ -95,6 +97,44 @@ export function OverviewPage() {
           </div>
         </section>
 
+        {canGateway ? (
+          <section className="section" aria-labelledby="overview-gateway">
+            <header className="section-head">
+              <div>
+                <h2 id="overview-gateway">{t("nav.gateway")}</h2>
+                <p>{t("gateway.environments.subtitle")}</p>
+              </div>
+              <Link className="btn btn-small btn-quiet" to="/gateway/environments">
+                {t("nav.gatewayEnvironments")}
+              </Link>
+            </header>
+            <div className="overview-rows">
+              <OverviewRow
+                label={t("gateway.environments.summary.environments")}
+                value={gateway?.environments ?? 0}
+              />
+              <OverviewRow
+                label={t("gateway.environments.summary.deployments")}
+                value={gateway?.deployments ?? 0}
+                to="/gateway/environments"
+              />
+              <OverviewRow
+                label={t("gateway.environments.health.healthy")}
+                value={gateway?.healthy ?? 0}
+              />
+              <OverviewRow
+                label={t("gateway.environments.health.unreachable")}
+                value={gateway?.unreachable ?? 0}
+              />
+              <OverviewRow
+                label={t("gateway.drift.status.open")}
+                value={gateway?.pendingDrift ?? 0}
+                to="/gateway/drift"
+              />
+            </div>
+          </section>
+        ) : null}
+
         <section className="section" aria-labelledby="overview-platform">
           <header className="section-head">
             <div>
@@ -148,6 +188,12 @@ export function OverviewPage() {
             </div>
           </header>
           <div className="overview-links">
+            {canGateway ? (
+              <QuickLink to="/gateway/environments" label={t("nav.gatewayEnvironments")} />
+            ) : null}
+            {canGateway ? (
+              <QuickLink to="/gateway/releases" label={t("nav.gatewayReleases")} />
+            ) : null}
             {canUsers ? <QuickLink to="/identity/users" label={t("nav.users")} /> : null}
             {hasPermission(user, "groups.read") ? (
               <QuickLink to="/identity/groups" label={t("nav.groups")} />

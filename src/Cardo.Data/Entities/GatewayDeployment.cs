@@ -1,0 +1,62 @@
+namespace Cardo.Data.Entities;
+
+public static class DeploymentHealthStatuses
+{
+    public const string Unknown = "unknown";
+    public const string Healthy = "healthy";
+    public const string Unreachable = "unreachable";
+    public const string Unauthorized = "unauthorized";
+
+    public static bool IsValid(string value) => value is Unknown or Healthy or Unreachable or Unauthorized;
+}
+
+/// <summary>
+/// 一套 APISIX + etcd 对应一个网关部署。部署是配置与发布单位：
+/// 业务应用、路由、上游、目标、快照与发布都属于部署。
+/// </summary>
+public sealed class GatewayDeployment
+{
+    public Guid Id { get; set; }
+
+    public Guid EnvironmentId { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>APISIX Admin API 基址，仅 http/https；未删除部署间唯一。</summary>
+    public string AdminUrl { get; set; } = string.Empty;
+
+    public string? ApisixVersion { get; set; }
+
+    /// <summary>已启用插件清单的 hash，用于发布预检与升级提示。</summary>
+    public string? PluginInventoryHash { get; set; }
+
+    /// <summary>取值见 <see cref="DeploymentHealthStatuses"/>。</summary>
+    public string LastHealthStatus { get; set; } = DeploymentHealthStatuses.Unknown;
+
+    public int? LastHealthLatencyMs { get; set; }
+
+    /// <summary>不含密钥的健康检查错误摘要。</summary>
+    public string? LastHealthError { get; set; }
+
+    public DateTimeOffset? LastHealthAt { get; set; }
+
+    /// <summary>应运行的发布；漂移期望值来源。</summary>
+    public Guid? TargetReleaseId { get; set; }
+
+    /// <summary>最近一次完全收敛的发布。</summary>
+    public Guid? AppliedReleaseId { get; set; }
+
+    public int SortOrder { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    public Guid? CreatedBy { get; set; }
+
+    public DateTimeOffset? DeletedAt { get; set; }
+
+    public ControlEnvironment? Environment { get; set; }
+
+    public DeploymentCredential? Credential { get; set; }
+}

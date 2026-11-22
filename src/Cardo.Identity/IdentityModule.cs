@@ -1,5 +1,6 @@
 using Cardo.Identity.Endpoints;
 using Cardo.Identity.Security;
+using Cardo.Platform.Security;
 using Cardo.Identity.Security.WebAuthn;
 using Cardo.Identity.Services;
 using Cardo.Identity.Services.Grants;
@@ -85,6 +86,7 @@ public static class IdentityModule
         services.AddScoped<ClientAdminService>();
         services.AddScoped<ResourceAdminService>();
         services.AddScoped<ScopeAdminService>();
+        services.AddScoped<IResourceCatalog, ResourceCatalog>();
         services.AddScoped<SigningKeyAdminService>();
 
         // OIDC 协议

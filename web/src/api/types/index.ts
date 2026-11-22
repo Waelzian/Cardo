@@ -6,3 +6,4 @@ export * from "./settings";
 export * from "./portal";
 export * from "./setup";
 export * from "./overview";
+export * from "./gateway";
