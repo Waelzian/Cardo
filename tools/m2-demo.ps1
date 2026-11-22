@@ -30,7 +30,19 @@ function Invoke-Cardo {
         $params.Body = ($Body | ConvertTo-Json -Depth 12)
     }
 
-    return Invoke-RestMethod @params
+    try {
+        return Invoke-RestMethod @params
+    }
+    catch {
+        $detail = ''
+        if ($_.Exception.Response) {
+            $stream = $_.Exception.Response.GetResponseStream()
+            $reader = New-Object System.IO.StreamReader($stream)
+            $detail = $reader.ReadToEnd()
+        }
+
+        throw "$Method $Path 失败：$($_.Exception.Message) $detail"
+    }
 }
 
 function Wait-Release {
@@ -59,6 +71,19 @@ function Publish {
     $release = Invoke-Cardo POST "/api/gateway/deployments/$DeploymentId/releases" @{ note = $Note }
     Write-Host "  已提交发布 $($release.id)（v$($release.version)）"
     return Wait-Release -DeploymentId $DeploymentId -ReleaseId $release.id
+}
+
+function Publish-IfChanged {
+    param([string]$DeploymentId, [string]$Note)
+
+    try {
+        return Publish -DeploymentId $DeploymentId -Note $Note
+    }
+    catch {
+        if ($_.Exception.Message -notmatch 'no_changes') { throw }
+        Write-Host '  草稿已与运行时一致，跳过发布。'
+        return $null
+    }
 }
 
 function Ensure-Environment {
@@ -126,7 +151,7 @@ function Ensure-Application {
 }
 
 function Ensure-Cluster {
-    param([string]$DeploymentId, [string]$Name, [string]$HostName, [int]$Port)
+    param([string]$DeploymentId, [string]$Name, [string]$HostName, [int]$Port, [string]$Description = 'Demo upstream', [int]$Retries = 1)
 
     $list = Invoke-Cardo GET "/api/gateway/deployments/$DeploymentId/clusters?pageSize=100"
     $cluster = $list.items | Where-Object { $_.name -eq $Name } | Select-Object -First 1
@@ -134,7 +159,7 @@ function Ensure-Cluster {
     if (-not $cluster) {
         $cluster = Invoke-Cardo POST "/api/gateway/deployments/$DeploymentId/clusters" @{
             name                 = $Name
-            description          = 'Demo upstream'
+            description          = $Description
             scheme               = 'http'
             lbType               = 'roundrobin'
             passHost             = 'node'
@@ -142,7 +167,7 @@ function Ensure-Cluster {
             connectTimeout       = 6
             sendTimeout          = 60
             readTimeout          = 60
-            retries              = 1
+            retries              = $Retries
             healthCheckEnabled   = $true
             healthCheckPath      = '/'
             healthCheckInterval  = 5
@@ -154,6 +179,31 @@ function Ensure-Cluster {
     }
 
     $detail = Invoke-Cardo GET "/api/gateway/clusters/$($cluster.id)"
+
+    if ($detail.description -ne $Description -or $detail.retries -ne $Retries) {
+        Invoke-Cardo PUT "/api/gateway/clusters/$($detail.id)" @{
+            cluster = @{
+                name                 = $detail.name
+                description          = $Description
+                scheme               = $detail.scheme
+                lbType               = $detail.lbType
+                passHost             = $detail.passHost
+                upstreamHost         = $detail.upstreamHost
+                connectTimeout       = $detail.connectTimeout
+                sendTimeout          = $detail.sendTimeout
+                readTimeout          = $detail.readTimeout
+                retries              = $Retries
+                healthCheckEnabled   = $detail.healthCheckEnabled
+                healthCheckPath      = $detail.healthCheckPath
+                healthCheckInterval  = $detail.healthCheckInterval
+                healthCheckTimeout   = $detail.healthCheckTimeout
+                healthCheckHealthy   = $detail.healthCheckHealthy
+                healthCheckUnhealthy = $detail.healthCheckUnhealthy
+            }
+            version = $detail.version
+        } | Out-Null
+        Write-Host "  更新上游 $Name（描述/重试）"
+    }
 
     if (($detail.destinations | Where-Object { $_.host -eq $HostName -and $_.port -eq $Port }).Count -eq 0) {
         Invoke-Cardo POST "/api/gateway/clusters/$($cluster.id)/destinations" @{
@@ -171,7 +221,8 @@ function Ensure-Route {
         [string]$ApplicationId,
         [string]$ClusterId,
         [string]$Name,
-        [string]$Path
+        [string]$Path,
+        [int]$Priority = 0
     )
 
     $list = Invoke-Cardo GET "/api/gateway/deployments/$DeploymentId/routes?pageSize=100"
@@ -185,7 +236,7 @@ function Ensure-Route {
         path               = $Path
         pathType           = 'prefix'
         methods            = @('GET')
-        priority           = 0
+        priority           = $Priority
         protection         = 'public'
         requiredScopes     = @()
         upstreamClusterId  = $ClusterId
@@ -199,14 +250,14 @@ function Ensure-Route {
         return $route
     }
 
-    if ($route.path -ne $Path -or -not $route.enabled) {
+    if ($route.path -ne $Path -or $route.priority -ne $Priority -or -not $route.enabled) {
         $routeBody = $payload.Clone()
         $routeBody.Remove('version')
         $route = Invoke-Cardo PUT "/api/gateway/routes/$($route.id)" @{
             route   = $routeBody
             version = $route.version
         }
-        Write-Host "  更新路由 $Name -> $Path"
+        Write-Host "  更新路由 $Name -> $Path (priority $Priority)"
     }
 
     return $route
@@ -244,11 +295,16 @@ $deploymentB = Ensure-Deployment -EnvironmentId $environment.id -Name 'gateway-b
 $app = Ensure-Application -DeploymentId $deploymentA.id -Name 'orders'
 $clusterA = Ensure-Cluster -DeploymentId $deploymentA.id -Name 'orders-upstream-a' -HostName 'upstream-a' -Port 8080
 Ensure-Route -DeploymentId $deploymentA.id -ApplicationId $app.id -ClusterId $clusterA.id -Name 'catalog' -Path '/catalog' | Out-Null
+# HAProxy 在 A/B 之间轮询，需要一条两边都有的路径来演示故障切换。
+Ensure-Route -DeploymentId $deploymentA.id -ApplicationId $app.id -ClusterId $clusterA.id -Name 'shared' -Path '/shared' | Out-Null
 
 $releasesA = Invoke-Cardo GET "/api/gateway/deployments/$($deploymentA.id)/releases?pageSize=100"
 if (($releasesA.items | Where-Object { $_.status -eq 'converged' }).Count -eq 0) {
     Write-Host '发布 A ...'
     Publish -DeploymentId $deploymentA.id -Note 'initial A config' | Out-Null
+}
+else {
+    Publish-IfChanged -DeploymentId $deploymentA.id -Note 'sync A shared route' | Out-Null
 }
 
 # ---------------------------------------------------------------- clone A -> B
@@ -269,6 +325,7 @@ if (($releasesB.items | Where-Object { $_.status -eq 'converged' }).Count -eq 0)
 $appB = Ensure-Application -DeploymentId $deploymentB.id -Name 'orders'
 $clusterB = Ensure-Cluster -DeploymentId $deploymentB.id -Name 'orders-upstream-a' -HostName 'upstream-b' -Port 8080
 Ensure-Route -DeploymentId $deploymentB.id -ApplicationId $appB.id -ClusterId $clusterB.id -Name 'catalog' -Path '/catalog-b' | Out-Null
+Ensure-Route -DeploymentId $deploymentB.id -ApplicationId $appB.id -ClusterId $clusterB.id -Name 'shared' -Path '/shared' | Out-Null
 Write-Host '发布 B 的分叉配置 ...'
 Publish -DeploymentId $deploymentB.id -Note 'B forks path and upstream' | Out-Null
 
@@ -276,10 +333,24 @@ Publish -DeploymentId $deploymentB.id -Note 'B forks path and upstream' | Out-Nu
 Write-Host '演示故障补偿：B 第 3 个写请求失败 ...'
 try { Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:9281/__fault/reset' | Out-Null } catch { }
 Set-AdminUrl -DeploymentId $deploymentB.id -AdminUrl 'http://127.0.0.1:9281'
-$clusterB2 = Ensure-Cluster -DeploymentId $deploymentB.id -Name 'orders-secondary' -HostName 'upstream-a' -Port 8080
-Ensure-Route -DeploymentId $deploymentB.id -ApplicationId $appB.id -ClusterId $clusterB2.id -Name 'catalog-secondary' -Path '/catalog-secondary' | Out-Null
-# 再改一次主路由，保证 apply 至少产生 3 个写请求（第 3 个被注入失败）。
-Ensure-Route -DeploymentId $deploymentB.id -ApplicationId $appB.id -ClusterId $clusterB.id -Name 'catalog' -Path '/catalog-b2' | Out-Null
+
+# 交替 priority / 描述，保证每次重跑都至少有 3 个写请求（第 3 个被注入失败）。
+$routeList = Invoke-Cardo GET "/api/gateway/deployments/$($deploymentB.id)/routes?pageSize=100"
+$catalogRoute = $routeList.items | Where-Object { $_.name -eq 'catalog' } | Select-Object -First 1
+$secondaryRoute = $routeList.items | Where-Object { $_.name -eq 'catalog-secondary' } | Select-Object -First 1
+$catalogPriority = if ($catalogRoute -and $catalogRoute.priority -eq 0) { 10 } else { 0 }
+$secondaryPriority = if ($secondaryRoute -and $secondaryRoute.priority -eq 0) { 10 } else { 0 }
+
+$clusterList = Invoke-Cardo GET "/api/gateway/deployments/$($deploymentB.id)/clusters?pageSize=100"
+$secondaryCluster = $clusterList.items | Where-Object { $_.name -eq 'orders-secondary' } | Select-Object -First 1
+$nextRetries = if ($secondaryCluster -and $secondaryCluster.retries -eq 1) { 2 } else { 1 }
+
+$clusterB2 = Ensure-Cluster -DeploymentId $deploymentB.id -Name 'orders-secondary' -HostName 'upstream-a' -Port 8080 `
+    -Retries $nextRetries
+Ensure-Route -DeploymentId $deploymentB.id -ApplicationId $appB.id -ClusterId $clusterB2.id `
+    -Name 'catalog-secondary' -Path '/catalog-secondary' -Priority $secondaryPriority | Out-Null
+Ensure-Route -DeploymentId $deploymentB.id -ApplicationId $appB.id -ClusterId $clusterB.id `
+    -Name 'catalog' -Path '/catalog-b2' -Priority $catalogPriority | Out-Null
 $failed = Publish -DeploymentId $deploymentB.id -Note 'fault injection demo'
 
 if ($failed.summary.status -ne 'rolled_back') {
@@ -291,16 +362,27 @@ else {
 
 Set-AdminUrl -DeploymentId $deploymentB.id -AdminUrl 'http://127.0.0.1:9181'
 try { Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:9281/__fault/reset' | Out-Null } catch { }
-Publish -DeploymentId $deploymentB.id -Note 'retry after restoring admin url' | Out-Null
+try {
+    Publish -DeploymentId $deploymentB.id -Note 'retry after restoring admin url' | Out-Null
+}
+catch {
+    if ($_.Exception.Message -notmatch 'no_changes') { throw }
+    Write-Host '  草稿已与运行时一致，跳过重发。'
+}
 
 # ---------------------------------------------------------------- drift + reconcile
 Write-Host '制造外部漂移 ...'
 $bRoutes = Invoke-RestMethod -Uri 'http://127.0.0.1:9181/apisix/admin/routes?page_size=100' `
     -Headers @{ 'X-API-KEY' = 'cardo-dev-admin-key-b' }
-$managed = $bRoutes.list | Where-Object { $_.value.labels.'managed-by' -eq 'cardo' } | Select-Object -First 1
+$managed = $bRoutes.list | Where-Object {
+    $_.value.labels.'managed-by' -eq 'cardo' -and $_.value.labels.'cardo-deployment' -eq $deploymentB.id
+} | Select-Object -First 1
 
 if ($managed) {
     $managed.value.priority = [int]$managed.value.priority + 100
+    # APISIX 拒绝 PUT 回只读字段，去掉 create_time / update_time。
+    $managed.value.PSObject.Properties.Remove('create_time')
+    $managed.value.PSObject.Properties.Remove('update_time')
     Invoke-RestMethod -Method Put -Uri "http://127.0.0.1:9181/apisix/admin/routes/$($managed.value.id)" `
         -Headers @{ 'X-API-KEY' = 'cardo-dev-admin-key-b'; 'Content-Type' = 'application/json' } `
         -Body ($managed.value | ConvertTo-Json -Depth 12) | Out-Null

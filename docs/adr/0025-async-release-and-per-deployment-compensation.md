@@ -1,6 +1,6 @@
 # 网关发布异步执行，以运行时为 diff 基准并补偿失败步骤
 
-> 状态：accepted（2026-11-22，按“每部署一份配置”修订）。M2 实施。
+> 状态：accepted（2026-11-22，按“每部署一份配置”修订）。M2 实施。2026-11-22 M2.5 修订：新增系统发布来源、证书单资源发布、凭据同步、密文管线、策略缓存与部署下线。
 
 ## 背景
 
@@ -14,6 +14,10 @@
 - **策略切换**：该部署 `converged` 后，在本地事务里按 `deployment_id` 替换该部署的 `route_policies` 行；失败/回滚期间保持旧策略。
 - **diff 基准**：apply 前用 Viewer key 读取该部署当前受管资源，按 observed 计算新增/更新/删除并捕获 before 体；读取失败算预检失败；与 observed 完全一致返回 `409 no_changes`，不写发布记录。
 - **对账基准**：期望值是该部署的目标发布快照，不是草稿；默认只告警，人工确认后 reconcile 才重新 apply。
+- **发布来源**：`source` 扩展为 `publish`（人工发布草稿）、`rollback`（回滚）、`acme`（证书自动签发/续期）、`credential_sync`（凭据过期/撤销同步）。`acme` 与 `credential_sync` 由系统触发，走同一发布队列与部署租约，分别只 apply/验证证书或凭据资源；`acme` 快照取「当前目标配置 + 新证书」，不改草稿，失败只告警，不阻塞业务发布。`system_managed` 写入不进入变更集差异；仅证书/仅凭据的系统发布不切换 `route_policies`。
+- **密文管线**：`ssl` 私钥、`credential` key 与插件 schema 声明 `encrypt_fields` 的字段不进入快照 body、发布步骤、观测表或日志；草稿密钥存 `gateway.plugin_secrets`，发布时合并进 `snapshot_secrets`（Data Protection 加密），apply/补偿按快照引用解密，回滚使用历史快照对应的密文。
+- **策略缓存**：IdentityEdge 的路由策略缓存默认 10 秒，且不得超过内部 JWT 寿命；策略切换仍在 apply + 读回验证之后（fail-closed 窗口保留）。
+- **部署下线**：删除部署时先停用该部署 `route_policies`，再逆序删除受管资源；数据库记录保留 90 天。下线动作需要 `gateway.publish` + step-up，并写发布/审计记录；APISIX 不可达时阻断下线。
 
 ## 考虑过的替代方案
 
@@ -27,4 +31,5 @@
 - 发布与对账都需要 Viewer key；部署创建时必须同时提供 Admin 与 Viewer 两把 key。
 - 每个部署独立发布、独立回滚、独立漂移；不存在“全部部署收敛”的全局状态。
 - 发布记录、步骤与补偿结果成为主要追溯依据；审计事件同步写入，但不替代发布记录。
+- ACME 续期会产生独立发布记录，版本号递增但草稿不变；回滚可以选择任意历史快照，证书私钥与凭据 key 从该快照的 `snapshot_secrets` 恢复。
 - 克隆生成的新路由 ID 让 `route_policies` 继续按 `route_id` 全局唯一，边缘契约不变。

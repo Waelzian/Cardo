@@ -1,6 +1,6 @@
 # 业务应用持有授权资源，路由持有 Scope 与方法约束
 
-> 状态：accepted（2026-11-22）。M2 实施。
+> 状态：accepted（2026-11-22）。M2 实施。2026-11-22 M2.5 修订：方法级 Scope 映射取代单方法约束，新增 `api_key` 保护类型。
 
 ## 背景
 
@@ -10,21 +10,21 @@
 
 - **配置归属**：业务应用、路由、上游集群、目标实例属于一个网关部署；环境只做分组，部署是配置与发布单位（见 [ADR-0022](0022-per-deployment-gateway-config.md)）。
 - **业务应用可选绑定一个业务资源**（从 IdP 已有资源中选择，不自动创建）；应用因此承担授权受众语义，但仍不是 OIDC 客户端，也不是 APISIX service。
-- **路由声明保护类型与必需 Scope**：Scope 必须属于所属应用的资源；`public` 路由不绑定资源、不要求 Scope。
-- **方法约束**：带非空 Scope 的 `bearer` 路由只允许匹配一个 HTTP 方法；Scope 为空的 `bearer` 路由（只要求认证）可以匹配多个方法。v1 不做按方法的 Scope 映射，边缘读模型保持“一条路由一组必需 Scope”。
-- **编译产物不变**：仍按路由生成 `gateway.route_policies`（`route_id → protection / resource / required_scopes`），IdentityEdge 的读模型与缓存语义不变。
-- **`session` 保护类型第一版不交付**：字段保留但界面不可选；浏览器会话保护（cookie → forward-auth → 登录跳转）列入 M5。M2 只交付 `bearer` 与 `public`。
+- **路由声明保护类型与必需 Scope**：Scope 必须属于所属应用的资源；`public` 路由不绑定资源、不要求 Scope；M2.5 起新增 `api_key` 保护类型，它不要求 Scope，授权语义由路由绑定的消费者白名单决定（见 [ADR-0028](0028-api-key-consumers.md)）。
+- **方法级 Scope 映射**：一条 `bearer` 路由可以匹配多个方法，`route_policies` 按方法保存各自的必需 Scope（如 `GET → orders:read`、`POST → orders:write`）；`HEAD` 复用 `GET` 映射，未映射的方法一律 403；非空映射必须显式声明 `methods`，不能依赖空 `methods` 的"匹配所有"语义；Scope 为空的 `bearer` 路由（只要求认证）匹配方法不受限。启用 `cors` 的 HTTP 路由在编译期自动补 `OPTIONS`，预检由 cors 插件短路，不进入身份边缘。
+- **编译产物**：仍按路由生成 `gateway.route_policies`，但 `required_scopes` 从空格分隔串改为「方法 → Scope 列表」映射；`api_key` 行只记录保护类型，不带资源与 Scope；L4 路由不写 `route_policies`。
+- **`session` 保护类型第一版不交付**：字段保留但界面不可选；浏览器会话保护（cookie → forward-auth → 登录跳转）列入 M5。M2.5 交付 `bearer`、`public` 与 `api_key`。
 
 ## 考虑过的替代方案
 
 - **资源与 Scope 都留在路由**：重复配置、易写错，且应用没有身份语义。否决。
 - **Scope 上移到应用或资源**：只能取并集或交集，前者破坏最小权限，后者等于网关不做授权。否决。
-- **按方法配置 Scope**：表达能力更强，但需要把请求方法加入 forward-auth 契约与边缘读模型；第一版不值得。需要时拆成多条路由。
+- **按方法配置 Scope**：M2 曾以“需要把请求方法加入 forward-auth 契约”为由否决；M2.5 路由支持多方法与 `vars` 后，单方法约束会逼用户拆路由、浏览器预检也无法命中，因此改为方法级映射（见上）。
 - **用 cookie forward-auth 实现 `session`**：浏览器失败时拿到 401 而不是登录跳转，达不到 SSO 体验；完整方案需要认证网关式重定向，留给 M5。否决。
 
 ## 后果
 
 - 应用、路由、上游名称在部署内唯一；克隆到另一部署时生成新 ID，名称可以保留。
 - 一个应用服务多个资源时拆成多个应用；应用改绑资源时必须重新校验其所有路由的 Scope，不合法则阻断保存。
-- 带 Scope 的同一路径读写需要建两条路由；这是有意的最小权限代价。
-- `route_policies` 仍是路由级读模型，M1 的边缘契约无需改动；M2 增加 `deployment_id` 以支持按部署替换。
+- 同一路径的读写可以在一条路由内按方法区分 Scope，不再强制拆成两条路由；`OPTIONS` 预检不再被保护类型挡住。
+- `route_policies` 仍是路由级读模型，但每条 bearer 策略携带方法级 Scope 映射；M1 的边缘契约随 M2.5 同步升级。

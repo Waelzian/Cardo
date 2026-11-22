@@ -3,7 +3,7 @@
     [string]$Segment = 'all',
     [string]$BaseUrl = 'http://cardo-haproxy:9088',
     [string]$Token = $env:CARDO_M2_TOKEN,
-    [string]$RoutePath = '/catalog',
+    [string]$RoutePath = '/shared/ping',
     [string]$BearerPath = '/secure/orders',
     [string]$Duration = '60s'
 )
@@ -29,7 +29,8 @@ function Invoke-K6 {
     }
 
     Write-Host "运行 $Script ..."
-    Get-Content -Raw $scriptPath | & $podman run --rm -i `
+    # 显式 UTF8：Windows PowerShell 默认按 ANSI 读取无 BOM 文件，会把中文注释解码坏。
+    Get-Content -Raw -Encoding UTF8 $scriptPath | & $podman run --rm -i `
         --network cardo `
         @envArgs `
         $k6Image run -

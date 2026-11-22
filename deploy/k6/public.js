@@ -2,7 +2,7 @@ import http from "k6/http";
 import { check } from "k6";
 
 const base = __ENV.BASE_URL || "http://127.0.0.1:9088";
-const path = __ENV.ROUTE_PATH || "/catalog";
+const path = __ENV.ROUTE_PATH || "/shared/ping";
 const rate = Number(__ENV.RATE || "5000");
 
 export const options = {

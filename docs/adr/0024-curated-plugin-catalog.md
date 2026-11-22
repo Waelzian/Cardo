@@ -1,6 +1,6 @@
 # 插件目录采用受控类型化表单，不生成通用 schema 表单
 
-> 状态：accepted（2026-11-22）。M2 实施。
+> 状态：superseded by [ADR-0027](0027-plugin-catalog-schema-driven.md)（2026-11-22）。M2 实施；M2.5 改为部署探测 + schema 驱动 + 拒绝清单。
 
 ## 背景
 

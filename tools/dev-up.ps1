@@ -85,20 +85,41 @@ else {
         --listen-client-urls=http://0.0.0.0:2379 | Out-Null
 }
 
-if (Test-ContainerExists 'cardo-apisix') {
-    Start-Existing 'cardo-apisix'
-}
-else {
-    Write-Host '创建 APISIX 容器...'
-    & $podman create --name cardo-apisix --network cardo `
-        -p 9080:9080 `
-        -p 9180:9180 `
-        docker.io/apache/apisix:3.21.0-debian | Out-Null
+# APISIX 用固定 IP：HAProxy 只在启动时解析容器名，重启后 IP 变化会导致后端永久 DOWN。
+function Get-CardoAddress([int]$Suffix) {
+    $subnet = (& $podman network inspect cardo --format '{{range .Subnets}}{{.Subnet}}{{end}}').Trim()
+    $network = $subnet.Split('/')[0]
+    $base = $network.Substring(0, $network.LastIndexOf('.'))
+    return "$base.$Suffix"
 }
 
-# Windows 下 bind mount 依赖 Podman 机器共享目录，统一用 cp 写入并重启，确保 viewer key 生效。
-& $podman cp (Join-Path $repoRoot 'deploy\apisix\config.yaml') 'cardo-apisix:/usr/local/apisix/conf/config.yaml'
-& $podman restart cardo-apisix | Out-Null
+function Ensure-Apisix {
+    param([string]$Name, [int]$HttpPort, [int]$AdminHostPort, [string]$Ip, [string]$ConfigFile)
+
+    if (Test-ContainerExists $Name) {
+        $current = (& $podman inspect $Name --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}').Trim()
+        if ($current -ne $Ip) {
+            # APISIX 本身无状态，路由/上游都在 etcd，重建只换容器。
+            Write-Host "重建 $Name 以固定 IP $Ip ..."
+            & $podman rm -f $Name | Out-Null
+        }
+    }
+
+    if (-not (Test-ContainerExists $Name)) {
+        Write-Host "创建 $Name ..."
+        & $podman create --name $Name --network cardo --ip $Ip `
+            -p "${HttpPort}:${HttpPort}" `
+            -p "${AdminHostPort}:9180" `
+            docker.io/apache/apisix:3.21.0-debian | Out-Null
+    }
+
+    # Windows 下 bind mount 依赖 Podman 机器共享目录，统一用 cp 写入并重启，确保 viewer key 生效。
+    & $podman cp $ConfigFile "${Name}:/usr/local/apisix/conf/config.yaml"
+    & $podman restart $Name | Out-Null
+}
+
+Ensure-Apisix -Name 'cardo-apisix' -HttpPort 9080 -AdminHostPort 9180 `
+    -Ip (Get-CardoAddress 200) -ConfigFile (Join-Path $repoRoot 'deploy\apisix\config.yaml')
 
 # ---- M2: 第二套网关部署、双上游、HAProxy、故障注入代理 ----
 
@@ -117,25 +138,18 @@ else {
         --listen-client-urls=http://0.0.0.0:2379 | Out-Null
 }
 
-if (Test-ContainerExists 'cardo-apisix-b') {
-    Start-Existing 'cardo-apisix-b'
-}
-else {
-    Write-Host '创建 APISIX B 容器...'
-    & $podman create --name cardo-apisix-b --network cardo `
-        -p 9081:9081 `
-        -p 9181:9180 `
-        docker.io/apache/apisix:3.21.0-debian | Out-Null
-}
-
-& $podman cp (Join-Path $repoRoot 'deploy\apisix\config-b.yaml') 'cardo-apisix-b:/usr/local/apisix/conf/config.yaml'
-& $podman restart cardo-apisix-b | Out-Null
+Ensure-Apisix -Name 'cardo-apisix-b' -HttpPort 9081 -AdminHostPort 9181 `
+    -Ip (Get-CardoAddress 201) -ConfigFile (Join-Path $repoRoot 'deploy\apisix\config-b.yaml')
 
 function Ensure-Image([string]$Tag, [string]$Context) {
-    $images = & $podman images --format '{{.Repository}}:{{.Tag}}'
-    if (-not ($images -contains $Tag)) {
+    # podman images 会输出 localhost/<name>:<tag>，用 image exists 判断更可靠。
+    & $podman image exists $Tag *> $null
+    if ($LASTEXITCODE -ne 0) {
         Write-Host "构建镜像 $Tag ..."
-        & $podman build -t $Tag $Context | Out-Null
+        & $podman build -t $Tag $Context
+        if ($LASTEXITCODE -ne 0) {
+            throw "镜像构建失败：$Tag"
+        }
     }
 }
 
@@ -151,13 +165,16 @@ foreach ($echo in @(@{ Name = 'cardo-upstream-a'; Alias = 'upstream-a'; Instance
         Write-Host "创建 $($echo.Name) 容器..."
         & $podman run -d --name $echo.Name --network cardo --network-alias $echo.Alias `
             -e "Echo__Instance=$($echo.Instance)" `
+            -e 'Echo__ListenAddress=0.0.0.0' `
+            -e 'Echo__ListenPort=8080' `
             -e 'ASPNETCORE_URLS=http://0.0.0.0:8080' `
             cardo-upstream-echo:local | Out-Null
     }
 }
 
 if (Test-ContainerExists 'cardo-haproxy') {
-    Start-Existing 'cardo-haproxy'
+    # 启动推迟到 APISIX 就绪之后：否则健康检查会在 APISIX 重启期间把后端判死。
+    Write-Host 'HAProxy 容器已就绪，稍后启动。'
 }
 else {
     Write-Host '创建 HAProxy 容器...'
@@ -167,7 +184,6 @@ else {
         docker.io/library/haproxy:3.0-alpine | Out-Null
 
     & $podman cp (Join-Path $repoRoot 'deploy\haproxy\haproxy.cfg') 'cardo-haproxy:/usr/local/etc/haproxy/haproxy.cfg'
-    & $podman start cardo-haproxy | Out-Null
 }
 
 if (Test-ContainerExists 'cardo-fault-proxy') {
@@ -248,6 +264,14 @@ for ($i = 0; $i -lt 90; $i++) {
 
 if (-not $ready) {
     throw 'APISIX B Admin API 启动超时，请查看 podman logs cardo-apisix-b。'
+}
+
+Write-Host '启动 HAProxy...'
+if (Test-ContainerRunning 'cardo-haproxy') {
+    & $podman restart cardo-haproxy | Out-Null
+}
+else {
+    & $podman start cardo-haproxy | Out-Null
 }
 
 Write-Host ''

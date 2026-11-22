@@ -2,7 +2,7 @@ import http from "k6/http";
 import { check } from "k6";
 
 const base = __ENV.BASE_URL || "http://127.0.0.1:9088";
-const path = __ENV.ROUTE_PATH || "/catalog";
+const path = __ENV.ROUTE_PATH || "/shared/ping";
 const rate = Number(__ENV.RATE || "2000");
 
 // 故障切换：运行期间手动停止一套 APISIX，观察 HAProxy 在 10 秒内转移流量。

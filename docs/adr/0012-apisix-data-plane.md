@@ -1,6 +1,6 @@
 # 网关数据面采用 APISIX 标准模式
 
-> 状态：accepted（2026-11-21）。身份链路与发布原子性待后续 ADR。
+> 状态：accepted（2026-11-21）。身份链路与发布原子性待后续 ADR。2026-11-22 注：插件白名单部分由 [ADR-0027](0027-plugin-catalog-schema-driven.md) 取代；对象映射由 [ADR-0026](0026-gateway-objects-map-to-apisix-resources.md) 明确。
 
 YARP 是反向代理库，不是网关产品：继续在 YARP 上补齐 Kong/APISIX 级核心能力（重试、熔断、加权、服务发现、分布式限流、插件模型）等于重做一条产品线。决定采用 **.NET 控制面板 + APISIX 标准模式（Admin API + etcd）**：控制面板是系统记录与业务模型的唯一入口，APISIX 是数据面实现细节。
 
