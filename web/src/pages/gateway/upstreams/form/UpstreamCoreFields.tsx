@@ -1,5 +1,6 @@
 import { Field } from "@/components/layout/Field";
 import { useI18n } from "@/i18n/I18nProvider";
+import { useGatewayLabels } from "../../shared/gatewayFormat";
 import {
   HASH_ONS,
   LOAD_BALANCERS,
@@ -17,6 +18,7 @@ export function UpstreamCoreFields({
   nameError: string | null;
 }) {
   const { t } = useI18n();
+  const labels = useGatewayLabels();
 
   return (
     <>
@@ -74,7 +76,7 @@ export function UpstreamCoreFields({
             >
               {LOAD_BALANCERS.map((type) => (
                 <option key={type} value={type}>
-                  {type}
+                  {labels.lbType(type)}
                 </option>
               ))}
             </select>
@@ -83,7 +85,10 @@ export function UpstreamCoreFields({
 
         {state.lbType === "chash" ? (
           <>
-            <Field label="hash_on" htmlFor="gateway-cluster-hash-on">
+            <Field
+              label={t("gateway.upstreams.form.hashOn")}
+              htmlFor="gateway-cluster-hash-on"
+            >
               <div className="field">
                 <select
                   id="gateway-cluster-hash-on"
@@ -100,7 +105,7 @@ export function UpstreamCoreFields({
             </Field>
 
             <Field
-              label="hash_key"
+              label={t("gateway.upstreams.form.hashKey")}
               htmlFor="gateway-cluster-hash-key"
               hint={
                 state.hashOn === "consumer"
@@ -127,9 +132,9 @@ export function UpstreamCoreFields({
               value={state.passHost}
               onChange={(event) => patch({ passHost: event.target.value })}
             >
-              <option value="node">node</option>
-              <option value="pass">pass</option>
-              <option value="rewrite">rewrite</option>
+              <option value="node">{labels.passHost("node")}</option>
+              <option value="pass">{labels.passHost("pass")}</option>
+              <option value="rewrite">{labels.passHost("rewrite")}</option>
             </select>
           </div>
         </Field>
@@ -193,7 +198,7 @@ export function UpstreamCoreFields({
         </Field>
 
         <Field
-          label="retry_timeout"
+          label={t("gateway.upstreams.form.retryTimeout")}
           htmlFor="gateway-cluster-retry-timeout"
           hint={t("gateway.upstreams.form.retryTimeoutHint")}
         >

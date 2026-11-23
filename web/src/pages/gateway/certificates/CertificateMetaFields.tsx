@@ -60,8 +60,10 @@ export function CertificateMetaFields({
             disabled={sourceLocked}
             onChange={(event) => onSource(event.target.value)}
           >
-            <option value="manual">manual</option>
-            {allowAcme ? <option value="acme">acme</option> : null}
+            <option value="manual">{t("gateway.certificates.source.manual")}</option>
+            {allowAcme ? (
+              <option value="acme">{t("gateway.certificates.source.acme")}</option>
+            ) : null}
           </select>
         </div>
       </Field>
@@ -78,8 +80,10 @@ export function CertificateMetaFields({
             disabled={usageLocked || acme}
             onChange={(event) => onUsage(event.target.value)}
           >
-            <option value="server">server</option>
-            {!acme ? <option value="client">client</option> : null}
+            <option value="server">{t("gateway.certificates.usage.server")}</option>
+            {!acme ? (
+              <option value="client">{t("gateway.certificates.usage.client")}</option>
+            ) : null}
           </select>
         </div>
       </Field>

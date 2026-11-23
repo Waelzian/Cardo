@@ -1,6 +1,7 @@
 import type { UpstreamCluster } from "@/api/types";
 import { StatusMark } from "@/components/ui/StatusMark";
 import { useI18n } from "@/i18n/I18nProvider";
+import { useGatewayLabels } from "../shared/gatewayFormat";
 
 export function UpstreamsTable({
   rows,
@@ -12,6 +13,7 @@ export function UpstreamsTable({
   onSelect: (id: string) => void;
 }) {
   const { t } = useI18n();
+  const labels = useGatewayLabels();
 
   if (rows.length === 0) {
     return (
@@ -49,8 +51,8 @@ export function UpstreamsTable({
               >
                 <td className="cell-strong">{row.name}</td>
                 <td className="tnum">{row.scheme}</td>
-                <td>{row.lbType}</td>
-                <td>{row.passHost}</td>
+                <td>{labels.lbType(row.lbType)}</td>
+                <td>{labels.passHost(row.passHost)}</td>
                 <td>
                   {active === 0 ? (
                     <StatusMark status="disabled" label={`0 / ${row.destinations.length}`} />

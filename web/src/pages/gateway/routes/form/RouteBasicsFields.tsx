@@ -34,8 +34,8 @@ export function RouteBasicsFields({
                 )
               }
             >
-              <option value="http">http</option>
-              <option value="stream">stream</option>
+              <option value="http">{t("gateway.routes.kind.http")}</option>
+              <option value="stream">{t("gateway.routes.kind.stream")}</option>
             </select>
           </div>
         </Field>

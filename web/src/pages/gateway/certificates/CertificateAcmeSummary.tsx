@@ -1,8 +1,10 @@
 import type { GatewayCertificate } from "@/api/types";
 import { useI18n } from "@/i18n/I18nProvider";
+import { useGatewayLabels } from "../shared/gatewayFormat";
 
 export function CertificateAcmeSummary({ certificate }: { certificate: GatewayCertificate }) {
   const { t } = useI18n();
+  const labels = useGatewayLabels();
 
   return (
     <div className="field-group span-2">
@@ -11,12 +13,12 @@ export function CertificateAcmeSummary({ certificate }: { certificate: GatewayCe
         <div>
           <dt>{t("gateway.certificates.form.source")}</dt>
           <dd>
-            {certificate.source} · {t("gateway.certificates.systemManaged")}
+            {labels.certificateSource(certificate.source)} · {t("gateway.certificates.systemManaged")}
           </dd>
         </div>
         <div>
           <dt>{t("gateway.certificates.form.usage")}</dt>
-          <dd>{certificate.usage}</dd>
+          <dd>{labels.certificateUsage(certificate.usage)}</dd>
         </div>
         <div>
           <dt>{t("gateway.certificates.form.domains")}</dt>

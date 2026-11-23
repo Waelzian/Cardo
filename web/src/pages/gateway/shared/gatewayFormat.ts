@@ -30,6 +30,40 @@ const run: Record<string, { status: MarkStatus; key: MessageKey }> = {
   inconsistent: { status: "disabled", key: "gateway.drift.runs.status.inconsistent" },
 };
 
+const routeKindKeys: Record<string, MessageKey> = {
+  http: "gateway.routes.kind.http",
+  stream: "gateway.routes.kind.stream",
+};
+
+const protectionKeys: Record<string, MessageKey> = {
+  bearer: "gateway.routes.form.bearer",
+  public: "gateway.routes.form.public",
+  api_key: "gateway.routes.form.apiKey",
+};
+
+const certificateUsageKeys: Record<string, MessageKey> = {
+  server: "gateway.certificates.usage.server",
+  client: "gateway.certificates.usage.client",
+};
+
+const certificateSourceKeys: Record<string, MessageKey> = {
+  manual: "gateway.certificates.source.manual",
+  acme: "gateway.certificates.source.acme",
+};
+
+const lbTypeKeys: Record<string, MessageKey> = {
+  roundrobin: "gateway.upstreams.lb.roundrobin",
+  least_conn: "gateway.upstreams.lb.least_conn",
+  chash: "gateway.upstreams.lb.chash",
+  ewma: "gateway.upstreams.lb.ewma",
+};
+
+const passHostKeys: Record<string, MessageKey> = {
+  node: "gateway.upstreams.form.node",
+  pass: "gateway.upstreams.form.pass",
+  rewrite: "gateway.upstreams.form.rewrite",
+};
+
 export function useGatewayLabels() {
   const { t } = useI18n();
 
@@ -69,6 +103,30 @@ export function useGatewayLabels() {
         : value === false
           ? t("gateway.environments.stream.unsupported")
           : t("gateway.environments.stream.unknown"),
+    routeKind: (value: string) => {
+      const key = routeKindKeys[value];
+      return key ? t(key) : value;
+    },
+    protection: (value: string) => {
+      const key = protectionKeys[value];
+      return key ? t(key) : value;
+    },
+    certificateUsage: (value: string) => {
+      const key = certificateUsageKeys[value];
+      return key ? t(key) : value;
+    },
+    certificateSource: (value: string) => {
+      const key = certificateSourceKeys[value];
+      return key ? t(key) : value;
+    },
+    lbType: (value: string) => {
+      const key = lbTypeKeys[value];
+      return key ? t(key) : value;
+    },
+    passHost: (value: string) => {
+      const key = passHostKeys[value];
+      return key ? t(key) : value;
+    },
   };
 }
 

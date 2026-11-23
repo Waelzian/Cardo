@@ -1,6 +1,7 @@
 import type { GatewayRoute } from "@/api/types";
 import { StatusMark } from "@/components/ui/StatusMark";
 import { useI18n } from "@/i18n/I18nProvider";
+import { useGatewayLabels } from "../shared/gatewayFormat";
 
 export function RoutesTable({
   rows,
@@ -12,6 +13,7 @@ export function RoutesTable({
   onSelect: (id: string) => void;
 }) {
   const { t } = useI18n();
+  const labels = useGatewayLabels();
 
   if (rows.length === 0) {
     return (
@@ -58,12 +60,12 @@ export function RoutesTable({
                   </div>
                 </td>
                 <td>
-                  <span className="tag">{row.kind}</span>
+                  <span className="tag">{labels.routeKind(row.kind)}</span>
                 </td>
                 <td>{row.applicationName}</td>
                 <td className="tnum">{matching}</td>
                 <td>
-                  <span className="tag">{row.protection}</span>
+                  <span className="tag">{labels.protection(row.protection)}</span>
                   {row.consumerBinding ? (
                     <span className="muted">
                       {" "}

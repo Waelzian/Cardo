@@ -2,6 +2,7 @@ import type { GatewayCertificate } from "@/api/types";
 import { StatusMark } from "@/components/ui/StatusMark";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
+import { useGatewayLabels } from "../shared/gatewayFormat";
 import { certificateHosts, certificateStatus } from "./certificateFormat";
 
 export function CertificatesTable({
@@ -14,6 +15,7 @@ export function CertificatesTable({
   onSelect: (id: string) => void;
 }) {
   const { t, lang } = useI18n();
+  const labels = useGatewayLabels();
 
   if (rows.length === 0) {
     return (
@@ -56,11 +58,11 @@ export function CertificatesTable({
                   </div>
                 </td>
                 <td>
-                  <span className="tag">{row.usage}</span>
+                  <span className="tag">{labels.certificateUsage(row.usage)}</span>
                 </td>
                 <td>
                   <span className={row.systemManaged ? "tag" : "tag tag--dim"}>
-                    {row.source}
+                    {labels.certificateSource(row.source)}
                   </span>
                 </td>
                 <td>{certificateHosts(row.snis, row.acmeDomains)}</td>

@@ -2,6 +2,7 @@ import type { GatewayCertificate } from "@/api/types";
 import { DetailLeaf } from "@/components/layout/DetailLeaf";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
+import { useGatewayLabels } from "../shared/gatewayFormat";
 import { certificateHosts, certificateStatus } from "./certificateFormat";
 
 export function CertificateLeaf({
@@ -24,13 +25,14 @@ export function CertificateLeaf({
   onDelete: () => void;
 }) {
   const { t, lang } = useI18n();
+  const labels = useGatewayLabels();
   const status = certificateStatus(certificate.status);
 
   return (
     <DetailLeaf
       recordLabel={`${t("gateway.certificates.leafRecord")} · ${certificate.id.slice(0, 8)}`}
       title={certificate.name}
-      subtitle={`${certificate.usage} · ${certificate.source}`}
+      subtitle={`${labels.certificateUsage(certificate.usage)} · ${labels.certificateSource(certificate.source)}`}
       status={{ status: status.status, label: t(status.key) }}
       footerLeft="gateway.certificates"
       footerRight={formatDateTime(certificate.updatedAt, lang)}
@@ -38,12 +40,12 @@ export function CertificateLeaf({
       <dl className="leaf-meta">
         <div>
           <dt>{t("gateway.certificates.table.usage")}</dt>
-          <dd>{certificate.usage}</dd>
+          <dd>{labels.certificateUsage(certificate.usage)}</dd>
         </div>
         <div>
           <dt>{t("gateway.certificates.table.source")}</dt>
           <dd>
-            {certificate.source}
+            {labels.certificateSource(certificate.source)}
             {certificate.systemManaged ? ` · ${t("gateway.certificates.systemManaged")}` : ""}
           </dd>
         </div>

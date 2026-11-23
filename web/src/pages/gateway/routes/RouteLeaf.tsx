@@ -2,6 +2,7 @@ import type { GatewayRoute } from "@/api/types";
 import { DetailLeaf } from "@/components/layout/DetailLeaf";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
+import { useGatewayLabels } from "../shared/gatewayFormat";
 
 export function RouteLeaf({
   route,
@@ -15,6 +16,7 @@ export function RouteLeaf({
   onDelete: () => void;
 }) {
   const { t, lang } = useI18n();
+  const labels = useGatewayLabels();
   const plugins = Object.keys(route.plugins);
   const stream = route.kind === "stream";
   const binding = route.consumerBinding;
@@ -32,17 +34,17 @@ export function RouteLeaf({
           : `${route.applicationName} · ${route.paths.map((path) => path.value).join(", ")}`
       }
       status={{ status: route.enabled ? "active" : "disabled" }}
-      footerLeft={`gateway.routes · ${route.kind}`}
+      footerLeft={`gateway.routes · ${labels.routeKind(route.kind)}`}
       footerRight={formatDateTime(route.updatedAt, lang)}
     >
       <dl className="leaf-meta">
         <div>
           <dt>{t("gateway.routes.form.kind")}</dt>
-          <dd>{route.kind}</dd>
+          <dd>{labels.routeKind(route.kind)}</dd>
         </div>
         <div>
           <dt>{t("gateway.routes.form.protection")}</dt>
-          <dd>{route.protection}</dd>
+          <dd>{labels.protection(route.protection)}</dd>
         </div>
         <div>
           <dt>{t("gateway.routes.table.upstream")}</dt>

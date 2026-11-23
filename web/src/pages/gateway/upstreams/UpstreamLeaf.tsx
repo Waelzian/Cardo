@@ -3,6 +3,7 @@ import { DetailLeaf } from "@/components/layout/DetailLeaf";
 import { StatusMark } from "@/components/ui/StatusMark";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
+import { useGatewayLabels } from "../shared/gatewayFormat";
 
 export function UpstreamLeaf({
   cluster,
@@ -22,12 +23,13 @@ export function UpstreamLeaf({
   onDeleteDestination: (destination: Destination) => void;
 }) {
   const { t, lang } = useI18n();
+  const labels = useGatewayLabels();
 
   return (
     <DetailLeaf
       recordLabel={`${t("gateway.upstreams.leafRecord")} · ${cluster.id.slice(0, 8)}`}
       title={cluster.name}
-      subtitle={`${cluster.scheme} · ${cluster.lbType} · ${cluster.passHost}`}
+      subtitle={`${cluster.scheme} · ${labels.lbType(cluster.lbType)} · ${labels.passHost(cluster.passHost)}`}
       footerLeft="gateway.upstream_clusters"
       footerRight={formatDateTime(cluster.updatedAt, lang)}
     >
