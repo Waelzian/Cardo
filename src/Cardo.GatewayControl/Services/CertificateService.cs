@@ -19,28 +19,32 @@ public sealed class CertificateService(
     DeploymentService deployments,
     GatewaySecretProtector protector,
     Background.AcmeIssuanceQueue issuanceQueue,
+    CertificateUsageService usage,
     AuditEventWriter audit,
     IClock clock)
 {
     public async Task<PagedResponse<CertificateResponse>> ListAsync(
         Guid deploymentId,
-        string? usage,
-        string? source,
+        string? usageFilter,
+        string? sourceFilter,
+        string? statusFilter,
         PageQuery query,
         CancellationToken cancellationToken)
     {
         await deployments.FindAsync(deploymentId, cancellationToken);
 
-        var data = db.GatewayCertificates.Where(x => x.DeploymentId == deploymentId);
+        var data = db.GatewayCertificates
+            .Include(x => x.AcmeIssuer)
+            .Where(x => x.DeploymentId == deploymentId);
 
-        if (!string.IsNullOrWhiteSpace(usage))
+        if (!string.IsNullOrWhiteSpace(usageFilter))
         {
-            data = data.Where(x => x.Usage == usage);
+            data = data.Where(x => x.Usage == usageFilter);
         }
 
-        if (!string.IsNullOrWhiteSpace(source))
+        if (!string.IsNullOrWhiteSpace(sourceFilter))
         {
-            data = data.Where(x => x.Source == source);
+            data = data.Where(x => x.Source == sourceFilter);
         }
 
         if (query.NormalizedSearch is { } search)
@@ -48,22 +52,39 @@ public sealed class CertificateService(
             data = data.Where(x => EF.Functions.ILike(x.Name, $"%{search}%"));
         }
 
-        var total = await data.CountAsync(cancellationToken);
         var certificates = await data
             .OrderBy(x => x.Name)
-            .Skip((query.NormalizedPage - 1) * query.NormalizedPageSize)
-            .Take(query.NormalizedPageSize)
             .ToListAsync(cancellationToken);
 
-        return new PagedResponse<CertificateResponse>(
-            certificates.Select(x => ToResponse(db, x)).ToList(),
-            total);
+        var orders = await LoadActiveOrdersAsync(
+            certificates.Select(x => x.Id).ToList(),
+            cancellationToken);
+        var now = clock.UtcNow;
+
+        var rows = certificates
+            .Select(certificate => new
+            {
+                Certificate = certificate,
+                Status = CertificateLifecycle.EffectiveStatus(certificate, now),
+                Order = orders.GetValueOrDefault(certificate.Id),
+            })
+            .Where(row => MatchesStatusFilter(row.Certificate, row.Status, row.Order, statusFilter))
+            .ToList();
+
+        var items = rows
+            .Skip((query.NormalizedPage - 1) * query.NormalizedPageSize)
+            .Take(query.NormalizedPageSize)
+            .Select(row => ToResponse(row.Certificate, now, row.Order))
+            .ToList();
+
+        return new PagedResponse<CertificateResponse>(items, rows.Count);
     }
 
     public async Task<CertificateResponse> GetAsync(Guid id, CancellationToken cancellationToken)
     {
         var certificate = await FindAsync(id, cancellationToken);
-        return ToResponse(db, certificate);
+        var order = await FindActiveOrderAsync(id, cancellationToken);
+        return ToResponse(certificate, clock.UtcNow, order);
     }
 
     public async Task<CertificateResponse> CreateAsync(
@@ -111,7 +132,7 @@ public sealed class CertificateService(
             issuanceQueue.Enqueue(certificate.Id);
         }
 
-        return ToResponse(db, certificate);
+        return await GetAsync(certificate.Id, cancellationToken);
     }
 
     public async Task<CertificateResponse> UpdateAsync(
@@ -122,6 +143,12 @@ public sealed class CertificateService(
     {
         var certificate = await FindAsync(id, cancellationToken);
         RowVersion.Apply(db, certificate, request.Version);
+
+        if (request.Certificate.Source is { } source
+            && source != certificate.Source)
+        {
+            throw BusinessErrorException.Invalid("source_immutable", "证书来源创建后不可更改。");
+        }
 
         if (certificate.SystemManaged)
         {
@@ -153,6 +180,7 @@ public sealed class CertificateService(
             var values = CertificateRules.Validate(request.Certificate, isCreate: false);
             await EnsureNameAvailableAsync(certificate.DeploymentId, id, values.Name, cancellationToken);
             await ValidateIssuerAsync(values, cancellationToken);
+            await usage.EnsureUpdateAllowedAsync(certificate, values.Snis, values.Usage, cancellationToken);
             Apply(certificate, values, clock.UtcNow);
         }
 
@@ -170,7 +198,8 @@ public sealed class CertificateService(
         }
 
         await WriteAuditAsync("gateway.certificate.updated", certificate.Id, actor, cancellationToken);
-        return ToResponse(db, certificate);
+        var order = await FindActiveOrderAsync(id, cancellationToken);
+        return ToResponse(certificate, clock.UtcNow, order);
     }
 
     public async Task<CertificateResponse> RenewAsync(
@@ -187,27 +216,36 @@ public sealed class CertificateService(
                 "只有 ACME 证书可以立即续期。");
         }
 
+        var deploymentActive = await db.GatewayDeployments.AnyAsync(
+            x => x.Id == certificate.DeploymentId && x.DeletedAt == null,
+            cancellationToken);
+
+        if (!deploymentActive)
+        {
+            throw BusinessErrorException.Conflict("deployment_offline", "网关实例已下线，不能续期证书。");
+        }
+
+        var order = await FindActiveOrderAsync(id, cancellationToken);
+
+        if (order is not null || CertificateLifecycle.IsIssuanceInProgress(certificate.Status))
+        {
+            throw BusinessErrorException.Conflict("issuance_in_progress", "该证书正在签发，不能重复提交。");
+        }
+
+        if (certificate.AcmeIssuer is null || !certificate.AcmeIssuer.Enabled)
+        {
+            throw BusinessErrorException.Invalid("issuer_disabled", "证书签发配置已停用。");
+        }
+
         issuanceQueue.Enqueue(id, renewal: true);
         await WriteAuditAsync("gateway.certificate.renew_requested", id, actor, cancellationToken);
-        return ToResponse(db, certificate);
+        return ToResponse(certificate, clock.UtcNow, order);
     }
 
     public async Task DeleteAsync(Guid id, Actor actor, CancellationToken cancellationToken)
     {
         var certificate = await FindAsync(id, cancellationToken);
-
-        var references = await db.GatewayUpstreamClusters
-            .Where(x => x.TlsClientCertId == id)
-            .Select(x => x.Name)
-            .Take(10)
-            .ToListAsync(cancellationToken);
-
-        if (references.Count > 0)
-        {
-            throw BusinessErrorException.Conflict(
-                "certificate_in_use",
-                $"证书仍被上游集群引用：{string.Join('、', references)}。");
-        }
+        await usage.EnsureDeleteAllowedAsync(certificate, cancellationToken);
 
         db.GatewayCertificates.Remove(certificate);
         await db.SaveChangesAsync(cancellationToken);
@@ -216,6 +254,7 @@ public sealed class CertificateService(
 
     internal async Task<GatewayCertificate> FindAsync(Guid id, CancellationToken cancellationToken)
         => await db.GatewayCertificates
+               .Include(x => x.AcmeIssuer)
                .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
            ?? throw BusinessErrorException.NotFound("证书");
 
@@ -271,36 +310,88 @@ public sealed class CertificateService(
                     protector.ProtectCertificateKey(pair.Key.Trim()),
                     fingerprint));
 
-                notBefore = notBefore is null || pairNotBefore < notBefore ? pairNotBefore : notBefore;
-                notAfter = notAfter is null || pairNotAfter > notAfter ? pairNotAfter : notAfter;
+                notBefore = notBefore is null || pairNotBefore > notBefore ? pairNotBefore : notBefore;
+                notAfter = notAfter is null || pairNotAfter < notAfter ? pairNotAfter : notAfter;
             }
 
             certificate.Pairs = CertificateMaterialJson.Serialize(materials);
             certificate.NotBefore = notBefore;
             certificate.ExpiresAt = notAfter;
-            certificate.Status = StatusFor(notAfter, now);
+            certificate.Status = CertificateStatuses.Issued;
             certificate.LastIssuedAt = now;
         }
     }
 
-    private static string StatusFor(DateTimeOffset? expiresAt, DateTimeOffset now)
+    private static bool MatchesStatusFilter(
+        GatewayCertificate certificate,
+        string effectiveStatus,
+        CertificateOrder? order,
+        string? statusFilter)
     {
-        if (expiresAt is null)
+        if (string.IsNullOrWhiteSpace(statusFilter) || statusFilter == "all")
         {
-            return CertificateStatuses.Issued;
+            return true;
         }
 
-        if (expiresAt <= now)
+        if (statusFilter == "attention")
         {
-            return CertificateStatuses.Expired;
+            return CertificateLifecycle.NeedsAttention(effectiveStatus);
         }
 
-        return expiresAt <= now.AddDays(30)
-            ? CertificateStatuses.Expiring
-            : CertificateStatuses.Issued;
+        if (statusFilter == "issuing")
+        {
+            return CertificateLifecycle.IsIssuanceInProgress(certificate.Status) || order is not null;
+        }
+
+        return effectiveStatus == statusFilter;
     }
 
-    private static CertificateResponse ToResponse(CardoDbContext db, GatewayCertificate certificate)
+    private async Task<CertificateOrder?> FindActiveOrderAsync(
+        Guid certificateId,
+        CancellationToken cancellationToken)
+        => await db.CertificateOrders
+            .AsNoTracking()
+            .Where(x => x.CertificateId == certificateId
+                        && (x.Status == CertificateOrderStatuses.Pending
+                            || x.Status == CertificateOrderStatuses.Ready
+                            || x.Status == CertificateOrderStatuses.Processing
+                            || x.Status == CertificateOrderStatuses.Valid))
+            .OrderByDescending(x => x.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    private async Task<Dictionary<Guid, CertificateOrder>> LoadActiveOrdersAsync(
+        IReadOnlyList<Guid> certificateIds,
+        CancellationToken cancellationToken)
+    {
+        if (certificateIds.Count == 0)
+        {
+            return [];
+        }
+
+        var orders = await db.CertificateOrders
+            .AsNoTracking()
+            .Where(x => certificateIds.Contains(x.CertificateId)
+                        && (x.Status == CertificateOrderStatuses.Pending
+                            || x.Status == CertificateOrderStatuses.Ready
+                            || x.Status == CertificateOrderStatuses.Processing
+                            || x.Status == CertificateOrderStatuses.Valid))
+            .OrderByDescending(x => x.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        var result = new Dictionary<Guid, CertificateOrder>();
+
+        foreach (var order in orders)
+        {
+            result.TryAdd(order.CertificateId, order);
+        }
+
+        return result;
+    }
+
+    private CertificateResponse ToResponse(
+        GatewayCertificate certificate,
+        DateTimeOffset now,
+        CertificateOrder? order)
     {
         var materials = CertificateMaterialJson.Parse(certificate.Pairs)
             .Select(material => new CertificateMaterialResponse(
@@ -323,10 +414,16 @@ public sealed class CertificateService(
             certificate.AcmeIssuerId,
             certificate.AcmeDomains,
             certificate.AutoRenew,
-            certificate.Status,
+            CertificateLifecycle.EffectiveStatus(certificate, now),
             certificate.NotBefore,
             certificate.ExpiresAt,
             certificate.LastIssuedAt,
+            certificate.LastAttemptAt,
+            certificate.RenewalFailures,
+            CertificateLifecycle.RenewalLeadDays(certificate),
+            CertificateLifecycle.RenewalDueAt(certificate),
+            order?.Stage,
+            order?.Status,
             certificate.LastError,
             certificate.CreatedAt,
             certificate.UpdatedAt,

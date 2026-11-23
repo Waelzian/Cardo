@@ -1,4 +1,5 @@
 ﻿using Cardo.Data.Entities;
+using Cardo.GatewayControl.Infrastructure;
 using Cardo.GatewayControl.Models;
 using Cardo.Shared;
 
@@ -20,6 +21,7 @@ public sealed class GatewayCompiler
             .ToList();
 
         DetectConflicts(context, activeRoutes);
+        WarnMissingCertificateCoverage(context, activeRoutes);
 
         var policies = new List<CompiledRoutePolicy>();
 
@@ -75,6 +77,28 @@ public sealed class GatewayCompiler
             hash,
             context.Blocking,
             context.Warnings.Distinct(StringComparer.Ordinal).ToList());
+    }
+
+    private static void WarnMissingCertificateCoverage(
+        CompileContext context,
+        IReadOnlyList<GatewayRoute> routes)
+    {
+        var serverSnis = context.Certificates.Values
+            .Where(x => x.Usage == CertificateUsages.Server)
+            .SelectMany(x => x.Snis)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        foreach (var route in routes.Where(x => x.Kind == RouteKinds.Http && x.Hosts.Count > 0))
+        {
+            var missing = CertificateCoverage.UncoveredHosts(route.Hosts, serverSnis);
+
+            if (missing.Count > 0)
+            {
+                context.Warn(
+                    $"接入规则 {route.Name} 的 Host {string.Join('、', missing)} 没有服务端证书覆盖。");
+            }
+        }
     }
 
     private static void DetectConflicts(CompileContext context, IReadOnlyList<GatewayRoute> routes)

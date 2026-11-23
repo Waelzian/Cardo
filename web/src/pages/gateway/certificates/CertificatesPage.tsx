@@ -6,13 +6,13 @@ import { certificateIssuersApi, certificatesApi, errorMessage } from "@/api";
 import type { GatewayCertificate } from "@/api/types";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SummaryStrip } from "@/components/layout/SummaryStrip";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { hasPermission } from "@/lib/permissions";
+import { CertificateDeleteDialog } from "./CertificateDeleteDialog";
 import { CertificateFormDialog } from "./CertificateFormDialog";
 import { CertificateLeaf } from "./CertificateLeaf";
 import { CertificatesListCard } from "./CertificatesListCard";
@@ -27,6 +27,7 @@ export function CertificatesPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [usage, setUsage] = useState("all");
+  const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [form, setForm] = useState<{ certificate: GatewayCertificate | null } | null>(null);
@@ -42,23 +43,38 @@ export function CertificatesPage() {
     staleTime: 60_000,
   });
 
+  const summary = useQuery({
+    queryKey: ["gateway-certificate-summary", scope.depId],
+    queryFn: () => certificatesApi.summary(scope.depId!),
+    enabled: Boolean(scope.depId),
+    refetchInterval: 30_000,
+  });
+
   const list = useQuery({
-    queryKey: ["gateway-certificates", scope.depId, usage, debounced, page],
+    queryKey: ["gateway-certificates", scope.depId, usage, status, debounced, page],
     queryFn: () =>
       certificatesApi.list(scope.depId!, {
         usage: usage === "all" ? undefined : usage,
+        status: status === "all" ? undefined : status,
         search: debounced || undefined,
         page,
         pageSize: PAGE_SIZE,
       }),
     enabled: Boolean(scope.depId),
     placeholderData: keepPreviousData,
+    refetchInterval: (query) => {
+      const items = query.state.data?.items;
+      const busy = items?.some(
+        (item) => item.status === "pending" || item.status === "issuing",
+      );
+      return busy ? 5_000 : 60_000;
+    },
   });
 
   useEffect(() => {
     setPage(1);
     setSelectedId(null);
-  }, [scope.depId, usage]);
+  }, [scope.depId, usage, status]);
 
   const rows = list.data?.items ?? [];
 
@@ -77,11 +93,19 @@ export function CertificatesPage() {
     queryKey: ["gateway-certificate", selectedId],
     queryFn: () => certificatesApi.get(selectedId!),
     enabled: Boolean(selectedId),
+    refetchInterval: (query) => {
+      const value = query.state.data;
+      return value &&
+        ["pending", "issuing", "sync_failed"].includes(value.status)
+        ? 5_000
+        : 60_000;
+    },
   });
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["gateway-certificates"] });
     queryClient.invalidateQueries({ queryKey: ["gateway-certificate"] });
+    queryClient.invalidateQueries({ queryKey: ["gateway-certificate-summary"] });
     queryClient.invalidateQueries({ queryKey: ["gateway-changeset"] });
   };
 
@@ -90,6 +114,7 @@ export function CertificatesPage() {
     onSuccess: () => {
       notify("success", t("gateway.certificates.deleted"));
       setConfirm(null);
+      setSelectedId(null);
       invalidate();
     },
     onError: (err) => notify("error", errorMessage(err)),
@@ -103,12 +128,6 @@ export function CertificatesPage() {
     },
     onError: (err) => notify("error", errorMessage(err)),
   });
-
-  const server = rows.filter((row) => row.usage === "server").length;
-  const client = rows.filter((row) => row.usage === "client").length;
-  const attention = rows.filter((row) =>
-    ["expiring", "expired", "failed", "sync_failed"].includes(row.status),
-  ).length;
 
   return (
     <div className="page">
@@ -140,10 +159,22 @@ export function CertificatesPage() {
 
       <SummaryStrip
         items={[
-          { label: t("gateway.certificates.title"), value: list.data?.total ?? "—" },
-          { label: t("gateway.certificates.usage.server"), value: server },
-          { label: t("gateway.certificates.usage.client"), value: client },
-          { label: t("gateway.certificates.attention"), value: attention },
+          {
+            label: t("gateway.certificates.title"),
+            value: summary.data?.total ?? list.data?.total ?? "—",
+          },
+          {
+            label: t("gateway.certificates.usage.server"),
+            value: summary.data?.server ?? "—",
+          },
+          {
+            label: t("gateway.certificates.usage.client"),
+            value: summary.data?.client ?? "—",
+          },
+          {
+            label: t("gateway.certificates.attention"),
+            value: summary.data?.attention ?? "—",
+          },
         ]}
       />
 
@@ -162,6 +193,13 @@ export function CertificatesPage() {
           }}
           usage={usage}
           onUsage={setUsage}
+          status={status}
+          onStatus={setStatus}
+          onRefresh={() => {
+            queryClient.invalidateQueries({ queryKey: ["gateway-certificates"] });
+            queryClient.invalidateQueries({ queryKey: ["gateway-certificate-summary"] });
+          }}
+          refreshing={list.isFetching || summary.isFetching}
           page={page}
           onPage={setPage}
         />
@@ -205,9 +243,8 @@ export function CertificatesPage() {
       ) : null}
 
       {confirm ? (
-        <ConfirmDialog
-          title={t("common.delete")}
-          message={t("gateway.certificates.deleteConfirm")}
+        <CertificateDeleteDialog
+          certificate={confirm}
           busy={remove.isPending}
           onConfirm={() => remove.mutate(confirm.id)}
           onClose={() => setConfirm(null)}

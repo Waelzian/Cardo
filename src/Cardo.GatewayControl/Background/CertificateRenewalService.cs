@@ -1,5 +1,6 @@
 ﻿using Cardo.Data;
 using Cardo.Data.Entities;
+using Cardo.GatewayControl.Infrastructure;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -58,7 +59,14 @@ public sealed class CertificateRenewalService(
         var stale = await db.GatewayCertificates
             .Where(x => x.Status == CertificateStatuses.Issuing
                         && (x.LastAttemptAt == null
-                            || x.LastAttemptAt < now.AddMinutes(-15)))
+                            || x.LastAttemptAt < now - AcmeDefaults.StaleAfter)
+                        && x.Deployment != null
+                        && x.Deployment.DeletedAt == null
+                        && !db.CertificateOrders.Any(o => o.CertificateId == x.Id
+                            && (o.Status == CertificateOrderStatuses.Pending
+                                || o.Status == CertificateOrderStatuses.Ready
+                                || o.Status == CertificateOrderStatuses.Processing
+                                || o.Status == CertificateOrderStatuses.Valid)))
             .ToListAsync(cancellationToken);
 
         foreach (var certificate in stale)
@@ -77,7 +85,14 @@ public sealed class CertificateRenewalService(
                         && x.AcmeIssuer.Enabled
                         && x.ExpiresAt != null
                         && x.Status != CertificateStatuses.Issuing
-                        && x.SystemManaged)
+                        && x.SystemManaged
+                        && x.Deployment != null
+                        && x.Deployment.DeletedAt == null
+                        && !db.CertificateOrders.Any(o => o.CertificateId == x.Id
+                            && (o.Status == CertificateOrderStatuses.Pending
+                                || o.Status == CertificateOrderStatuses.Ready
+                                || o.Status == CertificateOrderStatuses.Processing
+                                || o.Status == CertificateOrderStatuses.Valid)))
             .ToListAsync(cancellationToken);
 
         foreach (var certificate in candidates)

@@ -1,4 +1,6 @@
-﻿using System.Threading.Channels;
+﻿using System.Collections.Concurrent;
+using System.Threading.Channels;
+using Cardo.GatewayControl.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -13,8 +15,45 @@ public sealed class AcmeIssuanceQueue(
     private readonly Channel<(Guid CertificateId, bool Renewal)> _queue =
         Channel.CreateUnbounded<(Guid, bool)>();
 
+    private readonly ConcurrentDictionary<Guid, byte> _queued = new();
+    private readonly ConcurrentDictionary<Guid, byte> _inFlight = new();
+
     public void Enqueue(Guid certificateId, bool renewal = false)
-        => _queue.Writer.TryWrite((certificateId, renewal));
+    {
+        if (_queued.ContainsKey(certificateId) || _inFlight.ContainsKey(certificateId))
+        {
+            return;
+        }
+
+        TryEnqueue(certificateId, renewal);
+    }
+
+    /// <summary>
+    /// 允许当前正在签发的证书预约下一次执行；用于订单失败后的立即重下单。
+    /// 队列只有一个消费者，预约项会在当前任务结束后被读取。
+    /// </summary>
+    public void EnqueueAfterCurrent(Guid certificateId, bool renewal = false)
+    {
+        if (_queued.ContainsKey(certificateId))
+        {
+            return;
+        }
+
+        TryEnqueue(certificateId, renewal);
+    }
+
+    private void TryEnqueue(Guid certificateId, bool renewal)
+    {
+        if (!_queued.TryAdd(certificateId, 0))
+        {
+            return;
+        }
+
+        if (!_queue.Writer.TryWrite((certificateId, renewal)))
+        {
+            _queued.TryRemove(certificateId, out _);
+        }
+    }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -26,9 +65,24 @@ public sealed class AcmeIssuanceQueue(
             {
                 var (certificateId, renewal) = await _queue.Reader.ReadAsync(stoppingToken);
 
-                using var scope = scopeFactory.CreateScope();
-                var acme = scope.ServiceProvider.GetRequiredService<Services.AcmeCertificateService>();
-                await acme.IssueAsync(certificateId, renewal, stoppingToken);
+                if (!_inFlight.TryAdd(certificateId, 0))
+                {
+                    _queued.TryRemove(certificateId, out _);
+                    continue;
+                }
+
+                _queued.TryRemove(certificateId, out _);
+
+                try
+                {
+                    using var scope = scopeFactory.CreateScope();
+                    var acme = scope.ServiceProvider.GetRequiredService<Services.AcmeCertificateService>();
+                    await acme.IssueAsync(certificateId, renewal, stoppingToken);
+                }
+                finally
+                {
+                    _inFlight.TryRemove(certificateId, out _);
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -49,10 +103,17 @@ public sealed class AcmeIssuanceQueue(
             .ToListAsync(
                 db.GatewayCertificates
                     .Where(x => x.Source == Cardo.Data.Entities.CertificateSources.Acme
+                                && x.Deployment != null
+                                && x.Deployment.DeletedAt == null
                                 && (x.Status == Cardo.Data.Entities.CertificateStatuses.Pending
                                     || (x.Status == Cardo.Data.Entities.CertificateStatuses.Issuing
                                         && (x.LastAttemptAt == null
-                                            || x.LastAttemptAt < DateTimeOffset.UtcNow.AddMinutes(-15)))))
+                                            || x.LastAttemptAt < DateTimeOffset.UtcNow - AcmeDefaults.StaleAfter))
+                                    || db.CertificateOrders.Any(o => o.CertificateId == x.Id
+                                        && (o.Status == Cardo.Data.Entities.CertificateOrderStatuses.Pending
+                                            || o.Status == Cardo.Data.Entities.CertificateOrderStatuses.Ready
+                                            || o.Status == Cardo.Data.Entities.CertificateOrderStatuses.Processing
+                                            || o.Status == Cardo.Data.Entities.CertificateOrderStatuses.Valid))))
                     .Select(x => x.Id),
                 cancellationToken);
 

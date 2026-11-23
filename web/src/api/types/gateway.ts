@@ -396,10 +396,46 @@ export interface GatewayCertificate {
   notBefore: string | null;
   expiresAt: string | null;
   lastIssuedAt: string | null;
+  lastAttemptAt: string | null;
+  renewalFailures: number;
+  renewalLeadDays: number | null;
+  renewalDueAt: string | null;
+  issuanceStage: string | null;
+  issuanceOrderStatus: string | null;
   lastError: string | null;
   createdAt: string;
   updatedAt: string;
   version: string | null;
+}
+
+export interface CertificateSummary {
+  total: number;
+  server: number;
+  client: number;
+  attention: number;
+  expiring: number;
+  expired: number;
+  failed: number;
+  syncFailed: number;
+  issuing: number;
+}
+
+export interface CertificateUsageReference {
+  id: string;
+  name: string;
+  applicationName: string | null;
+  matchedHosts: string[];
+}
+
+export interface CertificateUsage {
+  certificateId: string;
+  issuanceInProgress: boolean;
+  renewalScheduled: boolean;
+  upstreams: CertificateUsageReference[];
+  routes: CertificateUsageReference[];
+  uncoveredSnis: string[];
+  blockers: string[];
+  warnings: string[];
 }
 
 export interface GatewayConsumer {

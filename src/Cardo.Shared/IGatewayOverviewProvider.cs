@@ -16,6 +16,8 @@ public sealed record GatewayOverview(
     int Healthy,
     int Unreachable,
     int PendingDrift,
+    int CertificatesExpiring,
+    int CertificatesExpired,
     IReadOnlyList<GatewayDeploymentOverview> Items);
 
 public interface IGatewayOverviewProvider

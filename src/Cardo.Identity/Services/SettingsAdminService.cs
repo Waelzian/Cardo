@@ -1,3 +1,4 @@
+using System.Net.Mail;
 using System.Reflection;
 using Cardo.Identity.Contracts;
 using Cardo.Platform;
@@ -50,6 +51,21 @@ public sealed class SettingsAdminService(
             {
                 values[PlatformSettingKeys.SmtpPassword] = request.Smtp.Password;
             }
+        }
+
+        if (request.CertificateAlerts is { } alerts)
+        {
+            var recipients = NormalizeRecipients(alerts.Recipients);
+
+            if (alerts.Enabled && recipients.Count == 0)
+            {
+                throw BusinessErrorException.Invalid(
+                    "certificate_alert_recipients_required",
+                    "启用证书提醒时至少需要一个收件邮箱。");
+            }
+
+            values[PlatformSettingKeys.CertificateAlertEnabled] = Bool(alerts.Enabled);
+            values[PlatformSettingKeys.CertificateAlertRecipients] = string.Join(", ", recipients);
         }
 
         await store.SaveAsync(values, actorId, cancellationToken);
@@ -196,7 +212,10 @@ public sealed class SettingsAdminService(
                 snapshot.Smtp.User,
                 !string.IsNullOrWhiteSpace(snapshot.Smtp.Password),
                 snapshot.Smtp.From,
-                snapshot.Smtp.UseStartTls));
+                snapshot.Smtp.UseStartTls),
+            new CertificateAlertSettingsView(
+                snapshot.CertificateAlerts.Enabled,
+                snapshot.CertificateAlerts.Recipients));
 
     public static SecuritySettingsResponse ToResponse(SecuritySettings settings)
         => new(
@@ -233,4 +252,32 @@ public sealed class SettingsAdminService(
             OidcSettings.MaxRefreshTokenLifetimeDays);
 
     private static string Bool(bool value) => value ? "true" : "false";
+
+    private static IReadOnlyList<string> NormalizeRecipients(IReadOnlyList<string>? values)
+    {
+        var recipients = (values ?? [])
+            .Select(x => x.Trim())
+            .Where(x => x.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (recipients.Count > 20)
+        {
+            throw BusinessErrorException.Invalid(
+                "too_many_alert_recipients",
+                "证书提醒收件人最多 20 个。");
+        }
+
+        foreach (var recipient in recipients)
+        {
+            if (!MailAddress.TryCreate(recipient, out _))
+            {
+                throw BusinessErrorException.Invalid(
+                    "invalid_alert_recipient",
+                    $"证书提醒收件邮箱不合法：{recipient}。");
+            }
+        }
+
+        return recipients;
+    }
 }

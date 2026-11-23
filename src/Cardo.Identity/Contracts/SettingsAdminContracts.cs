@@ -28,15 +28,25 @@ public sealed record PlatformInfoResponse(
     DateTimeOffset ServerTime,
     long UptimeSeconds);
 
+public sealed record CertificateAlertSettingsInput(
+    bool Enabled,
+    IReadOnlyList<string>? Recipients);
+
+public sealed record CertificateAlertSettingsView(
+    bool Enabled,
+    IReadOnlyList<string> Recipients);
+
 public sealed record PlatformSettingsResponse(
     string PlatformName,
     string? PublicBaseUrl,
-    SmtpSettingsView Smtp);
+    SmtpSettingsView Smtp,
+    CertificateAlertSettingsView CertificateAlerts);
 
 public sealed record UpdatePlatformSettingsRequest(
     string PlatformName,
     string PublicBaseUrl,
-    SmtpSettingsInput? Smtp);
+    SmtpSettingsInput? Smtp,
+    CertificateAlertSettingsInput? CertificateAlerts = null);
 
 public sealed record TestEmailRequest(string To);
 

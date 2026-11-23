@@ -37,6 +37,11 @@ internal static class PlatformSettingsBuilder
                 From = Get(rows, PlatformSettingKeys.SmtpFrom),
                 UseStartTls = ReadBool(rows, PlatformSettingKeys.SmtpUseStartTls, true),
             },
+            CertificateAlerts = new CertificateAlertSettings
+            {
+                Enabled = ReadBool(rows, PlatformSettingKeys.CertificateAlertEnabled, false),
+                Recipients = ParseList(Get(rows, PlatformSettingKeys.CertificateAlertRecipients)),
+            },
             Security = new SecuritySettings
             {
                 Registration = new RegistrationSettings
@@ -138,6 +143,14 @@ internal static class PlatformSettingsBuilder
 
     private static bool ReadBool(IReadOnlyDictionary<string, string> rows, string key, bool fallback)
         => bool.TryParse(Get(rows, key), out var value) ? value : fallback;
+
+    private static IReadOnlyList<string> ParseList(string? value)
+        => string.IsNullOrWhiteSpace(value)
+            ? []
+            : value
+                .Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
     private static int ReadInt(IReadOnlyDictionary<string, string> rows, string key, int fallback, int min, int max)
     {

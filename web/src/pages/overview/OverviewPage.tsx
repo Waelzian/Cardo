@@ -131,6 +131,16 @@ export function OverviewPage() {
                 value={gateway?.pendingDrift ?? 0}
                 to="/gateway/drift"
               />
+              <OverviewRow
+                label={t("gateway.certificates.status.expiring")}
+                value={gateway?.certificatesExpiring ?? 0}
+                to="/gateway/certificates"
+              />
+              <OverviewRow
+                label={t("gateway.certificates.status.expired")}
+                value={gateway?.certificatesExpired ?? 0}
+                to="/gateway/certificates"
+              />
             </div>
           </section>
         ) : null}

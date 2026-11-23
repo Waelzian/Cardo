@@ -32,6 +32,19 @@
   line-height: 1.55;
 }
 
+.impact-list {
+  margin: 0;
+  padding-left: 16px;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.impact-list code {
+  color: var(--ink);
+  font-size: 11px;
+}
+
 /* Plugin editor */
 
 .plugin-list {

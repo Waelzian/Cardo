@@ -3,7 +3,7 @@ import { DetailLeaf } from "@/components/layout/DetailLeaf";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
 import { useGatewayLabels } from "../shared/gatewayFormat";
-import { certificateHosts, certificateStatus } from "./certificateFormat";
+import { certificateDaysLeft, certificateHosts, certificateStage, certificateStatus } from "./certificateFormat";
 
 export function CertificateLeaf({
   certificate,
@@ -27,6 +27,14 @@ export function CertificateLeaf({
   const { t, lang } = useI18n();
   const labels = useGatewayLabels();
   const status = certificateStatus(certificate.status);
+  const days = certificateDaysLeft(certificate.expiresAt);
+  const stageKey = certificateStage(certificate.issuanceStage);
+  const issuing =
+    certificate.status === "pending"
+    || certificate.status === "issuing"
+    || ["pending", "ready", "processing", "valid"].includes(
+      certificate.issuanceOrderStatus ?? "",
+    );
 
   return (
     <DetailLeaf
@@ -97,7 +105,44 @@ export function CertificateLeaf({
           <dt>{t("gateway.certificates.table.lastIssued")}</dt>
           <dd className="tnum">{formatDateTime(certificate.lastIssuedAt, lang)}</dd>
         </div>
+        {certificate.source === "acme" ? (
+          <>
+            <div>
+              <dt>{t("gateway.certificates.renewalDue")}</dt>
+              <dd className="tnum">
+                {formatDateTime(certificate.renewalDueAt, lang)}
+                {certificate.renewalLeadDays !== null
+                  ? ` · ${t("gateway.certificates.leadDays", { days: certificate.renewalLeadDays })}`
+                  : ""}
+              </dd>
+            </div>
+            <div>
+              <dt>{t("gateway.certificates.lastAttempt")}</dt>
+              <dd className="tnum">{formatDateTime(certificate.lastAttemptAt, lang)}</dd>
+            </div>
+            <div>
+              <dt>{t("gateway.certificates.renewalFailures")}</dt>
+              <dd className="tnum">{certificate.renewalFailures}</dd>
+            </div>
+            <div>
+              <dt>{t("gateway.certificates.issuanceStage")}</dt>
+              <dd>{stageKey ? t(stageKey) : "—"}</dd>
+            </div>
+          </>
+        ) : null}
       </dl>
+
+      {certificate.status === "expired" && days !== null ? (
+        <div className="notice notice--error" role="status">
+          {t("gateway.certificates.expiredNotice", { days: Math.max(0, -days) })}
+        </div>
+      ) : null}
+
+      {certificate.status === "expiring" && days !== null ? (
+        <div className="notice" role="status">
+          {t("gateway.certificates.expiringNotice", { days: Math.max(0, days) })}
+        </div>
+      ) : null}
 
       {certificate.lastError ? (
         <div className="notice notice--error" role="status">
@@ -117,7 +162,13 @@ export function CertificateLeaf({
             </button>
           ) : null}
           {certificate.source === "acme" ? (
-            <button type="button" className="btn btn-small" onClick={onRenew} disabled={renewing}>
+            <button
+              type="button"
+              className="btn btn-small"
+              onClick={onRenew}
+              disabled={renewing || issuing}
+              title={issuing ? t("gateway.certificates.issuingHint") : undefined}
+            >
               {renewing
                 ? t("gateway.certificates.renewing")
                 : t("gateway.certificates.renew")}

@@ -13,7 +13,8 @@ public static class RouteResponseMapper
     public static RouteResponse ToResponse(
         CardoDbContext db,
         GatewayRoute route,
-        IReadOnlyList<GatewayRoute> siblings)
+        IReadOnlyList<GatewayRoute> siblings,
+        IReadOnlyList<string>? serverSnis = null)
     {
         var plugins = RouteModelJson.ParsePlugins(route.Plugins);
         var paths = RouteModelJson.ParsePaths(route.Paths)
@@ -49,6 +50,13 @@ public static class RouteResponseMapper
             route.Snis.ToHashSet(StringComparer.OrdinalIgnoreCase),
             route.TlsPassthrough,
             plugins);
+
+        var warnings = RouteRules.Warnings(values, route.Id, siblings);
+
+        if (serverSnis is not null)
+        {
+            warnings = [.. warnings, .. CertificateCoverage.Warnings(values, serverSnis)];
+        }
 
         return new RouteResponse(
             route.Id,
@@ -87,7 +95,7 @@ public static class RouteResponseMapper
             route.TlsPassthrough,
             plugins,
             route.Enabled,
-            RouteRules.Warnings(values, route.Id, siblings),
+            warnings,
             route.CreatedAt,
             route.UpdatedAt,
             RowVersion.Read(db, route));

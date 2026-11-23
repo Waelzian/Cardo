@@ -69,6 +69,10 @@ public sealed class CardoDbContext(DbContextOptions<CardoDbContext> options) : D
 
     public DbSet<CertificateIssuer> CertificateIssuers => Set<CertificateIssuer>();
 
+    public DbSet<CertificateOrder> CertificateOrders => Set<CertificateOrder>();
+
+    public DbSet<CertificateAlertState> CertificateAlertStates => Set<CertificateAlertState>();
+
     public DbSet<GatewayConsumer> GatewayConsumers => Set<GatewayConsumer>();
 
     public DbSet<GatewayConsumerGroup> GatewayConsumerGroups => Set<GatewayConsumerGroup>();

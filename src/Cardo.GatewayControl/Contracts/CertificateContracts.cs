@@ -25,10 +25,43 @@ public sealed record CertificateResponse(
     DateTimeOffset? NotBefore,
     DateTimeOffset? ExpiresAt,
     DateTimeOffset? LastIssuedAt,
+    DateTimeOffset? LastAttemptAt,
+    int RenewalFailures,
+    int? RenewalLeadDays,
+    DateTimeOffset? RenewalDueAt,
+    string? IssuanceStage,
+    string? IssuanceOrderStatus,
     string? LastError,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     string? Version);
+
+public sealed record CertificateSummaryResponse(
+    int Total,
+    int Server,
+    int Client,
+    int Attention,
+    int Expiring,
+    int Expired,
+    int Failed,
+    int SyncFailed,
+    int Issuing);
+
+public sealed record CertificateUsageReference(
+    Guid Id,
+    string Name,
+    string? ApplicationName,
+    IReadOnlyList<string> MatchedHosts);
+
+public sealed record CertificateUsageResponse(
+    Guid CertificateId,
+    bool IssuanceInProgress,
+    bool RenewalScheduled,
+    IReadOnlyList<CertificateUsageReference> Upstreams,
+    IReadOnlyList<CertificateUsageReference> Routes,
+    IReadOnlyList<string> UncoveredSnis,
+    IReadOnlyList<string> Blockers,
+    IReadOnlyList<string> Warnings);
 
 public sealed record CertificateUpsertRequest(
     string Name,

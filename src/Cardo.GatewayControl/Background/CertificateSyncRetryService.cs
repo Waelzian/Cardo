@@ -60,7 +60,9 @@ public sealed class CertificateSyncRetryService(
         var certificates = await db.GatewayCertificates
             .Where(x => x.Source == CertificateSources.Acme
                         && x.Status == CertificateStatuses.SyncFailed
-                        && x.Pairs != "[]")
+                        && x.Pairs != "[]"
+                        && x.Deployment != null
+                        && x.Deployment.DeletedAt == null)
             .ToListAsync(cancellationToken);
 
         foreach (var certificate in certificates)
@@ -95,7 +97,7 @@ public sealed class CertificateSyncRetryService(
                                            or System.Security.Cryptography.CryptographicException)
             {
                 logger.LogWarning(ex, "证书 {CertificateId} 系统发布重试仍失败。", certificate.Id);
-                return;
+                continue;
             }
         }
     }

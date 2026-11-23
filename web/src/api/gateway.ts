@@ -18,6 +18,8 @@ import type {
   GatewayRoute,
   CertificateIssuer,
   CertificateIssuerTestResult,
+  CertificateSummary,
+  CertificateUsage,
   GlobalPlugins,
   PagedResponse,
   PluginCatalog,
@@ -341,12 +343,17 @@ export const clustersApi = {
 export const certificatesApi = {
   list: (
     deploymentId: string,
-    query: PagedQuery & { usage?: string; source?: string } = {},
+    query: PagedQuery & { usage?: string; source?: string; status?: string } = {},
   ) =>
     request<PagedResponse<GatewayCertificate>>(
       `/api/gateway/deployments/${deploymentId}/certificates${queryString({ ...query })}`,
     ),
+  summary: (deploymentId: string) =>
+    request<CertificateSummary>(
+      `/api/gateway/deployments/${deploymentId}/certificates/summary`,
+    ),
   get: (id: string) => request<GatewayCertificate>(`/api/gateway/certificates/${id}`),
+  usage: (id: string) => request<CertificateUsage>(`/api/gateway/certificates/${id}/usage`),
   create: (deploymentId: string, payload: CertificatePayload) =>
     request<GatewayCertificate>(`/api/gateway/deployments/${deploymentId}/certificates`, {
       method: "POST",

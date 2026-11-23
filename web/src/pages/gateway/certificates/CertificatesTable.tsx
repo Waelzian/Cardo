@@ -3,7 +3,7 @@ import { StatusMark } from "@/components/ui/StatusMark";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
 import { useGatewayLabels } from "../shared/gatewayFormat";
-import { certificateHosts, certificateStatus } from "./certificateFormat";
+import { certificateDaysLeft, certificateHosts, certificateStatus } from "./certificateFormat";
 
 export function CertificatesTable({
   rows,
@@ -43,6 +43,7 @@ export function CertificatesTable({
           {rows.map((row) => {
             const selected = row.id === selectedId;
             const status = certificateStatus(row.status);
+            const days = certificateDaysLeft(row.expiresAt);
 
             return (
               <tr
@@ -66,7 +67,16 @@ export function CertificatesTable({
                   </span>
                 </td>
                 <td>{certificateHosts(row.snis, row.acmeDomains)}</td>
-                <td className="tnum">{formatDateTime(row.expiresAt, lang)}</td>
+                <td className="tnum">
+                  <div>{formatDateTime(row.expiresAt, lang)}</div>
+                  {days !== null ? (
+                    <div className="hint">
+                      {days < 0
+                        ? t("gateway.certificates.expiredDays", { days: -days })
+                        : t("gateway.certificates.remainingDays", { days })}
+                    </div>
+                  ) : null}
+                </td>
                 <td>
                   <StatusMark status={status.status} label={t(status.key)} />
                 </td>

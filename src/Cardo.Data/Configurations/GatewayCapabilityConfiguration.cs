@@ -72,7 +72,7 @@ public sealed class CertificateIssuerConfiguration : IEntityTypeConfiguration<Ce
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Name).HasMaxLength(100).IsRequired();
         entity.Property(x => x.Provider).HasMaxLength(20).IsRequired();
-        entity.Property(x => x.AcmeDirectory).HasMaxLength(30).IsRequired();
+        entity.Property(x => x.AcmeDirectory).HasMaxLength(255).IsRequired();
         entity.Property(x => x.AccountEmail).HasMaxLength(255).IsRequired();
         entity.Property(x => x.ProviderCredentialsCiphertext).IsRequired();
         entity.HasIndex(x => x.Name).IsUnique();

@@ -82,6 +82,32 @@ namespace Cardo.Data.Migrations
                     b.ToTable("audit_events", "platform");
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.CertificateAlertState", b =>
+                {
+                    b.Property<Guid>("CertificateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("certificate_id");
+
+                    b.Property<DateTimeOffset>("AlertedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("alerted_at");
+
+                    b.Property<string>("AlertedStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("alerted_status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("CertificateId")
+                        .HasName("pk_certificate_alert_states");
+
+                    b.ToTable("certificate_alert_states", "gateway");
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.CertificateIssuer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -101,8 +127,8 @@ namespace Cardo.Data.Migrations
 
                     b.Property<string>("AcmeDirectory")
                         .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
                         .HasColumnName("acme_directory");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -160,6 +186,97 @@ namespace Cardo.Data.Migrations
                             t.HasCheckConstraint("ck_certificate_issuers_directory", "acme_directory IN ('letsencrypt-staging', 'letsencrypt-production') OR acme_directory ~ '^https?://'");
 
                             t.HasCheckConstraint("ck_certificate_issuers_provider", "provider IN ('cloudflare', 'aliyun')");
+                        });
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.CertificateOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CertificateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("certificate_id");
+
+                    b.Property<string>("CertificateKeyCiphertext")
+                        .HasColumnType("text")
+                        .HasColumnName("certificate_key_ciphertext");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<string>("DnsRecords")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("dns_records");
+
+                    b.PrimitiveCollection<List<string>>("Domains")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("domains");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateTimeOffset?>("LastPolledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_polled_at");
+
+                    b.Property<string>("OrderUrl")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("order_url");
+
+                    b.Property<bool>("Renewal")
+                        .HasColumnType("boolean")
+                        .HasColumnName("renewal");
+
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("stage");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_certificate_orders");
+
+                    b.HasIndex("CertificateId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_certificate_orders_certificate_id")
+                        .HasFilter("status NOT IN ('completed', 'failed')");
+
+                    b.HasIndex("CertificateId", "CreatedAt")
+                        .HasDatabaseName("ix_certificate_orders_certificate_id_created_at");
+
+                    b.ToTable("certificate_orders", "gateway", t =>
+                        {
+                            t.HasCheckConstraint("ck_certificate_orders_stage", "stage IN ('order_created', 'dns_created', 'dns_ready', 'challenge_valid', 'ready_to_finalize', 'finalized', 'downloading', 'completed', 'failed')");
+
+                            t.HasCheckConstraint("ck_certificate_orders_status", "status IN ('pending', 'ready', 'processing', 'valid', 'completed', 'failed')");
                         });
                 });
 
@@ -2961,6 +3078,30 @@ namespace Cardo.Data.Migrations
                         .HasDatabaseName("ix_user_groups_normalized_name");
 
                     b.ToTable("user_groups", "identity");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.CertificateAlertState", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.GatewayCertificate", "Certificate")
+                        .WithMany()
+                        .HasForeignKey("CertificateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_certificate_alert_states_gateway_certificates_certificate_id");
+
+                    b.Navigation("Certificate");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.CertificateOrder", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.GatewayCertificate", "Certificate")
+                        .WithMany()
+                        .HasForeignKey("CertificateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_certificate_orders_gateway_certificates_certificate_id");
+
+                    b.Navigation("Certificate");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.Credential", b =>

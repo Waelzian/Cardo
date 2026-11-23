@@ -23,6 +23,10 @@ export function PlatformSettingsForm({ data, canWrite }: Props) {
   const [password, setPassword] = useState("");
   const [from, setFrom] = useState(data.smtp.from ?? "");
   const [startTls, setStartTls] = useState(data.smtp.useStartTls);
+  const [alertEnabled, setAlertEnabled] = useState(data.certificateAlerts.enabled);
+  const [alertRecipients, setAlertRecipients] = useState(
+    data.certificateAlerts.recipients.join(", "),
+  );
   const [testTo, setTestTo] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [testResult, setTestResult] = useState<string | null>(null);
@@ -36,6 +40,8 @@ export function PlatformSettingsForm({ data, canWrite }: Props) {
     setUser(data.smtp.user ?? "");
     setFrom(data.smtp.from ?? "");
     setStartTls(data.smtp.useStartTls);
+    setAlertEnabled(data.certificateAlerts.enabled);
+    setAlertRecipients(data.certificateAlerts.recipients.join(", "));
     setPassword("");
   }, [data]);
 
@@ -55,6 +61,13 @@ export function PlatformSettingsForm({ data, canWrite }: Props) {
               useStartTls: startTls,
             }
           : null,
+        certificateAlerts: {
+          enabled: alertEnabled,
+          recipients: alertRecipients
+            .split(/[,;\n]/)
+            .map((value) => value.trim())
+            .filter(Boolean),
+        },
       }),
     onSuccess: () => {
       notify("success", t("settings.saved"));
@@ -235,6 +248,44 @@ export function PlatformSettingsForm({ data, canWrite }: Props) {
               </button>
               {testResult ? <span className="muted">{testResult}</span> : null}
             </div>
+          ) : null}
+        </div>
+      </section>
+
+      <section className="section">
+        <header className="section-head">
+          <div>
+            <h2>{t("settings.certificateAlerts")}</h2>
+          </div>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={alertEnabled}
+              onChange={(event) => setAlertEnabled(event.target.checked)}
+              disabled={!canWrite}
+            />
+            <span>{t("settings.certificateAlertsEnabled")}</span>
+          </label>
+        </header>
+        <div className="section-body">
+          <Field
+            label={t("settings.certificateAlertRecipients")}
+            htmlFor="certificate-alert-recipients"
+            hint={t("settings.certificateAlertRecipientsHint")}
+          >
+            <div className="field">
+              <textarea
+                id="certificate-alert-recipients"
+                rows={2}
+                value={alertRecipients}
+                onChange={(event) => setAlertRecipients(event.target.value)}
+                disabled={!canWrite || !alertEnabled}
+                placeholder="ops@example.com, security@example.com"
+              />
+            </div>
+          </Field>
+          {alertEnabled && !smtpEnabled ? (
+            <p className="hint">{t("settings.certificateAlertsSmtpHint")}</p>
           ) : null}
         </div>
       </section>

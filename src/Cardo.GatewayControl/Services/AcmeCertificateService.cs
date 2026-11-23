@@ -1,12 +1,10 @@
-﻿using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Cardo.Data;
 using Cardo.Data.Entities;
+using Cardo.GatewayControl.Infrastructure;
 using Cardo.GatewayControl.Models;
 using Cardo.GatewayControl.Security;
-using Cardo.GatewayControl.Security.Dns;
 using Cardo.Platform;
 using Cardo.Shared.Abstractions;
 using Certes;
@@ -18,16 +16,16 @@ using Microsoft.Extensions.Logging;
 namespace Cardo.GatewayControl.Services;
 
 /// <summary>
-/// ACME DNS-01 签发与续期：账户密钥、DNS 凭据与证书私钥都加密保存；
-/// 成功后写证书对象并生成 source=acme 的仅证书系统发布。
+/// ACME DNS-01 签发与续期。订单、DNS 记录与待用证书私钥在关键步骤后落库，
+/// 控制面重启后按订单 URL 继续；超过 24 小时无进展则清理并重新下单。
 /// </summary>
 public sealed class AcmeCertificateService(
     CardoDbContext db,
-    CertificateIssuerService issuers,
-    DnsProviderResolver dnsProviders,
-    DnsPropagation propagation,
+    AcmeContextFactory contexts,
+    AcmeOrderRunner runner,
     GatewaySecretProtector protector,
     CertificateSyncReleaseService systemReleases,
+    Background.AcmeIssuanceQueue issuanceQueue,
     AuditEventWriter audit,
     IClock clock,
     ILogger<AcmeCertificateService> logger)
@@ -58,6 +56,7 @@ public sealed class AcmeCertificateService(
     {
         var certificate = await db.GatewayCertificates
             .Include(x => x.AcmeIssuer)
+            .Include(x => x.Deployment)
             .FirstOrDefaultAsync(x => x.Id == certificateId, cancellationToken);
 
         if (certificate is null
@@ -68,10 +67,59 @@ public sealed class AcmeCertificateService(
         }
 
         var issuer = certificate.AcmeIssuer;
+        var order = await FindActiveOrderAsync(certificateId, cancellationToken);
+
+        if (certificate.Deployment is null || certificate.Deployment.DeletedAt is not null)
+        {
+            if (order is not null)
+            {
+                await FailOrderAsync(
+                    certificate,
+                    order,
+                    issuer,
+                    "网关实例已下线。",
+                    recreate: false,
+                    cancellationToken);
+            }
+
+            return;
+        }
 
         if (!issuer.Enabled)
         {
-            await FailAsync(certificate, "签发配置已停用。", cancellationToken);
+            if (order is not null)
+            {
+                await FailOrderAsync(
+                    certificate,
+                    order,
+                    issuer,
+                    "签发配置已停用。",
+                    recreate: false,
+                    cancellationToken);
+            }
+            else
+            {
+                await FailCertificateAsync(certificate, "签发配置已停用。", cancellationToken);
+            }
+
+            return;
+        }
+
+        if (order is not null)
+        {
+            if (order.UpdatedAt <= clock.UtcNow - AcmeDefaults.OrderMaxAge)
+            {
+                await FailOrderAsync(
+                    certificate,
+                    order,
+                    issuer,
+                    "ACME 订单超过 24 小时没有进展。",
+                    recreate: true,
+                    cancellationToken);
+                return;
+            }
+
+            await ResumeAsync(certificate, issuer, order, cancellationToken);
             return;
         }
 
@@ -80,187 +128,360 @@ public sealed class AcmeCertificateService(
         certificate.LastError = null;
         await db.SaveChangesAsync(cancellationToken);
 
-        var createdRecords = new List<(IDnsProvider Provider, JsonObject Credentials, DnsZone Zone, string Id)>();
+        var isRenewal = renewal && certificate.Pairs != "[]";
+        CertificateOrder? createdOrder = null;
 
         try
         {
-            var credentials = issuers.ReadCredentials(issuer);
-            var provider = dnsProviders.Resolve(issuer.Provider);
-            var accountKey = LoadOrCreateAccountKey(issuer);
+            var session = contexts.Create(issuer);
+            await PersistAccountKeyIfCreatedAsync(issuer, session, cancellationToken);
+            await session.Context.NewAccount(issuer.AccountEmail, true);
 
-            if (db.Entry(issuer).State == EntityState.Modified)
+            var domains = (certificate.AcmeDomains.Count > 0
+                    ? certificate.AcmeDomains
+                    : certificate.Snis)
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (domains.Count == 0)
             {
-                // 账户密钥单独写入，避免与证书更新共享并发令牌。
-                db.Entry(issuer).State = EntityState.Detached;
-                await db.CertificateIssuers
-                    .Where(x => x.Id == issuer.Id)
-                    .ExecuteUpdateAsync(
-                        setters => setters
-                            .SetProperty(x => x.AccountKeyCiphertext, issuer.AccountKeyCiphertext)
-                            .SetProperty(x => x.UpdatedAt, issuer.UpdatedAt),
-                        cancellationToken);
+                throw BusinessErrorException.Conflict(
+                    "acme_domains_missing",
+                    "ACME 证书没有可签发的域名。");
             }
 
-            var directoryUri = DirectoryUri(issuer.AcmeDirectory);
-            var acmeHttp = new HttpClientHandler();
+            var orderContext = await session.Context.NewOrder(domains);
+            var orderUrl = orderContext.Location?.ToString();
 
-            // Pebble 使用自签证书；只对回环目录放宽证书校验，生产 CA 保持严格校验。
-            if (directoryUri.IsLoopback)
+            if (string.IsNullOrWhiteSpace(orderUrl))
             {
-                acmeHttp.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
+                throw BusinessErrorException.Conflict(
+                    "acme_order_url_missing",
+                    "ACME 订单没有返回 URL，无法恢复。");
             }
 
-            var acme = new AcmeContext(
-                directoryUri,
-                accountKey,
-                new AcmeHttpClient(directoryUri, new HttpClient(acmeHttp)));
-            await acme.NewAccount(issuer.AccountEmail, true);
-
-            var domains = certificate.AcmeDomains.Count > 0
-                ? certificate.AcmeDomains
-                : certificate.Snis;
-            var authorizations = await acme.NewOrder(domains);
-            var pending = new List<(IChallengeContext Challenge, DnsZone Zone, string Relative, string Value)>();
-
-            foreach (var authz in await authorizations.Authorizations())
+            var now = clock.UtcNow;
+            createdOrder = new CertificateOrder
             {
-                var resource = await authz.Resource();
+                Id = Guid.CreateVersion7(),
+                CertificateId = certificate.Id,
+                DeploymentId = certificate.DeploymentId,
+                Renewal = isRenewal,
+                OrderUrl = orderUrl,
+                Status = CertificateOrderStatuses.Pending,
+                Stage = CertificateOrderStages.OrderCreated,
+                Domains = domains,
+                DnsRecords = "[]",
+                CreatedAt = now,
+                UpdatedAt = now,
+            };
 
-                if (resource.Status == AuthorizationStatus.Valid)
-                {
-                    // Pebble/CA 可能复用已完成的授权，不再重复下单挑战。
-                    continue;
-                }
-
-                var identifier = resource.Identifier.Value;
-                var challenge = await authz.Dns();
-                var txtValue = acme.AccountKey.DnsTxt(challenge.Token);
-                var zone = await provider.ResolveZoneAsync(credentials, identifier, cancellationToken);
-                var relative = IDnsProvider.RelativeName(identifier, zone);
-                var challengeName = relative.Length == 0
-                    ? "_acme-challenge"
-                    : $"_acme-challenge.{relative}";
-
-                var record = await provider.CreateTxtAsync(
-                    credentials,
-                    zone,
-                    challengeName,
-                    txtValue,
-                    cancellationToken);
-                createdRecords.Add((provider, credentials, zone, record.Id));
-                pending.Add((challenge, zone, challengeName, txtValue));
-            }
-
-            var skipPropagation = credentials["skipPropagation"]?.GetValue<bool>() == true;
-
-            foreach (var group in pending.GroupBy(x => (x.Zone.Name, x.Relative)))
-            {
-                if (skipPropagation)
-                {
-                    // 本机 Pebble + challtestsrv 的 TXT 同步是即时的；生产凭据不得开启此开关。
-                    await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
-                    continue;
-                }
-
-                var timeout = TimeSpan.FromSeconds(
-                    issuer.Provider == CertificateIssuerProviders.Aliyun ? 600 : 120);
-                await propagation.WaitForTxtAsync(
-                    provider,
-                    issuer,
-                    credentials,
-                    group.First().Zone,
-                    group.Key.Relative,
-                    group.Select(x => x.Value).ToList(),
-                    timeout,
-                    cancellationToken);
-            }
-
-            foreach (var item in pending)
-            {
-                await item.Challenge.Validate();
-                await WaitForAuthorizationAsync(acme, item.Challenge, cancellationToken);
-            }
-
-            var certKey = KeyFactory.NewKey(KeyAlgorithm.RS256);
-            var csr = await authorizations.CreateCsr(certKey);
-            await authorizations.Finalize(csr.Generate());
-            await WaitForOrderAsync(authorizations, cancellationToken);
-            var chain = await authorizations.Download();
-            var fullPem = chain.ToPem(certKey);
-            var certPem = PemUtil.CertificateOnly(fullPem);
-            var keyPem = certKey.ToPem();
-
-            using var leaf = X509Certificate2.CreateFromPem(certPem);
-            certificate.Pairs = CertificateMaterialJson.Serialize(
-            [
-                new CertificateMaterial(
-                    certPem,
-                    protector.ProtectCertificateKey(keyPem),
-                    GatewaySecretProtector.Fingerprint(keyPem)),
-            ]);
-            certificate.Snis = domains.ToList();
-            certificate.Status = CertificateStatuses.Issued;
-            certificate.NotBefore = leaf.NotBefore.ToUniversalTime();
-            certificate.ExpiresAt = leaf.NotAfter.ToUniversalTime();
-            certificate.LastIssuedAt = clock.UtcNow;
-            certificate.RenewalFailures = 0;
-            certificate.UpdatedAt = clock.UtcNow;
+            db.CertificateOrders.Add(createdOrder);
             await db.SaveChangesAsync(cancellationToken);
 
-            try
-            {
-                await systemReleases.CreateAsync(certificate, keyPem, cancellationToken);
-            }
-            catch (Exception ex) when (ex is BusinessErrorException or InvalidOperationException)
-            {
-                certificate.Status = CertificateStatuses.SyncFailed;
-                certificate.LastError = Truncate($"证书已签发，但系统发布未创建：{ex.Message}");
-                certificate.UpdatedAt = clock.UtcNow;
-                await db.SaveChangesAsync(cancellationToken);
-                await WriteAuditAsync("gateway.certificate.sync_failed", certificate, ex.Message, cancellationToken);
-                return;
-            }
-
-            await WriteAuditAsync(
-                renewal ? "gateway.certificate.renewed" : "gateway.certificate.issued",
+            await RunNewOrderAsync(
                 certificate,
-                null,
+                issuer,
+                createdOrder,
+                session.Context,
+                orderContext,
                 cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(
-                ex,
-                "ACME 证书 {CertificateId} 签发失败。",
-                certificateId);
+            logger.LogWarning(ex, "ACME 证书 {CertificateId} 签发失败。", certificateId);
 
-            certificate.Status = certificate.Pairs == "[]"
-                ? CertificateStatuses.Failed
-                : CertificateStatuses.Issued;
-            certificate.RenewalFailures++;
-            certificate.LastError = Truncate(ex.Message);
-            certificate.UpdatedAt = clock.UtcNow;
-            await db.SaveChangesAsync(cancellationToken);
-            await WriteAuditAsync("gateway.certificate.issue_failed", certificate, ex.Message, cancellationToken);
-        }
-        finally
-        {
-            foreach (var record in createdRecords)
+            if (createdOrder is null)
             {
-                try
-                {
-                    await record.Provider.DeleteAsync(
-                        record.Credentials,
-                        record.Zone,
-                        record.Id,
-                        CancellationToken.None);
-                }
-                catch (Exception ex)
-                {
-                    logger.LogWarning(ex, "清理 ACME TXT 记录 {RecordId} 失败。", record.Id);
-                }
+                await FailCertificateAsync(certificate, ex.Message, cancellationToken);
+            }
+            else if (IsTerminal(ex))
+            {
+                await FailOrderAsync(
+                    certificate,
+                    createdOrder,
+                    issuer,
+                    ex.Message,
+                    recreate: ShouldRecreate(ex),
+                    cancellationToken);
+            }
+            else
+            {
+                await RecordTransientFailureAsync(certificate, createdOrder, ex.Message, cancellationToken);
             }
         }
+    }
+
+    private async Task ResumeAsync(
+        GatewayCertificate certificate,
+        CertificateIssuer issuer,
+        CertificateOrder order,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var session = contexts.Load(issuer);
+            await session.Context.NewAccount(issuer.AccountEmail, true);
+
+            if (!Uri.TryCreate(order.OrderUrl, UriKind.Absolute, out var orderUri))
+            {
+                throw BusinessErrorException.Conflict(
+                    "acme_order_url_missing",
+                    "ACME 订单 URL 不合法，无法恢复。");
+            }
+
+            var orderContext = session.Context.Order(orderUri);
+            var resource = await orderContext.Resource();
+
+            switch (resource.Status)
+            {
+                case OrderStatus.Invalid:
+                    throw BusinessErrorException.Conflict(
+                        "acme_order_invalid",
+                        resource.Error?.ToString() ?? "ACME 订单失败。");
+
+                case OrderStatus.Valid:
+                {
+                    var key = LoadOrderKey(order);
+                    var fullPem = await runner.DownloadAsync(order, orderContext, key, cancellationToken);
+                    await CompleteAsync(certificate, issuer, order, key, fullPem, cancellationToken);
+                    return;
+                }
+
+                case OrderStatus.Processing:
+                {
+                    var key = LoadOrderKey(order);
+                    await runner.FinalizeAsync(order, orderContext, key, cancellationToken);
+                    var fullPem = await runner.DownloadAsync(order, orderContext, key, cancellationToken);
+                    await CompleteAsync(certificate, issuer, order, key, fullPem, cancellationToken);
+                    return;
+                }
+
+                case OrderStatus.Ready:
+                {
+                    var key = EnsureOrderKey(order, createIfMissing: true);
+                    order.Status = CertificateOrderStatuses.Ready;
+                    order.Stage = CertificateOrderStages.ReadyToFinalize;
+                    await db.SaveChangesAsync(cancellationToken);
+
+                    await runner.FinalizeAsync(order, orderContext, key, cancellationToken);
+                    var fullPem = await runner.DownloadAsync(order, orderContext, key, cancellationToken);
+                    await CompleteAsync(certificate, issuer, order, key, fullPem, cancellationToken);
+                    return;
+                }
+
+                default:
+                    await runner.RunAuthorizationsAsync(
+                        order,
+                        orderContext,
+                        session.Context,
+                        issuer,
+                        cancellationToken);
+
+                    order.Status = CertificateOrderStatuses.Ready;
+                    order.Stage = CertificateOrderStages.ReadyToFinalize;
+                    var newKey = EnsureOrderKey(order, createIfMissing: true);
+                    await db.SaveChangesAsync(cancellationToken);
+
+                    await runner.FinalizeAsync(order, orderContext, newKey, cancellationToken);
+                    var downloaded = await runner.DownloadAsync(order, orderContext, newKey, cancellationToken);
+                    await CompleteAsync(certificate, issuer, order, newKey, downloaded, cancellationToken);
+                    return;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "ACME 订单 {OrderId} 恢复失败。", order.Id);
+
+            if (IsTerminal(ex))
+            {
+                await FailOrderAsync(
+                    certificate,
+                    order,
+                    issuer,
+                    ex.Message,
+                    recreate: ShouldRecreate(ex),
+                    cancellationToken);
+            }
+            else
+            {
+                await RecordTransientFailureAsync(certificate, order, ex.Message, cancellationToken);
+            }
+        }
+    }
+
+    private async Task RunNewOrderAsync(
+        GatewayCertificate certificate,
+        CertificateIssuer issuer,
+        CertificateOrder order,
+        IAcmeContext acme,
+        IOrderContext orderContext,
+        CancellationToken cancellationToken)
+    {
+        await runner.RunAuthorizationsAsync(order, orderContext, acme, issuer, cancellationToken);
+
+        order.Status = CertificateOrderStatuses.Ready;
+        order.Stage = CertificateOrderStages.ReadyToFinalize;
+        var key = EnsureOrderKey(order, createIfMissing: true);
+        await db.SaveChangesAsync(cancellationToken);
+
+        await runner.FinalizeAsync(order, orderContext, key, cancellationToken);
+        var fullPem = await runner.DownloadAsync(order, orderContext, key, cancellationToken);
+        await CompleteAsync(certificate, issuer, order, key, fullPem, cancellationToken);
+    }
+
+    private async Task CompleteAsync(
+        GatewayCertificate certificate,
+        CertificateIssuer issuer,
+        CertificateOrder order,
+        IKey key,
+        string fullPem,
+        CancellationToken cancellationToken)
+    {
+        var certPem = PemUtil.CertificateOnly(fullPem);
+        var keyPem = key.ToPem();
+        using var leaf = X509Certificate2.CreateFromPem(certPem);
+        var now = clock.UtcNow;
+
+        certificate.Pairs = CertificateMaterialJson.Serialize(
+        [
+            new CertificateMaterial(
+                certPem,
+                protector.ProtectCertificateKey(keyPem),
+                GatewaySecretProtector.Fingerprint(keyPem)),
+        ]);
+        certificate.Snis = [.. order.Domains];
+        certificate.Status = CertificateStatuses.Issued;
+        certificate.NotBefore = leaf.NotBefore.ToUniversalTime();
+        certificate.ExpiresAt = leaf.NotAfter.ToUniversalTime();
+        certificate.LastIssuedAt = now;
+        certificate.RenewalFailures = 0;
+        certificate.LastError = null;
+        certificate.UpdatedAt = now;
+
+        order.Status = CertificateOrderStatuses.Completed;
+        order.Stage = CertificateOrderStages.Completed;
+        order.CompletedAt = now;
+        order.CertificateKeyCiphertext = null;
+        order.LastError = null;
+        order.UpdatedAt = now;
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await systemReleases.CreateAsync(certificate, keyPem, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            certificate.Status = CertificateStatuses.SyncFailed;
+            certificate.LastError = Truncate($"证书已签发，但系统发布未创建：{ex.Message}");
+            certificate.UpdatedAt = clock.UtcNow;
+            await db.SaveChangesAsync(cancellationToken);
+            await WriteAuditAsync("gateway.certificate.sync_failed", certificate, ex.Message, cancellationToken);
+            await runner.CleanupAsync(order, issuer, cancellationToken);
+            return;
+        }
+
+        await WriteAuditAsync(
+            order.Renewal ? "gateway.certificate.renewed" : "gateway.certificate.issued",
+            certificate,
+            null,
+            cancellationToken);
+
+        await runner.CleanupAsync(order, issuer, cancellationToken);
+    }
+
+    private async Task FailOrderAsync(
+        GatewayCertificate certificate,
+        CertificateOrder order,
+        CertificateIssuer issuer,
+        string error,
+        bool recreate,
+        CancellationToken cancellationToken)
+    {
+        await runner.CleanupAsync(order, issuer, cancellationToken);
+
+        var now = clock.UtcNow;
+        order.Status = CertificateOrderStatuses.Failed;
+        order.Stage = CertificateOrderStages.Failed;
+        order.LastError = Truncate(error);
+        order.CompletedAt = now;
+        order.CertificateKeyCiphertext = null;
+        order.UpdatedAt = now;
+
+        certificate.Status = certificate.Pairs == "[]"
+            ? CertificateStatuses.Failed
+            : CertificateStatuses.Issued;
+        certificate.RenewalFailures++;
+        certificate.LastError = Truncate(error);
+        certificate.LastAttemptAt = now;
+        certificate.UpdatedAt = now;
+
+        await db.SaveChangesAsync(cancellationToken);
+        await WriteAuditAsync("gateway.certificate.issue_failed", certificate, error, cancellationToken);
+
+        if (!recreate || certificate.RenewalFailures > 5)
+        {
+            return;
+        }
+
+        var deploymentActive = await db.GatewayDeployments.AnyAsync(
+            x => x.Id == certificate.DeploymentId && x.DeletedAt == null,
+            cancellationToken);
+
+        if (deploymentActive)
+        {
+            issuanceQueue.EnqueueAfterCurrent(certificate.Id, renewal: order.Renewal);
+        }
+    }
+
+    private async Task FailCertificateAsync(
+        GatewayCertificate certificate,
+        string error,
+        CancellationToken cancellationToken)
+    {
+        certificate.Status = certificate.Pairs == "[]"
+            ? CertificateStatuses.Failed
+            : CertificateStatuses.Issued;
+        certificate.RenewalFailures++;
+        certificate.LastError = Truncate(error);
+        certificate.LastAttemptAt = clock.UtcNow;
+        certificate.UpdatedAt = clock.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+        await WriteAuditAsync("gateway.certificate.issue_failed", certificate, error, cancellationToken);
+    }
+
+    private async Task RecordTransientFailureAsync(
+        GatewayCertificate certificate,
+        CertificateOrder order,
+        string error,
+        CancellationToken cancellationToken)
+    {
+        if (!CertificateOrderStatuses.IsActive(order.Status))
+        {
+            logger.LogWarning(
+                "ACME 订单 {OrderId} 已结束（{Status}），忽略后续异常：{Error}",
+                order.Id,
+                order.Status,
+                error);
+            return;
+        }
+
+        var now = clock.UtcNow;
+        order.LastError = Truncate(error);
+        order.LastPolledAt = now;
+        order.UpdatedAt = now;
+
+        certificate.Status = CertificateStatuses.Issuing;
+        certificate.RenewalFailures++;
+        certificate.LastError = Truncate(error);
+        certificate.LastAttemptAt = now;
+        certificate.UpdatedAt = now;
+
+        await db.SaveChangesAsync(cancellationToken);
+        await WriteAuditAsync("gateway.certificate.issue_failed", certificate, error, cancellationToken);
     }
 
     /// <summary>读取 ARI 建议续期窗口；CA 不支持或读取失败时返回 null，由提前天数回退。</summary>
@@ -270,10 +491,10 @@ public sealed class AcmeCertificateService(
     {
         var certificate = await db.GatewayCertificates
             .Include(x => x.AcmeIssuer)
+            .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == certificateId, cancellationToken);
 
-        if (certificate?.AcmeIssuer is not { } issuer
-            || string.IsNullOrWhiteSpace(issuer.AccountKeyCiphertext))
+        if (certificate?.AcmeIssuer is not { } issuer)
         {
             return null;
         }
@@ -287,23 +508,10 @@ public sealed class AcmeCertificateService(
 
         try
         {
-            var accountKey = KeyFactory.FromPem(
-                protector.UnprotectIssuerSecret(issuer.AccountKeyCiphertext));
-            var directoryUri = DirectoryUri(issuer.AcmeDirectory);
-            var handler = new HttpClientHandler();
-
-            if (directoryUri.IsLoopback)
-            {
-                handler.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
-            }
-
-            var acme = new AcmeContext(
-                directoryUri,
-                accountKey,
-                new AcmeHttpClient(directoryUri, new HttpClient(handler)));
+            var session = contexts.Load(issuer);
             var chain = new CertificateChain(material.Cert);
             var certificateAriId = chain.GetRenewalInfoCertificateId();
-            var info = await acme.GetRenewalInfo(certificateAriId);
+            var info = await session.Context.GetRenewalInfo(certificateAriId);
 
             return info.SuggestedWindow.Start;
         }
@@ -314,101 +522,78 @@ public sealed class AcmeCertificateService(
         }
     }
 
-    private static Uri DirectoryUri(string directory)
+    private async Task<CertificateOrder?> FindActiveOrderAsync(
+        Guid certificateId,
+        CancellationToken cancellationToken)
+        => await db.CertificateOrders
+            .Where(x => x.CertificateId == certificateId
+                        && (x.Status == CertificateOrderStatuses.Pending
+                            || x.Status == CertificateOrderStatuses.Ready
+                            || x.Status == CertificateOrderStatuses.Processing
+                            || x.Status == CertificateOrderStatuses.Valid))
+            .OrderByDescending(x => x.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    private IKey EnsureOrderKey(CertificateOrder order, bool createIfMissing)
     {
-        if (directory.StartsWith("http", StringComparison.OrdinalIgnoreCase)
-            && Uri.TryCreate(directory, UriKind.Absolute, out var custom))
+        if (!string.IsNullOrWhiteSpace(order.CertificateKeyCiphertext))
         {
-            return custom;
+            return KeyFactory.FromPem(
+                protector.UnprotectCertificateKey(order.CertificateKeyCiphertext));
         }
 
-        return directory == AcmeDirectories.LetsEncryptProduction
-            ? WellKnownServers.LetsEncryptV2
-            : WellKnownServers.LetsEncryptStagingV2;
-    }
-
-    private IKey LoadOrCreateAccountKey(CertificateIssuer issuer)
-    {
-        if (!string.IsNullOrWhiteSpace(issuer.AccountKeyCiphertext))
+        if (!createIfMissing)
         {
-            return KeyFactory.FromPem(protector.UnprotectIssuerSecret(issuer.AccountKeyCiphertext));
+            throw BusinessErrorException.Conflict(
+                "acme_order_key_missing",
+                "ACME 订单缺少待用证书私钥，无法继续。");
         }
 
-        var key = KeyFactory.NewKey(KeyAlgorithm.ES256);
-        issuer.AccountKeyCiphertext = protector.ProtectIssuerSecret(key.ToPem());
-        issuer.UpdatedAt = clock.UtcNow;
+        var key = KeyFactory.NewKey(KeyAlgorithm.RS256);
+        order.CertificateKeyCiphertext = protector.ProtectCertificateKey(key.ToPem());
+        order.UpdatedAt = clock.UtcNow;
         return key;
     }
 
-    private static async Task WaitForAuthorizationAsync(
-        IAcmeContext acme,
-        IChallengeContext challenge,
+    private IKey LoadOrderKey(CertificateOrder order) => EnsureOrderKey(order, createIfMissing: false);
+
+    private async Task PersistAccountKeyIfCreatedAsync(
+        CertificateIssuer issuer,
+        AcmeSession session,
         CancellationToken cancellationToken)
     {
-        var deadline = DateTimeOffset.UtcNow.AddMinutes(2);
-
-        while (DateTimeOffset.UtcNow < deadline)
+        if (!session.AccountKeyCreated)
         {
-            var resource = await challenge.Resource();
-
-            if (resource.Status == ChallengeStatus.Valid)
-            {
-                return;
-            }
-
-            if (resource.Status == ChallengeStatus.Invalid)
-            {
-                throw BusinessErrorException.Conflict(
-                    "acme_challenge_invalid",
-                    resource.Error?.ToString() ?? "ACME 挑战校验失败。");
-            }
-
-            await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken);
+            return;
         }
 
-        throw BusinessErrorException.Conflict("acme_challenge_timeout", "ACME 挑战校验超时。");
+        // 账户密钥单独写入，避免与证书更新共享并发令牌。
+        db.Entry(issuer).State = EntityState.Detached;
+        await db.CertificateIssuers
+            .Where(x => x.Id == issuer.Id)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.AccountKeyCiphertext, issuer.AccountKeyCiphertext)
+                    .SetProperty(x => x.UpdatedAt, issuer.UpdatedAt),
+                cancellationToken);
     }
 
-    private static async Task WaitForOrderAsync(
-        IOrderContext order,
-        CancellationToken cancellationToken)
-    {
-        var deadline = DateTimeOffset.UtcNow.AddMinutes(3);
+    private static bool IsTerminal(Exception ex)
+        => ex is BusinessErrorException business
+           && business.Code is "acme_order_invalid"
+               or "acme_order_url_missing"
+               or "acme_account_missing"
+               or "acme_authorization_invalid"
+               or "acme_challenge_invalid"
+               or "acme_order_key_missing"
+               or "acme_domains_missing";
 
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            var resource = await order.Resource();
-
-            if (resource.Status == OrderStatus.Valid)
-            {
-                return;
-            }
-
-            if (resource.Status == OrderStatus.Invalid)
-            {
-                throw BusinessErrorException.Conflict(
-                    "acme_order_invalid",
-                    resource.Error?.ToString() ?? "ACME 订单失败。");
-            }
-
-            await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken);
-        }
-
-        throw BusinessErrorException.Conflict("acme_order_timeout", "ACME 订单处理超时。");
-    }
-
-    private async Task FailAsync(
-        GatewayCertificate certificate,
-        string error,
-        CancellationToken cancellationToken)
-    {
-        certificate.Status = CertificateStatuses.Failed;
-        certificate.LastError = Truncate(error);
-        certificate.LastAttemptAt = clock.UtcNow;
-        certificate.UpdatedAt = clock.UtcNow;
-        await db.SaveChangesAsync(cancellationToken);
-        await WriteAuditAsync("gateway.certificate.issue_failed", certificate, error, cancellationToken);
-    }
+    private static bool ShouldRecreate(Exception ex)
+        => ex is BusinessErrorException business
+           && business.Code is "acme_order_invalid"
+               or "acme_order_url_missing"
+               or "acme_account_missing"
+               or "acme_order_key_missing";
 
     private Task WriteAuditAsync(
         string action,

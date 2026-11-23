@@ -22,6 +22,8 @@ export interface GatewayOverview {
   healthy: number;
   unreachable: number;
   pendingDrift: number;
+  certificatesExpiring: number;
+  certificatesExpired: number;
   items: GatewayDeploymentOverview[];
 }
 

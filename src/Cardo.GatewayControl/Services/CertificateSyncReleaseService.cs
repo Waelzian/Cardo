@@ -29,6 +29,15 @@ public sealed class CertificateSyncReleaseService(
         CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
+
+        var deployment = await db.GatewayDeployments
+            .FirstOrDefaultAsync(
+                x => x.Id == certificate.DeploymentId && x.DeletedAt == null,
+                cancellationToken)
+            ?? throw BusinessErrorException.Conflict(
+                "deployment_offline",
+                "网关实例已下线，不能创建证书系统发布。");
+
         var baseSnapshot = await LoadBaseSnapshotAsync(certificate.DeploymentId, cancellationToken);
         var resources = baseSnapshot?.Resources
             .Where(x => !(x.Kind == SnapshotResourceKinds.Ssl && x.ResourceId == certificate.Id.ToString()))
@@ -103,6 +112,35 @@ public sealed class CertificateSyncReleaseService(
 
         db.ConfigSnapshots.Add(snapshot);
 
+        if (baseSnapshot is not null)
+        {
+            var baseSecrets = await db.SnapshotSecrets
+                .AsNoTracking()
+                .Where(x => x.SnapshotId == baseSnapshot.Id)
+                .ToListAsync(cancellationToken);
+
+            foreach (var secret in baseSecrets)
+            {
+                var stillPresent = resources.Any(x => x.Kind == secret.Kind
+                                                      && x.ResourceId == secret.ResourceId);
+
+                if (!stillPresent)
+                {
+                    continue;
+                }
+
+                db.SnapshotSecrets.Add(new SnapshotSecret
+                {
+                    Id = Guid.CreateVersion7(),
+                    SnapshotId = snapshot.Id,
+                    Kind = secret.Kind,
+                    ResourceId = secret.ResourceId,
+                    FieldPath = secret.FieldPath,
+                    Ciphertext = secret.Ciphertext,
+                });
+            }
+        }
+
         db.SnapshotSecrets.Add(new SnapshotSecret
         {
             Id = Guid.CreateVersion7(),
@@ -112,9 +150,6 @@ public sealed class CertificateSyncReleaseService(
             FieldPath = "key",
             Ciphertext = protector.ProtectPluginSecret(keyPem),
         });
-
-        var deployment = await db.GatewayDeployments
-            .FirstAsync(x => x.Id == certificate.DeploymentId, cancellationToken);
 
         var release = new GatewayRelease
         {
@@ -170,7 +205,7 @@ public sealed class CertificateSyncReleaseService(
         CancellationToken cancellationToken)
     {
         var targetId = await db.GatewayDeployments
-            .Where(x => x.Id == deploymentId)
+            .Where(x => x.Id == deploymentId && x.DeletedAt == null)
             .Select(x => x.TargetReleaseId)
             .FirstOrDefaultAsync(cancellationToken);
 

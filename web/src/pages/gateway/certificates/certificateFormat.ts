@@ -15,6 +15,39 @@ export function certificateStatus(value: string): { status: MarkStatus; key: Mes
   return statusMap[value] ?? statusMap.failed;
 }
 
+const stageMap: Record<string, MessageKey> = {
+  order_created: "gateway.certificates.stage.orderCreated",
+  dns_created: "gateway.certificates.stage.dnsCreated",
+  dns_ready: "gateway.certificates.stage.dnsReady",
+  challenge_valid: "gateway.certificates.stage.challengeValid",
+  ready_to_finalize: "gateway.certificates.stage.readyToFinalize",
+  finalized: "gateway.certificates.stage.finalized",
+  downloading: "gateway.certificates.stage.downloading",
+  completed: "gateway.certificates.stage.completed",
+  failed: "gateway.certificates.stage.failed",
+};
+
+export function certificateStage(value: string | null): MessageKey | null {
+  return value ? (stageMap[value] ?? null) : null;
+}
+
+export function certificateDaysLeft(expiresAt: string | null): number | null {
+  if (!expiresAt) {
+    return null;
+  }
+
+  const time = Date.parse(expiresAt);
+
+  if (Number.isNaN(time)) {
+    return null;
+  }
+
+  const diff = time - Date.now();
+  return diff >= 0
+    ? Math.ceil(diff / 86_400_000)
+    : Math.floor(diff / 86_400_000);
+}
+
 export function certificateHosts(snis: string[], acmeDomains: string[]): string {
   const values = snis.length > 0 ? snis : acmeDomains;
   return values.length > 0 ? values.join(", ") : "—";

@@ -14,6 +14,9 @@ public static class PlatformSettingKeys
     public const string SmtpFrom = "smtp.from";
     public const string SmtpUseStartTls = "smtp.use_start_tls";
 
+    public const string CertificateAlertEnabled = "alerts.certificate_enabled";
+    public const string CertificateAlertRecipients = "alerts.certificate_recipients";
+
     public const string SelfRegistrationEnabled = "registration.self_enabled";
     public const string EmailVerificationLifetimeHours = "registration.verification_lifetime_hours";
 
@@ -70,6 +73,14 @@ public sealed class SmtpSettings
     public string? From { get; init; }
 
     public bool UseStartTls { get; init; } = true;
+}
+
+/// <summary>证书到期与续期失败的提醒设置；收件人由平台级列表维护。</summary>
+public sealed class CertificateAlertSettings
+{
+    public bool Enabled { get; init; }
+
+    public IReadOnlyList<string> Recipients { get; init; } = [];
 }
 
 public sealed class RegistrationSettings
@@ -179,6 +190,8 @@ public sealed class PlatformSettingsSnapshot
     public DateTimeOffset? InitializedAt { get; init; }
 
     public SmtpSettings Smtp { get; init; } = new();
+
+    public CertificateAlertSettings CertificateAlerts { get; init; } = new();
 
     public SecuritySettings Security { get; init; } = new();
 

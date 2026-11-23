@@ -29,16 +29,28 @@ export interface PlatformInfo {
   uptimeSeconds: number;
 }
 
+export interface CertificateAlertSettingsInput {
+  enabled: boolean;
+  recipients: string[];
+}
+
+export interface CertificateAlertSettingsView {
+  enabled: boolean;
+  recipients: string[];
+}
+
 export interface PlatformSettings {
   platformName: string;
   publicBaseUrl: string | null;
   smtp: SmtpSettingsView;
+  certificateAlerts: CertificateAlertSettingsView;
 }
 
 export interface UpdatePlatformSettings {
   platformName: string;
   publicBaseUrl: string;
   smtp: SmtpSettingsInput | null;
+  certificateAlerts: CertificateAlertSettingsInput | null;
 }
 
 export interface TestEmailResult {

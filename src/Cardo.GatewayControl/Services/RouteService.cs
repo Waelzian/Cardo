@@ -68,9 +68,10 @@ public sealed class RouteService(
             .ToListAsync(cancellationToken);
 
         var siblings = await LoadSiblingsAsync(deploymentId, cancellationToken);
+        var serverSnis = await LoadServerSnisAsync(deploymentId, cancellationToken);
 
         return new PagedResponse<RouteResponse>(
-            routes.Select(x => RouteResponseMapper.ToResponse(db, x, siblings)).ToList(),
+            routes.Select(x => RouteResponseMapper.ToResponse(db, x, siblings, serverSnis)).ToList(),
             total);
     }
 
@@ -78,7 +79,8 @@ public sealed class RouteService(
     {
         var route = await FindAsync(id, cancellationToken);
         var siblings = await LoadSiblingsAsync(route.DeploymentId, cancellationToken);
-        return RouteResponseMapper.ToResponse(db, route, siblings);
+        var serverSnis = await LoadServerSnisAsync(route.DeploymentId, cancellationToken);
+        return RouteResponseMapper.ToResponse(db, route, siblings, serverSnis);
     }
 
     public async Task<RouteResponse> CreateAsync(
@@ -250,6 +252,21 @@ public sealed class RouteService(
         => await db.GatewayRoutes
             .Where(x => x.DeploymentId == deploymentId)
             .ToListAsync(cancellationToken);
+
+    private async Task<IReadOnlyList<string>> LoadServerSnisAsync(
+        Guid deploymentId,
+        CancellationToken cancellationToken)
+    {
+        var snis = await db.GatewayCertificates
+            .Where(x => x.DeploymentId == deploymentId && x.Usage == CertificateUsages.Server)
+            .Select(x => x.Snis)
+            .ToListAsync(cancellationToken);
+
+        return snis
+            .SelectMany(x => x)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
 
     private async Task<CatalogResource?> FindResourceAsync(
         GatewayApplication application,

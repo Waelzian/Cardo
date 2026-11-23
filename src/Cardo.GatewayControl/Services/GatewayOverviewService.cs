@@ -1,12 +1,14 @@
 using Cardo.Data;
 using Cardo.Data.Entities;
+using Cardo.GatewayControl.Infrastructure;
 using Cardo.Shared;
+using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Cardo.GatewayControl.Services;
 
 /// <summary>控制面板概览使用的网关摘要；只读聚合，不暴露配置细节。</summary>
-public sealed class GatewayOverviewService(CardoDbContext db) : IGatewayOverviewProvider
+public sealed class GatewayOverviewService(CardoDbContext db, IClock clock) : IGatewayOverviewProvider
 {
     public async Task<GatewayOverview> GetAsync(CancellationToken cancellationToken)
     {
@@ -26,6 +28,19 @@ public sealed class GatewayOverviewService(CardoDbContext db) : IGatewayOverview
             .Select(x => x.DeploymentId)
             .Distinct()
             .ToListAsync(cancellationToken);
+
+        var certificates = await db.GatewayCertificates
+            .Include(x => x.AcmeIssuer)
+            .AsNoTracking()
+            .Where(x => x.Deployment != null && x.Deployment.DeletedAt == null)
+            .ToListAsync(cancellationToken);
+
+        var now = clock.UtcNow;
+        var certificateStatuses = certificates
+            .Select(x => CertificateLifecycle.EffectiveStatus(x, now))
+            .ToList();
+        var certificatesExpiring = certificateStatuses.Count(x => x == CertificateStatuses.Expiring);
+        var certificatesExpired = certificateStatuses.Count(x => x == CertificateStatuses.Expired);
 
         var appliedIds = deployments
             .Where(x => x.AppliedReleaseId is not null)
@@ -63,6 +78,8 @@ public sealed class GatewayOverviewService(CardoDbContext db) : IGatewayOverview
             deployments.Count(x => x.LastHealthStatus == DeploymentHealthStatuses.Healthy),
             deployments.Count(x => x.LastHealthStatus is DeploymentHealthStatuses.Unreachable or DeploymentHealthStatuses.Unauthorized),
             driftSet.Count,
+            certificatesExpiring,
+            certificatesExpired,
             items);
     }
 }
