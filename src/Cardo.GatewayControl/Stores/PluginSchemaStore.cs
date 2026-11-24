@@ -12,52 +12,39 @@ public sealed class PluginSchemaStore(CardoDbContext db)
 {
     public const string StreamPrefix = "stream:";
 
+    public async Task<PluginSchemaSet> GetAllAsync(
+        Guid deploymentId,
+        CancellationToken cancellationToken)
+    {
+        var rows = await db.GatewayPluginCatalogEntries
+            .AsNoTracking()
+            .Where(x => x.DeploymentId == deploymentId)
+            .ToListAsync(cancellationToken);
+
+        var http = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        var stream = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+
+        foreach (var row in rows)
+        {
+            if (row.Name.StartsWith(StreamPrefix, StringComparison.Ordinal))
+            {
+                stream[row.Name[StreamPrefix.Length..]] = ParseSchema(row.Schema);
+            }
+            else
+            {
+                http[row.Name] = ParseSchema(row.Schema);
+            }
+        }
+
+        return new PluginSchemaSet(http, stream);
+    }
+
     public async Task<IReadOnlyDictionary<string, JsonObject>> GetHttpSchemasAsync(
         Guid deploymentId,
         CancellationToken cancellationToken)
-    {
-        var rows = await db.GatewayPluginCatalogEntries
-            .AsNoTracking()
-            .Where(x => x.DeploymentId == deploymentId
-                        && !x.Name.StartsWith(StreamPrefix))
-            .ToListAsync(cancellationToken);
+        => (await GetAllAsync(deploymentId, cancellationToken)).Http;
 
-        return Parse(rows);
-    }
-
-    public async Task<IReadOnlyDictionary<string, JsonObject>> GetStreamSchemasAsync(
-        Guid deploymentId,
-        CancellationToken cancellationToken)
-    {
-        var rows = await db.GatewayPluginCatalogEntries
-            .AsNoTracking()
-            .Where(x => x.DeploymentId == deploymentId
-                        && x.Name.StartsWith(StreamPrefix))
-            .ToListAsync(cancellationToken);
-
-        return rows.ToDictionary(
-            x => x.Name[StreamPrefix.Length..],
-            x => ParseSchema(x.Schema),
-            StringComparer.Ordinal);
-    }
-
-    public async Task<IReadOnlyList<string>> GetNamesAsync(
-        Guid deploymentId,
-        CancellationToken cancellationToken)
-        => await db.GatewayPluginCatalogEntries
-            .AsNoTracking()
-            .Where(x => x.DeploymentId == deploymentId)
-            .Select(x => x.Name)
-            .ToListAsync(cancellationToken);
-
-    private static IReadOnlyDictionary<string, JsonObject> Parse(
-        IEnumerable<Data.Entities.GatewayPluginCatalogEntry> rows)
-        => rows.ToDictionary(
-            x => x.Name,
-            x => ParseSchema(x.Schema),
-            StringComparer.Ordinal);
-
-    private static JsonObject ParseSchema(string json)
+    public static JsonObject ParseSchema(string json)
     {
         try
         {
@@ -68,4 +55,13 @@ public sealed class PluginSchemaStore(CardoDbContext db)
             return [];
         }
     }
+}
+
+/// <summary>按子系统分组的插件 schema；保存、编译与观测都按位置或资源类型选择。</summary>
+public sealed record PluginSchemaSet(
+    IReadOnlyDictionary<string, JsonObject> Http,
+    IReadOnlyDictionary<string, JsonObject> Stream)
+{
+    public IReadOnlyDictionary<string, JsonObject> Select(bool stream)
+        => stream ? Stream : Http;
 }

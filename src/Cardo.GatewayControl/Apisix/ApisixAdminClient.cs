@@ -153,7 +153,7 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
     }
 
     /// <summary>读取插件 schema 全集；subsystem=stream 时返回 stream 插件。</summary>
-    public async Task<IReadOnlyDictionary<string, JsonObject>> GetPluginSchemasAsync(
+    public async Task<IReadOnlyList<ApisixPluginSchemaEntry>> GetPluginSchemasAsync(
         ApisixConnection connection,
         string? subsystem,
         CancellationToken cancellationToken)
@@ -176,10 +176,10 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
 
         if (JsonNode.Parse(body) is not JsonObject root)
         {
-            return new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+            return [];
         }
 
-        var result = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        var result = new List<ApisixPluginSchemaEntry>(root.Count);
 
         foreach (var pair in root)
         {
@@ -189,7 +189,10 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
             }
 
             var schema = entry["schema"] as JsonObject ?? entry;
-            result[pair.Key] = (JsonObject)schema.DeepClone();
+            result.Add(new ApisixPluginSchemaEntry(
+                pair.Key,
+                (JsonObject)schema.DeepClone(),
+                entry["metadata_schema"] is JsonObject));
         }
 
         return result;

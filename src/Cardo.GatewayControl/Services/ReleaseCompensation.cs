@@ -6,6 +6,7 @@ using Cardo.Data.Entities;
 using Cardo.GatewayControl.Apisix;
 using Cardo.GatewayControl.Compilation;
 using Cardo.GatewayControl.Security;
+using Cardo.GatewayControl.Stores;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,7 +26,7 @@ public sealed class ReleaseCompensation(
         GatewayRelease release,
         IReadOnlyList<ReleaseStep> executed,
         ApisixConnection connection,
-        IReadOnlyDictionary<string, JsonObject> pluginSchemas,
+        PluginSchemaSet pluginSchemas,
         int sequenceStart,
         CancellationToken cancellationToken)
     {
@@ -95,7 +96,11 @@ public sealed class ReleaseCompensation(
                           && readBack.Value is not null
                           && ApisixVerification.Matches(
                               before,
-                              ObservedSanitizer.Sanitize(step.Kind!, readBack.Value, pluginSchemas));
+                              ObservedSanitizer.Sanitize(
+                                  step.Kind!,
+                                  readBack.Value,
+                                  pluginSchemas.Select(
+                                      step.Kind == SnapshotResourceKinds.StreamRoute)));
 
                     compensation.CompensationStatus = confirmed
                         ? CompensationStatuses.Succeeded

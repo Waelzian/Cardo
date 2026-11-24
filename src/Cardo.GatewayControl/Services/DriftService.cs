@@ -103,7 +103,7 @@ public sealed class DriftService(
             observed = await observedReader.ReadAsync(
                 connection,
                 deploymentId,
-                await pluginSchemas.GetHttpSchemasAsync(deploymentId, cancellationToken),
+                await pluginSchemas.GetAllAsync(deploymentId, cancellationToken),
                 cancellationToken);
         }
         catch (Exception ex) when (ex is ApisixException or HttpRequestException)

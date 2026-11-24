@@ -1,0 +1,134 @@
+import type { PluginDefinition } from "@/api/types";
+import { useI18n } from "@/i18n/I18nProvider";
+import { getPath, setPath, type PluginObject } from "./pluginPaths";
+import { supportsConsumerKey } from "./pluginModel";
+import type { PluginJsonSchema } from "./pluginSchema";
+import { TypedFieldInput } from "./TypedFieldInput";
+
+const CONSUMER_KEY = "consumer_name";
+
+function collectUnknownFields(
+  value: unknown,
+  known: Set<string>,
+  prefix = "",
+): string[] {
+  if (prefix.length > 0 && known.has(prefix)) {
+    return [];
+  }
+
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return Object.entries(value).flatMap(([key, child]) =>
+      collectUnknownFields(child, known, prefix.length === 0 ? key : `${prefix}.${key}`));
+  }
+
+  return prefix.length > 0 ? [prefix] : [];
+}
+
+/** 类型化插件的表单；limit 系列在 api_key 路由上提供“按调用方限流”快捷项。 */
+export function PluginTypedForm({
+  plugin,
+  value,
+  onChange,
+  onFieldError,
+  schema,
+  apiKey,
+}: {
+  plugin: PluginDefinition;
+  value: PluginObject;
+  onChange: (value: PluginObject) => void;
+  onFieldError: (fieldName: string, message: string | null) => void;
+  schema: PluginJsonSchema | null;
+  apiKey: boolean;
+}) {
+  const { t } = useI18n();
+  const supported = supportsConsumerKey(plugin.name);
+  const consumerKey = supported && getPath(value, "key") === CONSUMER_KEY;
+  const keyType = getPath(value, "key_type");
+  const invalidKeyType = consumerKey && keyType !== undefined && keyType !== "var";
+  const hidden = consumerKey ? new Set(["key", "key_type"]) : new Set<string>();
+
+  const toggleConsumerKey = (enabled: boolean) => {
+    if (enabled) {
+      onChange(setPath(setPath(value, "key", CONSUMER_KEY), "key_type", "var"));
+      return;
+    }
+
+    onChange(setPath(setPath(value, "key", undefined), "key_type", undefined));
+  };
+
+  const visibleFields = plugin.fields.filter((field) => {
+    if (!field.dependsOn) {
+      return true;
+    }
+
+    return field.dependsOnValues?.includes(String(getPath(value, field.dependsOn) ?? ""));
+  });
+
+  const unknownFields = collectUnknownFields(
+    value,
+    new Set(plugin.fields.map((field) => field.name)),
+  );
+
+  const updateField = (fieldName: string, next: unknown) => {
+    let updated = setPath(value, fieldName, next);
+
+    for (const candidate of plugin.fields) {
+      if (candidate.dependsOn === fieldName
+        && !candidate.dependsOnValues?.includes(String(next ?? ""))) {
+        updated = setPath(updated, candidate.name, undefined);
+      }
+    }
+
+    onChange(updated);
+  };
+
+  return (
+    <>
+      {supported && apiKey ? (
+        <>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={consumerKey}
+              onChange={(event) => toggleConsumerKey(event.target.checked)}
+            />
+            <span>{t("gateway.plugins.consumerKeyShortcut")}</span>
+          </label>
+          <p className="hint">{t("gateway.plugins.consumerKeyHint")}</p>
+        </>
+      ) : null}
+
+      {consumerKey ? (
+        <p className="plugin-note">
+          {t("gateway.plugins.consumerKeyActive")}
+          {!apiKey ? ` · ${t("gateway.plugins.consumerKeyInvalid")}` : ""}
+        </p>
+      ) : null}
+
+      {invalidKeyType ? (
+        <p className="plugin-note">{t("gateway.plugins.consumerKeyTypeInvalid")}</p>
+      ) : null}
+
+      {unknownFields.length > 0 ? (
+        <p className="plugin-note">
+          {t("gateway.plugins.extraFields", { count: unknownFields.length })}
+        </p>
+      ) : null}
+
+      {visibleFields
+        .filter((field) => !hidden.has(field.name))
+        .map((field) => (
+          <TypedFieldInput
+            key={field.name}
+            plugin={plugin.name}
+            field={field}
+            value={getPath(value, field.name)}
+            schema={schema}
+            secretFields={plugin.secretFields}
+            onJsonError={(message) => onFieldError(field.name, message)}
+            onChange={(fieldValue) => updateField(field.name, fieldValue)}
+          />
+        ))}
+    </>
+  );
+}

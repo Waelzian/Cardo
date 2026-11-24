@@ -23,6 +23,7 @@ public sealed record GatewayCompileInput(
     GatewayGlobalPlugin? GlobalPlugins,
     IReadOnlyDictionary<string, CatalogResource> Resources,
     IReadOnlyDictionary<string, JsonObject> PluginSchemas,
+    IReadOnlyDictionary<string, JsonObject> StreamPluginSchemas,
     IReadOnlyDictionary<string, string> PluginSecrets);
 
 /// <summary>编译期产生的密钥；只进入 snapshot_secrets，不进入快照 body。</summary>

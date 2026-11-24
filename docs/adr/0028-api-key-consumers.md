@@ -15,7 +15,7 @@ M2 只有 `bearer`（Cardo opaque 令牌经 forward-auth 兑换）与 `public` �
 - **路由必须显式绑定消费者**：绑定模式二选一——按消费者组（`consumer-restriction` 的 `consumer_group_id` 白名单）或按消费者（`consumer_name` 白名单），至少一项；不提供"全部消费者"默认。因为同一插件在一条路由上只能有一份配置，两种模式不允许混选。
 - **api_key 路由不设 Scope**：授权语义是"持有有效 key 且被该路由绑定"，Scope 仍只属于 `bearer` 路由。
 - **消费者与凭据进入统一管线**：快照 kind 为 `consumer`/`credential`/`consumer_group`，发布时组先于消费者、消费者先于凭据、凭据先于路由写入，删除逆序；漂移、对账、补偿、克隆都覆盖。凭据 key 进入 `snapshot_secrets`，不进入快照正文、步骤、观测或日志。克隆复制消费者与组的结构，但不复制 API Key（需重新签发）。
-- **按消费者限流**：类型化插件表单允许 `key_type=consumer`，但仅当路由保护类型为 `api_key` 时可选。
+- **按消费者限流**：类型化插件表单允许“按调用方限流”，保存为 `key_type=var` + `key=consumer_name`，仅当路由保护类型为 `api_key` 时可选；APISIX 3.21 的 `key_type` 没有 `consumer` 枚举值。
 
 ## 考虑过的替代方案
 

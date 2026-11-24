@@ -123,7 +123,7 @@ public sealed class ReconcileService(
             }
 
             var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
-            var schemas = await pluginSchemas.GetHttpSchemasAsync(deploymentId, cancellationToken);
+            var schemas = await pluginSchemas.GetAllAsync(deploymentId, cancellationToken);
             var priorSecrets = await LoadPriorSecretsAsync(deployment, cancellationToken);
             var remote = await precheck.CheckAsync(
                 deployment,
@@ -200,7 +200,11 @@ public sealed class ReconcileService(
                          && read.Value is not null
                          && ApisixVerification.MatchesManaged(
                              resource.Body,
-                             ObservedSanitizer.Sanitize(resource.Kind, read.Value, schemas));
+                             ObservedSanitizer.Sanitize(
+                                 resource.Kind,
+                                 read.Value,
+                                 schemas.Select(
+                                     resource.Kind == SnapshotResourceKinds.StreamRoute)));
 
                 steps.Add(StepJson(sequence, ReleaseStepPhases.Verify, ReleaseStepActions.Verify, resource.Kind, resource.ResourceId, read.StatusCode, ok ? null : "读回不一致。", null));
 

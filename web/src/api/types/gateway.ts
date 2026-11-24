@@ -315,6 +315,8 @@ export interface PluginField {
   min: number | null;
   max: number | null;
   default: unknown;
+  dependsOn: string | null;
+  dependsOnValues: string[] | null;
 }
 
 export interface PluginDefinition {
@@ -328,6 +330,7 @@ export interface PluginDefinition {
   requiredUpstreamScheme: string | null;
   hasMetadataSchema: boolean;
   formMode: string;
+  secretFields: string[];
 }
 
 export interface PluginCatalog {
@@ -339,6 +342,10 @@ export interface SchemaPlugin {
   positions: string[];
   hasMetadataSchema: boolean;
   isStream: boolean;
+  requiresConsumer: boolean;
+  requiresApiKeyAuth: boolean;
+  requiredUpstreamScheme: string | null;
+  secretFields: string[];
 }
 
 export interface AuthPluginCoverage {

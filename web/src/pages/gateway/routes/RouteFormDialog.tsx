@@ -13,7 +13,7 @@ import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import { PluginEditor } from "../shared/plugins/PluginEditor";
-import { filterByPosition, filterTypedForRoute } from "../shared/plugins/pluginModel";
+import { filterByPosition, unavailableConfigured } from "../shared/plugins/pluginModel";
 import { useDeploymentPlugins } from "../shared/plugins/useDeploymentPlugins";
 import { RouteBasicsFields } from "./form/RouteBasicsFields";
 import { RouteMatchFields } from "./form/RouteMatchFields";
@@ -75,7 +75,8 @@ export function RouteFormDialog({
     enabled: Boolean(deploymentId),
     staleTime: 30_000,
   });
-  const { catalog, httpSchemas, streamSchemas } = useDeploymentPlugins(deploymentId);
+  const { catalog, httpSchemas, streamSchemas, loading: pluginsLoading, error: pluginsError, probed } =
+    useDeploymentPlugins(deploymentId);
 
   const primaryClusters = clusters.filter((cluster) =>
     clusterFitsKind(cluster.scheme, state.kind),
@@ -103,25 +104,17 @@ export function RouteFormDialog({
     clusters.find((item) => item.id === state.upstreamClusterId)?.scheme ?? "http";
   const isStream = state.kind === "stream";
   const position = isStream ? "stream" : "route";
-  const typedPlugins = filterTypedForRoute(catalog?.typed ?? [], position, {
+  const context = {
+    position,
     apiKey: state.protection === "api_key",
     upstreamScheme: clusterScheme,
-  });
-  const schemaBlocked = isStream
-    ? ["acl", "consumer-restriction"]
-    : state.protection === "api_key"
-      ? ["consumer-restriction"]
-      : ["acl", "consumer-restriction"];
-
-  if (clusterScheme !== "kafka") {
-    schemaBlocked.push("kafka-proxy");
-  }
-
-  if (clusterScheme !== "ws" && clusterScheme !== "wss") {
-    schemaBlocked.push("websocket-proxy");
-  }
-
-  const schemaPlugins = filterByPosition(catalog?.schemaDriven ?? [], position, schemaBlocked);
+  };
+  const typedPlugins = filterByPosition(catalog?.typed ?? [], position);
+  const schemaPlugins = filterByPosition(catalog?.schemaDriven ?? [], position);
+  const unavailable = pluginsLoading || !probed
+    ? {}
+    : unavailableConfigured(state.plugins, [...typedPlugins, ...schemaPlugins], context);
+  const hasUnavailable = Object.keys(unavailable).length > 0;
 
   const hasScopes = Object.values(state.methodScopes).some((scopes) => scopes.length > 0);
   const scopeGap = unmappedScopeMethods(state);
@@ -170,6 +163,7 @@ export function RouteFormDialog({
     || streamPortInvalid
     || splitInvalid
     || pluginJsonErrors
+    || hasUnavailable
     || (state.protection === "bearer" && !isStream && !application?.resourceIdentifier)
     || (state.protection === "bearer" && hasScopes && (state.methods.length === 0 || scopeGap.length > 0))
     || bindingMissing;
@@ -232,6 +226,9 @@ export function RouteFormDialog({
         value={state.plugins}
         onChange={(plugins) => patch({ plugins })}
         onJsonErrorChange={setPluginJsonErrors}
+        context={context}
+        unavailable={unavailable}
+        catalog={{ loading: pluginsLoading, error: pluginsError, probed }}
       />
     </Modal>
   );

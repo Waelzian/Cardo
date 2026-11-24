@@ -19,7 +19,7 @@ public static class RouteRules
         GatewayApplication application,
         GatewayUpstreamCluster cluster,
         CatalogResource? resource,
-        IReadOnlyDictionary<string, JsonObject> pluginSchemas)
+        GatewayControl.Stores.PluginSchemaSet pluginSchemas)
     {
         var kind = string.IsNullOrWhiteSpace(request.Kind) ? RouteKinds.Http : request.Kind.Trim().ToLowerInvariant();
 
@@ -63,7 +63,7 @@ public static class RouteRules
                 kind == RouteKinds.Stream ? PluginPositions.Stream : PluginPositions.Route,
                 protection == RouteProtections.ApiKey,
                 cluster.Scheme,
-                pluginSchemas));
+                pluginSchemas.Select(kind == RouteKinds.Stream)));
 
         return new RouteValues(
             kind,

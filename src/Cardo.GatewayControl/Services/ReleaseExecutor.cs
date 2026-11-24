@@ -72,7 +72,7 @@ public sealed class ReleaseExecutor(
             return;
         }
 
-        var schemas = await pluginSchemas.GetHttpSchemasAsync(release.DeploymentId, cancellationToken);
+        var schemas = await pluginSchemas.GetAllAsync(release.DeploymentId, cancellationToken);
         var priorSecrets = await LoadPriorSecretsAsync(deployment, cancellationToken);
         var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
 
@@ -216,7 +216,7 @@ public sealed class ReleaseExecutor(
         GatewayDeployment deployment,
         IReadOnlyList<ReleaseStep> executed,
         ApisixConnection connection,
-        IReadOnlyDictionary<string, JsonObject> schemas,
+        PluginSchemaSet schemas,
         int sequenceStart,
         string error,
         CancellationToken cancellationToken)

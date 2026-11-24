@@ -102,7 +102,7 @@ public sealed class RouteService(
 
         var cluster = await FindClusterAsync(request.UpstreamClusterId, deploymentId, cancellationToken);
         var resource = await FindResourceAsync(application, cancellationToken);
-        var schemas = await pluginSchemas.GetHttpSchemasAsync(deploymentId, cancellationToken);
+        var schemas = await pluginSchemas.GetAllAsync(deploymentId, cancellationToken);
         var values = RouteRules.Validate(request, application, cluster, resource, schemas);
 
         await EnsureNameAvailableAsync(application.Id, null, values.Name, cancellationToken);
@@ -128,7 +128,7 @@ public sealed class RouteService(
             "route",
             route.Id.ToString(),
             values.Plugins,
-            schemas,
+            schemas.Select(values.Kind == RouteKinds.Stream),
             cancellationToken);
         route.Plugins = RouteRules.SerializePlugins(values.Plugins);
         db.GatewayRoutes.Add(route);
@@ -165,7 +165,7 @@ public sealed class RouteService(
 
         var cluster = await FindClusterAsync(request.Route.UpstreamClusterId, route.DeploymentId, cancellationToken);
         var resource = await FindResourceAsync(application, cancellationToken);
-        var schemas = await pluginSchemas.GetHttpSchemasAsync(route.DeploymentId, cancellationToken);
+        var schemas = await pluginSchemas.GetAllAsync(route.DeploymentId, cancellationToken);
         var values = RouteRules.Validate(request.Route, application, cluster, resource, schemas);
 
         await EnsureNameAvailableAsync(application.Id, id, values.Name, cancellationToken);
@@ -182,7 +182,7 @@ public sealed class RouteService(
             "route",
             route.Id.ToString(),
             values.Plugins,
-            schemas,
+            schemas.Select(values.Kind == RouteKinds.Stream),
             cancellationToken);
         route.Plugins = RouteRules.SerializePlugins(values.Plugins);
 

@@ -9,20 +9,10 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { PluginEditor, toPluginPayload } from "../shared/plugins/PluginEditor";
 import {
   filterByPosition,
+  unavailableConfigured,
   type PluginValues,
 } from "../shared/plugins/pluginModel";
 import { useDeploymentPlugins } from "../shared/plugins/useDeploymentPlugins";
-
-const NOT_GROUP = [
-  "forward-auth",
-  "key-auth",
-  "consumer-restriction",
-  "traffic-split",
-  "proxy-rewrite",
-  "acl",
-  "kafka-proxy",
-  "websocket-proxy",
-];
 
 export function ConsumerGroupFormDialog({
   deploymentId,
@@ -45,14 +35,16 @@ export function ConsumerGroupFormDialog({
   );
   const [pluginJsonErrors, setPluginJsonErrors] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const { catalog, httpSchemas } = useDeploymentPlugins(deploymentId);
+  const { catalog, httpSchemas, loading: pluginsLoading, error: pluginsError, probed } =
+    useDeploymentPlugins(deploymentId);
 
-  const typed = filterByPosition(catalog?.typed ?? [], "consumer_group", NOT_GROUP);
-  const schemaPlugins = filterByPosition(
-    catalog?.schemaDriven ?? [],
-    "consumer_group",
-    NOT_GROUP,
-  );
+  const context = { position: "consumer_group", apiKey: false, upstreamScheme: null };
+  const typed = filterByPosition(catalog?.typed ?? [], "consumer_group");
+  const schemaPlugins = filterByPosition(catalog?.schemaDriven ?? [], "consumer_group");
+  const unavailable = pluginsLoading || !probed
+    ? {}
+    : unavailableConfigured(plugins, [...typed, ...schemaPlugins], context);
+  const hasUnavailable = Object.keys(unavailable).length > 0;
 
   const mutation = useMutation({
     mutationFn: () => {
@@ -94,7 +86,7 @@ export function ConsumerGroupFormDialog({
             type="button"
             className="btn btn-primary"
             onClick={() => mutation.mutate()}
-            disabled={mutation.isPending || !name.trim() || pluginJsonErrors}
+            disabled={mutation.isPending || !name.trim() || pluginJsonErrors || hasUnavailable}
           >
             {mutation.isPending ? t("common.saving") : t("common.save")}
           </button>
@@ -144,6 +136,9 @@ export function ConsumerGroupFormDialog({
         value={plugins}
         onChange={setPlugins}
         onJsonErrorChange={setPluginJsonErrors}
+        context={context}
+        unavailable={unavailable}
+        catalog={{ loading: pluginsLoading, error: pluginsError, probed }}
       />
     </Modal>
   );

@@ -1,0 +1,170 @@
+param(
+    [switch]$SkipDeps,
+    [switch]$SkipWebBuild,
+    [switch]$SkipBuild,
+    [int]$PostgresPort = 5432
+)
+
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$logDir = Join-Path $env:TEMP 'cardo-dev'
+$statePath = Join-Path $logDir 'state.json'
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+
+function Test-Port([int]$Port) {
+    $client = New-Object System.Net.Sockets.TcpClient
+    try {
+        $client.Connect('127.0.0.1', $Port)
+        return $true
+    }
+    catch {
+        return $false
+    }
+    finally {
+        $client.Dispose()
+    }
+}
+
+function Wait-Port([int]$Port, [int]$Seconds, [string]$Name) {
+    for ($i = 0; $i -lt $Seconds; $i++) {
+        if (Test-Port $Port) {
+            return
+        }
+
+        Start-Sleep -Seconds 1
+    }
+
+    throw "$Name did not listen on port $Port within $Seconds seconds."
+}
+
+function Wait-Health([string]$Url, [int]$Seconds, [string]$LogPath) {
+    for ($i = 0; $i -lt $Seconds; $i++) {
+        try {
+            $response = Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 -Uri $Url
+            if ($response.StatusCode -eq 200) {
+                return
+            }
+        }
+        catch {
+            # keep waiting
+        }
+
+        Start-Sleep -Seconds 1
+    }
+
+    if (Test-Path $LogPath) {
+        Write-Host "--- last 20 log lines: $LogPath ---"
+        Get-Content $LogPath -Tail 20
+    }
+
+    throw "Health check failed: $Url"
+}
+
+if (-not $SkipDeps) {
+    Write-Host '==> Starting container dependencies (dev-up.ps1)'
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'dev-up.ps1') -PostgresPort $PostgresPort
+    if ($LASTEXITCODE -ne 0) {
+        throw "dev-up.ps1 failed with exit code $LASTEXITCODE."
+    }
+}
+else {
+    Write-Host '==> Skipping container dependencies (-SkipDeps)'
+}
+
+if (-not $SkipWebBuild) {
+    Write-Host '==> Building web (npm run build)'
+    $npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
+    if (-not $npm) {
+        throw 'npm.cmd not found. Install Node.js or pass -SkipWebBuild.'
+    }
+
+    Push-Location (Join-Path $repoRoot 'web')
+    try {
+        & $npm.Source run build
+        if ($LASTEXITCODE -ne 0) {
+            throw "npm run build failed with exit code $LASTEXITCODE."
+        }
+    }
+    finally {
+        Pop-Location
+    }
+}
+else {
+    Write-Host '==> Skipping web build (-SkipWebBuild)'
+}
+
+if (-not $SkipBuild) {
+    Write-Host '==> Building .NET solution'
+    & dotnet build (Join-Path $repoRoot 'Cardo.slnx') --nologo
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet build failed with exit code $LASTEXITCODE."
+    }
+}
+else {
+    Write-Host '==> Skipping .NET build (-SkipBuild)'
+}
+
+$edgeExe = Join-Path $repoRoot 'src\Cardo.IdentityEdge\bin\Debug\net10.0\Cardo.IdentityEdge.exe'
+$hostExe = Join-Path $repoRoot 'src\Cardo.Host\bin\Debug\net10.0\Cardo.Host.exe'
+
+foreach ($exe in @($edgeExe, $hostExe)) {
+    if (-not (Test-Path $exe)) {
+        throw "Missing executable: $exe. Run without -SkipBuild."
+    }
+}
+
+$state = @{ edge = $null; host = $null }
+if (Test-Path $statePath) {
+    try {
+        $previous = Get-Content $statePath -Raw | ConvertFrom-Json
+        $state.edge = $previous.edge
+        $state.host = $previous.host
+    }
+    catch {
+        # ignore a broken state file
+    }
+}
+
+if (Test-Port 5081) {
+    Write-Host '==> IdentityEdge already listens on 5081, leaving it running.'
+}
+else {
+    Write-Host '==> Starting IdentityEdge on 5081'
+    $edge = Start-Process -FilePath $edgeExe `
+        -WorkingDirectory (Join-Path $repoRoot 'src\Cardo.IdentityEdge') `
+        -RedirectStandardOutput (Join-Path $logDir 'edge.log') `
+        -RedirectStandardError (Join-Path $logDir 'edge.err.log') `
+        -WindowStyle Hidden -PassThru
+    $state.edge = $edge.Id
+    Wait-Port 5081 90 'IdentityEdge'
+}
+
+if (Test-Port 5080) {
+    Write-Host '==> Control panel already listens on 5080, leaving it running.'
+}
+else {
+    Write-Host '==> Starting control panel on 5080'
+    $hostProcess = Start-Process -FilePath $hostExe `
+        -WorkingDirectory (Join-Path $repoRoot 'src\Cardo.Host') `
+        -RedirectStandardOutput (Join-Path $logDir 'host.log') `
+        -RedirectStandardError (Join-Path $logDir 'host.err.log') `
+        -WindowStyle Hidden -PassThru
+    $state.host = $hostProcess.Id
+    Wait-Health 'http://localhost:5080/health' 120 (Join-Path $logDir 'host.log')
+}
+
+$state | ConvertTo-Json | Set-Content -Path $statePath -Encoding UTF8
+
+Write-Host ''
+Write-Host 'Cardo local environment is ready.'
+Write-Host '  Control panel   http://localhost:5080'
+Write-Host '  IdentityEdge    http://127.0.0.1:5081'
+Write-Host '  Admin login     admin / CardoDemo!2026  (TOTP/Passkey may be required for step-up)'
+Write-Host '  Mailpit         http://127.0.0.1:8025'
+Write-Host '  APISIX A        http://127.0.0.1:9080 (Admin 9180)'
+Write-Host '  APISIX B        http://127.0.0.1:9081 (Admin 9181)'
+Write-Host "  Logs            $logDir"
+Write-Host '  Stop apps       powershell -ExecutionPolicy Bypass -File tools/dev-stop.ps1'
+Write-Host '  Stop all        powershell -ExecutionPolicy Bypass -File tools/dev-stop.ps1 -IncludeContainers'

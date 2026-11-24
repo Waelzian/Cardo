@@ -13,6 +13,12 @@ public static class PluginFieldTypes
     /// <summary>请求头映射，值为 header → value；仅代理改写类插件使用。</summary>
     public const string Headers = "headers";
 
+    /// <summary>数字或变量字符串（如 $remote_addr 同级的数值变量）。</summary>
+    public const string NumberOrVariable = "number_or_variable";
+
+    /// <summary>字符串列表，或单个通配符 *。</summary>
+    public const string StringListOrWildcard = "string_list_or_wildcard";
+
     /// <summary>复杂对象或数组，按原始 JSON 编辑并由 APISIX schema 兜底。</summary>
     public const string Json = "json";
 }
@@ -25,7 +31,9 @@ public sealed record PluginFieldResponse(
     IReadOnlyList<string>? EnumValues,
     double? Min,
     double? Max,
-    object? Default);
+    object? Default,
+    string? DependsOn,
+    IReadOnlyList<string>? DependsOnValues);
 
 public sealed record PluginDefinitionResponse(
     string Name,
@@ -37,7 +45,8 @@ public sealed record PluginDefinitionResponse(
     bool RequiresApiKeyAuth,
     string? RequiredUpstreamScheme,
     bool HasMetadataSchema,
-    string FormMode);
+    string FormMode,
+    IReadOnlyList<string> SecretFields);
 
 public sealed record PluginCatalogResponse(IReadOnlyList<PluginDefinitionResponse> Plugins);
 
@@ -59,7 +68,11 @@ public sealed record SchemaPluginResponse(
     string Name,
     IReadOnlyList<string> Positions,
     bool HasMetadataSchema,
-    bool IsStream);
+    bool IsStream,
+    bool RequiresConsumer,
+    bool RequiresApiKeyAuth,
+    string? RequiredUpstreamScheme,
+    IReadOnlyList<string> SecretFields);
 
 public sealed record AuthPluginResponse(string Name, string CoveredBy);
 

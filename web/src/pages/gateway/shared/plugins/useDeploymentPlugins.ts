@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { pluginCatalogApi } from "@/api";
+import { errorMessage, pluginCatalogApi } from "@/api";
 import { parseSchema, type PluginJsonSchema } from "./pluginModel";
+
+export const STREAM_PREFIX = "stream:";
 
 /** Deployment plugin catalog (typed + schema-driven) and parsed JSON schemas. */
 export function useDeploymentPlugins(deploymentId: string | null) {
@@ -23,7 +25,7 @@ export function useDeploymentPlugins(deploymentId: string | null) {
     () =>
       Object.fromEntries(
         (schemas.data ?? [])
-          .filter((item) => !item.name.startsWith("stream/"))
+          .filter((item) => !item.name.startsWith(STREAM_PREFIX))
           .map((item) => [item.name, parseSchema(item.schema)]),
       ),
     [schemas.data],
@@ -33,11 +35,16 @@ export function useDeploymentPlugins(deploymentId: string | null) {
     () =>
       Object.fromEntries(
         (schemas.data ?? [])
-          .filter((item) => item.name.startsWith("stream/"))
-          .map((item) => [item.name.slice("stream/".length), parseSchema(item.schema)]),
+          .filter((item) => item.name.startsWith(STREAM_PREFIX))
+          .map((item) => [
+            item.name.slice(STREAM_PREFIX.length),
+            parseSchema(item.schema),
+          ]),
       ),
     [schemas.data],
   );
+
+  const failure = catalog.error ?? schemas.error;
 
   return {
     catalog: catalog.data ?? null,
@@ -45,5 +52,7 @@ export function useDeploymentPlugins(deploymentId: string | null) {
     streamSchemas,
     schemaList: schemas.data ?? [],
     loading: catalog.isLoading || schemas.isLoading,
+    error: failure ? errorMessage(failure) : null,
+    probed: catalog.data ? catalog.data.updatedAt !== null : false,
   };
 }

@@ -9,6 +9,7 @@
 ## 决定
 
 - 代码内维护**受控插件目录**，第一版 8 个：`limit-req`、`limit-conn`、`cors`、`api-breaker`、`proxy-rewrite`、`prometheus`、`opentelemetry`、`request-id`。
+  - 更正（2026-11-24）：`opentelemetry` 从未进入类型化目录，当前按 schema 驱动提供；实际类型化目录为 24 个，不含 `opentelemetry`。
 - 每个插件有类型化字段、表单与服务端校验；服务端再按 APISIX 实际插件 schema 与部署的已启用插件清单做一次校验。
 - 插件只挂在路由上、内联编译；v1 不做应用级 `plugin_config` 继承，不开放原始 JSON。
 - `forward-auth` 由保护类型系统生成；`Authorization` 与 `X-Cardo-Route-Id` 的剥离由系统强制，用户插件配置不能覆盖。

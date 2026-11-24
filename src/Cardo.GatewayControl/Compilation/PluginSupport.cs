@@ -44,8 +44,11 @@ public static class PluginSupport
         new("opentracing", "不开放，使用 opentelemetry"),
     ];
 
-    public static readonly IReadOnlyList<string> StreamPluginNames =
-        ["ip-restriction", "limit-conn", "mqtt-proxy", "traffic-split", "syslog"];
+    /// <summary>只注册在 stream 子系统的插件；HTTP/stream 双注册的插件不在此列。</summary>
+    public static readonly IReadOnlyList<string> StreamPluginNames = ["mqtt-proxy"];
+
+    /// <summary>HTTP 与 stream 双注册、但未类型化的插件；两个子系统都要允许保存。</summary>
+    public static readonly IReadOnlyList<string> DualSubsystemNames = ["syslog"];
 
     /// <summary>系统段只读插件；同名插件在用户目录中的用户段仍可配置（proxy-rewrite 例外）。</summary>
     public static readonly IReadOnlyList<string> SystemReadOnlyForUsers =
@@ -93,6 +96,8 @@ public static class PluginSupport
 
     public static bool IsStreamPlugin(string name) => StreamPluginNames.Contains(name, StringComparer.Ordinal);
 
+    public static bool IsDualSubsystem(string name) => DualSubsystemNames.Contains(name, StringComparer.Ordinal);
+
     /// <summary>插件可挂载的位置；未知插件默认只允许路由。</summary>
     public static IReadOnlyList<string> Positions(string name)
     {
@@ -102,9 +107,24 @@ public static class PluginSupport
             return typed.Positions;
         }
 
+        // 链路追踪插件只对路由/全局有意义，消费者组不提供。
+        if (name is "opentelemetry" or "zipkin" or "skywalking")
+        {
+            return [PluginPositions.Route, PluginPositions.Global];
+        }
+
         if (IsStreamPlugin(name))
         {
             return [PluginPositions.Stream];
+        }
+
+        if (IsDualSubsystem(name))
+        {
+            return
+            [
+                PluginPositions.Route, PluginPositions.Global, PluginPositions.ConsumerGroup,
+                PluginPositions.Stream,
+            ];
         }
 
         if (IsSystemGenerated(name))
@@ -121,7 +141,12 @@ public static class PluginSupport
     public static bool RequiresConsumer(string name)
         => name is "acl" or "consumer-restriction" or "attach-consumer-label";
 
-    public static bool RequiresApiKeyAuth(string name) => name is "acl" or "consumer-restriction";
+    public static bool RequiresApiKeyAuth(string name)
+        => name is "acl" or "consumer-restriction" or "attach-consumer-label";
+
+    /// <summary>limit 系列支持按调用方限流：key_type=var + key=consumer_name。</summary>
+    public static bool SupportsConsumerKey(string name)
+        => name is "limit-req" or "limit-conn" or "limit-count";
 
     public static string? RequiredUpstreamScheme(string name) => name switch
     {
@@ -129,18 +154,6 @@ public static class PluginSupport
         "websocket-proxy" => "ws",
         _ => null,
     };
-
-    public static bool HasMetadataSchema(string name, string? schemaJson)
-        => schemaJson?.Contains("\"metadata_schema\"", StringComparison.Ordinal) == true
-           || name is "http-logger" or "tcp-logger" or "udp-logger" or "kafka-logger"
-               or "syslog" or "file-logger" or "clickhouse-logger" or "elasticsearch-logger"
-               or "sls-logger" or "splunk-hec-logging" or "google-cloud-logging"
-               or "rocketmq-logger" or "tencent-cloud-cls" or "skywalking-logger"
-               or "skywalking" or "error-log-logger" or "limit-count" or "prometheus"
-               or "cors" or "oas-validator" or "csrf" or "uri-blocker" or "mocking"
-               or "request-validation" or "data-mask" or "real-ip" or "proxy-cache"
-               or "loki-logger" or "aws-lambda" or "azure-functions" or "openwhisk"
-               or "openfunction" or "loggly" or "lago";
 
     /// <summary>按插件名与位置过滤，禁止把插件挂到不工作的位置。</summary>
     public static void EnsurePosition(string name, string position)

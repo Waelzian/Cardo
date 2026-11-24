@@ -1188,6 +1188,12 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
+                    b.Property<bool>("HasMetadataSchema")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("has_metadata_schema");
+
                     b.Property<string>("Schema")
                         .IsRequired()
                         .HasColumnType("jsonb")

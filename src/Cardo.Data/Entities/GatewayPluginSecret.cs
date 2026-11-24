@@ -63,8 +63,11 @@ public sealed class GatewayPluginCatalogEntry
 
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>APISIX 插件 schema 原文（已去除 metadata_schema 之外的敏感默认值不处理）。</summary>
+    /// <summary>APISIX 插件 schema 原文；encrypt_fields 在 schema 内部。</summary>
     public string Schema { get; set; } = "{}";
+
+    /// <summary>探测时 APISIX 条目是否带 metadata_schema；本轮不编辑元数据，只做提示。</summary>
+    public bool HasMetadataSchema { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
 }

@@ -58,6 +58,8 @@ export function EnvironmentsPage() {
     queryClient.invalidateQueries({ queryKey: ["gateway-environments"] });
     queryClient.invalidateQueries({ queryKey: ["gateway-deployments"] });
     queryClient.invalidateQueries({ queryKey: ["overview"] });
+    queryClient.invalidateQueries({ queryKey: ["gateway-plugin-catalog"] });
+    queryClient.invalidateQueries({ queryKey: ["gateway-plugin-schemas"] });
   };
 
   const remove = useMutation({

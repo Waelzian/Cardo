@@ -82,3 +82,9 @@ public sealed record ApisixObservedResource(
     string ResourceId,
     JsonNode Value,
     long? ModifiedIndex);
+
+/// <summary>插件目录条目：schema 本体，以及探测时是否存在 metadata_schema。</summary>
+public sealed record ApisixPluginSchemaEntry(
+    string Name,
+    JsonObject Schema,
+    bool HasMetadataSchema);

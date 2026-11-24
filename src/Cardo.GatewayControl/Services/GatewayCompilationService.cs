@@ -62,7 +62,7 @@ public sealed class GatewayCompilationService(
         var resources = (await catalog.ListAsync(cancellationToken))
             .ToDictionary(x => x.Identifier, x => x, StringComparer.Ordinal);
 
-        var pluginSchemas = await schemas.GetHttpSchemasAsync(deploymentId, cancellationToken);
+        var pluginSchemas = await schemas.GetAllAsync(deploymentId, cancellationToken);
 
         var certificatePairs = new Dictionary<Guid, IReadOnlyList<CertificatePair>>();
 
@@ -140,7 +140,8 @@ public sealed class GatewayCompilationService(
             credentialKeys,
             globalPlugins,
             resources,
-            pluginSchemas,
+            pluginSchemas.Http,
+            pluginSchemas.Stream,
             pluginSecrets));
     }
 }

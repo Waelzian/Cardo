@@ -34,8 +34,7 @@ public sealed class PluginCatalogService(
         CancellationToken cancellationToken)
     {
         var http = await apisix.GetPluginSchemasAsync(connection, null, cancellationToken);
-        IReadOnlyDictionary<string, JsonObject> stream =
-            new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        IReadOnlyList<ApisixPluginSchemaEntry> stream = [];
         string? streamError = null;
 
         try
@@ -57,24 +56,26 @@ public sealed class PluginCatalogService(
 
         var now = clock.UtcNow;
 
-        foreach (var pair in http)
+        foreach (var entry in http)
         {
             db.GatewayPluginCatalogEntries.Add(new GatewayPluginCatalogEntry
             {
                 DeploymentId = deployment.Id,
-                Name = pair.Key,
-                Schema = pair.Value.ToJsonString(),
+                Name = entry.Name,
+                Schema = entry.Schema.ToJsonString(),
+                HasMetadataSchema = entry.HasMetadataSchema,
                 UpdatedAt = now,
             });
         }
 
-        foreach (var pair in stream)
+        foreach (var entry in stream)
         {
             db.GatewayPluginCatalogEntries.Add(new GatewayPluginCatalogEntry
             {
                 DeploymentId = deployment.Id,
-                Name = PluginSchemaStore.StreamPrefix + pair.Key,
-                Schema = pair.Value.ToJsonString(),
+                Name = PluginSchemaStore.StreamPrefix + entry.Name,
+                Schema = entry.Schema.ToJsonString(),
+                HasMetadataSchema = entry.HasMetadataSchema,
                 UpdatedAt = now,
             });
         }
@@ -114,8 +115,19 @@ public sealed class PluginCatalogService(
             .Where(x => x.DeploymentId == deploymentId)
             .ToListAsync(cancellationToken);
 
+        var httpEntries = entries
+            .Where(x => !x.Name.StartsWith(PluginSchemaStore.StreamPrefix, StringComparison.Ordinal))
+            .ToDictionary(x => x.Name, StringComparer.Ordinal);
+
         var typed = PluginCatalog.Plugins
-            .Select(PluginCatalog.ToDefinitionResponse)
+            .Select(plugin =>
+            {
+                httpEntries.TryGetValue(plugin.Name, out var entry);
+                return PluginCatalog.ToDefinitionResponse(
+                    plugin,
+                    entry is null ? null : PluginSchemaStore.ParseSchema(entry.Schema),
+                    entry?.HasMetadataSchema);
+            })
             .ToList();
         var typedNames = PluginCatalog.Plugins
             .Select(x => x.Name)
@@ -133,15 +145,17 @@ public sealed class PluginCatalogService(
             {
                 streamNames.Add(name);
 
-                if (IsUserConfigurable(name))
+                // 已类型化的 stream 插件由类型化表单提供，避免同名重复出现。
+                if (typedNames.Contains(name) || !IsUserConfigurable(name))
                 {
-                    schemaDriven.Add(new SchemaPluginResponse(
-                        name,
-                        [PluginPositions.Stream],
-                        PluginSupport.HasMetadataSchema(name, entry.Schema),
-                        true));
+                    continue;
                 }
 
+                schemaDriven.Add(ToSchemaPlugin(
+                    name,
+                    [PluginPositions.Stream],
+                    entry,
+                    isStream: true));
                 continue;
             }
 
@@ -150,11 +164,7 @@ public sealed class PluginCatalogService(
                 continue;
             }
 
-            schemaDriven.Add(new SchemaPluginResponse(
-                name,
-                PositionsForCatalog(name),
-                PluginSupport.HasMetadataSchema(name, entry.Schema),
-                false));
+            schemaDriven.Add(ToSchemaPlugin(name, PositionsForCatalog(name), entry, isStream: false));
         }
 
         return new DeploymentPluginCatalogResponse(
@@ -218,9 +228,12 @@ public sealed class PluginCatalogService(
            && !PluginSupport.IsIdentityCovered(name)
            && !PluginSupport.IsSystemGenerated(name);
 
+    /// <summary>HTTP 目录的位置视图：去掉 stream，只保留 HTTP 可挂载位置。</summary>
     private static IReadOnlyList<string> PositionsForCatalog(string name)
     {
-        var positions = PluginSupport.Positions(name).ToList();
+        var positions = PluginSupport.Positions(name)
+            .Where(x => x != PluginPositions.Stream)
+            .ToList();
 
         if (name == "cors" || PluginSupport.IsSystemGenerated(name))
         {
@@ -235,27 +248,42 @@ public sealed class PluginCatalogService(
         return positions;
     }
 
+    private static SchemaPluginResponse ToSchemaPlugin(
+        string name,
+        IReadOnlyList<string> positions,
+        GatewayPluginCatalogEntry entry,
+        bool isStream)
+        => new(
+            name,
+            positions,
+            entry.HasMetadataSchema,
+            isStream,
+            PluginSupport.RequiresConsumer(name),
+            PluginSupport.RequiresApiKeyAuth(name),
+            PluginSupport.RequiredUpstreamScheme(name),
+            PluginSupport.EncryptFields(name, PluginSchemaStore.ParseSchema(entry.Schema)));
+
     private static string StripStreamPrefix(string name)
         => name.StartsWith(PluginSchemaStore.StreamPrefix, StringComparison.Ordinal)
             ? name[PluginSchemaStore.StreamPrefix.Length..]
             : name;
 
     private static string HashCatalog(
-        IReadOnlyDictionary<string, JsonObject> http,
-        IReadOnlyDictionary<string, JsonObject> stream)
+        IReadOnlyList<ApisixPluginSchemaEntry> http,
+        IReadOnlyList<ApisixPluginSchemaEntry> stream)
     {
         var builder = new StringBuilder();
 
-        foreach (var pair in http.OrderBy(x => x.Key, StringComparer.Ordinal))
+        foreach (var entry in http.OrderBy(x => x.Name, StringComparer.Ordinal))
         {
-            builder.Append("http:").Append(pair.Key).Append(':')
-                .Append(ResourceNormalizer.Hash(pair.Value)).Append('\n');
+            builder.Append("http:").Append(entry.Name).Append(':')
+                .Append(ResourceNormalizer.Hash(entry.Schema)).Append('\n');
         }
 
-        foreach (var pair in stream.OrderBy(x => x.Key, StringComparer.Ordinal))
+        foreach (var entry in stream.OrderBy(x => x.Name, StringComparer.Ordinal))
         {
-            builder.Append("stream:").Append(pair.Key).Append(':')
-                .Append(ResourceNormalizer.Hash(pair.Value)).Append('\n');
+            builder.Append("stream:").Append(entry.Name).Append(':')
+                .Append(ResourceNormalizer.Hash(entry.Schema)).Append('\n');
         }
 
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString())))

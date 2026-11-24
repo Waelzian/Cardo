@@ -7,12 +7,20 @@ type Props = {
   hint?: string;
   children: ReactNode;
   className?: string;
+  trailing?: ReactNode;
 };
 
-export function Field({ label, htmlFor, error, hint, children, className }: Props) {
+export function Field({ label, htmlFor, error, hint, children, className, trailing }: Props) {
   return (
     <div className={`field-group${className ? ` ${className}` : ""}`}>
-      <label htmlFor={htmlFor}>{label}</label>
+      {trailing ? (
+        <div className="field-label-row">
+          <label htmlFor={htmlFor}>{label}</label>
+          {trailing}
+        </div>
+      ) : (
+        <label htmlFor={htmlFor}>{label}</label>
+      )}
       {children}
       {error ? <span className="field-error">{error}</span> : null}
       {!error && hint ? <span className="muted" style={{ fontSize: 10.5 }}>{hint}</span> : null}

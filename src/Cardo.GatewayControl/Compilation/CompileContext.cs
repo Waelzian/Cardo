@@ -63,8 +63,8 @@ public sealed class CompileContext
 
     public List<string> Warnings { get; } = [];
 
-    public JsonObject? Schema(string pluginName)
-        => Input.PluginSchemas.GetValueOrDefault(pluginName);
+    public JsonObject? Schema(string pluginName, bool stream)
+        => (stream ? Input.StreamPluginSchemas : Input.PluginSchemas).GetValueOrDefault(pluginName);
 
     public string? PluginSecret(string ownerKind, string ownerId, string fieldPath)
         => _pluginSecrets.GetValueOrDefault($"{ownerKind}:{ownerId}:{fieldPath}");

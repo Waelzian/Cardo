@@ -3,6 +3,7 @@ using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Apisix;
 using Cardo.GatewayControl.Compilation;
+using Cardo.GatewayControl.Stores;
 using Cardo.Shared.Abstractions;
 
 namespace Cardo.GatewayControl.Services;
@@ -17,7 +18,7 @@ public sealed class ReleaseVerification(
         GatewayRelease release,
         IReadOnlyList<DesiredResource> desired,
         ApisixConnection connection,
-        IReadOnlyDictionary<string, JsonObject> pluginSchemas,
+        PluginSchemaSet pluginSchemas,
         int sequenceStart,
         CancellationToken cancellationToken)
     {
@@ -62,7 +63,10 @@ public sealed class ReleaseVerification(
                 }
                 else
                 {
-                    var live = ObservedSanitizer.Sanitize(resource.Kind, read.Value, pluginSchemas);
+                    var live = ObservedSanitizer.Sanitize(
+                        resource.Kind,
+                        read.Value,
+                        pluginSchemas.Select(resource.Kind == SnapshotResourceKinds.StreamRoute));
 
                     if (!ApisixVerification.MatchesManaged(resource.Body, live))
                     {

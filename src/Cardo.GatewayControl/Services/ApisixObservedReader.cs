@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Apisix;
 using Cardo.GatewayControl.Compilation;
+using Cardo.GatewayControl.Stores;
 
 namespace Cardo.GatewayControl.Services;
 
@@ -20,7 +21,7 @@ public sealed class ApisixObservedReader(ApisixAdminClient apisix)
     public async Task<Dictionary<string, ObservedState>> ReadAsync(
         ApisixConnection connection,
         Guid deploymentId,
-        IReadOnlyDictionary<string, JsonObject> pluginSchemas,
+        PluginSchemaSet pluginSchemas,
         CancellationToken cancellationToken)
     {
         var result = new Dictionary<string, ObservedState>(StringComparer.Ordinal);
@@ -56,7 +57,7 @@ public sealed class ApisixObservedReader(ApisixAdminClient apisix)
         Guid deploymentId,
         string apiKind,
         string kind,
-        IReadOnlyDictionary<string, JsonObject> pluginSchemas,
+        PluginSchemaSet pluginSchemas,
         Dictionary<string, ObservedState> result,
         CancellationToken cancellationToken,
         bool tolerateMissing = false)
@@ -83,7 +84,10 @@ public sealed class ApisixObservedReader(ApisixAdminClient apisix)
             result[Key(kind, resource.ResourceId)] = new ObservedState(
                 kind,
                 resource.ResourceId,
-                ObservedSanitizer.Sanitize(kind, resource.Value, pluginSchemas),
+                ObservedSanitizer.Sanitize(
+                    kind,
+                    resource.Value,
+                    pluginSchemas.Select(kind == SnapshotResourceKinds.StreamRoute)),
                 resource.ModifiedIndex);
         }
     }
@@ -91,7 +95,7 @@ public sealed class ApisixObservedReader(ApisixAdminClient apisix)
     private async Task AddGlobalRuleAsync(
         ApisixConnection connection,
         Guid deploymentId,
-        IReadOnlyDictionary<string, JsonObject> pluginSchemas,
+        PluginSchemaSet pluginSchemas,
         Dictionary<string, ObservedState> result,
         CancellationToken cancellationToken)
     {
@@ -109,14 +113,14 @@ public sealed class ApisixObservedReader(ApisixAdminClient apisix)
         result[Key(SnapshotResourceKinds.GlobalRule, deploymentId.ToString())] = new ObservedState(
             SnapshotResourceKinds.GlobalRule,
             deploymentId.ToString(),
-            ObservedSanitizer.Sanitize(SnapshotResourceKinds.GlobalRule, read.Value, pluginSchemas),
+            ObservedSanitizer.Sanitize(SnapshotResourceKinds.GlobalRule, read.Value, pluginSchemas.Http),
             read.ModifiedIndex);
     }
 
     private async Task AddConsumersAsync(
         ApisixConnection connection,
         Guid deploymentId,
-        IReadOnlyDictionary<string, JsonObject> pluginSchemas,
+        PluginSchemaSet pluginSchemas,
         Dictionary<string, ObservedState> result,
         CancellationToken cancellationToken)
     {
@@ -131,7 +135,7 @@ public sealed class ApisixObservedReader(ApisixAdminClient apisix)
             result[Key(SnapshotResourceKinds.Consumer, username)] = new ObservedState(
                 SnapshotResourceKinds.Consumer,
                 username,
-                ObservedSanitizer.Sanitize(SnapshotResourceKinds.Consumer, consumer.Value, pluginSchemas),
+                ObservedSanitizer.Sanitize(SnapshotResourceKinds.Consumer, consumer.Value, pluginSchemas.Http),
                 consumer.ModifiedIndex);
 
             IReadOnlyList<ApisixObservedResource> credentials;
@@ -151,7 +155,7 @@ public sealed class ApisixObservedReader(ApisixAdminClient apisix)
                 result[Key(SnapshotResourceKinds.Credential, resourceId)] = new ObservedState(
                     SnapshotResourceKinds.Credential,
                     resourceId,
-                    ObservedSanitizer.Sanitize(SnapshotResourceKinds.Credential, credential.Value, pluginSchemas),
+                    ObservedSanitizer.Sanitize(SnapshotResourceKinds.Credential, credential.Value, pluginSchemas.Http),
                     credential.ModifiedIndex);
             }
         }

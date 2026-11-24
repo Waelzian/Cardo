@@ -1,0 +1,20 @@
+import { useI18n } from "@/i18n/I18nProvider";
+import type { AvailabilityReason } from "./pluginModel";
+
+/** 依赖原因与位置提示的统一文案。 */
+export function usePluginReasonText() {
+  const { t } = useI18n();
+
+  return (reason: AvailabilityReason): string => {
+    switch (reason.code) {
+      case "requiresApiKey":
+        return t("gateway.plugins.reasonRequiresApiKey");
+      case "requiresConsumer":
+        return t("gateway.plugins.reasonRequiresConsumer");
+      case "upstreamScheme":
+        return t("gateway.plugins.reasonUpstreamScheme", { scheme: reason.scheme });
+      case "notOffered":
+        return t("gateway.plugins.reasonNotOffered");
+    }
+  };
+}

@@ -11,10 +11,6 @@ namespace Cardo.GatewayControl.Compilation;
 /// </summary>
 public static class PluginCompiler
 {
-    /// <summary>插件 schema 声明 encrypt_fields 的字段统一按密钥处理；类型化插件用静态表兜底。</summary>
-    public static IReadOnlyList<string> EncryptFields(CompileContext context, string pluginName)
-        => PluginSupport.EncryptFields(pluginName, context.Schema(pluginName));
-
     public static JsonObject BuildRoutePlugins(
         CompileContext context,
         GatewayRoute route,
@@ -23,6 +19,7 @@ public static class PluginCompiler
         List<ResourceDependency> dependencies)
     {
         var stream = route.Kind == RouteKinds.Stream;
+        var schemas = stream ? context.Input.StreamPluginSchemas : context.Input.PluginSchemas;
         var userPlugins = RouteModelJson.ParsePlugins(route.Plugins);
         var normalized = PluginValidator.ValidateAndNormalize(
             userPlugins.ToJsonString(),
@@ -30,7 +27,7 @@ public static class PluginCompiler
                 stream ? PluginPositions.Stream : PluginPositions.Route,
                 route.Protection == RouteProtections.ApiKey,
                 upstream.Scheme,
-                context.Input.PluginSchemas));
+                schemas));
 
         ApplyEncryptFields(
             context,
@@ -39,6 +36,7 @@ public static class PluginCompiler
             SnapshotResourceKinds.Route,
             route.Id.ToString(),
             normalized,
+            schemas,
             secrets);
 
         if (!stream)
@@ -74,7 +72,15 @@ public static class PluginCompiler
             parsed.ToJsonString(),
             new PluginValidationContext(position, false, upstreamScheme, context.Input.PluginSchemas));
 
-        ApplyEncryptFields(context, ownerKind, ownerId, resourceKind, ownerId, normalized, secrets);
+        ApplyEncryptFields(
+            context,
+            ownerKind,
+            ownerId,
+            resourceKind,
+            ownerId,
+            normalized,
+            context.Input.PluginSchemas,
+            secrets);
         return normalized;
     }
 
@@ -85,6 +91,7 @@ public static class PluginCompiler
         string resourceKind,
         string resourceId,
         JsonObject plugins,
+        IReadOnlyDictionary<string, JsonObject> schemas,
         List<CompiledSecret> secrets)
     {
         foreach (var pair in plugins.ToList())
@@ -94,7 +101,9 @@ public static class PluginCompiler
                 continue;
             }
 
-            foreach (var field in EncryptFields(context, pair.Key))
+            foreach (var field in PluginSupport.EncryptFields(
+                         pair.Key,
+                         schemas.GetValueOrDefault(pair.Key)))
             {
                 var stored = context.PluginSecret(ownerKind, ownerId, $"{pair.Key}.{field}");
                 var inline = SecretPaths.Read(instance, field);

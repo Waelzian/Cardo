@@ -56,7 +56,7 @@ public sealed class CloneService(
 
         await EnsureTargetEmptyAsync(target.Id, cancellationToken);
 
-        var schemas = await pluginSchemas.GetHttpSchemasAsync(source.Id, cancellationToken);
+        var schemas = await pluginSchemas.GetAllAsync(source.Id, cancellationToken);
         var now = clock.UtcNow;
 
         var certificateMap = await CopyCertificatesAsync(source.Id, target.Id, actor, now, cancellationToken);
@@ -73,7 +73,7 @@ public sealed class CloneService(
             target.Id,
             actor,
             now,
-            schemas,
+            schemas.Http,
             cancellationToken);
         var routeCount = await CopyRoutesAsync(
             source.Id,
@@ -92,7 +92,7 @@ public sealed class CloneService(
             target.Id,
             actor,
             now,
-            schemas,
+            schemas.Http,
             cancellationToken);
 
         await db.SaveChangesAsync(cancellationToken);
@@ -411,7 +411,7 @@ public sealed class CloneService(
         Dictionary<Guid, Guid> certificateMap,
         Dictionary<Guid, Guid> consumerMap,
         Dictionary<Guid, Guid> groupMap,
-        IReadOnlyDictionary<string, System.Text.Json.Nodes.JsonObject> schemas,
+        PluginSchemaSet schemas,
         CancellationToken cancellationToken)
     {
         var routes = await db.GatewayRoutes
@@ -506,7 +506,7 @@ public sealed class CloneService(
                 route.Id.ToString(),
                 newId.ToString(),
                 RouteModelJson.ParsePlugins(route.Plugins),
-                schemas,
+                schemas.Select(route.Kind == RouteKinds.Stream),
                 cancellationToken);
 
             db.GatewayRoutes.Add(copy);

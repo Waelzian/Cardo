@@ -10,23 +10,15 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { hasPermission } from "@/lib/permissions";
 import { formatDate } from "@/lib/format";
 import { PluginEditor, toPluginPayload } from "../shared/plugins/PluginEditor";
-import { filterByPosition, type PluginValues } from "../shared/plugins/pluginModel";
+import {
+  filterByPosition,
+  unavailableConfigured,
+  type PluginValues,
+} from "../shared/plugins/pluginModel";
 import { useDeploymentPlugins } from "../shared/plugins/useDeploymentPlugins";
 import { shortHash } from "../shared/gatewayFormat";
 import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
 import { GlobalPluginsLeaf } from "./GlobalPluginsLeaf";
-
-const NOT_GLOBAL = [
-  "cors",
-  "forward-auth",
-  "key-auth",
-  "consumer-restriction",
-  "traffic-split",
-  "proxy-rewrite",
-  "acl",
-  "kafka-proxy",
-  "websocket-proxy",
-];
 
 export function GlobalPluginsPage() {
   const { t, lang } = useI18n();
@@ -45,7 +37,8 @@ export function GlobalPluginsPage() {
     queryFn: () => globalPluginsApi.get(scope.depId!),
     enabled: Boolean(scope.depId),
   });
-  const { catalog, httpSchemas, loading: pluginsLoading } = useDeploymentPlugins(scope.depId);
+  const { catalog, httpSchemas, loading: pluginsLoading, error: pluginsError, probed } =
+    useDeploymentPlugins(scope.depId);
 
   useEffect(() => {
     if (!scope.depId || !global.data) {
@@ -62,8 +55,13 @@ export function GlobalPluginsPage() {
     setVersion(global.data.version ?? null);
   }, [global.data, scope.depId]);
 
-  const typed = filterByPosition(catalog?.typed ?? [], "global", NOT_GLOBAL);
-  const schemaPlugins = filterByPosition(catalog?.schemaDriven ?? [], "global", NOT_GLOBAL);
+  const context = { position: "global", apiKey: false, upstreamScheme: null };
+  const typed = filterByPosition(catalog?.typed ?? [], "global");
+  const schemaPlugins = filterByPosition(catalog?.schemaDriven ?? [], "global");
+  const unavailable = pluginsLoading || !probed
+    ? {}
+    : unavailableConfigured(value, [...typed, ...schemaPlugins], context);
+  const hasUnavailable = Object.keys(unavailable).length > 0;
   const deploymentName =
     scope.deployments.find((item) => item.id === scope.depId)?.name ?? "—";
 
@@ -97,7 +95,7 @@ export function GlobalPluginsPage() {
               type="button"
               className="btn btn-primary"
               onClick={() => save.mutate()}
-              disabled={save.isPending || jsonErrors || !loaded || pluginsLoading}
+              disabled={save.isPending || jsonErrors || !loaded || pluginsLoading || hasUnavailable}
             >
               {save.isPending ? t("common.saving") : t("common.save")}
             </button>
@@ -151,6 +149,9 @@ export function GlobalPluginsPage() {
                     value={value}
                     onChange={setValue}
                     onJsonErrorChange={setJsonErrors}
+                    context={context}
+                    unavailable={unavailable}
+                    catalog={{ loading: pluginsLoading, error: pluginsError, probed }}
                     emptyLabel={t("gateway.globalPlugins.nothingAvailable")}
                   />
                 ) : configured === 0 ? (
