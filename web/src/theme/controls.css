@@ -272,6 +272,134 @@
   width: min(760px, 100%);
 }
 
+.modal--xl {
+  width: min(1080px, 100%);
+}
+
+.modal--tall {
+  height: min(820px, calc(100dvh - 48px));
+}
+
+/* Split modal body: section rail on the left, section content on the right. */
+
+.modal-body--split {
+  padding: 0;
+  overflow: hidden;
+}
+
+.form-shell {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.form-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: auto;
+  padding: 14px 10px;
+  border-right: 1px solid var(--line);
+}
+
+.form-rail-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-left: 2px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.form-rail-item:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.form-rail-item[aria-current="true"] {
+  background: var(--bg-elev);
+  border-left-color: var(--ink);
+  color: var(--ink);
+}
+
+.form-rail-item .tag {
+  flex: none;
+  font-size: 9px;
+  padding: 0 4px;
+}
+
+.form-pane {
+  min-height: 0;
+  overflow: auto;
+  padding: 18px;
+}
+
+.form-pane--fill {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+  padding: 14px 16px;
+}
+
+.form-section-pane {
+  min-height: 0;
+}
+
+.form-section-pane--fill {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.form-section-pane.is-hidden {
+  display: none;
+}
+
+.form-section-pane > .form-section:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+@media (max-width: 1024px) {
+  .form-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .form-rail {
+    flex-direction: row;
+    gap: 4px;
+    overflow-x: auto;
+    padding: 8px 10px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .form-rail-item {
+    height: 30px;
+    border-left: 0;
+    border-bottom: 2px solid transparent;
+    white-space: nowrap;
+  }
+
+  .form-rail-item[aria-current="true"] {
+    background: transparent;
+    border-bottom-color: var(--ink);
+  }
+}
+
 @keyframes modal-in {
   from {
     opacity: 0;

@@ -27,7 +27,7 @@ The Monochrome Hinge and Cloudflare layout from DESIGN.md: near-black ground, gr
 
 THESIS: A gateway deployment is one configurable organism; the administrator reads its draft as an index and pivots into the same leaf, while the changeset and release record make the distance between draft and runtime explicit. The category default of a cluster dashboard of cards is refused; this stays an index-plus-leaf workbench.
 
-OWN-WORLD: The existing neutral near-black ground, graphite panels, 1px hairlines, Geist, tabular numerals, shaped status marks, and 8px leaf. New vocabulary is limited to the environment/deployment selector, a release step table with before/after hashes, and a diff list that groups added/modified/removed without color.
+OWN-WORLD: The existing neutral near-black ground, graphite panels, 1px hairlines, Geist, tabular numerals, shaped status marks, and 8px leaf. New vocabulary is limited to the environment/deployment selector, a release step table with before/after hashes, a diff list that groups added/modified/removed without color, and the plugin shelf-plus-stack workbench (a parts shelf and a stack of configured blocks, never a wall of form cards).
 
 STORY: The administrator always knows which environment and deployment the page is scoped to, what the draft contains, what the next publish will change, and whether the runtime actually converged.
 

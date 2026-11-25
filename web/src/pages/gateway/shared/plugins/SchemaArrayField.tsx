@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Field } from "@/components/layout/Field";
 import { useI18n } from "@/i18n/I18nProvider";
 import { JsonTextInput } from "./JsonTextInput";
+import { PluginHint } from "./PluginHint";
 import {
   deref,
   enumValues,
@@ -9,8 +10,10 @@ import {
   type JsonSchemaProperty,
   type PluginJsonSchema,
 } from "./pluginSchema";
+import { usePluginCopy } from "./usePluginCopy";
 
 export type ObjectFieldsRenderer = (props: {
+  plugin: string;
   root: PluginJsonSchema;
   schema: JsonSchemaProperty;
   path: string;
@@ -25,6 +28,7 @@ export function safeId(path: string): string {
 }
 
 export function SchemaArrayField({
+  plugin,
   root,
   path,
   name,
@@ -36,6 +40,7 @@ export function SchemaArrayField({
   secrets,
   renderObjectFields,
 }: {
+  plugin: string;
   root: PluginJsonSchema;
   path: string;
   name: string;
@@ -48,21 +53,27 @@ export function SchemaArrayField({
   renderObjectFields: ObjectFieldsRenderer;
 }) {
   const { t } = useI18n();
+  const copy = usePluginCopy();
   const items = Array.isArray(value) ? value : [];
   const itemSchema = deref(root, property.items);
   const kind = itemKind(root, property);
-  const hint = property.description;
+  const resolved = copy.fieldLabel(plugin, name);
+  const hint = copy.fieldHint(plugin, name, { schema: property.description });
+  const hintNode = hint ? <PluginHint hint={hint} /> : undefined;
 
   if (kind === "json") {
     return (
-      <JsonTextInput
-        id={safeId(path)}
-        label={name}
-        hint={hint}
-        value={value}
-        onChange={onChange}
-        onError={onJsonError}
-      />
+      <div className="plugin-field--full">
+        <JsonTextInput
+          id={safeId(path)}
+          label={resolved.label}
+          labelCode={resolved.code ?? undefined}
+          hint={hintNode}
+          value={value}
+          onChange={onChange}
+          onError={onJsonError}
+        />
+      </div>
     );
   }
 
@@ -83,9 +94,11 @@ export function SchemaArrayField({
 
   return (
     <Field
-      label={name}
+      label={resolved.label}
+      labelCode={resolved.code ?? undefined}
       htmlFor={safeId(path)}
-      hint={hint}
+      hint={hintNode}
+      className="plugin-field--full"
       trailing={required ? <span className="tag tag--dim">{t("common.required")}</span> : null}
     >
       <div className="plugin-rows">
@@ -94,8 +107,9 @@ export function SchemaArrayField({
             {kind === "object" ? (
               <fieldset className="plugin-subgroup plugin-subgroup--inline">
                 <legend>{t("gateway.plugins.itemLabel", { index: index + 1 })}</legend>
-                <div className="plugin-fields plugin-fields--nested">
+                <div className="plugin-form-grid plugin-form-grid--nested">
                   {renderObjectFields({
+                    plugin,
                     root,
                     schema: itemSchema,
                     path: `${path}.${index}`,

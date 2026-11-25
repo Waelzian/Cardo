@@ -23,6 +23,7 @@ public sealed class PluginSecretService(
         string ownerId,
         JsonObject plugins,
         IReadOnlyDictionary<string, JsonObject> schemas,
+        IReadOnlyList<string>? clearPaths,
         CancellationToken cancellationToken)
     {
         var existing = await db.GatewayPluginSecrets
@@ -32,6 +33,38 @@ public sealed class PluginSecretService(
             .ToListAsync(cancellationToken);
 
         var keep = new HashSet<string>(StringComparer.Ordinal);
+        var clearedPaths = new HashSet<string>(StringComparer.Ordinal);
+
+        // 显式清除：从配置移除字段并删除密文；必填密钥不允许清除。
+        foreach (var clearPath in (clearPaths ?? [])
+                     .Select(x => x?.Trim() ?? string.Empty)
+                     .Where(x => x.Length > 0)
+                     .Distinct(StringComparer.Ordinal))
+        {
+            var separator = clearPath.IndexOf('.');
+            if (separator <= 0 || separator == clearPath.Length - 1)
+            {
+                continue;
+            }
+
+            var pluginName = clearPath[..separator];
+            var field = clearPath[(separator + 1)..];
+
+            if (IsRequiredSecret(pluginName, field, schemas))
+            {
+                throw BusinessErrorException.InvalidField(
+                    "required_secret",
+                    clearPath,
+                    "该密钥为必填字段，不能清除；如需更换请输入新值。");
+            }
+
+            clearedPaths.Add(clearPath);
+
+            if (plugins[pluginName] is JsonObject instance)
+            {
+                SecretPaths.Remove(instance, field);
+            }
+        }
 
         foreach (var pair in plugins.ToList())
         {
@@ -50,6 +83,13 @@ public sealed class PluginSecretService(
 
                 if (string.IsNullOrWhiteSpace(value) || SecretMarker.IsMarker(value))
                 {
+                    if (clearedPaths.Contains(path))
+                    {
+                        // 显式清除优先于“留空保持原值”。
+                        SecretPaths.Remove(instance, field);
+                        continue;
+                    }
+
                     if (row is not null)
                     {
                         // 留空或回传占位符：保持原密钥。
@@ -93,6 +133,27 @@ public sealed class PluginSecretService(
 
         db.GatewayPluginSecrets.RemoveRange(
             existing.Where(x => !keep.Contains(x.FieldPath)));
+    }
+
+    private static bool IsRequiredSecret(
+        string pluginName,
+        string field,
+        IReadOnlyDictionary<string, JsonObject> schemas)
+    {
+        var definition = PluginCatalog.Find(pluginName);
+
+        if (definition is not null)
+        {
+            return definition.Fields.Any(x => x.Name == field && x.Required);
+        }
+
+        if (schemas.TryGetValue(pluginName, out var schema)
+            && schema["required"] is JsonArray required)
+        {
+            return required.Any(x => x?.GetValue<string>() == field);
+        }
+
+        return false;
     }
 
     /// <summary>克隆或复制草稿时，把密钥重新加密到目标部署的新所有者。</summary>

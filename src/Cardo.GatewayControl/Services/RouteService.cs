@@ -1,4 +1,4 @@
-using Cardo.Data;
+﻿using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Contracts;
 using Cardo.GatewayControl.Infrastructure;
@@ -8,6 +8,7 @@ using Cardo.Platform;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Cardo.GatewayControl.Services;
 
@@ -23,7 +24,8 @@ public sealed class RouteService(
     PluginSchemaStore pluginSchemas,
     IResourceCatalog catalog,
     AuditEventWriter audit,
-    IClock clock)
+    IClock clock,
+    ILogger<RouteService> logger)
 {
     public async Task<PagedResponse<RouteResponse>> ListAsync(
         Guid deploymentId,
@@ -129,6 +131,7 @@ public sealed class RouteService(
             route.Id.ToString(),
             values.Plugins,
             schemas.Select(values.Kind == RouteKinds.Stream),
+            request.ClearPluginSecrets,
             cancellationToken);
         route.Plugins = RouteRules.SerializePlugins(values.Plugins);
         db.GatewayRoutes.Add(route);
@@ -183,6 +186,7 @@ public sealed class RouteService(
             route.Id.ToString(),
             values.Plugins,
             schemas.Select(values.Kind == RouteKinds.Stream),
+            request.Route.ClearPluginSecrets,
             cancellationToken);
         route.Plugins = RouteRules.SerializePlugins(values.Plugins);
 
@@ -190,8 +194,16 @@ public sealed class RouteService(
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateConcurrencyException ex)
         {
+            logger.LogWarning(
+                ex,
+                "路由 {RouteId} 并发冲突：{Entities}",
+                id,
+                string.Join(
+                    ",",
+                    ex.Entries.Select(x => $"{x.Metadata.ClrType.Name}:{x.State}:{string.Join("|", x.Properties.Where(p => p.Metadata.IsPrimaryKey()).Select(p => p.CurrentValue))}")));
+
             throw RowVersion.Conflict();
         }
         catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, out _))

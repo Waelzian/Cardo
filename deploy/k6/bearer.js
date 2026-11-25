@@ -5,9 +5,23 @@ const base = __ENV.BASE_URL || "http://127.0.0.1:9088";
 const path = __ENV.ROUTE_PATH || "/secure/orders";
 const token = __ENV.TOKEN;
 const rate = Number(__ENV.RATE || "1500");
+const extraHeaders = parseHeaders(__ENV.EXTRA_HEADERS);
 
 if (!token) {
   throw new Error("TOKEN is required (run tools/m2-seed-token.ps1 first)");
+}
+
+function parseHeaders(raw) {
+  if (!raw) {
+    return {};
+  }
+
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    throw new Error("EXTRA_HEADERS must be a JSON object");
+  }
 }
 
 export const options = {
@@ -29,7 +43,7 @@ export const options = {
 
 export default function () {
   const response = http.get(`${base}${path}`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${token}`, ...extraHeaders },
     tags: { segment: "bearer" },
   });
 

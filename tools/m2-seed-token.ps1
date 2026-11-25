@@ -80,11 +80,11 @@ if (-not $code) {
     throw 'bearer 压测需要 MFA 再认证：请先在门户“安全”页绑定验证器，再用 -TotpSecret 或 -TotpCode 运行本脚本。'
 }
 
-Invoke-Cardo POST '/api/account/step-up' @{ method = 'totp'; code = $code } | Out-Null
+Invoke-Cardo POST '/api/account/step-up' @{ method = 'otp'; code = $code } | Out-Null
 Write-Host '已通过 TOTP 再认证。'
 
 # ---------------------------------------------------------------- resource and scope
-$resourceIdentifier = 'urn:cardo:resource:m2-load'
+$resourceIdentifier = 'urn:cardo:resource:orders'
 $scopeName = 'orders.read'
 
 $resources = Invoke-Cardo GET '/api/identity/resources'
@@ -93,8 +93,8 @@ $resource = $resources | Where-Object { $_.identifier -eq $resourceIdentifier } 
 if (-not $resource) {
     $resource = Invoke-Cardo POST '/api/identity/resources' @{
         identifier                = $resourceIdentifier
-        displayName               = 'M2 Load Test'
-        description               = 'Local M2 bearer load test resource'
+        displayName               = 'Orders API'
+        description               = 'Bearer load test resource'
         enabled                   = $true
         accessTokenLifetimeSeconds = 3600
         includeEmailClaim         = $false

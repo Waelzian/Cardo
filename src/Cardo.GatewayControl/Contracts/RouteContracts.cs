@@ -86,6 +86,7 @@ public sealed record RouteUpsertRequest(
     IReadOnlyList<string>? Snis,
     bool TlsPassthrough,
     JsonObject? Plugins,
+    IReadOnlyList<string>? ClearPluginSecrets,
     bool Enabled);
 
 public sealed record UpdateRouteRequest(

@@ -10,4 +10,5 @@ public sealed record GlobalPluginResponse(
 
 public sealed record GlobalPluginUpsertRequest(
     JsonObject? Plugins,
-    string? Version);
+    string? Version,
+    IReadOnlyList<string>? ClearPluginSecrets = null);

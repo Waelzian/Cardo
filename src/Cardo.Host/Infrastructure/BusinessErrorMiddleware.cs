@@ -26,9 +26,18 @@ public sealed class BusinessErrorMiddleware(RequestDelegate next, ILogger<Busine
             context.Response.StatusCode = ex.StatusCode;
             context.Response.ContentType = "application/json; charset=utf-8";
 
-            await context.Response.WriteAsync(JsonSerializer.Serialize(
-                new { code = ex.Code, message = ex.Message },
-                JsonOptions));
+            var payload = new Dictionary<string, object?>
+            {
+                ["code"] = ex.Code,
+                ["message"] = ex.Message,
+            };
+
+            if (ex.Errors is { Count: > 0 })
+            {
+                payload["errors"] = ex.Errors;
+            }
+
+            await context.Response.WriteAsync(JsonSerializer.Serialize(payload, JsonOptions));
         }
     }
 }

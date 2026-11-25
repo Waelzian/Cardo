@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
+  ApiError,
   consumerGroupsApi,
   consumersApi,
   errorMessage,
@@ -16,6 +17,7 @@ import { PluginEditor } from "../shared/plugins/PluginEditor";
 import { filterByPosition, unavailableConfigured } from "../shared/plugins/pluginModel";
 import { useDeploymentPlugins } from "../shared/plugins/useDeploymentPlugins";
 import { RouteBasicsFields } from "./form/RouteBasicsFields";
+import { RouteFormRail, type RouteSection, type RouteSectionKey } from "./form/RouteFormRail";
 import { RouteMatchFields } from "./form/RouteMatchFields";
 import { RouteProtectionFields } from "./form/RouteProtectionFields";
 import { RouteStreamFields } from "./form/RouteStreamFields";
@@ -55,6 +57,10 @@ export function RouteFormDialog({
   );
   const [error, setError] = useState<unknown>(null);
   const [pluginJsonErrors, setPluginJsonErrors] = useState(false);
+  const [pluginServerErrors, setPluginServerErrors] =
+    useState<Record<string, string[]> | null>(null);
+  const [clearSecrets, setClearSecrets] = useState<string[]>([]);
+  const [activeSection, setActiveSection] = useState<RouteSectionKey>("basics");
   const patch = (value: Partial<RouteFormState>) =>
     setState((current) => ({ ...current, ...value }));
 
@@ -138,7 +144,11 @@ export function RouteFormDialog({
 
   const mutation = useMutation({
     mutationFn: () => {
-      const payload = buildRoutePayload(state);
+      const payload = {
+        ...buildRoutePayload(state),
+        clearPluginSecrets: clearSecrets,
+      };
+
       return route
         ? routesApi.update(route.id, { ...payload, version: route.version ?? "" })
         : routesApi.create(deploymentId, payload);
@@ -149,6 +159,7 @@ export function RouteFormDialog({
     },
     onError: (err) => {
       setError(err);
+      setPluginServerErrors(err instanceof ApiError ? (err.fieldErrors ?? null) : null);
       notify("error", errorMessage(err));
     },
   });
@@ -168,10 +179,51 @@ export function RouteFormDialog({
     || (state.protection === "bearer" && hasScopes && (state.methods.length === 0 || scopeGap.length > 0))
     || bindingMissing;
 
+  const basicsInvalid = !state.name.trim() || !state.applicationId || !state.upstreamClusterId;
+  const protectionInvalid =
+    bindingMissing
+    || (state.protection === "bearer" && !isStream && !application?.resourceIdentifier)
+    || (state.protection === "bearer" && hasScopes && (state.methods.length === 0 || scopeGap.length > 0));
+  const sections: RouteSection[] = isStream
+    ? [
+      { key: "basics", labelKey: "gateway.routes.form.basics", flag: basicsInvalid },
+      { key: "stream", labelKey: "gateway.routes.form.streamSection", flag: streamPortInvalid },
+      {
+        key: "plugins",
+        labelKey: "gateway.routes.form.pluginsSection",
+        flag: pluginJsonErrors || hasUnavailable,
+      },
+    ]
+    : [
+      { key: "basics", labelKey: "gateway.routes.form.basics", flag: basicsInvalid },
+      {
+        key: "match",
+        labelKey: "gateway.routes.form.matching",
+        flag: pathsInvalid || varsInvalid,
+      },
+      {
+        key: "protection",
+        labelKey: "gateway.routes.form.protectionSection",
+        flag: protectionInvalid,
+      },
+      {
+        key: "traffic",
+        labelKey: "gateway.routes.form.upstreamSection",
+        flag: splitInvalid,
+      },
+      {
+        key: "plugins",
+        labelKey: "gateway.routes.form.pluginsSection",
+        flag: pluginJsonErrors || hasUnavailable,
+      },
+    ];
+
   return (
     <Modal
       title={t(route ? "gateway.routes.form.edit" : "gateway.routes.form.create")}
-      wide
+      xl
+      tall
+      bodyClassName="modal-body--split"
       onClose={onClose}
       footer={
         <>
@@ -189,47 +241,88 @@ export function RouteFormDialog({
         </>
       }
     >
-      <RouteBasicsFields
-        state={state}
-        patch={patch}
-        applications={applications}
-        nameError={fieldError(error, "name")}
-      />
+      <div className="form-shell">
+        <RouteFormRail
+          sections={sections}
+          active={activeSection}
+          ariaLabel={t("gateway.routes.form.sections")}
+          needsFixLabel={t("gateway.routes.form.needsFix")}
+          onSelect={setActiveSection}
+        />
 
-      {isStream ? (
-        <RouteStreamFields state={state} patch={patch} />
-      ) : (
-        <>
-          <RouteMatchFields state={state} patch={patch} varsInvalid={varsInvalid} />
-          <RouteProtectionFields
-            state={state}
-            patch={patch}
-            scopeOptions={scopeOptions}
-            hasResource={Boolean(application?.resourceIdentifier)}
-            consumers={enabledConsumers}
-            groups={enabledGroups}
-          />
-          <RouteTrafficSplitFields
-            state={state}
-            patch={patch}
-            clusters={clusters}
-            primaryClusters={primaryClusters}
-          />
-        </>
-      )}
+        <div className={`form-pane${activeSection === "plugins" ? " form-pane--fill" : ""}`}>
+          <div
+            className={`form-section-pane${activeSection === "basics" ? "" : " is-hidden"}`}
+          >
+            <RouteBasicsFields
+              state={state}
+              patch={patch}
+              applications={applications}
+              nameError={fieldError(error, "name")}
+            />
+          </div>
 
-      <h3 className="form-section">{t("gateway.routes.form.pluginsSection")}</h3>
-      <PluginEditor
-        typed={typedPlugins}
-        schemaPlugins={schemaPlugins}
-        schemas={isStream ? streamSchemas : httpSchemas}
-        value={state.plugins}
-        onChange={(plugins) => patch({ plugins })}
-        onJsonErrorChange={setPluginJsonErrors}
-        context={context}
-        unavailable={unavailable}
-        catalog={{ loading: pluginsLoading, error: pluginsError, probed }}
-      />
+          {isStream ? (
+            <div
+              className={`form-section-pane${activeSection === "stream" ? "" : " is-hidden"}`}
+            >
+              <RouteStreamFields state={state} patch={patch} />
+            </div>
+          ) : (
+            <>
+              <div
+                className={`form-section-pane${activeSection === "match" ? "" : " is-hidden"}`}
+              >
+                <RouteMatchFields state={state} patch={patch} varsInvalid={varsInvalid} />
+              </div>
+
+              <div
+                className={`form-section-pane${activeSection === "protection" ? "" : " is-hidden"}`}
+              >
+                <RouteProtectionFields
+                  state={state}
+                  patch={patch}
+                  scopeOptions={scopeOptions}
+                  hasResource={Boolean(application?.resourceIdentifier)}
+                  consumers={enabledConsumers}
+                  groups={enabledGroups}
+                />
+              </div>
+
+              <div
+                className={`form-section-pane${activeSection === "traffic" ? "" : " is-hidden"}`}
+              >
+                <RouteTrafficSplitFields
+                  state={state}
+                  patch={patch}
+                  clusters={clusters}
+                  primaryClusters={primaryClusters}
+                />
+              </div>
+            </>
+          )}
+
+          <div
+            className={`form-section-pane form-section-pane--fill${
+              activeSection === "plugins" ? "" : " is-hidden"
+            }`}
+          >
+            <PluginEditor
+              typed={typedPlugins}
+              schemaPlugins={schemaPlugins}
+              schemas={isStream ? streamSchemas : httpSchemas}
+              value={state.plugins}
+              onChange={(plugins) => patch({ plugins })}
+              onJsonErrorChange={setPluginJsonErrors}
+              context={context}
+              unavailable={unavailable}
+              catalog={{ loading: pluginsLoading, error: pluginsError, probed }}
+              serverErrors={pluginServerErrors}
+              onClearSecretsChange={setClearSecrets}
+            />
+          </div>
+        </div>
+      </div>
     </Modal>
   );
 }

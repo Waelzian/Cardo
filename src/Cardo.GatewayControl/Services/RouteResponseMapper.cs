@@ -1,6 +1,7 @@
 ﻿using System.Text.Json.Nodes;
 using Cardo.Data;
 using Cardo.Data.Entities;
+using Cardo.GatewayControl.Compilation;
 using Cardo.GatewayControl.Contracts;
 using Cardo.GatewayControl.Infrastructure;
 using Cardo.GatewayControl.Models;
@@ -58,6 +59,8 @@ public static class RouteResponseMapper
             warnings = [.. warnings, .. CertificateCoverage.Warnings(values, serverSnis)];
         }
 
+        warnings = [.. warnings, .. PluginWarnings(plugins)];
+
         return new RouteResponse(
             route.Id,
             route.DeploymentId,
@@ -99,5 +102,29 @@ public static class RouteResponseMapper
             route.CreatedAt,
             route.UpdatedAt,
             RowVersion.Read(db, route));
+    }
+
+    /// <summary>目录外字段只警告不阻断：APISIX 不拒绝未声明字段，拼错时不会报错。</summary>
+    private static IReadOnlyList<string> PluginWarnings(JsonObject plugins)
+    {
+        var warnings = new List<string>();
+
+        foreach (var pair in plugins)
+        {
+            if (pair.Value is not JsonObject instance)
+            {
+                continue;
+            }
+
+            var unknown = PluginValidator.UnknownFields(pair.Key, instance);
+
+            if (unknown.Count > 0)
+            {
+                warnings.Add(
+                    $"插件 {pair.Key} 的字段 {string.Join("、", unknown)} 不在面板目录内，APISIX 可能忽略。");
+            }
+        }
+
+        return warnings;
     }
 }

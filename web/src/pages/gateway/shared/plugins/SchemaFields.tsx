@@ -42,14 +42,17 @@ export function SchemaFields({
   }
 
   return (
-    <SchemaPropertyList
-      root={schema}
-      schema={schema}
-      basePath=""
-      value={value}
-      onChange={onChange}
-      onJsonError={onJsonError}
-      secrets={new Set(secretFields)}
-    />
+    <div className="plugin-form-grid">
+      <SchemaPropertyList
+        plugin={plugin}
+        root={schema}
+        schema={schema}
+        basePath=""
+        value={value}
+        onChange={onChange}
+        onJsonError={onJsonError}
+        secrets={new Set(secretFields)}
+      />
+    </div>
   );
 }

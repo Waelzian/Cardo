@@ -55,17 +55,17 @@ public static class PluginValidator
 
             if (PluginSupport.IsSystemGenerated(name) && name != "proxy-rewrite")
             {
-                throw Invalid($"插件 {name} 由保护类型或系统生成，不能手工配置。");
+                throw InvalidPlugin(name, $"插件 {name} 由保护类型或系统生成，不能手工配置。");
             }
 
             if (pair.Value is not JsonObject instance)
             {
-                throw Invalid($"插件 {name} 的配置必须是 JSON 对象。");
+                throw InvalidPlugin(name, $"插件 {name} 的配置必须是 JSON 对象。");
             }
 
             if (instance["_meta"] is not null)
             {
-                throw Invalid($"插件 {name} 的 _meta 不开放配置。");
+                throw InvalidPlugin(name, $"插件 {name} 的 _meta 不开放配置。");
             }
 
             var typed = PluginCatalog.Find(name);
@@ -81,22 +81,24 @@ public static class PluginValidator
             else
             {
                 value = (JsonObject)instance.DeepClone();
+            }
 
-                if (context.Schemas.TryGetValue(name, out var schema))
-                {
-                    JsonSchemaLite.Validate(name, value, schema);
-                }
+            // 探测到 schema 时始终校验最终配置：条件必填（if/then/else）与类型约束
+            // 在保存期就暴露，而不是等发布预检或 APISIX apply 才失败。
+            if (context.Schemas.TryGetValue(name, out var schema))
+            {
+                JsonSchemaLite.Validate(name, value, schema);
             }
 
             if (PluginSupport.RequiresConsumer(name) && context.ApiKeyProtection
                 && name == "consumer-restriction")
             {
-                throw Invalid("消费者绑定由路由的 api_key 保护类型生成，不能手工配置 consumer-restriction。");
+                throw InvalidPlugin(name, "消费者绑定由路由的 api_key 保护类型生成，不能手工配置 consumer-restriction。");
             }
 
             if (PluginSupport.RequiresApiKeyAuth(name) && !context.ApiKeyProtection)
             {
-                throw Invalid($"插件 {name} 依赖消费者身份，只能用于 api_key 路由。");
+                throw InvalidPlugin(name, $"插件 {name} 依赖消费者身份，只能用于 api_key 路由。");
             }
 
             var requiredScheme = PluginSupport.RequiredUpstreamScheme(name);
@@ -105,7 +107,7 @@ public static class PluginValidator
                 && !(requiredScheme == "ws"
                      && context.UpstreamScheme is "ws" or "wss"))
             {
-                throw Invalid($"插件 {name} 要求上游 scheme 为 {requiredScheme}。");
+                throw InvalidPlugin(name, $"插件 {name} 要求上游 scheme 为 {requiredScheme}。");
             }
 
             normalized[name] = value;
@@ -137,6 +139,31 @@ public static class PluginValidator
 
     public static IReadOnlyList<string> Names(JsonObject plugins)
         => plugins.Select(x => x.Key).ToList();
+
+    /// <summary>目录外字段路径；json/headers 类型字段的内部键不参与比较。</summary>
+    public static IReadOnlyList<string> UnknownFields(string pluginName, JsonObject instance)
+    {
+        var definition = PluginCatalog.Find(pluginName);
+
+        if (definition is null)
+        {
+            return [];
+        }
+
+        return Flatten(pluginName, instance, definition).Keys
+            .Where(path => definition.Fields.All(field => field.Name != path))
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static BusinessErrorException InvalidField(string pluginName, string field, string message)
+        => BusinessErrorException.InvalidField("invalid_plugin", FieldKey(pluginName, field), message);
+
+    private static BusinessErrorException InvalidPlugin(string pluginName, string message)
+        => BusinessErrorException.InvalidField("invalid_plugin", pluginName, message);
+
+    private static string FieldKey(string pluginName, string field)
+        => field.Length == 0 ? pluginName : $"{pluginName}.{field}";
 
     private static JsonObject Expand(string pluginName, JsonObject instance, PluginDefinition definition)
     {
@@ -217,7 +244,7 @@ public static class PluginValidator
         {
             if (!leaves.TryGetValue(field.Name, out var value) || IsEmpty(value))
             {
-                throw Invalid($"插件 {pluginName} 的字段 {field.Name} 不能为空。");
+                throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的字段 {field.Name} 不能为空。");
             }
         }
 
@@ -226,13 +253,18 @@ public static class PluginValidator
             return;
         }
 
-        if (!context.Schemas.TryGetValue(pluginName, out var schema))
+        if (!context.Schemas.ContainsKey(pluginName))
         {
-            throw Invalid(
-                $"插件 {pluginName} 的字段 {string.Join("、", unknown)} 不在面板目录内；请先探测插件目录后再保存。");
+            var message = $"插件 {pluginName} 的字段 {string.Join("、", unknown)} 不在面板目录内；请先探测插件目录后再保存。";
+            throw BusinessErrorException.Invalid(
+                "invalid_plugin",
+                message,
+                unknown.ToDictionary(
+                    key => FieldKey(pluginName, key),
+                    _ => new[] { message }));
         }
 
-        JsonSchemaLite.Validate(pluginName, instance, schema);
+        // schema 存在时由 ValidateAndNormalize 统一做最终校验（含 if/then/else），这里不重复。
     }
 
     /// <summary>按调用方限流的写法只对 api_key 路由有效：key_type=var + key=consumer_name。</summary>
@@ -250,12 +282,12 @@ public static class PluginValidator
 
         if (!context.ApiKeyProtection)
         {
-            throw Invalid($"插件 {pluginName} 的 key=consumer_name 只能用于 api_key 路由。");
+            throw InvalidField(pluginName, "key", $"插件 {pluginName} 的 key=consumer_name 只能用于 api_key 路由。");
         }
 
         if (TryGetString(leaves, "key_type", out var keyType) && keyType != "var")
         {
-            throw Invalid($"插件 {pluginName} 使用 consumer_name 时 key_type 必须是 var。");
+            throw InvalidField(pluginName, "key_type", $"插件 {pluginName} 使用 consumer_name 时 key_type 必须是 var。");
         }
     }
 
@@ -277,7 +309,7 @@ public static class PluginValidator
         {
             if (field.Required)
             {
-                throw Invalid($"插件 {pluginName} 的字段 {field.Name} 不能为空。");
+                throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的字段 {field.Name} 不能为空。");
             }
 
             return;
@@ -297,7 +329,7 @@ public static class PluginValidator
             case PluginFieldTypes.Boolean:
                 if (value is not JsonValue booleanValue || !booleanValue.TryGetValue<bool>(out _))
                 {
-                    throw Invalid($"插件 {pluginName} 的字段 {field.Name} 必须是布尔值。");
+                    throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的字段 {field.Name} 必须是布尔值。");
                 }
 
                 break;
@@ -310,7 +342,7 @@ public static class PluginValidator
                     : null;
                 if (enumValue is null || field.EnumValues?.Contains(enumValue, StringComparer.Ordinal) != true)
                 {
-                    throw Invalid($"插件 {pluginName} 的字段 {field.Name} 取值不合法。");
+                    throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的字段 {field.Name} 取值不合法。");
                 }
 
                 break;
@@ -329,12 +361,12 @@ public static class PluginValidator
             case PluginFieldTypes.Json:
                 if (value is not JsonObject && value is not JsonArray)
                 {
-                    throw Invalid($"插件 {pluginName} 的字段 {field.Name} 必须是 JSON 对象或数组。");
+                    throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的字段 {field.Name} 必须是 JSON 对象或数组。");
                 }
 
                 break;
             default:
-                throw Invalid($"插件 {pluginName} 的字段 {field.Name} 类型未知。");
+                throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的字段 {field.Name} 类型未知。");
         }
     }
 
@@ -342,12 +374,12 @@ public static class PluginValidator
     {
         if (!TryGetDouble(value, out var number))
         {
-            throw Invalid($"插件 {pluginName} 的字段 {field.Name} 必须是数字。");
+            throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的字段 {field.Name} 必须是数字。");
         }
 
         if ((field.Min is { } min && number < min) || (field.Max is { } max && number > max))
         {
-            throw Invalid($"插件 {pluginName} 的字段 {field.Name} 超出允许范围。");
+            throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的字段 {field.Name} 超出允许范围。");
         }
     }
 
@@ -355,12 +387,12 @@ public static class PluginValidator
     {
         if (!TryGetDouble(value, out var number) || number != Math.Floor(number))
         {
-            throw Invalid($"插件 {pluginName} 的字段 {field.Name} 必须是整数。");
+            throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的字段 {field.Name} 必须是整数。");
         }
 
         if ((field.Min is { } min && number < min) || (field.Max is { } max && number > max))
         {
-            throw Invalid($"插件 {pluginName} 的字段 {field.Name} 超出允许范围。");
+            throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的字段 {field.Name} 超出允许范围。");
         }
     }
 
@@ -372,7 +404,7 @@ public static class PluginValidator
 
         if (text is null || (field.Required && string.IsNullOrWhiteSpace(text)))
         {
-            throw Invalid($"插件 {pluginName} 的字段 {field.Name} 必须是文本。");
+            throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的字段 {field.Name} 必须是文本。");
         }
     }
 
@@ -381,7 +413,7 @@ public static class PluginValidator
         if (value is not JsonArray array
             || array.Any(x => x is not JsonValue item || !item.TryGetValue<string>(out _)))
         {
-            throw Invalid($"插件 {pluginName} 的字段 {field.Name} 必须是字符串列表。");
+            throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的字段 {field.Name} 必须是字符串列表。");
         }
     }
 
@@ -409,7 +441,7 @@ public static class PluginValidator
         {
             if (string.IsNullOrWhiteSpace(text))
             {
-                throw Invalid($"插件 {pluginName} 的字段 {field.Name} 不能为空。");
+                throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的字段 {field.Name} 不能为空。");
             }
 
             return;
@@ -424,7 +456,7 @@ public static class PluginValidator
             || array.Any(x => x is not JsonValue item || !TryGetDouble(item, out var number)
                               || number != Math.Floor(number)))
         {
-            throw Invalid($"插件 {pluginName} 的字段 {field.Name} 必须是整数列表。");
+            throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的字段 {field.Name} 必须是整数列表。");
         }
     }
 
@@ -432,27 +464,27 @@ public static class PluginValidator
     {
         if (value is not JsonObject headers)
         {
-            throw Invalid($"插件 {pluginName} 的字段 {field.Name} 必须是请求头映射。");
+            throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的字段 {field.Name} 必须是请求头映射。");
         }
 
         foreach (var header in headers)
         {
             if (!IsValidHeaderName(header.Key))
             {
-                throw Invalid($"插件 {pluginName} 的请求头名称 {header.Key} 不合法。");
+                throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的请求头名称 {header.Key} 不合法。");
             }
 
             if (header.Value is not JsonValue headerValue
                 || (!headerValue.TryGetValue<string>(out _) && !TryGetDouble(headerValue, out _)))
             {
-                throw Invalid($"插件 {pluginName} 的请求头 {header.Key} 值必须是文本或数字。");
+                throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的请求头 {header.Key} 值必须是文本或数字。");
             }
 
             if (pluginName == "proxy-rewrite"
                 && field.Name is "headers.set" or "headers.add"
                 && ReservedHeaders.Contains(header.Key, StringComparer.OrdinalIgnoreCase))
             {
-                throw Invalid($"请求头 {header.Key} 由系统管理，不能在插件中覆盖。");
+                throw InvalidField(pluginName, field.Name, $"请求头 {header.Key} 由系统管理，不能在插件中覆盖。");
             }
         }
     }
@@ -519,7 +551,7 @@ public static class PluginValidator
 public static class JsonSchemaLite
 {
     public static void Validate(string pluginName, JsonNode instance, JsonObject schema)
-        => ValidateNode(pluginName, instance, schema, "配置");
+        => ValidateNode(pluginName, instance, schema, "");
 
     private static void ValidateNode(string pluginName, JsonNode? instance, JsonObject schema, string path)
     {
@@ -528,11 +560,31 @@ public static class JsonSchemaLite
             return;
         }
 
+        if (schema["const"] is JsonValue constant && !JsonNode.DeepEquals(instance, constant))
+        {
+            throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 取值不合法。");
+        }
+
+        if (schema["if"] is JsonObject condition)
+        {
+            if (IfMatches(instance, condition))
+            {
+                if (schema["then"] is JsonObject then)
+                {
+                    ValidateNode(pluginName, instance, then, path);
+                }
+            }
+            else if (schema["else"] is JsonObject otherwise)
+            {
+                ValidateNode(pluginName, instance, otherwise, path);
+            }
+        }
+
         if (schema["anyOf"] is JsonArray anyOf)
         {
             if (!anyOf.OfType<JsonObject>().Any(candidate => Matches(pluginName, instance, candidate, path)))
             {
-                throw Invalid($"插件 {pluginName} 的 {path} 不符合任何允许的形式。");
+                throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 不符合任何允许的形式。");
             }
 
             return;
@@ -542,7 +594,7 @@ public static class JsonSchemaLite
         {
             if (!oneOf.OfType<JsonObject>().Any(candidate => Matches(pluginName, instance, candidate, path)))
             {
-                throw Invalid($"插件 {pluginName} 的 {path} 不符合任何允许的形式。");
+                throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 不符合任何允许的形式。");
             }
 
             return;
@@ -580,7 +632,7 @@ public static class JsonSchemaLite
             case "boolean":
                 if (instance is not JsonValue boolean || !boolean.TryGetValue<bool>(out _))
                 {
-                    throw Invalid($"插件 {pluginName} 的 {path} 必须是布尔值。");
+                    throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 必须是布尔值。");
                 }
 
                 break;
@@ -595,16 +647,16 @@ public static class JsonSchemaLite
     {
         if (instance is not JsonObject obj)
         {
-            throw Invalid($"插件 {pluginName} 的 {path} 必须是对象。");
+            throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 必须是对象。");
         }
 
         if (schema["required"] is JsonArray required)
         {
-            foreach (var name in required.Select(x => x?.GetValue<string>()).Where(x => x is not null))
+            foreach (var name in required.Select(x => x?.GetValue<string>()).OfType<string>())
             {
-                if (!obj.ContainsKey(name!))
+                if (!obj.ContainsKey(name))
                 {
-                    throw Invalid($"插件 {pluginName} 的 {path}.{name} 不能为空。");
+                    throw InvalidField(pluginName, JoinPath(path, name), $"插件 {pluginName} 的 {Display(JoinPath(path, name))} 不能为空。");
                 }
             }
         }
@@ -615,12 +667,12 @@ public static class JsonSchemaLite
         {
             if (pair.Key == "_meta")
             {
-                throw Invalid($"插件 {pluginName} 的 _meta 不开放配置。");
+                throw InvalidField(pluginName, JoinPath(path, "_meta"), $"插件 {pluginName} 的 {Display(path)}._meta 不开放配置。");
             }
 
             if (properties?[pair.Key] is JsonObject childSchema)
             {
-                ValidateNode(pluginName, pair.Value, childSchema, $"{path}.{pair.Key}");
+                ValidateNode(pluginName, pair.Value, childSchema, JoinPath(path, pair.Key));
                 continue;
             }
 
@@ -630,7 +682,7 @@ public static class JsonSchemaLite
                 && additional.TryGetValue<bool>(out var allowAdditional)
                 && !allowAdditional)
             {
-                throw Invalid($"插件 {pluginName} 不支持字段 {path}.{pair.Key}。");
+                throw InvalidField(pluginName, JoinPath(path, pair.Key), $"插件 {pluginName} 的 {Display(path)} 不支持字段 {pair.Key}。");
             }
         }
     }
@@ -643,19 +695,19 @@ public static class JsonSchemaLite
     {
         if (instance is not JsonArray array)
         {
-            throw Invalid($"插件 {pluginName} 的 {path} 必须是数组。");
+            throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 必须是数组。");
         }
 
         if (schema["minItems"] is JsonValue min && array.Count < min.GetValue<int>())
         {
-            throw Invalid($"插件 {pluginName} 的 {path} 至少需要 {min.GetValue<int>()} 项。");
+            throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 至少需要 {min.GetValue<int>()} 项。");
         }
 
         if (schema["items"] is JsonObject itemSchema)
         {
             for (var i = 0; i < array.Count; i++)
             {
-                ValidateNode(pluginName, array[i], itemSchema, $"{path}[{i}]");
+                ValidateNode(pluginName, array[i], itemSchema, path.Length == 0 ? $"[{i}]" : $"{path}[{i}]");
             }
         }
     }
@@ -668,23 +720,23 @@ public static class JsonSchemaLite
     {
         if (instance is not JsonValue value || !value.TryGetValue<string>(out var text))
         {
-            throw Invalid($"插件 {pluginName} 的 {path} 必须是文本。");
+            throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 必须是文本。");
         }
 
         if (schema["enum"] is JsonArray enumValues
             && !enumValues.Any(x => string.Equals(x?.GetValue<string>(), text, StringComparison.Ordinal)))
         {
-            throw Invalid($"插件 {pluginName} 的 {path} 取值不合法。");
+            throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 取值不合法。");
         }
 
         if (schema["minLength"] is JsonValue min && text.Length < min.GetValue<int>())
         {
-            throw Invalid($"插件 {pluginName} 的 {path} 长度不足。");
+            throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 长度不足。");
         }
 
         if (schema["maxLength"] is JsonValue max && text.Length > max.GetValue<int>())
         {
-            throw Invalid($"插件 {pluginName} 的 {path} 长度超限。");
+            throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 长度超限。");
         }
     }
 
@@ -696,7 +748,7 @@ public static class JsonSchemaLite
     {
         if (!TryGetDouble(instance, out var number) || number != Math.Floor(number))
         {
-            throw Invalid($"插件 {pluginName} 的 {path} 必须是整数。");
+            throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 必须是整数。");
         }
 
         ValidateRange(pluginName, schema, path, number);
@@ -710,7 +762,7 @@ public static class JsonSchemaLite
     {
         if (!TryGetDouble(instance, out var number))
         {
-            throw Invalid($"插件 {pluginName} 的 {path} 必须是数字。");
+            throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 必须是数字。");
         }
 
         ValidateRange(pluginName, schema, path, number);
@@ -720,14 +772,62 @@ public static class JsonSchemaLite
     {
         if (schema["minimum"] is JsonValue minimum && number < minimum.GetValue<double>())
         {
-            throw Invalid($"插件 {pluginName} 的 {path} 小于最小值。");
+            throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 小于最小值。");
         }
 
         if (schema["maximum"] is JsonValue maximum && number > maximum.GetValue<double>())
         {
-            throw Invalid($"插件 {pluginName} 的 {path} 大于最大值。");
+            throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 大于最大值。");
         }
     }
+
+    private static bool IfMatches(JsonNode instance, JsonObject schema)
+    {
+        if (instance is not JsonObject obj)
+        {
+            return false;
+        }
+
+        if (schema["required"] is JsonArray required
+            && required.Any(x => x?.GetValue<string>() is { } name && !obj.ContainsKey(name)))
+        {
+            return false;
+        }
+
+        if (schema["properties"] is JsonObject properties)
+        {
+            foreach (var pair in properties)
+            {
+                if (obj[pair.Key] is not { } node || pair.Value is not JsonObject propertySchema)
+                {
+                    return false;
+                }
+
+                try
+                {
+                    ValidateNode("", node, propertySchema, pair.Key);
+                }
+                catch (BusinessErrorException)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static string JoinPath(string path, string name)
+        => path.Length == 0 ? name : $"{path}.{name}";
+
+    private static string Display(string path)
+        => path.Length == 0 ? "配置" : path;
+
+    private static BusinessErrorException InvalidField(string pluginName, string path, string message)
+        => BusinessErrorException.InvalidField(
+            "invalid_plugin",
+            string.IsNullOrEmpty(pluginName) ? path : $"{pluginName}.{path}",
+            message);
 
     private static bool Matches(string pluginName, JsonNode instance, JsonObject schema, string path)
     {

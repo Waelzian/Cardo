@@ -65,7 +65,8 @@ public sealed record ConsumerGroupUpsertRequest(
     string Name,
     string? Description,
     JsonObject? Plugins,
-    bool Enabled);
+    bool Enabled,
+    IReadOnlyList<string>? ClearPluginSecrets = null);
 
 public sealed record UpdateConsumerGroupRequest(
     ConsumerGroupUpsertRequest Group,

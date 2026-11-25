@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { consumerGroupsApi, errorMessage, fieldError } from "@/api";
+import { ApiError, consumerGroupsApi, errorMessage, fieldError } from "@/api";
 import type { GatewayConsumerGroup } from "@/api/types";
 import { Field } from "@/components/layout/Field";
 import { Modal } from "@/components/ui/Modal";
@@ -34,6 +34,9 @@ export function ConsumerGroupFormDialog({
     (group?.plugins as PluginValues | undefined) ?? {},
   );
   const [pluginJsonErrors, setPluginJsonErrors] = useState(false);
+  const [pluginServerErrors, setPluginServerErrors] =
+    useState<Record<string, string[]> | null>(null);
+  const [clearSecrets, setClearSecrets] = useState<string[]>([]);
   const [error, setError] = useState<unknown>(null);
   const { catalog, httpSchemas, loading: pluginsLoading, error: pluginsError, probed } =
     useDeploymentPlugins(deploymentId);
@@ -52,6 +55,7 @@ export function ConsumerGroupFormDialog({
         name: name.trim(),
         description: description.trim() || null,
         plugins: toPluginPayload(plugins),
+        clearPluginSecrets: clearSecrets,
         enabled,
       };
 
@@ -60,6 +64,8 @@ export function ConsumerGroupFormDialog({
         : consumerGroupsApi.create(deploymentId, payload);
     },
     onSuccess: (saved) => {
+      setPluginServerErrors(null);
+      setClearSecrets([]);
       notify(
         "success",
         t(group ? "gateway.consumers.groupUpdated" : "gateway.consumers.groupCreated"),
@@ -68,6 +74,7 @@ export function ConsumerGroupFormDialog({
     },
     onError: (err) => {
       setError(err);
+      setPluginServerErrors(err instanceof ApiError ? (err.fieldErrors ?? null) : null);
       notify("error", errorMessage(err));
     },
   });
@@ -76,6 +83,7 @@ export function ConsumerGroupFormDialog({
     <Modal
       title={t(group ? "gateway.consumers.groupForm.edit" : "gateway.consumers.groupForm.create")}
       wide
+      xl
       onClose={onClose}
       footer={
         <>
@@ -136,6 +144,8 @@ export function ConsumerGroupFormDialog({
         value={plugins}
         onChange={setPlugins}
         onJsonErrorChange={setPluginJsonErrors}
+        serverErrors={pluginServerErrors}
+        onClearSecretsChange={setClearSecrets}
         context={context}
         unavailable={unavailable}
         catalog={{ loading: pluginsLoading, error: pluginsError, probed }}

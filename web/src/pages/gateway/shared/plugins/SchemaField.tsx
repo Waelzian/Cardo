@@ -1,7 +1,9 @@
 import { useI18n } from "@/i18n/I18nProvider";
+import { PluginHint } from "./PluginHint";
 import { SchemaArrayField, safeId, type ObjectFieldsRenderer } from "./SchemaArrayField";
 import { SchemaMapField } from "./SchemaMapField";
 import { SchemaScalarField } from "./SchemaScalarField";
+import { usePluginFieldError } from "./pluginWorkbenchContext";
 import {
   requiredNames,
   schemaKind,
@@ -9,12 +11,14 @@ import {
   type JsonSchemaProperty,
   type PluginJsonSchema,
 } from "./pluginSchema";
+import { usePluginCopy } from "./usePluginCopy";
 
 export function joinPath(base: string, name: string): string {
   return base.length === 0 ? name : `${base}.${name}`;
 }
 
 export function SchemaPropertyList({
+  plugin,
   root,
   schema,
   basePath,
@@ -23,6 +27,7 @@ export function SchemaPropertyList({
   onJsonError,
   secrets,
 }: {
+  plugin: string;
   root: PluginJsonSchema;
   schema: JsonSchemaProperty;
   basePath: string;
@@ -42,6 +47,7 @@ export function SchemaPropertyList({
         return (
           <SchemaField
             key={path}
+            plugin={plugin}
             root={root}
             path={path}
             name={property.name}
@@ -63,6 +69,7 @@ export function SchemaPropertyList({
 
 /** 供数组元素复用对象字段渲染，避免循环依赖。 */
 export const renderObjectFields: ObjectFieldsRenderer = ({
+  plugin,
   root,
   schema,
   path,
@@ -72,6 +79,7 @@ export const renderObjectFields: ObjectFieldsRenderer = ({
   secrets,
 }) => (
   <SchemaPropertyList
+    plugin={plugin}
     root={root}
     schema={schema}
     basePath={path}
@@ -83,6 +91,7 @@ export const renderObjectFields: ObjectFieldsRenderer = ({
 );
 
 export function SchemaField({
+  plugin,
   root,
   path,
   name,
@@ -94,6 +103,7 @@ export function SchemaField({
   onJsonError,
   secrets,
 }: {
+  plugin: string;
   root: PluginJsonSchema;
   path: string;
   name: string;
@@ -106,23 +116,34 @@ export function SchemaField({
   secrets: Set<string>;
 }) {
   const { t } = useI18n();
+  const copy = usePluginCopy();
   const kind = schemaKind(property);
   const id = safeId(path);
+  const serverError = usePluginFieldError(`${plugin}.${path}`);
 
   if (kind === "object") {
     const objectValue = value && typeof value === "object" && !Array.isArray(value)
       ? (value as Record<string, unknown>)
       : {};
+    const resolved = copy.fieldLabel(plugin, name);
+    const hint = copy.fieldHint(plugin, name, { schema: property.description });
 
     return (
-      <fieldset className="plugin-subgroup">
+      <fieldset className="plugin-subgroup plugin-field--full">
         <legend>
-          {name}
+          {resolved.label}
+          {resolved.code ? <code className="plugin-field-code">{resolved.code}</code> : null}
           {required ? <span className="tag tag--dim">{t("common.required")}</span> : null}
         </legend>
-        {property.description ? <p className="hint">{property.description}</p> : null}
-        <div className="plugin-fields plugin-fields--nested">
+        {hint ? (
+          <p className="hint">
+            <PluginHint hint={hint} />
+          </p>
+        ) : null}
+        {serverError ? <p className="field-error">{serverError}</p> : null}
+        <div className="plugin-form-grid plugin-form-grid--nested">
           {renderObjectFields({
+            plugin,
             root,
             schema: property,
             path,
@@ -139,6 +160,7 @@ export function SchemaField({
   if (kind === "array") {
     return (
       <SchemaArrayField
+        plugin={plugin}
         root={root}
         path={path}
         name={name}
@@ -156,6 +178,7 @@ export function SchemaField({
   if (kind === "map") {
     return (
       <SchemaMapField
+        plugin={plugin}
         root={root}
         path={path}
         name={name}
@@ -170,6 +193,8 @@ export function SchemaField({
   return (
     <SchemaScalarField
       id={id}
+      path={path}
+      plugin={plugin}
       name={name}
       property={property}
       required={required}

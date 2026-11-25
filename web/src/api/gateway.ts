@@ -97,6 +97,7 @@ export interface RoutePayload {
   snis: string[];
   tlsPassthrough: boolean;
   plugins: Record<string, unknown>;
+  clearPluginSecrets?: string[];
   enabled: boolean;
 }
 
@@ -199,11 +200,13 @@ export interface ConsumerGroupPayload {
   name: string;
   description: string | null;
   plugins: Record<string, unknown>;
+  clearPluginSecrets?: string[];
   enabled: boolean;
 }
 
 export interface GlobalPluginsPayload {
   plugins: Record<string, unknown>;
+  clearPluginSecrets?: string[];
   version: string | null;
 }
 

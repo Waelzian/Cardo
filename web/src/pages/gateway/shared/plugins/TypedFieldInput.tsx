@@ -2,11 +2,25 @@ import type { PluginField } from "@/api/types";
 import { Field } from "@/components/layout/Field";
 import { useI18n } from "@/i18n/I18nProvider";
 import { JsonTextInput } from "./JsonTextInput";
+import { PluginHeadersInput } from "./PluginHeadersInput";
+import { PluginHint } from "./PluginHint";
 import { SchemaField } from "./SchemaField";
 import { SecretTextInput } from "./SecretTextInput";
 import { resolveSchemaPath, schemaKind, type PluginJsonSchema } from "./pluginSchema";
+import { usePluginCopy } from "./usePluginCopy";
+import { usePluginFieldError } from "./pluginWorkbenchContext";
 
-type Headers = Record<string, string>;
+const HALF_FIELDS = new Set([
+  "boolean",
+  "enum",
+  "number",
+  "integer",
+  "text",
+  "number_or_variable",
+  "string_list",
+  "string_list_or_wildcard",
+  "int_list",
+]);
 
 export function TypedFieldInput({
   plugin,
@@ -26,21 +40,31 @@ export function TypedFieldInput({
   secretFields?: string[];
 }) {
   const { t } = useI18n();
+  const copy = usePluginCopy();
   const id = `plugin-${plugin}-${field.name}`.replaceAll(".", "-");
-  const label = field.name;
-  const hint = field.description ?? undefined;
+  const resolved = copy.fieldLabel(plugin, field.name);
+  const label = resolved.label;
+  const labelCode = resolved.code ?? undefined;
+  const span = HALF_FIELDS.has(field.type) ? "plugin-field--half" : "plugin-field--full";
+  const schemaProperty = schema ? resolveSchemaPath(schema, field.name) : null;
+  const hint = copy.fieldHint(plugin, field.name, {
+    backend: field.description,
+    schema: schemaProperty?.description,
+  });
+  const hintNode = hint ? <PluginHint hint={hint} /> : undefined;
+  const serverError = usePluginFieldError(`${plugin}.${field.name}`);
 
   if (field.type === "json") {
-    const property = schema ? resolveSchemaPath(schema, field.name) : null;
-    const kind = property ? schemaKind(property) : "json";
+    const kind = schemaProperty ? schemaKind(schemaProperty) : "json";
 
-    if (schema && property && kind !== "json") {
+    if (schema && schemaProperty && kind !== "json") {
       return (
         <SchemaField
+          plugin={plugin}
           root={schema}
           path={field.name}
           name={field.name}
-          property={property}
+          property={schemaProperty}
           required={field.required}
           secret={secretFields.includes(field.name)}
           value={value}
@@ -52,45 +76,61 @@ export function TypedFieldInput({
     }
 
     return (
-      <JsonTextInput
-        id={id}
-        label={label}
-        hint={hint}
-        value={value}
-        onChange={onChange}
-        onError={onJsonError}
-      />
+      <div className={span}>
+        <JsonTextInput
+          id={id}
+          label={label}
+          labelCode={labelCode}
+          hint={hintNode}
+          value={value}
+          errors={serverError ? [{ field: field.name, message: serverError }] : undefined}
+          onChange={onChange}
+          onError={onJsonError}
+        />
+      </div>
     );
   }
 
   if (secretFields.includes(field.name)) {
     return (
-      <SecretTextInput
-        id={id}
-        label={label}
-        hint={field.description ?? undefined}
-        value={value}
-        onChange={onChange}
-      />
+      <div className={span}>
+        <SecretTextInput
+          id={id}
+          label={label}
+          labelCode={labelCode}
+          hint={hintNode}
+          value={value}
+          onChange={onChange}
+          clearKey={`${plugin}.${field.name}`}
+          canClear={!field.required}
+          error={serverError}
+        />
+      </div>
     );
   }
 
   if (field.type === "boolean") {
     return (
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={value === true}
-          onChange={(event) => onChange(event.target.checked)}
-        />
-        <span>{label}</span>
-      </label>
+      <div className={span}>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={value === true}
+            onChange={(event) => onChange(event.target.checked)}
+          />
+          <span>
+            {label}
+            {labelCode ? <code className="plugin-field-code">{labelCode}</code> : null}
+          </span>
+        </label>
+        {serverError ? <span className="field-error">{serverError}</span> : null}
+      </div>
     );
   }
 
   if (field.type === "enum") {
     return (
-      <Field label={label} htmlFor={id} hint={hint}>
+      <Field label={label} labelCode={labelCode} htmlFor={id} hint={hintNode} error={serverError} className={span}>
         <div className="field">
           <select
             id={id}
@@ -110,63 +150,23 @@ export function TypedFieldInput({
   }
 
   if (field.type === "headers") {
-    const headers = (value && typeof value === "object" ? value : {}) as Headers;
-    const entries = Object.entries(headers);
-
     return (
-      <Field label={label} htmlFor={id} hint={hint}>
-        <div className="plugin-headers">
-          {entries.map(([header, headerValue], index) => (
-            <div className="plugin-headers-row" key={`${header}-${index}`}>
-              <div className="field">
-                <input
-                  aria-label={`${label} header`}
-                  value={header}
-                  onChange={(event) => {
-                    const next = { ...headers };
-                    delete next[header];
-                    next[event.target.value] = headerValue;
-                    onChange(next);
-                  }}
-                />
-              </div>
-              <div className="field">
-                <input
-                  aria-label={`${label} value`}
-                  value={headerValue}
-                  onChange={(event) => onChange({ ...headers, [header]: event.target.value })}
-                />
-              </div>
-              <button
-                type="button"
-                className="btn btn-small btn-quiet"
-                onClick={() => {
-                  const next = { ...headers };
-                  delete next[header];
-                  onChange(next);
-                }}
-                aria-label={t("gateway.plugins.removeItem")}
-              >
-                ×
-              </button>
-            </div>
-          ))}
-          <button
-            type="button"
-            className="btn btn-small"
-            onClick={() => onChange({ ...headers, "": "" })}
-          >
-            {t("gateway.plugins.addItem")}
-          </button>
-        </div>
-      </Field>
+      <PluginHeadersInput
+        id={id}
+        label={label}
+        labelCode={labelCode}
+        hint={hintNode}
+        value={value}
+        onChange={onChange}
+        error={serverError}
+      />
     );
   }
 
   if (field.type === "number_or_variable") {
     const text = typeof value === "number" || typeof value === "string" ? String(value) : "";
     return (
-      <Field label={label} htmlFor={id} hint={hint}>
+      <Field label={label} labelCode={labelCode} htmlFor={id} hint={hintNode} error={serverError} className={span}>
         <div className="field">
           <input
             id={id}
@@ -191,7 +191,14 @@ export function TypedFieldInput({
   if (field.type === "string_list_or_wildcard") {
     const text = value === "*" ? "*" : Array.isArray(value) ? value.join(", ") : "";
     return (
-      <Field label={label} htmlFor={id} hint={hint ?? t("gateway.plugins.wildcardHint")}>
+      <Field
+        label={label}
+        labelCode={labelCode}
+        htmlFor={id}
+        hint={hintNode ?? t("gateway.plugins.wildcardHint")}
+        error={serverError}
+        className={span}
+      >
         <div className="field">
           <input
             id={id}
@@ -223,9 +230,11 @@ export function TypedFieldInput({
     );
   }
 
-  if (field.type === "string_list" || field.type === "int_list") {    const text = Array.isArray(value) ? value.join(", ") : "";
+  if (field.type === "string_list" || field.type === "int_list") {
+    const text = Array.isArray(value) ? value.join(", ") : "";
+
     return (
-      <Field label={label} htmlFor={id} hint={hint}>
+      <Field label={label} labelCode={labelCode} htmlFor={id} hint={hintNode} error={serverError} className={span}>
         <div className="field">
           <input
             id={id}
@@ -249,7 +258,7 @@ export function TypedFieldInput({
   const textValue = typeof value === "number" || typeof value === "string" ? String(value) : "";
 
   return (
-    <Field label={label} htmlFor={id} hint={hint}>
+    <Field label={label} labelCode={labelCode} htmlFor={id} hint={hintNode} error={serverError} className={span}>
       <div className="field">
         <input
           id={id}

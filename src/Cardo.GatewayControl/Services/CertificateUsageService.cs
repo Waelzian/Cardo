@@ -50,6 +50,12 @@ public sealed class CertificateUsageService(CardoDbContext db)
             ? proposedSnis.Concat(otherSnis.SelectMany(x => x)).ToList()
             : otherSnis.SelectMany(x => x).ToList();
 
+        // 删除或改 SNI 后不再被任何证书覆盖的 SNI；无 Host 规则按此判断是否失去覆盖。
+        var uncoveredSnis = currentSnis
+            .Where(sni => !coverage.Any(candidate => CertificateCoverage.Covers(candidate, sni)))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
         var routeRows = await db.GatewayRoutes
             .Where(x => x.DeploymentId == certificate.DeploymentId && x.Kind == RouteKinds.Http)
             .Select(x => new
@@ -68,7 +74,7 @@ public sealed class CertificateUsageService(CardoDbContext db)
             foreach (var route in routeRows)
             {
                 var losing = route.Hosts.Count == 0
-                    ? currentSnis.ToList()
+                    ? uncoveredSnis
                     : route.Hosts
                         .Where(host => currentSnis.Any(sni => CertificateCoverage.Intersects(sni, host))
                                        && !coverage.Any(sni => CertificateCoverage.Covers(sni, host)))
@@ -104,10 +110,6 @@ public sealed class CertificateUsageService(CardoDbContext db)
             cancellationToken);
 
         var issuanceInProgress = CertificateLifecycle.IsIssuanceInProgress(certificate.Status) || orderActive;
-        var uncoveredSnis = currentSnis
-            .Where(sni => !coverage.Any(candidate => CertificateCoverage.Covers(candidate, sni)))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
 
         var blockers = new List<string>();
 

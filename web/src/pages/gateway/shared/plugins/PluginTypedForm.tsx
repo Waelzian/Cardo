@@ -24,7 +24,7 @@ function collectUnknownFields(
   return prefix.length > 0 ? [prefix] : [];
 }
 
-/** 类型化插件的表单；limit 系列在 api_key 路由上提供“按调用方限流”快捷项。 */
+/** 类型化插件的表单；条件字段收进“高级字段”，避免一次铺开十几个连接参数。 */
 export function PluginTypedForm({
   plugin,
   value,
@@ -64,6 +64,15 @@ export function PluginTypedForm({
     return field.dependsOnValues?.includes(String(getPath(value, field.dependsOn) ?? ""));
   });
 
+  const primaryFields = visibleFields.filter((field) => !field.dependsOn && !hidden.has(field.name));
+  const dependentFields = visibleFields.filter((field) => field.dependsOn && !hidden.has(field.name));
+  const dependentConditions = [
+    ...new Set(
+      dependentFields.map((field) =>
+        `${field.dependsOn} = ${String(getPath(value, field.dependsOn ?? "") ?? "")}`),
+    ),
+  ];
+
   const unknownFields = collectUnknownFields(
     value,
     new Set(plugin.fields.map((field) => field.name)),
@@ -81,6 +90,19 @@ export function PluginTypedForm({
 
     onChange(updated);
   };
+
+  const renderField = (field: PluginDefinition["fields"][number]) => (
+    <TypedFieldInput
+      key={field.name}
+      plugin={plugin.name}
+      field={field}
+      value={getPath(value, field.name)}
+      schema={schema}
+      secretFields={plugin.secretFields}
+      onJsonError={(message) => onFieldError(field.name, message)}
+      onChange={(fieldValue) => updateField(field.name, fieldValue)}
+    />
+  );
 
   return (
     <>
@@ -115,20 +137,19 @@ export function PluginTypedForm({
         </p>
       ) : null}
 
-      {visibleFields
-        .filter((field) => !hidden.has(field.name))
-        .map((field) => (
-          <TypedFieldInput
-            key={field.name}
-            plugin={plugin.name}
-            field={field}
-            value={getPath(value, field.name)}
-            schema={schema}
-            secretFields={plugin.secretFields}
-            onJsonError={(message) => onFieldError(field.name, message)}
-            onChange={(fieldValue) => updateField(field.name, fieldValue)}
-          />
-        ))}
+      <div className="plugin-form-grid">{primaryFields.map(renderField)}</div>
+
+      {dependentFields.length > 0 ? (
+        <details className="plugin-advanced">
+          <summary>
+            <span className="plugin-advanced-title">
+              {t("gateway.plugins.advancedGroup")}
+            </span>
+            <code className="plugin-code">{dependentConditions.join(" · ")}</code>
+          </summary>
+          <div className="plugin-form-grid">{dependentFields.map(renderField)}</div>
+        </details>
+      ) : null}
     </>
   );
 }

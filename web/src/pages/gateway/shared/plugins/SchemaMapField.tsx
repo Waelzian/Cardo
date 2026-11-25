@@ -1,6 +1,7 @@
 import { Field } from "@/components/layout/Field";
 import { useI18n } from "@/i18n/I18nProvider";
 import { JsonTextInput } from "./JsonTextInput";
+import { PluginHint } from "./PluginHint";
 import { safeId } from "./SchemaArrayField";
 import {
   enumValues,
@@ -9,8 +10,10 @@ import {
   type JsonSchemaProperty,
   type PluginJsonSchema,
 } from "./pluginSchema";
+import { usePluginCopy } from "./usePluginCopy";
 
 export function SchemaMapField({
+  plugin,
   root,
   path,
   name,
@@ -19,6 +22,7 @@ export function SchemaMapField({
   value,
   onChange,
 }: {
+  plugin: string;
   root: PluginJsonSchema;
   path: string;
   name: string;
@@ -28,22 +32,29 @@ export function SchemaMapField({
   onChange: (value: unknown) => void;
 }) {
   const { t } = useI18n();
+  const copy = usePluginCopy();
   const entries = value && typeof value === "object" && !Array.isArray(value)
     ? Object.entries(value as Record<string, unknown>)
     : [];
   const valueSchema = mapValueSchema(root, property);
   const kind = valueSchema ? schemaKind(valueSchema) : "string";
+  const resolved = copy.fieldLabel(plugin, name);
+  const hint = copy.fieldHint(plugin, name, { schema: property.description });
+  const label = resolved.label;
 
   if (valueSchema && kind !== "string" && kind !== "number" && kind !== "integer"
     && kind !== "boolean" && kind !== "enum") {
     return (
-      <JsonTextInput
-        id={safeId(path)}
-        label={name}
-        hint={property.description}
-        value={value}
-        onChange={onChange}
-      />
+      <div className="plugin-field--full">
+        <JsonTextInput
+          id={safeId(path)}
+          label={label}
+          labelCode={resolved.code ?? undefined}
+          hint={hint ? <PluginHint hint={hint} /> : undefined}
+          value={value}
+          onChange={onChange}
+        />
+      </div>
     );
   }
 
@@ -63,9 +74,11 @@ export function SchemaMapField({
 
   return (
     <Field
-      label={name}
+      label={label}
+      labelCode={resolved.code ?? undefined}
       htmlFor={safeId(path)}
-      hint={property.description}
+      hint={hint ? <PluginHint hint={hint} /> : undefined}
+      className="plugin-field--full"
       trailing={required ? <span className="tag tag--dim">{t("common.required")}</span> : null}
     >
       <div className="plugin-rows">
@@ -73,7 +86,7 @@ export function SchemaMapField({
           <div className="plugin-row" key={`${path}-${key}`}>
             <div className="field">
               <input
-                aria-label={`${name} key`}
+                aria-label={`${label} key`}
                 value={key}
                 onChange={(event) => update(key, event.target.value, item)}
               />
@@ -90,7 +103,7 @@ export function SchemaMapField({
             ) : kind === "enum" && valueSchema ? (
               <div className="field">
                 <select
-                  aria-label={`${name} value`}
+                  aria-label={`${label} value`}
                   value={typeof item === "string" ? item : ""}
                   onChange={(event) => update(key, key, event.target.value)}
                 >
@@ -105,7 +118,7 @@ export function SchemaMapField({
             ) : (
               <div className="field">
                 <input
-                  aria-label={`${name} value`}
+                  aria-label={`${label} value`}
                   type={kind === "number" || kind === "integer" ? "number" : "text"}
                   step={kind === "integer" ? 1 : "any"}
                   value={typeof item === "number" || typeof item === "string" ? String(item) : ""}

@@ -63,7 +63,7 @@ public sealed class AcmeOrderRunner(
             if (existing is not null)
             {
                 zone = new DnsZone(existing.ZoneName, existing.ZoneId);
-                var relative = IDnsProvider.RelativeName(identifier, zone);
+                var relative = ChallengeName(identifier, zone);
                 var listed = await provider.ListTxtAsync(credentials, zone, relative, cancellationToken);
 
                 if (!listed.Any(x => x.Value == txtValue))
@@ -95,7 +95,7 @@ public sealed class AcmeOrderRunner(
             }
 
             zone = await provider.ResolveZoneAsync(credentials, identifier, cancellationToken);
-            var relativeName = IDnsProvider.RelativeName(identifier, zone);
+            var relativeName = ChallengeName(identifier, zone);
             var record = await provider.CreateTxtAsync(
                 credentials,
                 zone,
@@ -384,5 +384,15 @@ public sealed class AcmeOrderRunner(
         }
 
         throw BusinessErrorException.Conflict("acme_order_timeout", "ACME 订单处理超时。");
+    }
+
+    /// <summary>DNS-01 TXT 记录名固定为 _acme-challenge.&lt;domain&gt;；根域只保留前缀。</summary>
+    private static string ChallengeName(string identifier, DnsZone zone)
+    {
+        var relative = IDnsProvider.RelativeName(identifier, zone);
+
+        return relative.Length == 0
+            ? "_acme-challenge"
+            : $"_acme-challenge.{relative}";
     }
 }

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { errorMessage, globalPluginsApi } from "@/api";
+import { ApiError, errorMessage, globalPluginsApi } from "@/api";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SummaryStrip } from "@/components/layout/SummaryStrip";
 import { useToast } from "@/components/ui/Toast";
@@ -29,6 +29,8 @@ export function GlobalPluginsPage() {
   const [value, setValue] = useState<PluginValues>({});
   const [version, setVersion] = useState<string | null>(null);
   const [jsonErrors, setJsonErrors] = useState(false);
+  const [serverErrors, setServerErrors] = useState<Record<string, string[]> | null>(null);
+  const [clearSecrets, setClearSecrets] = useState<string[]>([]);
   const loadedKey = useRef<string | null>(null);
   const canWrite = hasPermission(user, "gateway.write");
 
@@ -69,15 +71,21 @@ export function GlobalPluginsPage() {
     mutationFn: () =>
       globalPluginsApi.save(scope.depId!, {
         plugins: toPluginPayload(value),
+        clearPluginSecrets: clearSecrets,
         version,
       }),
     onSuccess: (saved) => {
       setVersion(saved.version ?? null);
+      setServerErrors(null);
+      setClearSecrets([]);
       notify("success", t("gateway.globalPlugins.saved"));
       queryClient.invalidateQueries({ queryKey: ["gateway-global-plugins", scope.depId] });
       queryClient.invalidateQueries({ queryKey: ["gateway-changeset"] });
     },
-    onError: (err) => notify("error", errorMessage(err)),
+    onError: (err) => {
+      setServerErrors(err instanceof ApiError ? (err.fieldErrors ?? null) : null);
+      notify("error", errorMessage(err));
+    },
   });
 
   const configured = Object.keys(value).length;
@@ -128,7 +136,13 @@ export function GlobalPluginsPage() {
                 </span>
               </div>
 
-              <div className="plugin-page">
+              <div
+                className={
+                  canWrite && loaded && !pluginsLoading && !global.isError
+                    ? "plugin-page plugin-page--fill"
+                    : "plugin-page"
+                }
+              >
                 {global.isError ? (
                   <p className="hint">{errorMessage(global.error)}</p>
                 ) : !loaded ? (
@@ -153,6 +167,8 @@ export function GlobalPluginsPage() {
                     unavailable={unavailable}
                     catalog={{ loading: pluginsLoading, error: pluginsError, probed }}
                     emptyLabel={t("gateway.globalPlugins.nothingAvailable")}
+                    serverErrors={serverErrors}
+                    onClearSecretsChange={setClearSecrets}
                   />
                 ) : configured === 0 ? (
                   <p className="hint">{t("gateway.globalPlugins.none")}</p>

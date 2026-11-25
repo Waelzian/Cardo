@@ -1,4 +1,4 @@
-using Cardo.Data;
+﻿using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Contracts;
 using Cardo.GatewayControl.Models;
@@ -41,7 +41,7 @@ public sealed class RouteBindingService(CardoDbContext db)
                         $"消费者 {consumer.DisplayName} 不属于该部署或已停用。");
                 }
 
-                route.ConsumerBindings.Add(new GatewayRouteConsumerBinding
+                AddBinding(route, new GatewayRouteConsumerBinding
                 {
                     Id = Guid.CreateVersion7(),
                     RouteId = route.Id,
@@ -70,12 +70,22 @@ public sealed class RouteBindingService(CardoDbContext db)
                 $"消费者组 {group.Name} 不属于该部署或已停用。");
         }
 
-        route.ConsumerBindings.Add(new GatewayRouteConsumerBinding
+        AddBinding(route, new GatewayRouteConsumerBinding
         {
             Id = Guid.CreateVersion7(),
             RouteId = route.Id,
             ConsumerGroupId = group.Id,
         });
+    }
+
+    /// <summary>
+    /// 显式走 DbSet.Add：只放进导航集合时 EF 可能把带主键的新实体标成 Modified，
+    /// 保存时报并发冲突（按新 ID 更新 0 行）。导航同步保留，供同请求内读取。
+    /// </summary>
+    private void AddBinding(GatewayRoute route, GatewayRouteConsumerBinding binding)
+    {
+        db.GatewayRouteConsumerBindings.Add(binding);
+        route.ConsumerBindings.Add(binding);
     }
 
     public static ConsumerBindingResponse? ToResponse(GatewayRoute route)

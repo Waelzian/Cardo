@@ -2,28 +2,46 @@ import type { ReactNode } from "react";
 
 type Props = {
   label: string;
+  /** 技术名（字段名），有译名时以小号等宽字跟在标签后。 */
+  labelCode?: string;
   htmlFor?: string;
   error?: string | null;
-  hint?: string;
+  hint?: ReactNode;
   children: ReactNode;
   className?: string;
   trailing?: ReactNode;
 };
 
-export function Field({ label, htmlFor, error, hint, children, className, trailing }: Props) {
+export function Field({
+  label,
+  labelCode,
+  htmlFor,
+  error,
+  hint,
+  children,
+  className,
+  trailing,
+}: Props) {
+  const text = (
+    <>
+      {label}
+      {labelCode ? <code className="plugin-field-code">{labelCode}</code> : null}
+    </>
+  );
+
   return (
     <div className={`field-group${className ? ` ${className}` : ""}`}>
       {trailing ? (
         <div className="field-label-row">
-          <label htmlFor={htmlFor}>{label}</label>
+          <label htmlFor={htmlFor}>{text}</label>
           {trailing}
         </div>
       ) : (
-        <label htmlFor={htmlFor}>{label}</label>
+        <label htmlFor={htmlFor}>{text}</label>
       )}
       {children}
       {error ? <span className="field-error">{error}</span> : null}
-      {!error && hint ? <span className="muted" style={{ fontSize: 10.5 }}>{hint}</span> : null}
+      {!error && hint ? <span className="muted field-hint">{hint}</span> : null}
     </div>
   );
 }

@@ -160,38 +160,38 @@ public static class PluginSupport
     {
         if (IsRejected(name))
         {
-            throw Invalid($"插件 {name} 不在开放范围内。");
+            throw InvalidField(name, $"插件 {name} 不在开放范围内。");
         }
 
         if (IsIdentityCovered(name))
         {
-            throw Invalid($"插件 {name} 由 Cardo 身份链路覆盖，不能单独配置。");
+            throw InvalidField(name, $"插件 {name} 由 Cardo 身份链路覆盖，不能单独配置。");
         }
 
         if (IsSystemGenerated(name) && position != PluginPositions.Route)
         {
-            throw Invalid($"插件 {name} 由系统生成，不能挂在 {position}。");
+            throw InvalidField(name, $"插件 {name} 由系统生成，不能挂在 {position}。");
         }
 
         if (position == PluginPositions.Global
             && (name == "cors" || IsSystemGenerated(name)))
         {
-            throw Invalid($"插件 {name} 不允许挂在全局。");
+            throw InvalidField(name, $"插件 {name} 不允许挂在全局。");
         }
 
         if (position == PluginPositions.ConsumerGroup && IsSystemGenerated(name))
         {
-            throw Invalid($"插件 {name} 不允许挂在消费者组。");
+            throw InvalidField(name, $"插件 {name} 不允许挂在消费者组。");
         }
 
         if (!AllowsPosition(name, position))
         {
-            throw Invalid($"插件 {name} 不能挂在 {position}。");
+            throw InvalidField(name, $"插件 {name} 不能挂在 {position}。");
         }
     }
 
-    private static Shared.Abstractions.BusinessErrorException Invalid(string message)
-        => Shared.Abstractions.BusinessErrorException.Invalid("invalid_plugin", message);
+    private static Shared.Abstractions.BusinessErrorException InvalidField(string name, string message)
+        => Shared.Abstractions.BusinessErrorException.InvalidField("invalid_plugin", name, message);
 
     public sealed record AuthPlugin(string Name, string CoveredBy);
 }

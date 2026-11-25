@@ -105,6 +105,7 @@ public sealed class ConsumerGroupService(
             group.Id.ToString(),
             plugins,
             schemas,
+            request.ClearPluginSecrets,
             cancellationToken);
         group.Plugins = plugins.ToJsonString();
 
@@ -155,6 +156,7 @@ public sealed class ConsumerGroupService(
             group.Id.ToString(),
             plugins,
             schemas,
+            request.Group.ClearPluginSecrets,
             cancellationToken);
         group.Plugins = plugins.ToJsonString();
 

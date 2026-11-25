@@ -4,7 +4,9 @@
     [string]$BaseUrl = 'http://cardo-haproxy:9088',
     [string]$Token = $env:CARDO_M2_TOKEN,
     [string]$RoutePath = '/shared/ping',
-    [string]$BearerPath = '/secure/orders',
+    [string]$BearerPath = '/orders',
+    [string]$BearerBaseUrl = '',
+    [string]$BearerHeaders = '',
     [string]$Duration = '60s'
 )
 
@@ -50,11 +52,21 @@ if ($Segment -in @('bearer', 'all')) {
         throw 'bearer 段需要 -Token 或环境变量 CARDO_M2_TOKEN（先运行 tools/m2-seed-token.ps1）。'
     }
 
-    Invoke-K6 -Script 'bearer.js' -Environment ($common + @{
+    $bearerEnv = @{
         RATE       = '1500'
         ROUTE_PATH = $BearerPath
         TOKEN      = $Token
-    })
+    }
+
+    if ($BearerBaseUrl) {
+        $bearerEnv['BASE_URL'] = $BearerBaseUrl
+    }
+
+    if ($BearerHeaders) {
+        $bearerEnv['EXTRA_HEADERS'] = $BearerHeaders
+    }
+
+    Invoke-K6 -Script 'bearer.js' -Environment ($common + $bearerEnv)
 }
 
 if ($Segment -in @('failover', 'all')) {

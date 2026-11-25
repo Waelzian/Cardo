@@ -2,6 +2,7 @@
 @import "./controls.css";
 @import "./leaf.css";
 @import "./gateway.css";
+@import "./plugins.css";
 
 *,
 *::before,

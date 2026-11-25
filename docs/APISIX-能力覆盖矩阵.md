@@ -192,12 +192,15 @@
 - **依赖消费者**：`acl`、`consumer-restriction`、`attach-consumer-label`；按调用方限流使用 `key_type=var` + `key=consumer_name`，仅 `api_key` 路由可用。APISIX 3.21 的 `limit-req`/`limit-conn` 的 `key_type` 只有 `var`/`var_combination`，`limit-count` 额外支持 `constant`，没有 `consumer` 枚举值。
 - **依赖上游 scheme**：`kafka-proxy` 要求 kafka，`websocket-proxy` 使用 ws/wss。
 - **类型化字段覆盖**：24 个类型化插件已按 APISIX 3.21 schema 校正（`response-rewrite.headers.add` 为字符串数组、`api-breaker.max_breaker_sec` ≥ 3、`cors.max_age` 允许 -1、`redirect.ret_code` ≥ 200、`mocking.response_status` ≥ 100；limit 系列补 Redis/Cluster/Sentinel 连接字段与 `$变量` 数值）。目录外字段通过 JSON 模式提交时，若已探测 schema 则按 APISIX schema 校验并接受，否则拒绝。
+- **保存期校验（2026-11-25）**：探测到 schema 时，类型化插件的最终配置始终执行面板内 schema 校验（含 `if/then/else` 条件必填与 `const`），错误带 `插件.字段` 路径；目录外字段保存放行但写入路由警告，APISIX 不拒绝未声明字段。
+- **位置审计状态**：类型化插件的位置权限沿用默认三处（路由/全局/消费者组）与手工例外（`cors`、`proxy-rewrite`、`fault-injection`、链路追踪），尚未逐插件做运行时审计；新增位置限制必须先有运行时证据。
+- **未装载插件**：面板只列出网关实例已装载的插件；镜像内 13 个未装载插件见下节，启用它们属于部署配置变更。
 - **同名冲突**：同一插件同时出现在全局与路由时编译期阻断，避免重复执行与计数翻倍；需要全局指标时不要在路由重复配置。
 - **系统段**：`proxy-rewrite` 的头部剥离段由保护类型生成，用户段不能覆盖。
 
 ### 元数据依赖
 
-以下 27 个插件带 `metadata_schema`，本期不托管 `plugin_metadata`：`authz-casbin`、`azure-functions`、`chaitin-waf`、`clickhouse-logger`、`cors`、`datadog`、`elasticsearch-logger`、`example-plugin`、`file-logger`、`google-cloud-logging`、`graphql-limit-count`、`http-logger`、`kafka-logger`、`lago`、`limit-count`、`loggly`、`loki-logger`、`oas-validator`、`prometheus`、`rocketmq-logger`、`skywalking-logger`、`sls-logger`、`splunk-hec-logging`、`syslog`、`tcp-logger`、`tencent-cloud-cls`、`udp-logger`。
+以下 27 个插件带 `metadata_schema`，M2.5 不托管 `plugin_metadata`（已列入 M2.6 评估，需新 ADR）：`authz-casbin`、`azure-functions`、`chaitin-waf`、`clickhouse-logger`、`cors`、`datadog`、`elasticsearch-logger`、`example-plugin`、`file-logger`、`google-cloud-logging`、`graphql-limit-count`、`http-logger`、`kafka-logger`、`lago`、`limit-count`、`loggly`、`loki-logger`、`oas-validator`、`prometheus`、`rocketmq-logger`、`skywalking-logger`、`sls-logger`、`splunk-hec-logging`、`syslog`、`tcp-logger`、`tencent-cloud-cls`、`udp-logger`。
 
 这些插件的路由/消费者配置可用；仅元数据项（如 `limit-count` 的响应头定制、部分 logger 的全局设置）标为"部分支持"。其中认证/不开放插件仍按上表处理。
 
@@ -224,7 +227,7 @@
 ## 明确不做
 
 - 多租户、LDAP/SAML/SCIM 联邦、原始 APISIX JSON 编辑、任意 Lua 脚本。
-- 应用级 `plugin_config` 继承、`services` 对象、`protos`、`secrets`、`plugin_metadata`。
+- 应用级 `plugin_config` 继承、`services` 对象、`protos`、`secrets`；`plugin_metadata` 不属 M2.5，列入 M2.6 评估（需新 ADR）。
 - `session` 保护类型（M5）、审计查询页与指标页（M4）、WAF 策略管理（M7）。
 - ACME HTTP-01（只做 DNS-01）、证书吊销列表（以替换/过期为主）。
 - L4 TLS 终止与客户端证书校验（部署配置能力，不由面板管理）。

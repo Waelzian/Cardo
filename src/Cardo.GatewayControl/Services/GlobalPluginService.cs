@@ -76,6 +76,7 @@ public sealed class GlobalPluginService(
             deploymentId.ToString(),
             plugins,
             schemas,
+            request.ClearPluginSecrets,
             cancellationToken);
 
         row.Plugins = plugins.ToJsonString();
