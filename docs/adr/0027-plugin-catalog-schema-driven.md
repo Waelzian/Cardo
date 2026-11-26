@@ -1,6 +1,6 @@
 # 插件目录改为部署探测、schema 驱动与拒绝清单
 
-> 状态：accepted（2026-11-22）。取代 ADR-0024。M2.5 实施。
+> 状态：accepted（2026-11-22）。取代 ADR-0024。M2.5 实施。2026-11-25 由 [ADR-0031](0031-manage-plugin-metadata.md) 修订：`plugin_metadata` 开始托管，元数据边界不再适用。
 
 ## 背景
 

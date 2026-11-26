@@ -3,11 +3,12 @@ using Cardo.Data.Entities;
 
 namespace Cardo.GatewayControl.Compilation;
 
-/// <summary>证书、消费者、消费者组、凭据与全局规则的编译。</summary>
+/// <summary>证书、消费者、消费者组、凭据、全局规则与插件元数据的编译。</summary>
 public static class GatewayObjectCompiler
 {
     public static void CompileAll(CompileContext context)
     {
+        PluginMetadataCompiler.Build(context);
         CompileCertificates(context);
         CompileConsumerGroups(context);
         CompileConsumers(context);

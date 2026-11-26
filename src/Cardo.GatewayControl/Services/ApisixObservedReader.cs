@@ -31,6 +31,7 @@ public sealed class ApisixObservedReader(ApisixAdminClient apisix)
         await AddListAsync(connection, deploymentId, ApisixResourceKinds.StreamRoute, SnapshotResourceKinds.StreamRoute, pluginSchemas, result, cancellationToken, tolerateMissing: true);
         await AddListAsync(connection, deploymentId, ApisixResourceKinds.Ssl, SnapshotResourceKinds.Ssl, pluginSchemas, result, cancellationToken);
         await AddListAsync(connection, deploymentId, ApisixResourceKinds.ConsumerGroup, SnapshotResourceKinds.ConsumerGroup, pluginSchemas, result, cancellationToken);
+        await AddListAsync(connection, deploymentId, ApisixResourceKinds.PluginMetadata, SnapshotResourceKinds.PluginMetadata, pluginSchemas, result, cancellationToken, tolerateMissing: true);
         await AddGlobalRuleAsync(connection, deploymentId, pluginSchemas, result, cancellationToken);
         await AddConsumersAsync(connection, deploymentId, pluginSchemas, result, cancellationToken);
 
@@ -76,7 +77,8 @@ public sealed class ApisixObservedReader(ApisixAdminClient apisix)
 
         foreach (var resource in resources)
         {
-            if (!IsManaged(resource.Value, deploymentId))
+            // plugin_metadata 没有 labels，无法按部署过滤；部署即实例，按全量托管。
+            if (kind != SnapshotResourceKinds.PluginMetadata && !IsManaged(resource.Value, deploymentId))
             {
                 continue;
             }

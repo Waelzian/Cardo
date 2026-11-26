@@ -1194,6 +1194,10 @@ namespace Cardo.Data.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("has_metadata_schema");
 
+                    b.Property<string>("MetadataSchema")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("metadata_schema");
+
                     b.Property<string>("Schema")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -1210,6 +1214,66 @@ namespace Cardo.Data.Migrations
                         .HasDatabaseName("ix_plugin_catalog_deployment_id");
 
                     b.ToTable("plugin_catalog", "gateway");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayPluginMetadata", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("body");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("hash");
+
+                    b.Property<string>("PluginName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("plugin_name");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_plugin_metadata");
+
+                    b.HasIndex("DeploymentId", "PluginName")
+                        .IsUnique()
+                        .HasDatabaseName("ix_plugin_metadata_deployment_id_plugin_name");
+
+                    b.ToTable("plugin_metadata", "gateway");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.GatewayPluginSecret", b =>
@@ -3242,6 +3306,18 @@ namespace Cardo.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_global_plugins_gateway_deployments_deployment_id");
+
+                    b.Navigation("Deployment");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayPluginMetadata", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.GatewayDeployment", "Deployment")
+                        .WithMany()
+                        .HasForeignKey("DeploymentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_plugin_metadata_gateway_deployments_deployment_id");
 
                     b.Navigation("Deployment");
                 });

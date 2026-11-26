@@ -10,13 +10,15 @@ public static class SnapshotResourceKinds
     public const string Credential = "credential";
     public const string ConsumerGroup = "consumer_group";
     public const string GlobalRule = "global_rule";
+    public const string PluginMetadata = "plugin_metadata";
 
     public static bool IsValid(string value)
-        => value is Upstream or Route or StreamRoute or Ssl or Consumer or Credential or ConsumerGroup or GlobalRule;
+        => value is Upstream or Route or StreamRoute or Ssl or Consumer or Credential or ConsumerGroup or GlobalRule or PluginMetadata;
 
     /// <summary>资源在快照与应用顺序中的位置；删除按逆序。</summary>
     public static int Order(string value) => value switch
     {
+        PluginMetadata => -1,
         Ssl => 0,
         Upstream => 1,
         ConsumerGroup => 2,

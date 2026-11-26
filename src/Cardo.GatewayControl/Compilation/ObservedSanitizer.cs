@@ -25,6 +25,14 @@ public static class ObservedSanitizer
             return clone;
         }
 
+        if (kind == SnapshotResourceKinds.PluginMetadata)
+        {
+            // APISIX 在 value 里补写 id；草稿不存 id，比较前剔除。
+            clone.Remove("id");
+            clone.Remove("_meta");
+            return clone;
+        }
+
         if (kind == SnapshotResourceKinds.Credential
             && clone["plugins"] is JsonObject credentialPlugins
             && credentialPlugins["key-auth"] is JsonObject keyAuth)

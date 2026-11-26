@@ -76,6 +76,7 @@ public static class GatewayControlModule
         services.AddScoped<CredentialService>();
         services.AddScoped<ConsumerGroupService>();
         services.AddScoped<GlobalPluginService>();
+        services.AddScoped<PluginMetadataService>();
         services.AddScoped<CredentialSyncReleaseService>();
         services.AddSingleton<Background.CredentialSyncService>();
         services.AddHostedService(provider => provider.GetRequiredService<Background.CredentialSyncService>());
@@ -121,6 +122,7 @@ public static class GatewayControlModule
         app.MapCertificateIssuerEndpoints();
         app.MapConsumerEndpoints();
         app.MapGlobalPluginEndpoints();
+        app.MapPluginMetadataEndpoints();
         app.MapResourceCatalogEndpoints();
         return app;
     }

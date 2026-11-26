@@ -214,6 +214,7 @@ public sealed class GatewayPluginCatalogEntryConfiguration
         entity.HasKey(x => new { x.DeploymentId, x.Name });
         entity.Property(x => x.Name).HasMaxLength(100).IsRequired();
         entity.Property(x => x.Schema).HasColumnType("jsonb").IsRequired();
+        entity.Property(x => x.MetadataSchema).HasColumnType("jsonb");
         entity.Property(x => x.HasMetadataSchema).HasDefaultValue(false);
         entity.HasIndex(x => x.DeploymentId);
     }

@@ -16,6 +16,7 @@ import { hasPermission } from "@/lib/permissions";
 import { RouteFormDialog } from "./RouteFormDialog";
 import { RouteLeaf } from "./RouteLeaf";
 import { RoutesTable } from "./RoutesTable";
+import { RoutesToolbar } from "./RoutesToolbar";
 import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
 const PAGE_SIZE = 25;
 export function RoutesPage() {
@@ -120,68 +121,56 @@ export function RoutesPage() {
       <SummaryStrip
         items={[
           { label: t("gateway.routes.title"), value: list.data?.total ?? "—" },
-          { label: t("gateway.routes.form.bearer"), value: bearer },
-          { label: t("gateway.routes.form.apiKey"), value: apiKey },
-          { label: t("gateway.routes.kind.stream"), value: stream },
+          { label: t("gateway.routes.summary.pageBearer"), value: bearer },
+          { label: t("gateway.routes.summary.pageApiKey"), value: apiKey },
+          { label: t("gateway.routes.summary.pageStream"), value: stream },
         ]}
       />
 
       <div className="page-body">
-        <section className="list-card" aria-label={t("gateway.routes.title")}>
+        <section
+          className="list-card"
+          aria-label={t("gateway.routes.title")}
+          aria-busy={list.isFetching}
+        >
           {!scope.depId ? (
             <GatewayScopeEmpty />
           ) : (
             <>
-              <div className="table-toolbar">
-                <label className="field field-search">
-                  <span className="sr-only">{t("common.search")}</span>
-                  <input
-                    type="search"
-                    value={search}
-                    onChange={(event) => {
-                      setSearch(event.target.value);
-                      setPage(1);
-                    }}
-                    placeholder={t("common.search")}
-                  />
-                </label>
+              <RoutesToolbar
+                search={search}
+                onSearch={(value) => {
+                  setSearch(value);
+                  setPage(1);
+                }}
+                applicationId={applicationId}
+                onApplicationId={setApplicationId}
+                applications={applications.data?.items ?? []}
+                kind={kind}
+                onKind={setKind}
+                total={list.data?.total ?? 0}
+              />
 
-                <label className="field">
-                  <span className="sr-only">{t("gateway.routes.form.application")}</span>
-                  <select
-                    value={applicationId}
-                    onChange={(event) => setApplicationId(event.target.value)}
-                  >
-                    <option value="all">{t("common.all")}</option>
-                    {(applications.data?.items ?? []).map((application) => (
-                      <option key={application.id} value={application.id}>
-                        {application.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="field">
-                  <span className="sr-only">{t("gateway.routes.form.kind")}</span>
-                  <select value={kind} onChange={(event) => setKind(event.target.value)}>
-                    <option value="all">{t("common.all")}</option>
-                    <option value="http">{t("gateway.routes.kind.http")}</option>
-                    <option value="stream">{t("gateway.routes.kind.stream")}</option>
-                  </select>
-                </label>
-
-                <span className="toolbar-count tnum">
-                  {list.data?.total ?? 0} {t("gateway.routes.title")}
-                </span>
-              </div>
-
-              {list.isLoading && rows.length === 0 ? (
-                <div className="loading-block">
+              {list.isError && rows.length === 0 ? (
+                <div className="table-empty" role="alert">
+                  <h2>{t("gateway.routes.loadError")}</h2>
+                  <p>{errorMessage(list.error)}</p>
+                  <button type="button" className="btn btn-small" onClick={() => list.refetch()}>
+                    {t("common.retry")}
+                  </button>
+                </div>
+              ) : list.isLoading && rows.length === 0 ? (
+                <div className="loading-block" role="status" aria-live="polite">
                   <span className="spinner" aria-hidden="true" />
                   {t("common.loading")}
                 </div>
               ) : (
-                <RoutesTable rows={rows} selectedId={selectedId} onSelect={setSelectedId} />
+                <RoutesTable
+                  rows={rows}
+                  selectedId={selectedId}
+                  onSelect={setSelectedId}
+                  onCreate={canWrite && canCreate ? () => setForm({ route: null }) : undefined}
+                />
               )}
 
               <footer className="list-foot">
@@ -199,7 +188,15 @@ export function RoutesPage() {
           )}
         </section>
 
-        {detail.data ? (
+        {detail.isError ? (
+          <aside className="leaf leaf-empty" role="alert">
+            <h2>{t("gateway.routes.detailError")}</h2>
+            <p>{errorMessage(detail.error)}</p>
+            <button type="button" className="btn btn-small" onClick={() => detail.refetch()}>
+              {t("common.retry")}
+            </button>
+          </aside>
+        ) : detail.data ? (
           <RouteLeaf
             key={detail.data.id}
             route={detail.data}

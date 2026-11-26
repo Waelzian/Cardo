@@ -66,7 +66,10 @@ public sealed class GatewayPluginCatalogEntry
     /// <summary>APISIX 插件 schema 原文；encrypt_fields 在 schema 内部。</summary>
     public string Schema { get; set; } = "{}";
 
-    /// <summary>探测时 APISIX 条目是否带 metadata_schema；本轮不编辑元数据，只做提示。</summary>
+    /// <summary>APISIX 元数据 schema 原文；无 metadata_schema 时为 null。</summary>
+    public string? MetadataSchema { get; set; }
+
+    /// <summary>探测时 APISIX 条目是否带 metadata_schema；元数据编辑的快速判断。</summary>
     public bool HasMetadataSchema { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }

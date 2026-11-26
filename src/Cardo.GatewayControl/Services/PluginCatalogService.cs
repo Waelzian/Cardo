@@ -63,6 +63,7 @@ public sealed class PluginCatalogService(
                 DeploymentId = deployment.Id,
                 Name = entry.Name,
                 Schema = entry.Schema.ToJsonString(),
+                MetadataSchema = entry.MetadataSchema?.ToJsonString(),
                 HasMetadataSchema = entry.HasMetadataSchema,
                 UpdatedAt = now,
             });
@@ -75,6 +76,7 @@ public sealed class PluginCatalogService(
                 DeploymentId = deployment.Id,
                 Name = PluginSchemaStore.StreamPrefix + entry.Name,
                 Schema = entry.Schema.ToJsonString(),
+                MetadataSchema = entry.MetadataSchema?.ToJsonString(),
                 HasMetadataSchema = entry.HasMetadataSchema,
                 UpdatedAt = now,
             });
@@ -277,13 +279,17 @@ public sealed class PluginCatalogService(
         foreach (var entry in http.OrderBy(x => x.Name, StringComparer.Ordinal))
         {
             builder.Append("http:").Append(entry.Name).Append(':')
-                .Append(ResourceNormalizer.Hash(entry.Schema)).Append('\n');
+                .Append(ResourceNormalizer.Hash(entry.Schema)).Append(':')
+                .Append(entry.MetadataSchema is null ? "-" : ResourceNormalizer.Hash(entry.MetadataSchema))
+                .Append('\n');
         }
 
         foreach (var entry in stream.OrderBy(x => x.Name, StringComparer.Ordinal))
         {
             builder.Append("stream:").Append(entry.Name).Append(':')
-                .Append(ResourceNormalizer.Hash(entry.Schema)).Append('\n');
+                .Append(ResourceNormalizer.Hash(entry.Schema)).Append(':')
+                .Append(entry.MetadataSchema is null ? "-" : ResourceNormalizer.Hash(entry.MetadataSchema))
+                .Append('\n');
         }
 
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString())))

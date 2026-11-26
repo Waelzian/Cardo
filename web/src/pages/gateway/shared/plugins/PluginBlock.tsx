@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useI18n } from "@/i18n/I18nProvider";
+import { PluginBadges } from "./PluginBadges";
 import type { PluginItem } from "./pluginItem";
 import type { SummaryPart } from "./pluginSummary";
 
@@ -49,6 +50,7 @@ export function PluginBlock({
           <span className="plugin-block-pivot" aria-hidden="true" />
           <span className="plugin-block-title">{item.title}</span>
           <code className="plugin-code">{item.name}</code>
+          <PluginBadges name={item.name} max={2} className="plugin-block-badges" />
           {!open && summary.length > 0 ? (
             <span className="plugin-block-summary tnum">
               {summary

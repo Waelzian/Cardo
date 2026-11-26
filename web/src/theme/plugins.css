@@ -57,6 +57,67 @@
   padding: 0 12px 8px;
 }
 
+.plugin-shelf-scope {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  flex: none;
+  margin: 0 12px 8px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.plugin-scope-btn {
+  height: 26px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.plugin-scope-btn + .plugin-scope-btn {
+  border-left: 1px solid var(--line);
+}
+
+.plugin-scope-btn:hover {
+  color: var(--ink);
+}
+
+.plugin-scope-btn[aria-pressed="true"] {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.plugin-shelf-note {
+  margin: 0;
+  padding: 0 12px 6px;
+  line-height: 1.4;
+}
+
+.plugin-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.plugin-badges .tag {
+  margin-right: 0;
+  padding: 0 4px;
+  font-size: 8.5px;
+  line-height: 1.6;
+}
+
+.shelf-item-badges {
+  margin-top: 2px;
+}
+
+.plugin-block-badges {
+  flex: none;
+}
+
 .plugin-shelf-scroll {
   flex: 1;
   min-height: 0;
@@ -635,7 +696,7 @@
 @container (max-width: 720px) {
   .plugin-workbench-panes {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(200px, 45%) minmax(0, 1fr);
+    grid-template-rows: minmax(300px, 46%) minmax(0, 1fr);
   }
 
   .plugin-shelf {
@@ -646,6 +707,18 @@
   .shelf-list {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .shelf-grip {
+    display: none;
+  }
+
+  .shelf-item-main {
+    padding-left: 8px;
+  }
+
+  .plugin-block-summary {
+    display: none;
   }
 }
 

@@ -17,6 +17,7 @@ export {
   consumersApi,
   consumerGroupsApi,
   globalPluginsApi,
+  pluginMetadataApi,
   changesetsApi,
   releasesApi,
   driftApi,

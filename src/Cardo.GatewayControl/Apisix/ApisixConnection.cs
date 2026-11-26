@@ -15,6 +15,7 @@ public static class ApisixResourceKinds
     public const string Credential = "credentials";
     public const string ConsumerGroup = "consumer_groups";
     public const string GlobalRule = "global_rules";
+    public const string PluginMetadata = "plugin_metadata";
 
     /// <summary>Admin API 中的路径段。credential 的 resourceId 是 username/credentialId。</summary>
     public static string Path(string kind, string? resourceId = null) => kind switch
@@ -26,6 +27,7 @@ public static class ApisixResourceKinds
         Consumer or "consumer" => "consumers",
         ConsumerGroup or "consumer_group" => "consumer_groups",
         GlobalRule or "global_rule" => "global_rules",
+        PluginMetadata or "plugin_metadata" => "plugin_metadata",
         Credential or "credential" => CredentialPath(resourceId),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "未知的 APISIX 资源类型。"),
     };
@@ -83,8 +85,11 @@ public sealed record ApisixObservedResource(
     JsonNode Value,
     long? ModifiedIndex);
 
-/// <summary>插件目录条目：schema 本体，以及探测时是否存在 metadata_schema。</summary>
+/// <summary>插件目录条目：schema 本体，以及探测到的 metadata_schema。</summary>
 public sealed record ApisixPluginSchemaEntry(
     string Name,
     JsonObject Schema,
-    bool HasMetadataSchema);
+    JsonObject? MetadataSchema)
+{
+    public bool HasMetadataSchema => MetadataSchema is not null;
+}

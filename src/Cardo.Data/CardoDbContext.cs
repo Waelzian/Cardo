@@ -89,6 +89,8 @@ public sealed class CardoDbContext(DbContextOptions<CardoDbContext> options) : D
 
     public DbSet<GatewayPluginCatalogEntry> GatewayPluginCatalogEntries => Set<GatewayPluginCatalogEntry>();
 
+    public DbSet<GatewayPluginMetadata> GatewayPluginMetadata => Set<GatewayPluginMetadata>();
+
     public DbSet<ConfigSnapshot> ConfigSnapshots => Set<ConfigSnapshot>();
 
     public DbSet<SnapshotResource> SnapshotResources => Set<SnapshotResource>();

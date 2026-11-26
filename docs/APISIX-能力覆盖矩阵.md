@@ -28,7 +28,7 @@
 | `services` | 否 | 业务应用不编译为 APISIX service（ADR-0026） |
 | `protos` | 否 | 不托管 proto 文件；`grpc-transcode` 因此不开放 |
 | `secrets` | 否 | 不托管密钥管理器；外部 secret 由部署侧负责 |
-| `plugin_metadata` | 否 | 不管理插件元数据；依赖 metadata 的插件只保证其路由/消费者配置可用 |
+| `plugin_metadata` | 是 | 部署级插件元数据，随草稿/发布/补偿/观测/漂移/克隆/回滚；无 labels，按“部署即实例”全量托管（ADR-0031） |
 | `graphql_cost_decorations` | 否 | 3.21 新增子资源，不在本期范围 |
 
 ## 路由字段
@@ -200,9 +200,12 @@
 
 ### 元数据依赖
 
-以下 27 个插件带 `metadata_schema`，M2.5 不托管 `plugin_metadata`（已列入 M2.6 评估，需新 ADR）：`authz-casbin`、`azure-functions`、`chaitin-waf`、`clickhouse-logger`、`cors`、`datadog`、`elasticsearch-logger`、`example-plugin`、`file-logger`、`google-cloud-logging`、`graphql-limit-count`、`http-logger`、`kafka-logger`、`lago`、`limit-count`、`loggly`、`loki-logger`、`oas-validator`、`prometheus`、`rocketmq-logger`、`skywalking-logger`、`sls-logger`、`splunk-hec-logging`、`syslog`、`tcp-logger`、`tencent-cloud-cls`、`udp-logger`。
+以下 27 个插件带 `metadata_schema`，M2.6 起由面板托管（[ADR-0031](adr/0031-manage-plugin-metadata.md)）：`authz-casbin`、`azure-functions`、`chaitin-waf`、`clickhouse-logger`、`cors`、`datadog`、`elasticsearch-logger`、`example-plugin`、`file-logger`、`google-cloud-logging`、`graphql-limit-count`、`http-logger`、`kafka-logger`、`lago`、`limit-count`、`loggly`、`loki-logger`、`oas-validator`、`prometheus`、`rocketmq-logger`、`skywalking-logger`、`sls-logger`、`splunk-hec-logging`、`syslog`、`tcp-logger`、`tencent-cloud-cls`、`udp-logger`。
 
-这些插件的路由/消费者配置可用；仅元数据项（如 `limit-count` 的响应头定制、部分 logger 的全局设置）标为"部分支持"。其中认证/不开放插件仍按上表处理。
+- **面板开放**：24 个（`authz-casbin` 属身份链路覆盖，`azure-functions`、`example-plugin` 在拒绝清单，均不开放元数据）。
+- **已支持**：元数据随草稿保存、编译、发布、补偿、回读、观测、漂移、克隆、回滚与下线；`limit-count` 响应头、logger 全局格式/队列、`cors.allow_origins` 引用表、`prometheus.disabled_labels` 等均可配置。
+- **外部依赖**：`chaitin-waf` 的元数据可配置，但实际拦截仍依赖外部长亭雷池服务（M7 WAF 范围）。
+- **约束**：元数据是实例级且无 labels，按“部署即实例”全量托管；`schema/validate/plugin_metadata` 在 APISIX 3.21 返回 500，预检跳过并以保存期 `metadata_schema` 校验与 PUT 兜底。
 
 **加密字段**：插件 schema 声明 `encrypt_fields` 的字段（logger 认证、Kafka SASL、AI 供应商密钥、`kafka-proxy` 的 SASL 密码等）在面板管理表中加密存储、API 脱敏回显，并进入 `snapshot_secrets`；不进入快照正文、发布步骤、观测或日志。
 
@@ -227,7 +230,7 @@
 ## 明确不做
 
 - 多租户、LDAP/SAML/SCIM 联邦、原始 APISIX JSON 编辑、任意 Lua 脚本。
-- 应用级 `plugin_config` 继承、`services` 对象、`protos`、`secrets`；`plugin_metadata` 不属 M2.5，列入 M2.6 评估（需新 ADR）。
+- 应用级 `plugin_config` 继承、`services` 对象、`protos`、`secrets`；`plugin_metadata` 由 M2.6 托管，见 [ADR-0031](adr/0031-manage-plugin-metadata.md)。
 - `session` 保护类型（M5）、审计查询页与指标页（M4）、WAF 策略管理（M7）。
 - ACME HTTP-01（只做 DNS-01）、证书吊销列表（以替换/过期为主）。
 - L4 TLS 终止与客户端证书校验（部署配置能力，不由面板管理）。

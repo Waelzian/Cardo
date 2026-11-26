@@ -1,4 +1,4 @@
-param(
+﻿param(
     [switch]$SkipDeps,
     [switch]$SkipWebBuild,
     [switch]$SkipBuild,
@@ -106,13 +106,10 @@ else {
     Write-Host '==> Skipping .NET build (-SkipBuild)'
 }
 
-$edgeExe = Join-Path $repoRoot 'src\Cardo.IdentityEdge\bin\Debug\net10.0\Cardo.IdentityEdge.exe'
 $hostExe = Join-Path $repoRoot 'src\Cardo.Host\bin\Debug\net10.0\Cardo.Host.exe'
 
-foreach ($exe in @($edgeExe, $hostExe)) {
-    if (-not (Test-Path $exe)) {
-        throw "Missing executable: $exe. Run without -SkipBuild."
-    }
+if (-not (Test-Path $hostExe)) {
+    throw "Missing executable: $hostExe. Run without -SkipBuild."
 }
 
 $state = @{ edge = $null; host = $null }
@@ -127,18 +124,10 @@ if (Test-Path $statePath) {
     }
 }
 
-if (Test-Port 5081) {
-    Write-Host '==> IdentityEdge already listens on 5081, leaving it running.'
-}
-else {
-    Write-Host '==> Starting IdentityEdge on 5081'
-    $edge = Start-Process -FilePath $edgeExe `
-        -WorkingDirectory (Join-Path $repoRoot 'src\Cardo.IdentityEdge') `
-        -RedirectStandardOutput (Join-Path $logDir 'edge.log') `
-        -RedirectStandardError (Join-Path $logDir 'edge.err.log') `
-        -WindowStyle Hidden -PassThru
-    $state.edge = $edge.Id
-    Wait-Port 5081 90 'IdentityEdge'
+Write-Host '==> Starting containerized IdentityEdge (identity-edge:5081, host 5082)'
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'edge-up.ps1')
+if ($LASTEXITCODE -ne 0) {
+    throw "edge-up.ps1 failed with exit code $LASTEXITCODE."
 }
 
 if (Test-Port 5080) {
@@ -160,7 +149,7 @@ $state | ConvertTo-Json | Set-Content -Path $statePath -Encoding UTF8
 Write-Host ''
 Write-Host 'Cardo local environment is ready.'
 Write-Host '  Control panel   http://localhost:5080'
-Write-Host '  IdentityEdge    http://127.0.0.1:5081'
+Write-Host '  IdentityEdge    http://127.0.0.1:5082（容器内 identity-edge:5081）'
 Write-Host '  Admin login     admin / CardoDemo!2026  (TOTP/Passkey may be required for step-up)'
 Write-Host '  Mailpit         http://127.0.0.1:8025'
 Write-Host '  APISIX A        http://127.0.0.1:9080 (Admin 9180)'

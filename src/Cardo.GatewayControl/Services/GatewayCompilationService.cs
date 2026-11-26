@@ -59,10 +59,16 @@ public sealed class GatewayCompilationService(
         var globalPlugins = await db.GatewayGlobalPlugins
             .FirstOrDefaultAsync(x => x.DeploymentId == deploymentId, cancellationToken);
 
+        var pluginMetadata = await db.GatewayPluginMetadata
+            .Where(x => x.DeploymentId == deploymentId)
+            .OrderBy(x => x.PluginName)
+            .ToListAsync(cancellationToken);
+
         var resources = (await catalog.ListAsync(cancellationToken))
             .ToDictionary(x => x.Identifier, x => x, StringComparer.Ordinal);
 
         var pluginSchemas = await schemas.GetAllAsync(deploymentId, cancellationToken);
+        var metadataSchemas = await schemas.GetMetadataSchemasAsync(deploymentId, cancellationToken);
 
         var certificatePairs = new Dictionary<Guid, IReadOnlyList<CertificatePair>>();
 
@@ -139,6 +145,8 @@ public sealed class GatewayCompilationService(
             credentials,
             credentialKeys,
             globalPlugins,
+            pluginMetadata,
+            metadataSchemas,
             resources,
             pluginSchemas.Http,
             pluginSchemas.Stream,

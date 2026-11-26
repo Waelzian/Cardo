@@ -177,6 +177,13 @@ public static class GatewayBaseline
                     ["name"] = "global",
                     ["plugins"] = JsonNode.Parse(input.GlobalPlugins.Plugins),
                 }),
+            ["pluginMetadata"] = Array(input.PluginMetadata
+                .OrderBy(x => x.PluginName)
+                .Select(x => new JsonObject
+                {
+                    ["plugin"] = x.PluginName,
+                    ["body"] = JsonNode.Parse(x.Body),
+                })),
         };
 
         return ResourceNormalizer.Serialize(root);

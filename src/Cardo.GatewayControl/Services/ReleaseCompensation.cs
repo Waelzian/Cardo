@@ -185,6 +185,7 @@ public sealed class ReleaseCompensation(
         SnapshotResourceKinds.Credential => ApisixResourceKinds.Credential,
         SnapshotResourceKinds.ConsumerGroup => ApisixResourceKinds.ConsumerGroup,
         SnapshotResourceKinds.GlobalRule => ApisixResourceKinds.GlobalRule,
+        SnapshotResourceKinds.PluginMetadata => ApisixResourceKinds.PluginMetadata,
         _ => ApisixResourceKinds.Upstream,
     };
 

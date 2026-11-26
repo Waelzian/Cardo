@@ -1,14 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { ApiError, errorMessage, globalPluginsApi } from "@/api";
+import { ApiError, errorMessage, globalPluginsApi, pluginMetadataApi } from "@/api";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { SummaryStrip } from "@/components/layout/SummaryStrip";
 import { useToast } from "@/components/ui/Toast";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { hasPermission } from "@/lib/permissions";
-import { formatDate } from "@/lib/format";
 import { PluginEditor, toPluginPayload } from "../shared/plugins/PluginEditor";
 import {
   filterByPosition,
@@ -19,9 +17,11 @@ import { useDeploymentPlugins } from "../shared/plugins/useDeploymentPlugins";
 import { shortHash } from "../shared/gatewayFormat";
 import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
 import { GlobalPluginsLeaf } from "./GlobalPluginsLeaf";
+import { GlobalPluginsNav, type GlobalPluginsSection } from "./GlobalPluginsNav";
+import { PluginMetadataSection } from "./PluginMetadataSection";
 
 export function GlobalPluginsPage() {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const { notify } = useToast();
   const { user } = useSession();
   const scope = useDeploymentScope();
@@ -31,12 +31,18 @@ export function GlobalPluginsPage() {
   const [jsonErrors, setJsonErrors] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<string, string[]> | null>(null);
   const [clearSecrets, setClearSecrets] = useState<string[]>([]);
+  const [section, setSection] = useState<GlobalPluginsSection>("plugins");
   const loadedKey = useRef<string | null>(null);
   const canWrite = hasPermission(user, "gateway.write");
 
   const global = useQuery({
     queryKey: ["gateway-global-plugins", scope.depId],
     queryFn: () => globalPluginsApi.get(scope.depId!),
+    enabled: Boolean(scope.depId),
+  });
+  const metadata = useQuery({
+    queryKey: ["gateway-plugin-metadata", scope.depId],
+    queryFn: () => pluginMetadataApi.list(scope.depId!),
     enabled: Boolean(scope.depId),
   });
   const { catalog, httpSchemas, loading: pluginsLoading, error: pluginsError, probed } =
@@ -91,6 +97,12 @@ export function GlobalPluginsPage() {
   const configured = Object.keys(value).length;
   const updatedAt = global.data?.updatedAt ?? null;
   const loaded = Boolean(global.data && global.data.deploymentId === scope.depId);
+  const metadataItems = metadata.data?.items ?? [];
+  const metadataConfigured = metadataItems.filter((item) => item.values !== null).length;
+  const metadataUpdated = metadataItems.reduce<string | null>(
+    (latest, item) => (item.updatedAt && (!latest || item.updatedAt > latest) ? item.updatedAt : latest),
+    null,
+  );
 
   return (
     <div className="page">
@@ -98,7 +110,7 @@ export function GlobalPluginsPage() {
         title={t("gateway.globalPlugins.title")}
         subtitle={t("gateway.globalPlugins.subtitle")}
         actions={
-          canWrite && scope.depId ? (
+          section === "plugins" && canWrite && scope.depId ? (
             <button
               type="button"
               className="btn btn-primary"
@@ -111,16 +123,30 @@ export function GlobalPluginsPage() {
         }
       />
 
-      <SummaryStrip
-        items={[
-          { label: t("gateway.globalPlugins.configuredTitle"), value: configured },
-          { label: t("gateway.globalPlugins.typedAvailable"), value: typed.length },
-          { label: t("gateway.globalPlugins.schemaAvailable"), value: schemaPlugins.length },
-          { label: t("common.updated"), value: updatedAt ? formatDate(updatedAt, lang) : "—" },
-        ]}
+      <GlobalPluginsNav
+        section={section}
+        onChange={setSection}
+        pluginConfigured={configured}
+        typedCount={typed.length}
+        schemaCount={schemaPlugins.length}
+        pluginUpdatedAt={updatedAt}
+        metadataConfigured={metadataConfigured}
+        metadataAvailable={metadataItems.length}
+        metadataProbedAt={metadata.data?.probedAt ?? null}
+        metadataUpdatedAt={metadataUpdated}
       />
 
-      <div className="page-body">
+      {section === "metadata" ? (
+        <PluginMetadataSection
+          deploymentName={deploymentName}
+          items={metadataItems}
+          probedAt={metadata.data?.probedAt ?? null}
+          loading={metadata.isLoading}
+          error={metadata.error}
+          canWrite={canWrite}
+        />
+      ) : (
+        <div className="page-body">
         <section className="list-card" aria-label={t("gateway.globalPlugins.title")}>
           {!scope.depId ? (
             <GatewayScopeEmpty />
@@ -210,7 +236,8 @@ export function GlobalPluginsPage() {
             <p>{t("gateway.globalPlugins.noDeployment")}</p>
           </aside>
         )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

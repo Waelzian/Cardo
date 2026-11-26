@@ -23,6 +23,8 @@ import type {
   GlobalPlugins,
   PagedResponse,
   PluginCatalog,
+  PluginMetadataItem,
+  PluginMetadataList,
   PluginSchema,
   PrecheckResult,
   ReconcileRun,
@@ -459,6 +461,25 @@ export const globalPluginsApi = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
+};
+
+export const pluginMetadataApi = {
+  list: (deploymentId: string) =>
+    request<PluginMetadataList>(`/api/gateway/deployments/${deploymentId}/plugin-metadata`),
+  save: (
+    deploymentId: string,
+    plugin: string,
+    payload: { values: Record<string, unknown>; version: string | null },
+  ) =>
+    request<PluginMetadataItem>(
+      `/api/gateway/deployments/${deploymentId}/plugin-metadata/${encodeURIComponent(plugin)}`,
+      { method: "PUT", body: JSON.stringify(payload) },
+    ),
+  remove: (deploymentId: string, plugin: string) =>
+    request<void>(
+      `/api/gateway/deployments/${deploymentId}/plugin-metadata/${encodeURIComponent(plugin)}`,
+      { method: "DELETE" },
+    ),
 };
 
 export const changesetsApi = {

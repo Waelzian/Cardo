@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
 import { PLUGIN_CATEGORY_ORDER, type PluginCategory } from "./copy/types";
+import { PluginBadges } from "./PluginBadges";
 import type { PluginItem } from "./pluginItem";
 
 const CATEGORY_KEYS: Record<PluginCategory, MessageKey> = {
@@ -14,7 +15,24 @@ const CATEGORY_KEYS: Record<PluginCategory, MessageKey> = {
   other: "gateway.plugins.category.other",
 };
 
-type DrawerKey = PluginCategory | "blocked";
+type DrawerKey = PluginCategory | "blocked" | "common";
+type ShelfScope = "common" | "all";
+
+/** 常用插件：默认视线只放这些，其余切到「全部」或搜索。 */
+const COMMON_PLUGINS = new Set([
+  "limit-count",
+  "limit-req",
+  "limit-conn",
+  "api-breaker",
+  "cors",
+  "ip-restriction",
+  "request-validation",
+  "proxy-rewrite",
+  "response-rewrite",
+  "proxy-cache",
+  "gzip",
+  "request-id",
+]);
 
 /** 按当前语言的可读名称排序，避免“内置在前、长尾在后”的隐式顺序。 */
 function sortByTitle(items: PluginItem[], lang: "zh" | "en"): PluginItem[] {
@@ -43,7 +61,9 @@ export function PluginShelf({
 }) {
   const { t, lang } = useI18n();
   const [search, setSearch] = useState("");
+  const [scope, setScope] = useState<ShelfScope>("common");
   const [open, setOpen] = useState<Record<DrawerKey, boolean>>({
+    common: true,
     access: false,
     traffic: false,
     transform: false,
@@ -89,7 +109,8 @@ export function PluginShelf({
           onDragStart(item.name);
         }}
         onDragEnd={onDragEnd}
-        title={item.enabled ? item.title : `${item.title} · ${item.name}`}
+        title={`${item.title} · ${item.name}
+${item.summary}`}
       >
         {item.enabled || item.blocked ? (
           <span className="shelf-grip" aria-hidden />
@@ -99,6 +120,7 @@ export function PluginShelf({
         <span className="shelf-item-text">
           <span className="shelf-item-title">{item.title}</span>
           <span className="shelf-item-code">{item.name}</span>
+          <PluginBadges name={item.name} max={1} className="shelf-item-badges" />
           {item.blocked && item.note ? (
             <span className="shelf-item-note">{item.note}</span>
           ) : null}
@@ -169,18 +191,53 @@ export function PluginShelf({
         />
       </label>
 
+      <div className="plugin-shelf-scope" role="group" aria-label={t("gateway.plugins.shelfScope")}>
+        <button
+          type="button"
+          className="plugin-scope-btn"
+          aria-pressed={scope === "common"}
+          onClick={() => setScope("common")}
+        >
+          {t("gateway.plugins.shelfCommon")}
+        </button>
+        <button
+          type="button"
+          className="plugin-scope-btn"
+          aria-pressed={scope === "all"}
+          onClick={() => setScope("all")}
+        >
+          {t("gateway.plugins.shelfAll")}
+        </button>
+      </div>
+
+      {query.length === 0 ? (
+        <p className="hint plugin-shelf-note">
+          {t(scope === "common" ? "gateway.plugins.shelfCommonHint" : "gateway.plugins.shelfAllHint")}
+        </p>
+      ) : null}
+
       <div className="plugin-shelf-scroll">
         {query.length === 0 ? (
-          <>
-            {PLUGIN_CATEGORY_ORDER.map((category) =>
-              drawer(
-                category,
-                t(CATEGORY_KEYS[category]),
-                available.filter((item) => item.category === category),
-              ),
-            )}
-            {drawer("blocked", t("gateway.plugins.shelfBlocked"), blocked)}
-          </>
+          scope === "common" ? (
+            <>
+              {drawer(
+                "common",
+                t("gateway.plugins.shelfCommon"),
+                available.filter((item) => COMMON_PLUGINS.has(item.name)),
+              )}
+            </>
+          ) : (
+            <>
+              {PLUGIN_CATEGORY_ORDER.map((category) =>
+                drawer(
+                  category,
+                  t(CATEGORY_KEYS[category]),
+                  available.filter((item) => item.category === category),
+                ),
+              )}
+              {drawer("blocked", t("gateway.plugins.shelfBlocked"), blocked)}
+            </>
+          )
         ) : (
           <>
             {available.length > 0 ? (

@@ -1,8 +1,20 @@
 import { KeyRound, ShieldCheck } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { OtpSetup } from "@/components/ui/OtpSetup";
 import { useI18n } from "@/i18n/I18nProvider";
 
 export type StepUpMethod = "pwd" | "otp" | "fido";
+
+/** 弹窗内的主输入框：挂载即聚焦，覆盖验证方式切换与 TOTP 绑定表单延迟出现的情况。 */
+function useAutoFocus<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+
+  useEffect(() => {
+    ref.current?.focus({ preventScroll: true });
+  }, []);
+
+  return ref;
+}
 
 export function StepUpVerifyForm({
   methods,
@@ -24,6 +36,14 @@ export function StepUpVerifyForm({
   noMethods: boolean;
 }) {
   const { t } = useI18n();
+  const passwordRef = useRef<HTMLInputElement>(null);
+
+  // The password field mounts later when the dialog starts on TOTP/passkey.
+  useEffect(() => {
+    if (method === "pwd") {
+      passwordRef.current?.focus({ preventScroll: true });
+    }
+  }, [method]);
 
   return (
     <div className="stack">
@@ -38,6 +58,7 @@ export function StepUpVerifyForm({
                 key={option}
                 type="button"
                 className={`btn btn-small${method === option ? " btn-primary" : ""}`}
+                aria-pressed={method === option}
                 onClick={() => onMethod(option)}
               >
                 {option === "pwd" ? (
@@ -62,19 +83,18 @@ export function StepUpVerifyForm({
           <div className="field">
             <input
               id="stepup-password"
+              ref={passwordRef}
               type="password"
               value={password}
               onChange={(event) => onPassword(event.target.value)}
               autoComplete="current-password"
-              autoFocus
+              data-autofocus
             />
           </div>
         </div>
       ) : null}
 
-      {method === "otp" ? (
-        <CodeField value={code} onChange={onCode} label={t("stepUp.code")} />
-      ) : null}
+      {method === "otp" ? <CodeField value={code} onChange={onCode} label={t("stepUp.code")} /> : null}
 
       {method === "fido" ? (
         <div className="notice">
@@ -117,7 +137,7 @@ export function StepUpEnrollmentForm({
           <span>{t("stepUp.boundNext")}</span>
         </div>
       ) : null}
-      <CodeField value={code} onChange={onCode} label={t("stepUp.code")} autoFocus />
+      <CodeField value={code} onChange={onCode} label={t("stepUp.code")} />
     </div>
   );
 }
@@ -126,25 +146,26 @@ function CodeField({
   value,
   onChange,
   label,
-  autoFocus,
 }: {
   value: string;
   onChange: (value: string) => void;
   label: string;
-  autoFocus?: boolean;
 }) {
+  const inputRef = useAutoFocus<HTMLInputElement>();
+
   return (
     <div className="field-group">
       <label htmlFor="stepup-code">{label}</label>
       <div className="field">
         <input
           id="stepup-code"
+          ref={inputRef}
           value={value}
           onChange={(event) => onChange(event.target.value.replace(/\D/g, "").slice(0, 6))}
           inputMode="numeric"
           autoComplete="one-time-code"
           maxLength={6}
-          autoFocus={autoFocus}
+          data-autofocus
           style={{ letterSpacing: "0.4em", fontSize: 16 }}
         />
       </div>

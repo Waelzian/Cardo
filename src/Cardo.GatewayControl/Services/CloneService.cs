@@ -94,6 +94,12 @@ public sealed class CloneService(
             now,
             schemas.Http,
             cancellationToken);
+        var metadataCount = await CopyPluginMetadataAsync(
+            source.Id,
+            target.Id,
+            actor,
+            now,
+            cancellationToken);
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -123,7 +129,8 @@ public sealed class CloneService(
             certificateMap.Count,
             consumerMap.Count,
             groupMap.Count,
-            globalCount);
+            globalCount,
+            metadataCount);
     }
 
     private async Task EnsureTargetEmptyAsync(Guid targetId, CancellationToken cancellationToken)
@@ -134,7 +141,8 @@ public sealed class CloneService(
                                || await db.GatewayCertificates.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
                                || await db.GatewayConsumers.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
                                || await db.GatewayConsumerGroups.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
-                               || await db.GatewayGlobalPlugins.AnyAsync(x => x.DeploymentId == targetId, cancellationToken);
+                               || await db.GatewayGlobalPlugins.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
+                               || await db.GatewayPluginMetadata.AnyAsync(x => x.DeploymentId == targetId, cancellationToken);
 
         var hasHistory = await db.ConfigSnapshots.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
                          || await db.GatewayReleases.AnyAsync(x => x.DeploymentId == targetId, cancellationToken);
@@ -551,5 +559,37 @@ public sealed class CloneService(
             cancellationToken);
 
         return 1;
+    }
+
+    private async Task<int> CopyPluginMetadataAsync(
+        Guid sourceId,
+        Guid targetId,
+        Actor actor,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var rows = await db.GatewayPluginMetadata
+            .AsNoTracking()
+            .Where(x => x.DeploymentId == sourceId)
+            .OrderBy(x => x.PluginName)
+            .ToListAsync(cancellationToken);
+
+        foreach (var row in rows)
+        {
+            db.GatewayPluginMetadata.Add(new GatewayPluginMetadata
+            {
+                Id = Guid.CreateVersion7(),
+                DeploymentId = targetId,
+                PluginName = row.PluginName,
+                Body = row.Body,
+                Hash = row.Hash,
+                CreatedAt = now,
+                CreatedBy = actor.Id,
+                UpdatedAt = now,
+                UpdatedBy = actor.Id,
+            });
+        }
+
+        return rows.Count;
     }
 }

@@ -189,10 +189,11 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
             }
 
             var schema = entry["schema"] as JsonObject ?? entry;
+            var metadataSchema = entry["metadata_schema"] as JsonObject;
             result.Add(new ApisixPluginSchemaEntry(
                 pair.Key,
                 (JsonObject)schema.DeepClone(),
-                entry["metadata_schema"] is JsonObject));
+                metadataSchema is null ? null : (JsonObject)metadataSchema.DeepClone()));
         }
 
         return result;

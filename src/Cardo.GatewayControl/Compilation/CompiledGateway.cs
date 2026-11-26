@@ -21,6 +21,8 @@ public sealed record GatewayCompileInput(
     IReadOnlyList<GatewayConsumerCredential> Credentials,
     IReadOnlyDictionary<Guid, string> CredentialKeys,
     GatewayGlobalPlugin? GlobalPlugins,
+    IReadOnlyList<GatewayPluginMetadata> PluginMetadata,
+    IReadOnlyDictionary<string, JsonObject> MetadataSchemas,
     IReadOnlyDictionary<string, CatalogResource> Resources,
     IReadOnlyDictionary<string, JsonObject> PluginSchemas,
     IReadOnlyDictionary<string, JsonObject> StreamPluginSchemas,

@@ -113,7 +113,10 @@ public sealed class ApisixPrecheckService(
 
         if (adminOk)
         {
-            foreach (var resource in resources.Where(x => x.Kind != SnapshotResourceKinds.Credential))
+            // APISIX 3.21 的 schema/validate/plugin_metadata 返回 500；元数据由保存期
+            // metadata_schema 校验，发布时以 PUT 的返回为准。
+            foreach (var resource in resources.Where(x => x.Kind is not (
+                         SnapshotResourceKinds.Credential or SnapshotResourceKinds.PluginMetadata)))
             {
                 var result = await apisix.ValidateSchemaAsync(
                     connection,
@@ -155,6 +158,20 @@ public sealed class ApisixPrecheckService(
 
         foreach (var resource in resources)
         {
+            if (resource.Kind == SnapshotResourceKinds.PluginMetadata)
+            {
+                if (httpPlugins.Count > 0 && !httpPlugins.Contains(resource.ResourceId))
+                {
+                    issues.Add(new CompileIssue(
+                        "plugin_not_enabled",
+                        $"插件 {resource.ResourceId} 的元数据来自更早的快照，但该插件当前未装载。",
+                        resource.Kind,
+                        resource.ResourceId));
+                }
+
+                continue;
+            }
+
             if (resource.Body["plugins"] is not JsonObject plugins)
             {
                 continue;

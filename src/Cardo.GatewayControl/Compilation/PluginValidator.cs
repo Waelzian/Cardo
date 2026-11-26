@@ -565,6 +565,16 @@ public static class JsonSchemaLite
             throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 取值不合法。");
         }
 
+        // APISIX 的 if 条件常用 {enum:[...]} 而不写 type；这里必须先按枚举判断，
+        // 否则 IfMatches 会把任何 policy 都当成命中，进而误触发 then 的必填。
+        if (schema["enum"] is JsonArray enumNode && instance is JsonValue)
+        {
+            if (!enumNode.Any(candidate => JsonNode.DeepEquals(candidate, instance)))
+            {
+                throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 取值不合法。");
+            }
+        }
+
         if (schema["if"] is JsonObject condition)
         {
             if (IfMatches(instance, condition))

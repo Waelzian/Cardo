@@ -9,7 +9,7 @@ related_targets: ["web/src/components/shell/DeploymentScopeSelect.tsx"]
 
 ## Scope
 
-Operate. Nine gateway surfaces under the "网关" rail group: environments & deployments (including clone/offline), applications, routes (HTTP + L4), upstream clusters, certificates (manual + ACME read-only), consumers/consumer groups and credentials, global plugins, releases, and drift/reconcile. A top-bar environment + deployment selector scopes every deployment gateway page and writes `?env=&dep=`. Platform settings adds certificate issuers. Overview gains a gateway summary. No session protection or audit query pages in this round.
+Operate. Nine gateway surfaces under the "网关" rail group: environments & deployments (including clone/offline), applications, routes (HTTP + L4), upstream clusters, certificates (manual + ACME read-only), consumers/consumer groups and credentials, global plugins (with a plugin-metadata tab for `plugin_metadata`), releases, and drift/reconcile. A top-bar environment + deployment selector scopes every deployment gateway page and writes `?env=&dep=`. Platform settings adds certificate issuers. Overview gains a gateway summary. No session protection or audit query pages in this round.
 
 ## Audience and job
 
@@ -27,7 +27,7 @@ The Monochrome Hinge and Cloudflare layout from DESIGN.md: near-black ground, gr
 
 THESIS: A gateway deployment is one configurable organism; the administrator reads its draft as an index and pivots into the same leaf, while the changeset and release record make the distance between draft and runtime explicit. The category default of a cluster dashboard of cards is refused; this stays an index-plus-leaf workbench.
 
-OWN-WORLD: The existing neutral near-black ground, graphite panels, 1px hairlines, Geist, tabular numerals, shaped status marks, and 8px leaf. New vocabulary is limited to the environment/deployment selector, a release step table with before/after hashes, a diff list that groups added/modified/removed without color, and the plugin shelf-plus-stack workbench (a parts shelf and a stack of configured blocks, never a wall of form cards).
+OWN-WORLD: The existing neutral near-black ground, graphite panels, 1px hairlines, Geist, tabular numerals, shaped status marks, and 8px leaf. New vocabulary is limited to the environment/deployment selector, a release step table with before/after hashes, a diff list that groups added/modified/removed without color, the plugin shelf-plus-stack workbench (a parts shelf and a stack of configured blocks, never a wall of form cards), and a plugin-metadata tab that keeps the index-plus-leaf table and opens the schema-driven form in a modal instead of inventing a second editor language.
 
 STORY: The administrator always knows which environment and deployment the page is scoped to, what the draft contains, what the next publish will change, and whether the runtime actually converged.
 
@@ -40,3 +40,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 ## Unresolved decisions
 
 None blocking. The selector's compact form (two native selects in the top bar) and the release step table's density are implementation details inside the established system; both are recorded in DESIGN.md after the rendered check.
+
+2026-11-25: the plugin-metadata tab is a sibling tab on the global-plugins page and keeps the same index-plus-leaf body; editing opens the schema form in the shared modal (form/JSON toggle), so no new page shape or visual vocabulary was introduced.
+
+2026-11-25 (polish): the access-rule table compresses to five columns, folds application + access type into the name subline, and becomes labeled record cards under 720px; the toolbar wraps on mobile and names each select's scope in its first option; page-scoped summary labels replace ambiguous counts, and the list gains error/retry plus an empty-state creation action. The plugin shelf adds a 常用 / 全部 scope toggle with a twelve-plugin common drawer, boundary badges, and a one-line scope note; the narrow workbench gives the shelf a 46% / min 300px row, hides the drag grip, and drops the block value summary. No feature was removed and no new colour or page shape was introduced.

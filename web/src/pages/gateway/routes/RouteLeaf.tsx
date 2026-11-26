@@ -2,6 +2,7 @@ import type { GatewayRoute } from "@/api/types";
 import { DetailLeaf } from "@/components/layout/DetailLeaf";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
+import { pluginCopy } from "../shared/plugins/copy/catalog";
 import { useGatewayLabels } from "../shared/gatewayFormat";
 
 export function RouteLeaf({
@@ -18,6 +19,10 @@ export function RouteLeaf({
   const { t, lang } = useI18n();
   const labels = useGatewayLabels();
   const plugins = Object.keys(route.plugins);
+  const pluginTitle = (name: string) => {
+    const entry = pluginCopy[name];
+    return entry ? entry[lang].title : name;
+  };
   const stream = route.kind === "stream";
   const binding = route.consumerBinding;
   const methodScopes = Object.entries(route.methodScopes)
@@ -34,7 +39,7 @@ export function RouteLeaf({
           : `${route.applicationName} · ${route.paths.map((path) => path.value).join(", ")}`
       }
       status={{ status: route.enabled ? "active" : "disabled" }}
-      footerLeft={`gateway.routes · ${labels.routeKind(route.kind)}`}
+      footerLeft={t("gateway.routes.title")}
       footerRight={formatDateTime(route.updatedAt, lang)}
     >
       <dl className="leaf-meta">
@@ -74,7 +79,7 @@ export function RouteLeaf({
               <dd>{route.sni ?? (route.snis.length ? route.snis.join(", ") : "—")}</dd>
             </div>
             <div>
-              <dt>tls_passthrough</dt>
+              <dt>{t("gateway.routes.form.tlsPassthrough")}</dt>
               <dd>{route.tlsPassthrough ? t("common.enabled") : t("common.disabled")}</dd>
             </div>
           </>
@@ -122,10 +127,6 @@ export function RouteLeaf({
           </>
         )}
 
-        <div>
-          <dt>{t("gateway.routes.pluginsTitle")}</dt>
-          <dd>{plugins.length === 0 ? t("gateway.routes.pluginsEmpty") : plugins.join(", ")}</dd>
-        </div>
       </dl>
 
       {route.warnings.length > 0 ? (
@@ -158,8 +159,12 @@ export function RouteLeaf({
           {plugins.map((plugin) => (
             <li key={plugin} className="ref ref--medium">
               <i aria-hidden="true" />
-              <span>{plugin}</span>
-              <b>{Object.keys(route.plugins[plugin] as Record<string, unknown>).length}</b>
+              <span>{pluginTitle(plugin)}</span>
+              <b>
+                {t("gateway.routes.pluginFields", {
+                  count: Object.keys(route.plugins[plugin] as Record<string, unknown>).length,
+                })}
+              </b>
             </li>
           ))}
         </ul>

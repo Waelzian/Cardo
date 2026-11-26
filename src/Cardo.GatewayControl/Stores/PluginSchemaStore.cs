@@ -44,6 +44,24 @@ public sealed class PluginSchemaStore(CardoDbContext db)
         CancellationToken cancellationToken)
         => (await GetAllAsync(deploymentId, cancellationToken)).Http;
 
+    /// <summary>部署探测到的插件元数据 schema；按插件名索引，stream: 条目不单列。</summary>
+    public async Task<IReadOnlyDictionary<string, JsonObject>> GetMetadataSchemasAsync(
+        Guid deploymentId,
+        CancellationToken cancellationToken)
+    {
+        var rows = await db.GatewayPluginCatalogEntries
+            .AsNoTracking()
+            .Where(x => x.DeploymentId == deploymentId
+                        && x.MetadataSchema != null
+                        && !x.Name.StartsWith(StreamPrefix))
+            .ToListAsync(cancellationToken);
+
+        return rows.ToDictionary(
+            x => x.Name,
+            x => ParseSchema(x.MetadataSchema!),
+            StringComparer.Ordinal);
+    }
+
     public static JsonObject ParseSchema(string json)
     {
         try

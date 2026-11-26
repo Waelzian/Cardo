@@ -86,4 +86,5 @@ public sealed record CloneResponse(
     int Certificates,
     int Consumers,
     int ConsumerGroups,
-    int GlobalPlugins);
+    int GlobalPlugins,
+    int PluginMetadata);

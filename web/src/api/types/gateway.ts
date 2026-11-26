@@ -379,6 +379,21 @@ export interface GlobalPlugins {
   version: string | null;
 }
 
+export interface PluginMetadataItem {
+  plugin: string;
+  displayName: string;
+  schema: string;
+  values: Record<string, unknown> | null;
+  updatedAt: string | null;
+  version: string | null;
+}
+
+export interface PluginMetadataList {
+  deploymentId: string;
+  probedAt: string | null;
+  items: PluginMetadataItem[];
+}
+
 export interface CertificateMaterial {
   cert: string;
   keyFingerprint: string;
