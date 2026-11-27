@@ -44,9 +44,8 @@ Cardo（枢）是单组织内部唯一的控制面板，统一管理身份（IdP
 
 - 产品名 **Cardo（枢）**：拉丁语“铰链/主轴”，控制面板是身份、流量与服务器的中轴。
 - 正式 logo/字标由负责人提供，源文件在 `C:\Users\Wzl\.codex\visualizations\2026\11\21\01a1fe58-a895-7e60-9553-a00ee6922a8f\cardo-logo-assets`，应用副本在 `web/public/brand/`。
-- 暗色界面为纯黑白：logo 图标、`Cardo` 字标与 `枢` 全部用中性白；图标中的 C+销同时作为界面枢轴标记，出现在导航当前项与记录叶片的铰链上。
-- 布局参考 Cloudflare Dashboard 的信息架构：分组可收起侧栏、顶栏、页头、概览条、标签页、表格卡片与右侧详情；不使用彩色强调，状态用形状与文字区分。
-- 视觉方向已于 2026-11-21 确认：**The Monochrome Hinge**（黑白极简 + 铰链母题 + Cloudflare Dashboard 布局）；权威设计系统见根目录 `DESIGN.md`，不沿用旧「石英」皮肤。
+- **视觉方向（2026-11-27 修订）**：负责人决定在 M2.8 全站 UI 重构中替换 The Monochrome Hinge；新方向待定，确认后更新本节与 `DESIGN.md`。现任实现仍使用黑白铰链与 Cloudflare 布局，仅作为迁移基线，不再约束新方向。
+- **Logo 约束**：正式 logo 由负责人提供，应用副本在 `web/public/brand/`；不得重绘、改色或替换字体。若新方向使用浅色底，需负责人提供深色变体，或保留深色承载面承载白色 logo。
 
 ## Evidence on Hand
 

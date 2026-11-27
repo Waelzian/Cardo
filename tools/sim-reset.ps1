@@ -17,6 +17,7 @@ if (-not $Force) {
 }
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
+$shellExe = (Get-Process -Id $PID).Path
 $podman = Join-Path $env:LOCALAPPDATA 'Programs\Podman\podman.exe'
 $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
 
@@ -28,7 +29,7 @@ if ($hostHealth -ne '200') {
 $edgeHealth = & curl.exe -s -m 2 -o NUL -w '%{http_code}' 'http://127.0.0.1:5082/health' 2>$null
 if ($edgeHealth -ne '200') {
     Write-Host 'IdentityEdge 未就绪，启动容器 ...'
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'edge-up.ps1')
+    & $shellExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'edge-up.ps1')
     if ($LASTEXITCODE -ne 0) {
         throw 'IdentityEdge 启动失败。'
     }

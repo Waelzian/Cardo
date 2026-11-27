@@ -1,6 +1,8 @@
 # 身份链路采用薄 .NET 身份服务 + APISIX forward-auth
 
 > 状态：accepted（2026-11-21）。
+>
+> 2026-11-27 修订：`forward-auth` 仅在 `cardo` 模式生成；`native`/`hybrid` 模式可按部署选择，见 [ADR-0032](0032-gateway-identity-modes.md)。
 
 APISIX 没有官方 Phantom Token 插件；`openid-connect` 只能 introspect 或转发原 token，不能签发内部 JWT。`forward-auth` 可以在每个 `bearer` 请求调用外部服务，并通过 `upstream_headers` 把响应头写入上游；APISIX 3.17 起会移除客户端自带的同名 `Authorization` 头。
 

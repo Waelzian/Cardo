@@ -7,6 +7,8 @@ related_targets: ["web/src/pages/portal/LoginPage.tsx","web/src/pages/account/Ac
 
 # Surface brief — M1-B identity admin and portal
 
+> **2026-11-27**：视觉方向将在 M2.8 全站 UI 重构中替换；本契约描述现任实现，待新方向确认后重写，不作为新页面的方向依据。见 [docs/UI重构方案.md](../../docs/UI重构方案.md)。
+
 ## Scope
 
 Operate and authenticate. The remaining M1-B identity admin surfaces (overview, groups, roles, clients, resources, scopes, signing keys, settings) and the user portal (login, MFA enrollment, account selection, consent, device activation, registration, invitation, email verification, account self-service, initialization wizard). Gateway, server, and audit pages arrive later; no dead navigation entries.

@@ -7,6 +7,8 @@ related_targets: ["web/src/components/shell/DeploymentScopeSelect.tsx"]
 
 # Surface brief — M2 gateway control
 
+> **2026-11-27**：视觉方向将在 M2.8 全站 UI 重构中替换；本契约描述现任实现，待新方向确认后重写，不作为新页面的方向依据。见 [docs/UI重构方案.md](../../docs/UI重构方案.md)。
+
 ## Scope
 
 Operate. Nine gateway surfaces under the "网关" rail group: environments & deployments (including clone/offline), applications, routes (HTTP + L4), upstream clusters, certificates (manual + ACME read-only), consumers/consumer groups and credentials, global plugins (with a plugin-metadata tab for `plugin_metadata`), releases, and drift/reconcile. A top-bar environment + deployment selector scopes every deployment gateway page and writes `?env=&dep=`. Platform settings adds certificate issuers. Overview gains a gateway summary. No session protection or audit query pages in this round.

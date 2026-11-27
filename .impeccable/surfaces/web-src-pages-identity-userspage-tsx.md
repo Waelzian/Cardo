@@ -7,6 +7,8 @@ related_targets: ["web/src/pages/overview/OverviewPage.tsx","web/src/pages/auth/
 
 # Surface brief — M1-B control panel
 
+> **2026-11-27**：视觉方向将在 M2.8 全站 UI 重构中替换；本契约描述现任实现，待新方向确认后重写，不作为新页面的方向依据。见 [docs/UI重构方案.md](../../docs/UI重构方案.md)。
+
 ## Scope
 
 Operate. The control panel shell, global overview, identity admin pages (users, groups, roles, clients, resources, scopes, signing keys, settings), and the user portal (login, account selection, consent, device activation, account self-service). Delivered in M1-B; gateway, server, and audit pages arrive in later milestones.

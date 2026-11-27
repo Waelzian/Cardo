@@ -92,6 +92,8 @@ components:
 
 # Design System: Cardo（枢）
 
+> **2026-11-27 方向重置**：负责人决定在 M2.8 全站 UI 重构中替换本视觉世界。本文件与 `.impeccable/surfaces/` 描述现任实现（The Monochrome Hinge），只作为迁移基线；新方向确认并构建完成后重写本文件。方向确认前不要按本文件新增页面或扩展组件。见 [docs/UI重构方案.md](docs/UI重构方案.md) 与 [ADR-0037](docs/adr/0037-full-ui-refactor-and-visual-reset.md)。
+
 ## Overview
 
 **Creative North Star: "The Monochrome Hinge"**

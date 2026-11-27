@@ -1,6 +1,8 @@
 # 网关业务对象与 APISIX 资源一一映射
 
 > 状态：accepted（2026-11-22）。M2.5 实施。
+>
+> 2026-11-27 修订：`service`/`plugin_config`/`protos`/原始 JSON 的边界由 [ADR-0034](0034-native-resources-and-field-patches.md) 修订为「默认不使用；受控高级模式允许字段补丁与三类原生资源」；本 ADR 其余决定仍有效。
 
 ## 背景
 

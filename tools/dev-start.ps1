@@ -9,6 +9,7 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
+$shellExe = (Get-Process -Id $PID).Path
 $logDir = Join-Path $env:TEMP 'cardo-dev'
 $statePath = Join-Path $logDir 'state.json'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
@@ -64,7 +65,7 @@ function Wait-Health([string]$Url, [int]$Seconds, [string]$LogPath) {
 
 if (-not $SkipDeps) {
     Write-Host '==> Starting container dependencies (dev-up.ps1)'
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'dev-up.ps1') -PostgresPort $PostgresPort
+    & $shellExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'dev-up.ps1') -PostgresPort $PostgresPort
     if ($LASTEXITCODE -ne 0) {
         throw "dev-up.ps1 failed with exit code $LASTEXITCODE."
     }
@@ -125,7 +126,7 @@ if (Test-Path $statePath) {
 }
 
 Write-Host '==> Starting containerized IdentityEdge (identity-edge:5081, host 5082)'
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'edge-up.ps1')
+& $shellExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'edge-up.ps1')
 if ($LASTEXITCODE -ne 0) {
     throw "edge-up.ps1 failed with exit code $LASTEXITCODE."
 }

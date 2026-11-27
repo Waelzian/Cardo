@@ -1,6 +1,8 @@
 # 插件目录改为部署探测、schema 驱动与拒绝清单
 
 > 状态：accepted（2026-11-22）。取代 ADR-0024。M2.5 实施。2026-11-25 由 [ADR-0031](0031-manage-plugin-metadata.md) 修订：`plugin_metadata` 开始托管，元数据边界不再适用。
+>
+> 2026-11-27 修订：认证插件的「身份链路覆盖」改为 `cardo` 默认策略，`native`/`hybrid` 按部署开放，见 [ADR-0032](0032-gateway-identity-modes.md)；插件目录扩展为插件包/覆盖，见 [ADR-0033](0033-plugin-packages-and-panel-installation.md)。
 
 ## 背景
 

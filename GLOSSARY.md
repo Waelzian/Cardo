@@ -122,8 +122,28 @@ _Avoid_: OIDC 应用、客户端
 _Avoid_: 映射、规则
 
 **保护类型**：
-路由的鉴权模式，一条路由只能选一种：`bearer`（Cardo opaque 令牌经身份边缘校验）、`public`（无身份）、`api_key`（消费者 API Key）；L4 路由只有 `public`。认证类 APISIX 插件不由用户配置，只能由保护类型生成。
+路由的鉴权模式，一条路由只能选一种：`bearer`（Cardo opaque 令牌经身份边缘校验）、`public`（无身份）、`api_key`（消费者 API Key）；L4 路由当前只有 `public`。`cardo` 模式下认证类 APISIX 插件不由用户配置，只能由保护类型生成；`native`/`hybrid` 模式规划新增 `native` 保护类型，允许用户配置 APISIX 认证插件（ADR-0032）。
 _Avoid_: 认证插件、鉴权方式
+
+**身份模式（identityMode）**：
+部署级认证策略：`cardo`（默认，认证走 Cardo IdP）、`native`（使用 APISIX 原生认证插件）、`hybrid`（按路由选择）。切换需 MFA 与审计；`native` 路由不进入身份边缘策略。
+_Avoid_: 认证开关、IdP 模式
+
+**插件包**：
+受控安装的 APISIX 插件制品，包含 manifest、Lua 文件、schema、元数据 schema、位置、密钥字段、版本范围与签名；面板负责上传、校验、审批、分发与回滚，不是公共插件市场（ADR-0033）。
+_Avoid_: 插件市场、Lua 脚本
+
+**原生字段补丁（nativePatch）**：
+受管资源上附加的 APISIX 原生 JSON 字段补丁，编译时合并进资源 body；保护字段不可覆盖，合并后由 APISIX schema 校验（ADR-0034）。
+_Avoid_: 原始 JSON、覆盖配置
+
+**原生资源**：
+面板不建模、但纳入发布/观测/漂移/回滚的 APISIX 对象，第一期为 `service`、`plugin_config`、`proto`；与受管资源不能占用同一 `(kind, id)`（ADR-0034）。
+_Avoid_: 外部资源、裸资源
+
+**能力档案**：
+每个网关实例探测得到的 APISIX 版本、HTTP/stream 插件、stream 模式、schema 差异与警告；编译与界面按它过滤，不再硬编码版本（ADR-0035）。
+_Avoid_: 插件清单、版本信息
 
 **方法级 Scope**：
 `bearer` 路由按 HTTP 方法分别声明的必需 Scope 集合；`HEAD` 复用 `GET`，未声明的方法拒绝。它表达的是"同一操作在不同方法下需要不同能力"，不是把权限挂到方法这个对象上。

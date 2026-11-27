@@ -1,6 +1,10 @@
 ﻿# APISIX 能力覆盖矩阵
 
 > 基线：APISIX 3.21.0-debian（本地部署 A/B 实测，2026-11-22）。HTTP 插件 109 个、stream 插件 5 个、镜像内另有 13 个未装载。本表是 M2.5「能力健全」的量化验收标准：每个已装载插件都必须有支持方式，或写明不开放的理由，不允许沉默缺失。
+>
+> **2026-11-27 审计提示**：本表部分「已支持/已阻断」声明与当前实现不一致（插件密钥加密条件、全局与路由同名阻断、已装载过滤、`openapi-to-mcp`/`exit-transformer` 拒绝清单、stream `limit-conn` 表单来源、边缘密钥落点等）。差异与证据见 [全项目审计-2026-11-27](全项目审计-2026-11-27.md) 的 GW-01、GW-04、GW-06、GW-07、GW-14、GW-17；修复后同步修订本表。
+>
+> **2026-11-27 规划变更**：身份模式（[ADR-0032](adr/0032-gateway-identity-modes.md)）把「不开放（身份链路覆盖）」改为 `cardo` 默认策略，`native`/`hybrid` 按部署开放；原生资源（[ADR-0034](adr/0034-native-resources-and-field-patches.md)）修订 `services`/`plugin_configs`/`protos`/原始 JSON 的「否」；插件包/面板安装（[ADR-0033](adr/0033-plugin-packages-and-panel-installation.md)）与能力档案（[ADR-0035](adr/0035-capability-profile-and-data-plane-adapter.md)）见[网关解耦与插件管理方案](网关解耦与插件管理方案.md)。本表仍描述当前能力，实施后按新能力重写。
 
 ## 支持方式
 
@@ -9,7 +13,7 @@
 | **类型化** | 控制面板定义字段、类型、枚举与安全默认值，表单与校验最严格 |
 | **schema 驱动** | 用 APISIX 插件 schema 生成通用表单，服务端做类型/必填校验，发布预检再调 schema/validate |
 | **系统生成** | 由保护类型、路由绑定或一等字段编译，用户不可配置；UI 只读展示 |
-| **不开放（身份链路覆盖）** | 第三方认证/鉴权插件，统一由 Cardo IdP + 保护类型覆盖，避免并行身份源 |
+| **不开放（身份链路覆盖）** | 默认 `cardo` 模式：第三方认证/鉴权插件由 Cardo IdP + 保护类型覆盖，避免并行身份源；`native`/`hybrid` 模式按部署开放（ADR-0032） |
 | **不开放** | 执行任意代码、暴露内部接口或依赖未托管资源，明确不开放 |
 
 ## 资源对象
@@ -228,6 +232,8 @@
 说明：Admin API 的 `plugins/list` 只报已装载插件。`config.yaml` 的 `plugins:` 会**替换**默认清单，启用任一未装载插件必须列出完整插件表，属于部署变更而不是面板操作。`exit-transformer` 执行用户 Lua，即使装载也保持不开放；`opentelemetry` 未做类型化，按 schema 驱动提供，当前部署默认未装载，需显式启用后才能发布使用。
 
 ## 明确不做
+
+> 2026-11-27 规划：`services`、`plugin_configs`、`protos` 与原始 JSON 的「否」将由 [ADR-0034](adr/0034-native-resources-and-field-patches.md) 的原生资源/字段补丁修订；`grpc-transcode` 随原生 `proto` 开放；`secrets` 后续评估。以下列表描述当前能力。
 
 - 多租户、LDAP/SAML/SCIM 联邦、原始 APISIX JSON 编辑、任意 Lua 脚本。
 - 应用级 `plugin_config` 继承、`services` 对象、`protos`、`secrets`；`plugin_metadata` 由 M2.6 托管，见 [ADR-0031](adr/0031-manage-plugin-metadata.md)。
