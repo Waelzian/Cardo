@@ -83,21 +83,28 @@ public sealed class PluginCatalogService(
         }
 
         var hash = HashCatalog(http, stream);
-
-        deployment.PluginInventoryHash = hash;
-        deployment.PluginCatalogHash = hash;
-        deployment.PluginCatalogUpdatedAt = now;
-        deployment.StreamSupported = streamSupported;
-        deployment.StreamProbeError = streamError ?? probeError;
-        deployment.StreamProbedAt = now;
+        var streamErrorValue = streamError ?? probeError;
 
         await db.SaveChangesAsync(cancellationToken);
+
+        // 部署行上的目录元数据高频更新，走 ExecuteUpdate 避开 xmin 并发令牌。
+        await db.GatewayDeployments
+            .Where(x => x.Id == deployment.Id)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.PluginInventoryHash, hash)
+                    .SetProperty(x => x.PluginCatalogHash, hash)
+                    .SetProperty(x => x.PluginCatalogUpdatedAt, now)
+                    .SetProperty(x => x.StreamSupported, streamSupported)
+                    .SetProperty(x => x.StreamProbeError, streamErrorValue)
+                    .SetProperty(x => x.StreamProbedAt, now),
+                cancellationToken);
 
         return new PluginSyncResult(
             http.Count,
             stream.Count,
             streamSupported,
-            deployment.StreamProbeError,
+            streamErrorValue,
             hash);
     }
 

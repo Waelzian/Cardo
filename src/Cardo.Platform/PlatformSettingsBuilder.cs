@@ -8,7 +8,9 @@ namespace Cardo.Platform;
 /// </summary>
 internal static class PlatformSettingsBuilder
 {
-    public static PlatformSettingsSnapshot Build(IReadOnlyDictionary<string, string> rows)
+    public static PlatformSettingsSnapshot Build(
+        IReadOnlyDictionary<string, string> rows,
+        Func<string?, string?> decryptSecret)
     {
         var initializedAtRaw = Get(rows, PlatformSettingKeys.InitializedAt);
         DateTimeOffset? initializedAt = DateTimeOffset.TryParse(
@@ -33,7 +35,7 @@ internal static class PlatformSettingsBuilder
                 Host = Get(rows, PlatformSettingKeys.SmtpHost),
                 Port = ReadInt(rows, PlatformSettingKeys.SmtpPort, 587, 1, 65535),
                 User = Get(rows, PlatformSettingKeys.SmtpUser),
-                Password = Get(rows, PlatformSettingKeys.SmtpPassword),
+                Password = decryptSecret(Get(rows, PlatformSettingKeys.SmtpPassword)),
                 From = Get(rows, PlatformSettingKeys.SmtpFrom),
                 UseStartTls = ReadBool(rows, PlatformSettingKeys.SmtpUseStartTls, true),
             },

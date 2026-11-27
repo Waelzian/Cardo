@@ -21,6 +21,17 @@ $shellExe = (Get-Process -Id $PID).Path
 $podman = Join-Path $env:LOCALAPPDATA 'Programs\Podman\podman.exe'
 $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
 
+. (Join-Path $PSScriptRoot 'lib\DevSecrets.ps1')
+$secrets = Initialize-CardoDevSecrets -RepoRoot $repoRoot
+$adminKey = $secrets['CARDO_ADMIN_KEY']
+$adminKeyB = $secrets['CARDO_ADMIN_KEY_B']
+$viewerKey = $secrets['CARDO_VIEWER_KEY']
+$viewerKeyB = $secrets['CARDO_VIEWER_KEY_B']
+$dbConnection = Get-CardoConnectionString -Secrets $secrets -Database 'cardo'
+# 种子工具要与 Host 使用同一份证书保护的密钥环。
+$env:DataProtection__CertificatePath = $secrets['CARDO_DP_CERT_PATH']
+$env:DataProtection__CertificatePassword = $secrets['CARDO_DP_CERT_PASSWORD']
+
 $hostHealth = & curl.exe -s -m 2 -o NUL -w '%{http_code}' 'http://127.0.0.1:5080/health' 2>$null
 if ($hostHealth -ne '200') {
     throw '控制面板未运行。请先执行 tools/dev-start.ps1，再运行本脚本。'
@@ -134,7 +145,8 @@ function Publish-Deployment {
 }
 
 Write-Host '=== 1. 登录 ==='
-Invoke-Cardo POST '/api/auth/login' @{ userName = $UserName; password = $Password } | Out-Null
+. (Join-Path $PSScriptRoot 'lib\DevSession.ps1')
+Connect-CardoSession -Session $session -BaseUrl $BaseUrl -UserName $UserName -Password $Password | Out-Null
 Write-Host '  登录成功'
 
 Write-Host '=== 2. 清空 gateway-a / gateway-b 数据 ==='
@@ -172,15 +184,39 @@ CASCADE;
 '@
 
 & $podman exec cardo-postgres psql -U cardo -d cardo -v ON_ERROR_STOP=1 -c $truncate | Out-Null
-Write-Host '  管理库已清空'
+
+# 全新库里没有业务资源；应用绑定与 bearer 演示依赖这两个资源与 scope。
+$seedResources = @'
+INSERT INTO oidc.resources
+    (id, identifier, display_name, description, enabled,
+     include_email_claim, include_groups_claim, created_at, updated_at)
+VALUES
+    (gen_random_uuid(), 'urn:cardo:resource:orders', 'Orders', 'Demo resource for order APIs', true, false, false, now(), now()),
+    (gen_random_uuid(), 'urn:cardo:resource:billing', 'Billing', 'Demo resource for billing APIs', true, false, false, now(), now())
+ON CONFLICT (identifier) DO NOTHING;
+
+INSERT INTO oidc.scopes
+    (id, name, resource_id, display_name, is_builtin, created_at, updated_at)
+SELECT gen_random_uuid(), v.name, r.id, v.display_name, false, now(), now()
+FROM (VALUES
+        ('orders.read', 'Read orders', 'urn:cardo:resource:orders'),
+        ('orders.write', 'Write orders', 'urn:cardo:resource:orders'),
+        ('billing.read', 'Read billing', 'urn:cardo:resource:billing')
+     ) AS v(name, display_name, identifier)
+JOIN oidc.resources r ON r.identifier = v.identifier
+ON CONFLICT (name) DO NOTHING;
+'@
+
+& $podman exec cardo-postgres psql -U cardo -d cardo -v ON_ERROR_STOP=1 -c $seedResources | Out-Null
+Write-Host '  管理库已清空（业务资源已补齐）'
 
 & $podman exec cardo-etcd etcdctl del --prefix /apisix | Out-Null
 & $podman exec cardo-etcd-b etcdctl del --prefix /apisix | Out-Null
 Write-Host '  APISIX etcd 已清空'
 
 & $podman restart cardo-apisix cardo-apisix-b | Out-Null
-Wait-Apisix -AdminUrl 'http://127.0.0.1:9180' -AdminKey 'cardo-dev-admin-key' -Name 'gateway-a'
-Wait-Apisix -AdminUrl 'http://127.0.0.1:9181' -AdminKey 'cardo-dev-admin-key-b' -Name 'gateway-b'
+Wait-Apisix -AdminUrl 'http://127.0.0.1:9180' -AdminKey $adminKey -Name 'gateway-a'
+Wait-Apisix -AdminUrl 'http://127.0.0.1:9181' -AdminKey $adminKeyB -Name 'gateway-b'
 
 Write-Host '=== 3. 创建开发 / 预发环境 ==='
 $devEnv = Invoke-Cardo POST '/api/gateway/environments' @{
@@ -198,16 +234,16 @@ $dev = Invoke-Cardo POST "/api/gateway/environments/$($devEnv.id)/deployments" @
     name         = '开发网关'
     adminUrl     = 'http://127.0.0.1:9180'
     dataPlaneUrl = 'http://127.0.0.1:9080'
-    adminKey     = 'cardo-dev-admin-key'
-    viewerKey    = 'cardo-dev-viewer-key'
+    adminKey     = $adminKey
+    viewerKey    = $viewerKey
     sortOrder    = 1
 }
 $stg = Invoke-Cardo POST "/api/gateway/environments/$($stgEnv.id)/deployments" @{
     name         = '预发网关'
     adminUrl     = 'http://127.0.0.1:9181'
     dataPlaneUrl = 'http://127.0.0.1:9081'
-    adminKey     = 'cardo-dev-admin-key-b'
-    viewerKey    = 'cardo-dev-viewer-key-b'
+    adminKey     = $adminKeyB
+    viewerKey    = $viewerKeyB
     sortOrder    = 1
 }
 
@@ -705,8 +741,8 @@ foreach ($item in @(@{ Name = '开发网关'; Stage = 'dev' }, @{ Name = '预发
     & dotnet run --project (Join-Path $repoRoot 'tools\Cardo.SeedSim\Cardo.SeedSim.csproj') -- `
         --deployment $item.Name `
         --stage $item.Stage `
-        --keys (Join-Path $repoRoot 'src\Cardo.Host\data\keys') `
-        --connection 'Host=localhost;Port=5432;Database=cardo;Username=cardo;Password=cardo'
+        --keys $secrets['CARDO_KEYS_PATH'] `
+        --connection $dbConnection
     if ($LASTEXITCODE -ne 0) {
         throw "种子工具执行失败：$($item.Name)"
     }

@@ -28,8 +28,8 @@ services:
       - upstream-a
       - upstream-b
     ports:
-      - "9088:9088"
-      - "8404:8404"
+      - "127.0.0.1:9088:9088"
+      - "127.0.0.1:8404:8404"
     volumes:
       - ../haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     networks:

@@ -11,7 +11,7 @@ internal static class AccountContractMapper
 {
     public static SessionResponse ToResponse(SessionRecord session, Guid? currentSid)
         => new(
-            session.Sid,
+            session.Handle,
             session.Ip,
             session.Device,
             session.Browser,

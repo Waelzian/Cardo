@@ -489,6 +489,9 @@ src/Cardo.Host/wwwroot/
 # Data Protection 密钥环（本机运行生成，不得入库）
 src/Cardo.Host/data/
 
+# 本地开发密钥、DB 口令与 Data Protection 证书（tools/dev-secrets.ps1 生成）
+deploy/secrets/
+
 # ZCode 会话产物
 .zcode/
 

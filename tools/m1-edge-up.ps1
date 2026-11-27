@@ -17,7 +17,12 @@ $image = 'mcr.microsoft.com/dotnet/aspnet:10.0'
 $outRoot = Join-Path $repoRoot 'deploy\out'
 $edgeOut = Join-Path $outRoot 'identity-edge'
 $echoOut = Join-Path $outRoot 'upstream-echo'
-$keysPath = Join-Path $repoRoot 'src\Cardo.Host\data\keys'
+
+. (Join-Path $PSScriptRoot 'lib\DevSecrets.ps1')
+$secrets = Initialize-CardoDevSecrets -RepoRoot $repoRoot
+$keysPath = $secrets['CARDO_KEYS_PATH']
+$certificatePath = $secrets['CARDO_DP_CERT_PATH']
+$connection = Get-CardoConnectionString -Secrets $secrets -HostName 'cardo-postgres' -Database $Database
 
 if (-not (Test-Path $keysPath)) {
     throw "未找到 Data Protection 密钥环：$keysPath。请先启动一次 Cardo.Host。"
@@ -53,7 +58,7 @@ foreach ($name in @('cardo-identity-edge', 'cardo-upstream-echo')) {
 
 Write-Host '启动示例上游 cardo-upstream-echo ...'
 & $podman run -d --name cardo-upstream-echo --network cardo `
-    -p "${EchoPort}:8080" `
+    -p "127.0.0.1:${EchoPort}:8080" `
     -v "${echoOut}:/app:ro" `
     -w /app `
     -e Echo__ListenAddress=0.0.0.0 `
@@ -62,14 +67,18 @@ Write-Host '启动示例上游 cardo-upstream-echo ...'
 
 Write-Host '启动身份边缘 cardo-identity-edge ...'
 & $podman run -d --name cardo-identity-edge --network cardo `
-    -p "${EdgePort}:5081" `
+    -p "127.0.0.1:${EdgePort}:5081" `
     -v "${edgeOut}:/app:ro" `
     -v "${keysPath}:/app/data/keys:ro" `
+    -v "${certificatePath}:/app/dp-protection.pfx:ro" `
     -w /app `
     -e IdentityEdge__ListenAddress=0.0.0.0 `
     -e IdentityEdge__ListenPort=5081 `
     -e DataProtection__KeysPath=/app/data/keys `
-    -e "ConnectionStrings__Default=Host=cardo-postgres;Port=5432;Database=${Database};Username=cardo;Password=cardo" `
+    -e DataProtection__CertificatePath=/app/dp-protection.pfx `
+    -e "DataProtection__CertificatePassword=$($secrets['CARDO_DP_CERT_PASSWORD'])" `
+    -e "IdentityEdge__EdgeSharedKey=$($secrets['CARDO_EDGE_KEY'])" `
+    -e "ConnectionStrings__Default=$connection" `
     $image dotnet Cardo.IdentityEdge.dll | Out-Null
 
 Write-Host '等待身份边缘就绪...'

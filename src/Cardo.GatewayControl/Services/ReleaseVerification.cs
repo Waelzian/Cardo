@@ -1,17 +1,25 @@
-﻿using System.Text.Json.Nodes;
+using System.Text.Json.Nodes;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Apisix;
 using Cardo.GatewayControl.Compilation;
+using Cardo.GatewayControl.Security;
 using Cardo.GatewayControl.Stores;
 using Cardo.Shared.Abstractions;
 
 namespace Cardo.GatewayControl.Services;
 
+public sealed record VerifyOutcome(
+    bool Success,
+    IReadOnlyDictionary<string, JsonNode> LiveBodies,
+    IReadOnlyDictionary<string, long?> LiveIndexes,
+    string? Error);
+
 /// <summary>读回验证：每个期望资源 GET，脱敏后与期望字段子集一致才通过。</summary>
 public sealed class ReleaseVerification(
     CardoDbContext db,
     ApisixAdminClient apisix,
+    SecretScrubber scrubber,
     IClock clock)
 {
     public async Task<VerifyOutcome> VerifyAsync(
@@ -24,6 +32,7 @@ public sealed class ReleaseVerification(
     {
         var sequence = sequenceStart;
         var liveBodies = new Dictionary<string, JsonNode>(StringComparer.Ordinal);
+        var liveIndexes = new Dictionary<string, long?>(StringComparer.Ordinal);
         string? error = null;
 
         foreach (var resource in desired
@@ -75,13 +84,15 @@ public sealed class ReleaseVerification(
                     }
                     else
                     {
-                        liveBodies[ApisixObservedReader.Key(resource.Kind, resource.ResourceId)] = live;
+                        var key = ApisixObservedReader.Key(resource.Kind, resource.ResourceId);
+                        liveBodies[key] = live;
+                        liveIndexes[key] = read.ModifiedIndex;
                     }
                 }
             }
             catch (Exception ex) when (ex is ApisixException or HttpRequestException)
             {
-                step.Error = ex.Message.Length <= 1000 ? ex.Message : ex.Message[..1000];
+                step.Error = scrubber.ScrubAndTruncate(ex.Message);
                 error ??= $"{resource.Kind} {resource.ResourceId} 读回异常。";
             }
 
@@ -89,6 +100,6 @@ public sealed class ReleaseVerification(
             await db.SaveChangesAsync(cancellationToken);
         }
 
-        return new VerifyOutcome(error is null, liveBodies, error);
+        return new VerifyOutcome(error is null, liveBodies, liveIndexes, error);
     }
 }

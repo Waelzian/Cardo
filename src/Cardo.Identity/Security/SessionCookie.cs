@@ -23,7 +23,8 @@ public static class SessionCookie
         {
             HttpOnly = true,
             SameSite = SameSiteMode.Lax,
-            Secure = context.Request.IsHttps,
+            // 固定 Secure：非 localhost 必须走 HTTPS；localhost 允许浏览器接收 Secure Cookie。
+            Secure = true,
             Path = "/",
             IsEssential = true,
             Expires = expiresAt,

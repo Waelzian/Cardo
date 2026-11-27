@@ -15,7 +15,9 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private const int PageSize = 100;
-    private const int MaxErrorLength = 500;
+    private const int MaxErrorLength = 2000;
+    private const int MaxRetries = 2;
+    private static readonly TimeSpan[] RetryDelays = [TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(750)];
 
     /// <summary>本地默认部署探测；M2 起由部署记录的凭据驱动。</summary>
     public Task<ApisixProbeResult> ProbeAsync(CancellationToken cancellationToken)
@@ -86,7 +88,6 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
             "apisix/admin/routes?page=1&page_size=10",
             null,
             cancellationToken);
-
     /// <summary>读取单个资源；404 返回 Ok=false 且 StatusCode=404，由调用方区分不存在与故障。</summary>
     public async Task<ApisixResourceRead> GetResourceAsync(
         ApisixConnection connection,
@@ -95,24 +96,25 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
         CancellationToken cancellationToken)
     {
         var path = $"apisix/admin/{ApisixResourceKinds.ResourcePath(kind, resourceId)}";
-        using var request = CreateRequest(connection, HttpMethod.Get, path, connection.ViewerKey);
-        using var response = await httpClient.SendAsync(request, cancellationToken);
-        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await ExecuteAsync(connection, HttpMethod.Get, path, connection.ViewerKey, null, cancellationToken);
 
-        if (!response.IsSuccessStatusCode)
+        if (response.StatusCode == 0)
+        {
+            throw new ApisixException(0, response.TransportError ?? "Admin API 连接失败。");
+        }
+
+        if (response.StatusCode is < 200 or >= 300)
         {
             return new ApisixResourceRead(
                 false,
-                (int)response.StatusCode,
+                response.StatusCode,
                 null,
                 null,
-                response.StatusCode == System.Net.HttpStatusCode.NotFound
-                    ? null
-                    : Summarize(body, (int)response.StatusCode));
+                response.StatusCode == 404 ? null : Summarize(response.Body, response.StatusCode));
         }
 
-        var parsed = ParseSingle(body);
-        return new ApisixResourceRead(true, (int)response.StatusCode, parsed.Value, parsed.ModifiedIndex, null);
+        var parsed = ParseSingle(response.Body);
+        return new ApisixResourceRead(true, response.StatusCode, parsed.Value, parsed.ModifiedIndex, null);
     }
 
     /// <summary>分页读取某类资源，只解析 APISIX 的 list 包装。</summary>
@@ -127,18 +129,18 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
         while (true)
         {
             var path = $"apisix/admin/{ApisixResourceKinds.Path(kind)}?page={page}&page_size={PageSize}";
-            using var request = CreateRequest(connection, HttpMethod.Get, path, connection.ViewerKey);
-            using var response = await httpClient.SendAsync(request, cancellationToken);
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            var response = await ExecuteAsync(connection, HttpMethod.Get, path, connection.ViewerKey, null, cancellationToken);
 
-            if (!response.IsSuccessStatusCode)
+            if (response.StatusCode is < 200 or >= 300)
             {
                 throw new ApisixException(
-                    (int)response.StatusCode,
-                    Summarize(body, (int)response.StatusCode));
+                    response.StatusCode,
+                    response.StatusCode == 0
+                        ? response.TransportError ?? "Admin API 连接失败。"
+                        : Summarize(response.Body, response.StatusCode));
             }
 
-            var batch = ParseList(kind, body);
+            var batch = ParseList(kind, response.Body);
             result.AddRange(batch);
 
             if (batch.Count < PageSize)
@@ -161,20 +163,24 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
         var query = string.IsNullOrWhiteSpace(subsystem)
             ? "?all=true"
             : $"?all=true&subsystem={Uri.EscapeDataString(subsystem)}";
-        using var request = CreateRequest(
+        var response = await ExecuteAsync(
             connection,
             HttpMethod.Get,
             "apisix/admin/plugins" + query,
-            connection.ViewerKey);
-        using var response = await httpClient.SendAsync(request, cancellationToken);
-        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            connection.ViewerKey,
+            null,
+            cancellationToken);
 
-        if (!response.IsSuccessStatusCode)
+        if (response.StatusCode is < 200 or >= 300)
         {
-            throw new ApisixException((int)response.StatusCode, Summarize(body, (int)response.StatusCode));
+            throw new ApisixException(
+                response.StatusCode,
+                response.StatusCode == 0
+                    ? response.TransportError ?? "Admin API 连接失败。"
+                    : Summarize(response.Body, response.StatusCode));
         }
 
-        if (JsonNode.Parse(body) is not JsonObject root)
+        if (JsonNode.Parse(response.Body) is not JsonObject root)
         {
             return [];
         }
@@ -207,18 +213,18 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
     {
         var path = $"apisix/admin/consumers/{Uri.EscapeDataString(username)}/credentials"
                    + $"?page=1&page_size={PageSize}";
-        using var request = CreateRequest(connection, HttpMethod.Get, path, connection.ViewerKey);
-        using var response = await httpClient.SendAsync(request, cancellationToken);
-        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await ExecuteAsync(connection, HttpMethod.Get, path, connection.ViewerKey, null, cancellationToken);
 
-        if (!response.IsSuccessStatusCode)
+        if (response.StatusCode is < 200 or >= 300)
         {
             throw new ApisixException(
-                (int)response.StatusCode,
-                Summarize(body, (int)response.StatusCode));
+                response.StatusCode,
+                response.StatusCode == 0
+                    ? response.TransportError ?? "Admin API 连接失败。"
+                    : Summarize(response.Body, response.StatusCode));
         }
 
-        return ParseList(ApisixResourceKinds.Credential, body);
+        return ParseList(ApisixResourceKinds.Credential, response.Body);
     }
 
     public async Task<ApisixWriteResult> PutResourceAsync(
@@ -229,26 +235,27 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
         CancellationToken cancellationToken)
     {
         var path = $"apisix/admin/{ApisixResourceKinds.ResourcePath(kind, resourceId)}";
-        using var request = CreateRequest(connection, HttpMethod.Put, path, connection.AdminKey);
-        request.Content = new StringContent(body.ToJsonString(JsonOptions), Encoding.UTF8, "application/json");
+        var response = await ExecuteAsync(
+            connection,
+            HttpMethod.Put,
+            path,
+            connection.AdminKey,
+            () => new StringContent(body.ToJsonString(JsonOptions), Encoding.UTF8, "application/json"),
+            cancellationToken);
 
-        using var response = await httpClient.SendAsync(request, cancellationToken);
-        var text = await response.Content.ReadAsStringAsync(cancellationToken);
-
-        if (!response.IsSuccessStatusCode)
+        if (response.StatusCode is >= 200 and < 300)
         {
-            return new ApisixWriteResult(
-                false,
-                (int)response.StatusCode,
-                Summarize(text, (int)response.StatusCode),
-                null);
+            return new ApisixWriteResult(true, response.StatusCode, null, TryReadIndex(response.Body, "modifiedIndex"));
         }
 
         return new ApisixWriteResult(
-            true,
-            (int)response.StatusCode,
+            false,
+            response.StatusCode,
+            response.StatusCode == 0
+                ? response.TransportError ?? "Admin API 连接失败。"
+                : Summarize(response.Body, response.StatusCode),
             null,
-            TryReadIndex(text, "modifiedIndex"));
+            ClassifyOutcome(response.StatusCode));
     }
 
     public async Task<ApisixWriteResult> DeleteResourceAsync(
@@ -258,19 +265,21 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
         CancellationToken cancellationToken)
     {
         var path = $"apisix/admin/{ApisixResourceKinds.ResourcePath(kind, resourceId)}";
-        using var request = CreateRequest(connection, HttpMethod.Delete, path, connection.AdminKey);
-        using var response = await httpClient.SendAsync(request, cancellationToken);
-        var text = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await ExecuteAsync(connection, HttpMethod.Delete, path, connection.AdminKey, null, cancellationToken);
 
         // 404 视为已不存在，补偿与删除多余资源都可幂等重试。
-        var ok = response.IsSuccessStatusCode
-                 || response.StatusCode == System.Net.HttpStatusCode.NotFound;
+        var ok = response.StatusCode is >= 200 and < 300 or 404;
 
         return new ApisixWriteResult(
             ok,
-            (int)response.StatusCode,
-            ok ? null : Summarize(text, (int)response.StatusCode),
-            null);
+            response.StatusCode,
+            ok
+                ? null
+                : response.StatusCode == 0
+                    ? response.TransportError ?? "Admin API 连接失败。"
+                    : Summarize(response.Body, response.StatusCode),
+            null,
+            ok ? ApisixWriteOutcome.Ok : ClassifyOutcome(response.StatusCode));
     }
 
     public async Task<IReadOnlyList<string>> ListPluginsAsync(
@@ -281,20 +290,24 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
         var query = string.IsNullOrWhiteSpace(subsystem)
             ? string.Empty
             : $"?subsystem={Uri.EscapeDataString(subsystem)}";
-        using var request = CreateRequest(
+        var response = await ExecuteAsync(
             connection,
             HttpMethod.Get,
             "apisix/admin/plugins/list" + query,
-            connection.ViewerKey);
-        using var response = await httpClient.SendAsync(request, cancellationToken);
-        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            connection.ViewerKey,
+            null,
+            cancellationToken);
 
-        if (!response.IsSuccessStatusCode)
+        if (response.StatusCode is < 200 or >= 300)
         {
-            throw new ApisixException((int)response.StatusCode, Summarize(body, (int)response.StatusCode));
+            throw new ApisixException(
+                response.StatusCode,
+                response.StatusCode == 0
+                    ? response.TransportError ?? "Admin API 连接失败。"
+                    : Summarize(response.Body, response.StatusCode));
         }
 
-        using var document = JsonDocument.Parse(body);
+        using var document = JsonDocument.Parse(response.Body);
         var root = document.RootElement;
 
         if (root.ValueKind == JsonValueKind.Array)
@@ -329,16 +342,13 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
         CancellationToken cancellationToken)
     {
         var path = $"apisix/admin/schema/validate/{ApisixResourceKinds.SchemaName(kind)}";
-        using var request = CreateRequest(connection, HttpMethod.Post, path, connection.AdminKey);
-        request.Content = new StringContent(body.ToJsonString(JsonOptions), Encoding.UTF8, "application/json");
-
-        using var response = await httpClient.SendAsync(request, cancellationToken);
-        var text = await response.Content.ReadAsStringAsync(cancellationToken);
-
-        return new ApisixCallResult(
-            response.IsSuccessStatusCode,
-            (int)response.StatusCode,
-            response.IsSuccessStatusCode ? null : Summarize(text, (int)response.StatusCode));
+        return await SendAsync(
+            connection,
+            connection.AdminKey,
+            HttpMethod.Post,
+            path,
+            () => new StringContent(body.ToJsonString(JsonOptions), Encoding.UTF8, "application/json"),
+            cancellationToken);
     }
 
     private async Task<ApisixCallResult> SendAsync(
@@ -346,20 +356,80 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
         string key,
         HttpMethod method,
         string path,
-        HttpContent? content,
+        Func<HttpContent>? contentFactory,
         CancellationToken cancellationToken)
     {
-        using var request = CreateRequest(connection, method, path, key);
-        request.Content = content;
-
-        using var response = await httpClient.SendAsync(request, cancellationToken);
-        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        var response = await ExecuteAsync(connection, method, path, key, contentFactory, cancellationToken);
 
         return new ApisixCallResult(
-            response.IsSuccessStatusCode,
-            (int)response.StatusCode,
-            response.IsSuccessStatusCode ? null : Summarize(body, (int)response.StatusCode));
+            response.StatusCode is >= 200 and < 300,
+            response.StatusCode,
+            response.StatusCode is >= 200 and < 300
+                ? null
+                : response.StatusCode == 0
+                    ? response.TransportError ?? "Admin API 连接失败。"
+                    : Summarize(response.Body, response.StatusCode));
     }
+
+    private sealed record RawResponse(int StatusCode, string Body, string? TransportError);
+
+    /// <summary>
+    /// 幂等调用统一走这里：408/429/5xx 与连接中断重试 2 次；调用方取消不重试。
+    /// 每次重试重建请求与内容，结果未知时 StatusCode=0。
+    /// </summary>
+    private async Task<RawResponse> ExecuteAsync(
+        ApisixConnection connection,
+        HttpMethod method,
+        string path,
+        string? key,
+        Func<HttpContent>? contentFactory,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                using var request = CreateRequest(connection, method, path, key);
+                if (contentFactory is not null)
+                {
+                    request.Content = contentFactory();
+                }
+
+                using var response = await httpClient.SendAsync(request, cancellationToken);
+                var body = await response.Content.ReadAsStringAsync(cancellationToken);
+                var status = (int)response.StatusCode;
+
+                if (attempt < MaxRetries && IsTransient(status))
+                {
+                    await Task.Delay(RetryDelays[attempt], cancellationToken);
+                    continue;
+                }
+
+                return new RawResponse(status, body, null);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                if (attempt >= MaxRetries)
+                {
+                    return new RawResponse(0, string.Empty, ex.Message);
+                }
+
+                await Task.Delay(RetryDelays[attempt], cancellationToken);
+            }
+        }
+    }
+
+    private static bool IsTransient(int statusCode)
+        => statusCode is 408 or 429 or >= 500;
+
+    private static ApisixWriteOutcome ClassifyOutcome(int statusCode)
+        => statusCode is >= 400 and < 500 and not 408 and not 429
+            ? ApisixWriteOutcome.Rejected
+            : ApisixWriteOutcome.Unknown;
 
     private static HttpRequestMessage CreateRequest(
         ApisixConnection connection,

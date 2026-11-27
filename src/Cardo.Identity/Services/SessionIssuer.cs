@@ -36,6 +36,8 @@ public sealed class SessionIssuer(
         var session = new SessionRecord(
             // sid 使用 128 位随机 GUID（v4 格式），不再使用可推测时间顺序的 v7。
             Sid: Guid.NewGuid(),
+            // handle 与 sid 完全解耦，只用于对外展示与撤销；泄露 handle 不能接管会话。
+            Handle: Guid.NewGuid(),
             UserId: user.Id,
             Ip: Truncate(ip, 64),
             UserAgent: Truncate(userAgent, 512),

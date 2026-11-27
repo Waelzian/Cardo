@@ -14,7 +14,10 @@ if (-not (Test-Path $podman)) {
 }
 
 $adminBase = 'http://127.0.0.1:9180/apisix/admin'
-$adminKey = 'cardo-dev-admin-key'
+
+. (Join-Path $PSScriptRoot 'lib\DevSecrets.ps1')
+$secrets = Initialize-CardoDevSecrets -RepoRoot $repoRoot
+$adminKey = $secrets['CARDO_ADMIN_KEY']
 $upstreamId = 'cardo-echo'
 
 function Invoke-AdminApi([string]$Method, [string]$Path, $Body) {
@@ -53,7 +56,10 @@ Invoke-AdminApi 'PUT' 'routes/cardo-edge-orders' @{
             uri               = 'http://cardo-identity-edge:5081/internal/authorize'
             request_method    = 'POST'
             request_headers   = @('Authorization')
-            extra_headers     = @{ 'X-Cardo-Route-Id' = '$route_id' }
+            extra_headers     = @{
+                'X-Cardo-Route-Id' = '$route_id'
+                'X-Cardo-Edge-Key' = $secrets['CARDO_EDGE_KEY']
+            }
             upstream_headers  = @('Authorization')
             status_on_error   = 503
             allow_degradation = $false

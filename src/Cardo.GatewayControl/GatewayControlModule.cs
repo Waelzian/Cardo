@@ -86,10 +86,13 @@ public static class GatewayControlModule
 
         services.AddScoped<ApisixObservedReader>();
         services.AddScoped<ApisixPrecheckService>();
+        services.AddSingleton<SecretScrubber>();
+        services.AddScoped<ReleaseSnapshotLoader>();
         services.AddScoped<ReleaseService>();
         services.AddScoped<ReleaseApplier>();
         services.AddScoped<ReleaseVerification>();
         services.AddScoped<ReleaseCompensation>();
+        services.AddScoped<ReleaseFinalizer>();
         services.AddScoped<ReleaseExecutor>();
         services.AddScoped<RoutePolicySwitcher>();
         services.AddScoped<DriftService>();

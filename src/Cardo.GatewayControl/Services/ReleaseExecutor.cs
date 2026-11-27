@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cardo.Data;
@@ -17,22 +16,21 @@ using Microsoft.Extensions.Logging;
 namespace Cardo.GatewayControl.Services;
 
 /// <summary>
-/// 发布执行器：远程预检 → 设置目标发布 → 抢部署租约 → 读取 observed → 资源级 apply
-/// → 读回验证 → 更新 observed 与 route_policies → converged；失败按步骤补偿。
-/// 系统发布（仅证书/仅凭据）只 apply 对应 kind，不切换 route_policies。
+/// 发布执行器：远程预检 → 抢部署租约 → 设置目标发布 → 读取 observed → 资源级 apply
+/// → 读回验证 → 收尾（观测/route_policies/applied）。失败按步骤补偿；
+/// 取消、租约丢失与结果未知分别进入 cancelled / inconsistent。
 /// </summary>
 public sealed class ReleaseExecutor(
     CardoDbContext db,
-    DeploymentService deployments,
     DeploymentCredentialStore credentials,
     ApisixObservedReader observedReader,
     ApisixPrecheckService precheck,
     ReleaseApplier applier,
     ReleaseVerification verification,
     ReleaseCompensation compensation,
-    RoutePolicySwitcher policies,
+    ReleaseSnapshotLoader loader,
     PluginSchemaStore pluginSchemas,
-    GatewaySecretProtector protector,
+    SecretScrubber scrubber,
     ClusterLeaseStore leases,
     AuditEventWriter audit,
     IServiceScopeFactory scopeFactory,
@@ -42,7 +40,6 @@ public sealed class ReleaseExecutor(
     public async Task ExecuteAsync(Guid releaseId, string executorId, CancellationToken cancellationToken)
     {
         var release = await db.GatewayReleases
-            .Include(x => x.Steps)
             .FirstOrDefaultAsync(x => x.Id == releaseId, cancellationToken);
 
         if (release is null || release.Status != ReleaseStatuses.Applying)
@@ -50,30 +47,32 @@ public sealed class ReleaseExecutor(
             return;
         }
 
-        var deployment = await deployments.FindAsync(release.DeploymentId, cancellationToken);
+        var deployment = await db.GatewayDeployments
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == release.DeploymentId && x.DeletedAt == null, cancellationToken);
+
         var keys = await credentials.FindAsync(release.DeploymentId, cancellationToken);
         var snapshot = release.SnapshotId is { } snapshotId
             ? await db.ConfigSnapshots
-                .Include(x => x.Resources)
                 .FirstOrDefaultAsync(x => x.Id == snapshotId, cancellationToken)
             : null;
 
-        if (keys is null || snapshot is null)
+        if (deployment is null || keys is null || snapshot is null)
         {
-            await BlockAsync(release, [new CompileIssue("credential_missing", "缺少部署凭据或快照。")], [], cancellationToken);
+            await BlockAsync(release, [new CompileIssue("credential_missing", "缺少部署、凭据或快照。")], [], cancellationToken);
             return;
         }
 
-        var desired = await LoadDesiredAsync(snapshot, release.Scope, cancellationToken);
+        var desired = await loader.LoadDesiredAsync(snapshot, release.Scope, cancellationToken);
 
         if (desired is null)
         {
-            await InconsistentAsync(release, deployment, "快照资源无法解析。", cancellationToken);
+            await InconsistentAsync(release, "快照资源无法解析。", resetTarget: true, cancellationToken);
             return;
         }
 
         var schemas = await pluginSchemas.GetAllAsync(release.DeploymentId, cancellationToken);
-        var priorSecrets = await LoadPriorSecretsAsync(deployment, cancellationToken);
+        var priorSecrets = await loader.LoadPriorSecretsAsync(deployment.AppliedReleaseId, cancellationToken);
         var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
 
         var remote = await precheck.CheckAsync(
@@ -94,30 +93,35 @@ public sealed class ReleaseExecutor(
             return;
         }
 
-        deployment.TargetReleaseId = release.Id;
-        deployment.UpdatedAt = clock.UtcNow;
-        release.Validation = JsonSerializer.Serialize(new
-        {
-            blocking = Array.Empty<object>(),
-            warnings = remote.Warnings,
-            version = remote.Version,
-            plugin_count = remote.PluginCount,
-            scope = release.Scope,
-        });
-
-        await db.SaveChangesAsync(cancellationToken);
-
         if (!await leases.TryAcquireAsync(release.DeploymentId, executorId, cancellationToken))
         {
-            await InconsistentAsync(release, deployment, "部署租约被其他发布或收敛任务占用。", cancellationToken);
+            await InconsistentAsync(release, "部署租约被其他发布或收敛任务占用。", resetTarget: false, cancellationToken);
             return;
         }
 
         using var heartbeatSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var heartbeat = HeartbeatAsync(release.Id, executorId, heartbeatSource.Token);
+        var control = new ReleaseControl();
+        var heartbeat = HeartbeatAsync(
+            release.Id,
+            release.DeploymentId,
+            executorId,
+            control,
+            heartbeatSource.Token);
 
         try
         {
+            await SetTargetAsync(release.DeploymentId, release.Id, cancellationToken);
+
+            release.Validation = JsonSerializer.Serialize(new
+            {
+                blocking = Array.Empty<object>(),
+                warnings = remote.Warnings,
+                version = remote.Version,
+                plugin_count = remote.PluginCount,
+                scope = release.Scope,
+            });
+            await db.SaveChangesAsync(cancellationToken);
+
             var observed = await observedReader.ReadAsync(
                 connection,
                 release.DeploymentId,
@@ -135,19 +139,61 @@ public sealed class ReleaseExecutor(
                 observed,
                 priorSecrets,
                 connection,
+                schemas,
+                control,
                 0,
                 cancellationToken);
 
             if (!apply.Success)
             {
+                if (apply.LeaseLost)
+                {
+                    await MarkInconsistentAsync(
+                        release,
+                        "部署租约已被其他任务接管，发布中止。",
+                        resetTarget: false,
+                        cancellationToken);
+                    return;
+                }
+
+                if (apply.Cancelled)
+                {
+                    await FailAndCompensateAsync(
+                        release,
+                        apply.Executed,
+                        connection,
+                        schemas,
+                        apply.NextSequence,
+                        "发布已按请求取消。",
+                        cancelled: true,
+                        cancellationToken);
+                    return;
+                }
+
+                if (apply.Inconsistent)
+                {
+                    await MarkInconsistentAsync(release, apply.Error ?? "结果未知。", resetTarget: true, cancellationToken);
+                    return;
+                }
+
                 await FailAndCompensateAsync(
                     release,
-                    deployment,
                     apply.Executed,
                     connection,
                     schemas,
                     apply.NextSequence,
                     apply.Error ?? "apply 失败。",
+                    cancelled: false,
+                    cancellationToken);
+                return;
+            }
+
+            if (control.LeaseLost)
+            {
+                await MarkInconsistentAsync(
+                    release,
+                    "部署租约已被其他任务接管，发布中止。",
+                    resetTarget: false,
                     cancellationToken);
                 return;
             }
@@ -164,34 +210,29 @@ public sealed class ReleaseExecutor(
             {
                 await FailAndCompensateAsync(
                     release,
-                    deployment,
                     apply.Executed,
                     connection,
                     schemas,
                     apply.NextSequence + desired.Count,
                     verify.Error ?? "读回验证失败。",
+                    cancelled: false,
                     cancellationToken);
                 return;
             }
 
-            await applier.PersistObservedAsync(
-                release.DeploymentId,
-                desired,
-                verify.LiveBodies,
-                cancellationToken);
+            var finalized = await FinalizeWithScopeAsync(release.Id, cancellationToken);
 
-            if (release.Scope == ReleaseScopes.Full)
+            if (!finalized.Success)
             {
-                await policies.SwitchAsync(release.DeploymentId, snapshot.RoutePolicies, cancellationToken);
+                var message = $"数据面已生效但本地收尾失败：{finalized.Error ?? "未知原因"}。可修复后重试收尾。";
+                await RecordFinalizeFailureWithScopeAsync(release.Id, message, cancellationToken);
+                await MarkInconsistentAsync(release, message, resetTarget: false, cancellationToken);
+                return;
             }
 
             release.Status = ReleaseStatuses.Converged;
             release.FailureSummary = null;
             release.CompletedAt = clock.UtcNow;
-            deployment.AppliedReleaseId = release.Id;
-            deployment.UpdatedAt = clock.UtcNow;
-            await db.SaveChangesAsync(cancellationToken);
-
             await WriteAuditAsync("gateway.release.converged", release, cancellationToken);
         }
         finally
@@ -213,12 +254,12 @@ public sealed class ReleaseExecutor(
 
     private async Task FailAndCompensateAsync(
         GatewayRelease release,
-        GatewayDeployment deployment,
         IReadOnlyList<ReleaseStep> executed,
         ApisixConnection connection,
         PluginSchemaSet schemas,
         int sequenceStart,
         string error,
+        bool cancelled,
         CancellationToken cancellationToken)
     {
         var compensated = await compensation.CompensateAsync(
@@ -229,21 +270,23 @@ public sealed class ReleaseExecutor(
             sequenceStart,
             cancellationToken);
 
-        release.FailureSummary = Truncate(error);
+        release.FailureSummary = scrubber.ScrubAndTruncate(error);
         release.CompletedAt = clock.UtcNow;
 
         if (compensated)
         {
-            release.Status = ReleaseStatuses.RolledBack;
-            deployment.TargetReleaseId = deployment.AppliedReleaseId;
-            deployment.UpdatedAt = clock.UtcNow;
+            release.Status = cancelled ? ReleaseStatuses.Cancelled : ReleaseStatuses.RolledBack;
+            await ResetTargetAsync(release, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
-            await WriteAuditAsync("gateway.release.rolled_back", release, cancellationToken);
+            await WriteAuditAsync(
+                cancelled ? "gateway.release.cancelled" : "gateway.release.rolled_back",
+                release,
+                cancellationToken);
             return;
         }
 
         release.Status = ReleaseStatuses.Inconsistent;
-        deployment.UpdatedAt = clock.UtcNow;
+        await ResetTargetAsync(release, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await WriteAuditAsync("gateway.release.inconsistent", release, cancellationToken);
     }
@@ -255,164 +298,86 @@ public sealed class ReleaseExecutor(
         CancellationToken cancellationToken)
     {
         release.Status = ReleaseStatuses.Blocked;
-        release.FailureSummary = Truncate(issues.FirstOrDefault()?.Message ?? "远程预检未通过。");
+        release.FailureSummary = scrubber.ScrubAndTruncate(
+            issues.FirstOrDefault()?.Message ?? "远程预检未通过。");
         release.Validation = JsonSerializer.Serialize(new
         {
             blocking = issues.Select(x => new { code = x.Code, message = x.Message, kind = x.Kind, resourceId = x.ResourceId }),
             warnings,
         });
         release.CompletedAt = clock.UtcNow;
+        await ResetTargetAsync(release, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await WriteAuditAsync("gateway.release.blocked", release, cancellationToken);
     }
 
     private async Task InconsistentAsync(
         GatewayRelease release,
-        GatewayDeployment deployment,
         string error,
+        bool resetTarget,
+        CancellationToken cancellationToken)
+        => await MarkInconsistentAsync(release, error, resetTarget, cancellationToken);
+
+    private async Task MarkInconsistentAsync(
+        GatewayRelease release,
+        string error,
+        bool resetTarget,
         CancellationToken cancellationToken)
     {
         release.Status = ReleaseStatuses.Inconsistent;
-        release.FailureSummary = Truncate(error);
+        release.FailureSummary = scrubber.ScrubAndTruncate(error);
         release.CompletedAt = clock.UtcNow;
-        deployment.UpdatedAt = clock.UtcNow;
+
+        if (resetTarget)
+        {
+            await ResetTargetAsync(release, cancellationToken);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         await WriteAuditAsync("gateway.release.inconsistent", release, cancellationToken);
     }
 
-    private async Task<List<DesiredResource>?> LoadDesiredAsync(
-        ConfigSnapshot snapshot,
-        string scope,
-        CancellationToken cancellationToken)
+    private async Task<FinalizeOutcome> FinalizeWithScopeAsync(Guid releaseId, CancellationToken cancellationToken)
     {
-        var resources = await db.SnapshotResources
-            .Where(x => x.SnapshotId == snapshot.Id)
-            .ToListAsync(cancellationToken);
-
-        var secrets = await db.SnapshotSecrets
-            .Where(x => x.SnapshotId == snapshot.Id)
-            .ToListAsync(cancellationToken);
-
-        var secretsByResource = new Dictionary<string, List<CompiledSecret>>(StringComparer.Ordinal);
-
-        foreach (var secret in secrets)
-        {
-            string value;
-
-            try
-            {
-                value = protector.UnprotectPluginSecret(secret.Ciphertext);
-            }
-            catch (CryptographicException)
-            {
-                return null;
-            }
-
-            var key = $"{secret.Kind}:{secret.ResourceId}";
-
-            if (!secretsByResource.TryGetValue(key, out var list))
-            {
-                list = [];
-                secretsByResource[key] = list;
-            }
-
-            list.Add(new CompiledSecret(secret.Kind, secret.ResourceId, secret.FieldPath, value));
-        }
-
-        var result = new List<DesiredResource>();
-
-        foreach (var resource in resources
-                     .OrderBy(x => SnapshotResourceKinds.Order(x.Kind))
-                     .ThenBy(x => x.ResourceId, StringComparer.Ordinal))
-        {
-            if (scope == ReleaseScopes.Certificates && resource.Kind != SnapshotResourceKinds.Ssl)
-            {
-                continue;
-            }
-
-            if (scope == ReleaseScopes.Credentials && resource.Kind != SnapshotResourceKinds.Credential)
-            {
-                continue;
-            }
-
-            try
-            {
-                var body = JsonNode.Parse(resource.Body);
-
-                if (body is null)
-                {
-                    return null;
-                }
-
-                result.Add(new DesiredResource(
-                    resource.Kind,
-                    resource.ResourceId,
-                    body,
-                    resource.Hash,
-                    secretsByResource.GetValueOrDefault(
-                        $"{resource.Kind}:{resource.ResourceId}") ?? []));
-            }
-            catch (JsonException)
-            {
-                return null;
-            }
-        }
-
-        return result;
+        using var scope = scopeFactory.CreateScope();
+        var finalizer = scope.ServiceProvider.GetRequiredService<ReleaseFinalizer>();
+        return await finalizer.FinalizeWithRetryAsync(releaseId, cancellationToken);
     }
 
-    private async Task<IReadOnlyDictionary<string, IReadOnlyList<CompiledSecret>>> LoadPriorSecretsAsync(
-        GatewayDeployment deployment,
+    private async Task RecordFinalizeFailureWithScopeAsync(
+        Guid releaseId,
+        string error,
         CancellationToken cancellationToken)
     {
-        var result = new Dictionary<string, IReadOnlyList<CompiledSecret>>(StringComparer.Ordinal);
-
-        if (deployment.AppliedReleaseId is not { } releaseId)
+        try
         {
-            return result;
+            using var scope = scopeFactory.CreateScope();
+            var finalizer = scope.ServiceProvider.GetRequiredService<ReleaseFinalizer>();
+            await finalizer.RecordFailureAsync(releaseId, error, cancellationToken);
         }
-
-        var snapshotId = await db.GatewayReleases
-            .Where(x => x.Id == releaseId)
-            .Select(x => x.SnapshotId)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (snapshotId is null)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return result;
+            logger.LogWarning(ex, "记录发布 {ReleaseId} 收尾失败步骤时出错。", releaseId);
         }
-
-        var rows = await db.SnapshotSecrets
-            .Where(x => x.SnapshotId == snapshotId)
-            .ToListAsync(cancellationToken);
-
-        foreach (var group in rows.GroupBy(x => $"{x.Kind}:{x.ResourceId}"))
-        {
-            var list = new List<CompiledSecret>();
-
-            foreach (var row in group)
-            {
-                try
-                {
-                    list.Add(new CompiledSecret(
-                        row.Kind,
-                        row.ResourceId,
-                        row.FieldPath,
-                        protector.UnprotectPluginSecret(row.Ciphertext)));
-                }
-                catch (CryptographicException)
-                {
-                    logger.LogWarning(
-                        "历史快照 {SnapshotId} 的密钥无法解密，补偿可能不完整。",
-                        snapshotId);
-                }
-            }
-
-            result[group.Key] = list;
-        }
-
-        return result;
     }
+
+    private Task SetTargetAsync(Guid deploymentId, Guid releaseId, CancellationToken cancellationToken)
+        => db.GatewayDeployments
+            .Where(x => x.Id == deploymentId)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.TargetReleaseId, releaseId)
+                    .SetProperty(x => x.UpdatedAt, clock.UtcNow),
+                cancellationToken);
+
+    private Task ResetTargetAsync(GatewayRelease release, CancellationToken cancellationToken)
+        => db.GatewayDeployments
+            .Where(x => x.Id == release.DeploymentId)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.TargetReleaseId, x => x.AppliedReleaseId)
+                    .SetProperty(x => x.UpdatedAt, clock.UtcNow),
+                cancellationToken);
 
     private static Dictionary<string, ObservedState> FilterObserved(
         Dictionary<string, ObservedState> observed,
@@ -423,7 +388,12 @@ public sealed class ReleaseExecutor(
                 : x.Value.Kind == SnapshotResourceKinds.Credential)
             .ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
 
-    private async Task HeartbeatAsync(Guid releaseId, string executorId, CancellationToken cancellationToken)
+    private async Task HeartbeatAsync(
+        Guid releaseId,
+        Guid deploymentId,
+        string executorId,
+        ReleaseControl control,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -431,6 +401,26 @@ public sealed class ReleaseExecutor(
             {
                 using var scope = scopeFactory.CreateScope();
                 var heartbeatDb = scope.ServiceProvider.GetRequiredService<CardoDbContext>();
+                var heartbeatLeases = scope.ServiceProvider.GetRequiredService<ClusterLeaseStore>();
+
+                var renewed = await heartbeatLeases.RenewAsync(deploymentId, executorId, cancellationToken);
+
+                if (!renewed)
+                {
+                    control.MarkLeaseLost();
+                    logger.LogWarning("发布 {ReleaseId} 的部署租约已丢失，执行将中止。", releaseId);
+                    return;
+                }
+
+                var cancelRequested = await heartbeatDb.GatewayReleases
+                    .Where(x => x.Id == releaseId && x.Status == ReleaseStatuses.Applying)
+                    .Select(x => x.CancelRequestedAt != null)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (cancelRequested)
+                {
+                    control.RequestCancel();
+                }
 
                 await heartbeatDb.GatewayReleases
                     .Where(x => x.Id == releaseId
@@ -470,7 +460,4 @@ public sealed class ReleaseExecutor(
             }),
             null,
             cancellationToken);
-
-    private static string Truncate(string value)
-        => value.Length <= 1000 ? value : value[..1000];
 }

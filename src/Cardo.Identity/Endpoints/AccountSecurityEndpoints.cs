@@ -21,7 +21,7 @@ public static class AccountSecurityEndpoints
 
         group.MapGet("/security", GetSecurityAsync);
         group.MapGet("/sessions", GetSessionsAsync);
-        group.MapDelete("/sessions/{sid:guid}", RevokeSessionAsync);
+        group.MapDelete("/sessions/{handle:guid}", RevokeSessionAsync);
     }
 
     private static async Task<IResult> GetSecurityAsync(
@@ -76,7 +76,7 @@ public static class AccountSecurityEndpoints
     }
 
     private static async Task<IResult> RevokeSessionAsync(
-        Guid sid,
+        Guid handle,
         ClaimsPrincipal principal,
         SessionStore sessions,
         TokenRevocationStore revocations,
@@ -90,20 +90,21 @@ public static class AccountSecurityEndpoints
             return Results.Unauthorized();
         }
 
-        var revoked = await sessions.RevokeAsync(sid, userId, cancellationToken);
-        if (!revoked)
+        // 对外只接受 handle；服务端反查 sid 后再撤销会话与派生令牌。
+        var sid = await sessions.RevokeByHandleAsync(handle, userId, cancellationToken);
+        if (sid is null)
         {
             return Results.NotFound();
         }
 
-        await revocations.RevokeBySessionAsync(sid, cancellationToken);
+        await revocations.RevokeBySessionAsync(sid.Value, cancellationToken);
 
         await audit.WriteAsync(
             "session.revoked",
             userId,
             principal.Identity?.Name,
             "session",
-            sid.ToString(),
+            handle.ToString(),
             """{"by":"self"}""",
             httpContext.GetClientIp(),
             cancellationToken);

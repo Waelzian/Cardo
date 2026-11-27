@@ -144,7 +144,7 @@ public sealed class AuthorizationRequestCookie(IDataProtectionProvider provider,
         {
             HttpOnly = true,
             SameSite = SameSiteMode.Lax,
-            Secure = context.Request.IsHttps,
+            Secure = true,
             Path = "/",
             IsEssential = true,
             Expires = expiresAt,

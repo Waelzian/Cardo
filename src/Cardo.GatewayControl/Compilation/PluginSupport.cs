@@ -60,6 +60,9 @@ public static class PluginSupport
     private static readonly Dictionary<string, string[]> StaticEncryptFields = new(StringComparer.Ordinal)
     {
         ["csrf"] = ["key"],
+        ["limit-req"] = ["redis_password"],
+        ["limit-conn"] = ["redis_password"],
+        ["limit-count"] = ["redis_password", "sentinel_password"],
     };
 
     /// <summary>插件 schema 的 encrypt_fields 与类型化静态表合并；这些字段按密钥处理。</summary>
@@ -132,7 +135,8 @@ public static class PluginSupport
             return [];
         }
 
-        return [PluginPositions.Route, PluginPositions.Global, PluginPositions.ConsumerGroup];
+        // 未知插件（含自定义插件）默认只允许路由；扩展位置由 Phase 4 插件包显式声明。
+        return [PluginPositions.Route];
     }
 
     public static bool AllowsPosition(string name, string position)

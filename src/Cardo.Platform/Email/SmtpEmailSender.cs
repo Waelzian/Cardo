@@ -60,7 +60,8 @@ public sealed class SmtpEmailSender : IEmailSender
         message.Body = new BodyBuilder { HtmlBody = htmlBody }.ToMessageBody();
 
         using var client = new SmtpClient();
-        var socketOptions = settings.UseStartTls ? SecureSocketOptions.StartTls : SecureSocketOptions.Auto;
+        // 明确 false 时不允许自动升级 STARTTLS（本地 Mailpit 广播 STARTTLS 但证书不可信）。
+        var socketOptions = settings.UseStartTls ? SecureSocketOptions.StartTls : SecureSocketOptions.None;
 
         await client.ConnectAsync(settings.Host, settings.Port, socketOptions, cancellationToken);
 

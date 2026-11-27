@@ -60,16 +60,18 @@ function Get-TotpCode([string]$secret) {
     $hmac.Key = $key
     $hash = $hmac.ComputeHash($counterBytes)
     $offset = $hash[$hash.Length - 1] -band 0x0f
-    $binary = (($hash[$offset] -band 0x7f) -shl 24) -bor
-              ($hash[$offset + 1] -shl 16) -bor
-              ($hash[$offset + 2] -shl 8) -bor
+    # PowerShell 的 -shl/-bor 同优先级且左结合，必须写成乘法或逐项加括号。
+    $binary = ($hash[$offset] -band 0x7f) * 16777216 +
+              $hash[$offset + 1] * 65536 +
+              $hash[$offset + 2] * 256 +
               $hash[$offset + 3]
 
     return ($binary % 1000000).ToString('000000')
 }
 
 # ---------------------------------------------------------------- login and step-up
-Invoke-Cardo POST '/api/auth/login' @{ userName = $UserName; password = $Password } | Out-Null
+. (Join-Path $PSScriptRoot 'lib\DevSession.ps1')
+Connect-CardoSession -Session $session -BaseUrl $BaseUrl -UserName $UserName -Password $Password | Out-Null
 
 $code = $TotpCode
 if (-not $code -and $TotpSecret) {

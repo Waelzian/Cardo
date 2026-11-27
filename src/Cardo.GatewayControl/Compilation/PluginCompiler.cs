@@ -45,7 +45,7 @@ public static class PluginCompiler
 
             if (route.Protection == RouteProtections.Bearer)
             {
-                ApplyForwardAuth(context, normalized);
+                ApplyForwardAuth(context, route, normalized);
             }
             else if (route.Protection == RouteProtections.ApiKey)
             {
@@ -156,19 +156,27 @@ public static class PluginCompiler
         plugins["proxy-rewrite"] = proxy;
     }
 
-    private static void ApplyForwardAuth(CompileContext context, JsonObject plugins)
+    private static void ApplyForwardAuth(CompileContext context, GatewayRoute route, JsonObject plugins)
     {
+        if (string.IsNullOrWhiteSpace(context.Input.EdgeSharedKey))
+        {
+            // 没有共享密钥时不允许生成 forward-auth：否则边缘会（或曾经会）放行全部请求。
+            context.Block(
+                "edge_key_missing",
+                "bearer 路由需要配置边缘共享密钥（Gateway:IdentityEdge:EdgeSharedKey）。",
+                SnapshotResourceKinds.Route,
+                route.Id.ToString(),
+                route.Name);
+            return;
+        }
+
         var extraHeaders = new JsonObject
         {
             ["X-Cardo-Route-Id"] = "$route_id",
             ["X-Cardo-Method"] = "$request_method",
             ["X-Request-Id"] = "$apisix_request_id",
+            ["X-Cardo-Edge-Key"] = context.Input.EdgeSharedKey,
         };
-
-        if (!string.IsNullOrWhiteSpace(context.Input.EdgeSharedKey))
-        {
-            extraHeaders["X-Cardo-Edge-Key"] = context.Input.EdgeSharedKey;
-        }
 
         plugins["forward-auth"] = new JsonObject
         {

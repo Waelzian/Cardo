@@ -238,6 +238,8 @@ export interface ReleaseSummary {
   createdBy: string | null;
   startedAt: string | null;
   completedAt: string | null;
+  cancelRequestedAt: string | null;
+  retryOf: string | null;
 }
 
 export interface ReleaseStep {

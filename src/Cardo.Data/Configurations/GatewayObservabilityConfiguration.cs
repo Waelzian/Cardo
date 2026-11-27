@@ -14,6 +14,7 @@ public sealed class ObservedResourceConfiguration : IEntityTypeConfiguration<Obs
         entity.Property(x => x.ResourceId).HasMaxLength(200).IsRequired();
         entity.Property(x => x.Body).HasColumnType("jsonb").IsRequired();
         entity.Property(x => x.Hash).HasMaxLength(64).IsRequired();
+        entity.Property(x => x.ModifiedIndex);
     }
 }
 

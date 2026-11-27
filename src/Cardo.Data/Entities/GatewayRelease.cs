@@ -22,12 +22,13 @@ public static class ReleaseStatuses
     public const string RolledBack = "rolled_back";
     public const string Blocked = "blocked";
     public const string Inconsistent = "inconsistent";
+    public const string Cancelled = "cancelled";
 
     public static bool IsValid(string value)
-        => value is Queued or Applying or Converged or RolledBack or Blocked or Inconsistent;
+        => value is Queued or Applying or Converged or RolledBack or Blocked or Inconsistent or Cancelled;
 
     public static bool IsTerminal(string value)
-        => value is Converged or RolledBack or Blocked or Inconsistent;
+        => value is Converged or RolledBack or Blocked or Inconsistent or Cancelled;
 }
 
 /// <summary>
@@ -74,6 +75,12 @@ public sealed class GatewayRelease
     public string? ExecutorId { get; set; }
 
     public DateTimeOffset? HeartbeatAt { get; set; }
+
+    /// <summary>人工请求取消的时间；执行器在资源步骤之间检查。</summary>
+    public DateTimeOffset? CancelRequestedAt { get; set; }
+
+    /// <summary>重试来源发布；重试复用原快照与范围。</summary>
+    public Guid? RetryOf { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
 

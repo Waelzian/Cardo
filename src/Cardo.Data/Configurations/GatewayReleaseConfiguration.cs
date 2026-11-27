@@ -12,7 +12,7 @@ public sealed class GatewayReleaseConfiguration : IEntityTypeConfiguration<Gatew
         {
             table.HasCheckConstraint(
                 "ck_releases_status",
-                "status IN ('queued', 'applying', 'converged', 'rolled_back', 'blocked', 'inconsistent')");
+                "status IN ('queued', 'applying', 'converged', 'rolled_back', 'blocked', 'inconsistent', 'cancelled')");
             table.HasCheckConstraint(
                 "ck_releases_source",
                 "source IN ('publish', 'rollback', 'acme', 'credential_sync')");
@@ -37,6 +37,7 @@ public sealed class GatewayReleaseConfiguration : IEntityTypeConfiguration<Gatew
             .HasFilter("status IN ('queued', 'applying')");
         entity.HasIndex(x => new { x.DeploymentId, x.CreatedAt });
         entity.HasIndex(x => new { x.Status, x.CreatedAt });
+        entity.HasIndex(x => x.RetryOf);
 
         entity.HasOne(x => x.Snapshot)
             .WithMany()

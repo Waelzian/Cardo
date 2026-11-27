@@ -34,7 +34,9 @@ public sealed record ReleaseSummary(
     DateTimeOffset CreatedAt,
     Guid? CreatedBy,
     DateTimeOffset? StartedAt,
-    DateTimeOffset? CompletedAt);
+    DateTimeOffset? CompletedAt,
+    DateTimeOffset? CancelRequestedAt,
+    Guid? RetryOf);
 
 public sealed record ReleaseDetail(
     ReleaseSummary Summary,
@@ -45,6 +47,8 @@ public sealed record ReleaseDetail(
 public sealed record CreateReleaseRequest(string? Note);
 
 public sealed record RollbackRequest(string? Note);
+
+public sealed record RetryReleaseRequest(string? Note);
 
 public sealed record PrecheckResponse(
     bool CanPublish,

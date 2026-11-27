@@ -11,7 +11,7 @@ namespace Cardo.Identity.Stores;
 public sealed class SessionStore(NpgsqlDataSource dataSource)
 {
     private const string SelectColumns = """
-        sid, user_id, ip, user_agent, device, browser, os, auth_method,
+        sid, handle, user_id, ip, user_agent, device, browser, os, auth_method,
         amr::text AS amr_json, created_at, last_seen_at, expires_at, absolute_expires_at,
         elevated_at, elevated_method, revoked_at
         """;
@@ -20,10 +20,10 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
     {
         const string sql = """
             INSERT INTO identity.sessions
-                (sid, user_id, ip, user_agent, device, browser, os, auth_method, amr,
+                (sid, handle, user_id, ip, user_agent, device, browser, os, auth_method, amr,
                  created_at, last_seen_at, expires_at, absolute_expires_at)
             VALUES
-                (@Sid, @UserId, @Ip, @UserAgent, @Device, @Browser, @Os, @AuthMethod,
+                (@Sid, @Handle, @UserId, @Ip, @UserAgent, @Device, @Browser, @Os, @AuthMethod,
                  CAST(@Amr AS jsonb), @CreatedAt, @LastSeenAt, @ExpiresAt, @AbsoluteExpiresAt)
             ON CONFLICT (sid) DO NOTHING
             """;
@@ -34,6 +34,7 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
             new
             {
                 session.Sid,
+                session.Handle,
                 session.UserId,
                 session.Ip,
                 session.UserAgent,
@@ -274,6 +275,40 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
     }
 
     /// <summary>
+    /// 按对外 handle 撤销会话，返回被撤销的 sid（用于同时撤销派生令牌）；null 表示未命中。
+    /// handle 与 sid 解耦，列表接口泄露 handle 不构成会话接管。
+    /// </summary>
+    public async Task<Guid?> RevokeByHandleAsync(
+        Guid handle,
+        Guid? ownerUserId,
+        CancellationToken cancellationToken,
+        NpgsqlTransaction? transaction = null)
+    {
+        const string sql = """
+            UPDATE identity.sessions
+            SET revoked_at = now()
+            WHERE handle = @handle AND revoked_at IS NULL
+              AND (@ownerUserId::uuid IS NULL OR user_id = @ownerUserId)
+            RETURNING sid
+            """;
+
+        if (transaction is not null)
+        {
+            return await transaction.Connection!.QuerySingleOrDefaultAsync<Guid?>(new CommandDefinition(
+                sql,
+                new { handle, ownerUserId },
+                transaction,
+                cancellationToken: cancellationToken));
+        }
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await connection.QuerySingleOrDefaultAsync<Guid?>(new CommandDefinition(
+            sql,
+            new { handle, ownerUserId },
+            cancellationToken: cancellationToken));
+    }
+
+    /// <summary>
     /// 撤销某个用户的全部会话，可保留一个（例如"结束其他设备"）。
     /// 停用、删除、重置 MFA 时调用，需要与 EF 写入同事务时传入 <paramref name="transaction"/>。
     /// </summary>
@@ -348,6 +383,8 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
     {
         public Guid Sid { get; set; }
 
+        public Guid Handle { get; set; }
+
         public Guid UserId { get; set; }
 
         public string? Ip { get; set; }
@@ -394,6 +431,7 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
 
             return new SessionRecord(
                 Sid,
+                Handle,
                 UserId,
                 Ip,
                 UserAgent,

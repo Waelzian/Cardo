@@ -10,6 +10,7 @@ using Cardo.Platform;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Cardo.GatewayControl.Services;
 
@@ -24,6 +25,7 @@ public sealed class ReleaseService(
     ChangesetService changesets,
     ApisixPrecheckService precheck,
     Security.GatewaySecretProtector protector,
+    IServiceScopeFactory scopeFactory,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -242,6 +244,13 @@ public sealed class ReleaseService(
                 "只有曾经收敛的发布可以作为回滚目标。");
         }
 
+        if (target.Scope != ReleaseScopes.Full)
+        {
+            throw BusinessErrorException.Conflict(
+                "invalid_rollback_target",
+                "只有全量收敛快照可以作为回滚目标；系统发布只覆盖证书或凭据。");
+        }
+
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         await db.Database.ExecuteSqlRawAsync(
@@ -299,6 +308,202 @@ public sealed class ReleaseService(
         return ToSummary(release);
     }
 
+    public async Task<ReleaseSummary> CancelAsync(
+        Guid deploymentId,
+        Guid releaseId,
+        Actor actor,
+        CancellationToken cancellationToken)
+    {
+        var release = await db.GatewayReleases
+                          .FirstOrDefaultAsync(
+                              x => x.Id == releaseId && x.DeploymentId == deploymentId,
+                              cancellationToken)
+                      ?? throw BusinessErrorException.NotFound("发布");
+
+        if (release.Status == ReleaseStatuses.Queued)
+        {
+            release.Status = ReleaseStatuses.Cancelled;
+            release.FailureSummary = "人工取消。";
+            release.CompletedAt = clock.UtcNow;
+        }
+        else if (release.Status == ReleaseStatuses.Applying)
+        {
+            release.CancelRequestedAt ??= clock.UtcNow;
+        }
+        else
+        {
+            throw BusinessErrorException.Conflict(
+                "release_not_cancellable",
+                "只有排队中或执行中的发布可以取消。");
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        await audit.WriteAsync(
+            release.Status == ReleaseStatuses.Cancelled
+                ? "gateway.release.cancelled"
+                : "gateway.release.cancel_requested",
+            actor.Id,
+            actor.Name,
+            "gateway_release",
+            release.Id.ToString(),
+            JsonSerializer.Serialize(new { deployment_id = deploymentId, status = release.Status }),
+            actor.IpAddress,
+            cancellationToken);
+
+        return ToSummary(release);
+    }
+
+    public async Task<ReleaseSummary> RetryAsync(
+        Guid deploymentId,
+        Guid releaseId,
+        RetryReleaseRequest request,
+        Actor actor,
+        CancellationToken cancellationToken)
+    {
+        await deployments.FindAsync(deploymentId, cancellationToken);
+
+        var original = await db.GatewayReleases
+                           .FirstOrDefaultAsync(
+                               x => x.Id == releaseId && x.DeploymentId == deploymentId,
+                               cancellationToken)
+                       ?? throw BusinessErrorException.NotFound("发布");
+
+        if (original.Status is not (ReleaseStatuses.Blocked
+            or ReleaseStatuses.Inconsistent
+            or ReleaseStatuses.RolledBack
+            or ReleaseStatuses.Cancelled))
+        {
+            throw BusinessErrorException.Conflict(
+                "release_not_retryable",
+                "只有失败、阻断、回滚或取消的发布可以重试。");
+        }
+
+        if (original.SnapshotId is not { } snapshotId)
+        {
+            throw BusinessErrorException.Conflict("no_snapshot", "原发布没有可重试的快照。");
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        await db.Database.ExecuteSqlRawAsync(
+            "SELECT pg_advisory_xact_lock({0})",
+            [CardoAdvisoryLocks.ForDeployment(deploymentId)],
+            cancellationToken);
+
+        await EnsureNoActiveReleaseAsync(deploymentId, cancellationToken);
+
+        var deployment = await db.GatewayDeployments
+            .AsNoTracking()
+            .FirstAsync(x => x.Id == deploymentId, cancellationToken);
+
+        var snapshotVersion = await db.ConfigSnapshots
+            .Where(x => x.Id == snapshotId)
+            .Select(x => (long?)x.Version)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var now = clock.UtcNow;
+        var retry = new GatewayRelease
+        {
+            Id = Guid.CreateVersion7(),
+            DeploymentId = deploymentId,
+            SnapshotId = snapshotId,
+            Version = snapshotVersion ?? original.Version,
+            Status = ReleaseStatuses.Queued,
+            Source = original.Source,
+            Scope = original.Scope,
+            RetryOf = original.Id,
+            PreviousReleaseId = deployment.AppliedReleaseId,
+            ChangeCount = 0,
+            Diff = JsonSerializer.Serialize(new { type = "retry", of = original.Id }),
+            Validation = "{}",
+            Note = GatewayValidation.OptionalText(
+                request.Note ?? $"重试发布 {original.Id}",
+                500,
+                "重试说明"),
+            CreatedAt = now,
+            CreatedBy = actor.Id,
+        };
+
+        db.GatewayReleases.Add(retry);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        await audit.WriteAsync(
+            "gateway.release.retried",
+            actor.Id,
+            actor.Name,
+            "gateway_release",
+            retry.Id.ToString(),
+            JsonSerializer.Serialize(new { deployment_id = deploymentId, retry_of = original.Id }),
+            actor.IpAddress,
+            cancellationToken);
+
+        return ToSummary(retry);
+    }
+
+    public async Task<ReleaseSummary> FinalizeAsync(
+        Guid deploymentId,
+        Guid releaseId,
+        Actor actor,
+        CancellationToken cancellationToken)
+    {
+        var release = await db.GatewayReleases
+                          .Include(x => x.Steps)
+                          .FirstOrDefaultAsync(
+                              x => x.Id == releaseId && x.DeploymentId == deploymentId,
+                              cancellationToken)
+                      ?? throw BusinessErrorException.NotFound("发布");
+
+        if (release.Status != ReleaseStatuses.Inconsistent || release.SnapshotId is null)
+        {
+            throw BusinessErrorException.Conflict(
+                "finalize_not_allowed",
+                "只有数据面已生效但收尾失败的发布可以重试收尾。");
+        }
+
+        var failedBeforeFinalize = release.Steps.Any(x =>
+            x.Phase is ReleaseStepPhases.Apply or ReleaseStepPhases.Verify
+            && !string.IsNullOrEmpty(x.Error)
+            && !string.Equals(x.Error, ReleaseStepNotes.ConfirmedAfterUnknown, StringComparison.Ordinal));
+
+        if (failedBeforeFinalize || !release.Steps.Any(x => x.Phase == ReleaseStepPhases.Verify))
+        {
+            throw BusinessErrorException.Conflict(
+                "finalize_not_allowed",
+                "该发布的 apply 或读回验证未完成，不能只重跑收尾。");
+        }
+
+        using (var scope = scopeFactory.CreateScope())
+        {
+            var finalizer = scope.ServiceProvider.GetRequiredService<ReleaseFinalizer>();
+            var outcome = await finalizer.FinalizeWithRetryAsync(releaseId, cancellationToken);
+
+            if (!outcome.Success)
+            {
+                throw BusinessErrorException.Conflict(
+                    "finalize_failed",
+                    $"收尾仍失败：{outcome.Error ?? "未知原因"}。");
+            }
+        }
+
+        await audit.WriteAsync(
+            "gateway.release.finalized",
+            actor.Id,
+            actor.Name,
+            "gateway_release",
+            releaseId.ToString(),
+            JsonSerializer.Serialize(new { deployment_id = deploymentId }),
+            actor.IpAddress,
+            cancellationToken);
+
+        var refreshed = await db.GatewayReleases
+            .AsNoTracking()
+            .FirstAsync(x => x.Id == releaseId, cancellationToken);
+
+        return ToSummary(refreshed);
+    }
+
     private async Task EnsureNoActiveReleaseAsync(Guid deploymentId, CancellationToken cancellationToken)
     {
         var active = await db.GatewayReleases.AnyAsync(
@@ -339,27 +544,27 @@ public sealed class ReleaseService(
             .ToListAsync(cancellationToken);
 
         var desired = compiled.AllResources;
-        var matches = observed.Count == desired.Count;
 
-        if (matches)
+        if (observed.Count != desired.Count)
         {
-            foreach (var resource in desired)
-            {
-                var current = observed.FirstOrDefault(
-                    x => x.Kind == resource.Kind && x.ResourceId == resource.ResourceId);
+            return;
+        }
 
-                if (current is null || !MatchesObserved(resource.Body, current.Body))
-                {
-                    matches = false;
-                    break;
-                }
+        var observedByKey = observed.ToDictionary(
+            x => $"{x.Kind}:{x.ResourceId}",
+            x => x,
+            StringComparer.Ordinal);
+
+        foreach (var resource in desired)
+        {
+            if (!observedByKey.TryGetValue($"{resource.Kind}:{resource.ResourceId}", out var current)
+                || !MatchesObserved(resource.Body, current.Body))
+            {
+                return;
             }
         }
 
-        if (matches)
-        {
-            throw BusinessErrorException.Conflict("no_changes", "当前草稿与运行时受管配置完全一致。");
-        }
+        throw BusinessErrorException.Conflict("no_changes", "当前草稿与运行时受管配置完全一致。");
     }
 
     private static bool MatchesObserved(JsonNode expected, string observedBody)
@@ -402,7 +607,9 @@ public sealed class ReleaseService(
             release.CreatedAt,
             release.CreatedBy,
             release.StartedAt,
-            release.CompletedAt);
+            release.CompletedAt,
+            release.CancelRequestedAt,
+            release.RetryOf);
 
     private static ReleaseStepResponse ToStep(ReleaseStep step)
         => new(

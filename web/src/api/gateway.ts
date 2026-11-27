@@ -508,6 +508,21 @@ export const releasesApi = {
       `/api/gateway/deployments/${deploymentId}/releases/${releaseId}/rollback`,
       { method: "POST", body: JSON.stringify({ note }) },
     ),
+  cancel: (deploymentId: string, releaseId: string) =>
+    request<ReleaseSummary>(
+      `/api/gateway/deployments/${deploymentId}/releases/${releaseId}/cancel`,
+      { method: "POST" },
+    ),
+  retry: (deploymentId: string, releaseId: string, note: string | null) =>
+    request<ReleaseSummary>(
+      `/api/gateway/deployments/${deploymentId}/releases/${releaseId}/retry`,
+      { method: "POST", body: JSON.stringify({ note }) },
+    ),
+  finalize: (deploymentId: string, releaseId: string) =>
+    request<ReleaseSummary>(
+      `/api/gateway/deployments/${deploymentId}/releases/${releaseId}/finalize`,
+      { method: "POST" },
+    ),
 };
 
 export const driftApi = {

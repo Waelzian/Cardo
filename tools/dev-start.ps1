@@ -125,12 +125,17 @@ if (Test-Path $statePath) {
     }
 }
 
-Write-Host '==> Starting containerized IdentityEdge (identity-edge:5081, host 5082)'
-& $shellExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'edge-up.ps1')
-if ($LASTEXITCODE -ne 0) {
-    throw "edge-up.ps1 failed with exit code $LASTEXITCODE."
-}
+# --- 本地密钥与 Data Protection（deploy/secrets，已 gitignore）---
+. (Join-Path $PSScriptRoot 'lib\DevSecrets.ps1')
+$secrets = Initialize-CardoDevSecrets -RepoRoot $repoRoot
+$env:ConnectionStrings__Default = Get-CardoConnectionString -Secrets $secrets -Port $PostgresPort
+$env:DataProtection__KeysPath = $secrets['CARDO_KEYS_PATH']
+$env:DataProtection__CertificatePath = $secrets['CARDO_DP_CERT_PATH']
+$env:DataProtection__CertificatePassword = $secrets['CARDO_DP_CERT_PASSWORD']
+$env:Gateway__Apisix__AdminKey = $secrets['CARDO_ADMIN_KEY']
+$env:Gateway__IdentityEdge__EdgeSharedKey = $secrets['CARDO_EDGE_KEY']
 
+# Host 必须先启动：它创建/加载密钥环，边缘随后复用同一份密钥。
 if (Test-Port 5080) {
     Write-Host '==> Control panel already listens on 5080, leaving it running.'
 }
@@ -143,6 +148,12 @@ else {
         -WindowStyle Hidden -PassThru
     $state.host = $hostProcess.Id
     Wait-Health 'http://localhost:5080/health' 120 (Join-Path $logDir 'host.log')
+}
+
+Write-Host '==> Starting containerized IdentityEdge (identity-edge:5081, host 5082)'
+& $shellExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'edge-up.ps1')
+if ($LASTEXITCODE -ne 0) {
+    throw "edge-up.ps1 failed with exit code $LASTEXITCODE."
 }
 
 $state | ConvertTo-Json | Set-Content -Path $statePath -Encoding UTF8

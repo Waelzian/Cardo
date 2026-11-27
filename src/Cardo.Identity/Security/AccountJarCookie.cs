@@ -154,7 +154,7 @@ public sealed class AccountJarCookie(IDataProtectionProvider provider, IClock cl
         {
             HttpOnly = true,
             SameSite = SameSiteMode.Lax,
-            Secure = context.Request.IsHttps,
+            Secure = true,
             Path = "/",
             IsEssential = true,
             Expires = expiresAt,

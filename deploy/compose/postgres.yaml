@@ -4,10 +4,11 @@ services:
     container_name: cardo-postgres
     environment:
       POSTGRES_USER: cardo
-      POSTGRES_PASSWORD: cardo
+      # 由 deploy/secrets/dev.env 提供；仓库不保存可用口令。
+      POSTGRES_PASSWORD: ${CARDO_DB_PASSWORD:?set CARDO_DB_PASSWORD}
       POSTGRES_DB: cardo
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - cardo-pgdata:/var/lib/postgresql/data
     healthcheck:

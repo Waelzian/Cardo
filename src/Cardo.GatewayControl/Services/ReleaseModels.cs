@@ -23,8 +23,3 @@ public sealed record DesiredResource(
         return body;
     }
 }
-
-public sealed record VerifyOutcome(
-    bool Success,
-    Dictionary<string, JsonNode> LiveBodies,
-    string? Error);

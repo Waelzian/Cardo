@@ -21,9 +21,23 @@ public static class AuthorizeEndpoint
         => app.MapGet("/internal/authorize", HandleAsync);
 
     public static void MapInternalMetricsEndpoint(this IEndpointRouteBuilder app)
-        => app.MapGet(
-            "/internal/metrics",
-            (EdgeMetrics metrics) => Results.Text(metrics.Render(), "text/plain"));
+        => app.MapGet("/internal/metrics", MetricsAsync);
+
+    private static IResult MetricsAsync(
+        HttpContext context,
+        EdgeMetrics metrics,
+        IOptions<IdentityEdgeOptions> options)
+    {
+        // metrics 与 authorize 使用同一共享密钥，避免匿名读取内部指标。
+        if (!EdgeKeyMatches(context, options.Value.EdgeSharedKey))
+        {
+            return Results.Json(
+                new { code = "edge_unauthorized", message = "边缘调用未通过校验。" },
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        return Results.Text(metrics.Render(), "text/plain");
+    }
 
     private static async Task<IResult> HandleAsync(
         HttpContext context,
@@ -171,9 +185,10 @@ public static class AuthorizeEndpoint
 
     private static bool EdgeKeyMatches(HttpContext context, string? expected)
     {
+        // 未配置密钥时不允许任何请求通过（启动阶段已 fail-fast，这里再兜一层）。
         if (string.IsNullOrWhiteSpace(expected))
         {
-            return true;
+            return false;
         }
 
         var provided = context.Request.Headers["X-Cardo-Edge-Key"].ToString();

@@ -54,9 +54,18 @@ public static class ObservedSanitizer
                     continue;
                 }
 
-                foreach (var field in PluginSupport.EncryptFields(
-                             pair.Key,
-                             pluginSchemas.GetValueOrDefault(pair.Key)))
+                var schema = pluginSchemas.GetValueOrDefault(pair.Key);
+
+                // 既非类型化又无 schema：不知道哪些字段是密钥，整体脱敏而不是把明文写进观测。
+                if (schema is null
+                    && PluginCatalog.Find(pair.Key) is null
+                    && !PluginSupport.IsSystemGenerated(pair.Key))
+                {
+                    plugins[pair.Key] = new JsonObject { ["_cardo_redacted"] = true };
+                    continue;
+                }
+
+                foreach (var field in PluginSupport.EncryptFields(pair.Key, schema))
                 {
                     var value = SecretPaths.Read(instance, field);
 

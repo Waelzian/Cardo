@@ -21,7 +21,7 @@ public static class UserSessionsAdminEndpoints
         var group = app.MapGroup("/api/identity/users/{id:guid}/sessions");
 
         group.MapGet("", ListAsync).RequireAuthorization(Read);
-        group.MapDelete("/{sid:guid}", RevokeAsync).RequireAuthorization(Revoke);
+        group.MapDelete("/{handle:guid}", RevokeAsync).RequireAuthorization(Revoke);
     }
 
     private static async Task<IResult> ListAsync(
@@ -35,7 +35,7 @@ public static class UserSessionsAdminEndpoints
 
     private static async Task<IResult> RevokeAsync(
         Guid id,
-        Guid sid,
+        Guid handle,
         ClaimsPrincipal principal,
         SessionStore sessions,
         TokenRevocationStore revocations,
@@ -43,21 +43,21 @@ public static class UserSessionsAdminEndpoints
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        // 只允许撤销属于路径用户的会话，避免用任意 sid 结束他人会话。
-        var revoked = await sessions.RevokeAsync(sid, id, cancellationToken);
-        if (!revoked)
+        // 对外只接受 handle；只允许撤销属于路径用户的会话。
+        var sid = await sessions.RevokeByHandleAsync(handle, id, cancellationToken);
+        if (sid is null)
         {
             return Results.NotFound();
         }
 
-        await revocations.RevokeBySessionAsync(sid, cancellationToken);
+        await revocations.RevokeBySessionAsync(sid.Value, cancellationToken);
 
         await audit.WriteAsync(
             "session.revoked",
             principal.GetUserId(),
             principal.Identity?.Name,
             "session",
-            sid.ToString(),
+            handle.ToString(),
             """{"by":"admin"}""",
             httpContext.GetClientIp(),
             cancellationToken);

@@ -1334,6 +1334,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("CancelRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancel_requested_at");
+
                     b.Property<int>("ChangeCount")
                         .HasColumnType("integer")
                         .HasColumnName("change_count");
@@ -1382,6 +1386,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("previous_release_id");
 
+                    b.Property<Guid?>("RetryOf")
+                        .HasColumnType("uuid")
+                        .HasColumnName("retry_of");
+
                     b.Property<string>("Scope")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -1429,6 +1437,9 @@ namespace Cardo.Data.Migrations
                         .HasDatabaseName("ix_releases_deployment_id")
                         .HasFilter("status IN ('queued', 'applying')");
 
+                    b.HasIndex("RetryOf")
+                        .HasDatabaseName("ix_releases_retry_of");
+
                     b.HasIndex("SnapshotId")
                         .HasDatabaseName("ix_releases_snapshot_id");
 
@@ -1444,7 +1455,7 @@ namespace Cardo.Data.Migrations
 
                             t.HasCheckConstraint("ck_releases_source", "source IN ('publish', 'rollback', 'acme', 'credential_sync')");
 
-                            t.HasCheckConstraint("ck_releases_status", "status IN ('queued', 'applying', 'converged', 'rolled_back', 'blocked', 'inconsistent')");
+                            t.HasCheckConstraint("ck_releases_status", "status IN ('queued', 'applying', 'converged', 'rolled_back', 'blocked', 'inconsistent', 'cancelled')");
                         });
                 });
 

@@ -50,6 +50,12 @@ public static class SecretMarker
     public static bool IsMarker(string? value)
         => value?.StartsWith(Prefix, StringComparison.Ordinal) == true;
 
+    /// <summary>带指纹或通用占位符都算占位符；补偿前不允许把占位符写回数据面。</summary>
+    public static bool IsAnyMarker(string? value)
+        => value is not null
+           && (value.StartsWith(Prefix, StringComparison.Ordinal)
+               || string.Equals(value, Generic, StringComparison.Ordinal));
+
     public static string FingerprintOf(string marker)
         => marker.StartsWith(Prefix, StringComparison.Ordinal) ? marker[Prefix.Length..] : string.Empty;
 

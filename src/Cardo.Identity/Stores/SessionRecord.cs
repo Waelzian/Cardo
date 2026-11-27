@@ -3,6 +3,7 @@ namespace Cardo.Identity.Stores;
 /// <summary>会话记录，对应 identity.sessions。由 Dapper 读写，EF 不映射。</summary>
 public sealed record SessionRecord(
     Guid Sid,
+    Guid Handle,
     Guid UserId,
     string? Ip,
     string? UserAgent,

@@ -20,6 +20,7 @@ public sealed class ReleaseCompensation(
     CardoDbContext db,
     ApisixAdminClient apisix,
     GatewaySecretProtector protector,
+    SecretScrubber scrubber,
     IClock clock)
 {
     public async Task<bool> CompensateAsync(
@@ -61,7 +62,27 @@ public sealed class ReleaseCompensation(
 
             try
             {
-                var result = before is null
+                JsonNode? restoreBody = before;
+
+                if (before is not null)
+                {
+                    var restored = WithSecrets(before, step.BeforeSecrets);
+
+                    // 外部写入的密钥不在历史快照时 before 只剩占位符；此时写回等于把 marker 发给 APISIX。
+                    if (ContainsMarker(restored))
+                    {
+                        compensation.CompensationStatus = CompensationStatuses.Failed;
+                        compensation.Error = "密钥占位符无法还原，已跳过补偿。";
+                        compensation.CompletedAt = clock.UtcNow;
+                        allSucceeded = false;
+                        await db.SaveChangesAsync(cancellationToken);
+                        continue;
+                    }
+
+                    restoreBody = restored;
+                }
+
+                var result = restoreBody is null
                     ? await apisix.DeleteResourceAsync(
                         connection,
                         ApiKind(step.Kind),
@@ -71,11 +92,13 @@ public sealed class ReleaseCompensation(
                         connection,
                         ApiKind(step.Kind),
                         step.ResourceId!,
-                        WithSecrets(before, step.BeforeSecrets),
+                        restoreBody,
                         cancellationToken);
 
                 compensation.HttpStatus = result.StatusCode;
-                compensation.Error = result.Ok ? null : Truncate(result.Error);
+                compensation.Error = result.Ok
+                    ? null
+                    : scrubber.ScrubValuesAndTruncate(result.Error, SecretValues(step.BeforeSecrets));
 
                 if (!result.Ok)
                 {
@@ -116,7 +139,7 @@ public sealed class ReleaseCompensation(
             catch (Exception ex) when (ex is ApisixException or HttpRequestException or InvalidOperationException)
             {
                 compensation.CompensationStatus = CompensationStatuses.Failed;
-                compensation.Error = Truncate(ex.Message);
+                compensation.Error = scrubber.ScrubValuesAndTruncate(ex.Message, SecretValues(step.BeforeSecrets));
                 allSucceeded = false;
             }
 
@@ -188,6 +211,27 @@ public sealed class ReleaseCompensation(
         SnapshotResourceKinds.PluginMetadata => ApisixResourceKinds.PluginMetadata,
         _ => ApisixResourceKinds.Upstream,
     };
+
+    private IReadOnlyList<string> SecretValues(string? sealedSecrets)
+    {
+        try
+        {
+            return OpenSecrets(sealedSecrets).Values.ToList();
+        }
+        catch (InvalidOperationException)
+        {
+            return [];
+        }
+    }
+
+    private static bool ContainsMarker(JsonNode node)
+        => node switch
+        {
+            JsonObject obj => obj.Any(x => ContainsMarker(x.Value!)),
+            JsonArray array => array.Any(x => x is not null && ContainsMarker(x)),
+            JsonValue value => value.TryGetValue<string>(out var text) && SecretMarker.IsAnyMarker(text),
+            _ => false,
+        };
 
     private static string? Truncate(string? value)
         => value is null || value.Length <= 1000 ? value : value[..1000];

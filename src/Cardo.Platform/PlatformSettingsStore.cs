@@ -1,12 +1,19 @@
 using Cardo.Data;
 using Cardo.Data.Entities;
+using Cardo.Platform.Security;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 
 namespace Cardo.Platform;
 
-public sealed class PlatformSettingsStore(CardoDbContext db, IMemoryCache cache, IClock clock)
+public sealed class PlatformSettingsStore(
+    CardoDbContext db,
+    IMemoryCache cache,
+    IClock clock,
+    SmtpSecretProtector smtpSecrets,
+    ILogger<PlatformSettingsStore> logger)
 {
     private const string CacheKey = "cardo.platform.settings";
     private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(15);
@@ -22,7 +29,17 @@ public sealed class PlatformSettingsStore(CardoDbContext db, IMemoryCache cache,
             .AsNoTracking()
             .ToDictionaryAsync(x => x.Key, x => x.Value, cancellationToken);
 
-        var snapshot = PlatformSettingsBuilder.Build(rows);
+        var snapshot = PlatformSettingsBuilder.Build(rows, stored =>
+        {
+            var password = smtpSecrets.Unprotect(stored);
+            if (password is null)
+            {
+                logger.LogWarning(
+                    "SMTP 口令无法解密（Data Protection 密钥环可能已更换），请重新保存邮件设置。");
+            }
+
+            return password;
+        });
         cache.Set(CacheKey, snapshot, CacheTtl);
         return snapshot;
     }

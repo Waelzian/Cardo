@@ -80,6 +80,15 @@ public static class PluginValidator
             }
             else
             {
+                // 非类型化插件完全依赖探测到的 schema 识别 encrypt_fields；
+                // 没有 schema 时保存或发布都会把密钥明文写进快照/观测，必须拒绝。
+                if (!context.Schemas.ContainsKey(name))
+                {
+                    throw InvalidPlugin(
+                        name,
+                        $"插件 {name} 尚未探测到 schema，无法确认密钥字段；请先探测插件目录再保存。");
+                }
+
                 value = (JsonObject)instance.DeepClone();
             }
 

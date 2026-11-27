@@ -6,6 +6,7 @@ public static class ReleaseStepPhases
     public const string Apply = "apply";
     public const string Verify = "verify";
     public const string Compensate = "compensate";
+    public const string Finalize = "finalize";
 }
 
 public static class ReleaseStepActions
@@ -21,6 +22,13 @@ public static class CompensationStatuses
     public const string NotNeeded = "not_needed";
     public const string Succeeded = "succeeded";
     public const string Failed = "failed";
+}
+
+/// <summary>步骤备注约定：部分“错误”只是提示，不代表 apply 失败。</summary>
+public static class ReleaseStepNotes
+{
+    /// <summary>写结果未知但读回确认已生效；重试收尾时应视为成功。</summary>
+    public const string ConfirmedAfterUnknown = "写入结果未知，读回确认已生效。";
 }
 
 /// <summary>发布步骤留痕：before/after 资源体、HTTP 状态、错误与补偿结果。</summary>

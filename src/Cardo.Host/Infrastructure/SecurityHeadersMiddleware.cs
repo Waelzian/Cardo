@@ -20,6 +20,11 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next)
         headers["Content-Security-Policy"] = ContentSecurityPolicy;
         headers["Permissions-Policy"] = PermissionsPolicy;
 
+        if (context.Request.IsHttps)
+        {
+            headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+        }
+
         return next(context);
     }
 }

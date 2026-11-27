@@ -3,6 +3,7 @@ using Cardo.Data.Entities;
 using Cardo.Identity.Contracts;
 using Cardo.Platform;
 using Cardo.Platform.Email;
+using Cardo.Platform.Security;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +21,7 @@ public sealed class SetupService(
     IEmailSender emailSender,
     AuditEventWriter audit,
     IClock clock,
+    SmtpSecretProtector smtpSecrets,
     ILogger<SetupService> logger)
 {
     // "CARDOSET" 的 ASCII 十六进制，用作初始化写入的事务级 advisory lock。
@@ -159,7 +161,11 @@ public sealed class SetupService(
             values[PlatformSettingKeys.SmtpHost] = smtp.Host!.Trim();
             values[PlatformSettingKeys.SmtpPort] = (smtp.Port ?? 587).ToString();
             values[PlatformSettingKeys.SmtpUser] = smtp.User;
-            values[PlatformSettingKeys.SmtpPassword] = smtp.Password;
+            if (!string.IsNullOrEmpty(smtp.Password))
+            {
+                values[PlatformSettingKeys.SmtpPassword] = smtpSecrets.Protect(smtp.Password);
+            }
+
             values[PlatformSettingKeys.SmtpFrom] = smtp.From!.Trim();
             values[PlatformSettingKeys.SmtpUseStartTls] = smtp.UseStartTls ? "true" : "false";
         }

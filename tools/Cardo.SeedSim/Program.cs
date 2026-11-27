@@ -6,6 +6,7 @@ using Cardo.Data.Entities;
 using Cardo.GatewayControl.Compilation;
 using Cardo.GatewayControl.Models;
 using Cardo.GatewayControl.Security;
+using Cardo.Platform.Security;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,10 +27,12 @@ if (!keysDirectory.Exists)
 }
 
 var services = new ServiceCollection();
-services
-    .AddDataProtection()
-    .SetApplicationName("cardo")
-    .PersistKeysToFileSystem(keysDirectory);
+// 与 Host 使用同一密钥环与证书，否则无法解密/写入受保护的网关密钥。
+services.AddCardoDataProtection(new DataProtectionSettings(
+    options.KeysPath,
+    Environment.GetEnvironmentVariable("DataProtection__CertificatePath"),
+    Environment.GetEnvironmentVariable("DataProtection__CertificatePassword"),
+    RequireCertificate: false));
 await using var provider = services.BuildServiceProvider();
 var protector = new GatewaySecretProtector(provider.GetRequiredService<IDataProtectionProvider>());
 
@@ -230,8 +233,9 @@ internal sealed record SeedOptions(
     public static SeedOptions Parse(string[] args)
     {
         var deployment = "开发网关";
-        var connection = "Host=localhost;Port=5432;Database=cardo;Username=cardo;Password=cardo";
-        var keys = Path.GetFullPath(Path.Combine("src", "Cardo.Host", "data", "keys"));
+        var connection = Environment.GetEnvironmentVariable("ConnectionStrings__Default")
+            ?? "Host=localhost;Port=5432;Database=cardo;Username=cardo";
+        var keys = Path.GetFullPath(Path.Combine("deploy", "secrets", "keys"));
         var stage = "dev";
 
         for (var i = 0; i < args.Length; i++)

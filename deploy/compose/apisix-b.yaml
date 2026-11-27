@@ -19,8 +19,11 @@ services:
     depends_on:
       - etcd-b
     ports:
-      - "9081:9081"
-      - "9181:9180"
+      - "127.0.0.1:9081:9081"
+      - "127.0.0.1:9181:9180"
+    environment:
+      CARDO_ADMIN_KEY: ${CARDO_ADMIN_KEY_B:?set CARDO_ADMIN_KEY_B}
+      CARDO_VIEWER_KEY: ${CARDO_VIEWER_KEY_B:?set CARDO_VIEWER_KEY_B}
     volumes:
       - ../apisix/config-b.yaml:/usr/local/apisix/conf/config.yaml:ro
     networks:

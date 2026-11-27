@@ -129,8 +129,8 @@ public sealed class StepUpService(
             user.Id,
             user.UserName,
             "session",
-            session.Sid.ToString(),
-            JsonSerializer.Serialize(new { method, sid = session.Sid }),
+            session.Handle.ToString(),
+            JsonSerializer.Serialize(new { method, handle = session.Handle }),
             ip,
             cancellationToken);
 
@@ -149,8 +149,8 @@ public sealed class StepUpService(
             user.Id,
             user.UserName,
             "session",
-            session.Sid.ToString(),
-            JsonSerializer.Serialize(new { method, sid = session.Sid, reason }),
+            session.Handle.ToString(),
+            JsonSerializer.Serialize(new { method, handle = session.Handle, reason }),
             ip,
             cancellationToken);
 

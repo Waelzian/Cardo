@@ -65,11 +65,15 @@ public sealed class DriftService(
         var deployment = await db.GatewayDeployments
             .FirstOrDefaultAsync(x => x.Id == deploymentId && x.DeletedAt == null, cancellationToken);
 
-        if (deployment is null
-            || deployment.TargetReleaseId is null
-            || deployment.AppliedReleaseId is null
-            || deployment.TargetReleaseId != deployment.AppliedReleaseId)
+        if (deployment is null || deployment.TargetReleaseId is null)
         {
+            return;
+        }
+
+        if (deployment.TargetReleaseId != deployment.AppliedReleaseId)
+        {
+            // 未收敛不是“没有漂移”：写一条 open 报告，避免 target 卡住后永久静默。
+            await UpsertUnconvergedAsync(deployment, cancellationToken);
             return;
         }
 
@@ -116,6 +120,52 @@ public sealed class DriftService(
 
         await PersistObservedAsync(deploymentId, observed, cancellationToken);
         await UpsertReportAsync(deployment, snapshot.Snapshot, expected, items, cancellationToken);
+    }
+
+    private async Task UpsertUnconvergedAsync(
+        GatewayDeployment deployment,
+        CancellationToken cancellationToken)
+    {
+        var open = await db.DriftReports
+            .FirstOrDefaultAsync(
+                x => x.DeploymentId == deployment.Id && x.Status == DriftReportStatuses.Open,
+                cancellationToken);
+
+        var items = new JsonArray
+        {
+            new JsonObject
+            {
+                ["kind"] = "release",
+                ["resourceId"] = deployment.TargetReleaseId?.ToString(),
+                ["type"] = DriftItemTypes.Modified,
+                ["expectedHash"] = null,
+                ["observedHash"] = null,
+            },
+        };
+        var summary = "目标发布尚未收敛（target != applied）。";
+
+        if (open is null)
+        {
+            db.DriftReports.Add(new DriftReport
+            {
+                Id = Guid.CreateVersion7(),
+                DeploymentId = deployment.Id,
+                ReleaseId = deployment.TargetReleaseId,
+                Status = DriftReportStatuses.Open,
+                DetectedAt = clock.UtcNow,
+                Summary = summary,
+                Items = items.ToJsonString(),
+            });
+        }
+        else
+        {
+            open.ReleaseId = deployment.TargetReleaseId;
+            open.Summary = summary;
+            open.Items = items.ToJsonString();
+            open.DetectedAt = clock.UtcNow;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     private async Task UpsertReportAsync(

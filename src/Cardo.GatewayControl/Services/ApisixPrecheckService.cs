@@ -22,7 +22,8 @@ public sealed record PrecheckOutcome(
 /// </summary>
 public sealed class ApisixPrecheckService(
     DeploymentCredentialStore credentials,
-    ApisixAdminClient apisix)
+    ApisixAdminClient apisix,
+    Security.SecretScrubber scrubber)
 {
     public async Task<PrecheckOutcome> CheckAsync(
         GatewayDeployment deployment,
@@ -128,7 +129,9 @@ public sealed class ApisixPrecheckService(
                 {
                     issues.Add(new CompileIssue(
                         "schema_invalid",
-                        $"{resource.Kind} {resource.ResourceId} schema 校验失败：{result.Error}",
+                        scrubber.ScrubAndTruncate(
+                            $"{resource.Kind} {resource.ResourceId} schema 校验失败：{result.Error}",
+                            resource.Secrets) ?? "schema 校验失败。",
                         resource.Kind,
                         resource.ResourceId));
                 }

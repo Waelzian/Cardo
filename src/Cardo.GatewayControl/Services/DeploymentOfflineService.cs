@@ -8,6 +8,7 @@ using Cardo.GatewayControl.Stores;
 using Cardo.Platform;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Cardo.GatewayControl.Services;
 
@@ -23,6 +24,7 @@ public sealed class DeploymentOfflineService(
     PluginSchemaStore pluginSchemas,
     ApisixAdminClient apisix,
     ClusterLeaseStore leases,
+    IServiceScopeFactory scopeFactory,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -49,7 +51,13 @@ public sealed class DeploymentOfflineService(
 
         try
         {
-            var keys = await credentials.FindAsync(id, cancellationToken)
+            using var heartbeatSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var control = new ReleaseControl();
+            var heartbeat = HeartbeatAsync(id, owner, control, heartbeatSource.Token);
+
+            try
+            {
+                var keys = await credentials.FindAsync(id, cancellationToken)
                        ?? throw BusinessErrorException.Conflict(
                            "credential_missing",
                            "缺少部署 Admin/Viewer 凭据，无法下线数据面资源。");
@@ -75,6 +83,13 @@ public sealed class DeploymentOfflineService(
                          .OrderByDescending(x => SnapshotResourceKinds.Order(x.Kind))
                          .ThenByDescending(x => x.ResourceId, StringComparer.Ordinal))
             {
+                if (control.LeaseLost)
+                {
+                    throw BusinessErrorException.Conflict(
+                        "lease_lost",
+                        "部署租约已被其他任务接管，下线中止；已删除的资源需人工确认。");
+                }
+
                 var result = await apisix.DeleteResourceAsync(
                     connection,
                     ReleaseCompensation.ApiKind(resource.Kind),
@@ -124,10 +139,52 @@ public sealed class DeploymentOfflineService(
                 JsonSerializer.Serialize(new { deleted_resources = deleted }),
                 actor.IpAddress,
                 cancellationToken);
+            }
+            finally
+            {
+                heartbeatSource.Cancel();
+
+                try
+                {
+                    await heartbeat;
+                }
+                catch (OperationCanceledException)
+                {
+                    // 正常结束。
+                }
+            }
         }
         finally
         {
             await leases.ReleaseAsync(id, owner, CancellationToken.None);
+        }
+    }
+
+    private async Task HeartbeatAsync(
+        Guid deploymentId,
+        string owner,
+        ReleaseControl control,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                using var scope = scopeFactory.CreateScope();
+                var heartbeatLeases = scope.ServiceProvider.GetRequiredService<ClusterLeaseStore>();
+
+                if (!await heartbeatLeases.RenewAsync(deploymentId, owner, cancellationToken))
+                {
+                    control.MarkLeaseLost();
+                    return;
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(15), cancellationToken);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // 正常结束。
         }
     }
 }

@@ -11,6 +11,14 @@ if (-not (Test-Path $podman)) {
     throw "未找到 Podman：$podman。请先安装 Podman Desktop。"
 }
 
+. (Join-Path $PSScriptRoot 'lib\DevSecrets.ps1')
+$secrets = Initialize-CardoDevSecrets -RepoRoot $repoRoot
+$dbPassword = $secrets['CARDO_DB_PASSWORD']
+$adminKey = $secrets['CARDO_ADMIN_KEY']
+$viewerKey = $secrets['CARDO_VIEWER_KEY']
+$adminKeyB = $secrets['CARDO_ADMIN_KEY_B']
+$viewerKeyB = $secrets['CARDO_VIEWER_KEY_B']
+
 $machineRunning = (& $podman machine list --format '{{.Running}}' 2>$null) -contains 'true'
 if (-not $machineRunning) {
     Write-Host '启动 Podman 机器...'
@@ -32,6 +40,23 @@ function Start-Existing([string]$Name) {
     }
 }
 
+# 端口必须只发布到 127.0.0.1；旧容器带 0.0.0.0 绑定时重建（命名卷保留数据）。
+function Test-LoopbackBound([string]$Name) {
+    $bindings = (& $podman inspect $Name --format '{{json .HostConfig.PortBindings}}' 2>$null)
+    if (-not $bindings -or $bindings -eq '{}') {
+        return $true
+    }
+
+    return $bindings -notmatch '"HostIp":""|"HostIp":"0\.0\.0\.0"'
+}
+
+function Ensure-LoopbackBinding([string]$Name) {
+    if ((Test-ContainerExists $Name) -and -not (Test-LoopbackBound $Name)) {
+        Write-Host "重建 $Name 以把端口收敛到 127.0.0.1 ..."
+        & $podman rm -f $Name | Out-Null
+    }
+}
+
 # 旧命名容器如果还在运行，会占用端口；提示后由负责人决定是否清理。
 foreach ($legacy in @('mc609-postgres', 'mc609-mailpit')) {
     if (Test-ContainerRunning $legacy) {
@@ -45,6 +70,7 @@ if (-not $networkExists) {
     & $podman network create cardo | Out-Null
 }
 
+Ensure-LoopbackBinding 'cardo-postgres'
 if (Test-ContainerExists 'cardo-postgres') {
     Start-Existing 'cardo-postgres'
 }
@@ -52,21 +78,29 @@ else {
     Write-Host '创建 PostgreSQL 容器...'
     & $podman run -d --name cardo-postgres `
         -e POSTGRES_USER=cardo `
-        -e POSTGRES_PASSWORD=cardo `
+        -e "POSTGRES_PASSWORD=$dbPassword" `
         -e POSTGRES_DB=cardo `
-        -p "${PostgresPort}:5432" `
+        --network cardo --network-alias cardo-postgres `
+        -p "127.0.0.1:${PostgresPort}:5432" `
         -v cardo-pgdata:/var/lib/postgresql/data `
         docker.io/library/postgres:17 | Out-Null
 }
 
+# 旧容器可能没接入 cardo 网络；IdentityEdge 通过容器名 cardo-postgres 访问数据库。
+$pgNetworks = & $podman inspect cardo-postgres --format '{{range $name, $value := .NetworkSettings.Networks}}{{$name}} {{end}}'
+if ($pgNetworks -notmatch '\bcardo\b') {
+    & $podman network connect cardo cardo-postgres | Out-Null
+}
+
+Ensure-LoopbackBinding 'cardo-mailpit'
 if (Test-ContainerExists 'cardo-mailpit') {
     Start-Existing 'cardo-mailpit'
 }
 else {
     Write-Host '创建 Mailpit 容器...'
     & $podman run -d --name cardo-mailpit `
-        -p 1025:1025 `
-        -p 8025:8025 `
+        -p 127.0.0.1:1025:1025 `
+        -p 127.0.0.1:8025:8025 `
         docker.io/axllent/mailpit:v1.33.1 | Out-Null
 }
 
@@ -103,12 +137,23 @@ function Ensure-Apisix {
         [string]$Ip,
         [string]$ConfigFile)
 
+    # 每套 APISIX 使用独立随机密钥；容器只在创建时读取环境变量，变化时重建。
+    $instanceAdminKey = if ($Name -eq 'cardo-apisix-b') { $adminKeyB } else { $adminKey }
+    $instanceViewerKey = if ($Name -eq 'cardo-apisix-b') { $viewerKeyB } else { $viewerKey }
+    $envArgs = @(
+        '-e', "CARDO_ADMIN_KEY=$instanceAdminKey",
+        '-e', "CARDO_VIEWER_KEY=$instanceViewerKey"
+    )
+
     if (Test-ContainerExists $Name) {
         $current = (& $podman inspect $Name --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}').Trim()
         $published = (& $podman inspect $Name --format '{{json .HostConfig.PortBindings}}').Trim()
-        if ($current -ne $Ip -or $published -notmatch "${SslPort}|${StreamPort}") {
+        $currentEnv = (& $podman inspect $Name --format '{{range .Config.Env}}{{println .}}{{end}}').Trim()
+        if ($current -ne $Ip `
+                -or $published -notmatch "${SslPort}|${StreamPort}" `
+                -or -not $currentEnv.Contains("CARDO_ADMIN_KEY=$instanceAdminKey")) {
             # APISIX 本身无状态，路由/上游都在 etcd，重建只换容器。
-            Write-Host "重建 $Name 以固定 IP 与 M2.5 端口 ..."
+            Write-Host "重建 $Name 以固定 IP、端口与密钥 ..."
             & $podman rm -f $Name | Out-Null
         }
     }
@@ -116,14 +161,15 @@ function Ensure-Apisix {
     if (-not (Test-ContainerExists $Name)) {
         Write-Host "创建 $Name ..."
         & $podman create --name $Name --network cardo --ip $Ip `
-            -p "${HttpPort}:${HttpPort}" `
-            -p "${AdminHostPort}:9180" `
-            -p "${SslPort}:${SslPort}" `
-            -p "${StreamPort}:${StreamPort}" `
+            @envArgs `
+            -p "127.0.0.1:${HttpPort}:${HttpPort}" `
+            -p "127.0.0.1:${AdminHostPort}:9180" `
+            -p "127.0.0.1:${SslPort}:${SslPort}" `
+            -p "127.0.0.1:${StreamPort}:${StreamPort}" `
             docker.io/apache/apisix:3.21.0-debian | Out-Null
     }
 
-    # Windows 下 bind mount 依赖 Podman 机器共享目录，统一用 cp 写入并重启，确保 viewer key 生效。
+    # Windows 下 bind mount 依赖 Podman 机器共享目录，统一用 cp 写入并重启，确保密钥生效。
     & $podman cp $ConfigFile "${Name}:/usr/local/apisix/conf/config.yaml"
     & $podman restart $Name | Out-Null
 }
@@ -194,23 +240,25 @@ else {
 }
 
 # ---- M2.5 ACME：Pebble + challtestsrv + DNS mock ----
+Ensure-LoopbackBinding 'cardo-challtestsrv'
 if (Test-ContainerExists 'cardo-challtestsrv') {
     Start-Existing 'cardo-challtestsrv'
 }
 else {
     Write-Host '创建 challtestsrv 容器...'
     & $podman run -d --name cardo-challtestsrv --network cardo --network-alias challtestsrv `
-        -p 8053:8053/udp `
-        -p 8055:8055 `
+        -p 127.0.0.1:8053:8053/udp `
+        -p 127.0.0.1:8055:8055 `
         ghcr.io/letsencrypt/pebble-challtestsrv:latest `
-        -dns01 :8053 -management :8055 | Out-Null
+        -dnsserver :8053 -management :8055 | Out-Null
 }
 
+Ensure-LoopbackBinding 'cardo-pebble'
 if (-not (Test-ContainerExists 'cardo-pebble')) {
     Write-Host '创建 Pebble 容器...'
     & $podman create --name cardo-pebble --network cardo --network-alias pebble `
-        -p 14000:14000 `
-        -p 15000:15000 `
+        -p 127.0.0.1:14000:14000 `
+        -p 127.0.0.1:15000:15000 `
         ghcr.io/letsencrypt/pebble:latest `
         -config /test/config/pebble-config.json -dnsserver challtestsrv:8053 -strict | Out-Null
 }
@@ -220,19 +268,21 @@ Start-Existing 'cardo-pebble'
 
 Ensure-Image 'cardo-dns-mock:local' (Join-Path $repoRoot 'samples\dns-provider-mock')
 
+Ensure-LoopbackBinding 'cardo-dns-mock'
 if (Test-ContainerExists 'cardo-dns-mock') {
     Start-Existing 'cardo-dns-mock'
 }
 else {
     Write-Host '创建 DNS mock 容器...'
     & $podman run -d --name cardo-dns-mock --network cardo --network-alias dns-mock `
-        -p 8080:8080 `
+        -p 127.0.0.1:8080:8080 `
         -e 'ASPNETCORE_URLS=http://0.0.0.0:8080' `
         -e 'DNS_MOCK_ZONES=example.test' `
         -e 'DNS_MOCK_CHALLTESTSRV=http://challtestsrv:8055' `
         cardo-dns-mock:local | Out-Null
 }
 
+Ensure-LoopbackBinding 'cardo-haproxy'
 if (Test-ContainerExists 'cardo-haproxy') {
     # 启动推迟到 APISIX 就绪之后：否则健康检查会在 APISIX 重启期间把后端判死。
     Write-Host 'HAProxy 容器已就绪，稍后启动。'
@@ -240,20 +290,21 @@ if (Test-ContainerExists 'cardo-haproxy') {
 else {
     Write-Host '创建 HAProxy 容器...'
     & $podman create --name cardo-haproxy --network cardo `
-        -p 9088:9088 `
-        -p 8404:8404 `
+        -p 127.0.0.1:9088:9088 `
+        -p 127.0.0.1:8404:8404 `
         docker.io/library/haproxy:3.0-alpine | Out-Null
 
     & $podman cp (Join-Path $repoRoot 'deploy\haproxy\haproxy.cfg') 'cardo-haproxy:/usr/local/etc/haproxy/haproxy.cfg'
 }
 
+Ensure-LoopbackBinding 'cardo-fault-proxy'
 if (Test-ContainerExists 'cardo-fault-proxy') {
     Start-Existing 'cardo-fault-proxy'
 }
 else {
     Write-Host '创建故障注入代理容器...'
     & $podman run -d --name cardo-fault-proxy --network cardo `
-        -p 9281:9281 `
+        -p 127.0.0.1:9281:9281 `
         -e 'FaultProxy__Target=http://cardo-apisix-b:9180' `
         -e 'FaultProxy__FailOnWrite=3' `
         cardo-fault-proxy:local | Out-Null
@@ -273,6 +324,12 @@ for ($i = 0; $i -lt 90; $i++) {
 
 if (-not $ready) {
     throw 'PostgreSQL 启动超时，请检查 Podman 机器状态。'
+}
+
+# 已有数据卷可能带着旧口令；每次启动对齐到 dev.env，避免脚本与容器口令不一致。
+& $podman exec cardo-postgres psql -U cardo -d cardo -c "ALTER USER cardo WITH PASSWORD '$dbPassword'" *> $null
+if ($LASTEXITCODE -ne 0) {
+    throw 'PostgreSQL 口令同步失败。'
 }
 
 Write-Host '等待 etcd 就绪...'
@@ -295,7 +352,7 @@ Write-Host '等待 APISIX Admin API 就绪...'
 $ready = $false
 for ($i = 0; $i -lt 90; $i++) {
     $status = & curl.exe -s -m 2 -o NUL -w '%{http_code}' `
-        -H 'X-API-KEY: cardo-dev-admin-key' `
+        -H "X-API-KEY: $adminKey" `
         'http://127.0.0.1:9180/apisix/admin/routes' 2>$null
     if ($LASTEXITCODE -eq 0 -and $status -eq '200') {
         $ready = $true
@@ -313,7 +370,7 @@ Write-Host '等待 APISIX B Admin API 就绪...'
 $ready = $false
 for ($i = 0; $i -lt 90; $i++) {
     $status = & curl.exe -s -m 2 -o NUL -w '%{http_code}' `
-        -H 'X-API-KEY: cardo-dev-admin-key-b' `
+        -H "X-API-KEY: $adminKeyB" `
         'http://127.0.0.1:9181/apisix/admin/routes' 2>$null
     if ($LASTEXITCODE -eq 0 -and $status -eq '200') {
         $ready = $true
@@ -337,11 +394,11 @@ else {
 
 Write-Host ''
 Write-Host '依赖环境已就绪：'
-Write-Host "  PostgreSQL   localhost:${PostgresPort}（库 cardo，用户 cardo / cardo）"
+Write-Host "  PostgreSQL   localhost:${PostgresPort}（库 cardo，用户 cardo，口令见 deploy/secrets/dev.env）"
 Write-Host '  Mailpit      SMTP localhost:1025，邮件查看 http://127.0.0.1:8025'
 Write-Host '  etcd A/B     localhost:2379（仅供 APISIX 使用）'
-Write-Host '  APISIX A     http://127.0.0.1:9080，Admin http://127.0.0.1:9180（cardo-dev-admin-key / cardo-dev-viewer-key）'
-Write-Host '  APISIX B     http://127.0.0.1:9081，Admin http://127.0.0.1:9181（cardo-dev-admin-key-b / cardo-dev-viewer-key-b）'
+Write-Host '  APISIX A     http://127.0.0.1:9080，Admin http://127.0.0.1:9180（密钥见 dev.env 的 CARDO_ADMIN_KEY / CARDO_VIEWER_KEY）'
+Write-Host '  APISIX B     http://127.0.0.1:9081，Admin http://127.0.0.1:9181（密钥见 dev.env 的 CARDO_ADMIN_KEY_B / CARDO_VIEWER_KEY_B）'
 Write-Host '  HAProxy      http://127.0.0.1:9088（统计 http://127.0.0.1:8404）'
 Write-Host '  上游 A/B     cardo-upstream-a / cardo-upstream-b:8080'
 Write-Host '  故障代理     http://127.0.0.1:9281（第 3 个写请求返回 500）

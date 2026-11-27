@@ -19,8 +19,12 @@ services:
     depends_on:
       - etcd
     ports:
-      - "9080:9080"
-      - "9180:9180"
+      - "127.0.0.1:9080:9080"
+      - "127.0.0.1:9180:9180"
+    environment:
+      # 密钥由 deploy/secrets/dev.env 提供；config.yaml 用 ${{VAR}} 读取。
+      CARDO_ADMIN_KEY: ${CARDO_ADMIN_KEY:?set CARDO_ADMIN_KEY}
+      CARDO_VIEWER_KEY: ${CARDO_VIEWER_KEY:?set CARDO_VIEWER_KEY}
     volumes:
       - ../apisix/config.yaml:/usr/local/apisix/conf/config.yaml:ro
     networks:

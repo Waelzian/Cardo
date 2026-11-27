@@ -19,7 +19,7 @@ using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.AddCardoForwardedHeaders();
+var useForwardedHeaders = builder.AddCardoForwardedHeaders();
 
 // 数据库统一使用 snake_case，Dapper 需要显式开启下划线列名到属性的匹配。
 Dapper.DefaultTypeMap.MatchNamesWithUnderscores = true;
@@ -40,11 +40,14 @@ builder.Services.AddDbContext<CardoDbContext>((serviceProvider, options) =>
 
 builder.Services.AddSingleton<IClock, Cardo.Shared.Abstractions.SystemClock>();
 
-// TOTP 密钥与 OIDC 签名私钥依赖 Data Protection，密钥环必须落在持久目录。
-builder.Services
-    .AddDataProtection()
-    .SetApplicationName("cardo")
-    .PersistKeysToFileSystem(ResolveKeysDirectory(builder));
+// TOTP 密钥与 OIDC 签名私钥依赖 Data Protection；密钥环移出源码树，非 Development 必须证书保护。
+builder.Services.AddCardoDataProtection(
+    builder.Configuration,
+    Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Cardo",
+        "keys"),
+    requireCertificate: !builder.Environment.IsDevelopment());
 
 // 监听端口由 Platform 配置节显式创建；Kestrel:Endpoints 会绕过端口校验，不允许使用。
 if (builder.Configuration.GetSection("Kestrel:Endpoints").Exists())
@@ -108,7 +111,10 @@ await ApplyMigrationsAsync(app);
 
 var webRoot = ResolveWebRoot(app);
 
-app.UseForwardedHeaders();
+if (useForwardedHeaders)
+{
+    app.UseForwardedHeaders();
+}
 app.UseMiddleware<BusinessErrorMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>();
 
@@ -178,17 +184,6 @@ static PhysicalFileProvider? ResolveWebRoot(WebApplication app)
     var devPath = Path.GetFullPath(
         Path.Combine(app.Environment.ContentRootPath, "..", "..", "web", "dist"));
     return Directory.Exists(devPath) ? new PhysicalFileProvider(devPath) : null;
-}
-
-static DirectoryInfo ResolveKeysDirectory(WebApplicationBuilder builder){
-    var configured = builder.Configuration["DataProtection:KeysPath"];
-    var directory = new DirectoryInfo(
-        string.IsNullOrWhiteSpace(configured)
-            ? Path.Combine(builder.Environment.ContentRootPath, "data", "keys")
-            : configured);
-
-    directory.Create();
-    return directory;
 }
 
 static int ParsePort(string? value, int fallback, string key)

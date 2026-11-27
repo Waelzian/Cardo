@@ -70,7 +70,20 @@ public sealed record ApisixProbeResult(
 
 public sealed record ApisixCallResult(bool Ok, int StatusCode, string? Error);
 
-public sealed record ApisixWriteResult(bool Ok, int StatusCode, string? Error, long? ModifiedIndex);
+/// <summary>写操作结果分类：明确成功、明确拒绝、结果未知（超时/5xx/连接中断）。</summary>
+public enum ApisixWriteOutcome
+{
+    Ok,
+    Rejected,
+    Unknown,
+}
+
+public sealed record ApisixWriteResult(
+    bool Ok,
+    int StatusCode,
+    string? Error,
+    long? ModifiedIndex,
+    ApisixWriteOutcome Outcome = ApisixWriteOutcome.Ok);
 
 public sealed record ApisixResourceRead(
     bool Ok,

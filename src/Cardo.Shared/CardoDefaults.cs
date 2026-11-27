@@ -35,6 +35,9 @@ public static class CardoDefaults
     public const string PermissionClaim = CardoPermissions.ClaimType;
     public const string RoleClaim = "cardo:role";
     public const string SessionIdClaim = "cardo:sid";
+
+    /// <summary>会话对外 handle，仅用于审计与响应标识；不能用它替代 sid 访问服务端会话。</summary>
+    public const string SessionHandleClaim = "cardo:sess_handle";
     public const string AuthMethodClaim = "cardo:amr";
     public const string AuthTimeClaim = "cardo:auth_time";
 

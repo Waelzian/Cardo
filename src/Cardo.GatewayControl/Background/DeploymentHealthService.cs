@@ -57,6 +57,7 @@ public sealed class DeploymentHealthService(
         var apisix = scope.ServiceProvider.GetRequiredService<ApisixAdminClient>();
 
         var deployments = await db.GatewayDeployments
+            .AsNoTracking()
             .Where(x => x.DeletedAt == null)
             .ToListAsync(cancellationToken);
 
@@ -66,30 +67,53 @@ public sealed class DeploymentHealthService(
 
             if (keys is null)
             {
-                deployment.LastHealthStatus = DeploymentHealthStatuses.Unauthorized;
-                deployment.LastHealthError = "凭据缺失或无法解密。";
-                deployment.LastHealthAt = clock.UtcNow;
+                await UpdateHealthAsync(
+                    db,
+                    deployment.Id,
+                    DeploymentHealthStatuses.Unauthorized,
+                    null,
+                    "凭据缺失或无法解密。",
+                    deployment.ApisixVersion,
+                    cancellationToken);
                 continue;
             }
 
             var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
             var probe = await apisix.ProbeViewerProbeAsync(connection, cancellationToken);
-
-            deployment.LastHealthStatus = probe.Reachable
+            var status = probe.Reachable
                 ? DeploymentHealthStatuses.Healthy
                 : probe.StatusCode is 401 or 403
                     ? DeploymentHealthStatuses.Unauthorized
                     : DeploymentHealthStatuses.Unreachable;
-            deployment.LastHealthLatencyMs = (int)Math.Min(probe.LatencyMs, int.MaxValue);
-            deployment.LastHealthError = probe.Reachable ? null : probe.Error;
-            deployment.LastHealthAt = clock.UtcNow;
 
-            if (!string.IsNullOrWhiteSpace(probe.Version))
-            {
-                deployment.ApisixVersion = probe.Version;
-            }
+            // 健康元数据高频写入，走 ExecuteUpdate 避开部署行的 xmin 并发令牌。
+            await UpdateHealthAsync(
+                db,
+                deployment.Id,
+                status,
+                (int)Math.Min(probe.LatencyMs, int.MaxValue),
+                probe.Reachable ? null : probe.Error,
+                string.IsNullOrWhiteSpace(probe.Version) ? deployment.ApisixVersion : probe.Version,
+                cancellationToken);
         }
-
-        await db.SaveChangesAsync(cancellationToken);
     }
+
+    private async Task UpdateHealthAsync(
+        CardoDbContext db,
+        Guid deploymentId,
+        string status,
+        int? latencyMs,
+        string? error,
+        string? version,
+        CancellationToken cancellationToken)
+        => await db.GatewayDeployments
+            .Where(x => x.Id == deploymentId)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.LastHealthStatus, status)
+                    .SetProperty(x => x.LastHealthLatencyMs, latencyMs)
+                    .SetProperty(x => x.LastHealthError, error)
+                    .SetProperty(x => x.LastHealthAt, clock.UtcNow)
+                    .SetProperty(x => x.ApisixVersion, version),
+                cancellationToken);
 }

@@ -10,6 +10,7 @@ using Cardo.GatewayControl.Stores;
 using Cardo.Platform;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Cardo.GatewayControl.Services;
 
@@ -25,8 +26,11 @@ public sealed class ReconcileService(
     ApisixPrecheckService precheck,
     ApisixAdminClient apisix,
     PluginSchemaStore pluginSchemas,
+    ReleaseApplier applier,
+    Security.SecretScrubber scrubber,
     Security.GatewaySecretProtector protector,
     ClusterLeaseStore leases,
+    IServiceScopeFactory scopeFactory,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -104,6 +108,12 @@ public sealed class ReconcileService(
 
         var steps = new List<JsonObject>();
         var applied = new List<AppliedStep>();
+        var liveBodies = new Dictionary<string, JsonNode>(StringComparer.Ordinal);
+        var liveIndexes = new Dictionary<string, long?>(StringComparer.Ordinal);
+
+        using var heartbeatSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var control = new ReleaseControl();
+        var heartbeat = HeartbeatAsync(deploymentId, owner, control, heartbeatSource.Token);
 
         try
         {
@@ -152,6 +162,28 @@ public sealed class ReconcileService(
 
             foreach (var operation in BuildOperations(desired, observed, priorSecrets))
             {
+                if (control.LeaseLost)
+                {
+                    return await FinishAsync(
+                        run,
+                        ReconcileRunStatuses.Inconsistent,
+                        "部署租约已被其他任务接管，收敛中止。",
+                        steps,
+                        actor,
+                        cancellationToken);
+                }
+
+                if (control.CancelRequested)
+                {
+                    return await FinishAsync(
+                        run,
+                        ReconcileRunStatuses.Failed,
+                        "收敛已按请求中止。",
+                        steps,
+                        actor,
+                        cancellationToken);
+                }
+
                 sequence++;
                 var step = await ExecuteAsync(
                     connection,
@@ -196,15 +228,15 @@ public sealed class ReconcileService(
                     resource.ResourceId,
                     cancellationToken);
 
-                var ok = read.Ok
-                         && read.Value is not null
-                         && ApisixVerification.MatchesManaged(
-                             resource.Body,
-                             ObservedSanitizer.Sanitize(
-                                 resource.Kind,
-                                 read.Value,
-                                 schemas.Select(
-                                     resource.Kind == SnapshotResourceKinds.StreamRoute)));
+                var sanitized = read.Ok && read.Value is not null
+                    ? ObservedSanitizer.Sanitize(
+                        resource.Kind,
+                        read.Value,
+                        schemas.Select(resource.Kind == SnapshotResourceKinds.StreamRoute))
+                    : null;
+
+                var ok = sanitized is not null
+                         && ApisixVerification.MatchesManaged(resource.Body, sanitized);
 
                 steps.Add(StepJson(sequence, ReleaseStepPhases.Verify, ReleaseStepActions.Verify, resource.Kind, resource.ResourceId, read.StatusCode, ok ? null : "读回不一致。", null));
 
@@ -226,14 +258,45 @@ public sealed class ReconcileService(
                         actor,
                         cancellationToken);
                 }
+
+                var liveKey = ApisixObservedReader.Key(resource.Kind, resource.ResourceId);
+                liveBodies[liveKey] = sanitized!;
+                liveIndexes[liveKey] = read.ModifiedIndex;
             }
 
-            deployment.AppliedReleaseId = release.Id;
-            deployment.UpdatedAt = clock.UtcNow;
+            await applier.PersistObservedAsync(
+                deploymentId,
+                ReleaseScopes.Full,
+                desired,
+                liveBodies,
+                liveIndexes,
+                cancellationToken);
+
+            var now = clock.UtcNow;
+            await db.GatewayDeployments
+                .Where(x => x.Id == deploymentId)
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(x => x.AppliedReleaseId, release.Id)
+                        .SetProperty(x => x.TargetReleaseId, release.Id)
+                        .SetProperty(x => x.UpdatedAt, now),
+                    cancellationToken);
+
             return await FinishAsync(run, ReconcileRunStatuses.Converged, null, steps, actor, cancellationToken);
         }
         finally
         {
+            heartbeatSource.Cancel();
+
+            try
+            {
+                await heartbeat;
+            }
+            catch (OperationCanceledException)
+            {
+                // 正常结束。
+            }
+
             await leases.ReleaseAsync(deploymentId, owner, CancellationToken.None);
         }
     }
@@ -248,6 +311,31 @@ public sealed class ReconcileService(
     {
         try
         {
+            if (operation.Action == ReleaseStepActions.Update)
+            {
+                var guard = await ResourceWriteGuard.CheckAsync(
+                    apisix,
+                    connection,
+                    ReleaseCompensation.ApiKind(operation.Kind),
+                    operation.ResourceId,
+                    operation.ExpectedModifiedIndex,
+                    cancellationToken);
+
+                if (guard is not null)
+                {
+                    steps.Add(StepJson(
+                        sequence,
+                        ReleaseStepPhases.Apply,
+                        operation.Action,
+                        operation.Kind,
+                        operation.ResourceId,
+                        null,
+                        guard,
+                        null));
+                    return (false, guard);
+                }
+            }
+
             var result = operation.Action == ReleaseStepActions.Delete
                 ? await apisix.DeleteResourceAsync(
                     connection,
@@ -268,7 +356,7 @@ public sealed class ReconcileService(
                 operation.Kind,
                 operation.ResourceId,
                 result.StatusCode,
-                result.Error,
+                scrubber.ScrubAndTruncate(result.Error, operation.Secrets),
                 null));
 
             return (result.Ok, result.Error);
@@ -282,10 +370,10 @@ public sealed class ReconcileService(
                 operation.Kind,
                 operation.ResourceId,
                 null,
-                ex.Message,
+                scrubber.ScrubAndTruncate(ex.Message),
                 null));
 
-            return (false, ex.Message);
+            return (false, scrubber.ScrubAndTruncate(ex.Message));
         }
     }
 
@@ -305,6 +393,21 @@ public sealed class ReconcileService(
 
             try
             {
+                if (step.Before is not null && ContainsMarker(WithSecrets(step.Before, step.BeforeSecrets)))
+                {
+                    allSucceeded = false;
+                    steps.Add(StepJson(
+                        sequence,
+                        ReleaseStepPhases.Compensate,
+                        ReleaseStepActions.Update,
+                        step.Kind,
+                        step.ResourceId,
+                        null,
+                        "密钥占位符无法还原，已跳过补偿。",
+                        CompensationStatuses.Failed));
+                    continue;
+                }
+
                 var result = step.Before is null
                     ? await apisix.DeleteResourceAsync(
                         connection,
@@ -437,7 +540,8 @@ public sealed class ReconcileService(
                     resource.Body,
                     null,
                     resource.Secrets,
-                    []));
+                    [],
+                    null));
                 continue;
             }
 
@@ -452,7 +556,8 @@ public sealed class ReconcileService(
                     resource.Body,
                     null,
                     resource.Secrets,
-                    priorSecrets.GetValueOrDefault(key) ?? []));
+                    priorSecrets.GetValueOrDefault(key) ?? [],
+                    current.ModifiedIndex));
             }
         }
 
@@ -470,11 +575,49 @@ public sealed class ReconcileService(
                 null,
                 null,
                 [],
-                priorSecrets.GetValueOrDefault(key) ?? []));
+                priorSecrets.GetValueOrDefault(key) ?? [],
+                null));
         }
 
         return operations;
     }
+
+    private async Task HeartbeatAsync(
+        Guid deploymentId,
+        string owner,
+        ReleaseControl control,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                using var scope = scopeFactory.CreateScope();
+                var heartbeatLeases = scope.ServiceProvider.GetRequiredService<ClusterLeaseStore>();
+
+                if (!await heartbeatLeases.RenewAsync(deploymentId, owner, cancellationToken))
+                {
+                    control.MarkLeaseLost();
+                    return;
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(15), cancellationToken);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // 正常结束。
+        }
+    }
+
+    private static bool ContainsMarker(JsonNode node)
+        => node switch
+        {
+            JsonObject obj => obj.Any(x => ContainsMarker(x.Value!)),
+            JsonArray array => array.Any(x => x is not null && ContainsMarker(x)),
+            JsonValue value => value.TryGetValue<string>(out var text) && SecretMarker.IsAnyMarker(text),
+            _ => false,
+        };
 
     private static JsonObject StepJson(
         int sequence,
@@ -595,7 +738,8 @@ public sealed class ReconcileService(
         JsonNode? After,
         string? Error,
         IReadOnlyList<CompiledSecret> Secrets,
-        IReadOnlyList<CompiledSecret> BeforeSecrets);
+        IReadOnlyList<CompiledSecret> BeforeSecrets,
+        long? ExpectedModifiedIndex);
 
     private sealed record AppliedStep(
         string Kind,

@@ -2,9 +2,9 @@
 using Cardo.Data;
 using Cardo.Identity.Security;
 using Cardo.Platform;
+using Cardo.Platform.Security;
 using Cardo.Shared.Abstractions;
 using Cardo.IdentityEdge;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -30,15 +30,23 @@ builder.Services.AddDbContext<CardoDbContext>((serviceProvider, options) =>
 
 builder.Services.AddSingleton<IClock, Cardo.Shared.Abstractions.SystemClock>();
 
-builder.Services
-    .AddDataProtection()
-    .SetApplicationName("cardo")
-    .PersistKeysToFileSystem(ResolveKeysDirectory(builder));
+// 与 Host 共用同一密钥环（边缘要解密 OIDC 签名私钥）；证书与路径均由部署注入。
+builder.Services.AddCardoDataProtection(
+    builder.Configuration,
+    fallbackKeysPath: null,
+    requireCertificate: !builder.Environment.IsDevelopment());
 
 var options = builder.Configuration
     .GetSection(IdentityEdgeOptions.SectionName)
     .Get<IdentityEdgeOptions>()
     ?? new IdentityEdgeOptions();
+
+// 边缘共享密钥是唯一调用凭证：缺失时 fail-closed，不允许匿名或无密钥放行。
+if (string.IsNullOrWhiteSpace(options.EdgeSharedKey))
+{
+    throw new InvalidOperationException(
+        "IdentityEdge:EdgeSharedKey 未配置；请通过环境变量 IdentityEdge__EdgeSharedKey 注入边缘共享密钥。");
+}
 
 builder.Services.Configure<IdentityEdgeOptions>(
     builder.Configuration.GetSection(IdentityEdgeOptions.SectionName));
@@ -66,20 +74,6 @@ app.MapGet("/health", async (DatabaseProbe probe, CancellationToken cancellation
 });
 
 app.Run();
-
-static DirectoryInfo ResolveKeysDirectory(WebApplicationBuilder builder)
-{
-    var configured = builder.Configuration["DataProtection:KeysPath"];
-    var path = string.IsNullOrWhiteSpace(configured)
-        ? Path.Combine(builder.Environment.ContentRootPath, "data", "keys")
-        : Path.IsPathRooted(configured)
-            ? configured
-            : Path.Combine(builder.Environment.ContentRootPath, configured);
-
-    var directory = new DirectoryInfo(path);
-    directory.Create();
-    return directory;
-}
 
 static void Listen(KestrelServerOptions kestrel, string address, int port)
 {

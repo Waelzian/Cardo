@@ -9,8 +9,8 @@
       - challtestsrv:8053
       - -strict
     ports:
-      - "14000:14000"
-      - "15000:15000"
+      - "127.0.0.1:14000:14000"
+      - "127.0.0.1:15000:15000"
     volumes:
       - ../pebble/config.json:/test/config/pebble-config.json:ro
     depends_on:
@@ -22,13 +22,13 @@
     image: ghcr.io/letsencrypt/pebble-challtestsrv:latest
     container_name: cardo-challtestsrv
     command:
-      - -dns01
+      - -dnsserver
       - :8053
       - -management
       - :8055
     ports:
-      - "8053:8053/udp"
-      - "8055:8055"
+      - "127.0.0.1:8053:8053/udp"
+      - "127.0.0.1:8055:8055"
     networks:
       - cardo
 
@@ -38,7 +38,7 @@
       dockerfile: Dockerfile
     container_name: cardo-dns-mock
     ports:
-      - 8080:8080
+      - "127.0.0.1:8080:8080"
     environment:
       ASPNETCORE_URLS: http://0.0.0.0:8080
       DNS_MOCK_ZONES: example.test

@@ -9,8 +9,9 @@ namespace Cardo.Data;
 /// </summary>
 public sealed class CardoDbContextFactory : IDesignTimeDbContextFactory<CardoDbContext>
 {
+    // 只用于设计时构建模型；需要连接时通过 CARDO_DESIGN_TIME_CONNECTION 注入口令。
     private const string DefaultConnection =
-        "Host=localhost;Port=5432;Database=cardo;Username=cardo;Password=cardo";
+        "Host=localhost;Port=5432;Database=cardo;Username=cardo";
 
     public CardoDbContext CreateDbContext(string[] args)
     {

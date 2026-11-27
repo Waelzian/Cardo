@@ -38,6 +38,13 @@ public sealed class CertificateSyncReleaseService(
                 "deployment_offline",
                 "网关实例已下线，不能创建证书系统发布。");
 
+        if (deployment.TargetReleaseId != deployment.AppliedReleaseId)
+        {
+            throw BusinessErrorException.Conflict(
+                "deployment_not_converged",
+                "该部署存在未收敛发布；证书系统发布将在收敛后重试。");
+        }
+
         var baseSnapshot = await LoadBaseSnapshotAsync(certificate.DeploymentId, cancellationToken);
         var resources = baseSnapshot?.Resources
             .Where(x => !(x.Kind == SnapshotResourceKinds.Ssl && x.ResourceId == certificate.Id.ToString()))
@@ -206,7 +213,7 @@ public sealed class CertificateSyncReleaseService(
     {
         var targetId = await db.GatewayDeployments
             .Where(x => x.Id == deploymentId && x.DeletedAt == null)
-            .Select(x => x.TargetReleaseId)
+            .Select(x => x.AppliedReleaseId)
             .FirstOrDefaultAsync(cancellationToken);
 
         if (targetId is null)

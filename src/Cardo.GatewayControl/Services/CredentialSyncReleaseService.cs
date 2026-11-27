@@ -25,7 +25,13 @@ public sealed class CredentialSyncReleaseService(
         var deployment = await db.GatewayDeployments
             .FirstOrDefaultAsync(x => x.Id == deploymentId && x.DeletedAt == null, cancellationToken);
 
-        if (deployment?.TargetReleaseId is not { } targetReleaseId)
+        if (deployment?.AppliedReleaseId is not { } appliedReleaseId)
+        {
+            return null;
+        }
+
+        // 存在未收敛发布时不基于旧快照造系统发布；下一轮扫描在收敛后重试。
+        if (deployment.TargetReleaseId != deployment.AppliedReleaseId)
         {
             return null;
         }
@@ -39,7 +45,7 @@ public sealed class CredentialSyncReleaseService(
         }
 
         var target = await db.GatewayReleases
-            .FirstOrDefaultAsync(x => x.Id == targetReleaseId, cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == appliedReleaseId, cancellationToken);
 
         if (target?.SnapshotId is not { } snapshotId)
         {

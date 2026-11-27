@@ -34,7 +34,7 @@ IdP 的协议安全边界是：在“TLS 由可信代理终止、数据库与管
 | Refresh Token 盗用、重放 | 仅 `offline_access` 签发；强制轮换；重用撤销整个令牌族；绝对 30 天；绑定 client 与用户 | RFC 9700 | 攻击者与合法客户端并发刷新时可能触发族撤销 |
 | 客户端冒充、密钥爆破 | `client_secret_basic/post`；常数时间比较；未知客户端与错误密钥统一返回 `invalid_client`；密钥哈希存储、可轮换；token 端点限流 | RFC 6749 §2.3 | 机密客户端环境被攻破 |
 | Scope/资源越权 | 服务端校验客户端允许的 resource/scope 上限；scope 必须属于目标资源；同意记录覆盖；响应返回实际授予 scope；一次授权最多一个 resource | RFC 8707、OIDC Core | 资源服务器不校验 `aud` |
-| 会话固定、劫持 | 登录后新建 `sid`；交互认证成功后撤销同浏览器中同账号的旧会话，保留其他账号（P3 修订）；Cookie `HttpOnly`、`Secure`（HTTPS）、`SameSite=Lax`、`Path=/`、无 Domain；每次请求服务端校验会话 | OWASP Session Management | 终端被控、恶意浏览器扩展 |
+| 会话固定、劫持 | 登录后新建 `sid`；交互认证成功后撤销同浏览器中同账号的旧会话，保留其他账号（P3 修订）；Cookie `HttpOnly`、固定 `Secure`、`SameSite=Lax`、`Path=/`、无 Domain（非 localhost 必须 HTTPS）；每次请求服务端校验会话；对外列表/撤销只暴露与 `sid` 解耦的 `handle` | OWASP Session Management | 终端被控、恶意浏览器扩展 |
 | 点击劫持、XSS | `X-Frame-Options: DENY` 或 `frame-ancestors 'none'`；`nosniff`；React 默认转义；客户端名称/Scope 描述不作为 HTML 渲染 | OWASP | 完整 CSP 留到阶段 9/11 |
 | 暴力破解、枚举 | 登录锁定；登录、token、设备、同意、userinfo 分别限流；错误统一；账号不存在也做哈希校验 | OWASP、RFC 9700 | 分布式慢速撞库 |
 | 设备码/用户码滥用 | 8 位安全字符集；10 分钟有效；轮询间隔与 `slow_down`；显式批准；用户码尝试限流；一次性 | RFC 8628 | 用户被诱导输入攻击者的用户码 |
@@ -160,6 +160,8 @@ userinfo 只返回该用户自己的身份 claims，不做业务授权。平台�
 `/connect/authorize` 需要交互时写入 `identity.authorization_requests`，包含 `request_id`、全部授权参数、浏览器 nonce、用户、`sid`、创建/过期时间。浏览器同时收到 HttpOnly、`SameSite=Lax` 的 nonce 映射 Cookie（`requestId → nonce`，最多 10 条）。登录/同意/账号选择完成后回到 `/authorize?request_id=...`，服务端校验 nonce、用户和会话时间，避免 `prompt=login` 死循环。请求一次性使用，10 分钟过期。
 
 交互认证成功后撤销同浏览器中**同一账号**的旧会话及其派生令牌，再签发新 `sid`，避免孤立会话与会话固定；浏览器中的其他账号会话保留（P3 修订，见[多账号同时登录方案](多账号同时登录方案.md)）。
+
+会话对外标识使用独立的 `handle`（`identity.sessions.handle`）：`/api/account/sessions` 与管理员会话列表只返回 handle，撤销按 handle 反查 sid；sid 只存在于 HttpOnly Cookie、服务端声明与内部查询。只有 `sessions.read` 的账号即使拿到列表也无法接管会话。Cookie 固定 `Secure`：本机通过 `http://localhost` 访问（浏览器视为安全上下文），非 localhost 必须 HTTPS。
 
 ## 8. offline_access
 

@@ -11,6 +11,13 @@ $ErrorActionPreference = 'Stop'
 
 $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
 
+. (Join-Path $PSScriptRoot 'lib\DevSecrets.ps1')
+$secrets = Initialize-CardoDevSecrets -RepoRoot (Split-Path -Parent $PSScriptRoot)
+$adminKey = $secrets['CARDO_ADMIN_KEY']
+$adminKeyB = $secrets['CARDO_ADMIN_KEY_B']
+$viewerKey = $secrets['CARDO_VIEWER_KEY']
+$viewerKeyB = $secrets['CARDO_VIEWER_KEY_B']
+
 function Invoke-Cardo {
     param(
         [string]$Method,
@@ -281,15 +288,16 @@ function Set-AdminUrl {
 }
 
 # ---------------------------------------------------------------- login
-Invoke-Cardo POST '/api/auth/login' @{ userName = $UserName; password = $Password } | Out-Null
+. (Join-Path $PSScriptRoot 'lib\DevSession.ps1')
+Connect-CardoSession -Session $session -BaseUrl $BaseUrl -UserName $UserName -Password $Password | Out-Null
 Write-Host "已登录 $UserName"
 
 $environment = Ensure-Environment
 
 $deploymentA = Ensure-Deployment -EnvironmentId $environment.id -Name 'gateway-a' `
-    -AdminUrl 'http://127.0.0.1:9180' -AdminKey 'cardo-dev-admin-key' -ViewerKey 'cardo-dev-viewer-key'
+    -AdminUrl 'http://127.0.0.1:9180' -AdminKey $adminKey -ViewerKey $viewerKey
 $deploymentB = Ensure-Deployment -EnvironmentId $environment.id -Name 'gateway-b' `
-    -AdminUrl 'http://127.0.0.1:9181' -AdminKey 'cardo-dev-admin-key-b' -ViewerKey 'cardo-dev-viewer-key-b'
+    -AdminUrl 'http://127.0.0.1:9181' -AdminKey $adminKeyB -ViewerKey $viewerKeyB
 
 # ---------------------------------------------------------------- A config
 $app = Ensure-Application -DeploymentId $deploymentA.id -Name 'orders'
@@ -373,7 +381,7 @@ catch {
 # ---------------------------------------------------------------- drift + reconcile
 Write-Host '制造外部漂移 ...'
 $bRoutes = Invoke-RestMethod -Uri 'http://127.0.0.1:9181/apisix/admin/routes?page_size=100' `
-    -Headers @{ 'X-API-KEY' = 'cardo-dev-admin-key-b' }
+    -Headers @{ 'X-API-KEY' = $adminKeyB }
 $managed = $bRoutes.list | Where-Object {
     $_.value.labels.'managed-by' -eq 'cardo' -and $_.value.labels.'cardo-deployment' -eq $deploymentB.id
 } | Select-Object -First 1
@@ -384,7 +392,7 @@ if ($managed) {
     $managed.value.PSObject.Properties.Remove('create_time')
     $managed.value.PSObject.Properties.Remove('update_time')
     Invoke-RestMethod -Method Put -Uri "http://127.0.0.1:9181/apisix/admin/routes/$($managed.value.id)" `
-        -Headers @{ 'X-API-KEY' = 'cardo-dev-admin-key-b'; 'Content-Type' = 'application/json' } `
+        -Headers @{ 'X-API-KEY' = $adminKeyB; 'Content-Type' = 'application/json' } `
         -Body ($managed.value | ConvertTo-Json -Depth 12) | Out-Null
 
     if (-not $SkipDriftWait) {

@@ -283,26 +283,31 @@ public sealed class DeploymentService(
                 : DeploymentHealthStatuses.Unreachable;
 
         var now = clock.UtcNow;
-        deployment.LastHealthStatus = status;
-        deployment.LastHealthLatencyMs = (int)Math.Min(admin.LatencyMs, int.MaxValue);
-        deployment.LastHealthError = status == DeploymentHealthStatuses.Healthy
+        var healthError = status == DeploymentHealthStatuses.Healthy
             ? null
             : pluginError ?? admin.Error ?? "Viewer key 校验失败。";
-        deployment.LastHealthAt = now;
-        deployment.UpdatedAt = now;
+        var version = string.IsNullOrWhiteSpace(admin.Version)
+            ? deployment.ApisixVersion
+            : admin.Version;
 
-        if (!string.IsNullOrWhiteSpace(admin.Version))
-        {
-            deployment.ApisixVersion = admin.Version;
-        }
-
-        await db.SaveChangesAsync(cancellationToken);
+        // 探测与健康轮询都写部署元数据；用 ExecuteUpdate 避免 xmin 并发令牌互相打断。
+        await db.GatewayDeployments
+            .Where(x => x.Id == deployment.Id)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.LastHealthStatus, status)
+                    .SetProperty(x => x.LastHealthLatencyMs, (int)Math.Min(admin.LatencyMs, int.MaxValue))
+                    .SetProperty(x => x.LastHealthError, healthError)
+                    .SetProperty(x => x.LastHealthAt, now)
+                    .SetProperty(x => x.UpdatedAt, now)
+                    .SetProperty(x => x.ApisixVersion, version),
+                cancellationToken);
 
         return new DeploymentProbeResponse(
             status,
             admin.StatusCode,
             admin.LatencyMs,
-            admin.Version ?? deployment.ApisixVersion,
+            version,
             admin.Reachable,
             viewerOk,
             pluginCount,

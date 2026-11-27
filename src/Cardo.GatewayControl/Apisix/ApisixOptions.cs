@@ -22,6 +22,6 @@ public sealed class IdentityEdgeOptions
 
     public string AuthorizeUrl { get; set; } = "http://cardo-identity-edge:5081/internal/authorize";
 
-    /// <summary>APISIX 调用边缘时注入的共享密钥；空表示未启用（仅本机演示）。</summary>
-    public string EdgeSharedKey { get; set; } = "cardo-dev-edge-key";
+    /// <summary>APISIX 调用边缘时注入的共享密钥；必须由部署注入，为空时 bearer 路由编译阻断。</summary>
+    public string EdgeSharedKey { get; set; } = string.Empty;
 }

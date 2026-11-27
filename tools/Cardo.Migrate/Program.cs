@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using Cardo.Identity.Security;
+using Cardo.Platform.Security;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 var arguments = ParseArguments(args);
@@ -9,19 +11,29 @@ var connectionString = Require("--connection");
 var legacyKeys = new DirectoryInfo(Require("--legacy-keys"));
 var keys = new DirectoryInfo(Require("--keys"));
 var legacyAppName = arguments.GetValueOrDefault("--legacy-app-name", "mc609");
-var appName = arguments.GetValueOrDefault("--app-name", "cardo");
 
 if (!legacyKeys.Exists)
 {
     throw new DirectoryNotFoundException($"旧密钥环不存在：{legacyKeys.FullName}");
 }
 
-var legacyProvider = DataProtectionProvider.Create(
-    legacyKeys,
-    builder => builder.SetApplicationName(legacyAppName));
-var currentProvider = DataProtectionProvider.Create(
-    keys,
-    builder => builder.SetApplicationName(appName));
+var legacyServices = new ServiceCollection();
+legacyServices
+    .AddDataProtection()
+    .SetApplicationName(legacyAppName)
+    .PersistKeysToFileSystem(legacyKeys);
+await using var legacyServiceProvider = legacyServices.BuildServiceProvider();
+var legacyProvider = legacyServiceProvider.GetRequiredService<IDataProtectionProvider>();
+
+// 目标密钥环可能已由证书保护；与 Host 使用同一证书才能写入新密文。
+var currentServices = new ServiceCollection();
+currentServices.AddCardoDataProtection(new DataProtectionSettings(
+    keys.FullName,
+    Environment.GetEnvironmentVariable("DataProtection__CertificatePath"),
+    Environment.GetEnvironmentVariable("DataProtection__CertificatePassword"),
+    RequireCertificate: false));
+await using var currentServiceProvider = currentServices.BuildServiceProvider();
+var currentProvider = currentServiceProvider.GetRequiredService<IDataProtectionProvider>();
 
 // 旧用途名来自 legacy-yarp-console 基线，只允许出现在迁移工具中。
 var legacySigning = legacyProvider.CreateProtector("mc609.oidc.signing-key.v1");

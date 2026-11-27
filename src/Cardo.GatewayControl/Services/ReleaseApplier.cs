@@ -1,10 +1,11 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Apisix;
 using Cardo.GatewayControl.Compilation;
 using Cardo.GatewayControl.Security;
+using Cardo.GatewayControl.Stores;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,17 +15,22 @@ public sealed record ApplyOutcome(
     bool Success,
     string? Error,
     int NextSequence,
-    IReadOnlyList<ReleaseStep> Executed);
+    IReadOnlyList<ReleaseStep> Executed,
+    bool Cancelled = false,
+    bool LeaseLost = false,
+    bool Inconsistent = false);
 
 /// <summary>
 /// 资源级 apply：按快照顺序 upsert（ssl → upstream → consumer_group → consumer → credential
 /// → route/stream_route → global_rule），再按逆序删除多余资源。每步写 release_steps；
 /// PUT 使用合并密钥后的运行时 body，步骤只保存脱敏体与密文。
+/// 写结果未知时先读回判定；更新前用 modifiedIndex 阻止覆盖外部修改。
 /// </summary>
 public sealed class ReleaseApplier(
     CardoDbContext db,
     ApisixAdminClient apisix,
     GatewaySecretProtector protector,
+    SecretScrubber scrubber,
     IClock clock)
 {
     public async Task<ApplyOutcome> ApplyAsync(
@@ -33,6 +39,8 @@ public sealed class ReleaseApplier(
         IReadOnlyDictionary<string, ObservedState> observed,
         IReadOnlyDictionary<string, IReadOnlyList<CompiledSecret>> priorSecrets,
         ApisixConnection connection,
+        PluginSchemaSet schemas,
+        ReleaseControl control,
         int sequenceStart,
         CancellationToken cancellationToken)
     {
@@ -42,6 +50,21 @@ public sealed class ReleaseApplier(
 
         foreach (var operation in operations)
         {
+            if (control.LeaseLost)
+            {
+                return new ApplyOutcome(
+                    false,
+                    "部署租约已被其他任务接管，发布中止。",
+                    sequence,
+                    executed,
+                    LeaseLost: true);
+            }
+
+            if (control.CancelRequested)
+            {
+                return new ApplyOutcome(false, "发布已按请求取消。", sequence, executed, Cancelled: true);
+            }
+
             sequence++;
             var step = new ReleaseStep
             {
@@ -67,43 +90,100 @@ public sealed class ReleaseApplier(
 
             db.ReleaseSteps.Add(step);
 
+            if (operation.Action == ReleaseStepActions.Update)
+            {
+                var guard = await ResourceWriteGuard.CheckAsync(
+                    apisix,
+                    connection,
+                    ApiKind(operation.Resource.Kind),
+                    operation.Resource.ResourceId,
+                    operation.ExpectedModifiedIndex,
+                    cancellationToken);
+
+                if (guard is not null)
+                {
+                    step.Error = guard;
+                    step.CompletedAt = clock.UtcNow;
+                    await db.SaveChangesAsync(cancellationToken);
+                    return new ApplyOutcome(
+                        false,
+                        $"{operation.Resource.Kind} {operation.Resource.ResourceId}：{guard}",
+                        sequence,
+                        executed);
+                }
+            }
+
             try
             {
                 var result = operation.Action == ReleaseStepActions.Delete
                     ? await apisix.DeleteResourceAsync(
                         connection,
-                        ReleaseCompensation.ApiKind(operation.Resource.Kind),
+                        ApiKind(operation.Resource.Kind),
                         operation.Resource.ResourceId,
                         cancellationToken)
                     : await apisix.PutResourceAsync(
                         connection,
-                        ReleaseCompensation.ApiKind(operation.Resource.Kind),
+                        ApiKind(operation.Resource.Kind),
                         operation.Resource.ResourceId,
                         operation.RuntimeBody!,
                         cancellationToken);
 
                 step.HttpStatus = result.StatusCode;
-                step.Error = Truncate(result.Error);
+                step.Error = scrubber.ScrubAndTruncate(result.Error, operation.AfterSecrets);
 
                 if (!result.Ok)
                 {
+                    if (result.Outcome == ApisixWriteOutcome.Unknown)
+                    {
+                        var confirmation = await ConfirmAsync(
+                            operation,
+                            connection,
+                            schemas,
+                            cancellationToken);
+
+                        if (confirmation == WriteConfirmation.Applied)
+                        {
+                            step.Error = ReleaseStepNotes.ConfirmedAfterUnknown;
+                            step.CompletedAt = clock.UtcNow;
+                            await db.SaveChangesAsync(cancellationToken);
+                            executed.Add(step);
+                            continue;
+                        }
+
+                        step.CompletedAt = clock.UtcNow;
+                        await db.SaveChangesAsync(cancellationToken);
+
+                        return confirmation == WriteConfirmation.NotApplied
+                            ? new ApplyOutcome(
+                                false,
+                                $"{operation.Resource.Kind} {operation.Resource.ResourceId} 写入失败：{step.Error}",
+                                sequence,
+                                executed)
+                            : new ApplyOutcome(
+                                false,
+                                $"{operation.Resource.Kind} {operation.Resource.ResourceId} 结果未知且读回不一致，已保留现场。",
+                                sequence,
+                                executed,
+                                Inconsistent: true);
+                    }
+
                     step.CompletedAt = clock.UtcNow;
                     await db.SaveChangesAsync(cancellationToken);
                     return new ApplyOutcome(
                         false,
-                        $"{operation.Resource.Kind} {operation.Resource.ResourceId} apply 失败：{result.Error}",
+                        $"{operation.Resource.Kind} {operation.Resource.ResourceId} apply 失败：{step.Error}",
                         sequence,
                         executed);
                 }
             }
             catch (Exception ex) when (ex is ApisixException or HttpRequestException or InvalidOperationException)
             {
-                step.Error = Truncate(ex.Message);
+                step.Error = scrubber.ScrubAndTruncate(ex.Message, operation.AfterSecrets);
                 step.CompletedAt = clock.UtcNow;
                 await db.SaveChangesAsync(cancellationToken);
                 return new ApplyOutcome(
                     false,
-                    $"{operation.Resource.Kind} {operation.Resource.ResourceId} apply 异常：{ex.Message}",
+                    $"{operation.Resource.Kind} {operation.Resource.ResourceId} apply 异常：{step.Error}",
                     sequence,
                     executed);
             }
@@ -116,17 +196,33 @@ public sealed class ReleaseApplier(
         return new ApplyOutcome(true, null, sequence, executed);
     }
 
+    /// <summary>
+    /// 按 scope 持久化观测：全量替换；仅证书/仅凭据只替换对应 kind，其他资源保留。
+    /// </summary>
     public async Task PersistObservedAsync(
         Guid deploymentId,
+        string scope,
         IReadOnlyList<DesiredResource> desired,
         IReadOnlyDictionary<string, JsonNode> liveBodies,
+        IReadOnlyDictionary<string, long?> liveIndexes,
         CancellationToken cancellationToken)
     {
         var existing = await db.ObservedResources
             .Where(x => x.DeploymentId == deploymentId)
             .ToListAsync(cancellationToken);
 
-        db.ObservedResources.RemoveRange(existing);
+        var kinds = scope switch
+        {
+            ReleaseScopes.Certificates => new[] { SnapshotResourceKinds.Ssl },
+            ReleaseScopes.Credentials => new[] { SnapshotResourceKinds.Credential },
+            _ => null,
+        };
+
+        var replaced = existing
+            .Where(x => kinds is null || kinds.Contains(x.Kind, StringComparer.Ordinal))
+            .ToList();
+
+        db.ObservedResources.RemoveRange(replaced);
 
         var now = clock.UtcNow;
 
@@ -142,11 +238,71 @@ public sealed class ReleaseApplier(
                 ResourceId = resource.ResourceId,
                 Body = body.ToJsonString(),
                 Hash = Compilation.ResourceNormalizer.Hash(body),
+                ModifiedIndex = liveIndexes.GetValueOrDefault(key),
                 ObservedAt = now,
             });
         }
 
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task<WriteConfirmation> ConfirmAsync(
+        Operation operation,
+        ApisixConnection connection,
+        PluginSchemaSet schemas,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var live = await apisix.GetResourceAsync(
+                connection,
+                ApiKind(operation.Resource.Kind),
+                operation.Resource.ResourceId,
+                cancellationToken);
+
+            if (operation.Action == ReleaseStepActions.Delete)
+            {
+                return live.StatusCode == 404
+                    ? WriteConfirmation.Applied
+                    : WriteConfirmation.NotApplied;
+            }
+
+            if (live.StatusCode == 404)
+            {
+                // 新建未落地；更新时目标已被删除，按未生效处理，交给补偿与后续对账。
+                return WriteConfirmation.NotApplied;
+            }
+
+            if (!live.Ok || live.Value is null)
+            {
+                return WriteConfirmation.Unknown;
+            }
+
+            var sanitized = ObservedSanitizer.Sanitize(
+                operation.Resource.Kind,
+                live.Value,
+                schemas.Select(operation.Resource.Kind == SnapshotResourceKinds.StreamRoute));
+
+            if (operation.After is not null && ApisixVerification.MatchesManaged(operation.After, sanitized))
+            {
+                return WriteConfirmation.Applied;
+            }
+
+            return operation.Before is not null && ApisixVerification.MatchesManaged(operation.Before, sanitized)
+                ? WriteConfirmation.NotApplied
+                : WriteConfirmation.Unknown;
+        }
+        catch (Exception ex) when (ex is ApisixException or HttpRequestException)
+        {
+            return WriteConfirmation.Unknown;
+        }
+    }
+
+    private enum WriteConfirmation
+    {
+        Applied,
+        NotApplied,
+        Unknown,
     }
 
     private static List<Operation> BuildOperations(
@@ -186,6 +342,7 @@ public sealed class ReleaseApplier(
                 null,
                 priorSecrets.GetValueOrDefault(key) ?? [],
                 [],
+                null,
                 null));
         }
 
@@ -206,7 +363,8 @@ public sealed class ReleaseApplier(
                 resource.Body.DeepClone(),
                 [],
                 resource.Secrets,
-                resource.RuntimeBody());
+                resource.RuntimeBody(),
+                null);
         }
 
         if (resource.Secrets.Count == 0
@@ -222,8 +380,11 @@ public sealed class ReleaseApplier(
             resource.Body.DeepClone(),
             beforeSecrets,
             resource.Secrets,
-            resource.RuntimeBody());
+            resource.RuntimeBody(),
+            current.ModifiedIndex);
     }
+
+    internal static string ApiKind(string? kind) => ReleaseCompensation.ApiKind(kind);
 
     private string? SealSecrets(IReadOnlyList<CompiledSecret>? secrets)
     {
@@ -236,9 +397,6 @@ public sealed class ReleaseApplier(
         return protector.ProtectPluginSecret(JsonSerializer.Serialize(map));
     }
 
-    private static string? Truncate(string? value)
-        => value is null || value.Length <= 1000 ? value : value[..1000];
-
     private sealed record Operation(
         string Action,
         DesiredResource Resource,
@@ -246,5 +404,6 @@ public sealed class ReleaseApplier(
         JsonNode? After,
         IReadOnlyList<CompiledSecret> BeforeSecrets,
         IReadOnlyList<CompiledSecret> AfterSecrets,
-        JsonObject? RuntimeBody);
+        JsonObject? RuntimeBody,
+        long? ExpectedModifiedIndex);
 }

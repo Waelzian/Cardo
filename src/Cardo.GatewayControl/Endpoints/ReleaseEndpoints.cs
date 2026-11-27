@@ -28,6 +28,15 @@ public static class ReleaseEndpoints
         group.MapPost("/{releaseId:guid}/rollback", RollbackAsync)
             .RequireAuthorization(Write, Publish)
             .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
+        group.MapPost("/{releaseId:guid}/cancel", CancelAsync)
+            .RequireAuthorization(Write, Publish)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
+        group.MapPost("/{releaseId:guid}/retry", RetryAsync)
+            .RequireAuthorization(Write, Publish)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
+        group.MapPost("/{releaseId:guid}/finalize", FinalizeAsync)
+            .RequireAuthorization(Write, Publish)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
     }
 
     private static async Task<IResult> ListAsync(
@@ -93,4 +102,44 @@ public static class ReleaseEndpoints
                 request,
                 ActorContext.From(context),
                 cancellationToken));
+
+    private static async Task<IResult> CancelAsync(
+        Guid deploymentId,
+        Guid releaseId,
+        HttpContext context,
+        ReleaseService releases,
+        CancellationToken cancellationToken)
+        => Results.Ok(await releases.CancelAsync(
+            deploymentId,
+            releaseId,
+            ActorContext.From(context),
+            cancellationToken));
+
+    private static async Task<IResult> RetryAsync(
+        Guid deploymentId,
+        Guid releaseId,
+        RetryReleaseRequest request,
+        HttpContext context,
+        ReleaseService releases,
+        CancellationToken cancellationToken)
+        => Results.Accepted(
+            $"/api/gateway/deployments/{deploymentId}/releases",
+            await releases.RetryAsync(
+                deploymentId,
+                releaseId,
+                request,
+                ActorContext.From(context),
+                cancellationToken));
+
+    private static async Task<IResult> FinalizeAsync(
+        Guid deploymentId,
+        Guid releaseId,
+        HttpContext context,
+        ReleaseService releases,
+        CancellationToken cancellationToken)
+        => Results.Ok(await releases.FinalizeAsync(
+            deploymentId,
+            releaseId,
+            ActorContext.From(context),
+            cancellationToken));
 }

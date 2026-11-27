@@ -24,11 +24,18 @@ public sealed class ReleaseQueueService(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await RecoverStaleAsync(stoppingToken);
+        var lastStaleCheck = DateTimeOffset.UtcNow;
 
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
+                if (DateTimeOffset.UtcNow - lastStaleCheck >= TimeSpan.FromSeconds(60))
+                {
+                    await RecoverStaleAsync(stoppingToken);
+                    lastStaleCheck = DateTimeOffset.UtcNow;
+                }
+
                 var executed = await ClaimAndExecuteAsync(stoppingToken);
 
                 if (!executed)
@@ -116,6 +123,14 @@ public sealed class ReleaseQueueService(
             await db.SaveChangesAsync(cancellationToken);
         }
 
+        await db.GatewayDeployments
+            .Where(x => x.Id == deploymentId)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.TargetReleaseId, x => x.AppliedReleaseId)
+                    .SetProperty(x => x.UpdatedAt, clock.UtcNow),
+                cancellationToken);
+
         var leases = scope.ServiceProvider.GetRequiredService<Stores.ClusterLeaseStore>();
         await leases.ReleaseAsync(deploymentId, executorId, cancellationToken);
     }
@@ -144,6 +159,18 @@ public sealed class ReleaseQueueService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        logger.LogWarning("启动恢复：{Count} 个 applying 发布被标记为 inconsistent。", stale.Count);
+
+        foreach (var deploymentId in stale.Select(x => x.DeploymentId).Distinct())
+        {
+            await db.GatewayDeployments
+                .Where(x => x.Id == deploymentId)
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(x => x.TargetReleaseId, x => x.AppliedReleaseId)
+                        .SetProperty(x => x.UpdatedAt, clock.UtcNow),
+                    cancellationToken);
+        }
+
+        logger.LogWarning("stale 恢复：{Count} 个 applying 发布被标记为 inconsistent。", stale.Count);
     }
 }

@@ -101,6 +101,7 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
             new(ClaimTypes.Name, user.UserName),
             new("display_name", user.DisplayName),
             new(CardoDefaults.SessionIdClaim, session.Sid.ToString()),
+            new(CardoDefaults.SessionHandleClaim, session.Handle.ToString()),
             new(CardoDefaults.AuthMethodClaim, session.AuthMethod),
             new(CardoDefaults.AuthTimeClaim, session.CreatedAt.ToUnixTimeSeconds().ToString()),
         };
@@ -177,7 +178,7 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
             user.Id,
             user.UserName,
             "session",
-            session.Sid.ToString(),
+            session.Handle.ToString(),
             JsonSerializer.Serialize(new { reason }),
             Context.Connection.RemoteIpAddress?.ToString(),
             cancellationToken);

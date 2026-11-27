@@ -191,15 +191,15 @@
 
 ### 插件位置与依赖
 
-- **位置**：用户插件默认只挂路由；全局插件只接受不依赖路由/消费者上下文的插件；消费者组只接受非认证插件；stream 只接受探测到的 stream 插件（APISIX 3.21 默认装载 `ip-restriction`、`limit-conn`、`mqtt-proxy`、`syslog`）。目录接口为每个插件返回位置、依赖与表单模式，表单按位置过滤。全局页不提供系统生成插件（`forward-auth`、`key-auth`、`consumer-restriction`、`traffic-split`、`proxy-rewrite`）。
+- **位置**：用户插件默认只挂路由；未知/自定义插件在 Phase 4 显式声明前也只允许路由。全局插件只接受不依赖路由/消费者上下文的插件；消费者组只接受非认证插件；stream 只接受探测到的 stream 插件（APISIX 3.21 默认装载 `ip-restriction`、`limit-conn`、`mqtt-proxy`、`syslog`）。目录接口为每个插件返回位置、依赖与表单模式，表单按位置过滤。全局页不提供系统生成插件（`forward-auth`、`key-auth`、`consumer-restriction`、`traffic-split`、`proxy-rewrite`）。
 - **仅路由**：`cors`（预检依赖路由匹配，全局配置会导致 OPTIONS 404）。
 - **依赖消费者**：`acl`、`consumer-restriction`、`attach-consumer-label`；按调用方限流使用 `key_type=var` + `key=consumer_name`，仅 `api_key` 路由可用。APISIX 3.21 的 `limit-req`/`limit-conn` 的 `key_type` 只有 `var`/`var_combination`，`limit-count` 额外支持 `constant`，没有 `consumer` 枚举值。
 - **依赖上游 scheme**：`kafka-proxy` 要求 kafka，`websocket-proxy` 使用 ws/wss。
-- **类型化字段覆盖**：24 个类型化插件已按 APISIX 3.21 schema 校正（`response-rewrite.headers.add` 为字符串数组、`api-breaker.max_breaker_sec` ≥ 3、`cors.max_age` 允许 -1、`redirect.ret_code` ≥ 200、`mocking.response_status` ≥ 100；limit 系列补 Redis/Cluster/Sentinel 连接字段与 `$变量` 数值）。目录外字段通过 JSON 模式提交时，若已探测 schema 则按 APISIX schema 校验并接受，否则拒绝。
+- **类型化字段覆盖**：24 个类型化插件已按 APISIX 3.21 schema 校正（`response-rewrite.headers.add` 为字符串数组、`api-breaker.max_breaker_sec` ≥ 3、`cors.max_age` 允许 -1、`redirect.ret_code` ≥ 200、`mocking.response_status` ≥ 100；limit 系列补 Redis/Cluster/Sentinel 连接字段与 `$变量` 数值）。目录外字段通过 JSON 模式提交时，若已探测 schema 则按 APISIX schema 校验并接受；非类型化插件在未探测 schema 时直接拒绝保存，类型化插件仍可用静态加密字段处理密钥。
 - **保存期校验（2026-11-25）**：探测到 schema 时，类型化插件的最终配置始终执行面板内 schema 校验（含 `if/then/else` 条件必填与 `const`），错误带 `插件.字段` 路径；目录外字段保存放行但写入路由警告，APISIX 不拒绝未声明字段。
-- **位置审计状态**：类型化插件的位置权限沿用默认三处（路由/全局/消费者组）与手工例外（`cors`、`proxy-rewrite`、`fault-injection`、链路追踪），尚未逐插件做运行时审计；新增位置限制必须先有运行时证据。
+- **位置审计状态**：类型化插件的位置权限沿用默认三处（路由/全局/消费者组）与手工例外（`cors`、`proxy-rewrite`、`fault-injection`、链路追踪）；未知插件 2026-11-27 起只允许路由，尚未逐插件做运行时审计；新增位置限制必须先有运行时证据。
 - **未装载插件**：面板只列出网关实例已装载的插件；镜像内 13 个未装载插件见下节，启用它们属于部署配置变更。
-- **同名冲突**：同一插件同时出现在全局与路由时编译期阻断，避免重复执行与计数翻倍；需要全局指标时不要在路由重复配置。
+- **同名冲突**：同一插件同时出现在全局与路由时计划在 Phase 2 编译期阻断，避免重复执行与计数翻倍；当前尚未实现（审计 GW-04）。
 - **系统段**：`proxy-rewrite` 的头部剥离段由保护类型生成，用户段不能覆盖。
 
 ### 元数据依赖

@@ -1,4 +1,5 @@
 using Cardo.Platform.Email;
+using Cardo.Platform.Security;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Cardo.Platform;
@@ -13,6 +14,7 @@ public static class PlatformModule
         services.AddScoped<AuditEventWriter>();
         services.AddScoped<DatabaseProbe>();
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        services.AddSingleton<SmtpSecretProtector>();
 
         return services;
     }

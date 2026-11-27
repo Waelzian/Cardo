@@ -155,7 +155,7 @@ public sealed class SensitiveOperationAuthorizationHandler(
             userId,
             userName,
             "session",
-            httpContext.User.FindFirstValue(CardoDefaults.SessionIdClaim),
+            httpContext.User.FindFirstValue(CardoDefaults.SessionHandleClaim),
             detail,
             httpContext.Connection.RemoteIpAddress?.ToString(),
             httpContext.RequestAborted);

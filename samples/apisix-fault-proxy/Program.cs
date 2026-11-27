@@ -16,6 +16,19 @@ var failOnWrite = int.TryParse(builder.Configuration["FaultProxy:FailOnWrite"], 
 var failureStatus = int.TryParse(builder.Configuration["FaultProxy:FailureStatus"], out var parsedStatus)
     ? parsedStatus
     : 500;
+// 验收“结果未知”时用：所有写请求都失败，重试也无法成功。
+var failAllWrites = bool.TryParse(builder.Configuration["FaultProxy:FailAllWrites"], out var parsedAll)
+    && parsedAll;
+// 可选延迟：用于制造 modifiedIndex 前置校验的并发窗口。
+var delayMs = int.TryParse(builder.Configuration["FaultProxy:DelayMs"], out var parsedDelay)
+    ? Math.Max(parsedDelay, 0)
+    : 0;
+var delayWritesMs = int.TryParse(builder.Configuration["FaultProxy:DelayWritesMs"], out var parsedWriteDelay)
+    ? Math.Max(parsedWriteDelay, 0)
+    : 0;
+// 验收错误正文脱敏：失败时把请求体原样回显（含密钥），用于确认面板落库前已脱敏。
+var echoBody = bool.TryParse(builder.Configuration["FaultProxy:EchoBody"], out var parsedEcho)
+    && parsedEcho;
 
 builder.WebHost.ConfigureKestrel(options =>
 {
@@ -47,6 +60,7 @@ app.MapGet("/__fault/status", () => Results.Json(new
     target,
     fail_on_write = failOnWrite,
     failure_status = failureStatus,
+    fail_all_writes = failAllWrites,
     write_count = Volatile.Read(ref writeCount),
 }));
 
@@ -67,19 +81,33 @@ app.Map("/{**path}", async (HttpContext context) =>
         var current = Interlocked.Increment(ref writeCount);
         lock (lockState)
         {
-            fail = current == failOnWrite;
+            fail = failAllWrites || current == failOnWrite;
         }
+    }
+
+    if (delayMs > 0)
+    {
+        await Task.Delay(delayMs);
+    }
+
+    if (isWrite && delayWritesMs > 0)
+    {
+        await Task.Delay(delayWritesMs);
     }
 
     if (fail)
     {
+        context.Request.EnableBuffering();
+        var echo = await new StreamReader(context.Request.Body).ReadToEndAsync();
         context.Response.StatusCode = failureStatus;
         context.Response.ContentType = "application/json; charset=utf-8";
         await context.Response.WriteAsync(
             System.Text.Json.JsonSerializer.Serialize(new
             {
                 code = "injected_failure",
-                message = $"fault proxy injected failure on write #{failOnWrite}.",
+                message = echoBody && echo.Length > 0
+                    ? $"fault proxy injected failure. request: {echo}"
+                    : $"fault proxy injected failure on write #{failOnWrite}.",
             }));
         return;
     }

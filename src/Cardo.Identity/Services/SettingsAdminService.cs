@@ -3,6 +3,7 @@ using System.Reflection;
 using Cardo.Identity.Contracts;
 using Cardo.Platform;
 using Cardo.Platform.Email;
+using Cardo.Platform.Security;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.Extensions.Logging;
@@ -18,6 +19,7 @@ public sealed class SettingsAdminService(
     DatabaseProbe probe,
     UserService users,
     IClock clock,
+    SmtpSecretProtector smtpSecrets,
     ILogger<SettingsAdminService> logger)
 {
     public async Task<PlatformSettingsResponse> UpdatePlatformAsync(
@@ -49,7 +51,7 @@ public sealed class SettingsAdminService(
             // 留空表示沿用已保存的密码，避免界面上回显密钥。
             if (!string.IsNullOrWhiteSpace(request.Smtp.Password))
             {
-                values[PlatformSettingKeys.SmtpPassword] = request.Smtp.Password;
+                values[PlatformSettingKeys.SmtpPassword] = smtpSecrets.Protect(request.Smtp.Password);
             }
         }
 

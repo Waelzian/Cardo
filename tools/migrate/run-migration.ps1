@@ -23,6 +23,15 @@ if (-not (Test-Path $podman)) {
     throw "未找到 Podman：$podman。"
 }
 
+. (Join-Path $repoRoot 'tools\lib\DevSecrets.ps1')
+$secrets = Read-CardoDevSecrets -RepoRoot $repoRoot
+if ($secrets) {
+    if ($TargetPassword -eq 'cardo') { $TargetPassword = $secrets['CARDO_DB_PASSWORD'] }
+    if ($KeysPath -eq 'src\Cardo.Host\data\keys') { $KeysPath = $secrets['CARDO_KEYS_PATH'] }
+    $env:DataProtection__CertificatePath = $secrets['CARDO_DP_CERT_PATH']
+    $env:DataProtection__CertificatePassword = $secrets['CARDO_DP_CERT_PASSWORD']
+}
+
 function Invoke-Psql {
     param(
         [string]$Database,
