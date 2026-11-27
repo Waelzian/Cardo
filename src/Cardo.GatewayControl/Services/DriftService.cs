@@ -21,7 +21,7 @@ public sealed class DriftService(
     CardoDbContext db,
     DeploymentCredentialStore credentials,
     ApisixObservedReader observedReader,
-    Stores.PluginSchemaStore pluginSchemas,
+    PluginPolicyService pluginPolicies,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -107,7 +107,7 @@ public sealed class DriftService(
             observed = await observedReader.ReadAsync(
                 connection,
                 deploymentId,
-                await pluginSchemas.GetAllAsync(deploymentId, cancellationToken),
+                await pluginPolicies.GetSchemaSetAsync(deploymentId, cancellationToken),
                 cancellationToken);
         }
         catch (Exception ex) when (ex is ApisixException or HttpRequestException)

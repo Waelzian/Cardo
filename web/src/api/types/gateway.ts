@@ -29,6 +29,8 @@ export interface DeploymentSummary {
   streamSupported: boolean | null;
   streamProbeError: string | null;
   streamProbedAt: string | null;
+  identityMode: "cardo" | "native" | "hybrid";
+  unsafePluginsEnabled: boolean;
   lastHealthStatus: string;
   lastHealthLatencyMs: number | null;
   lastHealthError: string | null;
@@ -333,6 +335,11 @@ export interface PluginDefinition {
   hasMetadataSchema: boolean;
   formMode: string;
   secretFields: string[];
+  available: boolean;
+  trusted: boolean;
+  warning: string | null;
+  source: string;
+  overridden: boolean;
 }
 
 export interface PluginCatalog {
@@ -348,6 +355,11 @@ export interface SchemaPlugin {
   requiresApiKeyAuth: boolean;
   requiredUpstreamScheme: string | null;
   secretFields: string[];
+  available: boolean;
+  trusted: boolean;
+  warning: string | null;
+  source: string;
+  overridden: boolean;
 }
 
 export interface AuthPluginCoverage {
@@ -442,6 +454,7 @@ export interface CertificateSummary {
   failed: number;
   syncFailed: number;
   issuing: number;
+  syncPending: number;
 }
 
 export interface CertificateUsageReference {
@@ -549,6 +562,7 @@ export interface DeploymentProbe {
   pluginCatalogHash: string | null;
   error: string | null;
   checkedAt: string;
+  catalogWarning: string | null;
 }
 
 export interface CloneResult {
@@ -567,4 +581,66 @@ export interface CloneResult {
 export interface PagedResponse<T> {
   items: T[];
   total: number;
+}
+
+export interface PluginPack {
+  id: string;
+  name: string;
+  displayName: string;
+  packageVersion: string;
+  category: string | null;
+  description: string | null;
+  schema: string;
+  metadataSchema: string | null;
+  uiSchema: string | null;
+  positions: string[];
+  encryptFields: string[];
+  versionRange: string | null;
+  docsUrl: string | null;
+  source: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  version: string | null;
+}
+
+export interface PluginPackList {
+  items: PluginPack[];
+}
+
+export interface PluginOverride {
+  pluginName: string;
+  enabled: boolean;
+  displayName: string | null;
+  category: string | null;
+  positions: string[] | null;
+  uiSchema: string | null;
+  encryptFields: string[];
+  trusted: boolean;
+  notes: string | null;
+  updatedAt: string;
+  version: string | null;
+}
+
+export interface PluginOverrideList {
+  deploymentId: string;
+  items: PluginOverride[];
+}
+
+export interface UnsafePluginRequestInfo {
+  id: string;
+  status: string;
+  requestedBy: string;
+  requestedByName: string;
+  requestedAt: string;
+  approvedBy: string | null;
+  approvedByName: string | null;
+  approvedAt: string | null;
+  note: string | null;
+}
+
+export interface UnsafePluginStatus {
+  deploymentId: string;
+  enabled: boolean;
+  requests: UnsafePluginRequestInfo[];
 }

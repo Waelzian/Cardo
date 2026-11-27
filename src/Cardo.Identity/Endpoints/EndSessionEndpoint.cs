@@ -72,17 +72,30 @@ public static class EndSessionEndpoint
 
             var currentSession = AuthorizeSessionReader.Read(httpContext.User);
             var hintedSid = Guid.TryParse(hint.SessionId, out var sid) ? sid : (Guid?)null;
+            var hintSubject = Guid.TryParse(hint.Subject, out var subject) ? subject : (Guid?)null;
 
             if (hintedSid is not null)
             {
-                // 只移除 hint 指向的账号；若它是活动会话，按退出规则切换或清空。
-                await accounts.EndSessionAsync(
+                // 只移除 hint 指向的账号；ownerUserId 限制为 hint 的 sub，避免以管理员语义撤销他人会话。
+                var result = await accounts.EndSessionAsync(
                     httpContext,
                     hintedSid.Value,
-                    ownerUserId: null,
+                    hintSubject,
                     cancellationToken);
+
+                // 同账号登录轮换后 hint sid 已被撤销：若 sub 等于当前用户，回退结束当前会话。
+                if (!result.Revoked
+                    && currentSession is not null
+                    && hintSubject == currentSession.UserId)
+                {
+                    await accounts.EndSessionAsync(
+                        httpContext,
+                        currentSession.Sid,
+                        currentSession.UserId,
+                        cancellationToken);
+                }
             }
-            else if (currentSession is not null && currentSession.UserId.ToString() == hint.Subject)
+            else if (currentSession is not null && hintSubject == currentSession.UserId)
             {
                 await accounts.EndSessionAsync(
                     httpContext,

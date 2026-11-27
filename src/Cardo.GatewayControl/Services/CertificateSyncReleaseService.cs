@@ -185,6 +185,12 @@ public sealed class CertificateSyncReleaseService(
             CreatedAt = now,
         };
 
+        // 材料已签发但尚未进入数据面；收敛/失败由 CertificateSyncStatusService 回写。
+        certificate.Status = CertificateStatuses.SyncPending;
+        certificate.SyncReleaseId = release.Id;
+        certificate.LastError = null;
+        certificate.UpdatedAt = now;
+
         db.GatewayReleases.Add(release);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

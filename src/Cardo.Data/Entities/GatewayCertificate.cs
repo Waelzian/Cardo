@@ -20,6 +20,10 @@ public static class CertificateStatuses
 {
     public const string Pending = "pending";
     public const string Issuing = "issuing";
+
+    /// <summary>材料已签发，等待系统发布进入数据面；不等同于签发中的 issuing。</summary>
+    public const string SyncPending = "sync_pending";
+
     public const string Issued = "issued";
     public const string Failed = "failed";
     public const string Expiring = "expiring";
@@ -27,7 +31,8 @@ public static class CertificateStatuses
     public const string SyncFailed = "sync_failed";
 
     public static bool IsValid(string value)
-        => value is Pending or Issuing or Issued or Failed or Expiring or Expired or SyncFailed;
+        => value is Pending or Issuing or SyncPending or Issued or Failed or Expiring or Expired
+            or SyncFailed;
 }
 
 /// <summary>
@@ -81,6 +86,9 @@ public sealed class GatewayCertificate
     public DateTimeOffset? LastIssuedAt { get; set; }
 
     public DateTimeOffset? LastAttemptAt { get; set; }
+
+    /// <summary>最近一次证书系统发布；发布收敛后置空。</summary>
+    public Guid? SyncReleaseId { get; set; }
 
     /// <summary>不含私钥与 DNS 凭据的错误摘要。</summary>
     public string? LastError { get; set; }

@@ -17,7 +17,9 @@ public sealed record PluginSyncResult(
     int StreamCount,
     bool? StreamSupported,
     string? StreamError,
-    string Hash);
+    string Hash,
+    bool CatalogKept = false,
+    string? Warning = null);
 
 /// <summary>
 /// 部署级插件目录：探测时同步 HTTP/stream 插件清单与 schema，
@@ -26,6 +28,7 @@ public sealed record PluginSyncResult(
 public sealed class PluginCatalogService(
     CardoDbContext db,
     ApisixAdminClient apisix,
+    PluginPolicyService pluginPolicies,
     IClock clock)
 {
     public async Task<PluginSyncResult> SyncAsync(
@@ -47,6 +50,19 @@ public sealed class PluginCatalogService(
         }
 
         var (streamSupported, probeError) = await ProbeStreamAsync(connection, cancellationToken);
+
+        // 探测成功但 HTTP 目录为空通常是代理/响应结构异常；保留上次目录，避免货架被清空。
+        if (http.Count == 0)
+        {
+            return new PluginSyncResult(
+                0,
+                stream.Count,
+                streamSupported,
+                streamError ?? probeError,
+                deployment.PluginCatalogHash ?? string.Empty,
+                CatalogKept: true,
+                Warning: "插件目录为空，已保留上次探测结果。");
+        }
 
         var existing = await db.GatewayPluginCatalogEntries
             .Where(x => x.DeploymentId == deployment.Id)
@@ -124,56 +140,68 @@ public sealed class PluginCatalogService(
             .Where(x => x.DeploymentId == deploymentId)
             .ToListAsync(cancellationToken);
 
-        var httpEntries = entries
-            .Where(x => !x.Name.StartsWith(PluginSchemaStore.StreamPrefix, StringComparison.Ordinal))
-            .ToDictionary(x => x.Name, StringComparer.Ordinal);
+        var policy = await pluginPolicies.GetAsync(deploymentId, cancellationToken);
+        var typed = new List<PluginDefinitionResponse>();
 
-        var typed = PluginCatalog.Plugins
-            .Select(plugin =>
+        foreach (var definition in PluginCatalog.Plugins)
+        {
+            var effective = policy.Find(definition.Name);
+
+            if (effective is null
+                || !effective.Enabled
+                || !effective.Positions.Any(position => position != PluginPositions.Stream))
             {
-                httpEntries.TryGetValue(plugin.Name, out var entry);
-                return PluginCatalog.ToDefinitionResponse(
-                    plugin,
-                    entry is null ? null : PluginSchemaStore.ParseSchema(entry.Schema),
-                    entry?.HasMetadataSchema);
-            })
-            .ToList();
-        var typedNames = PluginCatalog.Plugins
-            .Select(x => x.Name)
-            .ToHashSet(StringComparer.Ordinal);
+                continue;
+            }
+
+            typed.Add(PluginCatalog.ToDefinitionResponse(
+                definition with { Positions = effective.Positions },
+                effective.Schema,
+                effective.MetadataSchema is not null,
+                effective.Available,
+                effective.Trusted,
+                effective.Warning,
+                effective.Source,
+                effective.Source == PluginSources.Override));
+        }
 
         var schemaDriven = new List<SchemaPluginResponse>();
         var streamNames = new List<string>();
 
-        foreach (var entry in entries)
+        foreach (var (key, effective) in policy.Plugins)
         {
-            var streamEntry = entry.Name.StartsWith(PluginSchemaStore.StreamPrefix, StringComparison.Ordinal);
-            var name = streamEntry ? entry.Name[PluginSchemaStore.StreamPrefix.Length..] : entry.Name;
-
-            if (streamEntry)
-            {
-                streamNames.Add(name);
-
-                // 已类型化的 stream 插件由类型化表单提供，避免同名重复出现。
-                if (typedNames.Contains(name) || !IsUserConfigurable(name))
-                {
-                    continue;
-                }
-
-                schemaDriven.Add(ToSchemaPlugin(
-                    name,
-                    [PluginPositions.Stream],
-                    entry,
-                    isStream: true));
-                continue;
-            }
-
-            if (typedNames.Contains(name) || !IsUserConfigurable(name))
+            if (!effective.Enabled)
             {
                 continue;
             }
 
-            schemaDriven.Add(ToSchemaPlugin(name, PositionsForCatalog(name), entry, isStream: false));
+            var isStream = key.StartsWith(PluginPositions.Stream + ":", StringComparison.Ordinal);
+
+            if (isStream)
+            {
+                streamNames.Add(effective.Name);
+            }
+
+            // 类型化 HTTP 插件已在上面的 typed 列表返回；只有其不支持 stream 时才补 stream 表单。
+            if (!isStream && effective.Definition is not null)
+            {
+                continue;
+            }
+
+            schemaDriven.Add(new SchemaPluginResponse(
+                effective.Name,
+                isStream ? [PluginPositions.Stream] : effective.Positions,
+                effective.MetadataSchema is not null,
+                isStream,
+                PluginSupport.RequiresConsumer(effective.Name),
+                PluginSupport.RequiresApiKeyAuth(effective.Name),
+                PluginSupport.RequiredUpstreamScheme(effective.Name),
+                effective.EncryptFields,
+                effective.Available,
+                effective.Trusted,
+                effective.Warning,
+                effective.Source,
+                effective.Source == PluginSources.Override));
         }
 
         return new DeploymentPluginCatalogResponse(
@@ -182,31 +210,35 @@ public sealed class PluginCatalogService(
             deployment.PluginCatalogHash,
             deployment.PluginCatalogUpdatedAt,
             entries.Count(x => !x.Name.StartsWith(PluginSchemaStore.StreamPrefix, StringComparison.Ordinal)),
-            streamNames.Count,
+            streamNames.Distinct(StringComparer.Ordinal).Count(),
             typed,
             schemaDriven
+                .DistinctBy(x => (x.Name, x.IsStream))
                 .OrderBy(x => x.Name, StringComparer.Ordinal)
                 .ToList(),
-            streamNames.OrderBy(x => x, StringComparer.Ordinal).ToList(),
+            streamNames
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(x => x, StringComparer.Ordinal)
+                .ToList(),
             PluginSupport.Rejected,
-            PluginSupport.IdentityCovered
-                .Select(x => new AuthPluginResponse(x.Name, x.CoveredBy))
-                .ToList());
+            policy.UsesCardo
+                ? PluginSupport.IdentityCovered
+                    .Select(x => new AuthPluginResponse(x.Name, x.CoveredBy))
+                    .ToList()
+                : []);
     }
 
     public async Task<IReadOnlyList<PluginSchemaResponse>> GetSchemasAsync(
         Guid deploymentId,
         CancellationToken cancellationToken)
     {
-        var entries = await db.GatewayPluginCatalogEntries
-            .AsNoTracking()
-            .Where(x => x.DeploymentId == deploymentId)
-            .OrderBy(x => x.Name)
-            .ToListAsync(cancellationToken);
+        var policy = await pluginPolicies.GetAsync(deploymentId, cancellationToken);
 
-        return entries
-            .Where(x => IsUserConfigurable(StripStreamPrefix(x.Name)))
-            .Select(x => new PluginSchemaResponse(x.Name, x.Schema))
+        return policy.HttpSchemas
+            .Select(x => new PluginSchemaResponse(x.Key, x.Value.ToJsonString()))
+            .Concat(policy.StreamSchemas.Select(x =>
+                new PluginSchemaResponse(PluginSchemaStore.StreamPrefix + x.Key, x.Value.ToJsonString())))
+            .OrderBy(x => x.Name, StringComparer.Ordinal)
             .ToList();
     }
 
@@ -231,51 +263,6 @@ public sealed class PluginCatalogService(
             return (null, "stream 模式探测失败。");
         }
     }
-
-    private static bool IsUserConfigurable(string name)
-        => !PluginSupport.IsRejected(name)
-           && !PluginSupport.IsIdentityCovered(name)
-           && !PluginSupport.IsSystemGenerated(name);
-
-    /// <summary>HTTP 目录的位置视图：去掉 stream，只保留 HTTP 可挂载位置。</summary>
-    private static IReadOnlyList<string> PositionsForCatalog(string name)
-    {
-        var positions = PluginSupport.Positions(name)
-            .Where(x => x != PluginPositions.Stream)
-            .ToList();
-
-        if (name == "cors" || PluginSupport.IsSystemGenerated(name))
-        {
-            positions.Remove(PluginPositions.Global);
-        }
-
-        if (PluginSupport.IsSystemGenerated(name))
-        {
-            positions.Remove(PluginPositions.ConsumerGroup);
-        }
-
-        return positions;
-    }
-
-    private static SchemaPluginResponse ToSchemaPlugin(
-        string name,
-        IReadOnlyList<string> positions,
-        GatewayPluginCatalogEntry entry,
-        bool isStream)
-        => new(
-            name,
-            positions,
-            entry.HasMetadataSchema,
-            isStream,
-            PluginSupport.RequiresConsumer(name),
-            PluginSupport.RequiresApiKeyAuth(name),
-            PluginSupport.RequiredUpstreamScheme(name),
-            PluginSupport.EncryptFields(name, PluginSchemaStore.ParseSchema(entry.Schema)));
-
-    private static string StripStreamPrefix(string name)
-        => name.StartsWith(PluginSchemaStore.StreamPrefix, StringComparison.Ordinal)
-            ? name[PluginSchemaStore.StreamPrefix.Length..]
-            : name;
 
     private static string HashCatalog(
         IReadOnlyList<ApisixPluginSchemaEntry> http,

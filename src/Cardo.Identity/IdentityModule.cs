@@ -39,6 +39,8 @@ public static class IdentityModule
         services.AddScoped<SessionIssuer>();
         services.AddScoped<SessionRotationService>();
         services.AddScoped<AccountSessionService>();
+        services.AddScoped<SessionRevocationService>();
+        services.AddScoped<SessionSecurityReconciler>();
         services.AddScoped<AccountSessionDirectory>();
         services.AddScoped<PermissionService>();
         services.AddScoped<RoleService>();
@@ -126,8 +128,8 @@ public static class IdentityModule
             options.AddPolicy(CardoDefaults.AccountCorsPolicy, policy =>
             {
                 policy.SetIsOriginAllowed(OidcCorsOrigins.IsAllowed);
-                policy.WithMethods("GET", "PUT", "OPTIONS");
-                policy.WithHeaders("Authorization", "Content-Type");
+                policy.WithMethods("GET", "POST", "PUT", "DELETE", "OPTIONS");
+                policy.WithHeaders("Authorization", "Content-Type", "X-Requested-With");
                 policy.WithExposedHeaders("WWW-Authenticate");
                 policy.SetPreflightMaxAge(TimeSpan.FromMinutes(10));
             });

@@ -2,7 +2,7 @@
 
 > 基线：APISIX 3.21.0-debian（本地部署 A/B 实测，2026-11-22）。HTTP 插件 109 个、stream 插件 5 个、镜像内另有 13 个未装载。本表是 M2.5「能力健全」的量化验收标准：每个已装载插件都必须有支持方式，或写明不开放的理由，不允许沉默缺失。
 >
-> **2026-11-27 审计提示**：本表部分「已支持/已阻断」声明与当前实现不一致（插件密钥加密条件、全局与路由同名阻断、已装载过滤、`openapi-to-mcp`/`exit-transformer` 拒绝清单、stream `limit-conn` 表单来源、边缘密钥落点等）。差异与证据见 [全项目审计-2026-11-27](全项目审计-2026-11-27.md) 的 GW-01、GW-04、GW-06、GW-07、GW-14、GW-17；修复后同步修订本表。
+> **2026-11-28 Phase 2 更新**：插件密钥、全局/路由同名阻断、已装载过滤、`openapi-to-mcp`/`exit-transformer`/`server-info`/`node-status` 拒绝清单、stream `limit-conn` schema 驱动、边缘密钥密文化已实施；审计项 GW-01、GW-04、GW-06、GW-07、GW-14、GW-17 状态见 [M2.7-Phase2-验收](M2.7-Phase2-验收.md)。
 >
 > **2026-11-27 规划变更**：身份模式（[ADR-0032](adr/0032-gateway-identity-modes.md)）把「不开放（身份链路覆盖）」改为 `cardo` 默认策略，`native`/`hybrid` 按部署开放；原生资源（[ADR-0034](adr/0034-native-resources-and-field-patches.md)）修订 `services`/`plugin_configs`/`protos`/原始 JSON 的「否」；插件包/面板安装（[ADR-0033](adr/0033-plugin-packages-and-panel-installation.md)）与能力档案（[ADR-0035](adr/0035-capability-profile-and-data-plane-adapter.md)）见[网关解耦与插件管理方案](网关解耦与插件管理方案.md)。本表仍描述当前能力，实施后按新能力重写。
 
@@ -191,7 +191,7 @@
 
 ### 插件位置与依赖
 
-- **位置**：用户插件默认只挂路由；未知/自定义插件在 Phase 4 显式声明前也只允许路由。全局插件只接受不依赖路由/消费者上下文的插件；消费者组只接受非认证插件；stream 只接受探测到的 stream 插件（APISIX 3.21 默认装载 `ip-restriction`、`limit-conn`、`mqtt-proxy`、`syslog`）。目录接口为每个插件返回位置、依赖与表单模式，表单按位置过滤。全局页不提供系统生成插件（`forward-auth`、`key-auth`、`consumer-restriction`、`traffic-split`、`proxy-rewrite`）。
+- **位置**：用户插件默认只挂路由；未知/自定义插件在 Phase 2 插件包中显式声明位置，未声明时只允许路由。全局插件只接受不依赖路由/消费者上下文的插件；消费者组只接受非认证插件；stream 只接受探测到的 stream 插件（APISIX 3.21 默认装载 `ip-restriction`、`limit-conn`、`mqtt-proxy`、`syslog`）。目录接口为每个插件返回位置、依赖与表单模式，表单按位置过滤。全局页不提供系统生成插件（`forward-auth`、`key-auth`、`consumer-restriction`、`traffic-split`、`proxy-rewrite`）。
 - **仅路由**：`cors`（预检依赖路由匹配，全局配置会导致 OPTIONS 404）。
 - **依赖消费者**：`acl`、`consumer-restriction`、`attach-consumer-label`；按调用方限流使用 `key_type=var` + `key=consumer_name`，仅 `api_key` 路由可用。APISIX 3.21 的 `limit-req`/`limit-conn` 的 `key_type` 只有 `var`/`var_combination`，`limit-count` 额外支持 `constant`，没有 `consumer` 枚举值。
 - **依赖上游 scheme**：`kafka-proxy` 要求 kafka，`websocket-proxy` 使用 ws/wss。
@@ -199,7 +199,7 @@
 - **保存期校验（2026-11-25）**：探测到 schema 时，类型化插件的最终配置始终执行面板内 schema 校验（含 `if/then/else` 条件必填与 `const`），错误带 `插件.字段` 路径；目录外字段保存放行但写入路由警告，APISIX 不拒绝未声明字段。
 - **位置审计状态**：类型化插件的位置权限沿用默认三处（路由/全局/消费者组）与手工例外（`cors`、`proxy-rewrite`、`fault-injection`、链路追踪）；未知插件 2026-11-27 起只允许路由，尚未逐插件做运行时审计；新增位置限制必须先有运行时证据。
 - **未装载插件**：面板只列出网关实例已装载的插件；镜像内 13 个未装载插件见下节，启用它们属于部署配置变更。
-- **同名冲突**：同一插件同时出现在全局与路由时计划在 Phase 2 编译期阻断，避免重复执行与计数翻倍；当前尚未实现（审计 GW-04）。
+- **同名冲突**：同一插件同时出现在全局与路由时，编译期阻断并列出冲突插件（2026-11-28 实施，审计 GW-04）。
 - **系统段**：`proxy-rewrite` 的头部剥离段由保护类型生成，用户段不能覆盖。
 
 ### 元数据依赖
@@ -218,8 +218,8 @@
 | 插件 | 支持方式 | 说明 |
 |---|---|---|
 | `ip-restriction` | 类型化 | L4 来源网段黑白名单，L4 的主要身份外保护手段 |
-| `limit-conn` | schema 驱动 | L4 并发限制；使用 stream 子系统 schema |
-| `traffic-split` | 系统生成 | 路由分流规则的编译产物 |
+| `limit-conn` | schema 驱动 | L4 并发限制；使用 stream 子系统 schema，HTTP-only 类型化字段不暴露给 stream |
+| `traffic-split` | 不支持 | APISIX 只在 HTTP 子系统实现 traffic-split；stream 路由配置分流会被保存/编译拒绝 |
 | `syslog` | schema 驱动 | L4 日志 |
 | `mqtt-proxy` | schema 驱动 | 需配置 `protocol.name=mqtt` |
 
@@ -228,6 +228,8 @@
 ## 镜像内未装载（13）
 
 `batch-requests`、`brotli`、`dubbo-proxy`、`error-log-logger`、`error-page`、`exit-transformer`、`gm`、`log-rotate`、`node-status`、`ocsp-stapling`、`opentelemetry`、`server-info`、`skywalking`。
+
+其中 `exit-transformer`、`server-info`、`node-status` 与 `openapi-to-mcp` 已加入永久拒绝清单，即使装载也不在面板开放。
 
 说明：Admin API 的 `plugins/list` 只报已装载插件。`config.yaml` 的 `plugins:` 会**替换**默认清单，启用任一未装载插件必须列出完整插件表，属于部署变更而不是面板操作。`exit-transformer` 执行用户 Lua，即使装载也保持不开放；`opentelemetry` 未做类型化，按 schema 驱动提供，当前部署默认未装载，需显式启用后才能发布使用。
 

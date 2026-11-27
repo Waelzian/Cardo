@@ -98,6 +98,15 @@ public sealed class CertificateService(
         await EnsureNameAvailableAsync(deploymentId, null, values.Name, cancellationToken);
         await ValidateIssuerAsync(values, cancellationToken);
 
+        if (values.Usage == CertificateUsages.Server)
+        {
+            await EnsureSnisAvailableAsync(
+                deploymentId,
+                null,
+                values.Source == CertificateSources.Acme ? values.AcmeDomains : values.Snis,
+                cancellationToken);
+        }
+
         var now = clock.UtcNow;
         var certificate = new GatewayCertificate
         {
@@ -181,6 +190,16 @@ public sealed class CertificateService(
             await EnsureNameAvailableAsync(certificate.DeploymentId, id, values.Name, cancellationToken);
             await ValidateIssuerAsync(values, cancellationToken);
             await usage.EnsureUpdateAllowedAsync(certificate, values.Snis, values.Usage, cancellationToken);
+
+            if (values.Usage == CertificateUsages.Server)
+            {
+                await EnsureSnisAvailableAsync(
+                    certificate.DeploymentId,
+                    id,
+                    values.Snis,
+                    cancellationToken);
+            }
+
             Apply(certificate, values, clock.UtcNow);
         }
 
@@ -428,6 +447,43 @@ public sealed class CertificateService(
             certificate.CreatedAt,
             certificate.UpdatedAt,
             RowVersion.Read(db, certificate));
+    }
+
+    /// <summary>
+    /// 同一部署内 server 证书的 SNI 必须唯一（含通配重叠）；轮换通过编辑同一证书
+    /// 或 ACME 续期完成，不新建同 SNI 的第二张证书。
+    /// </summary>
+    private async Task EnsureSnisAvailableAsync(
+        Guid deploymentId,
+        Guid? excludeId,
+        IReadOnlyList<string> snis,
+        CancellationToken cancellationToken)
+    {
+        if (snis.Count == 0)
+        {
+            return;
+        }
+
+        var others = await db.GatewayCertificates
+            .AsNoTracking()
+            .Where(x => x.DeploymentId == deploymentId
+                        && x.Usage == CertificateUsages.Server
+                        && (excludeId == null || x.Id != excludeId))
+            .Select(x => new { x.Id, x.Name, x.Snis })
+            .ToListAsync(cancellationToken);
+
+        foreach (var sni in snis)
+        {
+            var conflict = others.FirstOrDefault(x =>
+                x.Snis.Any(existing => CertificateCoverage.Intersects(existing, sni)));
+
+            if (conflict is not null)
+            {
+                throw BusinessErrorException.Conflict(
+                    "sni_conflict",
+                    $"SNI {sni} 已被证书 {conflict.Name} 使用；请编辑该证书替换材料，或先删除旧证书。");
+            }
+        }
     }
 
     private async Task EnsureNameAvailableAsync(

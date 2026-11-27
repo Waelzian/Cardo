@@ -48,7 +48,18 @@ public static class RouteExpression
                     break;
                 case RoutePathTypes.Prefix:
                     var trimmed = path.Value.TrimEnd('/');
-                    uris.Add(trimmed.Length == 0 ? "/*" : trimmed + "/*");
+
+                    // 前缀同时匹配自身与子树；只写 /api/* 会让 /api 本身 404。
+                    if (trimmed.Length == 0)
+                    {
+                        AddUri(uris, "/*");
+                    }
+                    else
+                    {
+                        AddUri(uris, trimmed);
+                        AddUri(uris, trimmed + "/*");
+                    }
+
                     patterns.Add(trimmed.Length == 0
                         ? "^/"
                         : "^" + Regex.Escape(trimmed) + "(?:/|$)");
@@ -266,6 +277,16 @@ public static class RouteExpression
         {
             throw Invalid("invalid_cidr", $"{context} 的网段 {value} 不合法。");
         }
+    }
+
+    private static void AddUri(JsonArray uris, string value)
+    {
+        if (uris.Any(x => string.Equals(x?.GetValue<string>(), value, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        uris.Add(value);
     }
 
     private static string Single(IReadOnlyList<string> values, string context)

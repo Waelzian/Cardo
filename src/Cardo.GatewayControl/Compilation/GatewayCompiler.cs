@@ -21,6 +21,8 @@ public sealed class GatewayCompiler
             .ToList();
 
         DetectConflicts(context, activeRoutes);
+        DetectGlobalPluginConflicts(context, activeRoutes);
+        DetectCertificateSniConflicts(context);
         WarnMissingCertificateCoverage(context, activeRoutes);
 
         var policies = new List<CompiledRoutePolicy>();
@@ -79,12 +81,84 @@ public sealed class GatewayCompiler
             context.Warnings.Distinct(StringComparer.Ordinal).ToList());
     }
 
+    private static void DetectCertificateSniConflicts(CompileContext context)
+    {
+        var server = context.Input.Certificates
+            .Where(x => x.Usage == CertificateUsages.Server)
+            .ToList();
+
+        for (var i = 0; i < server.Count; i++)
+        {
+            for (var j = i + 1; j < server.Count; j++)
+            {
+                var left = server[i];
+                var right = server[j];
+
+                if (!left.Snis.Any(a => right.Snis.Any(b =>
+                        CertificateCoverage.Intersects(a, b))))
+                {
+                    continue;
+                }
+
+                context.Block(
+                    "sni_conflict",
+                    $"证书 {left.Name} 与 {right.Name} 的 SNI 重叠；同一 SNI 只能绑定一张服务端证书。",
+                    SnapshotResourceKinds.Ssl,
+                    left.Id.ToString(),
+                    left.Name);
+            }
+        }
+    }
+
+    private static void DetectGlobalPluginConflicts(
+        CompileContext context,
+        IReadOnlyList<GatewayRoute> routes)
+    {
+        if (context.Input.GlobalPlugins is not { } global)
+        {
+            return;
+        }
+
+        var globalNames = RouteModelJson.ParsePlugins(global.Plugins)
+            .Select(x => x.Key)
+            .ToHashSet(StringComparer.Ordinal);
+
+        if (globalNames.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var route in routes.Where(x => x.Kind == RouteKinds.Http))
+        {
+            var conflicts = RouteModelJson.ParsePlugins(route.Plugins)
+                .Select(x => x.Key)
+                .Where(globalNames.Contains)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            if (conflicts.Count == 0)
+            {
+                continue;
+            }
+
+            context.Block(
+                "global_plugin_conflict",
+                $"路由 {route.Name} 与全局插件同时配置了 {string.Join('、', conflicts)}；"
+                + "APISIX 会执行两份，必须只保留一处。",
+                "route",
+                route.Id.ToString(),
+                route.Name);
+        }
+    }
+
     private static void WarnMissingCertificateCoverage(
         CompileContext context,
         IReadOnlyList<GatewayRoute> routes)
     {
+        var now = DateTimeOffset.UtcNow;
         var serverSnis = context.Certificates.Values
             .Where(x => x.Usage == CertificateUsages.Server)
+            .Where(x => CertificateLifecycle.IsCoverageEligible(x, now))
             .SelectMany(x => x.Snis)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();

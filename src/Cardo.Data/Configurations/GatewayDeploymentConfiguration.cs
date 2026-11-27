@@ -9,9 +9,14 @@ public sealed class GatewayDeploymentConfiguration : IEntityTypeConfiguration<Ga
     public void Configure(EntityTypeBuilder<GatewayDeployment> entity)
     {
         entity.ToTable("gateway_deployments", "control", table =>
+        {
             table.HasCheckConstraint(
                 "ck_gateway_deployments_health",
-                "last_health_status IN ('unknown', 'healthy', 'unreachable', 'unauthorized')"));
+                "last_health_status IN ('unknown', 'healthy', 'unreachable', 'unauthorized')");
+            table.HasCheckConstraint(
+                "ck_gateway_deployments_identity_mode",
+                "identity_mode IN ('cardo', 'native', 'hybrid')");
+        });
 
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Name).HasMaxLength(100).IsRequired();
@@ -23,6 +28,7 @@ public sealed class GatewayDeploymentConfiguration : IEntityTypeConfiguration<Ga
         entity.Property(x => x.StreamProbeError).HasMaxLength(500);
         entity.Property(x => x.LastHealthStatus).HasMaxLength(20).IsRequired();
         entity.Property(x => x.LastHealthError).HasMaxLength(500);
+        entity.Property(x => x.IdentityMode).HasMaxLength(20).IsRequired();
 
         entity.HasIndex(x => new { x.EnvironmentId, x.Name })
             .IsUnique()

@@ -95,6 +95,20 @@ public static class UpstreamCompiler
                 cluster.Name);
         }
 
+        if ((cluster.HealthCheckEnabled || cluster.PassiveHealthCheckEnabled)
+            && !HealthCheckTypes.IsAllowedForScheme(cluster.Scheme, cluster.HealthCheckType))
+        {
+            context.Block(
+                "health_check_scheme_mismatch",
+                cluster.Scheme == UpstreamSchemes.Udp
+                    ? $"上游 {cluster.Name} 的 UDP 协议不支持健康检查。"
+                    : $"上游 {cluster.Name} 的 scheme={cluster.Scheme} 不能使用 "
+                      + $"{cluster.HealthCheckType} 健康检查。",
+                "upstream",
+                cluster.Id.ToString(),
+                cluster.Name);
+        }
+
         if (cluster.PassHost == UpstreamPassHosts.Rewrite && string.IsNullOrWhiteSpace(cluster.UpstreamHost))
         {
             context.Block(
@@ -248,16 +262,19 @@ public static class UpstreamCompiler
                     },
                 };
 
-                if (cluster.PassiveHealthyHttpStatuses.Count > 0)
+                if (cluster.HealthCheckType is HealthCheckTypes.Http or HealthCheckTypes.Https)
                 {
-                    ((JsonObject)passive["healthy"]!)["http_statuses"] =
-                        CompileJson.Ints(cluster.PassiveHealthyHttpStatuses);
-                }
+                    if (cluster.PassiveHealthyHttpStatuses.Count > 0)
+                    {
+                        ((JsonObject)passive["healthy"]!)["http_statuses"] =
+                            CompileJson.Ints(cluster.PassiveHealthyHttpStatuses);
+                    }
 
-                if (cluster.PassiveUnhealthyHttpStatuses.Count > 0)
-                {
-                    ((JsonObject)passive["unhealthy"]!)["http_statuses"] =
-                        CompileJson.Ints(cluster.PassiveUnhealthyHttpStatuses);
+                    if (cluster.PassiveUnhealthyHttpStatuses.Count > 0)
+                    {
+                        ((JsonObject)passive["unhealthy"]!)["http_statuses"] =
+                            CompileJson.Ints(cluster.PassiveUnhealthyHttpStatuses);
+                    }
                 }
 
                 checks["passive"] = passive;

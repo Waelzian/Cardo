@@ -190,7 +190,12 @@ public static class AccountCredentialEndpoints
             return Results.Unauthorized();
         }
 
-        await totp.RemoveAsync(user, user.Id, user.UserName, cancellationToken);
+        await totp.RemoveAsync(
+            user,
+            user.Id,
+            user.UserName,
+            principal.GetSessionId(),
+            cancellationToken);
         return Results.NoContent();
     }
 
@@ -282,7 +287,7 @@ public static class AccountCredentialEndpoints
             return Results.Unauthorized();
         }
 
-        await passkeys.RemoveAsync(user, id, cancellationToken);
+        await passkeys.RemoveAsync(user, id, principal.GetSessionId(), cancellationToken);
         return Results.NoContent();
     }
 

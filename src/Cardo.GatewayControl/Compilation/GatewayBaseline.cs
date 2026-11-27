@@ -134,8 +134,6 @@ public static class GatewayBaseline
                     ["acmeIssuerId"] = x.AcmeIssuerId?.ToString(),
                     ["acmeDomains"] = Strings(x.AcmeDomains),
                     ["autoRenew"] = x.AutoRenew,
-                    ["status"] = x.Status,
-                    ["expiresAt"] = x.ExpiresAt?.ToUnixTimeSeconds(),
                     ["pairCount"] = PairCount(x.Pairs),
                 })),
             ["consumers"] = Array(input.Consumers
@@ -158,7 +156,9 @@ public static class GatewayBaseline
                     ["plugins"] = JsonNode.Parse(x.Plugins),
                     ["enabled"] = x.Enabled,
                 })),
+            // 撤销/过期由 credential_sync 系统发布处理，不再显示为草稿变更。
             ["credentials"] = Array(input.Credentials
+                .Where(x => x.RevokedAt is null)
                 .OrderBy(x => x.Id)
                 .Select(x => new JsonObject
                 {
@@ -166,8 +166,6 @@ public static class GatewayBaseline
                     ["consumerId"] = x.ConsumerId.ToString(),
                     ["name"] = x.Name,
                     ["keyPrefix"] = x.KeyPrefix,
-                    ["expiresAt"] = x.ExpiresAt?.ToUnixTimeSeconds(),
-                    ["revokedAt"] = x.RevokedAt?.ToUnixTimeSeconds(),
                 })),
             ["globalPlugins"] = input.GlobalPlugins is null
                 ? new JsonArray()
@@ -181,6 +179,7 @@ public static class GatewayBaseline
                 .OrderBy(x => x.PluginName)
                 .Select(x => new JsonObject
                 {
+                    ["id"] = x.PluginName,
                     ["plugin"] = x.PluginName,
                     ["body"] = JsonNode.Parse(x.Body),
                 })),

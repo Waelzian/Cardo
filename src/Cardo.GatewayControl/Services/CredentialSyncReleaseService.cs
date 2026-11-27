@@ -63,7 +63,19 @@ public sealed class CredentialSyncReleaseService(
 
         var consumers = await db.GatewayConsumers
             .Where(x => x.DeploymentId == deploymentId)
-            .ToDictionaryAsync(x => x.Id, x => x.Username, cancellationToken);
+            .Select(x => new
+            {
+                x.Id,
+                x.Username,
+                x.Enabled,
+                x.ConsumerGroupId,
+            })
+            .ToDictionaryAsync(x => x.Id, x => x, cancellationToken);
+
+        var disabledGroups = await db.GatewayConsumerGroups
+            .Where(x => x.DeploymentId == deploymentId && !x.Enabled)
+            .Select(x => x.Id)
+            .ToHashSetAsync(cancellationToken);
 
         var credentials = await db.GatewayConsumerCredentials
             .Where(x => consumers.Keys.Contains(x.ConsumerId))
@@ -71,6 +83,7 @@ public sealed class CredentialSyncReleaseService(
 
         var now = clock.UtcNow;
         var removed = new List<SnapshotResource>();
+        var removedReasons = new Dictionary<string, string>(StringComparer.Ordinal);
 
         foreach (var resource in snapshot.Resources
                      .Where(x => x.Kind == SnapshotResourceKinds.Credential))
@@ -83,12 +96,24 @@ public sealed class CredentialSyncReleaseService(
             }
 
             var credential = credentials.FirstOrDefault(x => x.Id == credentialId);
+            var consumer = credential is null ? null : consumers.GetValueOrDefault(credential.ConsumerId);
+            var consumerUnavailable = consumer is null
+                                      || !consumer.Enabled
+                                      || consumer.ConsumerGroupId is { } groupId
+                                      && disabledGroups.Contains(groupId);
 
-            if (credential is null
-                || credential.RevokedAt is not null
-                || (credential.ExpiresAt is not null && credential.ExpiresAt <= now))
+            var reason = consumerUnavailable
+                ? "consumer_disabled_or_deleted"
+                : credential is null
+                    || credential.RevokedAt is not null
+                    || (credential.ExpiresAt is not null && credential.ExpiresAt <= now)
+                        ? "credential_revoked_or_expired"
+                        : null;
+
+            if (reason is not null)
             {
                 removed.Add(resource);
+                removedReasons[resource.ResourceId] = reason;
             }
         }
 
@@ -185,7 +210,7 @@ public sealed class CredentialSyncReleaseService(
                     kind = x.Kind,
                     id = x.ResourceId,
                     action = "removed",
-                    reason = "credential_revoked_or_expired",
+                    reason = removedReasons.GetValueOrDefault(x.ResourceId, "credential_unavailable"),
                 }),
             }),
             Validation = JsonSerializer.Serialize(new
@@ -193,7 +218,7 @@ public sealed class CredentialSyncReleaseService(
                 blocking = Array.Empty<object>(),
                 warnings = Array.Empty<string>(),
             }),
-            Note = "系统同步：移除已撤销或过期的 API Key。",
+            Note = "系统同步：移除已撤销、过期或所属调用方已停用的 API Key。",
             CreatedAt = now,
         };
 

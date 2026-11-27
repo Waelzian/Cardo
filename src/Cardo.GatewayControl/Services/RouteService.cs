@@ -1,5 +1,6 @@
 ﻿using Cardo.Data;
 using Cardo.Data.Entities;
+using Cardo.GatewayControl.Compilation;
 using Cardo.GatewayControl.Contracts;
 using Cardo.GatewayControl.Infrastructure;
 using Cardo.GatewayControl.Models;
@@ -21,7 +22,7 @@ public sealed class RouteService(
     DeploymentService deployments,
     RouteBindingService bindings,
     PluginSecretService pluginSecrets,
-    PluginSchemaStore pluginSchemas,
+    PluginPolicyService pluginPolicies,
     IResourceCatalog catalog,
     AuditEventWriter audit,
     IClock clock,
@@ -91,7 +92,7 @@ public sealed class RouteService(
         Actor actor,
         CancellationToken cancellationToken)
     {
-        await deployments.FindAsync(deploymentId, cancellationToken);
+        var deployment = await deployments.FindAsync(deploymentId, cancellationToken);
 
         var application = await db.GatewayApplications
                               .FirstOrDefaultAsync(x => x.Id == request.ApplicationId, cancellationToken)
@@ -104,8 +105,16 @@ public sealed class RouteService(
 
         var cluster = await FindClusterAsync(request.UpstreamClusterId, deploymentId, cancellationToken);
         var resource = await FindResourceAsync(application, cancellationToken);
-        var schemas = await pluginSchemas.GetAllAsync(deploymentId, cancellationToken);
-        var values = RouteRules.Validate(request, application, cluster, resource, schemas);
+        var policy = await pluginPolicies.GetAsync(deploymentId, cancellationToken);
+        var schemas = new PluginSchemaSet(policy.HttpSchemas, policy.StreamSchemas);
+        var values = RouteRules.Validate(
+            request,
+            application,
+            cluster,
+            resource,
+            schemas,
+            policy,
+            deployment.IdentityMode);
 
         await EnsureNameAvailableAsync(application.Id, null, values.Name, cancellationToken);
 
@@ -132,7 +141,9 @@ public sealed class RouteService(
             values.Plugins,
             schemas.Select(values.Kind == RouteKinds.Stream),
             request.ClearPluginSecrets,
-            cancellationToken);
+            cancellationToken,
+            policy,
+            values.Kind == RouteKinds.Stream ? PluginPositions.Stream : PluginPositions.Route);
         route.Plugins = RouteRules.SerializePlugins(values.Plugins);
         db.GatewayRoutes.Add(route);
 
@@ -156,6 +167,7 @@ public sealed class RouteService(
         CancellationToken cancellationToken)
     {
         var route = await FindAsync(id, cancellationToken);
+        var deployment = await deployments.FindAsync(route.DeploymentId, cancellationToken);
 
         var application = await db.GatewayApplications
                               .FirstOrDefaultAsync(x => x.Id == request.Route.ApplicationId, cancellationToken)
@@ -168,8 +180,16 @@ public sealed class RouteService(
 
         var cluster = await FindClusterAsync(request.Route.UpstreamClusterId, route.DeploymentId, cancellationToken);
         var resource = await FindResourceAsync(application, cancellationToken);
-        var schemas = await pluginSchemas.GetAllAsync(route.DeploymentId, cancellationToken);
-        var values = RouteRules.Validate(request.Route, application, cluster, resource, schemas);
+        var policy = await pluginPolicies.GetAsync(route.DeploymentId, cancellationToken);
+        var schemas = new PluginSchemaSet(policy.HttpSchemas, policy.StreamSchemas);
+        var values = RouteRules.Validate(
+            request.Route,
+            application,
+            cluster,
+            resource,
+            schemas,
+            policy,
+            deployment.IdentityMode);
 
         await EnsureNameAvailableAsync(application.Id, id, values.Name, cancellationToken);
 
@@ -187,7 +207,9 @@ public sealed class RouteService(
             values.Plugins,
             schemas.Select(values.Kind == RouteKinds.Stream),
             request.Route.ClearPluginSecrets,
-            cancellationToken);
+            cancellationToken,
+            policy,
+            values.Kind == RouteKinds.Stream ? PluginPositions.Stream : PluginPositions.Route);
         route.Plugins = RouteRules.SerializePlugins(values.Plugins);
 
         try
@@ -269,13 +291,15 @@ public sealed class RouteService(
         Guid deploymentId,
         CancellationToken cancellationToken)
     {
-        var snis = await db.GatewayCertificates
+        var certificates = await db.GatewayCertificates
             .Where(x => x.DeploymentId == deploymentId && x.Usage == CertificateUsages.Server)
-            .Select(x => x.Snis)
             .ToListAsync(cancellationToken);
 
-        return snis
-            .SelectMany(x => x)
+        var now = clock.UtcNow;
+
+        return certificates
+            .Where(x => CertificateLifecycle.IsCoverageEligible(x, now))
+            .SelectMany(x => x.Snis)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
     }

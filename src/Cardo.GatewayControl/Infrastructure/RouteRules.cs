@@ -19,7 +19,9 @@ public static class RouteRules
         GatewayApplication application,
         GatewayUpstreamCluster cluster,
         CatalogResource? resource,
-        GatewayControl.Stores.PluginSchemaSet pluginSchemas)
+        GatewayControl.Stores.PluginSchemaSet pluginSchemas,
+        PluginPolicySnapshot policy,
+        string identityMode)
     {
         var kind = string.IsNullOrWhiteSpace(request.Kind) ? RouteKinds.Http : request.Kind.Trim().ToLowerInvariant();
 
@@ -54,7 +56,8 @@ public static class RouteRules
                 paths,
                 vars,
                 methods,
-                methodScopes);
+                methodScopes,
+                identityMode);
         }
 
         var plugins = PluginValidator.ValidateAndNormalize(
@@ -63,7 +66,8 @@ public static class RouteRules
                 kind == RouteKinds.Stream ? PluginPositions.Stream : PluginPositions.Route,
                 protection == RouteProtections.ApiKey,
                 cluster.Scheme,
-                pluginSchemas.Select(kind == RouteKinds.Stream)));
+                pluginSchemas.Select(kind == RouteKinds.Stream),
+                policy));
 
         return new RouteValues(
             kind,
@@ -210,13 +214,43 @@ public static class RouteRules
         IReadOnlyList<RoutePathSpec> paths,
         IReadOnlyList<RouteConditionSpec> vars,
         HashSet<string> methods,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> methodScopes)
+        IReadOnlyDictionary<string, IReadOnlyList<string>> methodScopes,
+        string identityMode)
     {
         if (!RouteProtections.IsHttpRouteValid(protection) || protection == RouteProtections.Session)
         {
             throw BusinessErrorException.Invalid(
                 "invalid_protection",
-                "HTTP 路由的保护类型只能是 bearer、public 或 api_key。");
+                "HTTP 路由的保护类型只能是 bearer、public、api_key 或 native。");
+        }
+
+        if (protection == RouteProtections.Native && !GatewayIdentityModes.AllowsNative(identityMode))
+        {
+            throw BusinessErrorException.Invalid(
+                "native_protection_unavailable",
+                $"当前身份模式为 {identityMode}，native 保护类型只在 native 或 hybrid 模式下可用。");
+        }
+
+        if (protection is RouteProtections.Bearer or RouteProtections.ApiKey
+            && !GatewayIdentityModes.UsesCardo(identityMode))
+        {
+            throw BusinessErrorException.Invalid(
+                "cardo_protection_unavailable",
+                $"当前身份模式为 {identityMode}，bearer/api_key 只在 cardo 或 hybrid 模式下可用。");
+        }
+
+        if (protection == RouteProtections.Native && methodScopes.Count > 0)
+        {
+            throw BusinessErrorException.Invalid(
+                "native_scopes_not_allowed",
+                "native 路由不使用 Cardo 方法级 Scope；请在 APISIX 原生认证插件中配置授权。");
+        }
+
+        if (protection == RouteProtections.Native && request.ConsumerBinding is not null)
+        {
+            throw BusinessErrorException.Invalid(
+                "native_binding_not_allowed",
+                "native 路由不使用 Cardo 消费者绑定；请在 APISIX 原生认证插件中配置凭据。");
         }
 
         if (paths.Count == 0)
@@ -313,6 +347,13 @@ public static class RouteRules
         TrafficSplitSpec trafficSplit,
         ConsumerBindingSpec? binding)
     {
+        if (trafficSplit.Rules.Count > 0)
+        {
+            throw BusinessErrorException.Invalid(
+                "stream_traffic_split_unsupported",
+                "APISIX 的 traffic-split 只支持 HTTP，L4 路由不能配置分流规则。");
+        }
+
         if (protection != RouteProtections.Public)
         {
             throw BusinessErrorException.Invalid(

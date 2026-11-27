@@ -44,6 +44,7 @@ public sealed class CertificateSummaryService(
         var expired = statuses.Count(x => x == CertificateStatuses.Expired);
         var failed = statuses.Count(x => x == CertificateStatuses.Failed);
         var syncFailed = statuses.Count(x => x == CertificateStatuses.SyncFailed);
+        var syncPending = statuses.Count(x => x == CertificateStatuses.SyncPending);
 
         return new CertificateSummaryResponse(
             certificates.Count,
@@ -55,6 +56,7 @@ public sealed class CertificateSummaryService(
             failed,
             syncFailed,
             certificates.Count(x => CertificateLifecycle.IsIssuanceInProgress(x.Status)
-                                    || activeOrderCertificates.Contains(x.Id)));
+                                    || activeOrderCertificates.Contains(x.Id)),
+            syncPending);
     }
 }

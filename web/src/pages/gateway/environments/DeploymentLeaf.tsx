@@ -15,6 +15,7 @@ export function DeploymentLeaf({
   onProbe,
   onClone,
   onOffline,
+  onSecurity,
   probing,
 }: {
   deployment: DeploymentSummary;
@@ -27,6 +28,7 @@ export function DeploymentLeaf({
   onProbe: () => void;
   onClone: () => void;
   onOffline: () => void;
+  onSecurity: () => void;
 }) {
   const { t, lang } = useI18n();
   const labels = useGatewayLabels();
@@ -66,6 +68,17 @@ export function DeploymentLeaf({
         <div>
           <dt>{t("gateway.environments.streamProbedAt")}</dt>
           <dd className="tnum">{formatDateTime(deployment.streamProbedAt, lang)}</dd>
+        </div>
+        <div>
+          <dt>{t("gateway.security.identityMode")}</dt>
+          <dd>
+            {t(`gateway.security.mode.${deployment.identityMode}`)}
+            {deployment.unsafePluginsEnabled ? (
+              <span className="tag" style={{ marginLeft: 7 }}>
+                {t("gateway.security.unsafeEnabledTag")}
+              </span>
+            ) : null}
+          </dd>
         </div>
         <div>
           <dt>{t("gateway.environments.latency")}</dt>
@@ -128,7 +141,9 @@ export function DeploymentLeaf({
             <li>
               {t("gateway.environments.streamSupport")}: {labels.streamSupport(probe.streamSupported)}
             </li>
-            {probe.streamError || probe.error ? <li>{probe.streamError ?? probe.error}</li> : null}
+            {probe.streamError || probe.error || probe.catalogWarning ? (
+              <li>{probe.streamError ?? probe.error ?? probe.catalogWarning}</li>
+            ) : null}
           </ul>
         </div>
       ) : null}
@@ -146,6 +161,9 @@ export function DeploymentLeaf({
           </button>
           <button type="button" className="btn btn-small" onClick={onClone}>
             {t("gateway.environments.clone")}
+          </button>
+          <button type="button" className="btn btn-small" onClick={onSecurity}>
+            {t("gateway.security.title")}
           </button>
         </div>
       ) : null}

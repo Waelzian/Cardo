@@ -43,11 +43,13 @@ public sealed class RoutePolicyService(
         ValidateRouteId(routeId);
         await EnsureNotManagedAsync(routeId, cancellationToken);
 
-        if (!RouteProtections.IsValid(request.Protection))
+        var protection = request.Protection?.Trim().ToLowerInvariant() ?? string.Empty;
+
+        if (!RouteProtections.IsHttpRouteValid(protection) || protection == RouteProtections.Session)
         {
             throw BusinessErrorException.Invalid(
                 "invalid_protection",
-                "保护类型只能是 bearer、api_key、session 或 public。");
+                "保护类型只能是 bearer、api_key 或 public。");
         }
 
         var methodScopes = (request.MethodScopes ?? new Dictionary<string, IReadOnlyList<string>>())
@@ -63,7 +65,7 @@ public sealed class RoutePolicyService(
 
         string? resourceIdentifier = null;
 
-        if (request.Protection == RouteProtections.Bearer)
+        if (protection == RouteProtections.Bearer)
         {
             if (string.IsNullOrWhiteSpace(request.ResourceIdentifier)
                 || !CardoResourceIdentifiers.IsValid(request.ResourceIdentifier.Trim()))
@@ -90,6 +92,12 @@ public sealed class RoutePolicyService(
                     "scope_not_in_resource",
                     $"Scope {invalid} 不属于资源 {resource.DisplayName}。");
             }
+
+            // 无方法级 Scope 的 bearer 路由用显式 "*" 表示“任意方法只要求认证”。
+            if (methodScopes.Count == 0)
+            {
+                methodScopes["*"] = [];
+            }
         }
         else
         {
@@ -100,7 +108,7 @@ public sealed class RoutePolicyService(
         var policy = new GatewayRoutePolicy
         {
             RouteId = routeId,
-            Protection = request.Protection,
+            Protection = protection,
             ResourceIdentifier = resourceIdentifier,
             MethodScopes = Serialize(methodScopes),
             Enabled = request.Enabled,

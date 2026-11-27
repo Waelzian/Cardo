@@ -65,7 +65,7 @@ public sealed class ClusterService(
     {
         await deployments.FindAsync(deploymentId, cancellationToken);
         var values = ClusterRules.Validate(request);
-        await ValidateTlsCertificateAsync(values.TlsClientCertId, cancellationToken);
+        await ValidateTlsCertificateAsync(values.TlsClientCertId, deploymentId, cancellationToken);
         await EnsureNameAvailableAsync(deploymentId, null, values.Name, cancellationToken);
 
         var now = clock.UtcNow;
@@ -103,7 +103,7 @@ public sealed class ClusterService(
     {
         var cluster = await FindAsync(id, cancellationToken);
         var values = ClusterRules.Validate(request.Cluster);
-        await ValidateTlsCertificateAsync(values.TlsClientCertId, cancellationToken);
+        await ValidateTlsCertificateAsync(values.TlsClientCertId, cluster.DeploymentId, cancellationToken);
         await EnsureNameAvailableAsync(cluster.DeploymentId, id, values.Name, cancellationToken);
 
         RowVersion.Apply(db, cluster, request.Version);
@@ -281,6 +281,7 @@ public sealed class ClusterService(
 
     private async Task ValidateTlsCertificateAsync(
         Guid? certificateId,
+        Guid deploymentId,
         CancellationToken cancellationToken)
     {
         if (certificateId is not { } id)
@@ -289,8 +290,12 @@ public sealed class ClusterService(
         }
 
         var certificate = await db.GatewayCertificates
-                              .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
-                          ?? throw BusinessErrorException.NotFound("客户端证书");
+                              .FirstOrDefaultAsync(
+                                  x => x.Id == id && x.DeploymentId == deploymentId,
+                                  cancellationToken)
+                          ?? throw BusinessErrorException.Invalid(
+                              "invalid_client_certificate",
+                              "客户端证书不存在或不属于该部署。");
 
         if (certificate.Usage != CertificateUsages.Client)
         {

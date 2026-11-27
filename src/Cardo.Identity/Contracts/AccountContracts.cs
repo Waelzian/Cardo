@@ -35,7 +35,9 @@ public sealed record SessionResponse(
     DateTimeOffset LastSeenAt,
     DateTimeOffset ExpiresAt,
     DateTimeOffset AbsoluteExpiresAt,
-    bool IsCurrent);
+    bool IsCurrent,
+    bool Active,
+    bool Refreshable);
 
 public sealed record PasskeyResponse(
     Guid Id,

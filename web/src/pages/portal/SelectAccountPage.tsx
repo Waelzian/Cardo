@@ -29,6 +29,8 @@ export function SelectAccountPage() {
   const activate = useMutation({
     mutationFn: (userId: string) => authApi.activateAccount(userId),
     onSuccess: (result) => {
+      // 切换账号必须清空跨账号缓存，避免上一个账号的数据与权限残留。
+      queryClient.clear();
       setUser(result.user);
       queryClient.invalidateQueries({ queryKey: ["browser-accounts"] });
       continueAfterSwitch(result.user);
@@ -47,6 +49,7 @@ export function SelectAccountPage() {
   const remove = useMutation({
     mutationFn: (userId: string) => authApi.removeAccount(userId),
     onSuccess: (result) => {
+      queryClient.clear();
       setUser(result.activeUser);
       queryClient.invalidateQueries({ queryKey: ["browser-accounts"] });
       setRemoveTarget(null);

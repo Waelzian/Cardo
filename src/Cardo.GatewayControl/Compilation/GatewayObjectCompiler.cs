@@ -195,6 +195,12 @@ public static class GatewayObjectCompiler
                     ? [new ResourceDependency(SnapshotResourceKinds.ConsumerGroup, dependencyGroup.ToString())]
                     : []);
 
+            // native 模式不使用 Cardo 生成的 key-auth 凭据；保留消费者供 APISIX 原生认证插件使用。
+            if (!GatewayIdentityModes.UsesCardo(context.Input.IdentityMode))
+            {
+                continue;
+            }
+
             foreach (var credential in context.CredentialsByConsumer.GetValueOrDefault(consumer.Id) ?? [])
             {
                 if (!IsCredentialActive(credential))

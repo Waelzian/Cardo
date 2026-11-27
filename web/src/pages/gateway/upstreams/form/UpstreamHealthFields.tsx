@@ -1,6 +1,6 @@
 import { Field } from "@/components/layout/Field";
 import { useI18n } from "@/i18n/I18nProvider";
-import { HEALTH_CHECK_TYPES, type UpstreamFormState } from "./upstreamFormModel";
+import { healthTypesForScheme, type UpstreamFormState } from "./upstreamFormModel";
 import { UpstreamPassiveFields } from "./UpstreamPassiveFields";
 
 export function UpstreamHealthFields({
@@ -11,6 +11,8 @@ export function UpstreamHealthFields({
   patch: (value: Partial<UpstreamFormState>) => void;
 }) {
   const { t } = useI18n();
+  const healthTypes = healthTypesForScheme(state.scheme);
+  const showPath = state.healthCheckType !== "tcp";
 
   return (
     <>
@@ -22,6 +24,7 @@ export function UpstreamHealthFields({
             <input
               type="checkbox"
               checked={state.healthCheckEnabled}
+              disabled={state.scheme === "udp"}
               onChange={(event) => patch({ healthCheckEnabled: event.target.checked })}
             />
             <span>{t("gateway.upstreams.form.healthEnabled")}</span>
@@ -37,7 +40,7 @@ export function UpstreamHealthFields({
                   value={state.healthCheckType}
                   onChange={(event) => patch({ healthCheckType: event.target.value })}
                 >
-                  {HEALTH_CHECK_TYPES.map((type) => (
+                  {healthTypes.map((type) => (
                     <option key={type} value={type}>
                       {type}
                     </option>
@@ -46,15 +49,17 @@ export function UpstreamHealthFields({
               </div>
             </Field>
 
-            <Field label={t("gateway.upstreams.form.healthPath")} htmlFor="gateway-cluster-health-path">
-              <div className="field">
-                <input
-                  id="gateway-cluster-health-path"
-                  value={state.healthCheckPath}
-                  onChange={(event) => patch({ healthCheckPath: event.target.value })}
-                />
-              </div>
-            </Field>
+            {showPath ? (
+              <Field label={t("gateway.upstreams.form.healthPath")} htmlFor="gateway-cluster-health-path">
+                <div className="field">
+                  <input
+                    id="gateway-cluster-health-path"
+                    value={state.healthCheckPath}
+                    onChange={(event) => patch({ healthCheckPath: event.target.value })}
+                  />
+                </div>
+              </Field>
+            ) : null}
 
             <Field label={t("gateway.upstreams.form.healthInterval")} htmlFor="gateway-cluster-health-interval">
               <div className="field">

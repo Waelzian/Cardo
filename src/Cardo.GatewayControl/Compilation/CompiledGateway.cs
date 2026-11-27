@@ -8,6 +8,8 @@ namespace Cardo.GatewayControl.Compilation;
 
 public sealed record GatewayCompileInput(
     Guid DeploymentId,
+    string IdentityMode,
+    bool UnsafePluginsEnabled,
     string AuthorizeUrl,
     string EdgeSharedKey,
     IReadOnlyList<GatewayApplication> Applications,
@@ -26,7 +28,8 @@ public sealed record GatewayCompileInput(
     IReadOnlyDictionary<string, CatalogResource> Resources,
     IReadOnlyDictionary<string, JsonObject> PluginSchemas,
     IReadOnlyDictionary<string, JsonObject> StreamPluginSchemas,
-    IReadOnlyDictionary<string, string> PluginSecrets);
+    IReadOnlyDictionary<string, string> PluginSecrets,
+    PluginPolicySnapshot Policy);
 
 /// <summary>编译期产生的密钥；只进入 snapshot_secrets，不进入快照 body。</summary>
 public sealed record CompiledSecret(string Kind, string ResourceId, string FieldPath, string Value)
@@ -180,6 +183,20 @@ public static class SecretPaths
             }
 
             current = obj[segment.Name]!;
+        }
+    }
+
+    /// <summary>缺失路径视为已清除，不抛异常（clearPluginSecrets 可指向不存在的字段）。</summary>
+    public static bool TryRemove(JsonNode root, string path)
+    {
+        try
+        {
+            Remove(root, path);
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentOutOfRangeException)
+        {
+            return false;
         }
     }
 

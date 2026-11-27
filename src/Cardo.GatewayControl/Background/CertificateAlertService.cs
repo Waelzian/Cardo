@@ -274,6 +274,7 @@ public sealed class CertificateAlertService(
         CertificateStatuses.Expiring => "即将到期",
         CertificateStatuses.Expired => "已过期",
         CertificateStatuses.Failed => "签发失败",
+        CertificateStatuses.SyncPending => "待同步",
         CertificateStatuses.SyncFailed => "同步失败",
         _ => status,
     };

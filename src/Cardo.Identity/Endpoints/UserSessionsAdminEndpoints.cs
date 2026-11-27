@@ -29,28 +29,27 @@ public static class UserSessionsAdminEndpoints
         SessionStore sessions,
         CancellationToken cancellationToken)
     {
-        var rows = await sessions.ListActiveAsync(id, cancellationToken);
-        return Results.Ok(rows.Select(x => AccountContractMapper.ToResponse(x, null)).ToList());
+        var rows = await sessions.ListVisibleAsync(id, cancellationToken);
+        return Results.Ok(rows
+            .Select(x => AccountContractMapper.ToResponse(x.Session, null, x.Refreshable))
+            .ToList());
     }
 
     private static async Task<IResult> RevokeAsync(
         Guid id,
         Guid handle,
         ClaimsPrincipal principal,
-        SessionStore sessions,
-        TokenRevocationStore revocations,
+        SessionRevocationService revocations,
         AuditEventWriter audit,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        // 对外只接受 handle；只允许撤销属于路径用户的会话。
-        var sid = await sessions.RevokeByHandleAsync(handle, id, cancellationToken);
+        // 对外只接受 handle；只允许撤销属于路径用户的会话；会话与令牌同事务。
+        var sid = await revocations.RevokeByHandleAsync(handle, id, cancellationToken);
         if (sid is null)
         {
             return Results.NotFound();
         }
-
-        await revocations.RevokeBySessionAsync(sid.Value, cancellationToken);
 
         await audit.WriteAsync(
             "session.revoked",

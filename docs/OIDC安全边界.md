@@ -40,8 +40,8 @@ IdP 的协议安全边界是：在“TLS 由可信代理终止、数据库与管
 | 设备码/用户码滥用 | 8 位安全字符集；10 分钟有效；轮询间隔与 `slow_down`；显式批准；用户码尝试限流；一次性 | RFC 8628 | 用户被诱导输入攻击者的用户码 |
 | 同意钓鱼、授权疲劳 | 同意页展示客户端名称、资源、Scope；不允许通配 Scope；预授权只能由管理员配置并审计；设备流即使预授权也保留用户确认 | OIDC Core、产品基线 | 用户习惯性点“允许”；管理员创建恶意客户端 |
 | 签名密钥泄露、轮换 | 私钥加密存储；JWKS 只发公钥；`kid` 选择；双钥并存；旧钥保留至少 24 小时；轮换仅管理员可做并审计 | RFC 7517、基线 | 主机或密钥环被读取 |
-| CORS 配置错误 | 只允许已注册 SPA 回调地址的精确 origin；不用 `*`；不启用 credentials | RFC 6454、RFC 9700 | 管理员登记了不可信 origin |
-| 撤销级联、延迟 | 退出/停用/删除在单事务内撤销 session、access、refresh、device code；opaque token 判定即时；内部 JWT 延迟上界为有效期（阶段 4） | 基线、《数据访问约定》 | 阶段 2 单实例，多实例广播留到阶段 4/8 |
+| CORS 配置错误 | OIDC 端点只允许已注册 SPA 回调地址的精确 origin，不用 `*`、不启用 credentials；账户 API 的 CORS 允许 `X-Requested-With` 与账户方法，但跨源账户 API 只支持 Bearer，Cookie 会话限同源 | RFC 6454、RFC 9700 | 管理员登记了不可信 origin |
+| 撤销级联、延迟 | 会话撤销与派生令牌在同一事务内完成（自助/管理员/绝对过期/自助删因子统一走 `SessionRevocationService`）；撤销后新兑换的负缓存 ≤1 秒，已铸造内部 JWT 最迟在自身 `exp`（≤300 秒）失效；opaque token 判定按请求读库 | 基线、《数据访问约定》 | 单实例；多实例广播留到阶段 4/8 |
 | DoS、资源耗尽 | 请求体大小限制、超时、限流、过期码/令牌清理任务 | OWASP | 网络层 DDoS 由 Caddy/WAF 承担 |
 | 日志、审计泄露 | 令牌、密钥、授权码、PKCE verifier 一律不落日志；审计只记标识与摘要；管理操作与同意决策留痕 | 基线 | 数据库管理员可直接读审计表 |
 | 参数污染、注入 | 拒绝重复的安全参数；长度上限；错误描述转义；禁止 CRLF；不把客户端输入拼进 SQL/HTML | RFC 6749、OWASP | 实现层疏漏 |
@@ -161,7 +161,7 @@ userinfo 只返回该用户自己的身份 claims，不做业务授权。平台�
 
 交互认证成功后撤销同浏览器中**同一账号**的旧会话及其派生令牌，再签发新 `sid`，避免孤立会话与会话固定；浏览器中的其他账号会话保留（P3 修订，见[多账号同时登录方案](多账号同时登录方案.md)）。
 
-会话对外标识使用独立的 `handle`（`identity.sessions.handle`）：`/api/account/sessions` 与管理员会话列表只返回 handle，撤销按 handle 反查 sid；sid 只存在于 HttpOnly Cookie、服务端声明与内部查询。只有 `sessions.read` 的账号即使拿到列表也无法接管会话。Cookie 固定 `Secure`：本机通过 `http://localhost` 访问（浏览器视为安全上下文），非 localhost 必须 HTTPS。
+会话对外标识使用独立的 `handle`（`identity.sessions.handle`）：`/api/account/sessions` 与管理员会话列表只返回 handle，撤销按 handle 反查 sid；sid 只存在于 HttpOnly Cookie、服务端声明与内部查询。只有 `sessions.read` 的账号即使拿到列表也无法接管会话。会话列表包含“空闲已过期但 refresh 仍有效”的会话，并返回 `active`/`refreshable`，用户可直接撤销。Cookie 固定 `Secure`：本机通过 `http://localhost` 访问（浏览器视为安全上下文），非 localhost 必须 HTTPS。
 
 ## 8. offline_access
 
@@ -184,7 +184,7 @@ userinfo 只返回该用户自己的身份 claims，不做业务授权。平台�
 - `scopes_supported` 只列平台 Scope，不暴露业务资源 Scope 清单。
 - `groups` 只放 userinfo，不放大 ID Token。
 - `acr_values`、`claims`、`request` / `request_uri` 不支持；分别返回 `invalid_request`、`invalid_request`、`request_not_supported` / `request_uri_not_supported`。
-- MFA 策略变更不回溯已有会话；可用 `max_age` / `prompt=login` 强制重认证，或管理员撤销会话。
+- 安全设置变更会回溯存量会话：绝对寿命收紧后按 `created_at + 新寿命` 重新判定，已过期的会话与派生令牌撤销；MFA 策略收紧或因子被禁用时，无法满足新策略的用户的会话被撤销。当前操作者已通过 MFA，不受影响。可用 `max_age` / `prompt=login` 强制重认证。
 - client credentials 拒绝 `openid` 与 `offline_access`；userinfo 拒绝 client credentials 令牌。
 - refresh token 的 `resource` 不能改变；scope 只能收窄；复用检测有 10 秒宽限，宽限内返回 `invalid_grant` 但不撤销族。
 

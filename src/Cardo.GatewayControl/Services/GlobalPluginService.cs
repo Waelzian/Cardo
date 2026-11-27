@@ -18,7 +18,7 @@ public sealed class GlobalPluginService(
     CardoDbContext db,
     DeploymentService deployments,
     PluginSecretService pluginSecrets,
-    PluginSchemaStore pluginSchemas,
+    PluginPolicyService pluginPolicies,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -47,10 +47,11 @@ public sealed class GlobalPluginService(
     {
         await deployments.FindAsync(deploymentId, cancellationToken);
 
-        var schemas = await pluginSchemas.GetHttpSchemasAsync(deploymentId, cancellationToken);
+        var policy = await pluginPolicies.GetAsync(deploymentId, cancellationToken);
+        var schemas = policy.HttpSchemas;
         var plugins = PluginValidator.ValidateAndNormalize(
             request.Plugins?.ToJsonString(),
-            new PluginValidationContext(PluginPositions.Global, false, null, schemas));
+            new PluginValidationContext(PluginPositions.Global, false, null, schemas, policy));
 
         var now = clock.UtcNow;
         var row = await db.GatewayGlobalPlugins
@@ -77,7 +78,9 @@ public sealed class GlobalPluginService(
             plugins,
             schemas,
             request.ClearPluginSecrets,
-            cancellationToken);
+            cancellationToken,
+            policy,
+            PluginPositions.Global);
 
         row.Plugins = plugins.ToJsonString();
         row.UpdatedAt = now;

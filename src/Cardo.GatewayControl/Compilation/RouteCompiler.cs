@@ -68,9 +68,25 @@ public static class RouteCompiler
         }
 
         var kind = stream ? SnapshotResourceKinds.StreamRoute : SnapshotResourceKinds.Route;
+
+        // native 路由的认证在 APISIX 插件内完成，不进入边缘策略读模型。
+        if (route.Protection == RouteProtections.Native)
+        {
+            return null;
+        }
+
         var methodScopes = stream || route.Protection != RouteProtections.Bearer
             ? new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
             : RouteModelJson.ParseMethodScopes(route.MethodScopes);
+
+        // SEC-11：无方法级 Scope 的 bearer 路由显式写 *，与空映射/解析失败区分。
+        if (route.Protection == RouteProtections.Bearer && methodScopes.Count == 0)
+        {
+            methodScopes = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["*"] = [],
+            };
+        }
 
         return new CompiledRoutePolicy(
             routeId,
@@ -109,6 +125,43 @@ public static class RouteCompiler
             context.Block(
                 "unsupported_protection",
                 $"路由 {route.Name} 的保护类型 {route.Protection} 在 HTTP 路由中不受支持。",
+                "route",
+                routeId,
+                route.Name);
+            return false;
+        }
+
+        var identityMode = context.Input.IdentityMode;
+
+        if (route.Protection == RouteProtections.Native && !GatewayIdentityModes.AllowsNative(identityMode))
+        {
+            context.Block(
+                "native_protection_unavailable",
+                $"路由 {route.Name} 使用 native 保护，但当前身份模式为 {identityMode}。",
+                "route",
+                routeId,
+                route.Name);
+            return false;
+        }
+
+        if (route.Protection is RouteProtections.Bearer or RouteProtections.ApiKey
+            && !GatewayIdentityModes.UsesCardo(identityMode))
+        {
+            context.Block(
+                "cardo_protection_unavailable",
+                $"路由 {route.Name} 使用 {route.Protection} 保护，但当前身份模式为 {identityMode}。",
+                "route",
+                routeId,
+                route.Name);
+            return false;
+        }
+
+        if (route.Protection == RouteProtections.Native
+            && RouteModelJson.ParseMethodScopes(route.MethodScopes).Count > 0)
+        {
+            context.Block(
+                "native_scopes_not_allowed",
+                $"路由 {route.Name} 是 native 保护，不能配置 Cardo 方法级 Scope。",
                 "route",
                 routeId,
                 route.Name);
@@ -426,6 +479,17 @@ public static class RouteCompiler
             context.Block(
                 "invalid_server_port",
                 $"L4 路由 {route.Name} 必须填写 1 到 65535 的监听端口。",
+                "route",
+                routeId,
+                route.Name);
+            return false;
+        }
+
+        if (RouteModelJson.ParseTrafficSplit(route.TrafficSplit).Rules.Count > 0)
+        {
+            context.Block(
+                "stream_traffic_split_unsupported",
+                $"L4 路由 {route.Name} 不能配置 traffic-split；APISIX 只在 HTTP 子系统实现该插件。",
                 "route",
                 routeId,
                 route.Name);

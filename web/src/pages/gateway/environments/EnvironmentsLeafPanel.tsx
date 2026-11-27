@@ -22,6 +22,7 @@ export function EnvironmentsLeafPanel({
   onProbeDep,
   onCloneDep,
   onOfflineDep,
+  onSecurityDep,
 }: {
   tab: "environments" | "deployments";
   environment: GatewayEnvironment | null;
@@ -37,6 +38,7 @@ export function EnvironmentsLeafPanel({
   onProbeDep: () => void;
   onCloneDep: () => void;
   onOfflineDep: () => void;
+  onSecurityDep: () => void;
 }) {
   const { t } = useI18n();
 
@@ -66,6 +68,7 @@ export function EnvironmentsLeafPanel({
         onProbe={onProbeDep}
         onClone={onCloneDep}
         onOffline={onOfflineDep}
+        onSecurity={onSecurityDep}
       />
     );
   }

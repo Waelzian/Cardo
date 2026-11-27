@@ -80,6 +80,12 @@ const gateway: NavItem[] = [
     permission: "gateway.read",
   },
   {
+    to: "/gateway/plugin-packs",
+    labelKey: "nav.gatewayPluginPacks",
+    icon: Boxes,
+    permission: "gateway.read",
+  },
+  {
     to: "/gateway/releases",
     labelKey: "nav.gatewayReleases",
     icon: CloudUpload,

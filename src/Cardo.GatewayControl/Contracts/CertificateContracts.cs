@@ -45,7 +45,8 @@ public sealed record CertificateSummaryResponse(
     int Expired,
     int Failed,
     int SyncFailed,
-    int Issuing);
+    int Issuing,
+    int SyncPending);
 
 public sealed record CertificateUsageReference(
     Guid Id,

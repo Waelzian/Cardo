@@ -25,7 +25,12 @@ import type {
   PluginCatalog,
   PluginMetadataItem,
   PluginMetadataList,
+  PluginOverride,
+  PluginOverrideList,
+  PluginPack,
+  PluginPackList,
   PluginSchema,
+  UnsafePluginStatus,
   PrecheckResult,
   ReconcileRun,
   ReleaseDetail,
@@ -263,6 +268,11 @@ export const deploymentsApi = {
     request<CloneResult>(`/api/gateway/deployments/${id}/clone`, {
       method: "POST",
       body: JSON.stringify({ targetDeploymentId }),
+    }),
+  updateIdentityMode: (id: string, payload: { mode: string; version: string }) =>
+    request<DeploymentSummary>(`/api/gateway/deployments/${id}/identity-mode`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
     }),
 };
 
@@ -555,4 +565,73 @@ export const pluginCatalogApi = {
 
 export const gatewayResourcesApi = {
   list: () => request<GatewayResourceOption[]>("/api/gateway/resources"),
+};
+
+export const pluginPacksApi = {
+  list: () => request<PluginPackList>("/api/gateway/plugin-packs"),
+  get: (id: string) => request<PluginPack>(`/api/gateway/plugin-packs/${id}`),
+  create: (payload: Record<string, unknown>) =>
+    request<PluginPack>("/api/gateway/plugin-packs", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  update: (id: string, payload: Record<string, unknown>) =>
+    request<PluginPack>(`/api/gateway/plugin-packs/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  remove: (id: string) =>
+    request<void>(`/api/gateway/plugin-packs/${id}`, { method: "DELETE" }),
+  import: (manifest: string, replace: boolean) =>
+    request<PluginPack>("/api/gateway/plugin-packs/import", {
+      method: "POST",
+      body: JSON.stringify({ manifest, replace }),
+    }),
+};
+
+export const pluginOverridesApi = {
+  list: (deploymentId: string) =>
+    request<PluginOverrideList>(`/api/gateway/deployments/${deploymentId}/plugins/overrides`),
+  upsert: (deploymentId: string, plugin: string, payload: Record<string, unknown>) =>
+    request<PluginOverride>(
+      `/api/gateway/deployments/${deploymentId}/plugins/${encodeURIComponent(plugin)}/override`,
+      { method: "PUT", body: JSON.stringify(payload) },
+    ),
+  remove: (deploymentId: string, plugin: string) =>
+    request<void>(
+      `/api/gateway/deployments/${deploymentId}/plugins/${encodeURIComponent(plugin)}/override`,
+      { method: "DELETE" },
+    ),
+  enable: (deploymentId: string, plugin: string) =>
+    request<PluginOverride>(
+      `/api/gateway/deployments/${deploymentId}/plugins/${encodeURIComponent(plugin)}/enable`,
+      { method: "POST" },
+    ),
+  disable: (deploymentId: string, plugin: string) =>
+    request<PluginOverride>(
+      `/api/gateway/deployments/${deploymentId}/plugins/${encodeURIComponent(plugin)}/disable`,
+      { method: "POST" },
+    ),
+};
+
+export const unsafePluginsApi = {
+  get: (deploymentId: string) =>
+    request<UnsafePluginStatus>(
+      `/api/gateway/deployments/${deploymentId}/unsafe-plugins`,
+    ),
+  request: (deploymentId: string, note: string | null) =>
+    request<unknown>(`/api/gateway/deployments/${deploymentId}/unsafe-plugins/request`, {
+      method: "POST",
+      body: JSON.stringify({ note }),
+    }),
+  approve: (deploymentId: string, requestId: string) =>
+    request<UnsafePluginStatus>(
+      `/api/gateway/deployments/${deploymentId}/unsafe-plugins/approve`,
+      { method: "POST", body: JSON.stringify({ requestId }) },
+    ),
+  disable: (deploymentId: string) =>
+    request<UnsafePluginStatus>(
+      `/api/gateway/deployments/${deploymentId}/unsafe-plugins/disable`,
+      { method: "POST" },
+    ),
 };

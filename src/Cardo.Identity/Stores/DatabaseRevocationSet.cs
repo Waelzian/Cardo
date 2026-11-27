@@ -17,6 +17,9 @@ public sealed class DatabaseRevocationSet(
 {
     private static readonly TimeSpan SessionCacheTtl = TimeSpan.FromSeconds(5);
 
+    // 未撤销结果只缓存 1 秒，缩小撤销在多进程/多实例间的传播窗口。
+    private static readonly TimeSpan ActiveSessionCacheTtl = TimeSpan.FromSeconds(1);
+
     public async Task<bool> IsSessionRevokedAsync(Guid sid, CancellationToken cancellationToken)
     {
         var key = SessionKey(sid);
@@ -43,9 +46,12 @@ public sealed class DatabaseRevocationSet(
                       || row.ExpiresAt <= clock.UtcNow
                       || row.AbsoluteExpiresAt <= clock.UtcNow;
 
-        cache.Set(key, revoked, SessionCacheTtl);
+        cache.Set(key, revoked, revoked ? SessionCacheTtl : ActiveSessionCacheTtl);
         return revoked;
     }
+
+    public void MarkSessionRevoked(Guid sid)
+        => cache.Set(SessionKey(sid), true, SessionCacheTtl);
 
     public Task<bool> IsTokenRevokedAsync(string jti, CancellationToken cancellationToken)
         => Task.FromResult(

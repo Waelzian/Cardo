@@ -25,6 +25,8 @@ export interface AccountSessionInfo {
   expiresAt: string;
   absoluteExpiresAt: string;
   isCurrent: boolean;
+  active: boolean;
+  refreshable: boolean;
 }
 
 export interface PasskeyInfo {

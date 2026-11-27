@@ -1,5 +1,18 @@
 namespace Cardo.Data.Entities;
 
+public static class GatewayIdentityModes
+{
+    public const string Cardo = "cardo";
+    public const string Native = "native";
+    public const string Hybrid = "hybrid";
+
+    public static bool IsValid(string value) => value is Cardo or Native or Hybrid;
+
+    public static bool UsesCardo(string value) => value is Cardo or Hybrid;
+
+    public static bool AllowsNative(string value) => value is Native or Hybrid;
+}
+
 public static class DeploymentHealthStatuses
 {
     public const string Unknown = "unknown";
@@ -57,6 +70,12 @@ public sealed class GatewayDeployment
     public DateTimeOffset? LastHealthAt { get; set; }
 
     /// <summary>应运行的发布；漂移期望值来源。</summary>
+    /// <summary>取值见 <see cref="GatewayIdentityModes"/>；默认由 Cardo 身份链路保护。</summary>
+    public string IdentityMode { get; set; } = GatewayIdentityModes.Cardo;
+
+    /// <summary>是否允许配置会在数据面执行代码的不安全插件；开启需双人审批。</summary>
+    public bool UnsafePluginsEnabled { get; set; }
+
     public Guid? TargetReleaseId { get; set; }
 
     /// <summary>最近一次完全收敛的发布。</summary>

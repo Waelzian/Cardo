@@ -17,12 +17,19 @@ public sealed class GatewayCompilationService(
     CardoDbContext db,
     IResourceCatalog catalog,
     GatewayCompiler compiler,
-    PluginSchemaStore schemas,
+    PluginPolicyService pluginPolicies,
     GatewaySecretProtector protector,
     IOptions<IdentityEdgeOptions> options)
 {
     public async Task<CompiledGateway> CompileAsync(Guid deploymentId, CancellationToken cancellationToken)
     {
+        var deployment = await db.GatewayDeployments
+                             .AsNoTracking()
+                             .FirstOrDefaultAsync(
+                                 x => x.Id == deploymentId && x.DeletedAt == null,
+                                 cancellationToken)
+                         ?? throw BusinessErrorException.NotFound("网关部署");
+
         var applications = await db.GatewayApplications
             .Where(x => x.DeploymentId == deploymentId)
             .ToListAsync(cancellationToken);
@@ -67,8 +74,9 @@ public sealed class GatewayCompilationService(
         var resources = (await catalog.ListAsync(cancellationToken))
             .ToDictionary(x => x.Identifier, x => x, StringComparer.Ordinal);
 
-        var pluginSchemas = await schemas.GetAllAsync(deploymentId, cancellationToken);
-        var metadataSchemas = await schemas.GetMetadataSchemasAsync(deploymentId, cancellationToken);
+        var policy = await pluginPolicies.GetAsync(deploymentId, cancellationToken);
+        var pluginSchemas = new PluginSchemaSet(policy.HttpSchemas, policy.StreamSchemas);
+        var metadataSchemas = policy.MetadataSchemas;
 
         var certificatePairs = new Dictionary<Guid, IReadOnlyList<CertificatePair>>();
 
@@ -132,6 +140,8 @@ public sealed class GatewayCompilationService(
 
         return compiler.Compile(new GatewayCompileInput(
             deploymentId,
+            deployment.IdentityMode,
+            deployment.UnsafePluginsEnabled,
             options.Value.AuthorizeUrl,
             options.Value.EdgeSharedKey,
             applications,
@@ -150,6 +160,7 @@ public sealed class GatewayCompilationService(
             resources,
             pluginSchemas.Http,
             pluginSchemas.Stream,
-            pluginSecrets));
+            pluginSecrets,
+            policy));
     }
 }

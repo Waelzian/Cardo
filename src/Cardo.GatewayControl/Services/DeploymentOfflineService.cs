@@ -21,7 +21,7 @@ public sealed class DeploymentOfflineService(
     DeploymentService deployments,
     DeploymentCredentialStore credentials,
     ApisixObservedReader observedReader,
-    PluginSchemaStore pluginSchemas,
+    PluginPolicyService pluginPolicies,
     ApisixAdminClient apisix,
     ClusterLeaseStore leases,
     IServiceScopeFactory scopeFactory,
@@ -63,7 +63,7 @@ public sealed class DeploymentOfflineService(
                            "缺少部署 Admin/Viewer 凭据，无法下线数据面资源。");
 
             var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
-            var schemas = await pluginSchemas.GetAllAsync(id, cancellationToken);
+            var schemas = await pluginPolicies.GetSchemaSetAsync(id, cancellationToken);
             Dictionary<string, ObservedState> observed;
 
             try

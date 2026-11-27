@@ -19,15 +19,17 @@ public static class PluginCompiler
         List<ResourceDependency> dependencies)
     {
         var stream = route.Kind == RouteKinds.Stream;
+        var position = stream ? PluginPositions.Stream : PluginPositions.Route;
         var schemas = stream ? context.Input.StreamPluginSchemas : context.Input.PluginSchemas;
         var userPlugins = RouteModelJson.ParsePlugins(route.Plugins);
         var normalized = PluginValidator.ValidateAndNormalize(
             userPlugins.ToJsonString(),
             new PluginValidationContext(
-                stream ? PluginPositions.Stream : PluginPositions.Route,
+                position,
                 route.Protection == RouteProtections.ApiKey,
                 upstream.Scheme,
-                schemas));
+                schemas,
+                context.Input.Policy));
 
         ApplyEncryptFields(
             context,
@@ -37,15 +39,16 @@ public static class PluginCompiler
             route.Id.ToString(),
             normalized,
             schemas,
-            secrets);
+            secrets,
+            position);
 
-        if (!stream)
+        if (!stream && GatewayIdentityModes.UsesCardo(context.Input.IdentityMode))
         {
             ApplyProxyRewrite(normalized, route.Protection);
 
             if (route.Protection == RouteProtections.Bearer)
             {
-                ApplyForwardAuth(context, route, normalized);
+                ApplyForwardAuth(context, route, normalized, secrets);
             }
             else if (route.Protection == RouteProtections.ApiKey)
             {
@@ -53,7 +56,11 @@ public static class PluginCompiler
             }
         }
 
-        ApplyTrafficSplit(context, route, normalized, dependencies);
+        if (!stream)
+        {
+            ApplyTrafficSplit(context, route, normalized, dependencies);
+        }
+
         return normalized;
     }
 
@@ -70,7 +77,12 @@ public static class PluginCompiler
         var parsed = RouteModelJson.ParsePlugins(pluginsJson);
         var normalized = PluginValidator.ValidateAndNormalize(
             parsed.ToJsonString(),
-            new PluginValidationContext(position, false, upstreamScheme, context.Input.PluginSchemas));
+            new PluginValidationContext(
+                position,
+                false,
+                upstreamScheme,
+                context.Input.PluginSchemas,
+                context.Input.Policy));
 
         ApplyEncryptFields(
             context,
@@ -80,7 +92,8 @@ public static class PluginCompiler
             ownerId,
             normalized,
             context.Input.PluginSchemas,
-            secrets);
+            secrets,
+            position);
         return normalized;
     }
 
@@ -92,7 +105,8 @@ public static class PluginCompiler
         string resourceId,
         JsonObject plugins,
         IReadOnlyDictionary<string, JsonObject> schemas,
-        List<CompiledSecret> secrets)
+        List<CompiledSecret> secrets,
+        string position)
     {
         foreach (var pair in plugins.ToList())
         {
@@ -103,7 +117,8 @@ public static class PluginCompiler
 
             foreach (var field in PluginSupport.EncryptFields(
                          pair.Key,
-                         schemas.GetValueOrDefault(pair.Key)))
+                         schemas.GetValueOrDefault(pair.Key),
+                         context.Input.Policy.EncryptFieldsFor(pair.Key, position)))
             {
                 var stored = context.PluginSecret(ownerKind, ownerId, $"{pair.Key}.{field}");
                 var inline = SecretPaths.Read(instance, field);
@@ -156,7 +171,11 @@ public static class PluginCompiler
         plugins["proxy-rewrite"] = proxy;
     }
 
-    private static void ApplyForwardAuth(CompileContext context, GatewayRoute route, JsonObject plugins)
+    private static void ApplyForwardAuth(
+        CompileContext context,
+        GatewayRoute route,
+        JsonObject plugins,
+        List<CompiledSecret> secrets)
     {
         if (string.IsNullOrWhiteSpace(context.Input.EdgeSharedKey))
         {
@@ -175,8 +194,15 @@ public static class PluginCompiler
             ["X-Cardo-Route-Id"] = "$route_id",
             ["X-Cardo-Method"] = "$request_method",
             ["X-Request-Id"] = "$apisix_request_id",
-            ["X-Cardo-Edge-Key"] = context.Input.EdgeSharedKey,
+            ["X-Cardo-Edge-Key"] = SecretMarker.Generic,
         };
+
+        // GW-17：边缘共享密钥只进入 snapshot_secrets；body/步骤/观测保留指纹占位符。
+        secrets.Add(new CompiledSecret(
+            SnapshotResourceKinds.Route,
+            route.Id.ToString(),
+            "plugins.forward-auth.extra_headers.X-Cardo-Edge-Key",
+            context.Input.EdgeSharedKey));
 
         plugins["forward-auth"] = new JsonObject
         {

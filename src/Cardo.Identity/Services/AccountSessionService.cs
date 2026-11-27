@@ -4,9 +4,11 @@ using Cardo.Identity.Security;
 using Cardo.Identity.Stores;
 using Cardo.Shared.Abstractions;
 using Microsoft.AspNetCore.Http;
-using Npgsql;
 
 namespace Cardo.Identity.Services;
+
+/// <summary>RP 登出结果：Known 表示 sid 是否在 jar 中，Revoked 表示是否有活动会话被撤销。</summary>
+public sealed record EndSessionResult(bool Known, bool Revoked, bool WasActive);
 
 /// <summary>
 /// 浏览器内多账号的会话编排：列出、切换、移除与退出。
@@ -19,8 +21,7 @@ public sealed class AccountSessionService(
     SessionStore sessions,
     UserService users,
     PermissionService permissions,
-    TokenRevocationStore revocations,
-    NpgsqlDataSource dataSource,
+    SessionRevocationService revocations,
     IClock clock)
 {
     public async Task<IReadOnlyList<BrowserAccount>> ListAsync(
@@ -164,7 +165,7 @@ public sealed class AccountSessionService(
     /// RP-Initiated Logout：只撤销 hint 指向的会话。若它是活动会话，
     /// 按退出规则切换；否则不影响当前活动账号。
     /// </summary>
-    public async Task EndSessionAsync(
+    public async Task<EndSessionResult> EndSessionAsync(
         HttpContext context,
         Guid sid,
         Guid? ownerUserId,
@@ -173,33 +174,27 @@ public sealed class AccountSessionService(
         var entries = jar.Read(context);
         var wasActive = SessionCookie.Read(context) == sid;
 
-        await RevokeSessionAsync(sid, ownerUserId, cancellationToken);
+        var revoked = await RevokeSessionAsync(sid, ownerUserId, cancellationToken);
 
         var remaining = entries.Where(candidate => candidate.Sid != sid).ToList();
 
         if (wasActive)
         {
             await directory.ActivateNextAsync(context, remaining, cancellationToken);
-            return;
+            return new EndSessionResult(true, revoked, true);
         }
 
         if (remaining.Count != entries.Count)
         {
             await directory.WriteWithoutSessionsAsync(context, remaining, cancellationToken);
         }
+
+        return new EndSessionResult(remaining.Count != entries.Count, revoked, false);
     }
 
-    private async Task RevokeSessionAsync(
+    private Task<bool> RevokeSessionAsync(
         Guid sid,
         Guid? ownerUserId,
         CancellationToken cancellationToken)
-    {
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-
-        await sessions.RevokeAsync(sid, ownerUserId, cancellationToken, transaction);
-        await revocations.RevokeBySessionAsync(sid, cancellationToken, transaction);
-
-        await transaction.CommitAsync(cancellationToken);
-    }
+        => revocations.RevokeBySidAsync(sid, ownerUserId, cancellationToken);
 }

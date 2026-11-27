@@ -5,6 +5,8 @@ import {
   HASH_ONS,
   LOAD_BALANCERS,
   UPSTREAM_SCHEMES,
+  defaultHealthType,
+  healthTypesForScheme,
   type UpstreamFormState,
 } from "./upstreamFormModel";
 
@@ -51,7 +53,18 @@ export function UpstreamCoreFields({
             <select
               id="gateway-cluster-scheme"
               value={state.scheme}
-              onChange={(event) => patch({ scheme: event.target.value })}
+              onChange={(event) => {
+                const scheme = event.target.value;
+                const allowed = healthTypesForScheme(scheme);
+                patch({
+                  scheme,
+                  healthCheckEnabled: scheme === "udp" ? false : state.healthCheckEnabled,
+                  passiveHealthCheckEnabled: scheme === "udp" ? false : state.passiveHealthCheckEnabled,
+                  healthCheckType: allowed.includes(state.healthCheckType)
+                    ? state.healthCheckType
+                    : defaultHealthType(scheme),
+                });
+              }}
             >
               {UPSTREAM_SCHEMES.map((scheme) => (
                 <option key={scheme} value={scheme}>

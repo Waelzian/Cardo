@@ -24,7 +24,9 @@ public sealed class PluginSecretService(
         JsonObject plugins,
         IReadOnlyDictionary<string, JsonObject> schemas,
         IReadOnlyList<string>? clearPaths,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        PluginPolicySnapshot? policy = null,
+        string? position = null)
     {
         var existing = await db.GatewayPluginSecrets
             .Where(x => x.DeploymentId == deploymentId
@@ -62,7 +64,7 @@ public sealed class PluginSecretService(
 
             if (plugins[pluginName] is JsonObject instance)
             {
-                SecretPaths.Remove(instance, field);
+                SecretPaths.TryRemove(instance, field);
             }
         }
 
@@ -73,7 +75,10 @@ public sealed class PluginSecretService(
                 continue;
             }
 
-            var fields = PluginSupport.EncryptFields(pair.Key, schemas.GetValueOrDefault(pair.Key));
+            var fields = PluginSupport.EncryptFields(
+                pair.Key,
+                schemas.GetValueOrDefault(pair.Key),
+                policy?.EncryptFieldsFor(pair.Key, position));
 
             foreach (var field in fields)
             {
@@ -86,7 +91,7 @@ public sealed class PluginSecretService(
                     if (clearedPaths.Contains(path))
                     {
                         // 显式清除优先于“留空保持原值”。
-                        SecretPaths.Remove(instance, field);
+                        SecretPaths.TryRemove(instance, field);
                         continue;
                     }
 
@@ -99,7 +104,7 @@ public sealed class PluginSecretService(
                     }
                     else
                     {
-                        SecretPaths.Remove(instance, field);
+                        SecretPaths.TryRemove(instance, field);
                     }
 
                     continue;
@@ -165,7 +170,9 @@ public sealed class PluginSecretService(
         string targetOwnerId,
         JsonObject plugins,
         IReadOnlyDictionary<string, JsonObject> schemas,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        PluginPolicySnapshot? policy = null,
+        string? position = null)
     {
         var source = await db.GatewayPluginSecrets
             .Where(x => x.DeploymentId == sourceDeploymentId
@@ -180,7 +187,10 @@ public sealed class PluginSecretService(
                 continue;
             }
 
-            foreach (var field in PluginSupport.EncryptFields(pair.Key, schemas.GetValueOrDefault(pair.Key)))
+            foreach (var field in PluginSupport.EncryptFields(
+                         pair.Key,
+                         schemas.GetValueOrDefault(pair.Key),
+                         policy?.EncryptFieldsFor(pair.Key, position)))
             {
                 var path = $"{pair.Key}.{field}";
                 var row = source.FirstOrDefault(x => x.FieldPath == path);

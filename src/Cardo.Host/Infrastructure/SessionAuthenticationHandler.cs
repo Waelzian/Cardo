@@ -29,7 +29,7 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
     private readonly CardoDbContext db;
     private readonly PlatformSettingsStore settings;
     private readonly PermissionService permissions;
-    private readonly TokenRevocationStore revocations;
+    private readonly SessionRevocationService sessionRevocations;
     private readonly AuditEventWriter audit;
     private readonly AccountJarCookie jar;
     private readonly IClock clock;
@@ -42,7 +42,7 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
         CardoDbContext db,
         PlatformSettingsStore settings,
         PermissionService permissions,
-        TokenRevocationStore revocations,
+        SessionRevocationService sessionRevocations,
         AuditEventWriter audit,
         AccountJarCookie jar,
         IClock clock)
@@ -52,7 +52,7 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
         this.db = db;
         this.settings = settings;
         this.permissions = permissions;
-        this.revocations = revocations;
+        this.sessionRevocations = sessionRevocations;
         this.audit = audit;
         this.jar = jar;
         this.clock = clock;
@@ -87,13 +87,24 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
         var snapshot = await settings.GetAsync(cancellationToken);
         var permissionSnapshot = await permissions.GetAsync(user.Id, cancellationToken);
 
+        if (MfaPolicy.IsRequired(user, snapshot.Security)
+            && !SatisfiesMfa(session, snapshot.Security.Mfa))
+        {
+            ClearInvalidSession(session.Sid);
+            return AuthenticateResult.Fail("mfa_required");
+        }
+
         if (IsOverAbsoluteLifetime(session, permissionSnapshot, snapshot))
         {
             await ExpireAbsoluteAsync(session, user, permissionSnapshot, cancellationToken);
             return AuthenticateResult.Fail("session_absolute_expired");
         }
 
-        await RenewIfNeededAsync(session, snapshot, cancellationToken);
+        if (!await RenewIfNeededAsync(session, snapshot, cancellationToken))
+        {
+            ClearInvalidSession(session.Sid);
+            return AuthenticateResult.Fail("session_invalid");
+        }
 
         var claims = new List<Claim>
         {
@@ -152,6 +163,12 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
             return true;
         }
 
+        // 非管理员也按当前设置重算绝对寿命：设置收紧后无需等批量更新完成。
+        if (now >= session.CreatedAt + snapshot.Security.Session.AbsoluteLifetime)
+        {
+            return true;
+        }
+
         if (!permissionSnapshot.IsPlatformAdmin)
         {
             return false;
@@ -169,8 +186,7 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
     {
         var reason = permissionSnapshot.IsPlatformAdmin ? "admin_absolute" : "absolute";
 
-        await sessions.RevokeAsync(session.Sid, session.UserId, cancellationToken);
-        await revocations.RevokeBySessionAsync(session.Sid, cancellationToken);
+        await sessionRevocations.RevokeBySidAsync(session.Sid, session.UserId, cancellationToken);
         ClearInvalidSession(session.Sid);
 
         await audit.WriteAsync(
@@ -184,7 +200,7 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
             cancellationToken);
     }
 
-    private async Task RenewIfNeededAsync(
+    private async Task<bool> RenewIfNeededAsync(
         SessionRecord session,
         PlatformSettingsSnapshot snapshot,
         CancellationToken cancellationToken)
@@ -192,7 +208,7 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
         var now = clock.UtcNow;
         if (now - session.LastSeenAt < TouchInterval)
         {
-            return;
+            return true;
         }
 
         var expiresAt = now + snapshot.Security.Session.Lifetime;
@@ -201,11 +217,25 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
             expiresAt = session.AbsoluteExpiresAt;
         }
 
-        if (await sessions.TouchAsync(session.Sid, now, expiresAt, cancellationToken))
+        if (!await sessions.TouchAsync(session.Sid, now, expiresAt, cancellationToken))
         {
-            SessionCookie.Write(Context, session.Sid, expiresAt);
-            jar.Refresh(Context, session.Sid, expiresAt);
+            return false;
         }
+
+        SessionCookie.Write(Context, session.Sid, expiresAt);
+        jar.Refresh(Context, session.Sid, expiresAt);
+        return true;
+    }
+
+    private static bool SatisfiesMfa(SessionRecord session, MfaSettings mfa)
+    {
+        var hasTotp = mfa.TotpEnabled
+                      && session.Amr.Contains(AuthenticationMethodReferences.Totp, StringComparer.Ordinal);
+        var hasPasskey = mfa.PasskeyEnabled
+                         && mfa.PasskeySatisfiesMfa
+                         && session.Amr.Contains(AuthenticationMethodReferences.Passkey, StringComparer.Ordinal);
+
+        return hasTotp || hasPasskey;
     }
 
     private void ClearInvalidSession(Guid sid)

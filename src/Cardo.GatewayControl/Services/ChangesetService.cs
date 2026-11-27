@@ -88,11 +88,20 @@ public sealed class ChangesetService(
     {
         var before = Parse(beforeJson);
         var after = Parse(afterJson);
+        Normalize(before);
+        Normalize(after);
+        var beforeHasPluginMetadata = before.ContainsKey("pluginMetadata");
 
         var items = new List<ChangesetItem>();
 
         foreach (var (kind, property, nameProperty) in Collections)
         {
+            // 历史 baseline 没有 pluginMetadata；避免升级后首轮把全部元数据报成新增。
+            if (kind == "pluginMetadata" && !beforeHasPluginMetadata)
+            {
+                continue;
+            }
+
             var left = Map(before, property);
             var right = Map(after, property);
 
@@ -134,6 +143,7 @@ public sealed class ChangesetService(
         ("route", "routes", "name"),
         ("routeBinding", "bindings", "id"),
         ("globalPlugin", "globalPlugins", "name"),
+        ("pluginMetadata", "pluginMetadata", "plugin"),
     ];
 
     private static int KindOrder(string kind) => kind switch
@@ -148,8 +158,49 @@ public sealed class ChangesetService(
         "route" => 7,
         "routeBinding" => 8,
         "globalPlugin" => 9,
-        _ => 10,
+        "pluginMetadata" => 10,
+        _ => 11,
     };
+
+    /// <summary>
+    /// 历史 baseline 的双向规范化：证书状态/有效期与凭据撤销/过期属于系统噪声，
+    /// 不应在升级后产生一轮伪变更。
+    /// </summary>
+    private static void Normalize(JsonObject root)
+    {
+        if (root["certificates"] is JsonArray certificates)
+        {
+            foreach (var item in certificates.OfType<JsonObject>())
+            {
+                item.Remove("status");
+                item.Remove("expiresAt");
+            }
+        }
+
+        if (root["credentials"] is JsonArray credentials)
+        {
+            foreach (var item in credentials.OfType<JsonObject>().ToList())
+            {
+                if (item["revokedAt"] is not null)
+                {
+                    credentials.Remove(item);
+                    continue;
+                }
+
+                item.Remove("expiresAt");
+                item.Remove("revokedAt");
+            }
+        }
+
+        // id 仅用于索引；旧 baseline 没有该字段，不能参与内容比较。
+        if (root["pluginMetadata"] is JsonArray metadata)
+        {
+            foreach (var item in metadata.OfType<JsonObject>())
+            {
+                item.Remove("id");
+            }
+        }
+    }
 
     private static JsonObject Parse(string json)
     {
@@ -174,7 +225,8 @@ public sealed class ChangesetService(
 
         foreach (var item in array.OfType<JsonObject>())
         {
-            var id = item["id"]?.GetValue<string>();
+            // 旧 baseline 的 pluginMetadata 只有 plugin 字段，没有 id。
+            var id = item["id"]?.GetValue<string>() ?? item["plugin"]?.GetValue<string>();
             if (id is not null)
             {
                 result[id] = item;

@@ -11,6 +11,7 @@ public static class PlatformModule
     {
         services.AddMemoryCache();
         services.AddScoped<PlatformSettingsStore>();
+        services.AddScoped<IInitializationState, InitializationState>();
         services.AddScoped<AuditEventWriter>();
         services.AddScoped<DatabaseProbe>();
         services.AddSingleton<IEmailSender, SmtpEmailSender>();

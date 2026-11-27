@@ -1,6 +1,7 @@
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Identity.Security;
+using Cardo.Identity.Stores;
 using Cardo.Platform;
 using Cardo.Shared.Abstractions;
 
@@ -18,6 +19,7 @@ public sealed class TotpService(
     TotpSecretProtector protector,
     PendingTotpStore pending,
     PlatformSettingsStore settingsStore,
+    SessionRevocationService sessionRevocations,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -100,13 +102,24 @@ public sealed class TotpService(
         User user,
         Guid actorId,
         string? actorName,
+        Guid? currentSid,
         CancellationToken cancellationToken)
     {
         var credential = await users.FindTotpCredentialAsync(user.Id, cancellationToken)
                          ?? throw BusinessErrorException.NotFound("TOTP 绑定");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         db.Credentials.Remove(credential);
         await db.SaveChangesAsync(cancellationToken);
+
+        // 账号被盗后移除被污染的因子时，其他设备上的会话必须同时失效。
+        await sessionRevocations.RevokeAllExceptAsync(
+            user.Id,
+            currentSid,
+            cancellationToken,
+            transaction.AsNpgsql());
+
+        await transaction.CommitAsync(cancellationToken);
 
         await audit.WriteAsync(
             "user.mfa.totp.removed",

@@ -19,6 +19,14 @@ public static class PluginSupport
         "ext-plugin-pre-req", "ext-plugin-post-req", "ext-plugin-post-resp",
         "inspect", "public-api", "example-plugin", "grpc-transcode",
         "ai", "openwhisk", "openfunction", "aws-lambda", "azure-functions",
+        "openapi-to-mcp", "exit-transformer", "server-info", "node-status",
+    ];
+
+    /// <summary>默认关闭、可在部署级开关下开放的高风险插件；开启需双人审批。</summary>
+    public static readonly IReadOnlyList<string> Unsafe =
+    [
+        "serverless-pre-function", "serverless-post-function",
+        "ext-plugin-pre-req", "ext-plugin-post-req", "ext-plugin-post-resp",
     ];
 
     public static readonly IReadOnlyList<AuthPlugin> IdentityCovered =
@@ -63,10 +71,14 @@ public static class PluginSupport
         ["limit-req"] = ["redis_password"],
         ["limit-conn"] = ["redis_password"],
         ["limit-count"] = ["redis_password", "sentinel_password"],
+        ["forward-auth"] = ["extra_headers.X-Cardo-Edge-Key"],
     };
 
     /// <summary>插件 schema 的 encrypt_fields 与类型化静态表合并；这些字段按密钥处理。</summary>
-    public static IReadOnlyList<string> EncryptFields(string pluginName, System.Text.Json.Nodes.JsonObject? schema)
+    public static IReadOnlyList<string> EncryptFields(
+        string pluginName,
+        System.Text.Json.Nodes.JsonObject? schema,
+        IEnumerable<string>? additional = null)
     {
         var fields = new List<string>();
 
@@ -83,10 +95,21 @@ public static class PluginSupport
             fields.AddRange(staticFields);
         }
 
+        if (additional is not null)
+        {
+            fields.AddRange(additional.Where(x => !string.IsNullOrWhiteSpace(x)));
+        }
+
         return fields.Distinct(StringComparer.Ordinal).ToList();
     }
 
     public static bool IsRejected(string name) => Rejected.Contains(name, StringComparer.Ordinal);
+
+    public static bool IsUnsafe(string name) => Unsafe.Contains(name, StringComparer.Ordinal);
+
+    /// <summary>拒绝清单永久关闭；不安全插件只在部署开关打开时开放。</summary>
+    public static bool IsRejected(string name, bool unsafeEnabled)
+        => IsRejected(name) || (IsUnsafe(name) && !unsafeEnabled);
 
     public static bool IsIdentityCovered(string name) => AuthByName.ContainsKey(name);
 
@@ -160,14 +183,25 @@ public static class PluginSupport
     };
 
     /// <summary>按插件名与位置过滤，禁止把插件挂到不工作的位置。</summary>
-    public static void EnsurePosition(string name, string position)
+    public static void EnsurePosition(
+        string name,
+        string position,
+        PluginPolicySnapshot? policy = null)
     {
-        if (IsRejected(name))
+        if (IsRejected(name, policy?.UnsafePluginsEnabled ?? false))
         {
             throw InvalidField(name, $"插件 {name} 不在开放范围内。");
         }
 
-        if (IsIdentityCovered(name))
+        if (policy?.Find(name, position) is { Enabled: false })
+        {
+            throw InvalidField(name, $"插件 {name} 已被该部署的目录覆盖禁用。");
+        }
+
+        // cardo 模式下认证插件由身份链路覆盖；native/hybrid 下允许并给出绕过审计警告。
+        var identityCoveredBlocked = IsIdentityCovered(name) && (policy is null || policy.UsesCardo);
+
+        if (identityCoveredBlocked)
         {
             throw InvalidField(name, $"插件 {name} 由 Cardo 身份链路覆盖，不能单独配置。");
         }
@@ -188,7 +222,9 @@ public static class PluginSupport
             throw InvalidField(name, $"插件 {name} 不允许挂在消费者组。");
         }
 
-        if (!AllowsPosition(name, position))
+        var positions = policy?.Positions(name, position) ?? Positions(name);
+
+        if (!positions.Contains(position, StringComparer.Ordinal))
         {
             throw InvalidField(name, $"插件 {name} 不能挂在 {position}。");
         }

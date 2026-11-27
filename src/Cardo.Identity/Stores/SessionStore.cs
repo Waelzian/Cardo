@@ -251,6 +251,41 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
     }
 
     /// <summary>
+    /// 会话页可见集合：未撤销且绝对未过期，包含空闲过期但 refresh 仍可用的会话。
+    /// 账号切换仍只使用 <see cref="ListActiveAsync"/>。
+    /// </summary>
+    public async Task<IReadOnlyList<SessionVisibility>> ListVisibleAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        const string sql = $"""
+            SELECT {SelectColumns},
+                EXISTS (
+                    SELECT 1
+                    FROM identity.refresh_tokens t
+                    WHERE t.sid = identity.sessions.sid
+                      AND t.revoked_at IS NULL
+                      AND t.used_at IS NULL
+                      AND t.expires_at > now()
+                ) AS refreshable
+            FROM identity.sessions
+            WHERE user_id = @userId AND revoked_at IS NULL
+              AND absolute_expires_at > now()
+            ORDER BY last_seen_at DESC
+            """;
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var rows = await connection.QueryAsync<VisibleSessionRow>(new CommandDefinition(
+            sql,
+            new { userId },
+            cancellationToken: cancellationToken));
+
+        return rows
+            .Select(x => new SessionVisibility(x.ToRecord(), x.Refreshable))
+            .ToList();
+    }
+
+    /// <summary>
     /// 结束单个会话。<paramref name="ownerUserId"/> 为空表示管理员操作，
     /// 否则只有会话所属用户本人可以结束。
     /// </summary>
@@ -379,7 +414,14 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
             cancellationToken: cancellationToken));
     }
 
-    internal sealed class SessionRow
+    public sealed record SessionVisibility(SessionRecord Session, bool Refreshable);
+
+    internal sealed class VisibleSessionRow : SessionRow
+    {
+        public bool Refreshable { get; set; }
+    }
+
+    internal class SessionRow
     {
         public Guid Sid { get; set; }
 

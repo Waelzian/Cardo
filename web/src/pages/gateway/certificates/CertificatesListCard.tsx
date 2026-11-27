@@ -78,6 +78,7 @@ export function CertificatesListCard({
                 <option value="expiring">{t("gateway.certificates.status.expiring")}</option>
                 <option value="expired">{t("gateway.certificates.status.expired")}</option>
                 <option value="failed">{t("gateway.certificates.status.failed")}</option>
+                <option value="sync_pending">{t("gateway.certificates.status.syncPending")}</option>
                 <option value="sync_failed">{t("gateway.certificates.status.syncFailed")}</option>
                 <option value="issuing">{t("gateway.certificates.status.issuing")}</option>
               </select>

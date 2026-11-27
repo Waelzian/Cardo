@@ -97,12 +97,23 @@ public static class ClusterRules
         }
 
         var healthType = string.IsNullOrWhiteSpace(request.HealthCheckType)
-            ? HealthCheckTypes.Http
+            ? HealthCheckTypes.DefaultForScheme(scheme)
             : request.HealthCheckType.Trim().ToLowerInvariant();
 
         if (!HealthCheckTypes.IsValid(healthType))
         {
             throw BusinessErrorException.Invalid("invalid_health_type", "健康检查类型只能是 http、https 或 tcp。");
+        }
+
+        if ((request.HealthCheckEnabled || request.PassiveHealthCheckEnabled)
+            && !HealthCheckTypes.IsAllowedForScheme(scheme, healthType))
+        {
+            throw BusinessErrorException.Invalid(
+                "health_check_scheme_mismatch",
+                scheme == UpstreamSchemes.Udp
+                    ? "UDP 上游不支持主动/被动健康检查。"
+                    : $"上游 scheme={scheme} 不能使用 {healthType} 健康检查；"
+                      + $"请使用 {HealthCheckTypes.DefaultForScheme(scheme)} 或兼容类型。");
         }
 
         var healthPath = GatewayValidation.OptionalText(request.HealthCheckPath, 255, "健康检查路径") ?? "/";

@@ -121,9 +121,7 @@ ${item.summary}`}
           <span className="shelf-item-title">{item.title}</span>
           <span className="shelf-item-code">{item.name}</span>
           <PluginBadges name={item.name} max={1} className="shelf-item-badges" />
-          {item.blocked && item.note ? (
-            <span className="shelf-item-note">{item.note}</span>
-          ) : null}
+          {item.note ? <span className="shelf-item-note">{item.note}</span> : null}
         </span>
       </button>
       <button

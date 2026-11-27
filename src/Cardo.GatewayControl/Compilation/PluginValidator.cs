@@ -10,7 +10,8 @@ public sealed record PluginValidationContext(
     string Position,
     bool ApiKeyProtection,
     string? UpstreamScheme,
-    IReadOnlyDictionary<string, JsonObject> Schemas);
+    IReadOnlyDictionary<string, JsonObject> Schemas,
+    PluginPolicySnapshot? Policy = null);
 
 /// <summary>
 /// 插件配置的保存期校验：位置、拒绝清单、类型化字段、schema 驱动插件的基础类型/必填，
@@ -51,7 +52,7 @@ public static class PluginValidator
                 throw Invalid("插件元数据 _meta 不开放配置。");
             }
 
-            PluginSupport.EnsurePosition(name, context.Position);
+            PluginSupport.EnsurePosition(name, context.Position, context.Policy);
 
             if (PluginSupport.IsSystemGenerated(name) && name != "proxy-rewrite")
             {
@@ -71,7 +72,8 @@ public static class PluginValidator
             var typed = PluginCatalog.Find(name);
             JsonObject value;
 
-            if (typed is not null)
+            // stream 位置同名插件可能使用不同的 schema/字段集；类型化定义不支持该位置时按 schema 驱动。
+            if (typed is not null && typed.Positions.Contains(context.Position, StringComparer.Ordinal))
             {
                 var leaves = Flatten(name, instance, typed);
                 ValidateFields(name, typed, leaves, context, instance);
@@ -99,6 +101,8 @@ public static class PluginValidator
                 JsonSchemaLite.Validate(name, value, schema);
             }
 
+            ValidateRegexFields(name, value);
+
             if (PluginSupport.RequiresConsumer(name) && context.ApiKeyProtection
                 && name == "consumer-restriction")
             {
@@ -123,6 +127,75 @@ public static class PluginValidator
         }
 
         return normalized;
+    }
+
+    /// <summary>插件正则字段复用路由正则的 ReDoS 门槛，避免保存后才由 APISIX 拒绝。</summary>
+    private static void ValidateRegexFields(string pluginName, JsonObject value)
+    {
+        switch (pluginName)
+        {
+            case "uri-blocker":
+                ValidateStringArray(value["block_rules"]);
+                break;
+            case "proxy-rewrite":
+            case "redirect":
+                ValidateRegexPairs(value["regex_uri"]);
+                break;
+            case "response-rewrite":
+                if (value["filters"] is JsonArray filters)
+                {
+                    foreach (var filter in filters.OfType<JsonObject>())
+                    {
+                        ValidateRegex(filter["regex"]);
+                    }
+                }
+
+                break;
+            case "cors":
+                ValidateStringArray(value["allow_origins_by_regex"]);
+                ValidateStringArray(value["timing_allow_origins_by_regex"]);
+                break;
+        }
+    }
+
+    private static void ValidateStringArray(JsonNode? node)
+    {
+        if (node is not JsonArray array)
+        {
+            return;
+        }
+
+        foreach (var item in array)
+        {
+            ValidateRegex(item);
+        }
+    }
+
+    private static void ValidateRegexPairs(JsonNode? node)
+    {
+        if (node is not JsonArray array)
+        {
+            return;
+        }
+
+        // regex_uri 为 [pattern, replacement, pattern, replacement, ...]。
+        for (var i = 0; i < array.Count; i += 2)
+        {
+            ValidateRegex(array[i]);
+        }
+    }
+
+    private static void ValidateRegex(JsonNode? node)
+    {
+        if (node is not JsonValue value || !value.TryGetValue<string>(out var pattern))
+        {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(pattern))
+        {
+            RouteExpression.ValidateRegex(pattern);
+        }
     }
 
     /// <summary>把点路径字段展开成 APISIX 需要的嵌套结构；只展开目录内已知字段。</summary>
@@ -560,7 +633,91 @@ public static class PluginValidator
 public static class JsonSchemaLite
 {
     public static void Validate(string pluginName, JsonNode instance, JsonObject schema)
-        => ValidateNode(pluginName, instance, schema, "");
+        => ValidateNode(pluginName, instance, ResolveRefs(schema), "");
+
+    /// <summary>展开本地 $ref（#/definitions、#/$defs）；循环引用保留原样由类型校验兜底。</summary>
+    private static JsonObject ResolveRefs(JsonObject root)
+        => ResolveNode(root, root, new HashSet<string>(StringComparer.Ordinal)) as JsonObject ?? root;
+
+    private static JsonNode? ResolveNode(JsonNode? node, JsonObject root, HashSet<string> seen)
+    {
+        if (node is JsonObject obj)
+        {
+            if (obj["$ref"] is JsonValue refValue
+                && refValue.TryGetValue<string>(out var reference)
+                && reference.StartsWith("#/", StringComparison.Ordinal))
+            {
+                if (!seen.Add(reference))
+                {
+                    return obj.DeepClone();
+                }
+
+                var target = ResolvePointer(root, reference);
+
+                if (target is not JsonObject targetObject)
+                {
+                    return obj.DeepClone();
+                }
+
+                var merged = (JsonObject)targetObject.DeepClone();
+
+                foreach (var pair in obj.Where(x => x.Key != "$ref"))
+                {
+                    merged[pair.Key] = ResolveNode(pair.Value?.DeepClone(), root, seen);
+                }
+
+                return ResolveNode(merged, root, seen);
+            }
+
+            var result = new JsonObject();
+
+            foreach (var pair in obj)
+            {
+                result[pair.Key] = ResolveNode(pair.Value?.DeepClone(), root, seen);
+            }
+
+            return result;
+        }
+
+        if (node is JsonArray array)
+        {
+            var result = new JsonArray();
+
+            foreach (var item in array)
+            {
+                result.Add(ResolveNode(item?.DeepClone(), root, seen));
+            }
+
+            return result;
+        }
+
+        return node?.DeepClone();
+    }
+
+    private static JsonNode? ResolvePointer(JsonObject root, string reference)
+    {
+        JsonNode? current = root;
+
+        foreach (var segment in reference[2..].Split('/'))
+        {
+            var name = segment.Replace("~1", "/", StringComparison.Ordinal)
+                .Replace("~0", "~", StringComparison.Ordinal);
+            current = current switch
+            {
+                JsonObject obj => obj[name],
+                JsonArray array when int.TryParse(name, out var index) && index < array.Count =>
+                    array[index],
+                _ => null,
+            };
+
+            if (current is null)
+            {
+                return null;
+            }
+        }
+
+        return current;
+    }
 
     private static void ValidateNode(string pluginName, JsonNode? instance, JsonObject schema, string path)
     {
@@ -599,6 +756,19 @@ public static class JsonSchemaLite
             }
         }
 
+        if (schema["allOf"] is JsonArray allOf)
+        {
+            foreach (var candidate in allOf.OfType<JsonObject>())
+            {
+                ValidateNode(pluginName, instance, candidate, path);
+            }
+        }
+
+        if (schema["not"] is JsonObject notSchema && Matches(pluginName, instance, notSchema, path))
+        {
+            throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 命中禁止的形式。");
+        }
+
         if (schema["anyOf"] is JsonArray anyOf)
         {
             if (!anyOf.OfType<JsonObject>().Any(candidate => Matches(pluginName, instance, candidate, path)))
@@ -611,9 +781,12 @@ public static class JsonSchemaLite
 
         if (schema["oneOf"] is JsonArray oneOf)
         {
-            if (!oneOf.OfType<JsonObject>().Any(candidate => Matches(pluginName, instance, candidate, path)))
+            var matches = oneOf.OfType<JsonObject>()
+                .Count(candidate => Matches(pluginName, instance, candidate, path));
+
+            if (matches != 1)
             {
-                throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 不符合任何允许的形式。");
+                throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 必须恰好符合一种形式。");
             }
 
             return;
@@ -669,11 +842,23 @@ public static class JsonSchemaLite
             throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 必须是对象。");
         }
 
+        if (schema["minProperties"] is JsonValue minProperties
+            && obj.Count < minProperties.GetValue<int>())
+        {
+            throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 至少需要 {minProperties.GetValue<int>()} 个字段。");
+        }
+
+        if (schema["maxProperties"] is JsonValue maxProperties
+            && obj.Count > maxProperties.GetValue<int>())
+        {
+            throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 最多允许 {maxProperties.GetValue<int>()} 个字段。");
+        }
+
         if (schema["required"] is JsonArray required)
         {
             foreach (var name in required.Select(x => x?.GetValue<string>()).OfType<string>())
             {
-                if (!obj.ContainsKey(name))
+                if (!obj.TryGetPropertyValue(name, out var value) || IsEmpty(value))
                 {
                     throw InvalidField(pluginName, JoinPath(path, name), $"插件 {pluginName} 的 {Display(JoinPath(path, name))} 不能为空。");
                 }
@@ -692,6 +877,14 @@ public static class JsonSchemaLite
             if (properties?[pair.Key] is JsonObject childSchema)
             {
                 ValidateNode(pluginName, pair.Value, childSchema, JoinPath(path, pair.Key));
+                continue;
+            }
+
+            if (properties is not null
+                && schema["patternProperties"] is not JsonObject
+                && schema["additionalProperties"] is JsonObject additionalSchema)
+            {
+                ValidateNode(pluginName, pair.Value, additionalSchema, JoinPath(path, pair.Key));
                 continue;
             }
 
@@ -722,11 +915,42 @@ public static class JsonSchemaLite
             throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 至少需要 {min.GetValue<int>()} 项。");
         }
 
+        if (schema["maxItems"] is JsonValue maxItems && array.Count > maxItems.GetValue<int>())
+        {
+            throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 最多允许 {maxItems.GetValue<int>()} 项。");
+        }
+
+        if (schema["uniqueItems"] is JsonValue unique
+            && unique.TryGetValue<bool>(out var requireUnique)
+            && requireUnique)
+        {
+            for (var i = 0; i < array.Count; i++)
+            {
+                for (var j = i + 1; j < array.Count; j++)
+                {
+                    if (JsonNode.DeepEquals(array[i], array[j]))
+                    {
+                        throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 不能包含重复项。");
+                    }
+                }
+            }
+        }
+
         if (schema["items"] is JsonObject itemSchema)
         {
             for (var i = 0; i < array.Count; i++)
             {
                 ValidateNode(pluginName, array[i], itemSchema, path.Length == 0 ? $"[{i}]" : $"{path}[{i}]");
+            }
+        }
+        else if (schema["items"] is JsonArray itemSchemas)
+        {
+            for (var i = 0; i < array.Count && i < itemSchemas.Count; i++)
+            {
+                if (itemSchemas[i] is JsonObject item)
+                {
+                    ValidateNode(pluginName, array[i], item, path.Length == 0 ? $"[{i}]" : $"{path}[{i}]");
+                }
             }
         }
     }
@@ -756,6 +980,31 @@ public static class JsonSchemaLite
         if (schema["maxLength"] is JsonValue max && text.Length > max.GetValue<int>())
         {
             throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 长度超限。");
+        }
+
+        if (schema["pattern"] is JsonValue patternValue
+            && patternValue.TryGetValue<string>(out var pattern)
+            && pattern.Length > 0)
+        {
+            try
+            {
+                if (!System.Text.RegularExpressions.Regex.IsMatch(
+                        text,
+                        pattern,
+                        System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+                        TimeSpan.FromMilliseconds(100)))
+                {
+                    throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 格式不匹配。");
+                }
+            }
+            catch (ArgumentException)
+            {
+                throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 的 schema 正则不合法。");
+            }
+            catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+            {
+                throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 校验超时。");
+            }
         }
     }
 
@@ -798,6 +1047,63 @@ public static class JsonSchemaLite
         {
             throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 大于最大值。");
         }
+
+        ValidateExclusive(pluginName, schema, path, number, "exclusiveMinimum", isMinimum: true);
+        ValidateExclusive(pluginName, schema, path, number, "exclusiveMaximum", isMinimum: false);
+
+        if (schema["multipleOf"] is JsonValue multiple && multiple.TryGetValue<double>(out var factor) && factor > 0)
+        {
+            var quotient = number / factor;
+
+            if (Math.Abs(quotient - Math.Round(quotient)) > 1e-9)
+            {
+                throw InvalidField(pluginName, path, $"插件 {pluginName} 的 {Display(path)} 必须是 {factor} 的倍数。");
+            }
+        }
+    }
+
+    private static void ValidateExclusive(
+        string pluginName,
+        JsonObject schema,
+        string path,
+        double number,
+        string keyword,
+        bool isMinimum)
+    {
+        if (schema[keyword] is not JsonValue value)
+        {
+            return;
+        }
+
+        double threshold;
+
+        if (value.TryGetValue<bool>(out var enabled))
+        {
+            if (!enabled)
+            {
+                return;
+            }
+
+            var baseKeyword = isMinimum ? "minimum" : "maximum";
+
+            if (schema[baseKeyword] is not JsonValue baseValue
+                || !TryGetDouble(baseValue, out threshold))
+            {
+                return;
+            }
+        }
+        else if (!TryGetDouble(value, out threshold))
+        {
+            return;
+        }
+
+        if (isMinimum ? number <= threshold : number >= threshold)
+        {
+            throw InvalidField(
+                pluginName,
+                path,
+                $"插件 {pluginName} 的 {Display(path)} 必须{(isMinimum ? "大于" : "小于")} {threshold}。");
+        }
     }
 
     private static bool IfMatches(JsonNode instance, JsonObject schema)
@@ -835,6 +1141,12 @@ public static class JsonSchemaLite
 
         return true;
     }
+
+    private static bool IsEmpty(JsonNode? value)
+        => value is null
+           || (value is JsonValue jsonValue
+               && jsonValue.TryGetValue<string>(out var text)
+               && string.IsNullOrWhiteSpace(text));
 
     private static string JoinPath(string path, string name)
         => path.Length == 0 ? name : $"{path}.{name}";

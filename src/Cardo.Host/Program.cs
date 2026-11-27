@@ -234,6 +234,13 @@ static async Task ApplyMigrationsAsync(WebApplication app)
     }
     catch (Exception ex)
     {
-        logger.LogWarning(ex, "数据库迁移失败，平台将以未初始化状态启动。");
+        if (app.Environment.IsDevelopment())
+        {
+            logger.LogWarning(ex, "数据库迁移失败，开发环境以未初始化状态启动。");
+            return;
+        }
+
+        logger.LogCritical(ex, "数据库迁移失败，非开发环境拒绝带病启动。");
+        throw;
     }
 }

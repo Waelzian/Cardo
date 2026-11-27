@@ -31,7 +31,10 @@ public static class RouteProtections
     public const string Public = "public";
     public const string ApiKey = "api_key";
 
-    public static bool IsValid(string value) => value is Bearer or Session or Public or ApiKey;
+    /// <summary>由 APISIX 原生认证插件保护；仅 native/hybrid 模式使用。</summary>
+    public const string Native = "native";
 
-    public static bool IsHttpRouteValid(string value) => value is Bearer or Public or ApiKey;
+    public static bool IsValid(string value) => value is Bearer or Session or Public or ApiKey or Native;
+
+    public static bool IsHttpRouteValid(string value) => value is Bearer or Public or ApiKey or Native;
 }

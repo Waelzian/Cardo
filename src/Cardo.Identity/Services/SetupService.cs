@@ -17,6 +17,7 @@ public sealed class SetupService(
     UserService users,
     RoleService roles,
     PlatformSettingsStore settingsStore,
+    IInitializationState initialization,
     DatabaseProbe probe,
     IEmailSender emailSender,
     AuditEventWriter audit,
@@ -27,9 +28,8 @@ public sealed class SetupService(
     // "CARDOSET" 的 ASCII 十六进制，用作初始化写入的事务级 advisory lock。
     private const long SetupLockKey = 0x434152444F534554;
 
-    public async Task<bool> IsInitializedAsync(CancellationToken cancellationToken)
-        => await settingsStore.IsInitializedAsync(cancellationToken)
-           || await db.Users.AnyAsync(cancellationToken);
+    public Task<bool> IsInitializedAsync(CancellationToken cancellationToken)
+        => initialization.IsInitializedAsync(cancellationToken);
 
     public async Task<SetupStatusResponse> GetStatusAsync(CancellationToken cancellationToken)
     {

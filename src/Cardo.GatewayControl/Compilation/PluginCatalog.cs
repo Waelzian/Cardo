@@ -119,10 +119,10 @@ public static class PluginCatalog
                     "redis",
                     "redis-cluster"),
             ],
+            // stream 子系统的 limit-conn 字段集不同，按探测到的 stream schema 驱动，避免暴露 HTTP-only 字段。
             positions:
             [
                 PluginPositions.Route, PluginPositions.Global, PluginPositions.ConsumerGroup,
-                PluginPositions.Stream,
             ]),
         Row(
             "limit-count",
@@ -410,7 +410,12 @@ public static class PluginCatalog
     public static PluginDefinitionResponse ToDefinitionResponse(
         PluginDefinition plugin,
         System.Text.Json.Nodes.JsonObject? schema = null,
-        bool? hasMetadataSchema = null)
+        bool? hasMetadataSchema = null,
+        bool available = true,
+        bool trusted = false,
+        string? warning = null,
+        string source = "typed",
+        bool overridden = false)
         => new(
             plugin.Name,
             plugin.DisplayName,
@@ -432,7 +437,12 @@ public static class PluginCatalog
             plugin.RequiredUpstreamScheme,
             hasMetadataSchema ?? plugin.HasMetadataSchema,
             PluginFormModes.Typed,
-            PluginSupport.EncryptFields(plugin.Name, schema));
+            PluginSupport.EncryptFields(plugin.Name, schema),
+            available,
+            trusted,
+            warning,
+            source,
+            overridden);
 
     private static PluginDefinition Row(
         string name,

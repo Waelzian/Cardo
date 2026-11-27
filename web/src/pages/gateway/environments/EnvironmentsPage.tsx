@@ -22,6 +22,7 @@ import { hasPermission } from "@/lib/permissions";
 import { CloneDialog } from "./CloneDialog";
 import { CredentialsDialog } from "./CredentialsDialog";
 import { DeploymentFormDialog } from "./DeploymentFormDialog";
+import { DeploymentSecurityDialog } from "./DeploymentSecurityDialog";
 import { EnvironmentsLeafPanel } from "./EnvironmentsLeafPanel";
 import { EnvironmentsListCard } from "./EnvironmentsListCard";
 import { EnvironmentFormDialog } from "./EnvironmentFormDialog";
@@ -41,6 +42,7 @@ export function EnvironmentsPage() {
   const [depForm, setDepForm] = useState<{ deployment: DeploymentSummary | null } | null>(null);
   const [credentialsFor, setCredentialsFor] = useState<string | null>(null);
   const [cloneSource, setCloneSource] = useState<DeploymentSummary | null>(null);
+  const [securityFor, setSecurityFor] = useState<DeploymentSummary | null>(null);
   const [confirm, setConfirm] = useState<
     | { kind: "environment"; target: GatewayEnvironment }
     | { kind: "offline"; target: DeploymentSummary }
@@ -172,6 +174,7 @@ export function EnvironmentsPage() {
           onProbeDep={() => deployment && probe.mutate(deployment.id)}
           onCloneDep={() => deployment && setCloneSource(deployment)}
           onOfflineDep={() => deployment && setConfirm({ kind: "offline", target: deployment })}
+          onSecurityDep={() => deployment && setSecurityFor(deployment)}
         />
       </div>
 
@@ -218,6 +221,17 @@ export function EnvironmentsPage() {
           onClose={() => setCloneSource(null)}
           onCloned={(_result: CloneResult) => {
             setCloneSource(null);
+            invalidate();
+          }}
+        />
+      ) : null}
+
+      {securityFor ? (
+        <DeploymentSecurityDialog
+          deployment={securityFor}
+          onClose={() => setSecurityFor(null)}
+          onSaved={(saved) => {
+            setSecurityFor(saved);
             invalidate();
           }}
         />

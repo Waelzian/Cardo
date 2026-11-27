@@ -20,6 +20,7 @@ public sealed class SettingsAdminService(
     UserService users,
     IClock clock,
     SmtpSecretProtector smtpSecrets,
+    SessionSecurityReconciler sessionSecurity,
     ILogger<SettingsAdminService> logger)
 {
     public async Task<PlatformSettingsResponse> UpdatePlatformAsync(
@@ -118,6 +119,7 @@ public sealed class SettingsAdminService(
             request.MfaPasskeyEnabled,
             cancellationToken);
 
+        var before = (await store.GetAsync(cancellationToken)).Security;
         var values = new Dictionary<string, string?>
         {
             [PlatformSettingKeys.SelfRegistrationEnabled] = Bool(request.SelfRegistrationEnabled),
@@ -140,17 +142,24 @@ public sealed class SettingsAdminService(
         };
 
         await store.SaveAsync(values, actorId, cancellationToken);
+        var after = (await store.GetAsync(cancellationToken)).Security;
+        var reconciled = await sessionSecurity.ReconcileAsync(before, after, cancellationToken);
+
         await audit.WriteAsync(
             "platform.security.updated",
             actorId,
             actorName,
             "platform",
             null,
-            null,
+            System.Text.Json.JsonSerializer.Serialize(new
+            {
+                expired_sessions = reconciled.ExpiredSessions,
+                mfa_revoked_users = reconciled.MfaRevokedUsers,
+            }),
             ip,
             cancellationToken);
 
-        return ToResponse((await store.GetAsync(cancellationToken)).Security);
+        return ToResponse(after);
     }
 
     public async Task<OidcSettingsResponse> UpdateOidcAsync(

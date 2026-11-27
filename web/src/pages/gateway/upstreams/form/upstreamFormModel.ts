@@ -8,6 +8,26 @@ export const LOAD_BALANCERS = ["roundrobin", "least_conn", "chash", "ewma"];
 export const HASH_ONS = ["vars", "header", "cookie", "consumer"];
 export const HEALTH_CHECK_TYPES = ["http", "https", "tcp"];
 
+export function healthTypesForScheme(scheme: string): string[] {
+  if (scheme === "udp") {
+    return [];
+  }
+
+  if (["tcp", "tls", "kafka"].includes(scheme)) {
+    return ["tcp"];
+  }
+
+  if (["https", "wss", "grpcs"].includes(scheme)) {
+    return ["https", "tcp"];
+  }
+
+  return ["http", "https", "tcp"];
+}
+
+export function defaultHealthType(scheme: string): string {
+  return healthTypesForScheme(scheme)[0] ?? "http";
+}
+
 export type UpstreamFormState = {
   name: string;
   description: string;
@@ -66,7 +86,7 @@ export function initialUpstreamForm(cluster: UpstreamCluster | null): UpstreamFo
       ? ""
       : String(cluster.retryTimeout),
     healthCheckEnabled: cluster?.healthCheckEnabled ?? false,
-    healthCheckType: cluster?.healthCheckType ?? "http",
+    healthCheckType: cluster?.healthCheckType ?? defaultHealthType(cluster?.scheme ?? "http"),
     healthCheckPath: cluster?.healthCheckPath ?? "/",
     healthCheckInterval: cluster?.healthCheckInterval ?? 5,
     healthCheckTimeout: cluster?.healthCheckTimeout ?? 3,

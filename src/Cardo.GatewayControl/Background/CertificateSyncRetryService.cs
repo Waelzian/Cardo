@@ -78,10 +78,6 @@ public sealed class CertificateSyncRetryService(
             {
                 var keyPem = protector.UnprotectCertificateKey(material.KeyCiphertext);
                 await releases.CreateAsync(certificate, keyPem, cancellationToken);
-                certificate.Status = CertificateStatuses.Issued;
-                certificate.LastError = null;
-                certificate.UpdatedAt = DateTimeOffset.UtcNow;
-                await db.SaveChangesAsync(cancellationToken);
 
                 await audit.WriteAsync(
                     "gateway.certificate.sync_retried",

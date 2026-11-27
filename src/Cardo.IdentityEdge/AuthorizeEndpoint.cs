@@ -167,9 +167,15 @@ public static class AuthorizeEndpoint
         IReadOnlyDictionary<string, IReadOnlyList<string>> methodScopes,
         string method)
     {
+        // 空映射/解析失败一律 fail-closed；显式 "*" 才表示任意方法免 Scope。
         if (methodScopes.Count == 0)
         {
-            return [];
+            return null;
+        }
+
+        if (methodScopes.TryGetValue("*", out var all))
+        {
+            return all;
         }
 
         if (methodScopes.TryGetValue(method, out var scopes))

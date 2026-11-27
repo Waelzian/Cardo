@@ -9,6 +9,9 @@ public interface IRevocationSet
     /// <summary>会话不存在、已撤销或已过期都视为撤销。</summary>
     Task<bool> IsSessionRevokedAsync(Guid sid, CancellationToken cancellationToken);
 
+    /// <summary>撤销后立即写正缓存，避免负缓存窗口内继续放行。</summary>
+    void MarkSessionRevoked(Guid sid);
+
     /// <summary>内部 JWT 的 jti 是否已被显式撤销。</summary>
     Task<bool> IsTokenRevokedAsync(string jti, CancellationToken cancellationToken);
 

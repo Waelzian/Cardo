@@ -18,6 +18,7 @@ const titles: Record<string, { section: MessageKey; page: MessageKey }> = {
   "/gateway/certificates": { section: "nav.gateway", page: "nav.gatewayCertificates" },
   "/gateway/consumers": { section: "nav.gateway", page: "nav.gatewayConsumers" },
   "/gateway/global-plugins": { section: "nav.gateway", page: "nav.gatewayGlobalPlugins" },
+  "/gateway/plugin-packs": { section: "nav.gateway", page: "nav.gatewayPluginPacks" },
   "/gateway/releases": { section: "nav.gateway", page: "nav.gatewayReleases" },
   "/gateway/drift": { section: "nav.gateway", page: "nav.gatewayDrift" },
   "/identity/users": { section: "nav.identity", page: "nav.users" },

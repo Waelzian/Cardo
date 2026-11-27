@@ -25,7 +25,7 @@ public sealed class ReconcileService(
     ApisixObservedReader observedReader,
     ApisixPrecheckService precheck,
     ApisixAdminClient apisix,
-    PluginSchemaStore pluginSchemas,
+    PluginPolicyService pluginPolicies,
     ReleaseApplier applier,
     Security.SecretScrubber scrubber,
     Security.GatewaySecretProtector protector,
@@ -133,7 +133,7 @@ public sealed class ReconcileService(
             }
 
             var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
-            var schemas = await pluginSchemas.GetAllAsync(deploymentId, cancellationToken);
+            var schemas = await pluginPolicies.GetSchemaSetAsync(deploymentId, cancellationToken);
             var priorSecrets = await LoadPriorSecretsAsync(deployment, cancellationToken);
             var remote = await precheck.CheckAsync(
                 deployment,

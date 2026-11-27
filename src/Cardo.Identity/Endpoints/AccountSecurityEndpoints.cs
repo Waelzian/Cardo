@@ -45,7 +45,7 @@ public static class AccountSecurityEndpoints
             security.Mfa);
 
         var passkeyRows = await passkeys.ListAsync(user.Id, cancellationToken);
-        var sessionRows = await sessions.ListActiveAsync(user.Id, cancellationToken);
+        var sessionRows = await sessions.ListVisibleAsync(user.Id, cancellationToken);
         var currentSid = principal.GetSessionId();
 
         return Results.Ok(new AccountSecurityResponse(
@@ -56,7 +56,9 @@ public static class AccountSecurityEndpoints
             security.Mfa.PasskeyEnabled,
             security.Mfa.PasskeySatisfiesMfa,
             passkeyRows.Select(AccountContractMapper.ToResponse).ToList(),
-            sessionRows.Select(x => AccountContractMapper.ToResponse(x, currentSid)).ToList()));
+            sessionRows
+                .Select(x => AccountContractMapper.ToResponse(x.Session, currentSid, x.Refreshable))
+                .ToList()));
     }
 
     private static async Task<IResult> GetSessionsAsync(
@@ -70,16 +72,17 @@ public static class AccountSecurityEndpoints
             return Results.Unauthorized();
         }
 
-        var rows = await sessions.ListActiveAsync(userId.Value, cancellationToken);
+        var rows = await sessions.ListVisibleAsync(userId.Value, cancellationToken);
         var currentSid = principal.GetSessionId();
-        return Results.Ok(rows.Select(x => AccountContractMapper.ToResponse(x, currentSid)).ToList());
+        return Results.Ok(rows
+            .Select(x => AccountContractMapper.ToResponse(x.Session, currentSid, x.Refreshable))
+            .ToList());
     }
 
     private static async Task<IResult> RevokeSessionAsync(
         Guid handle,
         ClaimsPrincipal principal,
-        SessionStore sessions,
-        TokenRevocationStore revocations,
+        SessionRevocationService revocations,
         AuditEventWriter audit,
         HttpContext httpContext,
         CancellationToken cancellationToken)
@@ -90,14 +93,12 @@ public static class AccountSecurityEndpoints
             return Results.Unauthorized();
         }
 
-        // 对外只接受 handle；服务端反查 sid 后再撤销会话与派生令牌。
-        var sid = await sessions.RevokeByHandleAsync(handle, userId, cancellationToken);
+        // 对外只接受 handle；会话与派生令牌在同一事务内撤销。
+        var sid = await revocations.RevokeByHandleAsync(handle, userId, cancellationToken);
         if (sid is null)
         {
             return Results.NotFound();
         }
-
-        await revocations.RevokeBySessionAsync(sid.Value, cancellationToken);
 
         await audit.WriteAsync(
             "session.revoked",

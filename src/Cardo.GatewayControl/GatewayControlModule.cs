@@ -42,11 +42,17 @@ public static class GatewayControlModule
         services.AddScoped<DeploymentCredentialStore>();
         services.AddScoped<Stores.PluginSchemaStore>();
         services.AddScoped<PluginSecretService>();
+        services.AddScoped<PluginPolicyService>();
         services.AddScoped<PluginCatalogService>();
+        services.AddScoped<PluginPackService>();
+        services.AddScoped<PluginPackReferenceService>();
+        services.AddScoped<PluginOverrideService>();
+        services.AddScoped<UnsafePluginService>();
         services.AddSingleton<ClusterLeaseStore>();
 
         services.AddScoped<EnvironmentService>();
         services.AddScoped<DeploymentService>();
+        services.AddScoped<IdentityModeService>();
         services.AddScoped<DeploymentOfflineService>();
         services.AddScoped<CloneService>();
         services.AddScoped<ApplicationService>();
@@ -63,11 +69,13 @@ public static class GatewayControlModule
         services.AddScoped<AcmeOrderRunner>();
         services.AddScoped<AcmeCertificateService>();
         services.AddScoped<CertificateSyncReleaseService>();
+        services.AddScoped<CertificateSyncStatusService>();
         services.AddSingleton<Background.AcmeIssuanceQueue>();
         services.AddHostedService(provider => provider.GetRequiredService<Background.AcmeIssuanceQueue>());
         services.AddHostedService<Background.AcmeOrderRecoveryService>();
         services.AddHostedService<Background.CertificateRenewalService>();
         services.AddHostedService<Background.CertificateSyncRetryService>();
+        services.AddHostedService<Background.CertificateSyncStatusWorker>();
         services.AddHostedService<Background.CertificateAlertService>();
         services.AddScoped<CertificateService>();
         services.AddScoped<CertificateUsageService>();
@@ -121,6 +129,8 @@ public static class GatewayControlModule
         app.MapReleaseEndpoints();
         app.MapDriftEndpoints();
         app.MapPluginCatalogEndpoints();
+        app.MapPluginPackEndpoints();
+        app.MapUnsafePluginEndpoints();
         app.MapCertificateEndpoints();
         app.MapCertificateIssuerEndpoints();
         app.MapConsumerEndpoints();

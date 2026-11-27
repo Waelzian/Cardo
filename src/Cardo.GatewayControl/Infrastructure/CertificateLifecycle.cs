@@ -28,7 +28,9 @@ public static class CertificateLifecycle
             return CertificateStatuses.Expired;
         }
 
-        if (certificate.Status is CertificateStatuses.Pending or CertificateStatuses.Issuing)
+        if (certificate.Status is CertificateStatuses.Pending
+            or CertificateStatuses.Issuing
+            or CertificateStatuses.SyncPending)
         {
             return certificate.Status;
         }
@@ -70,4 +72,24 @@ public static class CertificateLifecycle
 
     public static bool IsIssuanceInProgress(string status)
         => status is CertificateStatuses.Pending or CertificateStatuses.Issuing;
+
+    /// <summary>
+    /// 能否作为接入规则的证书覆盖依据：材料存在、已生效、未过期，且已进入数据面
+    /// （issued/expiring）。同步中的替换证书不能算作覆盖。
+    /// </summary>
+    public static bool IsCoverageEligible(GatewayCertificate certificate, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(certificate.Pairs) || certificate.Pairs == "[]")
+        {
+            return false;
+        }
+
+        if (certificate.NotBefore is { } notBefore && notBefore > now)
+        {
+            return false;
+        }
+
+        var status = EffectiveStatus(certificate, now);
+        return status is CertificateStatuses.Issued or CertificateStatuses.Expiring;
+    }
 }

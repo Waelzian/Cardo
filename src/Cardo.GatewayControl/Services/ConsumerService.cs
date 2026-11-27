@@ -13,6 +13,7 @@ namespace Cardo.GatewayControl.Services;
 public sealed class ConsumerService(
     CardoDbContext db,
     DeploymentService deployments,
+    Background.CredentialSyncService credentialSync,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -117,6 +118,7 @@ public sealed class ConsumerService(
         CancellationToken cancellationToken)
     {
         var consumer = await FindAsync(id, cancellationToken);
+        var wasEnabled = consumer.Enabled;
         var displayName = GatewayValidation.RequiredText(request.DisplayName, 100, "消费者名称");
         var groupId = await ValidateGroupAsync(
             request.ConsumerGroupId,
@@ -136,6 +138,11 @@ public sealed class ConsumerService(
         catch (DbUpdateConcurrencyException)
         {
             throw RowVersion.Conflict();
+        }
+
+        if (wasEnabled && !consumer.Enabled)
+        {
+            credentialSync.Notify(consumer.DeploymentId);
         }
 
         await WriteAuditAsync("gateway.consumer.updated", consumer.Id, actor, cancellationToken);
@@ -159,8 +166,10 @@ public sealed class ConsumerService(
                 $"消费者仍被路由绑定：{string.Join('、', routes)}。");
         }
 
+        var deploymentId = consumer.DeploymentId;
         db.GatewayConsumers.Remove(consumer);
         await db.SaveChangesAsync(cancellationToken);
+        credentialSync.Notify(deploymentId);
         await WriteAuditAsync("gateway.consumer.deleted", id, actor, cancellationToken);
     }
 

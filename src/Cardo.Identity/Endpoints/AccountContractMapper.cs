@@ -9,7 +9,11 @@ namespace Cardo.Identity.Endpoints;
 /// <summary>账户与管理响应的集中映射，避免端点重复拼装。</summary>
 internal static class AccountContractMapper
 {
-    public static SessionResponse ToResponse(SessionRecord session, Guid? currentSid)
+    public static SessionResponse ToResponse(
+        SessionRecord session,
+        Guid? currentSid,
+        bool refreshable = false,
+        DateTimeOffset? now = null)
         => new(
             session.Handle,
             session.Ip,
@@ -22,7 +26,9 @@ internal static class AccountContractMapper
             session.LastSeenAt,
             session.ExpiresAt,
             session.AbsoluteExpiresAt,
-            currentSid == session.Sid);
+            currentSid == session.Sid,
+            (now ?? DateTimeOffset.UtcNow) < session.ExpiresAt,
+            refreshable);
 
     public static PasskeyResponse ToResponse(Passkey passkey)
         => new(passkey.Id, passkey.Name, passkey.IsDiscoverable, passkey.CreatedAt, passkey.LastUsedAt);

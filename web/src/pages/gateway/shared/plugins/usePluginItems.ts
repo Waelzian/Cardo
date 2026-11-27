@@ -75,12 +75,17 @@ export function usePluginItems({
         : { name };
       const enabled = name in value;
       const availability = availabilityOf(candidate.definition, context);
-      const blocked = !enabled && !availability.ok;
+      const available = candidate.definition.available !== false;
+      const blocked = !enabled && (!availability.ok || !available);
       const unavailableReason = enabled ? unavailable?.[name] : undefined;
       let note: string | null = null;
 
-      if (blocked) {
+      if (!available) {
+        note = t("gateway.plugins.notLoaded");
+      } else if (blocked) {
         note = reasonText((availability as { ok: false; reason: AvailabilityReason }).reason);
+      } else if (candidate.definition.warning) {
+        note = candidate.definition.warning;
       } else if (consumerIssues.includes(name)) {
         note = t("gateway.plugins.consumerKeyInvalid");
       } else if (unavailableReason) {

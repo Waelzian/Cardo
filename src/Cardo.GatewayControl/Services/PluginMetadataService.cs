@@ -5,6 +5,7 @@ using Cardo.Data.Entities;
 using Cardo.GatewayControl.Compilation;
 using Cardo.GatewayControl.Contracts;
 using Cardo.GatewayControl.Infrastructure;
+using Cardo.GatewayControl.Models;
 using Cardo.GatewayControl.Stores;
 using Cardo.Platform;
 using Cardo.Shared.Abstractions;
@@ -19,7 +20,7 @@ namespace Cardo.GatewayControl.Services;
 public sealed class PluginMetadataService(
     CardoDbContext db,
     DeploymentService deployments,
-    PluginSchemaStore pluginSchemas,
+    PluginPolicyService pluginPolicies,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -28,7 +29,8 @@ public sealed class PluginMetadataService(
         CancellationToken cancellationToken)
     {
         var deployment = await deployments.FindAsync(deploymentId, cancellationToken);
-        var schemas = await pluginSchemas.GetMetadataSchemasAsync(deploymentId, cancellationToken);
+        var policy = await pluginPolicies.GetAsync(deploymentId, cancellationToken);
+        var schemas = policy.MetadataSchemas;
 
         var rows = await db.GatewayPluginMetadata
             .Where(x => x.DeploymentId == deploymentId)
@@ -36,7 +38,7 @@ public sealed class PluginMetadataService(
         var byName = rows.ToDictionary(x => x.PluginName, StringComparer.Ordinal);
 
         var items = schemas
-            .Where(x => IsConfigurable(x.Key))
+            .Where(x => policy.Find(x.Key) is { Enabled: true })
             .OrderBy(x => x.Key, StringComparer.Ordinal)
             .Select(x =>
             {
@@ -66,17 +68,12 @@ public sealed class PluginMetadataService(
     {
         await deployments.FindAsync(deploymentId, cancellationToken);
 
-        var schemas = await pluginSchemas.GetMetadataSchemasAsync(deploymentId, cancellationToken);
-        if (!schemas.TryGetValue(plugin, out var schema))
+        var policy = await pluginPolicies.GetAsync(deploymentId, cancellationToken);
+
+        if (!policy.MetadataSchemas.TryGetValue(plugin, out var schema)
+            || policy.Find(plugin) is not { Enabled: true })
         {
             throw BusinessErrorException.NotFound($"插件 {plugin} 的元数据");
-        }
-
-        if (!IsConfigurable(plugin))
-        {
-            throw BusinessErrorException.Invalid(
-                "plugin_metadata_unavailable",
-                $"插件 {plugin} 不开放元数据配置。");
         }
 
         if (request.Values is not JsonObject values)
@@ -160,6 +157,15 @@ public sealed class PluginMetadataService(
             return;
         }
 
+        var references = await FindCorsReferencesAsync(deploymentId, row.Body, cancellationToken);
+
+        if (references.Count > 0)
+        {
+            throw BusinessErrorException.Conflict(
+                "plugin_metadata_in_use",
+                $"元数据 {plugin} 仍被引用：{string.Join('、', references)}；请先解除引用。");
+        }
+
         db.GatewayPluginMetadata.Remove(row);
         await db.SaveChangesAsync(cancellationToken);
 
@@ -183,8 +189,8 @@ public sealed class PluginMetadataService(
             .FirstAsync(
                 x => x.DeploymentId == deploymentId && x.PluginName == plugin,
                 cancellationToken);
-        var schemas = await pluginSchemas.GetMetadataSchemasAsync(deploymentId, cancellationToken);
-        var schema = schemas.GetValueOrDefault(plugin) ?? [];
+        var policy = await pluginPolicies.GetAsync(deploymentId, cancellationToken);
+        var schema = policy.MetadataSchemas.GetValueOrDefault(plugin) ?? [];
 
         return new PluginMetadataItemResponse(
             plugin,
@@ -193,6 +199,71 @@ public sealed class PluginMetadataService(
             PluginSchemaStore.ParseSchema(row.Body),
             row.UpdatedAt,
             RowVersion.Read(db, row));
+    }
+
+    /// <summary>
+    /// cors 元数据的 allow_origins 键会被路由/全局/分组插件的
+    /// allow_origins_by_metadata 引用；删除前必须阻断。
+    /// </summary>
+    private async Task<IReadOnlyList<string>> FindCorsReferencesAsync(
+        Guid deploymentId,
+        string metadataBody,
+        CancellationToken cancellationToken)
+    {
+        if (PluginSchemaStore.ParseSchema(metadataBody)["allow_origins"] is not JsonObject origins
+            || origins.Count == 0)
+        {
+            return [];
+        }
+
+        var keys = origins.Select(x => x.Key).ToHashSet(StringComparer.Ordinal);
+        var references = new List<string>();
+
+        var routes = await db.GatewayRoutes
+            .AsNoTracking()
+            .Where(x => x.DeploymentId == deploymentId)
+            .Select(x => new { x.Name, x.Plugins })
+            .ToListAsync(cancellationToken);
+
+        references.AddRange(routes
+            .Where(x => ReferencesCors(x.Plugins, keys))
+            .Select(x => $"路由 {x.Name}"));
+
+        var global = await db.GatewayGlobalPlugins
+            .AsNoTracking()
+            .Where(x => x.DeploymentId == deploymentId)
+            .Select(x => x.Plugins)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (global is not null && ReferencesCors(global, keys))
+        {
+            references.Add("全局插件");
+        }
+
+        var groups = await db.GatewayConsumerGroups
+            .AsNoTracking()
+            .Where(x => x.DeploymentId == deploymentId)
+            .Select(x => new { x.Name, x.Plugins })
+            .ToListAsync(cancellationToken);
+
+        references.AddRange(groups
+            .Where(x => ReferencesCors(x.Plugins, keys))
+            .Select(x => $"调用方分组 {x.Name}"));
+
+        return references.Distinct(StringComparer.Ordinal).Take(20).ToList();
+    }
+
+    private static bool ReferencesCors(string pluginsJson, IReadOnlySet<string> keys)
+    {
+        if (RouteModelJson.ParsePlugins(pluginsJson)["cors"] is not JsonObject cors
+            || cors["allow_origins_by_metadata"] is not JsonArray values)
+        {
+            return false;
+        }
+
+        return values
+            .Select(x => x?.GetValue<string>())
+            .Any(x => x is not null && keys.Contains(x));
     }
 
     /// <summary>认证插件由 Cardo 身份链路覆盖，拒绝清单与系统生成插件不开放元数据。</summary>

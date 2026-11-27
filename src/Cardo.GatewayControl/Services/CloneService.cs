@@ -21,7 +21,7 @@ public sealed class CloneService(
     CardoDbContext db,
     DeploymentService deployments,
     PluginSecretService pluginSecrets,
-    PluginSchemaStore pluginSchemas,
+    PluginPolicyService pluginPolicies,
     GatewaySecretProtector protector,
     AuditEventWriter audit,
     IClock clock)
@@ -56,7 +56,7 @@ public sealed class CloneService(
 
         await EnsureTargetEmptyAsync(target.Id, cancellationToken);
 
-        var schemas = await pluginSchemas.GetAllAsync(source.Id, cancellationToken);
+        var schemas = await pluginPolicies.GetSchemaSetAsync(source.Id, cancellationToken);
         var now = clock.UtcNow;
 
         var certificateMap = await CopyCertificatesAsync(source.Id, target.Id, actor, now, cancellationToken);

@@ -18,7 +18,7 @@ public sealed class GatewayCertificateConfiguration : IEntityTypeConfiguration<G
                 "source IN ('manual', 'acme')");
             table.HasCheckConstraint(
                 "ck_certificates_status",
-                "status IN ('pending', 'issuing', 'issued', 'failed', 'expiring', 'expired', 'sync_failed')");
+                "status IN ('pending', 'issuing', 'sync_pending', 'issued', 'failed', 'expiring', 'expired', 'sync_failed')");
             table.HasCheckConstraint(
                 "ck_certificates_server_sni",
                 "source <> 'manual' OR usage <> 'server' OR cardinality(snis) > 0");

@@ -29,7 +29,7 @@ public sealed class ReleaseExecutor(
     ReleaseVerification verification,
     ReleaseCompensation compensation,
     ReleaseSnapshotLoader loader,
-    PluginSchemaStore pluginSchemas,
+    PluginPolicyService pluginPolicies,
     SecretScrubber scrubber,
     ClusterLeaseStore leases,
     AuditEventWriter audit,
@@ -71,7 +71,7 @@ public sealed class ReleaseExecutor(
             return;
         }
 
-        var schemas = await pluginSchemas.GetAllAsync(release.DeploymentId, cancellationToken);
+        var schemas = await pluginPolicies.GetSchemaSetAsync(release.DeploymentId, cancellationToken);
         var priorSecrets = await loader.LoadPriorSecretsAsync(deployment.AppliedReleaseId, cancellationToken);
         var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
 

@@ -36,6 +36,9 @@ public static class DeploymentEndpoints
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         deployments.MapPost("/{id:guid}/probe", ProbeAsync).RequireAuthorization(Read);
         deployments.MapPost("/{id:guid}/clone", CloneAsync).RequireAuthorization(Write);
+        deployments.MapPut("/{id:guid}/identity-mode", UpdateIdentityModeAsync)
+            .RequireAuthorization(Write)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
     }
 
     private static async Task<IResult> ListAsync(
@@ -115,6 +118,18 @@ public static class DeploymentEndpoints
         CloneService clones,
         CancellationToken cancellationToken)
         => Results.Ok(await clones.CloneAsync(
+            id,
+            request,
+            ActorContext.From(context),
+            cancellationToken));
+
+    private static async Task<IResult> UpdateIdentityModeAsync(
+        Guid id,
+        UpdateIdentityModeRequest request,
+        HttpContext context,
+        IdentityModeService identityModes,
+        CancellationToken cancellationToken)
+        => Results.Ok(await identityModes.UpdateAsync(
             id,
             request,
             ActorContext.From(context),

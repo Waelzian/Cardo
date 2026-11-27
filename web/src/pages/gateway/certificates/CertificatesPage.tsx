@@ -96,7 +96,7 @@ export function CertificatesPage() {
     refetchInterval: (query) => {
       const value = query.state.data;
       return value &&
-        ["pending", "issuing", "sync_failed"].includes(value.status)
+        ["pending", "issuing", "sync_pending", "sync_failed"].includes(value.status)
         ? 5_000
         : 60_000;
     },

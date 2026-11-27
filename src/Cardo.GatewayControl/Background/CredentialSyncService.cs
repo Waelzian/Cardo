@@ -82,8 +82,28 @@ public sealed class CredentialSyncService(
 
         var now = DateTimeOffset.UtcNow;
 
+        // 通知可能因活跃发布被丢弃，扫描必须能独立发现停用消费者/分组。
+        var disabledConsumers = await db.GatewayConsumers
+            .Where(x => !x.Enabled)
+            .Select(x => x.Id)
+            .ToListAsync(cancellationToken);
+
+        var disabledGroupConsumers = await db.GatewayConsumers
+            .Where(x => x.ConsumerGroupId != null
+                        && db.GatewayConsumerGroups.Any(
+                            g => g.Id == x.ConsumerGroupId && !g.Enabled))
+            .Select(x => x.Id)
+            .ToListAsync(cancellationToken);
+
+        var invalidConsumers = disabledConsumers
+            .Concat(disabledGroupConsumers)
+            .Distinct()
+            .ToList();
+
         return await db.GatewayConsumerCredentials
-            .Where(x => (x.RevokedAt != null || (x.ExpiresAt != null && x.ExpiresAt <= now))
+            .Where(x => (x.RevokedAt != null
+                         || (x.ExpiresAt != null && x.ExpiresAt <= now)
+                         || invalidConsumers.Contains(x.ConsumerId))
                         && db.GatewayConsumers.Any(c => c.Id == x.ConsumerId))
             .Select(x => db.GatewayConsumers
                 .Where(c => c.Id == x.ConsumerId)

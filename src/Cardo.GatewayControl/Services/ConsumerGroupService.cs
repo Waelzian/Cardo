@@ -18,7 +18,8 @@ public sealed class ConsumerGroupService(
     CardoDbContext db,
     DeploymentService deployments,
     PluginSecretService pluginSecrets,
-    PluginSchemaStore pluginSchemas,
+    PluginPolicyService pluginPolicies,
+    Background.CredentialSyncService credentialSync,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -76,8 +77,9 @@ public sealed class ConsumerGroupService(
         await deployments.FindAsync(deploymentId, cancellationToken);
 
         var name = GatewayValidation.RequiredText(request.Name, 100, "消费者组名称");
-        var schemas = await pluginSchemas.GetHttpSchemasAsync(deploymentId, cancellationToken);
-        var plugins = ValidatePlugins(request.Plugins, schemas);
+        var policy = await pluginPolicies.GetAsync(deploymentId, cancellationToken);
+        var schemas = policy.HttpSchemas;
+        var plugins = ValidatePlugins(request.Plugins, schemas, policy);
 
         if (await db.GatewayConsumerGroups.AnyAsync(
                 x => x.DeploymentId == deploymentId && x.Name == name,
@@ -106,7 +108,9 @@ public sealed class ConsumerGroupService(
             plugins,
             schemas,
             request.ClearPluginSecrets,
-            cancellationToken);
+            cancellationToken,
+            policy,
+            PluginPositions.ConsumerGroup);
         group.Plugins = plugins.ToJsonString();
 
         db.GatewayConsumerGroups.Add(group);
@@ -131,9 +135,11 @@ public sealed class ConsumerGroupService(
         CancellationToken cancellationToken)
     {
         var group = await FindAsync(id, cancellationToken);
+        var wasEnabled = group.Enabled;
         var name = GatewayValidation.RequiredText(request.Group.Name, 100, "消费者组名称");
-        var schemas = await pluginSchemas.GetHttpSchemasAsync(group.DeploymentId, cancellationToken);
-        var plugins = ValidatePlugins(request.Group.Plugins, schemas);
+        var policy = await pluginPolicies.GetAsync(group.DeploymentId, cancellationToken);
+        var schemas = policy.HttpSchemas;
+        var plugins = ValidatePlugins(request.Group.Plugins, schemas, policy);
 
         if (await db.GatewayConsumerGroups.AnyAsync(
                 x => x.DeploymentId == group.DeploymentId
@@ -157,7 +163,9 @@ public sealed class ConsumerGroupService(
             plugins,
             schemas,
             request.Group.ClearPluginSecrets,
-            cancellationToken);
+            cancellationToken,
+            policy,
+            PluginPositions.ConsumerGroup);
         group.Plugins = plugins.ToJsonString();
 
         try
@@ -171,6 +179,11 @@ public sealed class ConsumerGroupService(
         catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, out _))
         {
             throw BusinessErrorException.Conflict("duplicate_consumer_group", "该部署下已存在同名消费者组。");
+        }
+
+        if (wasEnabled && !group.Enabled)
+        {
+            credentialSync.Notify(group.DeploymentId);
         }
 
         await WriteAuditAsync("gateway.consumer_group.updated", group.Id, actor, cancellationToken);
@@ -214,14 +227,16 @@ public sealed class ConsumerGroupService(
 
     private static JsonObject ValidatePlugins(
         JsonObject? plugins,
-        IReadOnlyDictionary<string, JsonObject> schemas)
+        IReadOnlyDictionary<string, JsonObject> schemas,
+        PluginPolicySnapshot policy)
         => PluginValidator.ValidateAndNormalize(
             plugins?.ToJsonString(),
             new PluginValidationContext(
                 PluginPositions.ConsumerGroup,
                 false,
                 null,
-                schemas));
+                schemas,
+                policy));
 
     private static ConsumerGroupResponse ToResponse(
         CardoDbContext db,

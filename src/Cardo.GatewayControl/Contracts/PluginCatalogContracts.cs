@@ -46,7 +46,12 @@ public sealed record PluginDefinitionResponse(
     string? RequiredUpstreamScheme,
     bool HasMetadataSchema,
     string FormMode,
-    IReadOnlyList<string> SecretFields);
+    IReadOnlyList<string> SecretFields,
+    bool Available = true,
+    bool Trusted = false,
+    string? Warning = null,
+    string Source = "typed",
+    bool Overridden = false);
 
 public sealed record PluginCatalogResponse(IReadOnlyList<PluginDefinitionResponse> Plugins);
 
@@ -72,7 +77,12 @@ public sealed record SchemaPluginResponse(
     bool RequiresConsumer,
     bool RequiresApiKeyAuth,
     string? RequiredUpstreamScheme,
-    IReadOnlyList<string> SecretFields);
+    IReadOnlyList<string> SecretFields,
+    bool Available = true,
+    bool Trusted = false,
+    string? Warning = null,
+    string Source = "detected",
+    bool Overridden = false);
 
 public sealed record AuthPluginResponse(string Name, string CoveredBy);
 

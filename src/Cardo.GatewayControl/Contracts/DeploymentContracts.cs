@@ -19,6 +19,8 @@ public sealed record DeploymentSummary(
     bool? StreamSupported,
     string? StreamProbeError,
     DateTimeOffset? StreamProbedAt,
+    string IdentityMode,
+    bool UnsafePluginsEnabled,
     string LastHealthStatus,
     int? LastHealthLatencyMs,
     string? LastHealthError,
@@ -59,6 +61,8 @@ public sealed record UpdateCredentialsRequest(
     string AdminKey,
     string ViewerKey);
 
+public sealed record UpdateIdentityModeRequest(string Mode, string Version);
+
 public sealed record DeploymentProbeResponse(
     string HealthStatus,
     int? StatusCode,
@@ -72,7 +76,8 @@ public sealed record DeploymentProbeResponse(
     string? StreamError,
     string? PluginCatalogHash,
     string? Error,
-    DateTimeOffset CheckedAt);
+    DateTimeOffset CheckedAt,
+    string? CatalogWarning = null);
 
 public sealed record CloneRequest(Guid TargetDeploymentId);
 

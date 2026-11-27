@@ -64,6 +64,8 @@ public sealed class ApisixPrecheckService(
         var pluginCount = 0;
         var httpPlugins = new HashSet<string>(StringComparer.Ordinal);
         var streamPlugins = new HashSet<string>(StringComparer.Ordinal);
+        var httpPluginListLoaded = false;
+        var streamPluginListLoaded = false;
 
         if (viewerOk)
         {
@@ -72,6 +74,7 @@ public sealed class ApisixPrecheckService(
                 var plugins = await apisix.ListPluginsAsync(connection, cancellationToken);
                 pluginCount = plugins.Count;
                 httpPlugins = plugins.ToHashSet(StringComparer.Ordinal);
+                httpPluginListLoaded = true;
             }
             catch (Exception ex) when (ex is ApisixException or HttpRequestException)
             {
@@ -82,10 +85,11 @@ public sealed class ApisixPrecheckService(
             {
                 var plugins = await apisix.ListPluginsAsync(connection, cancellationToken, "stream");
                 streamPlugins = plugins.ToHashSet(StringComparer.Ordinal);
+                streamPluginListLoaded = true;
             }
             catch (Exception ex) when (ex is ApisixException or HttpRequestException)
             {
-                // 部分部署不暴露 stream 子系统；L4 资源存在时会单独校验模式。
+                // 部分部署不暴露 stream 子系统；L4 资源存在时再阻断。
             }
         }
 
@@ -106,6 +110,23 @@ public sealed class ApisixPrecheckService(
         var streamRoutes = resources
             .Where(x => x.Kind == SnapshotResourceKinds.StreamRoute)
             .ToList();
+
+        if (viewerOk
+            && httpPluginListLoaded
+            && httpPlugins.Count == 0
+            && resources.Any(HasPlugins))
+        {
+            issues.Add(new CompileIssue(
+                "plugin_catalog_empty",
+                "APISIX 返回了空插件清单；为避免误判，发布已阻断。请检查 Admin API 或重新探测。"));
+        }
+
+        if (viewerOk && streamRoutes.Count > 0 && !streamPluginListLoaded)
+        {
+            issues.Add(new CompileIssue(
+                "plugin_list_failed",
+                "该部署有 L4 路由，但读取 stream 插件清单失败；无法确认 stream 插件已装载。"));
+        }
 
         if (streamRoutes.Count > 0)
         {
@@ -154,11 +175,6 @@ public sealed class ApisixPrecheckService(
         IReadOnlySet<string> streamPlugins,
         List<CompileIssue> issues)
     {
-        if (httpPlugins.Count == 0 && streamPlugins.Count == 0)
-        {
-            return;
-        }
-
         foreach (var resource in resources)
         {
             if (resource.Kind == SnapshotResourceKinds.PluginMetadata)
@@ -246,6 +262,10 @@ public sealed class ApisixPrecheckService(
             }
         }
     }
+
+    private static bool HasPlugins(CompiledResource resource)
+        => resource.Kind == SnapshotResourceKinds.PluginMetadata
+           || resource.Body["plugins"] is JsonObject { Count: > 0 };
 
     private static string? ParseHost(string? url)
     {

@@ -247,6 +247,7 @@ public sealed class DeploymentService(
         var viewerOk = false;
         var pluginCount = 0;
         string? pluginError = null;
+        string? catalogWarning = null;
 
         var streamSupported = deployment.StreamSupported;
         string? streamError = null;
@@ -268,6 +269,7 @@ public sealed class DeploymentService(
                     streamSupported = sync.StreamSupported;
                     streamError = sync.StreamError;
                     catalogHash = sync.Hash;
+                    catalogWarning = sync.Warning;
                 }
                 catch (Exception ex) when (ex is ApisixException or HttpRequestException)
                 {
@@ -316,7 +318,8 @@ public sealed class DeploymentService(
             streamError,
             catalogHash,
             deployment.LastHealthError,
-            now);
+            now,
+            catalogWarning);
     }
 
     public async Task DeleteAsync(Guid id, Actor actor, CancellationToken cancellationToken)
@@ -438,6 +441,8 @@ public sealed class DeploymentService(
             deployment.StreamSupported,
             deployment.StreamProbeError,
             deployment.StreamProbedAt,
+            deployment.IdentityMode,
+            deployment.UnsafePluginsEnabled,
             deployment.LastHealthStatus,
             deployment.LastHealthLatencyMs,
             deployment.LastHealthError,

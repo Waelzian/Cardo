@@ -27,6 +27,7 @@ public sealed class PasskeyService(
     Fido2ServerFactory serverFactory,
     PasskeyCeremonyStore ceremonies,
     LoginService loginService,
+    SessionRevocationService sessionRevocations,
     AuditEventWriter audit,
     ILogger<PasskeyService> logger,
     IClock clock)
@@ -325,14 +326,24 @@ public sealed class PasskeyService(
     public async Task RemoveAsync(
         User user,
         Guid passkeyId,
+        Guid? currentSid,
         CancellationToken cancellationToken)
     {
         var passkey = await db.Passkeys
                           .FirstOrDefaultAsync(x => x.Id == passkeyId && x.UserId == user.Id, cancellationToken)
                       ?? throw BusinessErrorException.NotFound("Passkey");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         db.Passkeys.Remove(passkey);
         await db.SaveChangesAsync(cancellationToken);
+
+        await sessionRevocations.RevokeAllExceptAsync(
+            user.Id,
+            currentSid,
+            cancellationToken,
+            transaction.AsNpgsql());
+
+        await transaction.CommitAsync(cancellationToken);
 
         await audit.WriteAsync(
             "user.mfa.passkey.removed",

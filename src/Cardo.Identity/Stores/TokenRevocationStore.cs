@@ -10,7 +10,8 @@ namespace Cardo.Identity.Stores;
 /// </summary>
 public sealed class TokenRevocationStore(
     NpgsqlDataSource dataSource,
-    IInternalTokenCache internalTokenCache)
+    IInternalTokenCache internalTokenCache,
+    IRevocationSet revocationSet)
 {
     private const string RevokeAccess = """
         UPDATE identity.access_tokens
@@ -90,6 +91,7 @@ public sealed class TokenRevocationStore(
     {
         await RevokeAllAsync("sid = @sid", new { sid }, cancellationToken, transaction);
         await internalTokenCache.RemoveBySessionAsync(sid, cancellationToken);
+        revocationSet.MarkSessionRevoked(sid);
     }
 
     /// <summary>
@@ -109,6 +111,7 @@ public sealed class TokenRevocationStore(
             transaction);
 
         await internalTokenCache.RemoveBySessionAsync(sid, cancellationToken);
+        revocationSet.MarkSessionRevoked(sid);
     }
 
     public async Task RevokeByFamilyAsync(

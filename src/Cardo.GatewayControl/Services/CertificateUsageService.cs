@@ -39,12 +39,18 @@ public sealed class CertificateUsageService(CardoDbContext db)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var otherSnis = await db.GatewayCertificates
+        var now = DateTimeOffset.UtcNow;
+        var otherCertificates = await db.GatewayCertificates
             .Where(x => x.DeploymentId == certificate.DeploymentId
                         && x.Id != certificate.Id
                         && x.Usage == CertificateUsages.Server)
-            .Select(x => x.Snis)
             .ToListAsync(cancellationToken);
+
+        // 只有已进入数据面且未过期的证书才能作为覆盖依据。
+        var otherSnis = otherCertificates
+            .Where(x => CertificateLifecycle.IsCoverageEligible(x, now))
+            .Select(x => x.Snis)
+            .ToList();
 
         var coverage = proposedUsage == CertificateUsages.Server
             ? proposedSnis.Concat(otherSnis.SelectMany(x => x)).ToList()

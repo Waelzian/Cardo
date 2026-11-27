@@ -4,6 +4,7 @@ import type { MessageKey } from "@/i18n/messages";
 const statusMap: Record<string, { status: MarkStatus; key: MessageKey }> = {
   pending: { status: "pending", key: "gateway.certificates.status.pending" },
   issuing: { status: "pending", key: "gateway.certificates.status.issuing" },
+  sync_pending: { status: "pending", key: "gateway.certificates.status.syncPending" },
   issued: { status: "active", key: "gateway.certificates.status.issued" },
   failed: { status: "disabled", key: "gateway.certificates.status.failed" },
   expiring: { status: "pending", key: "gateway.certificates.status.expiring" },

@@ -59,6 +59,24 @@ public static class HealthCheckTypes
     public const string Tcp = "tcp";
 
     public static bool IsValid(string value) => value is Http or Https or Tcp;
+
+    /// <summary>按上游 scheme 选择默认健康检查类型。</summary>
+    public static string DefaultForScheme(string scheme) => scheme switch
+    {
+        UpstreamSchemes.Https or UpstreamSchemes.Grpcs or UpstreamSchemes.Wss => Https,
+        UpstreamSchemes.Tcp or UpstreamSchemes.Tls or UpstreamSchemes.Kafka => Tcp,
+        _ => Http,
+    };
+
+    /// <summary>UDP 不支持主动健康检查；其余 scheme 只允许能实际探测的类型。</summary>
+    public static bool IsAllowedForScheme(string scheme, string type) => scheme switch
+    {
+        UpstreamSchemes.Udp => false,
+        UpstreamSchemes.Tcp or UpstreamSchemes.Tls or UpstreamSchemes.Kafka => type == Tcp,
+        UpstreamSchemes.Https or UpstreamSchemes.Grpcs or UpstreamSchemes.Wss =>
+            type is Https or Tcp,
+        _ => type is Http or Https or Tcp,
+    };
 }
 
 /// <summary>部署内的上游集群。运行配置只保留目标地址与权重，目标实例 ID 留在管理表。</summary>

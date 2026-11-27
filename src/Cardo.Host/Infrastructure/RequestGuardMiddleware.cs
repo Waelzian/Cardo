@@ -14,7 +14,7 @@ public sealed class RequestGuardMiddleware(RequestDelegate next)
 
     public async Task InvokeAsync(
         HttpContext context,
-        PlatformSettingsStore store,
+        IInitializationState initialization,
         ILogger<RequestGuardMiddleware> logger)
     {
         if (!context.Request.Path.StartsWithSegments("/api"))
@@ -38,7 +38,7 @@ public sealed class RequestGuardMiddleware(RequestDelegate next)
 
             try
             {
-                initialized = await store.IsInitializedAsync(context.RequestAborted);
+                initialized = await initialization.IsInitializedAsync(context.RequestAborted);
             }
             catch (Exception ex)
             {

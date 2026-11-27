@@ -21,7 +21,7 @@ public sealed class ReleaseFinalizer(
     CardoDbContext db,
     DeploymentCredentialStore credentials,
     ApisixObservedReader observedReader,
-    PluginSchemaStore pluginSchemas,
+    PluginPolicyService pluginPolicies,
     ReleaseSnapshotLoader loader,
     ReleaseApplier applier,
     RoutePolicySwitcher policies,
@@ -109,7 +109,7 @@ public sealed class ReleaseFinalizer(
         }
 
         var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
-        var schemas = await pluginSchemas.GetAllAsync(release.DeploymentId, cancellationToken);
+        var schemas = await pluginPolicies.GetSchemaSetAsync(release.DeploymentId, cancellationToken);
         var observed = await observedReader.ReadAsync(connection, release.DeploymentId, schemas, cancellationToken);
 
         var bodies = new Dictionary<string, System.Text.Json.Nodes.JsonNode>(StringComparer.Ordinal);
