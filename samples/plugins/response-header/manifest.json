@@ -1,0 +1,26 @@
+{
+  "name": "response-header",
+  "version": "1.0.0",
+  "displayName": "响应头",
+  "category": "traffic",
+  "description": "为响应增加固定头，用于验证 Cardo 插件包安装链路。",
+  "apisixVersionRange": "[3.17.0,4.0.0)",
+  "positions": ["route"],
+  "encryptFields": [],
+  "docsUrl": "https://example.invalid/response-header",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "value": { "type": "string", "minLength": 1, "maxLength": 200 }
+    },
+    "required": ["value"]
+  },
+  "metadataSchema": null,
+  "uiSchema": {
+    "order": ["value"],
+    "fields": {
+      "value": { "label": "响应头值" }
+    }
+  },
+  "files": []
+}

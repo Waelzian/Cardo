@@ -39,10 +39,18 @@ public sealed partial class PluginPolicyService(CardoDbContext db)
             .Where(x => x.DeploymentId == deploymentId)
             .ToListAsync(cancellationToken);
 
-        var packs = await db.GatewayPluginPacks
+        var packRows = await db.GatewayPluginPacks
             .AsNoTracking()
-            .Where(x => x.Status == PluginPackStatuses.Active)
+            .Where(x => x.Status == PluginPackStatuses.Active
+                        && x.DeletedAt == null
+                        && x.CurrentVersionId != null)
+            .Include(x => x.CurrentVersion)
             .ToListAsync(cancellationToken);
+
+        var packs = packRows
+            .Where(x => x.CurrentVersion is not null)
+            .Select(x => PluginPackManifest.ToDefinition(x, x.CurrentVersion!))
+            .ToList();
 
         var overrides = await db.GatewayPluginOverrides
             .AsNoTracking()
@@ -56,7 +64,7 @@ public sealed partial class PluginPolicyService(CardoDbContext db)
         string identityMode,
         bool unsafePluginsEnabled,
         IReadOnlyList<GatewayPluginCatalogEntry> entries,
-        IReadOnlyList<GatewayPluginPack> packs,
+        IReadOnlyList<PluginPackDefinition> packs,
         IReadOnlyList<GatewayPluginOverride> overrides)
     {
         var typed = PluginCatalog.Plugins.ToDictionary(x => x.Name, StringComparer.Ordinal);

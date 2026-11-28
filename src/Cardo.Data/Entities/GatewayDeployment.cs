@@ -76,6 +76,9 @@ public sealed class GatewayDeployment
     /// <summary>是否允许配置会在数据面执行代码的不安全插件；开启需双人审批。</summary>
     public bool UnsafePluginsEnabled { get; set; }
 
+    /// <summary>是否允许通过代理安装插件包；默认关闭，开启需 MFA。</summary>
+    public bool PluginInstallationsEnabled { get; set; }
+
     /// <summary>是否允许原生字段补丁与原生 service/plugin_config/proto；默认关闭。</summary>
     public bool NativeResourcesEnabled { get; set; }
 

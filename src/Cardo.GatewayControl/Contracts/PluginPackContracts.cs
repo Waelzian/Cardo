@@ -1,5 +1,14 @@
 namespace Cardo.GatewayControl.Contracts;
 
+public sealed record PluginPackVersionSummary(
+    Guid Id,
+    string Version,
+    string Status,
+    string SignatureStatus,
+    bool HasArchive,
+    DateTimeOffset UploadedAt,
+    DateTimeOffset? ApprovedAt);
+
 public sealed record PluginPackResponse(
     Guid Id,
     string Name,
@@ -18,7 +27,11 @@ public sealed record PluginPackResponse(
     string Status,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    string? Version);
+    string? Version,
+    Guid? CurrentVersionId,
+    string? SignatureStatus,
+    bool HasArchive,
+    IReadOnlyList<PluginPackVersionSummary> Versions);
 
 public sealed record PluginPackListResponse(IReadOnlyList<PluginPackResponse> Items);
 
@@ -39,6 +52,42 @@ public sealed record PluginPackUpsertRequest(
     string? Version);
 
 public sealed record PluginPackImportRequest(string Manifest, bool Replace);
+
+public sealed record PluginPackVersionResponse(
+    Guid Id,
+    Guid PackId,
+    string Name,
+    string DisplayName,
+    string Version,
+    string Status,
+    string SignatureStatus,
+    string? SigningKeyId,
+    string? ArchiveSha256,
+    long? ArchiveSize,
+    bool HasArchive,
+    string Manifest,
+    DateTimeOffset UploadedAt,
+    DateTimeOffset? ApprovedAt,
+    IReadOnlyList<string> Warnings);
+
+public sealed record PluginPackVersionListResponse(
+    Guid PackId,
+    string Name,
+    IReadOnlyList<PluginPackVersionResponse> Items);
+
+public sealed record PluginSigningKeyResponse(
+    Guid Id,
+    string KeyId,
+    string Name,
+    string Algorithm,
+    string PublicKey,
+    bool Enabled,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? DisabledAt);
+
+public sealed record PluginSigningKeyListResponse(IReadOnlyList<PluginSigningKeyResponse> Items);
+
+public sealed record PluginSigningKeyCreateRequest(string KeyId, string Name, string PublicKey);
 
 public sealed record PluginOverrideResponse(
     string PluginName,

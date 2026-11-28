@@ -16,8 +16,11 @@ import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
 import { PluginOverrideDialog } from "./PluginOverrideDialog";
 import { PluginPackDialog } from "./PluginPackDialog";
 import { PluginPackImportDialog } from "./PluginPackImportDialog";
+import { PluginPackVersionsDialog } from "./PluginPackVersionsDialog";
+import { PluginInstallationsPanel } from "./PluginInstallationsPanel";
+import { PluginAgentsPanel } from "./PluginAgentsPanel";
 
-type Tab = "packs" | "overrides";
+type Tab = "packs" | "installations" | "agents" | "overrides";
 
 const positionLabels: Record<string, MessageKey> = {
   route: "gateway.pluginPacks.position.route",
@@ -36,6 +39,7 @@ export function PluginPacksPage() {
   const [packForm, setPackForm] = useState<{ pack: PluginPack | null } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [deletePack, setDeletePack] = useState<PluginPack | null>(null);
+  const [versionsPack, setVersionsPack] = useState<PluginPack | null>(null);
   const [overrideFor, setOverrideFor] = useState<{ plugin: string; current: PluginOverride | null } | null>(null);
   const [clearOverride, setClearOverride] = useState<string | null>(null);
   const canWrite = hasPermission(user, "gateway.write");
@@ -111,13 +115,27 @@ export function PluginPacksPage() {
         ariaLabel={t("gateway.pluginPacks.title")}
         items={[
           { key: "packs", label: t("gateway.pluginPacks.tabPacks"), count: packItems.length },
+          { key: "installations", label: t("gateway.pluginPacks.tabInstallations") },
+          { key: "agents", label: t("gateway.pluginPacks.tabAgents") },
           { key: "overrides", label: t("gateway.pluginPacks.tabOverrides"), count: overrideItems.length },
         ]}
       />
 
       <div className="page-body">
         <section className="list-card" aria-label={t("gateway.pluginPacks.title")}>
-          {tab === "packs" ? (
+          {tab === "installations" ? (
+            !scope.depId ? (
+              <GatewayScopeEmpty />
+            ) : (
+              <PluginInstallationsPanel deploymentId={scope.depId} canWrite={canWrite} />
+            )
+          ) : tab === "agents" ? (
+            !scope.depId ? (
+              <GatewayScopeEmpty />
+            ) : (
+              <PluginAgentsPanel deploymentId={scope.depId} canWrite={canWrite} />
+            )
+          ) : tab === "packs" ? (
             packs.isLoading ? (
               <div className="loading-block"><span className="spinner" aria-hidden="true" />{t("common.loading")}</div>
             ) : packItems.length === 0 ? (
@@ -152,16 +170,23 @@ export function PluginPacksPage() {
                         <td>{t(pack.status === "active" ? "gateway.pluginPacks.active" : "gateway.pluginPacks.disabled")}</td>
                         <td>{pack.source}</td>
                         <td className="cell-action">
-                          {canWrite ? (
-                            <>
-                              <button type="button" className="btn btn-small" onClick={() => setPackForm({ pack })}>
-                                {t("common.edit")}
-                              </button>
-                              <button type="button" className="btn btn-small btn-quiet" onClick={() => setDeletePack(pack)}>
-                                {t("common.delete")}
-                              </button>
-                            </>
-                          ) : null}
+                          <>
+                            <button type="button" className="btn btn-small" onClick={() => setVersionsPack(pack)}>
+                              {t("gateway.pluginPacks.versions")}
+                            </button>
+                            {canWrite ? (
+                              <>
+                                {pack.versions.some((version) => version.hasArchive) ? null : (
+                                  <button type="button" className="btn btn-small" onClick={() => setPackForm({ pack })}>
+                                    {t("common.edit")}
+                                  </button>
+                                )}
+                                <button type="button" className="btn btn-small btn-quiet" onClick={() => setDeletePack(pack)}>
+                                  {t("common.delete")}
+                                </button>
+                              </>
+                            ) : null}
+                          </>
                         </td>
                       </tr>
                     ))}
@@ -246,6 +271,14 @@ export function PluginPacksPage() {
             queryClient.invalidateQueries({ queryKey: ["gateway-plugin-packs"] });
             queryClient.invalidateQueries({ queryKey: ["gateway-plugin-catalog"] });
           }}
+        />
+      ) : null}
+
+      {versionsPack ? (
+        <PluginPackVersionsDialog
+          pack={versionsPack}
+          canWrite={canWrite}
+          onClose={() => setVersionsPack(null)}
         />
       ) : null}
 

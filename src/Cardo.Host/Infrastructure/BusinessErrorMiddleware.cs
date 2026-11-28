@@ -39,5 +39,26 @@ public sealed class BusinessErrorMiddleware(RequestDelegate next, ILogger<Busine
 
             await context.Response.WriteAsync(JsonSerializer.Serialize(payload, JsonOptions));
         }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "未处理的请求异常：{Path}", context.Request.Path);
+
+            if (context.Response.HasStarted)
+            {
+                throw;
+            }
+
+            context.Response.Clear();
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            context.Response.ContentType = "application/json; charset=utf-8";
+            await context.Response.WriteAsync(
+                JsonSerializer.Serialize(
+                    new Dictionary<string, object?>
+                    {
+                        ["code"] = "internal_error",
+                        ["message"] = "服务器内部错误。",
+                    },
+                    JsonOptions));
+        }
     }
 }

@@ -14,11 +14,15 @@ public sealed class GatewaySecretProtector
     public const string CredentialPurpose = "cardo.gateway.consumer-credential.v1";
     public const string PluginPurpose = "cardo.gateway.plugin-secret.v1";
     public const string IssuerPurpose = "cardo.gateway.certificate-issuer.v1";
+    public const string PluginArchivePurpose = "cardo.gateway.plugin-archive.v1";
+    public const string AgentCaPurpose = "cardo.gateway.agent-ca.v1";
 
     private readonly IDataProtector _certificates;
     private readonly IDataProtector _credentials;
     private readonly IDataProtector _plugins;
     private readonly IDataProtector _issuers;
+    private readonly IDataProtector _pluginArchives;
+    private readonly IDataProtector _agentCa;
 
     public GatewaySecretProtector(IDataProtectionProvider provider)
     {
@@ -26,11 +30,21 @@ public sealed class GatewaySecretProtector
         _credentials = provider.CreateProtector(CredentialPurpose);
         _plugins = provider.CreateProtector(PluginPurpose);
         _issuers = provider.CreateProtector(IssuerPurpose);
+        _pluginArchives = provider.CreateProtector(PluginArchivePurpose);
+        _agentCa = provider.CreateProtector(AgentCaPurpose);
     }
 
     public string ProtectCertificateKey(string plaintext) => _certificates.Protect(plaintext);
 
     public string UnprotectCertificateKey(string value) => _certificates.Unprotect(value);
+
+    public byte[] ProtectPluginArchive(byte[] plaintext) => _pluginArchives.Protect(plaintext);
+
+    public byte[] UnprotectPluginArchive(byte[] value) => _pluginArchives.Unprotect(value);
+
+    public string ProtectAgentCa(string plaintext) => _agentCa.Protect(plaintext);
+
+    public string UnprotectAgentCa(string value) => _agentCa.Unprotect(value);
 
     public string ProtectCredentialKey(string plaintext) => _credentials.Protect(plaintext);
 

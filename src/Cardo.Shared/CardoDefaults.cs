@@ -8,6 +8,15 @@ public static class CardoDefaults
     /// <summary>opaque access token 认证方案，实现见 Host 的 AccountBearerAuthenticationHandler。</summary>
     public const string BearerScheme = "Cardo.Bearer";
 
+    /// <summary>网关代理 mTLS 认证方案，实现见 GatewayControl 的 AgentCertificateAuthenticationHandler。</summary>
+    public const string AgentScheme = "Cardo.Agent";
+
+    /// <summary>代理协议端点策略：必须持有有效代理客户端证书。</summary>
+    public const string AgentPolicy = "Cardo.AgentPolicy";
+
+    public const string AgentIdClaim = "cardo:agent_id";
+    public const string AgentDeploymentClaim = "cardo:agent_deployment";
+
     public const string CookieName = "cardo.session";
 
     /// <summary>浏览器账号 jar：保存最多 5 个账号的 sid，活动账号仍由 <see cref="CookieName"/> 指向。</summary>

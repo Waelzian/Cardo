@@ -93,6 +93,24 @@ public sealed class CardoDbContext(DbContextOptions<CardoDbContext> options) : D
 
     public DbSet<GatewayPluginPack> GatewayPluginPacks => Set<GatewayPluginPack>();
 
+    public DbSet<GatewayPluginPackVersion> GatewayPluginPackVersions => Set<GatewayPluginPackVersion>();
+
+    public DbSet<GatewayPluginSigningKey> GatewayPluginSigningKeys => Set<GatewayPluginSigningKey>();
+
+    public DbSet<GatewayAgentCa> GatewayAgentCas => Set<GatewayAgentCa>();
+
+    public DbSet<GatewayAgent> GatewayAgents => Set<GatewayAgent>();
+
+    public DbSet<GatewayAgentEnrollmentToken> GatewayAgentEnrollmentTokens => Set<GatewayAgentEnrollmentToken>();
+
+    public DbSet<GatewayAgentCommand> GatewayAgentCommands => Set<GatewayAgentCommand>();
+
+    public DbSet<GatewayPluginInstallation> GatewayPluginInstallations => Set<GatewayPluginInstallation>();
+
+    public DbSet<GatewayPluginInstallationStep> GatewayPluginInstallationSteps => Set<GatewayPluginInstallationStep>();
+
+    public DbSet<GatewayStreamProfile> GatewayStreamProfiles => Set<GatewayStreamProfile>();
+
     public DbSet<GatewayPluginOverride> GatewayPluginOverrides => Set<GatewayPluginOverride>();
 
     public DbSet<UnsafePluginRequest> UnsafePluginRequests => Set<UnsafePluginRequest>();

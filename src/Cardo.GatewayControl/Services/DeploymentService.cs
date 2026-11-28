@@ -444,6 +444,7 @@ public sealed class DeploymentService(
             deployment.IdentityMode,
             deployment.UnsafePluginsEnabled,
             deployment.NativeResourcesEnabled,
+            deployment.PluginInstallationsEnabled,
             deployment.LastHealthStatus,
             deployment.LastHealthLatencyMs,
             deployment.LastHealthError,

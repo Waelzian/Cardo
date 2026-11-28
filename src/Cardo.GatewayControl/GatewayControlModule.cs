@@ -27,6 +27,8 @@ public static class GatewayControlModule
 
         services.Configure<ApisixOptions>(configuration.GetSection(ApisixOptions.SectionName));
         services.Configure<IdentityEdgeOptions>(configuration.GetSection(IdentityEdgeOptions.SectionName));
+        services.Configure<PluginPackageOptions>(configuration.GetSection(PluginPackageOptions.SectionName));
+        services.Configure<Contracts.GatewayAgentOptions>(configuration.GetSection(Contracts.GatewayAgentOptions.SectionName));
 
         services.AddHttpClient<ApisixAdminClient>(client =>
         {
@@ -45,6 +47,14 @@ public static class GatewayControlModule
         services.AddScoped<PluginPolicyService>();
         services.AddScoped<PluginCatalogService>();
         services.AddScoped<PluginPackService>();
+        services.AddScoped<PluginPackVersionService>();
+        services.AddScoped<PluginSigningKeyService>();
+        services.AddScoped<GatewayAgentCertificateService>();
+        services.AddScoped<GatewayAgentService>();
+        services.AddScoped<PluginInstallationService>();
+        services.AddScoped<PluginBundleService>();
+        services.AddScoped<StreamProfileService>();
+        services.AddHostedService<Background.PluginInstallationWorker>();
         services.AddScoped<PluginPackReferenceService>();
         services.AddScoped<PluginOverrideService>();
         services.AddScoped<UnsafePluginService>();
@@ -136,6 +146,10 @@ public static class GatewayControlModule
         app.MapDriftEndpoints();
         app.MapPluginCatalogEndpoints();
         app.MapPluginPackEndpoints();
+        app.MapPluginInstallationEndpoints();
+        app.MapGatewayAgentEndpoints();
+        app.MapStreamProfileEndpoints();
+        app.MapAgentProtocolEndpoints();
         app.MapUnsafePluginEndpoints();
         app.MapNativeResourceEndpoints();
         app.MapResourcePatchEndpoints();

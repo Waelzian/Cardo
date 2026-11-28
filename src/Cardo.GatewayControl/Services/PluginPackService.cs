@@ -1,12 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Compilation;
 using Cardo.GatewayControl.Contracts;
 using Cardo.GatewayControl.Infrastructure;
-using Cardo.GatewayControl.Models;
 using Cardo.Platform;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
@@ -14,8 +12,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Cardo.GatewayControl.Services;
 
 /// <summary>
-/// 插件包 manifest 的校验、存储与删除保护。Phase 2 只保存元数据（schema/位置/密钥字段/
-/// 元数据 schema），不保存或安装 .lua 二进制；安装与签名在 Phase 4。
+/// 插件包逻辑条目与 manifest-only 版本的校验、存储与删除保护。
+/// 二进制版本、签名与审批在 <see cref="PluginPackVersionService"/>。
 /// </summary>
 public sealed class PluginPackService(
     CardoDbContext db,
@@ -26,6 +24,9 @@ public sealed class PluginPackService(
     public async Task<PluginPackListResponse> ListAsync(CancellationToken cancellationToken)
     {
         var rows = await db.GatewayPluginPacks
+            .Where(x => x.DeletedAt == null)
+            .Include(x => x.CurrentVersion)
+            .Include(x => x.Versions)
             .OrderBy(x => x.Name)
             .ToListAsync(cancellationToken);
 
@@ -35,7 +36,9 @@ public sealed class PluginPackService(
     public async Task<PluginPackResponse> GetAsync(Guid id, CancellationToken cancellationToken)
     {
         var row = await db.GatewayPluginPacks
-                      .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+                      .Include(x => x.CurrentVersion)
+                      .Include(x => x.Versions)
+                      .FirstOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, cancellationToken)
                   ?? throw BusinessErrorException.NotFound("插件包");
 
         return ToResponse(row);
@@ -47,23 +50,34 @@ public sealed class PluginPackService(
         CancellationToken cancellationToken)
     {
         var values = PluginPackManifest.Validate(request);
-        await EnsureNameAvailableAsync(values.Name, null, cancellationToken);
+        await EnsureNameAvailableAsync(values.Name, cancellationToken);
         EnsureNotBuiltin(values.Name);
 
         var now = clock.UtcNow;
-        var row = new GatewayPluginPack
+        var pack = new GatewayPluginPack
         {
             Id = Guid.CreateVersion7(),
-            CreatedAt = now,
-            CreatedBy = actor.Id,
+            Name = values.Name,
+            DisplayName = values.DisplayName,
+            Category = values.Category,
+            Description = values.Description,
+            DocsUrl = values.DocsUrl,
             Source = PluginPackSources.Manual,
+            Status = values.Status,
+            CreatedAt = now,
+            UpdatedAt = now,
+            CreatedBy = actor.Id,
         };
 
-        PluginPackManifest.Apply(row, values, now);
+        var version = NewManifestVersion(pack, values, actor, now);
+        pack.Versions.Add(version);
+        pack.CurrentVersion = version;
+        pack.CurrentVersionId = version.Id;
+
+        db.GatewayPluginPacks.Add(pack);
 
         try
         {
-            db.GatewayPluginPacks.Add(row);
             await db.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, out _))
@@ -71,8 +85,8 @@ public sealed class PluginPackService(
             throw BusinessErrorException.Conflict("plugin_pack_conflict", "同名插件包已存在。");
         }
 
-        await WriteAuditAsync("gateway.plugin_pack.created", row, actor, cancellationToken);
-        return ToResponse(row);
+        await WriteAuditAsync("gateway.plugin_pack.created", pack, version, actor, cancellationToken);
+        return ToResponse(pack);
     }
 
     public async Task<PluginPackResponse> UpdateAsync(
@@ -81,19 +95,49 @@ public sealed class PluginPackService(
         Actor actor,
         CancellationToken cancellationToken)
     {
-        var row = await db.GatewayPluginPacks.FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
-                  ?? throw BusinessErrorException.NotFound("插件包");
+        var pack = await db.GatewayPluginPacks
+                       .Include(x => x.CurrentVersion)
+                       .Include(x => x.Versions)
+                       .FirstOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, cancellationToken)
+                   ?? throw BusinessErrorException.NotFound("插件包");
 
         var values = PluginPackManifest.Validate(request);
 
-        if (!string.Equals(values.Name, row.Name, StringComparison.Ordinal))
+        if (!string.Equals(values.Name, pack.Name, StringComparison.Ordinal))
         {
             throw BusinessErrorException.Invalid("plugin_pack_name_immutable", "插件包名称创建后不可修改。");
         }
 
+        if (pack.Versions.Any(x => x.ArchiveCiphertext is { Length: > 0 }))
+        {
+            throw BusinessErrorException.Conflict(
+                "plugin_pack_versioned",
+                "该插件包已有二进制版本，不能直接改 manifest；请上传新版本。");
+        }
+
         EnsureNotBuiltin(values.Name);
-        RowVersion.Apply(db, row, request.Version);
-        PluginPackManifest.Apply(row, values, clock.UtcNow);
+        RowVersion.Apply(db, pack, request.Version);
+
+        var current = pack.CurrentVersion
+                      ?? pack.Versions.OrderByDescending(x => x.UploadedAt).FirstOrDefault()
+                      ?? throw BusinessErrorException.Conflict("plugin_pack_version_missing", "插件包没有可更新版本。");
+
+        var now = clock.UtcNow;
+        current.Version = values.Version;
+        current.Manifest = PluginPackManifest.BuildManifest(values).ToJsonString();
+        current.UpdatedAt = now;
+        current.Status = PluginPackVersionStatuses.Approved;
+        current.ApprovedAt ??= now;
+        current.ApprovedBy ??= actor.Id;
+
+        pack.DisplayName = values.DisplayName;
+        pack.Category = values.Category;
+        pack.Description = values.Description;
+        pack.DocsUrl = values.DocsUrl;
+        pack.Status = values.Status;
+        pack.CurrentVersion = current;
+        pack.CurrentVersionId = current.Id;
+        pack.UpdatedAt = now;
 
         try
         {
@@ -105,11 +149,11 @@ public sealed class PluginPackService(
         }
         catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, out _))
         {
-            throw BusinessErrorException.Conflict("plugin_pack_conflict", "同名插件包已存在。");
+            throw BusinessErrorException.Conflict("plugin_pack_version_conflict", "该插件版本已存在。");
         }
 
-        await WriteAuditAsync("gateway.plugin_pack.updated", row, actor, cancellationToken);
-        return ToResponse(row);
+        await WriteAuditAsync("gateway.plugin_pack.updated", pack, current, actor, cancellationToken);
+        return ToResponse(pack);
     }
 
     public async Task<PluginPackResponse> ImportAsync(
@@ -138,29 +182,15 @@ public sealed class PluginPackService(
                 "manifest 不是合法 JSON。");
         }
 
-        var upsert = new PluginPackUpsertRequest(
-            PluginPackManifest.ReadString(manifest, "name"),
-            PluginPackManifest.ReadString(manifest, "displayName") is { Length: > 0 } display ? display : PluginPackManifest.ReadString(manifest, "name"),
-            PluginPackManifest.ReadString(manifest, "version"),
-            PluginPackManifest.ReadString(manifest, "category"),
-            PluginPackManifest.ReadString(manifest, "description"),
-            PluginPackManifest.ReadNode(manifest, "schema") ?? "{}",
-            PluginPackManifest.ReadNode(manifest, "metadataSchema"),
-            PluginPackManifest.ReadNode(manifest, "uiSchema"),
-            PluginPackManifest.ReadStrings(manifest, "positions"),
-            PluginPackManifest.ReadStrings(manifest, "encryptFields"),
-            PluginPackManifest.ReadString(manifest, "apisixVersionRange"),
-            PluginPackManifest.ReadString(manifest, "docsUrl"),
-            PluginPackStatuses.Active,
-            null);
-
-        var values = PluginPackManifest.Validate(upsert);
+        var values = PluginPackManifest.ReadValues(manifest);
         EnsureNotBuiltin(values.Name);
 
-        var existing = await db.GatewayPluginPacks
-            .FirstOrDefaultAsync(x => x.Name == values.Name, cancellationToken);
+        var pack = await db.GatewayPluginPacks
+            .Include(x => x.CurrentVersion)
+            .Include(x => x.Versions)
+            .FirstOrDefaultAsync(x => x.Name == values.Name && x.DeletedAt == null, cancellationToken);
 
-        if (existing is not null && !request.Replace)
+        if (pack is not null && !request.Replace)
         {
             throw BusinessErrorException.Conflict(
                 "plugin_pack_conflict",
@@ -168,26 +198,38 @@ public sealed class PluginPackService(
         }
 
         var now = clock.UtcNow;
+        var created = pack is null;
 
-        if (existing is null)
+        if (pack is null)
         {
-            existing = new GatewayPluginPack
+            pack = new GatewayPluginPack
             {
                 Id = Guid.CreateVersion7(),
+                Name = values.Name,
+                Source = PluginPackSources.Manual,
                 CreatedAt = now,
                 CreatedBy = actor.Id,
-                Source = PluginPackSources.Manual,
             };
-            db.GatewayPluginPacks.Add(existing);
+            db.GatewayPluginPacks.Add(pack);
         }
-        else if (string.Equals(existing.Version, values.Version, StringComparison.Ordinal))
+        else if (pack.Versions.Any(x => x.Version == values.Version))
         {
             throw BusinessErrorException.Conflict(
                 "plugin_pack_version_conflict",
                 $"插件包 {values.Name} 的版本 {values.Version} 已存在，请提升版本号。");
         }
 
-        PluginPackManifest.Apply(existing, values, now);
+        pack.DisplayName = values.DisplayName;
+        pack.Category = values.Category;
+        pack.Description = values.Description;
+        pack.DocsUrl = values.DocsUrl;
+        pack.Status = values.Status;
+        pack.UpdatedAt = now;
+
+        var version = NewManifestVersion(pack, values, actor, now);
+        pack.Versions.Add(version);
+        pack.CurrentVersion = version;
+        pack.CurrentVersionId = version.Id;
 
         try
         {
@@ -199,46 +241,81 @@ public sealed class PluginPackService(
         }
 
         await WriteAuditAsync(
-            existing.CreatedAt == now ? "gateway.plugin_pack.imported" : "gateway.plugin_pack.updated",
-            existing,
+            created ? "gateway.plugin_pack.imported" : "gateway.plugin_pack.updated",
+            pack,
+            version,
             actor,
             cancellationToken);
 
-        return ToResponse(existing);
+        return ToResponse(pack);
     }
 
     public async Task DeleteAsync(Guid id, Actor actor, CancellationToken cancellationToken)
     {
-        var row = await db.GatewayPluginPacks.FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
-                  ?? throw BusinessErrorException.NotFound("插件包");
+        var pack = await db.GatewayPluginPacks
+                       .FirstOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, cancellationToken)
+                   ?? throw BusinessErrorException.NotFound("插件包");
 
-        var usedBy = await references.FindAsync(row.Name, cancellationToken);
+        var usedBy = await references.FindAsync(pack.Name, cancellationToken);
 
         if (usedBy.Count > 0)
         {
             throw BusinessErrorException.Conflict(
-                "plugin_pack_in_use",
-                $"插件包 {row.Name} 仍被引用：{string.Join('、', usedBy)}。");
+                "plugin_in_use",
+                $"插件包 {pack.Name} 仍被引用：{string.Join('、', usedBy)}。");
+        }
+
+        var activeInstallation = await db.GatewayPluginInstallations.AnyAsync(
+            x => x.PackId == id
+                 && (x.Status == PluginInstallationStatuses.Installed
+                     || x.Status == PluginInstallationStatuses.Pending
+                     || x.Status == PluginInstallationStatuses.Running
+                     || x.Status == PluginInstallationStatuses.RollingBack),
+            cancellationToken);
+
+        if (activeInstallation)
+        {
+            throw BusinessErrorException.Conflict(
+                "plugin_in_use",
+                "该插件包仍有安装记录；请先卸载所有代理上的插件。");
         }
 
         await db.GatewayPluginOverrides
-            .Where(x => x.PluginName == row.Name)
+            .Where(x => x.PluginName == pack.Name)
             .ExecuteDeleteAsync(cancellationToken);
 
-        db.GatewayPluginPacks.Remove(row);
+        var now = clock.UtcNow;
+        pack.DeletedAt = now;
+        pack.Status = PluginPackStatuses.Disabled;
+        pack.UpdatedAt = now;
         await db.SaveChangesAsync(cancellationToken);
-        await WriteAuditAsync("gateway.plugin_pack.deleted", row, actor, cancellationToken);
+        await WriteAuditAsync("gateway.plugin_pack.deleted", pack, null, actor, cancellationToken);
     }
 
+    internal static GatewayPluginPackVersion NewManifestVersion(
+        GatewayPluginPack pack,
+        PluginPackValues values,
+        Actor actor,
+        DateTimeOffset now)
+        => new()
+        {
+            Id = Guid.CreateVersion7(),
+            PackId = pack.Id,
+            Version = values.Version,
+            Manifest = PluginPackManifest.BuildManifest(values).ToJsonString(),
+            SignatureStatus = PluginPackSignatureStatuses.Unsigned,
+            Status = PluginPackVersionStatuses.Approved,
+            UploadedBy = actor.Id,
+            UploadedAt = now,
+            ApprovedBy = actor.Id,
+            ApprovedAt = now,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
 
-    private async Task EnsureNameAvailableAsync(
-        string name,
-        Guid? excludeId,
-        CancellationToken cancellationToken)
+    private async Task EnsureNameAvailableAsync(string name, CancellationToken cancellationToken)
     {
-        var exists = await db.GatewayPluginPacks.AnyAsync(
-            x => x.Name == name && (excludeId == null || x.Id != excludeId),
-            cancellationToken);
+        var exists = await db.GatewayPluginPacks.AnyAsync(x => x.Name == name, cancellationToken);
 
         if (exists)
         {
@@ -246,7 +323,7 @@ public sealed class PluginPackService(
         }
     }
 
-    private static void EnsureNotBuiltin(string name)
+    internal static void EnsureNotBuiltin(string name)
     {
         if (PluginCatalog.Find(name) is not null
             || PluginSupport.IsSystemGenerated(name)
@@ -259,31 +336,50 @@ public sealed class PluginPackService(
         }
     }
 
+    private PluginPackResponse ToResponse(GatewayPluginPack pack)
+    {
+        var current = pack.CurrentVersion;
+        var definition = current is null ? null : PluginPackManifest.ToDefinition(pack, current);
 
-    private PluginPackResponse ToResponse(GatewayPluginPack row)
-        => new(
-            row.Id,
-            row.Name,
-            row.DisplayName,
-            row.Version,
-            row.Category,
-            row.Description,
-            row.Schema,
-            row.MetadataSchema,
-            row.UiSchema,
-            row.Positions,
-            row.EncryptFields,
-            row.VersionRange,
-            row.DocsUrl,
-            row.Source,
-            row.Status,
-            row.CreatedAt,
-            row.UpdatedAt,
-            RowVersion.Read(db, row));
+        return new PluginPackResponse(
+            pack.Id,
+            pack.Name,
+            pack.DisplayName,
+            definition?.Version ?? string.Empty,
+            pack.Category,
+            pack.Description,
+            definition?.Schema ?? "{}",
+            definition?.MetadataSchema,
+            definition?.UiSchema,
+            definition?.Positions ?? [],
+            definition?.EncryptFields ?? [],
+            definition?.VersionRange,
+            pack.DocsUrl,
+            pack.Source,
+            pack.Status,
+            pack.CreatedAt,
+            pack.UpdatedAt,
+            RowVersion.Read(db, pack),
+            pack.CurrentVersionId,
+            current?.SignatureStatus,
+            current?.ArchiveCiphertext is { Length: > 0 },
+            pack.Versions
+                .OrderByDescending(x => x.UploadedAt)
+                .Select(x => new PluginPackVersionSummary(
+                    x.Id,
+                    x.Version,
+                    x.Status,
+                    x.SignatureStatus,
+                    x.ArchiveCiphertext is { Length: > 0 },
+                    x.UploadedAt,
+                    x.ApprovedAt))
+                .ToList());
+    }
 
     private Task WriteAuditAsync(
         string action,
-        GatewayPluginPack row,
+        GatewayPluginPack pack,
+        GatewayPluginPackVersion? version,
         Actor actor,
         CancellationToken cancellationToken)
         => audit.WriteAsync(
@@ -291,9 +387,13 @@ public sealed class PluginPackService(
             actor.Id,
             actor.Name,
             "gateway_plugin_pack",
-            row.Id.ToString(),
-            JsonSerializer.Serialize(new { name = row.Name, version = row.Version }),
+            pack.Id.ToString(),
+            JsonSerializer.Serialize(new
+            {
+                name = pack.Name,
+                version = version?.Version,
+                signature = version?.SignatureStatus,
+            }),
             actor.IpAddress,
             cancellationToken);
-
 }

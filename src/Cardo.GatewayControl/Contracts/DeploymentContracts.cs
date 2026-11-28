@@ -22,6 +22,7 @@ public sealed record DeploymentSummary(
     string IdentityMode,
     bool UnsafePluginsEnabled,
     bool NativeResourcesEnabled,
+    bool PluginInstallationsEnabled,
     string LastHealthStatus,
     int? LastHealthLatencyMs,
     string? LastHealthError,

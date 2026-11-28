@@ -29,9 +29,16 @@ internal static class PluginPackManifest
 
         var displayName = GatewayValidation.RequiredText(request.DisplayName, 100, "插件显示名");
         var version = GatewayValidation.RequiredText(request.PackageVersion, 32, "插件版本");
+
+        if (!NuGet.Versioning.NuGetVersion.TryParse(version, out _))
+        {
+            throw BusinessErrorException.Invalid("plugin_pack_manifest_invalid", "插件版本必须是 SemVer。");
+        }
+
         var category = GatewayValidation.OptionalText(request.Category, 50, "插件分类");
         var description = GatewayValidation.OptionalText(request.Description, 1000, "插件描述");
         var range = GatewayValidation.OptionalText(request.VersionRange, 100, "APISIX 版本范围");
+        range = string.IsNullOrWhiteSpace(range) ? null : PluginVersionRange.Normalize(range);
         var docsUrl = GatewayValidation.OptionalText(request.DocsUrl, 500, "文档地址");
 
         if (docsUrl is not null && !Uri.TryCreate(docsUrl, UriKind.Absolute, out _))
@@ -61,6 +68,13 @@ internal static class PluginPackManifest
             throw BusinessErrorException.Invalid(
                 "invalid_plugin_position",
                 "位置只能是 route、global、consumer_group 或 stream。");
+        }
+
+        if (positions.Contains(PluginPositions.Stream) && positions.Count > 1)
+        {
+            throw BusinessErrorException.Invalid(
+                "invalid_plugin_position",
+                "stream 插件不能同时声明 HTTP 位置；APISIX 的 HTTP/stream 插件目录不同。");
         }
 
         var encryptFields = (request.EncryptFields ?? [])
@@ -99,24 +113,6 @@ internal static class PluginPackManifest
             status);
     }
 
-    public static void Apply(GatewayPluginPack row, PluginPackValues values, DateTimeOffset now)
-    {
-        row.Name = values.Name;
-        row.DisplayName = values.DisplayName;
-        row.Version = values.Version;
-        row.Category = values.Category;
-        row.Description = values.Description;
-        row.Schema = values.Schema;
-        row.MetadataSchema = values.MetadataSchema;
-        row.UiSchema = values.UiSchema;
-        row.Positions = values.Positions;
-        row.EncryptFields = values.EncryptFields;
-        row.VersionRange = values.VersionRange;
-        row.DocsUrl = values.DocsUrl;
-        row.Status = values.Status;
-        row.UpdatedAt = now;
-    }
-
     public static string ReadString(JsonObject manifest, string name)
         => manifest[name]?.GetValue<string>()?.Trim() ?? string.Empty;
 
@@ -129,6 +125,93 @@ internal static class PluginPackManifest
                 .Where(x => x.Length > 0)
                 .ToList()
             : null;
+
+    /// <summary>把请求字段重建为完整 manifest；files/signature 由上传流程补充。</summary>
+    public static JsonObject BuildManifest(
+        PluginPackValues values,
+        JsonArray? files = null,
+        JsonObject? signature = null)
+    {
+        var manifest = new JsonObject
+        {
+            ["name"] = values.Name,
+            ["version"] = values.Version,
+            ["displayName"] = values.DisplayName,
+            ["category"] = values.Category,
+            ["description"] = values.Description,
+            ["apisixVersionRange"] = values.VersionRange,
+            ["positions"] = new JsonArray(values.Positions.Select(x => (JsonNode?)x).ToArray()),
+            ["encryptFields"] = new JsonArray(values.EncryptFields.Select(x => (JsonNode?)x).ToArray()),
+            ["docsUrl"] = values.DocsUrl,
+            ["schema"] = JsonNode.Parse(values.Schema),
+            ["metadataSchema"] = values.MetadataSchema is null ? null : JsonNode.Parse(values.MetadataSchema),
+            ["uiSchema"] = values.UiSchema is null ? null : JsonNode.Parse(values.UiSchema),
+            ["files"] = files ?? new JsonArray(),
+            ["signature"] = signature?.DeepClone(),
+        };
+
+        return manifest;
+    }
+
+    public static PluginPackValues ReadValues(JsonObject manifest)
+    {
+        var request = new PluginPackUpsertRequest(
+            ReadString(manifest, "name"),
+            ReadString(manifest, "displayName") is { Length: > 0 } display
+                ? display
+                : ReadString(manifest, "name"),
+            ReadString(manifest, "version"),
+            ReadString(manifest, "category"),
+            ReadString(manifest, "description"),
+            ReadNode(manifest, "schema") ?? "{}",
+            ReadNode(manifest, "metadataSchema"),
+            ReadNode(manifest, "uiSchema"),
+            ReadStrings(manifest, "positions"),
+            ReadStrings(manifest, "encryptFields"),
+            ReadString(manifest, "apisixVersionRange"),
+            ReadString(manifest, "docsUrl"),
+            PluginPackStatuses.Active,
+            null);
+
+        return Validate(request);
+    }
+
+
+    /// <summary>把当前版本 manifest 投影为目录使用的定义；损坏字段回退为空。</summary>
+    public static PluginPackDefinition ToDefinition(GatewayPluginPack pack, GatewayPluginPackVersion version)
+    {
+        JsonObject manifest;
+        try
+        {
+            manifest = JsonNode.Parse(version.Manifest) as JsonObject ?? new JsonObject();
+        }
+        catch (JsonException)
+        {
+            manifest = new JsonObject();
+        }
+
+        var schema = manifest["schema"] is JsonObject s ? s.ToJsonString() : "{}";
+        var metadata = manifest["metadataSchema"] is JsonObject m ? m.ToJsonString() : null;
+        var ui = manifest["uiSchema"] is JsonObject u ? u.ToJsonString() : null;
+        var positions = ReadStrings(manifest, "positions") ?? [];
+        var encryptFields = ReadStrings(manifest, "encryptFields") ?? [];
+
+        return new PluginPackDefinition(
+            pack.Id,
+            version.Id,
+            pack.Name,
+            pack.DisplayName,
+            version.Version,
+            schema,
+            metadata,
+            ui,
+            positions,
+            encryptFields,
+            ReadString(manifest, "apisixVersionRange") is { Length: > 0 } range ? range : null,
+            pack.DocsUrl,
+            version.SignatureStatus,
+            version.ArchiveCiphertext is { Length: > 0 });
+    }
 
     private static JsonObject ParseRequiredObject(string? json, string label)
     {

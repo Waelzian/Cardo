@@ -14,7 +14,7 @@ public sealed partial class PluginPolicyService
     private static void BuildHttpEntry(
         PluginDefinition? definition,
         GatewayPluginCatalogEntry? detected,
-        GatewayPluginPack? pack,
+        PluginPackDefinition? pack,
         GatewayPluginOverride? over,
         bool probed,
         string identityMode,
@@ -116,7 +116,7 @@ public sealed partial class PluginPolicyService
         string name,
         string identityMode,
         bool unsafePluginsEnabled,
-        GatewayPluginPack? pack,
+        PluginPackDefinition? pack,
         bool isStream)
     {
         if (PluginSupport.IsUnsafe(name) && unsafePluginsEnabled)
@@ -133,7 +133,7 @@ public sealed partial class PluginPolicyService
     }
 
     private static string SourceOf(
-        GatewayPluginPack? pack,
+        PluginPackDefinition? pack,
         GatewayPluginOverride? over,
         PluginDefinition? definition = null)
     {

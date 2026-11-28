@@ -1,0 +1,194 @@
+package main
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"syscall"
+
+	"cardo-agent/internal/agent"
+	"cardo-agent/internal/api"
+	"cardo-agent/internal/client"
+	"cardo-agent/internal/config"
+	"cardo-agent/internal/podman"
+)
+
+func main() {
+	if len(os.Args) < 2 {
+		usage()
+		os.Exit(2)
+	}
+
+	switch os.Args[1] {
+	case "enroll":
+		if err := enroll(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "入网失败:", err)
+			os.Exit(1)
+		}
+	case "run":
+		if err := run(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "代理退出:", err)
+			os.Exit(1)
+		}
+	case "version":
+		fmt.Println(agent.Version)
+	default:
+		usage()
+		os.Exit(2)
+	}
+}
+
+func usage() {
+	fmt.Println("cardo-agent enroll|run|version")
+}
+
+func enroll(args []string) error {
+	flags := flag.NewFlagSet("enroll", flag.ExitOnError)
+	panel := flags.String("panel", "", "面板代理地址，例如 https://127.0.0.1:5443")
+	token := flags.String("token", "", "一次性入网 token")
+	name := flags.String("name", "", "代理名称")
+	fingerprint := flags.String("server-cert-sha256", "", "面板代理证书 SHA-256 指纹")
+	dataDir := flags.String("data-dir", "", "数据目录")
+	container := flags.String("container", "cardo-apisix", "APISIX 容器名")
+	podmanPath := flags.String("podman", "", "podman 可执行文件路径")
+	_ = flags.Parse(args)
+
+	if *panel == "" || *token == "" || *name == "" {
+		return fmt.Errorf("--panel、--token、--name 必填")
+	}
+
+	dir, err := resolveDataDir(*dataDir)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return err
+	}
+
+	csr := &x509.CertificateRequest{
+		Subject: pkix.Name{CommonName: *name},
+	}
+	der, err := x509.CreateCertificateRequest(rand.Reader, csr, key)
+	if err != nil {
+		return err
+	}
+	csrPem := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})
+	keyDer, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return err
+	}
+	keyPem := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDer})
+
+	httpClient, err := client.New(*panel, *fingerprint, "", "")
+	if err != nil {
+		return err
+	}
+
+	var response api.EnrollResponse
+	if err := httpClient.PostJSON(context.Background(), "/agent/v1/enroll", api.EnrollRequest{
+		Token:        *token,
+		Name:         *name,
+		AgentVersion: agent.Version,
+		OS:           runtime.GOOS,
+		Arch:         runtime.GOARCH,
+		CsrPem:       string(csrPem),
+	}, &response); err != nil {
+		return err
+	}
+
+	certPath := filepath.Join(dir, "client.pem")
+	keyPath := filepath.Join(dir, "client-key.pem")
+	if err := os.WriteFile(keyPath, keyPem, 0o600); err != nil {
+		return err
+	}
+	if err := os.WriteFile(certPath, []byte(response.CertificatePem), 0o600); err != nil {
+		return err
+	}
+
+	cfg := &config.Config{
+		PanelURL:         *panel,
+		AgentID:          response.AgentID,
+		DeploymentID:     response.DeploymentID,
+		Name:             *name,
+		CertPath:         certPath,
+		KeyPath:          keyPath,
+		ServerCertSHA256: *fingerprint,
+		HeartbeatSeconds: response.HeartbeatSeconds,
+		Executor: config.Executor{
+			Kind:        "podman",
+			PodmanPath:  *podmanPath,
+			Container:   *container,
+			ApisixHome:  "/usr/local/apisix",
+			ConfigPath:  "/usr/local/apisix/conf/config.yaml",
+			PluginsRoot: "/usr/local/apisix/cardo/plugins",
+		},
+	}
+
+	if cfg.HeartbeatSeconds <= 0 {
+		cfg.HeartbeatSeconds = 15
+	}
+
+	if err := cfg.Save(config.Path(dir)); err != nil {
+		return err
+	}
+
+	fmt.Printf("入网成功：agentId=%s deploymentId=%s\n数据目录：%s\n", cfg.AgentID, cfg.DeploymentID, dir)
+	return nil
+}
+
+func run(args []string) error {
+	flags := flag.NewFlagSet("run", flag.ExitOnError)
+	dataDir := flags.String("data-dir", "", "数据目录")
+	configFile := flags.String("config", "", "配置文件路径")
+	_ = flags.Parse(args)
+
+	dir, err := resolveDataDir(*dataDir)
+	if err != nil {
+		return err
+	}
+	path := *configFile
+	if path == "" {
+		path = config.Path(dir)
+	}
+
+	cfg, err := config.Load(path)
+	if err != nil {
+		return err
+	}
+
+	httpClient, err := client.New(cfg.PanelURL, cfg.ServerCertSHA256, cfg.CertPath, cfg.KeyPath)
+	if err != nil {
+		return err
+	}
+	executor, err := podman.New(cfg.Executor, dir)
+	if err != nil {
+		return err
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	return agent.New(cfg, httpClient, executor).Run(ctx)
+}
+
+func resolveDataDir(value string) (string, error) {
+	if value != "" {
+		return value, nil
+	}
+	return config.DefaultDir()
+}

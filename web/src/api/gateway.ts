@@ -29,7 +29,15 @@ import type {
   PluginOverrideList,
   PluginPack,
   PluginPackList,
+  PluginPackVersion,
   PluginSchema,
+  PluginSigningKey,
+  PluginInstallation,
+  PluginInstallationStep,
+  GatewayAgentInfo,
+  AgentEnrollmentToken,
+  StreamProfile,
+  StreamListener,
   UnsafePluginStatus,
   PrecheckResult,
   ReconcileRun,
@@ -577,6 +585,37 @@ export const gatewayResourcesApi = {
 export const pluginPacksApi = {
   list: () => request<PluginPackList>("/api/gateway/plugin-packs"),
   get: (id: string) => request<PluginPack>(`/api/gateway/plugin-packs/${id}`),
+  upload: (file: File, packId?: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (packId) form.append("packId", packId);
+    return request<PluginPackVersion>("/api/gateway/plugin-packs/upload", {
+      method: "POST",
+      body: form,
+    });
+  },
+  versions: (id: string) =>
+    request<{ packId: string; name: string; items: PluginPackVersion[] }>(
+      `/api/gateway/plugin-packs/${id}/versions`,
+    ),
+  approveVersion: (id: string, versionId: string) =>
+    request<PluginPackVersion>(
+      `/api/gateway/plugin-packs/${id}/versions/${versionId}/approve`,
+      { method: "POST" },
+    ),
+  revokeVersion: (id: string, versionId: string) =>
+    request<PluginPackVersion>(
+      `/api/gateway/plugin-packs/${id}/versions/${versionId}/revoke`,
+      { method: "POST" },
+    ),
+  removeVersion: (id: string, versionId: string) =>
+    request<void>(`/api/gateway/plugin-packs/${id}/versions/${versionId}`, {
+      method: "DELETE",
+    }),
+  archiveUrl: (id: string, versionId: string) =>
+    `/api/gateway/plugin-packs/${id}/versions/${versionId}/archive`,
+  bundleUrl: (id: string, versionId: string, deploymentId: string) =>
+    `/api/gateway/plugin-packs/${id}/versions/${versionId}/bundle?deploymentId=${deploymentId}`,
   create: (payload: Record<string, unknown>) =>
     request<PluginPack>("/api/gateway/plugin-packs", {
       method: "POST",
@@ -709,4 +748,104 @@ export const resourcePatchesApi = {
       `/api/gateway/deployments/${deploymentId}/resources/${kind}/${encodeURIComponent(resourceId)}/patch`,
       { method: "DELETE" },
     ),
+};
+
+
+export const pluginSigningKeysApi = {
+  list: () => request<{ items: PluginSigningKey[] }>("/api/gateway/plugin-signing-keys"),
+  create: (payload: { keyId: string; name: string; publicKey: string }) =>
+    request<PluginSigningKey>("/api/gateway/plugin-signing-keys", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  disable: (id: string) =>
+    request<void>(`/api/gateway/plugin-signing-keys/${id}`, { method: "DELETE" }),
+};
+
+export const pluginInstallationsApi = {
+  list: (deploymentId: string) =>
+    request<{ deploymentId: string; items: PluginInstallation[] }>(
+      `/api/gateway/deployments/${deploymentId}/plugin-installations`,
+    ),
+  install: (
+    deploymentId: string,
+    payload: { packId: string; versionId: string; agentIds?: string[]; note?: string | null },
+  ) =>
+    request<PluginInstallation>(
+      `/api/gateway/deployments/${deploymentId}/plugin-installations`,
+      { method: "POST", body: JSON.stringify(payload) },
+    ),
+  uninstall: (deploymentId: string, pluginName: string, note?: string | null) =>
+    request<PluginInstallation>(
+      `/api/gateway/deployments/${deploymentId}/plugin-installations/uninstall`,
+      { method: "POST", body: JSON.stringify({ pluginName, note: note ?? null }) },
+    ),
+  rollback: (id: string) =>
+    request<PluginInstallation>(`/api/gateway/plugin-installations/${id}/rollback`, {
+      method: "POST",
+    }),
+  verify: (id: string) =>
+    request<PluginInstallation>(`/api/gateway/plugin-installations/${id}/verify`, {
+      method: "POST",
+    }),
+  retry: (id: string) =>
+    request<PluginInstallation>(`/api/gateway/plugin-installations/${id}/retry`, {
+      method: "POST",
+    }),
+  steps: (id: string) =>
+    request<PluginInstallationStep[]>(`/api/gateway/plugin-installations/${id}/steps`),
+  settings: (deploymentId: string) =>
+    request<{ enabled: boolean; installedCount: number }>(
+      `/api/gateway/deployments/${deploymentId}/plugin-installations/settings`,
+    ),
+  updateSettings: (deploymentId: string, enabled: boolean) =>
+    request<{ enabled: boolean; installedCount: number }>(
+      `/api/gateway/deployments/${deploymentId}/plugin-installations/settings`,
+      { method: "PUT", body: JSON.stringify({ enabled }) },
+    ),
+};
+
+export const gatewayAgentsApi = {
+  list: (deploymentId: string) =>
+    request<{ deploymentId: string; items: GatewayAgentInfo[] }>(
+      `/api/gateway/deployments/${deploymentId}/agents`,
+    ),
+  get: (id: string) => request<GatewayAgentInfo>(`/api/gateway/agents/${id}`),
+  revoke: (id: string) =>
+    request<void>(`/api/gateway/agents/${id}`, { method: "DELETE" }),
+  createEnrollmentToken: (deploymentId: string) =>
+    request<AgentEnrollmentToken>(
+      `/api/gateway/deployments/${deploymentId}/agents/enrollment-tokens`,
+      { method: "POST" },
+    ),
+  enrollmentInfo: () =>
+    request<{ panelUrl: string; serverCertificateSha256: string; serverCertificatePem: string | null }>(
+      "/api/gateway/agents/enrollment-info",
+    ),
+};
+
+export const streamProfileApi = {
+  get: (deploymentId: string) =>
+    request<StreamProfile>(`/api/gateway/deployments/${deploymentId}/stream-profile`),
+  update: (deploymentId: string, listeners: StreamListener[], version: string | null) =>
+    request<StreamProfile>(`/api/gateway/deployments/${deploymentId}/stream-profile`, {
+      method: "PUT",
+      body: JSON.stringify({ listeners, version }),
+    }),
+  apply: (deploymentId: string) =>
+    request<{ deploymentId: string; revision: number; status: string; commandIds: string[] }>(
+      `/api/gateway/deployments/${deploymentId}/stream-profile/apply`,
+      { method: "POST" },
+    ),
+  rollback: (deploymentId: string) =>
+    request<{ deploymentId: string; revision: number; status: string; commandIds: string[] }>(
+      `/api/gateway/deployments/${deploymentId}/stream-profile/rollback`,
+      { method: "POST" },
+    ),
+  import: (deploymentId: string) =>
+    request<StreamProfile>(`/api/gateway/deployments/${deploymentId}/stream-profile/import`, {
+      method: "POST",
+    }),
+  bundleUrl: (deploymentId: string) =>
+    `/api/gateway/deployments/${deploymentId}/stream-profile/bundle`,
 };

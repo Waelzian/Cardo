@@ -134,6 +134,12 @@ $env:DataProtection__CertificatePath = $secrets['CARDO_DP_CERT_PATH']
 $env:DataProtection__CertificatePassword = $secrets['CARDO_DP_CERT_PASSWORD']
 $env:Gateway__Apisix__AdminKey = $secrets['CARDO_ADMIN_KEY']
 $env:Gateway__IdentityEdge__EdgeSharedKey = $secrets['CARDO_EDGE_KEY']
+# 本地使用已有 Data Protection 证书作为代理监听 TLS 证书；生产必须换成专用证书。
+$env:Platform__AgentCertificatePath = $secrets['CARDO_DP_CERT_PATH']
+$env:Platform__AgentCertificatePassword = $secrets['CARDO_DP_CERT_PASSWORD']
+# 本地单管理员演示：关闭签名强制与双人审批；生产保持 appsettings.json 的 true。
+$env:Gateway__PluginPackages__RequireSignature = 'false'
+$env:Gateway__PluginPackages__RequireDualApproval = 'false'
 
 # Host 必须先启动：它创建/加载密钥环，边缘随后复用同一份密钥。
 if (Test-Port 5080) {

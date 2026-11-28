@@ -1,12 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { deploymentsApi, errorMessage, nativeResourcesApi, unsafePluginsApi } from "@/api";
+import {
+  deploymentsApi,
+  errorMessage,
+  nativeResourcesApi,
+  pluginInstallationsApi,
+  unsafePluginsApi,
+} from "@/api";
 import type { DeploymentSummary } from "@/api/types";
 import { Field } from "@/components/layout/Field";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
+import { StreamProfileDialog } from "../plugin-packs/StreamProfileDialog";
 
 export function DeploymentSecurityDialog({
   deployment,
@@ -24,6 +31,7 @@ export function DeploymentSecurityDialog({
   const [mode, setMode] = useState(deployment.identityMode);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [streamOpen, setStreamOpen] = useState(false);
 
   const unsafe = useQuery({
     queryKey: ["gateway-unsafe-plugins", deployment.id],
@@ -86,6 +94,17 @@ export function DeploymentSecurityDialog({
       queryClient.invalidateQueries({ queryKey: ["gateway-native-resources", deployment.id] });
       queryClient.invalidateQueries({ queryKey: ["gateway-deployments"] });
       onSaved({ ...deployment, nativeResourcesEnabled: saved.enabled });
+    },
+    onError: (err) => notify("error", errorMessage(err)),
+  });
+
+  const toggleInstallations = useMutation({
+    mutationFn: (enabled: boolean) =>
+      pluginInstallationsApi.updateSettings(deployment.id, enabled),
+    onSuccess: (saved) => {
+      notify("success", t("gateway.security.pluginInstallSaved"));
+      queryClient.invalidateQueries({ queryKey: ["gateway-deployments"] });
+      onSaved({ ...deployment, pluginInstallationsEnabled: saved.enabled });
     },
     onError: (err) => notify("error", errorMessage(err)),
   });
@@ -228,6 +247,40 @@ export function DeploymentSecurityDialog({
           </button>
         </div>
       )}
+
+      <h3 style={{ marginTop: 24 }}>{t("gateway.security.pluginInstallTitle")}</h3>
+      <p className="hint">{t("gateway.security.pluginInstallHint")}</p>
+      <div className="form-actions">
+        <span className="tag">
+          {deployment.pluginInstallationsEnabled
+            ? t("gateway.security.pluginInstallEnabledTag")
+            : t("gateway.security.pluginInstallDisabledTag")}
+        </span>
+        <button
+          type="button"
+          className="btn btn-small"
+          disabled={toggleInstallations.isPending}
+          onClick={() => toggleInstallations.mutate(!deployment.pluginInstallationsEnabled)}
+        >
+          {toggleInstallations.isPending
+            ? t("common.saving")
+            : deployment.pluginInstallationsEnabled
+              ? t("gateway.security.pluginInstallDisable")
+              : t("gateway.security.pluginInstallEnable")}
+        </button>
+        <button type="button" className="btn btn-small" onClick={() => setStreamOpen(true)}>
+          {t("gateway.security.streamProfile")}
+        </button>
+      </div>
+
+      {streamOpen ? (
+        <StreamProfileDialog
+          deploymentId={deployment.id}
+          deploymentName={deployment.name}
+          canWrite
+          onClose={() => setStreamOpen(false)}
+        />
+      ) : null}
     </Modal>
   );
 }

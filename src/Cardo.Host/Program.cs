@@ -1,4 +1,7 @@
 using System.Net;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Cardo.ControlPanel;
 using Cardo.Data;
 using Cardo.GatewayControl;
@@ -13,6 +16,8 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.AspNetCore.Server.Kestrel.Https;
+using Cardo.GatewayControl.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Npgsql;
@@ -58,8 +63,16 @@ if (builder.Configuration.GetSection("Kestrel:Endpoints").Exists())
 
 var listenPort = ParsePort(builder.Configuration["Platform:ListenPort"], 5080, "Platform:ListenPort");
 var listenAddress = builder.Configuration["Platform:ListenAddress"] ?? "localhost";
+var agentPort = ParsePort(builder.Configuration["Platform:AgentListenPort"], 5443, "Platform:AgentListenPort");
+var agentAddress = builder.Configuration["Platform:AgentListenAddress"] ?? "127.0.0.1";
+var agentCertificate = LoadAgentCertificate(builder.Configuration, builder.Environment);
+builder.Services.AddSingleton(new AgentEndpointCertificate(agentCertificate));
 
-builder.WebHost.ConfigureKestrel(options => Listen(options, listenAddress, listenPort));
+builder.WebHost.ConfigureKestrel(options =>
+{
+    Listen(options, listenAddress, listenPort);
+    ListenHttps(options, agentAddress, agentPort, agentCertificate);
+});
 
 builder.Services.AddPlatform();
 builder.Services.AddIdentity();
@@ -75,6 +88,9 @@ builder.Services
         _ => { })
     .AddScheme<AuthenticationSchemeOptions, AccountBearerAuthenticationHandler>(
         CardoDefaults.BearerScheme,
+        _ => { })
+    .AddScheme<AuthenticationSchemeOptions, AgentCertificateAuthenticationHandler>(
+        CardoDefaults.AgentScheme,
         _ => { });
 
 builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationMiddlewareResultHandler, AuthorizationResultHandler>();
@@ -93,6 +109,10 @@ builder.Services.AddAuthorization(options =>
         .AddAuthenticationSchemes(CardoDefaults.SessionScheme)
         .RequireAuthenticatedUser()
         .AddRequirements(new SensitiveOperationRequirement()));
+
+    options.AddPolicy(CardoDefaults.AgentPolicy, policy => policy
+        .AddAuthenticationSchemes(CardoDefaults.AgentScheme)
+        .RequireAuthenticatedUser());
 
     foreach (var permission in CardoPermissions.All)
     {
@@ -117,6 +137,17 @@ if (useForwardedHeaders)
 }
 app.UseMiddleware<BusinessErrorMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>();
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/agent/v1")
+        && context.Connection.LocalPort != agentPort)
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+
+    await next();
+});
 
 if (webRoot is not null)
 {
@@ -196,6 +227,97 @@ static int ParsePort(string? value, int fallback, string key)
     return int.TryParse(value, out var port) && port is >= 1 and <= 65535
         ? port
         : throw new InvalidOperationException($"{key} 必须在 1 到 65535 之间。");
+}
+
+static X509Certificate2 LoadAgentCertificate(IConfiguration configuration, IWebHostEnvironment environment)
+{
+    var path = configuration["Platform:AgentCertificatePath"];
+    var password = configuration["Platform:AgentCertificatePassword"] ?? string.Empty;
+
+    if (string.IsNullOrWhiteSpace(path))
+    {
+        if (!environment.IsDevelopment())
+        {
+            throw new InvalidOperationException("非 Development 必须配置 Platform:AgentCertificatePath。");
+        }
+
+        path = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Cardo",
+            "agent",
+            "server.pfx");
+    }
+
+    if (!File.Exists(path))
+    {
+        if (!environment.IsDevelopment())
+        {
+            throw new InvalidOperationException($"代理监听证书不存在：{path}。");
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest(
+            "CN=cardo-agent-endpoint",
+            rsa,
+            HashAlgorithmName.SHA256,
+            RSASignaturePadding.Pkcs1);
+
+        var san = new SubjectAlternativeNameBuilder();
+        san.AddDnsName("localhost");
+        san.AddIpAddress(IPAddress.Loopback);
+        request.CertificateExtensions.Add(san.Build());
+        request.CertificateExtensions.Add(
+            new X509KeyUsageExtension(
+                X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment,
+                false));
+        request.CertificateExtensions.Add(
+            new X509EnhancedKeyUsageExtension(
+                new OidCollection { new("1.3.6.1.5.5.7.3.1") },
+                false));
+
+        using var generated = request.CreateSelfSigned(
+            DateTimeOffset.UtcNow.AddDays(-1),
+            DateTimeOffset.UtcNow.AddYears(2));
+
+        File.WriteAllBytes(path, generated.Export(X509ContentType.Pfx, password));
+    }
+
+    return X509CertificateLoader.LoadPkcs12FromFile(path, password, X509KeyStorageFlags.Exportable);
+}
+
+static void ListenHttps(KestrelServerOptions options, string address, int port, X509Certificate2 certificate)
+{
+    var https = new HttpsConnectionAdapterOptions
+    {
+        ServerCertificate = certificate,
+        ClientCertificateMode = ClientCertificateMode.AllowCertificate,
+        ClientCertificateValidation = (_, _, _) => true,
+        SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+    };
+
+    void Configure(ListenOptions listen) => listen.UseHttps(https);
+
+    if (string.Equals(address, "localhost", StringComparison.OrdinalIgnoreCase))
+    {
+        options.ListenLocalhost(port, Configure);
+        return;
+    }
+
+    if (address is "0.0.0.0" or "*" or "::" or "[::]")
+    {
+        options.ListenAnyIP(port, Configure);
+        return;
+    }
+
+    if (IPAddress.TryParse(address, out var ip))
+    {
+        options.Listen(ip, port, Configure);
+        return;
+    }
+
+    throw new InvalidOperationException($"无法解析代理监听地址：{address}。");
 }
 
 static void Listen(KestrelServerOptions options, string address, int port)

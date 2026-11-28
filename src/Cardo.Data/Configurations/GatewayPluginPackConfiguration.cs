@@ -21,21 +21,24 @@ public sealed class GatewayPluginPackConfiguration : IEntityTypeConfiguration<Ga
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Name).HasMaxLength(64).IsRequired();
         entity.Property(x => x.DisplayName).HasMaxLength(100).IsRequired();
-        entity.Property(x => x.Version).HasMaxLength(32).IsRequired();
         entity.Property(x => x.Category).HasMaxLength(50);
         entity.Property(x => x.Description).HasMaxLength(1000);
-        entity.Property(x => x.Schema).HasColumnType("jsonb").IsRequired();
-        entity.Property(x => x.MetadataSchema).HasColumnType("jsonb");
-        entity.Property(x => x.UiSchema).HasColumnType("jsonb");
-        entity.Property(x => x.Positions).HasColumnType("text[]").IsRequired();
-        entity.Property(x => x.EncryptFields).HasColumnType("text[]").IsRequired();
-        entity.Property(x => x.VersionRange).HasMaxLength(100);
         entity.Property(x => x.DocsUrl).HasMaxLength(500);
         entity.Property(x => x.Source).HasMaxLength(20).IsRequired();
         entity.Property(x => x.Status).HasMaxLength(20).IsRequired();
 
         entity.HasIndex(x => x.Name).IsUnique();
-        entity.HasIndex(x => x.Status);
+        entity.HasIndex(x => new { x.Status, x.DeletedAt });
+
+        entity.HasMany(x => x.Versions)
+            .WithOne(x => x.Pack)
+            .HasForeignKey(x => x.PackId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        entity.HasOne(x => x.CurrentVersion)
+            .WithMany()
+            .HasForeignKey(x => x.CurrentVersionId)
+            .OnDelete(DeleteBehavior.SetNull);
 
         entity.Property<uint>("xmin").IsRowVersion();
     }
