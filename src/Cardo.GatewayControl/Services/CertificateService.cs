@@ -20,6 +20,7 @@ public sealed class CertificateService(
     GatewaySecretProtector protector,
     Background.AcmeIssuanceQueue issuanceQueue,
     CertificateUsageService usage,
+    CertificateIssuerService issuerService,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -151,6 +152,7 @@ public sealed class CertificateService(
         CancellationToken cancellationToken)
     {
         var certificate = await FindAsync(id, cancellationToken);
+        await deployments.FindAsync(certificate.DeploymentId, cancellationToken);
         RowVersion.Apply(db, certificate, request.Version);
 
         if (request.Certificate.Source is { } source
@@ -176,6 +178,30 @@ public sealed class CertificateService(
             if (!issuer.Enabled)
             {
                 throw BusinessErrorException.Invalid("issuer_disabled", "证书签发配置已停用。");
+            }
+
+            if (certificate.AcmeIssuerId != issuerId)
+            {
+                // 改绑前确认没有进行中订单，且新签发配置能承接现有域名。
+                var hasActiveOrder = await db.CertificateOrders.AnyAsync(
+                    x => x.CertificateId == id
+                         && (x.Status == CertificateOrderStatuses.Pending
+                             || x.Status == CertificateOrderStatuses.Ready
+                             || x.Status == CertificateOrderStatuses.Processing
+                             || x.Status == CertificateOrderStatuses.Valid),
+                    cancellationToken);
+
+                if (hasActiveOrder)
+                {
+                    throw BusinessErrorException.Conflict(
+                        "order_in_progress",
+                        "该证书有进行中的 ACME 订单，暂不能改绑签发配置。");
+                }
+
+                await issuerService.EnsureDomainsResolvableAsync(
+                    issuer,
+                    certificate.AcmeDomains,
+                    cancellationToken);
             }
 
             await EnsureNameAvailableAsync(certificate.DeploymentId, id, name, cancellationToken);
@@ -264,6 +290,7 @@ public sealed class CertificateService(
     public async Task DeleteAsync(Guid id, Actor actor, CancellationToken cancellationToken)
     {
         var certificate = await FindAsync(id, cancellationToken);
+        await deployments.FindAsync(certificate.DeploymentId, cancellationToken);
         await usage.EnsureDeleteAllowedAsync(certificate, cancellationToken);
 
         db.GatewayCertificates.Remove(certificate);

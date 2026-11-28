@@ -20,19 +20,15 @@ public static class GatewayControlModule
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        var options = configuration
-            .GetSection(ApisixOptions.SectionName)
-            .Get<ApisixOptions>()
-            ?? new ApisixOptions();
-
         services.Configure<ApisixOptions>(configuration.GetSection(ApisixOptions.SectionName));
         services.Configure<IdentityEdgeOptions>(configuration.GetSection(IdentityEdgeOptions.SectionName));
         services.Configure<PluginPackageOptions>(configuration.GetSection(PluginPackageOptions.SectionName));
         services.Configure<Contracts.GatewayAgentOptions>(configuration.GetSection(Contracts.GatewayAgentOptions.SectionName));
 
+        // HttpClient 自身不设超时；每次请求按 IOptionsMonitor 的当前值建链式 CTS，配置热更新生效。
         services.AddHttpClient<ApisixAdminClient>(client =>
         {
-            client.Timeout = options.Timeout;
+            client.Timeout = System.Threading.Timeout.InfiniteTimeSpan;
         }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
         {
             // Admin URL 由 gateway.write 配置；不接受重定向，避免被指向非预期地址。
@@ -40,6 +36,7 @@ public static class GatewayControlModule
         });
 
         services.AddSingleton<DeploymentCredentialProtector>();
+        services.AddScoped<IGatewayDataPlane, ApisixDataPlane>();
         services.AddSingleton<Security.GatewaySecretProtector>();
         services.AddScoped<DeploymentCredentialStore>();
         services.AddScoped<Stores.PluginSchemaStore>();
@@ -120,6 +117,13 @@ public static class GatewayControlModule
         services.AddScoped<ReleaseExecutor>();
         services.AddScoped<RoutePolicySwitcher>();
         services.AddScoped<DriftService>();
+        services.AddScoped<DriftDispositionService>();
+        services.AddScoped<CapabilityProfileService>();
+        services.AddScoped<GatewayResourceBrowserService>();
+        services.AddScoped<DeploymentBackupService>();
+        services.AddScoped<DeploymentRestoreService>();
+        services.AddScoped<Declarative.DeclarativeExportService>();
+        services.AddScoped<Declarative.DeclarativeImportService>();
         services.AddScoped<ReconcileService>();
         services.AddScoped<Cardo.Shared.IGatewayOverviewProvider, GatewayOverviewService>();
         services.AddHostedService<Background.ReleaseQueueService>();
@@ -144,6 +148,10 @@ public static class GatewayControlModule
         app.MapChangesetEndpoints();
         app.MapReleaseEndpoints();
         app.MapDriftEndpoints();
+        app.MapCapabilityEndpoints();
+        app.MapResourceBrowserEndpoints();
+        app.MapBackupEndpoints();
+        app.MapDeclarativeEndpoints();
         app.MapPluginCatalogEndpoints();
         app.MapPluginPackEndpoints();
         app.MapPluginInstallationEndpoints();

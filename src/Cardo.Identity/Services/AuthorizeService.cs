@@ -441,17 +441,6 @@ public sealed class AuthorizeService(
             OidcSettings.MaxAuthorizationCodeLifetimeSeconds);
         var now = clock.UtcNow;
 
-        if (request is not null)
-        {
-            var claimed = await requests.TryClaimAsync(request.RequestId, cancellationToken);
-            if (!claimed)
-            {
-                return AuthorizeOutcome.ErrorPage(
-                    "授权请求已处理",
-                    "该授权请求已使用或已过期，请重新发起授权。");
-            }
-        }
-
         var record = new AuthorizationCodeRecord(
             Guid.CreateVersion7(),
             SecureTokens.Hash(plaintext),
@@ -472,10 +461,21 @@ public sealed class AuthorizeService(
             now.AddSeconds(lifetime),
             UsedAt: null);
 
+        // 先落码、再消费请求：插码失败时请求仍可重试；消费失败则删除刚插入的码。
         await codes.CreateAsync(record, cancellationToken);
 
         if (request is not null)
         {
+            var claimed = await requests.TryClaimAsync(request.RequestId, cancellationToken);
+
+            if (!claimed)
+            {
+                await codes.DeleteAsync(record.CodeHash, cancellationToken);
+                return AuthorizeOutcome.ErrorPage(
+                    "授权请求已处理",
+                    "该授权请求已使用或已过期，请重新发起授权。");
+            }
+
             requestCookies.Remove(httpContext, request.RequestId);
         }
 

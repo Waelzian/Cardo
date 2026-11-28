@@ -2,6 +2,8 @@ services:
   postgres:
     image: docker.io/library/postgres:17
     container_name: cardo-postgres
+    # 官方镜像默认以 postgres（uid 999）运行；显式固定，避免镜像默认变化。
+    user: "999:999"
     environment:
       POSTGRES_USER: cardo
       # 由 deploy/secrets/dev.env 提供；仓库不保存可用口令。
@@ -16,6 +18,8 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    cpus: 1.0
+    mem_limit: 512m
 
 volumes:
   cardo-pgdata:

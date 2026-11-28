@@ -33,6 +33,7 @@ public sealed record ReleaseSummary(
     string? ExecutorId,
     DateTimeOffset CreatedAt,
     Guid? CreatedBy,
+    string? CreatedByName,
     DateTimeOffset? StartedAt,
     DateTimeOffset? CompletedAt,
     DateTimeOffset? CancelRequestedAt,

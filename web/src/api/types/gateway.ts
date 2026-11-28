@@ -240,6 +240,7 @@ export interface ReleaseSummary {
   executorId: string | null;
   createdAt: string;
   createdBy: string | null;
+  createdByName: string | null;
   startedAt: string | null;
   completedAt: string | null;
   cancelRequestedAt: string | null;
@@ -825,4 +826,158 @@ export interface SaveResourcePatchResult {
   patch: ResourcePatchInfo;
   warnings: string[];
   schemaValidated: boolean;
+}
+
+export interface CredentialRotation {
+  credential: CredentialSummary;
+  adminKeyValid: boolean;
+  viewerKeyValid: boolean;
+  pendingActivation: boolean;
+  rotatedAt: string | null;
+}
+
+export interface DriftDisposition {
+  id: string;
+  deploymentId: string;
+  kind: string;
+  resourceId: string;
+  itemType: string;
+  observedHash: string;
+  action: "accept" | "ignore";
+  note: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+  createdByName: string | null;
+  revokedAt: string | null;
+}
+
+export interface DriftDispositionPayload {
+  kind: string;
+  resourceId: string;
+  itemType: string;
+  observedHash: string;
+  action: "accept" | "ignore";
+  note: string | null;
+  expiresAt?: string | null;
+}
+
+export interface DriftFixResult {
+  ok: boolean;
+  mode: "reconcile" | "delete";
+  runStatus: string | null;
+  error: string | null;
+}
+
+export interface ObservedResourceItem {
+  kind: string;
+  resourceId: string;
+  managed: boolean;
+  type: "managed" | "external";
+  name: string | null;
+  hash: string;
+  modifiedIndex: number | null;
+  observedAt: string;
+}
+
+export interface ObservedResourceList {
+  items: ObservedResourceItem[];
+  total: number;
+  observedAt: string | null;
+}
+
+export interface ObservedResourceDetail {
+  kind: string;
+  resourceId: string;
+  managed: boolean;
+  observed: unknown;
+  expected: unknown;
+  modifiedIndex: number | null;
+  observedAt: string;
+}
+
+export interface CapabilityProfile {
+  deploymentId: string;
+  apisixVersion: string | null;
+  httpPlugins: string[];
+  streamPlugins: string[];
+  streamSupported: boolean | null;
+  controlApiSupported: boolean | null;
+  catalogHash: string | null;
+  warnings: string[];
+  probedAt: string;
+  verdict: "compatible" | "warning" | "blocking";
+}
+
+export interface UpgradeCheck {
+  storedVersion: string | null;
+  liveVersion: string | null;
+  versionChanged: boolean;
+  addedHttpPlugins: string[];
+  removedHttpPlugins: string[];
+  addedStreamPlugins: string[];
+  removedStreamPlugins: string[];
+  streamSupportedChanged: boolean;
+  catalogHashChanged: boolean;
+  verdict: "compatible" | "warning" | "blocking";
+  warnings: string[];
+  checkedAt: string;
+}
+
+export interface RestoreCounts {
+  applications: number;
+  routes: number;
+  clusters: number;
+  destinations: number;
+  certificates: number;
+  consumers: number;
+  consumerGroups: number;
+  credentials: number;
+  globalPlugins: number;
+  pluginMetadata: number;
+  nativeResources: number;
+  patches: number;
+}
+
+export interface RestorePreview {
+  canRestore: boolean;
+  counts: RestoreCounts;
+  conflicts: string[];
+  warnings: string[];
+}
+
+export interface RestoreResult {
+  deploymentId: string;
+  counts: RestoreCounts;
+  warnings: string[];
+}
+
+export type DeclarativeItemAction = "unchanged" | "adopt" | "conflict" | "invalid";
+
+export interface DeclarativeItem {
+  kind: string;
+  id: string;
+  action: DeclarativeItemAction;
+  reason: string | null;
+}
+
+export interface DeclarativeImportResult {
+  mode: "validate" | "adopt-native";
+  dryRun: boolean;
+  canApply: boolean;
+  counts: {
+    total: number;
+    unchanged: number;
+    adopt: number;
+    conflict: number;
+    invalid: number;
+  };
+  items: DeclarativeItem[];
+  warnings: string[];
+}
+
+export interface DeclarativeSecretInput {
+  kind: string;
+  resourceId: string;
+  fieldPath: string;
+  value: string;
 }

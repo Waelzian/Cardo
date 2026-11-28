@@ -135,10 +135,11 @@ public sealed class SigningKeyService(
     }
 
     /// <summary>
-    /// 校验 id_token_hint。允许令牌在 5 分钟前过期，便于退出时使用刚过期的 ID Token。
+    /// 校验 id_token_hint。签名/issuer/aud 必须有效；过期单独返回 Expired，
+    /// 由退出端点降级为确认页（B37/A17）。
     /// expectedClientId 为空时只校验签名与 issuer，客户端从 aud 读取。
     /// </summary>
-    public async Task<IdTokenHint?> ValidateIdTokenHintAsync(
+    public async Task<IdTokenHintValidation> ValidateIdTokenHintAsync(
         string token,
         string issuer,
         string? expectedClientId,
@@ -148,7 +149,7 @@ public sealed class SigningKeyService(
         var keys = await LoadValidationKeysAsync(cancellationToken);
         if (keys.Count == 0)
         {
-            return null;
+            return new IdTokenHintValidation(IdTokenHintStatus.Invalid, null);
         }
 
         var parameters = new TokenValidationParameters
@@ -168,25 +169,28 @@ public sealed class SigningKeyService(
         if (!result.IsValid || result.SecurityToken is not JsonWebToken jwt)
         {
             logger.LogWarning(result.Exception, "id_token_hint 校验失败。");
-            return null;
-        }
-
-        if (jwt.ValidTo < clock.UtcNow.AddMinutes(-5) || jwt.ValidFrom > clock.UtcNow.AddMinutes(5))
-        {
-            return null;
+            return new IdTokenHintValidation(IdTokenHintStatus.Invalid, null);
         }
 
         var clientId = expectedAudience ?? jwt.Audiences.FirstOrDefault();
         if (string.IsNullOrWhiteSpace(clientId))
         {
-            return null;
+            return new IdTokenHintValidation(IdTokenHintStatus.Invalid, null);
         }
 
-        return new IdTokenHint(
+        var hint = new IdTokenHint(
             clientId,
             jwt.Subject,
             jwt.GetClaim("sid")?.Value,
             jwt.ValidTo);
+
+        var status = jwt.ValidTo < clock.UtcNow.AddMinutes(-5)
+            ? IdTokenHintStatus.Expired
+            : jwt.ValidFrom > clock.UtcNow.AddMinutes(5)
+                ? IdTokenHintStatus.Invalid
+                : IdTokenHintStatus.Valid;
+
+        return new IdTokenHintValidation(status, hint);
     }
 
     private async Task<List<SecurityKey>> LoadValidationKeysAsync(CancellationToken cancellationToken)
@@ -269,3 +273,13 @@ public sealed record IdTokenHint(
     string Subject,
     string? SessionId,
     DateTime ExpiresAt);
+
+public enum IdTokenHintStatus
+{
+    Valid,
+    Expired,
+    Invalid,
+}
+
+/// <summary>hint 校验结果：过期但签名有效单独区分，退出时可降级为确认页而不是直接失败。</summary>
+public sealed record IdTokenHintValidation(IdTokenHintStatus Status, IdTokenHint? Hint);

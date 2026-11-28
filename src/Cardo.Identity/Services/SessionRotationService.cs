@@ -15,6 +15,7 @@ public sealed class SessionRotationService(
     SessionStore sessions,
     TokenRevocationStore revocations,
     NpgsqlDataSource dataSource,
+    Cardo.Platform.AuditEventWriter audit,
     IClock clock)
 {
     public async Task CommitLoginAsync(
@@ -66,6 +67,17 @@ public sealed class SessionRotationService(
             }
 
             await transaction.CommitAsync(cancellationToken);
+
+            await audit.WriteAsync(
+                "auth.session.rotation_revoked",
+                userId,
+                null,
+                "user",
+                userId.ToString(),
+                System.Text.Json.JsonSerializer.Serialize(
+                    new { reason = "login_rotation", count = revokeSids.Count }),
+                context.Connection.RemoteIpAddress?.ToString(),
+                cancellationToken);
         }
 
         var now = clock.UtcNow;

@@ -426,7 +426,7 @@ public sealed class PasskeyService(
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private static T Deserialize<T>(JsonElement element)
+    private T Deserialize<T>(JsonElement element)
     {
         try
         {
@@ -435,7 +435,8 @@ public sealed class PasskeyService(
         }
         catch (JsonException ex)
         {
-            throw BusinessErrorException.Invalid("invalid_response", $"请求格式不正确：{ex.Message}");
+            logger.LogWarning(ex, "通行密钥请求解析失败（{Type}）。", typeof(T).Name);
+            throw BusinessErrorException.Invalid("invalid_response", "请求格式不正确。");
         }
     }
 }

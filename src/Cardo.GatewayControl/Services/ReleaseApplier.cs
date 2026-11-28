@@ -28,7 +28,7 @@ public sealed record ApplyOutcome(
 /// </summary>
 public sealed class ReleaseApplier(
     CardoDbContext db,
-    ApisixAdminClient apisix,
+    IGatewayDataPlane apisix,
     GatewaySecretProtector protector,
     SecretScrubber scrubber,
     IClock clock)
@@ -317,6 +317,12 @@ public sealed class ReleaseApplier(
                      .OrderBy(x => SnapshotResourceKinds.Order(x.Kind))
                      .ThenBy(x => x.ResourceId, StringComparer.Ordinal))
         {
+            if (SecretPaths.ContainsMarker(resource.Body))
+            {
+                throw new InvalidOperationException(
+                    $"资源 {resource.Kind}/{resource.ResourceId} 含未解析的密钥占位符，拒绝下发。");
+            }
+
             var key = ApisixObservedReader.Key(resource.Kind, resource.ResourceId);
             observed.TryGetValue(key, out var current);
             var operation = BuildUpsert(

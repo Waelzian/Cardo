@@ -51,6 +51,13 @@ public static class ApisixResourceKinds
             ? Path(kind, resourceId)
             : $"{Path(kind)}/{Uri.EscapeDataString(resourceId)}";
 
+    /// <summary>该 kind 是否有顶层路径，可直接按 resourceId 删除；凭据需 username/credentialId 两级。</summary>
+    public static bool PathSafe(string kind)
+        => kind is Upstream or Route or StreamRoute or Ssl or Consumer or ConsumerGroup
+            or GlobalRule or PluginMetadata or Service or PluginConfig or Proto
+            or "upstream" or "route" or "stream_route" or "ssl" or "consumer"
+            or "consumer_group" or "global_rule" or "plugin_metadata" or "service" or "plugin_config" or "proto";
+
     private static string CredentialPath(string? resourceId)
     {
         var parts = resourceId?.Split('/', 2) ?? [];
@@ -66,13 +73,24 @@ public static class ApisixResourceKinds
     }
 }
 
+/// <summary>探测失败原因；调用方据此区分未授权、超时、不可达与服务端错误。</summary>
+public enum ApisixProbeErrorKind
+{
+    None,
+    Unauthorized,
+    Timeout,
+    Unreachable,
+    ServerError,
+}
+
 public sealed record ApisixProbeResult(
     bool Reachable,
     int? StatusCode,
     long LatencyMs,
     string? Server,
     string? Version,
-    string? Error);
+    string? Error,
+    ApisixProbeErrorKind ErrorKind = ApisixProbeErrorKind.None);
 
 public sealed record ApisixCallResult(bool Ok, int StatusCode, string? Error);
 

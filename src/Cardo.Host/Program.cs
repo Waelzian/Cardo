@@ -70,6 +70,7 @@ builder.Services.AddSingleton(new AgentEndpointCertificate(agentCertificate));
 
 builder.WebHost.ConfigureKestrel(options =>
 {
+    HostLimits.Apply(options, builder.Configuration);
     Listen(options, listenAddress, listenPort);
     ListenHttps(options, agentAddress, agentPort, agentCertificate);
 });
@@ -163,7 +164,7 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapHealthChecks("/health");
+app.MapCardoHealth();
 app.MapIdentityEndpoints();
 app.MapControlPanelEndpoints();
 app.MapGatewayControlEndpoints();

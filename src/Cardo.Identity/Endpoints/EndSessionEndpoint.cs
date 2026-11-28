@@ -41,21 +41,24 @@ public static class EndSessionEndpoint
         }
 
         var issuer = await issuerAccessor.GetIssuerAsync(cancellationToken);
+        var validatedByHint = false;
 
         if (!string.IsNullOrWhiteSpace(parameters.IdTokenHint))
         {
-            var hint = await signingKeys.ValidateIdTokenHintAsync(
+            var validation = await signingKeys.ValidateIdTokenHintAsync(
                 parameters.IdTokenHint,
                 issuer,
                 parameters.ClientId,
                 cancellationToken);
 
-            if (hint is null)
+            if (validation.Status == IdTokenHintStatus.Invalid || validation.Hint is null)
             {
-                await OidcHtmlError.WriteAsync(httpContext, "退出请求无效", "id_token_hint 无效或已过期。");
+                await OidcHtmlError.WriteAsync(httpContext, "退出请求无效", "id_token_hint 无效。");
                 return Results.Empty;
             }
 
+            var hint = validation.Hint;
+            validatedByHint = true;
             var client = await clients.FindByClientIdAsync(hint.ClientId, cancellationToken);
 
             if (!string.IsNullOrWhiteSpace(parameters.PostLogoutRedirectUri))
@@ -70,23 +73,35 @@ public static class EndSessionEndpoint
                 }
             }
 
-            var currentSession = AuthorizeSessionReader.Read(httpContext.User);
-            var hintedSid = Guid.TryParse(hint.SessionId, out var sid) ? sid : (Guid?)null;
-            var hintSubject = Guid.TryParse(hint.Subject, out var subject) ? subject : (Guid?)null;
-
-            if (hintedSid is not null)
+            // 过期 hint（签名仍有效）不自动撤销：降级为确认页，避免退出请求直接失败（B37/A17）。
+            if (validation.Status == IdTokenHintStatus.Valid)
             {
-                // 只移除 hint 指向的账号；ownerUserId 限制为 hint 的 sub，避免以管理员语义撤销他人会话。
-                var result = await accounts.EndSessionAsync(
-                    httpContext,
-                    hintedSid.Value,
-                    hintSubject,
-                    cancellationToken);
+                var currentSession = AuthorizeSessionReader.Read(httpContext.User);
+                var hintedSid = Guid.TryParse(hint.SessionId, out var sid) ? sid : (Guid?)null;
+                var hintSubject = Guid.TryParse(hint.Subject, out var subject) ? subject : (Guid?)null;
 
-                // 同账号登录轮换后 hint sid 已被撤销：若 sub 等于当前用户，回退结束当前会话。
-                if (!result.Revoked
-                    && currentSession is not null
-                    && hintSubject == currentSession.UserId)
+                if (hintedSid is not null)
+                {
+                    // 只移除 hint 指向的账号；ownerUserId 限制为 hint 的 sub，避免以管理员语义撤销他人会话。
+                    var result = await accounts.EndSessionAsync(
+                        httpContext,
+                        hintedSid.Value,
+                        hintSubject,
+                        cancellationToken);
+
+                    // 同账号登录轮换后 hint sid 已被撤销：若 sub 等于当前用户，回退结束当前会话。
+                    if (!result.Revoked
+                        && currentSession is not null
+                        && hintSubject == currentSession.UserId)
+                    {
+                        await accounts.EndSessionAsync(
+                            httpContext,
+                            currentSession.Sid,
+                            currentSession.UserId,
+                            cancellationToken);
+                    }
+                }
+                else if (currentSession is not null && hintSubject == currentSession.UserId)
                 {
                     await accounts.EndSessionAsync(
                         httpContext,
@@ -94,30 +109,22 @@ public static class EndSessionEndpoint
                         currentSession.UserId,
                         cancellationToken);
                 }
-            }
-            else if (currentSession is not null && hintSubject == currentSession.UserId)
-            {
-                await accounts.EndSessionAsync(
-                    httpContext,
-                    currentSession.Sid,
-                    currentSession.UserId,
-                    cancellationToken);
-            }
 
-            return Results.Redirect(BuildRedirect(parameters.PostLogoutRedirectUri, parameters.State));
+                return Results.Redirect(BuildRedirect(parameters.PostLogoutRedirectUri, parameters.State));
+            }
         }
 
-        var requestedClient = string.IsNullOrWhiteSpace(parameters.ClientId)
+        var requestedClient = validatedByHint || string.IsNullOrWhiteSpace(parameters.ClientId)
             ? null
             : await clients.FindByClientIdAsync(parameters.ClientId, cancellationToken);
 
-        if (!string.IsNullOrWhiteSpace(parameters.ClientId) && requestedClient is null)
+        if (!validatedByHint && !string.IsNullOrWhiteSpace(parameters.ClientId) && requestedClient is null)
         {
             await OidcHtmlError.WriteAsync(httpContext, "退出请求无效", "客户端不存在。");
             return Results.Empty;
         }
 
-        if (!string.IsNullOrWhiteSpace(parameters.PostLogoutRedirectUri))
+        if (!validatedByHint && !string.IsNullOrWhiteSpace(parameters.PostLogoutRedirectUri))
         {
             if (requestedClient is null
                 || !requestedClient.RedirectUris.Any(uri =>

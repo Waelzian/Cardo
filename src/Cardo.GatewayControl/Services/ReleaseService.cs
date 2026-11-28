@@ -199,6 +199,7 @@ public sealed class ReleaseService(
             Note = GatewayValidation.OptionalText(request.Note, 500, "发布说明"),
             CreatedAt = now,
             CreatedBy = actor.Id,
+            CreatedByName = actor.Name,
         };
 
         db.GatewayReleases.Add(release);
@@ -289,6 +290,7 @@ public sealed class ReleaseService(
             Note = GatewayValidation.OptionalText(request.Note, 500, "回滚说明"),
             CreatedAt = now,
             CreatedBy = actor.Id,
+            CreatedByName = actor.Name,
         };
 
         db.GatewayReleases.Add(release);
@@ -423,6 +425,7 @@ public sealed class ReleaseService(
                 "重试说明"),
             CreatedAt = now,
             CreatedBy = actor.Id,
+            CreatedByName = actor.Name,
         };
 
         db.GatewayReleases.Add(retry);
@@ -606,6 +609,7 @@ public sealed class ReleaseService(
             release.ExecutorId,
             release.CreatedAt,
             release.CreatedBy,
+            release.CreatedByName,
             release.StartedAt,
             release.CompletedAt,
             release.CancelRequestedAt,

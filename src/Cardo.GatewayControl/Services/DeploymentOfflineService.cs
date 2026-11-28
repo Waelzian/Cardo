@@ -22,7 +22,7 @@ public sealed class DeploymentOfflineService(
     DeploymentCredentialStore credentials,
     ApisixObservedReader observedReader,
     PluginPolicyService pluginPolicies,
-    ApisixAdminClient apisix,
+    IGatewayDataPlane apisix,
     ClusterLeaseStore leases,
     IServiceScopeFactory scopeFactory,
     AuditEventWriter audit,

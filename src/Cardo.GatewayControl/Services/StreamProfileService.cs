@@ -21,7 +21,7 @@ namespace Cardo.GatewayControl.Services;
 /// </summary>
 public sealed class StreamProfileService(
     CardoDbContext db,
-    ApisixAdminClient apisix,
+    IGatewayDataPlane apisix,
     DeploymentCredentialStore credentials,
     AuditEventWriter audit,
     IOptions<GatewayAgentOptions> agentOptions,

@@ -18,6 +18,8 @@ public sealed class DriftPollingService(
     ILogger<DriftPollingService> logger) : BackgroundService
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan PerDeploymentTimeout = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan RoundBudget = TimeSpan.FromSeconds(90);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -60,36 +62,50 @@ public sealed class DriftPollingService(
                 .ToListAsync(cancellationToken);
         }
 
-        foreach (var deploymentId in deploymentIds)
-        {
-            try
+        // 有界并发 + 单部署超时：不可达部署不再拖长整轮漂移轮询。
+        using var round = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        round.CancelAfter(RoundBudget);
+
+        await Parallel.ForEachAsync(
+            deploymentIds,
+            new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = round.Token },
+            async (deploymentId, token) =>
             {
-                using var scope = scopeFactory.CreateScope();
-                var leases = scope.ServiceProvider.GetRequiredService<ClusterLeaseStore>();
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeout.CancelAfter(PerDeploymentTimeout);
 
-                if (await leases.IsHeldAsync(deploymentId, cancellationToken))
+                try
                 {
-                    continue;
+                    using var scope = scopeFactory.CreateScope();
+                    var leases = scope.ServiceProvider.GetRequiredService<ClusterLeaseStore>();
+
+                    if (await leases.IsHeldAsync(deploymentId, timeout.Token))
+                    {
+                        return;
+                    }
+
+                    var db = scope.ServiceProvider.GetRequiredService<CardoDbContext>();
+                    var hasActiveRelease = await db.GatewayReleases.AnyAsync(
+                        x => x.DeploymentId == deploymentId
+                             && (x.Status == ReleaseStatuses.Queued || x.Status == ReleaseStatuses.Applying),
+                        timeout.Token);
+
+                    if (hasActiveRelease)
+                    {
+                        return;
+                    }
+
+                    var drift = scope.ServiceProvider.GetRequiredService<DriftService>();
+                    await drift.PollAsync(deploymentId, timeout.Token);
                 }
-
-                var db = scope.ServiceProvider.GetRequiredService<CardoDbContext>();
-                var hasActiveRelease = await db.GatewayReleases.AnyAsync(
-                    x => x.DeploymentId == deploymentId
-                         && (x.Status == ReleaseStatuses.Queued || x.Status == ReleaseStatuses.Applying),
-                    cancellationToken);
-
-                if (hasActiveRelease)
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
-                    continue;
+                    logger.LogWarning("部署 {DeploymentId} 漂移轮询超时，本轮跳过。", deploymentId);
                 }
-
-                var drift = scope.ServiceProvider.GetRequiredService<DriftService>();
-                await drift.PollAsync(deploymentId, cancellationToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogWarning(ex, "部署 {DeploymentId} 漂移轮询失败。", deploymentId);
-            }
-        }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogWarning(ex, "部署 {DeploymentId} 漂移轮询失败。", deploymentId);
+                }
+            });
     }
 }

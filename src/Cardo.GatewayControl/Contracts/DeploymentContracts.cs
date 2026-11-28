@@ -61,7 +61,16 @@ public sealed record UpdateDeploymentRequest(
 
 public sealed record UpdateCredentialsRequest(
     string AdminKey,
-    string ViewerKey);
+    string ViewerKey,
+    bool? Verify = null);
+
+/// <summary>轮换结果：验证状态与指纹；不含任何明文 key。</summary>
+public sealed record CredentialRotationResponse(
+    CredentialSummary Credential,
+    bool AdminKeyValid,
+    bool ViewerKeyValid,
+    bool PendingActivation,
+    DateTimeOffset? RotatedAt);
 
 public sealed record UpdateIdentityModeRequest(string Mode, string Version);
 

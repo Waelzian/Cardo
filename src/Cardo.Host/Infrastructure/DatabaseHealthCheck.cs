@@ -3,7 +3,10 @@ using Npgsql;
 
 namespace Cardo.Host.Infrastructure;
 
-public sealed class DatabaseHealthCheck(NpgsqlDataSource dataSource) : IHealthCheck
+/// <summary>数据库存活检查；对外只给通用描述，异常细节只进日志。</summary>
+public sealed class DatabaseHealthCheck(
+    NpgsqlDataSource dataSource,
+    ILogger<DatabaseHealthCheck> logger) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(
         HealthCheckContext context,
@@ -18,7 +21,8 @@ public sealed class DatabaseHealthCheck(NpgsqlDataSource dataSource) : IHealthCh
         }
         catch (Exception ex)
         {
-            return HealthCheckResult.Unhealthy(ex.Message);
+            logger.LogError(ex, "数据库健康检查失败。");
+            return HealthCheckResult.Unhealthy("数据库不可用。");
         }
     }
 }

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Cardo.Data;
@@ -12,6 +13,7 @@ using Certes.Acme;
 using Certes.Acme.Resource;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace Cardo.GatewayControl.Services;
 
@@ -21,6 +23,7 @@ namespace Cardo.GatewayControl.Services;
 /// </summary>
 public sealed class AcmeCertificateService(
     CardoDbContext db,
+    NpgsqlDataSource dataSource,
     AcmeContextFactory contexts,
     AcmeOrderRunner runner,
     GatewaySecretProtector protector,
@@ -41,6 +44,17 @@ public sealed class AcmeCertificateService(
 
         try
         {
+            // 进程内信号量只挡住本实例；数据库 advisory lock 阻止多实例对同一证书重复下单。
+            await using var lease = await IssuanceLease.TryAcquireAsync(dataSource, certificateId, cancellationToken);
+
+            if (lease is null)
+            {
+                logger.LogInformation(
+                    "证书 {CertificateId} 正在由其他实例签发，跳过本轮。",
+                    certificateId);
+                return;
+            }
+
             await IssueCoreAsync(certificateId, renewal, cancellationToken);
         }
         finally
@@ -617,4 +631,56 @@ public sealed class AcmeCertificateService(
 
     private static string Truncate(string value)
         => value.Length <= 1000 ? value : value[..1000];
+
+    /// <summary>
+    /// 证书级数据库 advisory lock：连接保持到签发结束，跨进程互斥。
+    /// 拿不到锁说明其他实例正在处理同一证书，本轮直接跳过。
+    /// </summary>
+    private sealed class IssuanceLease(NpgsqlConnection connection, long key) : IAsyncDisposable
+    {
+        public static async Task<IssuanceLease?> TryAcquireAsync(
+            NpgsqlDataSource dataSource,
+            Guid certificateId,
+            CancellationToken cancellationToken)
+        {
+            var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+
+            try
+            {
+                var hash = SHA256.HashData(certificateId.ToByteArray());
+                var key = BitConverter.ToInt64(hash, 0);
+
+                await using var command = new NpgsqlCommand("SELECT pg_try_advisory_lock(@key)", connection);
+                command.Parameters.AddWithValue("key", key);
+                var acquired = await command.ExecuteScalarAsync(cancellationToken) is true;
+
+                if (!acquired)
+                {
+                    await connection.DisposeAsync();
+                    return null;
+                }
+
+                return new IssuanceLease(connection, key);
+            }
+            catch
+            {
+                await connection.DisposeAsync();
+                throw;
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                await using var command = new NpgsqlCommand("SELECT pg_advisory_unlock(@key)", connection);
+                command.Parameters.AddWithValue("key", key);
+                await command.ExecuteNonQueryAsync();
+            }
+            finally
+            {
+                await connection.DisposeAsync();
+            }
+        }
+    }
 }

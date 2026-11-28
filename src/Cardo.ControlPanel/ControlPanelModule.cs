@@ -1,4 +1,5 @@
 using Cardo.ControlPanel.Endpoints;
+using Cardo.ControlPanel.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,12 +11,14 @@ public static class ControlPanelModule
 {
     public static IServiceCollection AddControlPanel(this IServiceCollection services)
     {
+        services.AddScoped<AuditQueryService>();
         return services;
     }
 
     public static IEndpointRouteBuilder MapControlPanelEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapOverviewEndpoints();
+        app.MapAuditEndpoints();
         return app;
     }
 }

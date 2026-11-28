@@ -20,6 +20,8 @@ public sealed class DeploymentHealthService(
     ILogger<DeploymentHealthService> logger) : BackgroundService
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan PerDeploymentTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan RoundBudget = TimeSpan.FromSeconds(60);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -51,51 +53,73 @@ public sealed class DeploymentHealthService(
 
     private async Task ProbeAllAsync(CancellationToken cancellationToken)
     {
-        using var scope = scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<CardoDbContext>();
-        var credentials = scope.ServiceProvider.GetRequiredService<DeploymentCredentialStore>();
-        var apisix = scope.ServiceProvider.GetRequiredService<ApisixAdminClient>();
+        List<GatewayDeployment> deployments;
 
-        var deployments = await db.GatewayDeployments
-            .AsNoTracking()
-            .Where(x => x.DeletedAt == null)
-            .ToListAsync(cancellationToken);
-
-        foreach (var deployment in deployments)
+        using (var scope = scopeFactory.CreateScope())
         {
-            var keys = await credentials.FindAsync(deployment.Id, cancellationToken);
-
-            if (keys is null)
-            {
-                await UpdateHealthAsync(
-                    db,
-                    deployment.Id,
-                    DeploymentHealthStatuses.Unauthorized,
-                    null,
-                    "凭据缺失或无法解密。",
-                    deployment.ApisixVersion,
-                    cancellationToken);
-                continue;
-            }
-
-            var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
-            var probe = await apisix.ProbeViewerProbeAsync(connection, cancellationToken);
-            var status = probe.Reachable
-                ? DeploymentHealthStatuses.Healthy
-                : probe.StatusCode is 401 or 403
-                    ? DeploymentHealthStatuses.Unauthorized
-                    : DeploymentHealthStatuses.Unreachable;
-
-            // 健康元数据高频写入，走 ExecuteUpdate 避开部署行的 xmin 并发令牌。
-            await UpdateHealthAsync(
-                db,
-                deployment.Id,
-                status,
-                (int)Math.Min(probe.LatencyMs, int.MaxValue),
-                probe.Reachable ? null : probe.Error,
-                string.IsNullOrWhiteSpace(probe.Version) ? deployment.ApisixVersion : probe.Version,
-                cancellationToken);
+            var db = scope.ServiceProvider.GetRequiredService<CardoDbContext>();
+            deployments = await db.GatewayDeployments
+                .AsNoTracking()
+                .Where(x => x.DeletedAt == null)
+                .ToListAsync(cancellationToken);
         }
+
+        // 有界并发 + 单部署超时：一个不可达部署不再拖长整轮探测。
+        using var round = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        round.CancelAfter(RoundBudget);
+
+        await Parallel.ForEachAsync(
+            deployments,
+            new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = round.Token },
+            async (deployment, token) =>
+            {
+                using var scope = scopeFactory.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<CardoDbContext>();
+                var credentials = scope.ServiceProvider.GetRequiredService<DeploymentCredentialStore>();
+                var apisix = scope.ServiceProvider.GetRequiredService<IGatewayDataPlane>();
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeout.CancelAfter(PerDeploymentTimeout);
+
+                try
+                {
+                    var keys = await credentials.FindAsync(deployment.Id, timeout.Token);
+
+                    if (keys is null)
+                    {
+                        await UpdateHealthAsync(
+                            db,
+                            deployment.Id,
+                            DeploymentHealthStatuses.Unauthorized,
+                            null,
+                            "凭据缺失或无法解密。",
+                            deployment.ApisixVersion,
+                            timeout.Token);
+                        return;
+                    }
+
+                    var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+                    var probe = await apisix.ProbeAsync(connection, DataPlaneKey.Viewer, timeout.Token);
+                    var status = probe.Reachable
+                        ? DeploymentHealthStatuses.Healthy
+                        : probe.ErrorKind == ApisixProbeErrorKind.Unauthorized
+                            ? DeploymentHealthStatuses.Unauthorized
+                            : DeploymentHealthStatuses.Unreachable;
+
+                    // 健康元数据高频写入，走 ExecuteUpdate 避开部署行的 xmin 并发令牌。
+                    await UpdateHealthAsync(
+                        db,
+                        deployment.Id,
+                        status,
+                        (int)Math.Min(probe.LatencyMs, int.MaxValue),
+                        probe.Reachable ? null : probe.Error,
+                        string.IsNullOrWhiteSpace(probe.Version) ? deployment.ApisixVersion : probe.Version,
+                        timeout.Token);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    logger.LogWarning("部署 {DeploymentId} 健康探测超时，本轮跳过。", deployment.Id);
+                }
+            });
     }
 
     private async Task UpdateHealthAsync(

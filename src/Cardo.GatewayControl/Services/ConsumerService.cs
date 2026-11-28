@@ -118,6 +118,7 @@ public sealed class ConsumerService(
         CancellationToken cancellationToken)
     {
         var consumer = await FindAsync(id, cancellationToken);
+        await deployments.FindAsync(consumer.DeploymentId, cancellationToken);
         var wasEnabled = consumer.Enabled;
         var displayName = GatewayValidation.RequiredText(request.DisplayName, 100, "消费者名称");
         var groupId = await ValidateGroupAsync(
@@ -152,6 +153,7 @@ public sealed class ConsumerService(
     public async Task DeleteAsync(Guid id, Actor actor, CancellationToken cancellationToken)
     {
         var consumer = await FindAsync(id, cancellationToken);
+        await deployments.FindAsync(consumer.DeploymentId, cancellationToken);
 
         var routes = await db.GatewayRouteConsumerBindings
             .Where(x => x.ConsumerId == id)

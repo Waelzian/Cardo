@@ -8,7 +8,7 @@ using Cardo.GatewayControl.Models;
 
 namespace Cardo.GatewayControl.Services;
 
-/// <summary>路由实体的响应组装；JSON 字段解析失败时退化为空集合。</summary>
+/// <summary>路由实体的响应组装；持久化 JSON 损坏时返回明确错误而不是空集合。</summary>
 public static class RouteResponseMapper
 {
     public static RouteResponse ToResponse(
@@ -17,6 +17,8 @@ public static class RouteResponseMapper
         IReadOnlyList<GatewayRoute> siblings,
         IReadOnlyList<string>? serverSnis = null)
     {
+        RouteModelValidation.EnsureValid(route);
+
         var plugins = RouteModelJson.ParsePlugins(route.Plugins);
         var paths = RouteModelJson.ParsePaths(route.Paths)
             .Select(x => new RoutePathRequest(x.Value, x.Type))

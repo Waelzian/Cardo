@@ -21,8 +21,7 @@ public sealed class DeploymentService(
     CardoDbContext db,
     DeploymentCredentialProtector protector,
     DeploymentCredentialStore credentialStore,
-    ClusterLeaseStore leases,
-    ApisixAdminClient apisix,
+    IGatewayDataPlane apisix,
     PluginCatalogService pluginCatalog,
     AuditEventWriter audit,
     IClock clock)
@@ -170,6 +169,7 @@ public sealed class DeploymentService(
 
         await EnsureNameAvailableAsync(deployment.EnvironmentId, id, name, cancellationToken);
         await EnsureAdminUrlAvailableAsync(id, adminUrl, cancellationToken);
+        await EnsureAdminUrlChangeAllowedAsync(deployment, adminUrl, cancellationToken);
 
         RowVersion.Apply(db, deployment, request.Version);
         deployment.Name = name;
@@ -195,7 +195,7 @@ public sealed class DeploymentService(
         return (await GetAsync(id, cancellationToken)).Summary;
     }
 
-    public async Task<CredentialSummary> UpdateCredentialsAsync(
+    public async Task<CredentialRotationResponse> UpdateCredentialsAsync(
         Guid id,
         UpdateCredentialsRequest request,
         Actor actor,
@@ -205,8 +205,32 @@ public sealed class DeploymentService(
         var adminKey = GatewayValidation.RequiredKey(request.AdminKey, "Admin key");
         var viewerKey = GatewayValidation.RequiredKey(request.ViewerKey, "Viewer key");
         var now = clock.UtcNow;
+        var verify = request.Verify ?? true;
+        var adminValid = true;
+        var viewerValid = true;
+
+        if (verify)
+        {
+            var connection = new ApisixConnection(deployment.AdminUrl, adminKey, viewerKey);
+            var adminProbe = await apisix.ProbeAsync(connection, DataPlaneKey.Admin, cancellationToken);
+            var viewerProbe = await apisix.ValidateKeyAsync(connection, DataPlaneKey.Viewer, cancellationToken);
+            adminValid = adminProbe.Reachable;
+            viewerValid = viewerProbe.Ok;
+
+            if (!adminValid || !viewerValid)
+            {
+                throw BusinessErrorException.Conflict(
+                    "credential_unverified",
+                    !adminValid
+                        ? "新 Admin key 无法访问 Admin API，未保存。"
+                        : "新 Viewer key 无法读取 Admin API，未保存。");
+            }
+        }
 
         var credential = deployment.Credential;
+        var previousAdmin = credential?.AdminKeyFingerprint;
+        var previousViewer = credential?.ViewerKeyFingerprint;
+
         if (credential is null)
         {
             credential = new DeploymentCredential
@@ -221,15 +245,40 @@ public sealed class DeploymentService(
         credential.ViewerKeyCiphertext = protector.Protect(viewerKey);
         credential.AdminKeyFingerprint = DeploymentCredentialProtector.Fingerprint(adminKey);
         credential.ViewerKeyFingerprint = DeploymentCredentialProtector.Fingerprint(viewerKey);
+        credential.PreviousAdminKeyFingerprint = previousAdmin;
+        credential.PreviousViewerKeyFingerprint = previousViewer;
+        credential.RotatedAt = now;
         credential.UpdatedAt = now;
 
         await db.SaveChangesAsync(cancellationToken);
-        await WriteAuditAsync("gateway.deployment.credentials.updated", deployment.Id, actor, cancellationToken);
 
-        return new CredentialSummary(
-            credential.AdminKeyFingerprint,
-            credential.ViewerKeyFingerprint,
-            credential.UpdatedAt);
+        // 只记录指纹；明文 key 不进入审计。
+        await audit.WriteAsync(
+            "gateway.deployment.credentials.rotated",
+            actor.Id,
+            actor.Name,
+            "gateway_deployment",
+            deployment.Id.ToString(),
+            System.Text.Json.JsonSerializer.Serialize(new
+            {
+                admin_before = previousAdmin,
+                admin_after = credential.AdminKeyFingerprint,
+                viewer_before = previousViewer,
+                viewer_after = credential.ViewerKeyFingerprint,
+                verified = verify,
+            }),
+            actor.IpAddress,
+            cancellationToken);
+
+        return new CredentialRotationResponse(
+            new CredentialSummary(
+                credential.AdminKeyFingerprint,
+                credential.ViewerKeyFingerprint,
+                credential.UpdatedAt),
+            adminValid,
+            viewerValid,
+            PendingActivation: !verify,
+            credential.RotatedAt);
     }
 
     public async Task<DeploymentProbeResponse> ProbeAsync(
@@ -243,7 +292,7 @@ public sealed class DeploymentService(
                        "该部署尚未配置可用的 Admin/Viewer 凭据。");
 
         var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
-        var admin = await apisix.ProbeAsync(connection, cancellationToken);
+        var admin = await apisix.ProbeAsync(connection, DataPlaneKey.Admin, cancellationToken);
         var viewerOk = false;
         var pluginCount = 0;
         string? pluginError = null;
@@ -256,14 +305,18 @@ public sealed class DeploymentService(
 
         if (admin.Reachable)
         {
-            var viewer = await apisix.ProbeViewerAsync(connection, cancellationToken);
+            var viewer = await apisix.ValidateKeyAsync(connection, DataPlaneKey.Viewer, cancellationToken);
             viewerOk = viewer.Ok;
 
             if (viewer.Ok)
             {
                 try
                 {
-                    var sync = await pluginCatalog.SyncAsync(deployment, connection, cancellationToken);
+                    var sync = await pluginCatalog.SyncAsync(
+                        deployment,
+                        connection,
+                        cancellationToken,
+                        admin.Version ?? deployment.ApisixVersion);
                     pluginCount = sync.HttpCount;
                     streamPluginCount = sync.StreamCount;
                     streamSupported = sync.StreamSupported;
@@ -280,7 +333,7 @@ public sealed class DeploymentService(
 
         var status = admin.Reachable
             ? (viewerOk ? DeploymentHealthStatuses.Healthy : DeploymentHealthStatuses.Unauthorized)
-            : admin.StatusCode is 401 or 403
+            : admin.ErrorKind == ApisixProbeErrorKind.Unauthorized
                 ? DeploymentHealthStatuses.Unauthorized
                 : DeploymentHealthStatuses.Unreachable;
 
@@ -320,50 +373,6 @@ public sealed class DeploymentService(
             deployment.LastHealthError,
             now,
             catalogWarning);
-    }
-
-    public async Task DeleteAsync(Guid id, Actor actor, CancellationToken cancellationToken)
-    {
-        var deployment = await FindAsync(id, cancellationToken);
-
-        if (await db.GatewayReleases.AnyAsync(
-                x => x.DeploymentId == id
-                     && (x.Status == ReleaseStatuses.Queued || x.Status == ReleaseStatuses.Applying),
-                cancellationToken))
-        {
-            throw BusinessErrorException.Conflict(
-                "deployment_has_active_release",
-                "该部署有进行中的发布，请等待完成或失败后再删除。");
-        }
-
-        if (await leases.IsHeldAsync(id, cancellationToken))
-        {
-            throw BusinessErrorException.Conflict(
-                "deployment_busy",
-                "该部署正在被发布或收敛任务占用，请稍后重试。");
-        }
-
-        var now = clock.UtcNow;
-        deployment.DeletedAt = now;
-        deployment.UpdatedAt = now;
-
-        var observed = await db.ObservedResources
-            .Where(x => x.DeploymentId == id)
-            .ToListAsync(cancellationToken);
-        db.ObservedResources.RemoveRange(observed);
-
-        var openReports = await db.DriftReports
-            .Where(x => x.DeploymentId == id && x.Status == DriftReportStatuses.Open)
-            .ToListAsync(cancellationToken);
-
-        foreach (var report in openReports)
-        {
-            report.Status = DriftReportStatuses.Resolved;
-            report.ResolvedAt = now;
-        }
-
-        await db.SaveChangesAsync(cancellationToken);
-        await WriteAuditAsync("gateway.deployment.deleted", deployment.Id, actor, cancellationToken);
     }
 
     internal async Task<GatewayDeployment> FindAsync(Guid id, CancellationToken cancellationToken)
@@ -481,6 +490,34 @@ public sealed class DeploymentService(
         if (exists)
         {
             throw BusinessErrorException.Conflict("duplicate_deployment", "该环境下已存在同名部署。");
+        }
+    }
+
+    private async Task EnsureAdminUrlChangeAllowedAsync(
+        GatewayDeployment deployment,
+        string adminUrl,
+        CancellationToken cancellationToken)
+    {
+        if (string.Equals(deployment.AdminUrl, adminUrl, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        // 有发布历史或已收敛状态的部署换 Admin URL 会在旧 APISIX 留下永久残留；
+        // 必须先下线或改为新建部署。
+        var hasHistory = deployment.AppliedReleaseId is not null
+                         || await db.GatewayReleases.AnyAsync(
+                             x => x.DeploymentId == deployment.Id,
+                             cancellationToken)
+                         || await db.ObservedResources.AnyAsync(
+                             x => x.DeploymentId == deployment.Id,
+                             cancellationToken);
+
+        if (hasHistory)
+        {
+            throw BusinessErrorException.Conflict(
+                "admin_url_locked",
+                "该部署已有发布或观测记录，不能直接修改 Admin URL；请先下线，或新建部署。");
         }
     }
 

@@ -30,6 +30,7 @@ public sealed class GatewayReleaseConfiguration : IEntityTypeConfiguration<Gatew
         entity.Property(x => x.Note).HasMaxLength(500);
         entity.Property(x => x.FailureSummary).HasMaxLength(1000);
         entity.Property(x => x.ExecutorId).HasMaxLength(100);
+        entity.Property(x => x.CreatedByName).HasMaxLength(128);
 
         // 同一部署只允许一个进行中的发布。
         entity.HasIndex(x => x.DeploymentId)

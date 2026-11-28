@@ -84,6 +84,19 @@ public sealed class PluginMetadataService(
         }
 
         RejectMeta(plugin, values);
+
+        // APISIX 管理的顶层字段不能由面板写入，否则会随 body 一起发布。
+        foreach (var managed in new[] { "id", "create_time", "update_time" })
+        {
+            if (values.ContainsKey(managed))
+            {
+                throw BusinessErrorException.InvalidField(
+                    "metadata_managed_field",
+                    $"{plugin}.{managed}",
+                    "该字段由 APISIX 管理，不能写入。");
+            }
+        }
+
         JsonSchemaLite.Validate(plugin, values, schema);
 
         var normalized = (JsonObject)ResourceNormalizer.Normalize(values);
@@ -274,9 +287,7 @@ public sealed class PluginMetadataService(
 
     /// <summary>认证插件由 Cardo 身份链路覆盖，拒绝清单与系统生成插件不开放元数据。</summary>
     private static bool IsConfigurable(string plugin)
-        => !PluginSupport.Rejected.Contains(plugin, StringComparer.Ordinal)
-           && !PluginSupport.IdentityCovered.Any(x => string.Equals(x.Name, plugin, StringComparison.Ordinal))
-           && !PluginSupport.IsSystemGenerated(plugin);
+        => PluginSupport.IsMetadataConfigurable(plugin);
 
     private static void RejectMeta(string plugin, JsonNode? node)
     {

@@ -94,8 +94,7 @@ public sealed class CompileContext
             normalized,
             ResourceNormalizer.HashWithSecrets(normalized, secrets),
             secrets,
-            dependencies ?? [],
-            ForceApply: secrets.Count > 0);
+            dependencies ?? []);
 
         Resources.Add(resource);
         return resource;

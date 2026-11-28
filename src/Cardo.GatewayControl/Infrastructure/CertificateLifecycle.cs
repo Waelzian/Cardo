@@ -17,7 +17,7 @@ public static class CertificateLifecycle
             : ManualWarningDays;
 
     /// <summary>
-    /// 有效状态优先级：pending/issuing → 材料已过期 → failed/sync_failed → expiring → issued。
+    /// 有效状态优先级：材料已过期 → pending/issuing/sync_pending → failed/sync_failed → expiring → issued。
     /// 旧材料已过期时，即使续期进行中或同步失败，也先显示已过期。
     /// </summary>
     public static string EffectiveStatus(GatewayCertificate certificate, DateTimeOffset now)

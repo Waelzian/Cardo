@@ -7,6 +7,8 @@ services:
     environment:
       ECHO_INSTANCE: upstream-a
       ASPNETCORE_URLS: http://0.0.0.0:8080
+    cpus: 0.5
+    mem_limit: 256m
     networks:
       - cardo
 
@@ -18,6 +20,8 @@ services:
     environment:
       ECHO_INSTANCE: upstream-b
       ASPNETCORE_URLS: http://0.0.0.0:8080
+    cpus: 0.5
+    mem_limit: 256m
     networks:
       - cardo
 
@@ -32,6 +36,8 @@ services:
       - "127.0.0.1:8404:8404"
     volumes:
       - ../haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    cpus: 0.5
+    mem_limit: 256m
     networks:
       - cardo
 

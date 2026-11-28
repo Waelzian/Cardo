@@ -19,7 +19,8 @@ public sealed class GatewayCompilationService(
     GatewayCompiler compiler,
     PluginPolicyService pluginPolicies,
     GatewaySecretProtector protector,
-    IOptions<IdentityEdgeOptions> options)
+    IOptions<IdentityEdgeOptions> options,
+    IClock clock)
 {
     public async Task<CompiledGateway> CompileAsync(Guid deploymentId, CancellationToken cancellationToken)
     {
@@ -201,6 +202,7 @@ public sealed class GatewayCompilationService(
             deployment.NativeResourcesEnabled,
             resourcePatches,
             nativeResources,
-            nativeSecrets));
+            nativeSecrets,
+            clock.UtcNow));
     }
 }

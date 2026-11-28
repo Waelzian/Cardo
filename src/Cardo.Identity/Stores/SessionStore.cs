@@ -29,7 +29,7 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
             """;
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await connection.ExecuteAsync(new CommandDefinition(
+        var affected = await connection.ExecuteAsync(new CommandDefinition(
             sql,
             new
             {
@@ -49,6 +49,12 @@ public sealed class SessionStore(NpgsqlDataSource dataSource)
                 session.AbsoluteExpiresAt,
             },
             cancellationToken: cancellationToken));
+
+        if (affected == 0)
+        {
+            // sid 冲突时 INSERT 被忽略；不能假装会话已创建。
+            throw new InvalidOperationException("会话 sid 冲突，未能创建会话。");
+        }
     }
 
     public Task<SessionRecord?> FindActiveAsync(Guid sid, CancellationToken cancellationToken)

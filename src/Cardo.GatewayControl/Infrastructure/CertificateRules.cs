@@ -38,6 +38,11 @@ public static class CertificateRules
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+        if (snis.Any(x => !GatewayValidation.IsCertificateHostname(x)))
+        {
+            throw BusinessErrorException.Invalid("invalid_sni", "证书 SNI 必须是合法主机名（可带 *. 通配）。");
+        }
+
         var protocols = (request.SslProtocols ?? [])
             .Where(x => !string.IsNullOrWhiteSpace(x))
             .Select(x => x.Trim())
@@ -67,6 +72,11 @@ public static class CertificateRules
             .Select(x => x.Trim().ToLowerInvariant())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+
+        if (domains.Any(x => !GatewayValidation.IsCertificateHostname(x)))
+        {
+            throw BusinessErrorException.Invalid("invalid_acme_domain", "ACME 域名必须是合法主机名（可带 *. 通配）。");
+        }
 
         var pairs = new List<CertificateMaterial>();
 

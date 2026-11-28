@@ -271,27 +271,45 @@ public sealed class AcmeOrderRunner(
             return;
         }
 
-        try
-        {
-            var credentials = issuers.ReadCredentials(issuer);
-            var provider = dnsProviders.Resolve(issuer.Provider);
+        var remaining = new List<StoredDnsRecord>();
 
-            foreach (var record in records)
+        foreach (var group in records.GroupBy(x => x.Provider, StringComparer.Ordinal))
+        {
+            // 记录由哪个 provider 创建就用哪个 provider 清理；切过 issuer provider 的旧记录
+            // 没有对应凭据时保留下来，交给人工或下次恢复处理，避免误用其他凭据。
+            if (!string.Equals(group.Key, issuer.Provider, StringComparison.Ordinal)
+                || string.IsNullOrWhiteSpace(group.Key))
             {
-                await TryDeleteAsync(
+                logger.LogWarning(
+                    "ACME 订单 {OrderId} 的 {Count} 条 DNS 记录来自 provider {Provider}，当前 issuer 为 {Current}，已保留。",
+                    order.Id,
+                    group.Count(),
+                    group.Key,
+                    issuer.Provider);
+                remaining.AddRange(group);
+                continue;
+            }
+
+            var credentials = issuers.ReadCredentials(issuer);
+            var provider = dnsProviders.Resolve(group.Key);
+
+            foreach (var record in group)
+            {
+                var deleted = await TryDeleteAsync(
                     provider,
                     credentials,
                     new DnsZone(record.ZoneName, record.ZoneId),
                     record.RecordId,
                     cancellationToken);
+
+                if (!deleted)
+                {
+                    remaining.Add(record);
+                }
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex, "清理 ACME 订单 {OrderId} 的 DNS 记录失败。", order.Id);
-        }
 
-        order.DnsRecords = "[]";
+        order.DnsRecords = CertificateOrderJson.SerializeDnsRecords(remaining);
         order.UpdatedAt = clock.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
     }
@@ -313,7 +331,7 @@ public sealed class AcmeOrderRunner(
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task TryDeleteAsync(
+    private async Task<bool> TryDeleteAsync(
         IDnsProvider provider,
         System.Text.Json.Nodes.JsonObject credentials,
         DnsZone zone,
@@ -323,10 +341,12 @@ public sealed class AcmeOrderRunner(
         try
         {
             await provider.DeleteAsync(credentials, zone, recordId, cancellationToken);
+            return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "删除 ACME TXT 记录 {RecordId} 失败。", recordId);
+            logger.LogWarning(ex, "删除 ACME TXT 记录 {RecordId} 失败，保留待重试。", recordId);
+            return false;
         }
     }
 

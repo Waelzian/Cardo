@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { driftApi, errorMessage } from "@/api";
+import type { DriftItem } from "@/api/types";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SummaryStrip } from "@/components/layout/SummaryStrip";
 import { Tabs } from "@/components/layout/Tabs";
@@ -26,6 +27,7 @@ export function DriftPage() {
   const [tab, setTab] = useState<Tab>("reports");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const [orphanItem, setOrphanItem] = useState<DriftItem | null>(null);
   const canPublish =
     hasPermission(user, "gateway.publish") && hasPermission(user, "gateway.write");
 
@@ -77,8 +79,51 @@ export function DriftPage() {
     },
   });
 
-  const open = rows.filter((row) => row.status === "open");
-  const missing = open.flatMap((row) => row.items).filter((item) => item.type === "missing").length;
+  const disposition = useMutation({
+    mutationFn: ({ item, action }: { item: DriftItem; action: "accept" | "ignore" }) =>
+      driftApi.createDisposition(scope.depId!, {
+        kind: item.kind,
+        resourceId: item.resourceId,
+        itemType: item.type,
+        observedHash: item.observedHash ?? item.expectedHash ?? "",
+        action,
+        note: null,
+        expiresAt:
+          action === "ignore"
+            ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+            : null,
+      }),
+    onSuccess: () => {
+      notify("success", t("gateway.drift.dispositionDone"));
+      queryClient.invalidateQueries({ queryKey: ["gateway-drift"] });
+    },
+    onError: (err) => notify("error", errorMessage(err)),
+  });
+
+  const fix = useMutation({
+    mutationFn: ({ item, deleteOrphan }: { item: DriftItem; deleteOrphan?: boolean }) =>
+      driftApi.fix(scope.depId!, {
+        kind: item.kind,
+        resourceId: item.resourceId,
+        itemType: item.type,
+        observedHash: item.observedHash ?? item.expectedHash ?? "",
+        deleteOrphan,
+      }),
+    onSuccess: () => {
+      notify("success", t("gateway.drift.fixDone"));
+      setOrphanItem(null);
+      queryClient.invalidateQueries({ queryKey: ["gateway-drift"] });
+      queryClient.invalidateQueries({ queryKey: ["gateway-reconcile-runs"] });
+      queryClient.invalidateQueries({ queryKey: ["gateway-deployments"] });
+      queryClient.invalidateQueries({ queryKey: ["gateway-changeset"] });
+    },
+    onError: (err) => {
+      setOrphanItem(null);
+      notify("error", errorMessage(err));
+    },
+  });
+
+  const open = rows.filter((row) => row.status === "open");  const missing = open.flatMap((row) => row.items).filter((item) => item.type === "missing").length;
   const modified = open.flatMap((row) => row.items).filter((item) => item.type === "modified").length;
   const orphan = open.flatMap((row) => row.items).filter((item) => item.type === "orphan").length;
 
@@ -138,6 +183,10 @@ export function DriftPage() {
               canPublish={canPublish}
               reconciling={reconcile.isPending}
               onReconcile={() => setConfirm(true)}
+              onFix={(item) => fix.mutate({ item })}
+              onAccept={(item) => disposition.mutate({ item, action: "accept" })}
+              onIgnore={(item) => disposition.mutate({ item, action: "ignore" })}
+              onDeleteOrphan={setOrphanItem}
             />
           ) : (
             <aside className="leaf leaf-empty">
@@ -153,6 +202,16 @@ export function DriftPage() {
           </section>
         </div>
       )}
+
+      {orphanItem ? (
+        <ConfirmDialog
+          title={t("gateway.drift.action.deleteOrphan")}
+          message={t("gateway.drift.deleteOrphanConfirm")}
+          busy={fix.isPending}
+          onConfirm={() => fix.mutate({ item: orphanItem, deleteOrphan: true })}
+          onClose={() => setOrphanItem(null)}
+        />
+      ) : null}
 
       {confirm ? (
         <ConfirmDialog

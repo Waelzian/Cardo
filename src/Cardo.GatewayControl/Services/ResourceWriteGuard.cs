@@ -9,7 +9,7 @@ namespace Cardo.GatewayControl.Services;
 public static class ResourceWriteGuard
 {
     public static async Task<string?> CheckAsync(
-        ApisixAdminClient apisix,
+        IGatewayDataPlane apisix,
         ApisixConnection connection,
         string kind,
         string resourceId,

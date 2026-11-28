@@ -4,6 +4,7 @@ import { StatusMark } from "@/components/ui/StatusMark";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
 import { useGatewayLabels } from "../shared/gatewayFormat";
+import { DeploymentTools } from "./DeploymentTools";
 
 export function DeploymentLeaf({
   deployment,
@@ -152,6 +153,8 @@ export function DeploymentLeaf({
           </ul>
         </div>
       ) : null}
+
+      <DeploymentTools deploymentId={deployment.id} canWrite={canWrite} />
 
       {canWrite ? (
         <div className="leaf-actions">

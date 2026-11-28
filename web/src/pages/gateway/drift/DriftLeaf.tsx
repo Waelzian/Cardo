@@ -9,11 +9,19 @@ export function DriftLeaf({
   canPublish,
   reconciling,
   onReconcile,
+  onFix,
+  onAccept,
+  onIgnore,
+  onDeleteOrphan,
 }: {
   report: DriftReport;
   canPublish: boolean;
   reconciling: boolean;
   onReconcile: () => void;
+  onFix: (item: DriftReport["items"][number]) => void;
+  onAccept: (item: DriftReport["items"][number]) => void;
+  onIgnore: (item: DriftReport["items"][number]) => void;
+  onDeleteOrphan: (item: DriftReport["items"][number]) => void;
 }) {
   const { t, lang } = useI18n();
   const labels = useGatewayLabels();
@@ -75,6 +83,25 @@ export function DriftLeaf({
               <span className="tnum muted">
                 {shortHash(item.expectedHash)} → {shortHash(item.observedHash)}
               </span>
+              {canPublish && report.status === "open" ? (
+                <span className="drift-actions">
+                  {item.type === "orphan" ? (
+                    <button type="button" className="btn btn-small" onClick={() => onDeleteOrphan(item)}>
+                      {t("gateway.drift.action.deleteOrphan")}
+                    </button>
+                  ) : (
+                    <button type="button" className="btn btn-small" onClick={() => onFix(item)}>
+                      {t("gateway.drift.action.fix")}
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-small" onClick={() => onAccept(item)}>
+                    {t("gateway.drift.action.accept")}
+                  </button>
+                  <button type="button" className="btn btn-small" onClick={() => onIgnore(item)}>
+                    {t("gateway.drift.action.ignore")}
+                  </button>
+                </span>
+              ) : null}
             </div>
           ))
         )}

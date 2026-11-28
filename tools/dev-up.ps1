@@ -18,6 +18,11 @@ $adminKey = $secrets['CARDO_ADMIN_KEY']
 $viewerKey = $secrets['CARDO_VIEWER_KEY']
 $adminKeyB = $secrets['CARDO_ADMIN_KEY_B']
 $viewerKeyB = $secrets['CARDO_VIEWER_KEY_B']
+$etcdPassword = $secrets['CARDO_ETCD_ROOT_PASSWORD']
+
+if ([string]::IsNullOrWhiteSpace($etcdPassword)) {
+    throw '缺少 CARDO_ETCD_ROOT_PASSWORD；请运行 tools/dev-secrets.ps1 生成。'
+}
 
 $machineRunning = (& $podman machine list --format '{{.Running}}' 2>$null) -contains 'true'
 if (-not $machineRunning) {
@@ -37,6 +42,29 @@ function Start-Existing([string]$Name) {
     if (-not (Test-ContainerRunning $Name)) {
         Write-Host "启动已有容器 $Name ..."
         & $podman start $Name | Out-Null
+    }
+}
+
+# etcd 默认匿名可写；首次启动后创建 root 用户并启用鉴权（幂等）。
+# APISIX 通过 config.yaml 的 deployment.etcd.username/password 使用同一口令。
+function Ensure-EtcdAuth([string]$Name) {
+    for ($i = 0; $i -lt 60; $i++) {
+        & $podman exec $Name etcdctl endpoint health *> $null
+        if ($LASTEXITCODE -eq 0) {
+            break
+        }
+        Start-Sleep -Milliseconds 500
+    }
+
+    $status = (& $podman exec $Name etcdctl auth status 2>$null) -join "`n"
+    if ($status -match 'Authentication Status:\s*true') {
+        return
+    }
+
+    & $podman exec $Name etcdctl user add "root:$etcdPassword" *> $null
+    & $podman exec $Name etcdctl auth enable *> $null
+    if ($LASTEXITCODE -ne 0) {
+        throw "etcd $Name 启用鉴权失败；如数据卷已有其他 root 口令，请删除数据卷后重建。"
     }
 }
 
@@ -76,14 +104,21 @@ if (Test-ContainerExists 'cardo-postgres') {
 }
 else {
     Write-Host '创建 PostgreSQL 容器...'
-    & $podman run -d --name cardo-postgres `
-        -e POSTGRES_USER=cardo `
-        -e "POSTGRES_PASSWORD=$dbPassword" `
-        -e POSTGRES_DB=cardo `
-        --network cardo --network-alias cardo-postgres `
-        -p "127.0.0.1:${PostgresPort}:5432" `
-        -v cardo-pgdata:/var/lib/postgresql/data `
-        docker.io/library/postgres:17 | Out-Null
+    # 口令通过宿主机环境变量传入（-e NAME 不带值），不出现在进程参数中。
+    $env:POSTGRES_PASSWORD = $dbPassword
+    try {
+        & $podman run -d --name cardo-postgres `
+            -e POSTGRES_USER=cardo `
+            -e POSTGRES_PASSWORD `
+            -e POSTGRES_DB=cardo `
+            --network cardo --network-alias cardo-postgres `
+            -p "127.0.0.1:${PostgresPort}:5432" `
+            -v cardo-pgdata:/var/lib/postgresql/data `
+            docker.io/library/postgres:17 | Out-Null
+    }
+    finally {
+        Remove-Item Env:POSTGRES_PASSWORD -ErrorAction SilentlyContinue
+    }
 }
 
 # 旧容器可能没接入 cardo 网络；IdentityEdge 通过容器名 cardo-postgres 访问数据库。
@@ -119,6 +154,8 @@ else {
         --listen-client-urls=http://0.0.0.0:2379 | Out-Null
 }
 
+Ensure-EtcdAuth 'cardo-etcd'
+
 # APISIX 用固定 IP：HAProxy 只在启动时解析容器名，重启后 IP 变化会导致后端永久 DOWN。
 function Get-CardoAddress([int]$Suffix) {
     $subnet = (& $podman network inspect cardo --format '{{range .Subnets}}{{.Subnet}}{{end}}').Trim()
@@ -142,7 +179,8 @@ function Ensure-Apisix {
     $instanceViewerKey = if ($Name -eq 'cardo-apisix-b') { $viewerKeyB } else { $viewerKey }
     $envArgs = @(
         '-e', "CARDO_ADMIN_KEY=$instanceAdminKey",
-        '-e', "CARDO_VIEWER_KEY=$instanceViewerKey"
+        '-e', "CARDO_VIEWER_KEY=$instanceViewerKey",
+        '-e', 'CARDO_ETCD_ROOT_PASSWORD'
     )
 
     if (Test-ContainerExists $Name) {
@@ -151,7 +189,8 @@ function Ensure-Apisix {
         $currentEnv = (& $podman inspect $Name --format '{{range .Config.Env}}{{println .}}{{end}}').Trim()
         if ($current -ne $Ip `
                 -or $published -notmatch "${SslPort}|${StreamPort}" `
-                -or -not $currentEnv.Contains("CARDO_ADMIN_KEY=$instanceAdminKey")) {
+                -or -not $currentEnv.Contains("CARDO_ADMIN_KEY=$instanceAdminKey") `
+                -or -not ($currentEnv -match 'CARDO_ETCD_ROOT_PASSWORD=')) {
             # APISIX 本身无状态，路由/上游都在 etcd，重建只换容器。
             Write-Host "重建 $Name 以固定 IP、端口与密钥 ..."
             & $podman rm -f $Name | Out-Null
@@ -160,13 +199,19 @@ function Ensure-Apisix {
 
     if (-not (Test-ContainerExists $Name)) {
         Write-Host "创建 $Name ..."
-        & $podman create --name $Name --network cardo --ip $Ip `
-            @envArgs `
-            -p "127.0.0.1:${HttpPort}:${HttpPort}" `
-            -p "127.0.0.1:${AdminHostPort}:9180" `
-            -p "127.0.0.1:${SslPort}:${SslPort}" `
-            -p "127.0.0.1:${StreamPort}:${StreamPort}" `
-            docker.io/apache/apisix:3.21.0-debian | Out-Null
+        $env:CARDO_ETCD_ROOT_PASSWORD = $etcdPassword
+        try {
+            & $podman create --name $Name --network cardo --ip $Ip `
+                @envArgs `
+                -p "127.0.0.1:${HttpPort}:${HttpPort}" `
+                -p "127.0.0.1:${AdminHostPort}:9180" `
+                -p "127.0.0.1:${SslPort}:${SslPort}" `
+                -p "127.0.0.1:${StreamPort}:${StreamPort}" `
+                docker.io/apache/apisix:3.21.0-debian | Out-Null
+        }
+        finally {
+            Remove-Item Env:CARDO_ETCD_ROOT_PASSWORD -ErrorAction SilentlyContinue
+        }
     }
 
     # Windows 下 bind mount 依赖 Podman 机器共享目录，统一用 cp 写入并重启，确保密钥生效。
@@ -194,6 +239,8 @@ else {
         --advertise-client-urls=http://0.0.0.0:2379 `
         --listen-client-urls=http://0.0.0.0:2379 | Out-Null
 }
+
+Ensure-EtcdAuth 'cardo-etcd-b'
 
 Ensure-Apisix -Name 'cardo-apisix-b' -HttpPort 9081 -AdminHostPort 9181 `
     -SslPort 9444 -StreamPort 9101 `
@@ -327,7 +374,8 @@ if (-not $ready) {
 }
 
 # 已有数据卷可能带着旧口令；每次启动对齐到 dev.env，避免脚本与容器口令不一致。
-& $podman exec cardo-postgres psql -U cardo -d cardo -c "ALTER USER cardo WITH PASSWORD '$dbPassword'" *> $null
+# SQL 从 stdin 传入，避免口令出现在 psql 命令行参数。
+"ALTER USER cardo WITH PASSWORD '$dbPassword';" | & $podman exec -i cardo-postgres psql -U cardo -d cardo *> $null
 if ($LASTEXITCODE -ne 0) {
     throw 'PostgreSQL 口令同步失败。'
 }

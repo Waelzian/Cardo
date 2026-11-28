@@ -27,14 +27,15 @@ public sealed record PluginSyncResult(
 /// </summary>
 public sealed class PluginCatalogService(
     CardoDbContext db,
-    ApisixAdminClient apisix,
+    IGatewayDataPlane apisix,
     PluginPolicyService pluginPolicies,
     IClock clock)
 {
     public async Task<PluginSyncResult> SyncAsync(
         GatewayDeployment deployment,
         ApisixConnection connection,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? apisixVersion = null)
     {
         var http = await apisix.GetPluginSchemasAsync(connection, null, cancellationToken);
         IReadOnlyList<ApisixPluginSchemaEntry> stream = [];
@@ -100,6 +101,36 @@ public sealed class PluginCatalogService(
 
         var hash = HashCatalog(http, stream);
         var streamErrorValue = streamError ?? probeError;
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        // 能力档案：与插件目录同批写入，供升级检查对比实时探测。
+        var capability = await db.DeploymentCapabilities
+            .FirstOrDefaultAsync(x => x.DeploymentId == deployment.Id, cancellationToken);
+
+        if (capability is null)
+        {
+            capability = new DeploymentCapability { DeploymentId = deployment.Id };
+            db.DeploymentCapabilities.Add(capability);
+        }
+
+        var capabilityWarnings = new List<string>();
+
+        if (streamErrorValue is not null)
+        {
+            capabilityWarnings.Add(streamErrorValue);
+        }
+
+        capability.ApisixVersion = apisixVersion ?? deployment.ApisixVersion;
+        capability.HttpPlugins = new JsonArray(http.Select(x => (JsonNode)JsonValue.Create(x.Name)!).ToArray()).ToJsonString();
+        capability.StreamPlugins = new JsonArray(stream.Select(x => (JsonNode)JsonValue.Create(x.Name)!).ToArray()).ToJsonString();
+        capability.HttpPluginCount = http.Count;
+        capability.StreamPluginCount = stream.Count;
+        capability.StreamSupported = streamSupported;
+        capability.CatalogHash = hash;
+        capability.Warnings = new JsonArray(capabilityWarnings.Select(x => (JsonNode)JsonValue.Create(x)!).ToArray()).ToJsonString();
+        capability.ProbedAt = now;
+        capability.UpdatedAt = now;
 
         await db.SaveChangesAsync(cancellationToken);
 

@@ -203,7 +203,7 @@ public static class GatewayObjectCompiler
 
             foreach (var credential in context.CredentialsByConsumer.GetValueOrDefault(consumer.Id) ?? [])
             {
-                if (!IsCredentialActive(credential))
+                if (!IsCredentialActive(context, credential))
                 {
                     continue;
                 }
@@ -301,7 +301,7 @@ public static class GatewayObjectCompiler
         }
     }
 
-    private static bool IsCredentialActive(GatewayConsumerCredential credential)
+    private static bool IsCredentialActive(CompileContext context, GatewayConsumerCredential credential)
         => credential.RevokedAt is null
-           && (credential.ExpiresAt is null || credential.ExpiresAt > DateTimeOffset.UtcNow);
+           && (credential.ExpiresAt is null || credential.ExpiresAt > context.Input.Now);
 }

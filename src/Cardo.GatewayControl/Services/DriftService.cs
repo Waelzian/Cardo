@@ -9,6 +9,7 @@ using Cardo.GatewayControl.Stores;
 using Cardo.Platform;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Cardo.GatewayControl.Services;
 
@@ -23,7 +24,8 @@ public sealed class DriftService(
     ApisixObservedReader observedReader,
     PluginPolicyService pluginPolicies,
     AuditEventWriter audit,
-    IClock clock)
+    IClock clock,
+    ILogger<DriftService> logger)
 {
     public async Task<PagedResponse<DriftReportResponse>> ListAsync(
         Guid deploymentId,
@@ -96,6 +98,7 @@ public sealed class DriftService(
         var keys = await credentials.FindAsync(deploymentId, cancellationToken);
         if (keys is null)
         {
+            logger.LogWarning("部署 {DeploymentId} 漂移轮询跳过：凭据缺失或无法解密。", deploymentId);
             return;
         }
 
@@ -112,11 +115,14 @@ public sealed class DriftService(
         }
         catch (Exception ex) when (ex is ApisixException or HttpRequestException)
         {
+            // 不可达不是"没有漂移"；记录原因，保留上一次报告。
+            logger.LogWarning(ex, "部署 {DeploymentId} 漂移轮询读取 APISIX 失败。", deploymentId);
             return;
         }
 
         var expected = BuildExpected(resources);
         var items = Compare(expected, observed);
+        items = await SuppressDisposedAsync(deploymentId, items, cancellationToken);
 
         await PersistObservedAsync(deploymentId, observed, cancellationToken);
         await UpsertReportAsync(deployment, snapshot.Snapshot, expected, items, cancellationToken);
@@ -221,7 +227,7 @@ public sealed class DriftService(
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task PersistObservedAsync(
+    public async Task PersistObservedAsync(
         Guid deploymentId,
         IReadOnlyDictionary<string, ObservedState> observed,
         CancellationToken cancellationToken)
@@ -283,6 +289,49 @@ public sealed class DriftService(
 
         return result;
     }
+
+    /// <summary>
+    /// 剔除已处置项：处置按观测哈希绑定；哈希变化或处置过期/撤销后重新报告。
+    /// </summary>
+    private async Task<List<JsonObject>> SuppressDisposedAsync(
+        Guid deploymentId,
+        List<JsonObject> items,
+        CancellationToken cancellationToken)
+    {
+        if (items.Count == 0)
+        {
+            return items;
+        }
+
+        var now = clock.UtcNow;
+        var active = await db.DriftDispositions
+            .Where(x => x.DeploymentId == deploymentId
+                        && x.RevokedAt == null
+                        && (x.ExpiresAt == null || x.ExpiresAt > now))
+            .Select(x => new { x.Kind, x.ResourceId, x.ItemType, x.ObservedHash })
+            .ToListAsync(cancellationToken);
+
+        if (active.Count == 0)
+        {
+            return items;
+        }
+
+        var keys = active
+            .Select(x => $"{x.Kind}:{x.ResourceId}:{x.ItemType}:{x.ObservedHash}")
+            .ToHashSet(StringComparer.Ordinal);
+
+        return items
+            .Where(item => !keys.Contains(
+                $"{item["kind"]?.GetValue<string>()}:{item["resourceId"]?.GetValue<string>()}"
+                + $":{item["type"]?.GetValue<string>()}:{EffectiveHash(item)}"))
+            .ToList();
+    }
+
+    /// <summary>观测哈希优先；缺失资源没有观测值时用期望哈希，配置变化后处置自然失效。</summary>
+    public static string EffectiveHash(JsonObject item)
+        => item["observedHash"]?.GetValue<string>()
+           ?? item["expectedHash"]?.GetValue<string>()
+           ?? string.Empty;
 
     private static List<JsonObject> Compare(
         IReadOnlyDictionary<string, (JsonNode Body, string Hash)> expected,

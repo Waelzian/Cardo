@@ -30,3 +30,39 @@ public sealed record ReconcileRunResponse(
     DateTimeOffset? CompletedAt,
     string? ErrorSummary,
     JsonArray Steps);
+
+public sealed record DriftDispositionResponse(
+    Guid Id,
+    Guid DeploymentId,
+    string Kind,
+    string ResourceId,
+    string ItemType,
+    string ObservedHash,
+    string Action,
+    string? Note,
+    DateTimeOffset? ExpiresAt,
+    DateTimeOffset CreatedAt,
+    string? CreatedByName,
+    DateTimeOffset? RevokedAt);
+
+public sealed record CreateDriftDispositionRequest(
+    string Kind,
+    string ResourceId,
+    string ItemType,
+    string ObservedHash,
+    string Action,
+    string? Note,
+    DateTimeOffset? ExpiresAt);
+
+public sealed record FixDriftItemRequest(
+    string Kind,
+    string ResourceId,
+    string ItemType,
+    string ObservedHash,
+    bool DeleteOrphan = false);
+
+public sealed record DriftFixResponse(
+    bool Ok,
+    string Mode,
+    string? RunStatus,
+    string? Error);

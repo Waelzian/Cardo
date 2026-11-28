@@ -135,6 +135,7 @@ public static class GatewayBaseline
                     ["acmeDomains"] = Strings(x.AcmeDomains),
                     ["autoRenew"] = x.AutoRenew,
                     ["pairCount"] = PairCount(x.Pairs),
+                    ["pairFingerprints"] = PairFingerprints(x.Pairs),
                 })),
             ["consumers"] = Array(input.Consumers
                 .OrderBy(x => x.Id)
@@ -233,6 +234,23 @@ public static class GatewayBaseline
         {
             return 0;
         }
+    }
+
+    /// <summary>证书材料指纹：证书 SHA-256 + 私钥密文长度；同数量替换也能在变更集体现。</summary>
+    private static JsonArray PairFingerprints(string pairs)
+    {
+        var result = new JsonArray();
+
+        foreach (var material in CertificateMaterialJson.Parse(pairs))
+        {
+            result.Add(new JsonObject
+            {
+                ["certHash"] = ResourceNormalizer.HashText(material.Cert),
+                ["keyLength"] = material.KeyCiphertext.Length,
+            });
+        }
+
+        return result;
     }
 
     private static JsonArray Array(IEnumerable<JsonNode?> items)

@@ -18,16 +18,20 @@ public static class SetupEndpoints
         group.MapGet("/status", GetStatusAsync);
         group.MapPost("/test-database", TestDatabaseAsync);
         group.MapPost("/test-email", TestEmailAsync)
-            .RequireRateLimiting(AccountRateLimitPolicies.PublicWrite);
+            .RequireRateLimiting(AccountRateLimitPolicies.SetupTestEmail);
         group.MapPost("/complete", CompleteAsync);
     }
 
     private static async Task<IResult> GetStatusAsync(
+        HttpContext context,
         SetupService setup,
         CancellationToken cancellationToken)
-        => Results.Ok(await setup.GetStatusAsync(cancellationToken));
+        => Results.Ok(await setup.GetStatusAsync(
+            NetworkAddresses.IsPrivateOrLoopback(context.Connection.RemoteIpAddress),
+            cancellationToken));
 
     private static async Task<IResult> TestDatabaseAsync(
+        HttpContext context,
         SetupService setup,
         CancellationToken cancellationToken)
     {
@@ -36,17 +40,37 @@ public static class SetupEndpoints
             return Results.NotFound();
         }
 
+        if (!NetworkAddresses.IsPrivateOrLoopback(context.Connection.RemoteIpAddress))
+        {
+            return PrivateOnly();
+        }
+
         return Results.Ok(await setup.TestDatabaseAsync(cancellationToken));
     }
 
     private static async Task<IResult> TestEmailAsync(
         SetupTestEmailRequest request,
+        HttpContext context,
         SetupService setup,
         CancellationToken cancellationToken)
     {
         if (await setup.IsInitializedAsync(cancellationToken))
         {
             return Results.NotFound();
+        }
+
+        // 匿名邮件测试只允许本机/内网发起，且目标 SMTP 也必须是回环或内网，
+        // 避免被当作任意 SMTP 探测/中继。
+        if (!NetworkAddresses.IsPrivateOrLoopback(context.Connection.RemoteIpAddress))
+        {
+            return PrivateOnly();
+        }
+
+        if (!await NetworkAddresses.IsPrivateOrLoopbackHostAsync(
+                request.Smtp.Host ?? string.Empty,
+                cancellationToken))
+        {
+            return Validation("smtp.host", "仅允许回环或内网 SMTP 主机。");
         }
 
         var emailError = IdentityValidation.ValidateOptionalEmail(request.To);
@@ -101,4 +125,9 @@ public static class SetupEndpoints
 
     private static IResult Validation(string field, string message)
         => Results.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });
+
+    private static IResult PrivateOnly()
+        => Results.Json(
+            new { code = "setup_restricted", message = "初始化诊断仅限本机或内网来源。" },
+            statusCode: StatusCodes.Status403Forbidden);
 }

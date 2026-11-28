@@ -135,6 +135,7 @@ public sealed class ConsumerGroupService(
         CancellationToken cancellationToken)
     {
         var group = await FindAsync(id, cancellationToken);
+        await deployments.FindAsync(group.DeploymentId, cancellationToken);
         var wasEnabled = group.Enabled;
         var name = GatewayValidation.RequiredText(request.Group.Name, 100, "消费者组名称");
         var policy = await pluginPolicies.GetAsync(group.DeploymentId, cancellationToken);
@@ -193,6 +194,7 @@ public sealed class ConsumerGroupService(
     public async Task DeleteAsync(Guid id, Actor actor, CancellationToken cancellationToken)
     {
         var group = await FindAsync(id, cancellationToken);
+        await deployments.FindAsync(group.DeploymentId, cancellationToken);
 
         if (group.Consumers.Count > 0)
         {

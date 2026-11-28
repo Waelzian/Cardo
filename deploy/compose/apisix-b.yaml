@@ -10,6 +10,31 @@ services:
       - --listen-client-urls=http://0.0.0.0:2379
     volumes:
       - cardo-etcd-b-data:/etcd-data
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/etcdctl", "endpoint", "health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    cpus: 0.5
+    mem_limit: 256m
+    networks:
+      - cardo
+
+  etcd-auth-b:
+    image: quay.io/coreos/etcd:v3.5.36
+    container_name: cardo-etcd-auth-b
+    depends_on:
+      etcd-b:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        /usr/local/bin/etcdctl --endpoints=http://etcd-b:2379 user add "root:$$ETCD_ROOT_PASSWORD" || true
+        /usr/local/bin/etcdctl --endpoints=http://etcd-b:2379 auth enable || true
+    environment:
+      ETCD_ROOT_PASSWORD: ${CARDO_ETCD_ROOT_PASSWORD:?set CARDO_ETCD_ROOT_PASSWORD}
+    cpus: 0.25
+    mem_limit: 128m
     networks:
       - cardo
 
@@ -17,15 +42,24 @@ services:
     image: docker.io/apache/apisix:3.21.0-debian
     container_name: cardo-apisix-b
     depends_on:
-      - etcd-b
+      etcd-auth-b:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:9081:9081"
       - "127.0.0.1:9181:9180"
     environment:
       CARDO_ADMIN_KEY: ${CARDO_ADMIN_KEY_B:?set CARDO_ADMIN_KEY_B}
       CARDO_VIEWER_KEY: ${CARDO_VIEWER_KEY_B:?set CARDO_VIEWER_KEY_B}
+      CARDO_ETCD_ROOT_PASSWORD: ${CARDO_ETCD_ROOT_PASSWORD:?set CARDO_ETCD_ROOT_PASSWORD}
     volumes:
       - ../apisix/config-b.yaml:/usr/local/apisix/conf/config.yaml:ro
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9081"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+    cpus: 1.0
+    mem_limit: 512m
     networks:
       - cardo
 

@@ -10,6 +10,7 @@ namespace Cardo.GatewayControl.Background;
 /// <summary>ACME 签发队列：API 只入队，后台串行执行，避免续期高峰批量下单。</summary>
 public sealed class AcmeIssuanceQueue(
     IServiceScopeFactory scopeFactory,
+    Cardo.Shared.Abstractions.IClock clock,
     ILogger<AcmeIssuanceQueue> logger) : BackgroundService
 {
     private readonly Channel<(Guid CertificateId, bool Renewal)> _queue =
@@ -108,7 +109,7 @@ public sealed class AcmeIssuanceQueue(
                                 && (x.Status == Cardo.Data.Entities.CertificateStatuses.Pending
                                     || (x.Status == Cardo.Data.Entities.CertificateStatuses.Issuing
                                         && (x.LastAttemptAt == null
-                                            || x.LastAttemptAt < DateTimeOffset.UtcNow - AcmeDefaults.StaleAfter))
+                                            || x.LastAttemptAt < clock.UtcNow - AcmeDefaults.StaleAfter))
                                     || db.CertificateOrders.Any(o => o.CertificateId == x.Id
                                         && (o.Status == Cardo.Data.Entities.CertificateOrderStatuses.Pending
                                             || o.Status == Cardo.Data.Entities.CertificateOrderStatuses.Ready

@@ -25,7 +25,7 @@ public sealed class RequestGuardMiddleware(RequestDelegate next)
 
         if (!IsSafeMethod(context.Request.Method)
             && !IsBearerRequest(context.Request)
-            && !context.Request.Headers.ContainsKey(CardoDefaults.RequestedWithHeader))
+            && !HasConsoleHeader(context.Request))
         {
             await WriteErrorAsync(context, StatusCodes.Status400BadRequest, "invalid_request", "缺少必要的请求头。");
             return;
@@ -67,6 +67,13 @@ public sealed class RequestGuardMiddleware(RequestDelegate next)
 
     private static bool IsSafeMethod(string method)
         => HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method);
+
+    /// <summary>变更请求必须带控制台专用值；只校验存在会被跨站请求用任意值绕过。</summary>
+    private static bool HasConsoleHeader(HttpRequest request)
+        => string.Equals(
+            request.Headers[CardoDefaults.RequestedWithHeader].ToString(),
+            CardoDefaults.RequestedWithValue,
+            StringComparison.Ordinal);
 
     /// <summary>Bearer 请求不依赖 Cookie，浏览器无法跨站自动携带 Authorization，无需 CSRF 头。</summary>
     private static bool IsBearerRequest(HttpRequest request)

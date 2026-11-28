@@ -18,7 +18,7 @@ public sealed record VerifyOutcome(
 /// <summary>读回验证：每个期望资源 GET，脱敏后与期望字段子集一致才通过。</summary>
 public sealed class ReleaseVerification(
     CardoDbContext db,
-    ApisixAdminClient apisix,
+    IGatewayDataPlane apisix,
     SecretScrubber scrubber,
     IClock clock)
 {

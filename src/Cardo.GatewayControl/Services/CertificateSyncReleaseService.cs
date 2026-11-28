@@ -183,6 +183,8 @@ public sealed class CertificateSyncReleaseService(
             }),
             Note = $"系统发布：ACME 证书 {certificate.Name}。",
             CreatedAt = now,
+            CreatedBy = null,
+            CreatedByName = "system",
         };
 
         // 材料已签发但尚未进入数据面；收敛/失败由 CertificateSyncStatusService 回写。

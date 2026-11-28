@@ -17,6 +17,8 @@ export const en: Dictionary = {
   "common.confirm": "Confirm",
   "common.cancel": "Cancel",
   "common.close": "Close",
+  "common.yes": "Yes",
+  "common.no": "No",
   "common.back": "Back",
   "common.next": "Next",
   "common.retry": "Retry",

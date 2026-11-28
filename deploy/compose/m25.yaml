@@ -1,5 +1,7 @@
 ﻿services:
+  # ACME 演练镜像只在本机使用；通过 --profile acme-mock 显式启用，避免共享环境误起。
   pebble:
+    profiles: ["acme-mock"]
     image: ghcr.io/letsencrypt/pebble:latest
     container_name: cardo-pebble
     command:
@@ -15,10 +17,13 @@
       - ../pebble/config.json:/test/config/pebble-config.json:ro
     depends_on:
       - challtestsrv
+    cpus: 0.5
+    mem_limit: 256m
     networks:
       - cardo
 
   challtestsrv:
+    profiles: ["acme-mock"]
     image: ghcr.io/letsencrypt/pebble-challtestsrv:latest
     container_name: cardo-challtestsrv
     command:
@@ -29,10 +34,13 @@
     ports:
       - "127.0.0.1:8053:8053/udp"
       - "127.0.0.1:8055:8055"
+    cpus: 0.5
+    mem_limit: 256m
     networks:
       - cardo
 
   dns-mock:
+    profiles: ["acme-mock"]
     build:
       context: ../../samples/dns-provider-mock
       dockerfile: Dockerfile
@@ -43,6 +51,8 @@
       ASPNETCORE_URLS: http://0.0.0.0:8080
       DNS_MOCK_ZONES: example.test
       DNS_MOCK_CHALLTESTSRV: http://challtestsrv:8055
+    cpus: 0.5
+    mem_limit: 256m
     networks:
       - cardo
 

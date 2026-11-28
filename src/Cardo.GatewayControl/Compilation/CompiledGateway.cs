@@ -33,7 +33,8 @@ public sealed record GatewayCompileInput(
     bool NativeResourcesEnabled,
     IReadOnlyList<GatewayResourcePatch> ResourcePatches,
     IReadOnlyList<GatewayNativeResource> NativeResources,
-    IReadOnlyDictionary<Guid, IReadOnlyList<NativeSecretValue>> NativeSecrets);
+    IReadOnlyDictionary<Guid, IReadOnlyList<NativeSecretValue>> NativeSecrets,
+    DateTimeOffset Now);
 
 /// <summary>原生资源密文解密后的值；编译期合并为 CompiledSecret。</summary>
 public sealed record NativeSecretValue(string FieldPath, string Value);
@@ -82,8 +83,7 @@ public sealed record CompiledResource(
     JsonObject Body,
     string Hash,
     IReadOnlyList<CompiledSecret> Secrets,
-    IReadOnlyList<ResourceDependency> Dependencies,
-    bool ForceApply = false)
+    IReadOnlyList<ResourceDependency> Dependencies)
 {
     /// <summary>apply 用的完整 body；明文只在内存中短暂存在。</summary>
     public JsonObject RuntimeBody()
@@ -251,11 +251,27 @@ public static class SecretPaths
         }
     }
 
+    /// <summary>递归检测未解析的密钥占位符；命中时禁止把 body 发给数据面。</summary>
+    public static bool ContainsMarker(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject obj:
+                return obj.Any(pair => ContainsMarker(pair.Value));
+            case JsonArray array:
+                return array.Any(ContainsMarker);
+            case JsonValue value:
+                return value.TryGetValue<string>(out var text)
+                       && text is SecretMarker.Generic or "__cardo_secret_ref__";
+            default:
+                return false;
+        }
+    }
+
     public static string? Read(JsonNode root, string path)
     {
         var segments = Parse(path);
         JsonNode? current = root;
-
         foreach (var segment in segments)
         {
             current = segment.Index is { } index

@@ -102,6 +102,7 @@ public sealed class ClusterService(
         CancellationToken cancellationToken)
     {
         var cluster = await FindAsync(id, cancellationToken);
+        await deployments.FindAsync(cluster.DeploymentId, cancellationToken);
         var values = ClusterRules.Validate(request.Cluster);
         await ValidateTlsCertificateAsync(values.TlsClientCertId, cluster.DeploymentId, cancellationToken);
         await EnsureNameAvailableAsync(cluster.DeploymentId, id, values.Name, cancellationToken);
@@ -129,6 +130,7 @@ public sealed class ClusterService(
     public async Task DeleteAsync(Guid id, Actor actor, CancellationToken cancellationToken)
     {
         var cluster = await FindAsync(id, cancellationToken);
+        await deployments.FindAsync(cluster.DeploymentId, cancellationToken);
         var routes = await db.GatewayRoutes
             .Where(x => x.UpstreamClusterId == id)
             .Select(x => x.Name)
@@ -273,6 +275,13 @@ public sealed class ClusterService(
                               .FirstOrDefaultAsync(x => x.Id == destinationId, cancellationToken)
                           ?? throw BusinessErrorException.NotFound("上游目标");
 
+        var clusterId = await db.GatewayUpstreamClusters
+            .Where(x => x.Id == destination.ClusterId)
+            .Select(x => (Guid?)x.DeploymentId)
+            .FirstOrDefaultAsync(cancellationToken)
+                        ?? throw BusinessErrorException.NotFound("上游集群");
+        await deployments.FindAsync(clusterId, cancellationToken);
+
         db.GatewayDestinations.Remove(destination);
         await db.SaveChangesAsync(cancellationToken);
         await WriteAuditAsync("gateway.destination.deleted", destinationId, actor, cancellationToken);
@@ -345,11 +354,7 @@ public sealed class ClusterService(
     }
 
     private static bool IsValidHost(string host)
-        => host.Length is > 0 and <= 255
-           && !host.Contains("://", StringComparison.Ordinal)
-           && !host.Contains('/', StringComparison.Ordinal)
-           && (IPAddress.TryParse(host, out _)
-               || host.All(ch => char.IsLetterOrDigit(ch) || ch is '-' or '.' or ':'));
+        => GatewayValidation.IsHostname(host);
 
     private static void Apply(GatewayUpstreamCluster cluster, ClusterValues values, DateTimeOffset now)
     {

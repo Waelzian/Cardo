@@ -15,6 +15,16 @@ public static class PluginMetadataCompiler
         {
             var plugin = row.PluginName;
 
+            if (!PluginSupport.IsMetadataConfigurable(plugin))
+            {
+                context.Block(
+                    "plugin_metadata_not_configurable",
+                    $"插件 {plugin} 不开放元数据配置；请删除该元数据。",
+                    SnapshotResourceKinds.PluginMetadata,
+                    plugin);
+                continue;
+            }
+
             if (!context.Input.PluginSchemas.ContainsKey(plugin))
             {
                 context.Block(

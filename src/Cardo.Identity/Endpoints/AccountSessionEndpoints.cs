@@ -3,6 +3,7 @@ using Cardo.Identity.Contracts;
 using Cardo.Identity.Models;
 using Cardo.Identity.Security;
 using Cardo.Identity.Services;
+using Cardo.Shared;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -16,9 +17,12 @@ public static class AccountSessionEndpoints
     {
         var group = app.MapGroup("/api/auth");
 
-        group.MapGet("/accounts", ListAsync);
-        group.MapPost("/accounts/{userId:guid}/activate", ActivateAsync);
-        group.MapDelete("/accounts/{userId:guid}", RemoveAsync);
+        group.MapGet("/accounts", ListAsync)
+            .RequireRateLimiting(AccountRateLimitPolicies.Accounts);
+        group.MapPost("/accounts/{userId:guid}/activate", ActivateAsync)
+            .RequireRateLimiting(AccountRateLimitPolicies.Accounts);
+        group.MapDelete("/accounts/{userId:guid}", RemoveAsync)
+            .RequireRateLimiting(AccountRateLimitPolicies.Accounts);
     }
 
     private static async Task<IResult> ListAsync(

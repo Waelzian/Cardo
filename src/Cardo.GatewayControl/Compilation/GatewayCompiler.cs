@@ -30,6 +30,18 @@ public sealed class GatewayCompiler
         foreach (var route in activeRoutes)
         {
             var application = context.Applications[route.ApplicationId];
+            var invalidFields = RouteModelValidation.InvalidFields(route);
+
+            if (invalidFields.Count > 0)
+            {
+                context.Block(
+                    "route_json_invalid",
+                    $"路由 {route.Name} 的字段 {string.Join("、", invalidFields)} JSON 损坏。",
+                    "route",
+                    route.Id.ToString(),
+                    route.Name);
+                continue;
+            }
 
             if (route.UpstreamClusterId is not { } clusterId
                 || !context.Clusters.TryGetValue(clusterId, out var upstream))
@@ -51,18 +63,22 @@ public sealed class GatewayCompiler
             }
         }
 
-        GatewayObjectCompiler.CompileAll(context);
-        PatchMerger.ApplyAll(context);
-        NativeResourceCompiler.CompileAll(context);
-        GatewayReferenceValidator.Validate(context);
-
+        // 未启用路由引用或暂时没有路由的上游也要生成资源，否则快照/计数与草稿不一致。
         foreach (var cluster in input.Clusters)
         {
             if (cluster.Destinations.All(x => !x.Enabled))
             {
                 context.Warn($"上游集群 {cluster.Name} 没有启用的目标实例，未生成运行配置。");
+                continue;
             }
+
+            context.EnsureUpstream(cluster);
         }
+
+        GatewayObjectCompiler.CompileAll(context);
+        PatchMerger.ApplyAll(context);
+        NativeResourceCompiler.CompileAll(context);
+        GatewayReferenceValidator.Validate(context);
 
         var resources = context.Resources
             .OrderBy(x => SnapshotResourceKinds.Order(x.Kind))

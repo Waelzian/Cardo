@@ -145,13 +145,17 @@ public sealed class CredentialSyncReleaseService(
             .Where(x => !removed.Exists(r => r.Kind == x.Kind && r.ResourceId == x.ResourceId))
             .ToList();
 
+        // 快照内容已裁剪，不能沿用旧 hash；按保留资源重算，供漂移与变更集比较。
+        var snapshotHash = ResourceNormalizer.HashResourceSet(
+            kept.Select(x => (x.Kind, x.ResourceId, x.Hash)));
+
         var newSnapshot = new ConfigSnapshot
         {
             Id = Guid.CreateVersion7(),
             DeploymentId = deploymentId,
             Version = version,
             Source = SnapshotSources.CredentialSync,
-            Hash = snapshot.Hash,
+            Hash = snapshotHash,
             Baseline = snapshot.Baseline,
             RoutePolicies = snapshot.RoutePolicies,
             ResourceCount = kept.Count,
@@ -220,6 +224,8 @@ public sealed class CredentialSyncReleaseService(
             }),
             Note = "系统同步：移除已撤销、过期或所属调用方已停用的 API Key。",
             CreatedAt = now,
+            CreatedBy = null,
+            CreatedByName = "system",
         };
 
         db.GatewayReleases.Add(release);

@@ -14,6 +14,8 @@ export const zh = {
   "common.confirm": "确认",
   "common.cancel": "取消",
   "common.close": "关闭",
+  "common.yes": "是",
+  "common.no": "否",
   "common.back": "返回",
   "common.next": "下一步",
   "common.retry": "重试",

@@ -10,8 +10,9 @@ using Microsoft.Extensions.Logging;
 namespace Cardo.GatewayControl.Background;
 
 /// <summary>
-/// 发布队列：每 2 秒取一个 queued 发布（FOR UPDATE SKIP LOCKED），置 applying 后交给执行器。
-/// 进程重启时把心跳超过 90 秒的 applying 发布置 inconsistent，不自动续跑。
+/// 发布队列：按部署并发领取 queued 发布（FOR UPDATE SKIP LOCKED），同一部署只允许一个 applying；
+/// 全局并发上限 4，单个部署卡住不再阻塞其他部署。进程重启时把心跳超过 90 秒的 applying
+/// 发布置 inconsistent，不自动续跑。
 /// </summary>
 public sealed class ReleaseQueueService(
     IServiceScopeFactory scopeFactory,
@@ -20,28 +21,49 @@ public sealed class ReleaseQueueService(
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan StaleAfter = TimeSpan.FromSeconds(90);
+    private const int MaxConcurrentReleases = 4;
+
+    private readonly SemaphoreSlim _slots = new(MaxConcurrentReleases, MaxConcurrentReleases);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await RecoverStaleAsync(stoppingToken);
-        var lastStaleCheck = DateTimeOffset.UtcNow;
+        var lastStaleCheck = clock.UtcNow;
 
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                if (DateTimeOffset.UtcNow - lastStaleCheck >= TimeSpan.FromSeconds(60))
+                if (clock.UtcNow - lastStaleCheck >= TimeSpan.FromSeconds(60))
                 {
                     await RecoverStaleAsync(stoppingToken);
-                    lastStaleCheck = DateTimeOffset.UtcNow;
+                    lastStaleCheck = clock.UtcNow;
                 }
 
-                var executed = await ClaimAndExecuteAsync(stoppingToken);
+                await _slots.WaitAsync(stoppingToken);
+                var claimed = await ClaimAsync(stoppingToken);
 
-                if (!executed)
+                if (claimed is null)
                 {
+                    _slots.Release();
                     await Task.Delay(PollInterval, stoppingToken);
+                    continue;
                 }
+
+                var (releaseId, deploymentId, executorId) = claimed.Value;
+                _ = Task.Run(
+                    async () =>
+                    {
+                        try
+                        {
+                            await ExecuteReleaseAsync(releaseId, deploymentId, executorId);
+                        }
+                        finally
+                        {
+                            _slots.Release();
+                        }
+                    },
+                    CancellationToken.None);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -49,39 +71,43 @@ public sealed class ReleaseQueueService(
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "发布队列执行失败，2 秒后重试。");
+                logger.LogError(ex, "发布队列领取失败，2 秒后重试。");
                 await Task.Delay(PollInterval, stoppingToken);
             }
         }
     }
 
-    private async Task<bool> ClaimAndExecuteAsync(CancellationToken cancellationToken)
+    private async Task<(Guid ReleaseId, Guid DeploymentId, string ExecutorId)?> ClaimAsync(
+        CancellationToken cancellationToken)
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<CardoDbContext>();
-        var executor = scope.ServiceProvider.GetRequiredService<ReleaseExecutor>();
-        var executorId = $"{Environment.MachineName}:{Environment.ProcessId}";
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-        var release = await db.GatewayReleases
+        var candidates = await db.GatewayReleases
             .FromSqlRaw("""
-                SELECT * FROM gateway.releases
-                WHERE status = 'queued'
-                ORDER BY created_at
+                SELECT * FROM gateway.releases r
+                WHERE r.status = 'queued'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM gateway.releases a
+                      WHERE a.deployment_id = r.deployment_id AND a.status = 'applying')
+                ORDER BY r.created_at
                 LIMIT 1
                 FOR UPDATE SKIP LOCKED
                 """)
-            .OrderBy(x => x.CreatedAt)
-            .FirstOrDefaultAsync(cancellationToken);
+            .ToListAsync(cancellationToken);
+
+        var release = candidates.FirstOrDefault();
 
         if (release is null)
         {
             await transaction.CommitAsync(cancellationToken);
-            return false;
+            return null;
         }
 
         var now = clock.UtcNow;
+        var executorId = $"{Environment.MachineName}:{Environment.ProcessId}:{release.Id:N}";
         release.Status = ReleaseStatuses.Applying;
         release.ExecutorId = executorId;
         release.StartedAt = now;
@@ -90,37 +116,41 @@ public sealed class ReleaseQueueService(
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
+        return (release.Id, release.DeploymentId, executorId);
+    }
+
+    private async Task ExecuteReleaseAsync(Guid releaseId, Guid deploymentId, string executorId)
+    {
         try
         {
-            await executor.ExecuteAsync(release.Id, executorId, cancellationToken);
+            using var scope = scopeFactory.CreateScope();
+            var executor = scope.ServiceProvider.GetRequiredService<ReleaseExecutor>();
+            await executor.ExecuteAsync(releaseId, executorId, CancellationToken.None);
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "发布 {ReleaseId} 执行异常；标记为 inconsistent。", release.Id);
-            await MarkInconsistentAsync(release.Id, release.DeploymentId, executorId, cancellationToken);
+            logger.LogError(ex, "发布 {ReleaseId} 执行异常；标记为 inconsistent。", releaseId);
+            await MarkInconsistentAsync(releaseId, deploymentId, executorId);
         }
-
-        return true;
     }
 
     private async Task MarkInconsistentAsync(
         Guid releaseId,
         Guid deploymentId,
-        string executorId,
-        CancellationToken cancellationToken)
+        string executorId)
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<CardoDbContext>();
 
         var release = await db.GatewayReleases
-            .FirstOrDefaultAsync(x => x.Id == releaseId, cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == releaseId);
 
         if (release is not null && release.Status == ReleaseStatuses.Applying)
         {
             release.Status = ReleaseStatuses.Inconsistent;
             release.FailureSummary = "执行器内部错误，运行状态未知；请重试、回滚或收敛。";
             release.CompletedAt = clock.UtcNow;
-            await db.SaveChangesAsync(cancellationToken);
+            await db.SaveChangesAsync();
         }
 
         await db.GatewayDeployments
@@ -128,11 +158,10 @@ public sealed class ReleaseQueueService(
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(x => x.TargetReleaseId, x => x.AppliedReleaseId)
-                    .SetProperty(x => x.UpdatedAt, clock.UtcNow),
-                cancellationToken);
+                    .SetProperty(x => x.UpdatedAt, clock.UtcNow));
 
         var leases = scope.ServiceProvider.GetRequiredService<Stores.ClusterLeaseStore>();
-        await leases.ReleaseAsync(deploymentId, executorId, cancellationToken);
+        await leases.ReleaseAsync(deploymentId, executorId, CancellationToken.None);
     }
 
     private async Task RecoverStaleAsync(CancellationToken cancellationToken)

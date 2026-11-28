@@ -76,7 +76,8 @@ public sealed class AccountSessionDirectory(
             return;
         }
 
-        var expiresAt = resolved.Max(account => account.Session.ExpiresAt);
+        // 账号 jar 的寿命取所有账号的绝对寿命上限；用滑动 ExpiresAt 会随续期缩短。
+        var expiresAt = resolved.Max(account => account.Session.AbsoluteExpiresAt);
         jar.Write(context, resolved.Select(account => account.Entry), expiresAt);
     }
 

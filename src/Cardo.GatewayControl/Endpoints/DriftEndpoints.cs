@@ -26,7 +26,62 @@ public static class DriftEndpoints
         app.MapPost("/api/gateway/deployments/{deploymentId:guid}/reconcile", ReconcileAsync)
             .RequireAuthorization(Write, Publish)
             .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
+
+        app.MapGet("/api/gateway/deployments/{deploymentId:guid}/drift/dispositions", ListDispositionsAsync)
+            .RequireAuthorization(Read);
+        app.MapPost("/api/gateway/deployments/{deploymentId:guid}/drift/dispositions", CreateDispositionAsync)
+            .RequireAuthorization(Write);
+        app.MapDelete(
+                "/api/gateway/deployments/{deploymentId:guid}/drift/dispositions/{dispositionId:guid}",
+                RevokeDispositionAsync)
+            .RequireAuthorization(Write);
+        app.MapPost("/api/gateway/deployments/{deploymentId:guid}/drift/fix", FixAsync)
+            .RequireAuthorization(Write, Publish)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
     }
+
+    private static async Task<IResult> ListDispositionsAsync(
+        Guid deploymentId,
+        bool? active,
+        DriftDispositionService dispositions,
+        CancellationToken cancellationToken)
+        => Results.Ok(await dispositions.ListAsync(deploymentId, active, cancellationToken));
+
+    private static async Task<IResult> CreateDispositionAsync(
+        Guid deploymentId,
+        CreateDriftDispositionRequest request,
+        HttpContext context,
+        DriftDispositionService dispositions,
+        CancellationToken cancellationToken)
+        => Results.Ok(await dispositions.CreateAsync(
+            deploymentId,
+            request,
+            ActorContext.From(context),
+            cancellationToken));
+
+    private static async Task<IResult> RevokeDispositionAsync(
+        Guid deploymentId,
+        Guid dispositionId,
+        HttpContext context,
+        DriftDispositionService dispositions,
+        CancellationToken cancellationToken)
+        => Results.Ok(await dispositions.RevokeAsync(
+            deploymentId,
+            dispositionId,
+            ActorContext.From(context),
+            cancellationToken));
+
+    private static async Task<IResult> FixAsync(
+        Guid deploymentId,
+        FixDriftItemRequest request,
+        HttpContext context,
+        DriftDispositionService dispositions,
+        CancellationToken cancellationToken)
+        => Results.Ok(await dispositions.FixAsync(
+            deploymentId,
+            request,
+            ActorContext.From(context),
+            cancellationToken));
 
     private static async Task<IResult> ListAsync(
         Guid deploymentId,

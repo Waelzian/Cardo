@@ -5,6 +5,7 @@ using Cardo.GatewayControl.Apisix;
 using Cardo.GatewayControl.Compilation;
 using Cardo.GatewayControl.Stores;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Cardo.GatewayControl.Services;
 
@@ -18,7 +19,10 @@ public sealed record ObservedState(
 /// 读取部署当前受管资源（Viewer key，分页），只保留 managed-by=cardo 的资源。
 /// SSL 私钥、凭据 key、插件 encrypt_fields 与原生资源密钥在返回前脱敏为占位符。
 /// </summary>
-public sealed class ApisixObservedReader(ApisixAdminClient apisix, CardoDbContext db)
+public sealed class ApisixObservedReader(
+    IGatewayDataPlane apisix,
+    CardoDbContext db,
+    ILogger<ApisixObservedReader> logger)
 {
     public async Task<Dictionary<string, ObservedState>> ReadAsync(
         ApisixConnection connection,
@@ -181,8 +185,15 @@ public sealed class ApisixObservedReader(ApisixAdminClient apisix, CardoDbContex
             {
                 credentials = await apisix.ListCredentialsAsync(connection, username, cancellationToken);
             }
-            catch (ApisixException)
+            catch (ApisixException ex)
             {
+                // 凭据读取失败不能静默：否则漂移会持续报告整批凭据缺失。
+                logger.LogWarning(
+                    ex,
+                    "读取调用方 {Consumer} 的凭据失败（部署 {DeploymentId}，状态 {StatusCode}）。",
+                    username,
+                    deploymentId,
+                    ex.StatusCode);
                 continue;
             }
 

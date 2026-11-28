@@ -20,16 +20,23 @@ export function CredentialsDialog({
   const { notify } = useToast();
   const [adminKey, setAdminKey] = useState("");
   const [viewerKey, setViewerKey] = useState("");
+  const [verify, setVerify] = useState(true);
 
   const mutation = useMutation({
     mutationFn: () =>
       deploymentsApi.credentials(deploymentId, {
         adminKey: adminKey.trim(),
         viewerKey: viewerKey.trim(),
+        verify,
       }),
-    onSuccess: (summary) => {
-      notify("success", t("gateway.environments.credentialsUpdated"));
-      onSaved(summary);
+    onSuccess: (rotation) => {
+      notify(
+        "success",
+        rotation.pendingActivation
+          ? t("gateway.environments.credentialsPending")
+          : t("gateway.environments.credentialsVerified"),
+      );
+      onSaved(rotation.credential);
     },
     onError: (err) => notify("error", errorMessage(err)),
   });
@@ -80,6 +87,15 @@ export function CredentialsDialog({
             />
           </div>
         </Field>
+
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={verify}
+            onChange={(event) => setVerify(event.target.checked)}
+          />
+          <span>{t("gateway.environments.credentialsVerify")}</span>
+        </label>
       </div>
     </Modal>
   );

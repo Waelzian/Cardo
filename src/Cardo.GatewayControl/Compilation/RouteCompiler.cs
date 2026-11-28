@@ -646,6 +646,7 @@ public static class RouteCompiler
             ["name"] = route.Name,
             ["server_port"] = route.ServerPort,
             ["upstream_id"] = route.UpstreamClusterId?.ToString(),
+            ["priority"] = route.Priority,
             ["plugins"] = plugins,
             ["labels"] = CompileJson.Labels(GatewayLabels.For(
                 SnapshotResourceKinds.StreamRoute,

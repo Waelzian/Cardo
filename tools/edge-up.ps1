@@ -32,20 +32,32 @@ Write-Host '重建 identity-edge 容器 ...'
 & $podman rm -f cardo-identity-edge *> $null
 
 # 宿主机只发布到回环；容器网络内部仍是 identity-edge:5081。
-& $podman create --name cardo-identity-edge `
-    --network cardo --network-alias identity-edge `
-    -p 127.0.0.1:5082:5081 `
-    -w /app `
-    --entrypoint dotnet `
-    -e "ConnectionStrings__Default=$connection" `
-    -e 'DataProtection__KeysPath=/app/keys' `
-    -e 'DataProtection__CertificatePath=/app/dp-protection.pfx' `
-    -e "DataProtection__CertificatePassword=$($secrets['CARDO_DP_CERT_PASSWORD'])" `
-    -e 'IdentityEdge__ListenAddress=0.0.0.0' `
-    -e 'IdentityEdge__ListenPort=5081' `
-    -e "IdentityEdge__EdgeSharedKey=$($secrets['CARDO_EDGE_KEY'])" `
-    -e 'DOTNET_EnableDiagnostics=0' `
-    mcr.microsoft.com/dotnet/aspnet:10.0 Cardo.IdentityEdge.dll | Out-Null
+# 敏感值经宿主机环境变量注入（-e NAME 不带值），不出现在进程参数中。
+$env:ConnectionStrings__Default = $connection
+$env:DataProtection__CertificatePassword = $secrets['CARDO_DP_CERT_PASSWORD']
+$env:IdentityEdge__EdgeSharedKey = $secrets['CARDO_EDGE_KEY']
+
+try {
+    & $podman create --name cardo-identity-edge `
+        --network cardo --network-alias identity-edge `
+        -p 127.0.0.1:5082:5081 `
+        -w /app `
+        --entrypoint dotnet `
+        -e ConnectionStrings__Default `
+        -e 'DataProtection__KeysPath=/app/keys' `
+        -e 'DataProtection__CertificatePath=/app/dp-protection.pfx' `
+        -e DataProtection__CertificatePassword `
+        -e 'IdentityEdge__ListenAddress=0.0.0.0' `
+        -e 'IdentityEdge__ListenPort=5081' `
+        -e IdentityEdge__EdgeSharedKey `
+        -e 'DOTNET_EnableDiagnostics=0' `
+        mcr.microsoft.com/dotnet/aspnet:10.0 Cardo.IdentityEdge.dll | Out-Null
+}
+finally {
+    Remove-Item Env:ConnectionStrings__Default -ErrorAction SilentlyContinue
+    Remove-Item Env:DataProtection__CertificatePassword -ErrorAction SilentlyContinue
+    Remove-Item Env:IdentityEdge__EdgeSharedKey -ErrorAction SilentlyContinue
+}
 
 & $podman cp "$publish\." cardo-identity-edge:/app
 & $podman cp "$keys\." cardo-identity-edge:/app/keys

@@ -86,6 +86,9 @@ public sealed class GatewayRelease
 
     public Guid? CreatedBy { get; set; }
 
+    /// <summary>发起人显示名快照；跨模块不读 identity schema。</summary>
+    public string? CreatedByName { get; set; }
+
     public DateTimeOffset? StartedAt { get; set; }
 
     public DateTimeOffset? CompletedAt { get; set; }

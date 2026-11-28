@@ -24,7 +24,7 @@ public sealed class ReconcileService(
     DeploymentCredentialStore credentials,
     ApisixObservedReader observedReader,
     ApisixPrecheckService precheck,
-    ApisixAdminClient apisix,
+    IGatewayDataPlane apisix,
     PluginPolicyService pluginPolicies,
     ReleaseApplier applier,
     Security.SecretScrubber scrubber,
@@ -528,6 +528,12 @@ public sealed class ReconcileService(
                      .OrderBy(x => SnapshotResourceKinds.Order(x.Kind))
                      .ThenBy(x => x.ResourceId, StringComparer.Ordinal))
         {
+            if (SecretPaths.ContainsMarker(resource.Body))
+            {
+                throw new InvalidOperationException(
+                    $"资源 {resource.Kind}/{resource.ResourceId} 含未解析的密钥占位符，拒绝下发。");
+            }
+
             var key = ApisixObservedReader.Key(resource.Kind, resource.ResourceId);
 
             if (!observed.TryGetValue(key, out var current))

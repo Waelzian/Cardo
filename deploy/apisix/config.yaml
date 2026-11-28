@@ -40,3 +40,6 @@ deployment:
       - "http://etcd:2379"
     prefix: /apisix
     timeout: 30
+    # etcd 启用 basic auth 后必须带凭据；口令由 dev.env 注入。
+    username: root
+    password: ${{CARDO_ETCD_ROOT_PASSWORD}}

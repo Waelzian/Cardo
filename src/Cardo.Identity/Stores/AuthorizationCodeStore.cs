@@ -55,11 +55,24 @@ public sealed class AuthorizationCodeStore(NpgsqlDataSource dataSource)
             cancellationToken: cancellationToken));
     }
 
+    /// <summary>撤销/回滚刚插入的授权码；用于请求已被消费时清理。</summary>
+    public async Task DeleteAsync(string codeHash, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            DELETE FROM identity.authorization_codes WHERE code_hash = @codeHash
+            """;
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition(
+            sql,
+            new { codeHash },
+            cancellationToken: cancellationToken));
+    }
+
     public async Task<AuthorizationCodeRecord?> FindAsync(
         string codeHash,
         CancellationToken cancellationToken)
-    {
-        const string sql = $"""
+    {        const string sql = $"""
             SELECT {SelectColumns}
             FROM identity.authorization_codes
             WHERE code_hash = @codeHash

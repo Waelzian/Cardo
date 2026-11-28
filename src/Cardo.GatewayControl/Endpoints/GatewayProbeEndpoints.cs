@@ -10,12 +10,18 @@ public static class GatewayProbeEndpoints
 {
     public static void MapGatewayProbeEndpoints(this IEndpointRouteBuilder app)
     {
+        // 仅用于本机/运维排查静态默认地址，只读；部署级探测走部署端点（写入健康与目录）。
         app.MapGet("/api/control/gateway/probe", ProbeAsync)
-            .RequireAuthorization(PermissionPolicies.For(CardoPermissions.GatewayRead));
+            .RequireAuthorization(PermissionPolicies.For(CardoPermissions.PlatformAdmin));
     }
 
     private static async Task<IResult> ProbeAsync(
-        ApisixAdminClient client,
+        IGatewayDataPlane plane,
+        Microsoft.Extensions.Options.IOptionsMonitor<ApisixOptions> options,
         CancellationToken cancellationToken)
-        => Results.Ok(await client.ProbeAsync(cancellationToken));
+    {
+        var access = options.CurrentValue;
+        var connection = new ApisixConnection(access.AdminUrl, access.AdminKey, access.AdminKey);
+        return Results.Ok(await plane.ProbeAsync(connection, DataPlaneKey.Admin, cancellationToken));
+    }
 }

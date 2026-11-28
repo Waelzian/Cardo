@@ -71,6 +71,29 @@ public static class ResourceNormalizer
     public static string HashText(string text)
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
 
+    /// <summary>
+    /// 资源集合哈希：按 kind/资源 ID 排序后拼接每个资源自身的 hash。
+    /// 用于系统发布裁剪快照后重算快照 hash，避免沿用已变化的旧值。
+    /// </summary>
+    public static string HashResourceSet(IEnumerable<(string Kind, string ResourceId, string Hash)> resources)
+    {
+        var text = new StringBuilder();
+
+        foreach (var resource in resources
+                     .OrderBy(x => x.Kind, StringComparer.Ordinal)
+                     .ThenBy(x => x.ResourceId, StringComparer.Ordinal))
+        {
+            text.Append(resource.Kind)
+                .Append(':')
+                .Append(resource.ResourceId)
+                .Append(':')
+                .Append(resource.Hash)
+                .Append('\n');
+        }
+
+        return HashText(text.ToString());
+    }
+
     private static JsonNode? NormalizeNode(JsonNode? node, string path)
     {
         switch (node)

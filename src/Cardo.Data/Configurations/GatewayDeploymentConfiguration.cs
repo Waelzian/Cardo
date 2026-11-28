@@ -61,5 +61,7 @@ public sealed class DeploymentCredentialConfiguration : IEntityTypeConfiguration
         entity.Property(x => x.ViewerKeyCiphertext).IsRequired();
         entity.Property(x => x.AdminKeyFingerprint).HasMaxLength(16).IsRequired();
         entity.Property(x => x.ViewerKeyFingerprint).HasMaxLength(16).IsRequired();
+        entity.Property(x => x.PreviousAdminKeyFingerprint).HasMaxLength(16);
+        entity.Property(x => x.PreviousViewerKeyFingerprint).HasMaxLength(16);
     }
 }

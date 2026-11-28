@@ -58,10 +58,6 @@ public static class PluginSupport
     /// <summary>HTTP 与 stream 双注册、但未类型化的插件；两个子系统都要允许保存。</summary>
     public static readonly IReadOnlyList<string> DualSubsystemNames = ["syslog"];
 
-    /// <summary>系统段只读插件；同名插件在用户目录中的用户段仍可配置（proxy-rewrite 例外）。</summary>
-    public static readonly IReadOnlyList<string> SystemReadOnlyForUsers =
-        ["proxy-rewrite"];
-
     private static readonly IReadOnlyDictionary<string, AuthPlugin> AuthByName =
         IdentityCovered.ToDictionary(x => x.Name, StringComparer.Ordinal);
 
@@ -122,8 +118,11 @@ public static class PluginSupport
 
     public static bool IsSystemGenerated(string name) => SystemGenerated.Contains(name, StringComparer.Ordinal);
 
-    public static bool IsSystemReadOnlyForUsers(string name)
-        => SystemReadOnlyForUsers.Contains(name, StringComparer.Ordinal);
+    /// <summary>拒绝清单、Cardo 身份覆盖与系统生成插件不开放元数据配置。</summary>
+    public static bool IsMetadataConfigurable(string name)
+        => !Rejected.Contains(name, StringComparer.Ordinal)
+           && !IsIdentityCovered(name)
+           && !IsSystemGenerated(name);
 
     public static AuthPlugin? FindIdentityCovered(string name) => AuthByName.GetValueOrDefault(name);
 

@@ -22,7 +22,7 @@ public sealed class NativeResourceService(
     DeploymentService deployments,
     NativeResourceFactory factory,
     DeploymentCredentialStore credentials,
-    ApisixAdminClient apisix,
+    IGatewayDataPlane apisix,
     AuditEventWriter audit,
     IClock clock)
 {

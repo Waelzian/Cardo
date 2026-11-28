@@ -44,7 +44,7 @@ public static class PluginCatalog
     private static readonly PluginField[] RedisSentinelFields =
     [
         When(
-            Json("redis_sentinels", description: "哨兵节点数组：[{\"host\":\"…\",\"port\":26379}]。"),
+            JsonArrayField("redis_sentinels", description: "哨兵节点数组：[{\"host\":\"…\",\"port\":26379}]。"),
             "policy",
             "redis-sentinel"),
         When(Text("redis_master_name"), "policy", "redis-sentinel"),
@@ -110,7 +110,7 @@ public static class PluginCatalog
                 Boolean("only_use_default_delay", defaultValue: false),
                 Boolean("allow_degradation", defaultValue: false),
                 Text("rejected_msg"),
-                Json("rules", description: "多组连接限制规则；与 conn/burst 互斥。"),
+                JsonArrayField("rules", description: "多组连接限制规则；与 conn/burst 互斥。"),
                 ..RedisFields,
                 ..RedisClusterFields,
                 When(
@@ -146,7 +146,7 @@ public static class PluginCatalog
                 Enum("window_type", ["fixed", "sliding"], defaultValue: "fixed"),
                 Boolean("allow_degradation", defaultValue: false),
                 Text("rejected_msg"),
-                Json("rules", description: "多组计数规则；与 count/time_window 互斥。"),
+                JsonArrayField("rules", description: "多组计数规则；与 count/time_window 互斥。"),
                 Text("group", description: "共享计数所用的分组名。"),
                 Integer("sync_interval", min: 1),
                 ..RedisFields,
@@ -182,7 +182,7 @@ public static class PluginCatalog
                 IntList("healthy.http_statuses", description: "视为健康的状态码。"),
                 Integer("healthy.successes", min: 1, defaultValue: 3),
                 Text("break_response_body"),
-                Json("break_response_headers", description: "[{key, value}] 形式的熔断响应头。"),
+                JsonArrayField("break_response_headers", description: "[{key, value}] 形式的熔断响应头。"),
             ]),
         Row(
             "proxy-rewrite",
@@ -216,8 +216,8 @@ public static class PluginCatalog
                 StringList("headers.add", description: "形如 Name: value 的响应头。"),
                 StringList("headers.remove"),
                 Integer("max_resp_body_size", min: 1, defaultValue: 67108864),
-                Json("vars", description: "复杂的响应变量条件。"),
-                Json("filters", description: "正则替换过滤器。"),
+                JsonObjectField("vars", description: "复杂的响应变量条件。"),
+                JsonArrayField("filters", description: "正则替换过滤器。"),
             ]),
         Row(
             "redirect",
@@ -303,7 +303,7 @@ public static class PluginCatalog
                 Text("content_type", defaultValue: "application/json;charset=utf8"),
                 Integer("delay", min: 0, defaultValue: 0),
                 Boolean("with_mock_header", defaultValue: true),
-                Json("response_headers", description: "响应头映射，值可为字符串或数字。"),
+                JsonObjectField("response_headers", description: "响应头映射，值可为字符串或数字。"),
             ]),
         Row(
             "proxy-cache",
@@ -544,6 +544,12 @@ public static class PluginCatalog
 
     private static PluginField Json(string name, bool required = false, string? description = null)
         => new(name, PluginFieldTypes.Json, required, description, null, null, null, null);
+
+    private static PluginField JsonArrayField(string name, bool required = false, string? description = null)
+        => new(name, PluginFieldTypes.JsonArray, required, description, null, null, null, null);
+
+    private static PluginField JsonObjectField(string name, bool required = false, string? description = null)
+        => new(name, PluginFieldTypes.JsonObject, required, description, null, null, null, null);
 
     /// <summary>字段只在另一个字段取指定值时显示；服务端仍由 APISIX schema 校验条件必填。</summary>
     private static PluginField When(PluginField field, string dependsOn, params string[] values)

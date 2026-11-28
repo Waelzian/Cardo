@@ -126,6 +126,16 @@ public static class PluginCompiler
 
                 if (string.IsNullOrEmpty(value))
                 {
+                    // 字段是占位符但找不到密钥行：不能把占位符原样发给 APISIX。
+                    if (inline == "__cardo_secret__")
+                    {
+                        context.Block(
+                            "plugin_secret_missing",
+                            $"插件 {pair.Key} 的密钥字段 {field} 缺少可用密钥，请重新填写。",
+                            resourceKind,
+                            resourceId);
+                    }
+
                     continue;
                 }
 

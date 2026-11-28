@@ -18,6 +18,7 @@ namespace Cardo.GatewayControl.Services;
 public sealed class CertificateIssuerService(
     CardoDbContext db,
     GatewaySecretProtector protector,
+    Security.Dns.DnsProviderResolver dnsProviders,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -116,6 +117,12 @@ public sealed class CertificateIssuerService(
         }
 
         RowVersion.Apply(db, issuer, request.Version);
+        var providerChanged = !string.Equals(values.Provider, issuer.Provider, StringComparison.Ordinal);
+        var directoryChanged = !string.Equals(
+            values.AcmeDirectory,
+            issuer.AcmeDirectory,
+            StringComparison.Ordinal);
+
         issuer.Name = values.Name;
         issuer.Provider = values.Provider;
         issuer.AcmeDirectory = values.AcmeDirectory;
@@ -128,7 +135,12 @@ public sealed class CertificateIssuerService(
         {
             issuer.ProviderCredentialsCiphertext = protector.ProtectIssuerSecret(
                 values.Credentials.ToJsonString());
-            issuer.AccountKeyCiphertext = null;
+
+            // 只换 DNS 凭据时不重置 ACME 账户；仅在 provider/目录变化时重新注册。
+            if (providerChanged || directoryChanged)
+            {
+                issuer.AccountKeyCiphertext = null;
+            }
         }
 
         try
@@ -182,6 +194,49 @@ public sealed class CertificateIssuerService(
                                        or JsonException)
         {
             throw BusinessErrorException.Conflict("issuer_credentials_unreadable", "签发配置凭据无法解密。");
+        }
+    }
+
+    /// <summary>改绑前验证域名能在该签发配置的 DNS provider 下解析到 zone；5 秒超时。</summary>
+    public async Task EnsureDomainsResolvableAsync(
+        CertificateIssuer issuer,
+        IReadOnlyList<string> domains,
+        CancellationToken cancellationToken)
+    {
+        if (domains.Count == 0)
+        {
+            return;
+        }
+
+        var credentials = ReadCredentials(issuer);
+        var provider = dnsProviders.Resolve(issuer.Provider);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+
+        foreach (var domain in domains)
+        {
+            try
+            {
+                await provider.ResolveZoneAsync(credentials, domain, timeout.Token);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw BusinessErrorException.Conflict(
+                    "issuer_domain_unresolved",
+                    $"签发配置解析 {domain} 超时，未改绑。");
+            }
+            catch (BusinessErrorException ex)
+            {
+                throw BusinessErrorException.Conflict(
+                    "issuer_domain_unresolved",
+                    $"签发配置无法解析 {domain}：{ex.Message}");
+            }
+            catch (HttpRequestException ex)
+            {
+                throw BusinessErrorException.Conflict(
+                    "issuer_domain_unresolved",
+                    $"签发配置解析 {domain} 失败：{ex.Message}");
+            }
         }
     }
 

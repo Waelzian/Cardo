@@ -1,4 +1,5 @@
-const REQUESTED_WITH = "cardo-web";
+// 与 CardoDefaults.RequestedWithValue 一致；服务端只接受这个值。
+const REQUESTED_WITH = "cardo-console";
 const DEFAULT_TIMEOUT_MS = 20_000;
 
 export class ApiError extends Error {
@@ -95,6 +96,34 @@ export async function request<T>(
     code,
     payload.message ?? payload.title ?? fallbackMessage(code, response.status),
     payload.errors,
+  );
+}
+
+/** 下载类端点：成功时返回原始文本（JSON/YAML），失败按普通 API 错误处理。 */
+export async function requestText(
+  path: string,
+  init: RequestInit = {},
+): Promise<string> {
+  const response = await send(path, init);
+
+  if (response.ok) {
+    return response.text();
+  }
+
+  const payload = (await parseBody(response)) as {
+    code?: string;
+    error?: string;
+    message?: string;
+    title?: string;
+    errors?: Record<string, string[]>;
+  } | null;
+  const code = payload?.code ?? payload?.error ?? "request_failed";
+
+  throw new ApiError(
+    response.status,
+    code,
+    payload?.message ?? payload?.title ?? fallbackMessage(code, response.status),
+    payload?.errors,
   );
 }
 

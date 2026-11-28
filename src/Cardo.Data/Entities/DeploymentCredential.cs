@@ -17,6 +17,14 @@ public sealed class DeploymentCredential
 
     public string ViewerKeyFingerprint { get; set; } = string.Empty;
 
+    /// <summary>上一版指纹；用于轮换确认与界面提示，不保存旧明文。</summary>
+    public string? PreviousAdminKeyFingerprint { get; set; }
+
+    public string? PreviousViewerKeyFingerprint { get; set; }
+
+    /// <summary>最近一次轮换时间；创建时为 null。</summary>
+    public DateTimeOffset? RotatedAt { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }

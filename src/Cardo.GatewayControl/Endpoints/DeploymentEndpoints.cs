@@ -34,7 +34,8 @@ public static class DeploymentEndpoints
         deployments.MapPut("/{id:guid}/credentials", UpdateCredentialsAsync)
             .RequireAuthorization(Write)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
-        deployments.MapPost("/{id:guid}/probe", ProbeAsync).RequireAuthorization(Read);
+        // 探测会写健康状态与插件目录，按写操作要求 gateway.write。
+        deployments.MapPost("/{id:guid}/probe", ProbeAsync).RequireAuthorization(Write);
         deployments.MapPost("/{id:guid}/clone", CloneAsync).RequireAuthorization(Write);
         deployments.MapPut("/{id:guid}/identity-mode", UpdateIdentityModeAsync)
             .RequireAuthorization(Write)

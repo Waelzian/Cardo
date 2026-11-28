@@ -10,6 +10,9 @@ namespace Cardo.GatewayControl.Security.Dns;
 /// <summary>阿里云 Alidns：专用 RAM 用户；record id 用于精确清理共享 TXT 名的兄弟记录。</summary>
 public sealed class AliyunDnsProvider : IDnsProvider
 {
+    private const int PageSize = 100;
+    private const int MaxPages = 50;
+
     public string Name => CertificateIssuerProviders.Aliyun;
 
     public async Task TestAsync(JsonObject credentials, CancellationToken cancellationToken)
@@ -24,29 +27,50 @@ public sealed class AliyunDnsProvider : IDnsProvider
         CancellationToken cancellationToken)
     {
         var client = CreateClient(credentials);
-        var response = await client.DescribeDomainsAsync(new DescribeDomainsRequest
-        {
-            PageSize = 100,
-            PageNumber = 1,
-        });
-
-        var domains = response.Body?.Domains?.Domain ?? [];
         var suffixes = IDnsProvider.DomainSuffixes(domain)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string? match = null;
+        long seen = 0;
 
-        var match = domains
-            .Where(x => x.DomainName is not null && suffixes.Contains(x.DomainName))
-            .OrderByDescending(x => x.DomainName!.Length)
-            .FirstOrDefault();
+        for (var page = 1; page <= MaxPages; page++)
+        {
+            var response = await client.DescribeDomainsAsync(new DescribeDomainsRequest
+            {
+                PageSize = PageSize,
+                PageNumber = page,
+            });
 
-        if (match?.DomainName is not { } name)
+            var batch = response.Body?.Domains?.Domain ?? [];
+
+            foreach (var item in batch)
+            {
+                if (item.DomainName is not { } name || !suffixes.Contains(name))
+                {
+                    continue;
+                }
+
+                if (match is null || name.Length > match.Length)
+                {
+                    match = name;
+                }
+            }
+
+            seen += batch.Count;
+
+            if (batch.Count == 0 || seen >= (response.Body?.TotalCount ?? 0))
+            {
+                break;
+            }
+        }
+
+        if (match is null)
         {
             throw BusinessErrorException.Invalid(
                 "dns_zone_not_found",
                 $"阿里云 DNS 中找不到 {domain} 所属域名。");
         }
 
-        return new DnsZone(name, name);
+        return new DnsZone(match, match);
     }
 
     public async Task<IReadOnlyList<DnsTxtRecord>> ListTxtAsync(
@@ -56,24 +80,40 @@ public sealed class AliyunDnsProvider : IDnsProvider
         CancellationToken cancellationToken)
     {
         var client = CreateClient(credentials);
-        var response = await client.DescribeDomainRecordsAsync(new DescribeDomainRecordsRequest
-        {
-            DomainName = zone.Name,
-            RRKeyWord = relativeName,
-            Type = "TXT",
-            PageSize = 100,
-            PageNumber = 1,
-            SearchMode = "EXACT",
-        });
+        var records = new List<DnsTxtRecord>();
+        long seen = 0;
 
-        return (response.Body?.DomainRecords?.Record ?? [])
-            .Where(x => string.Equals(x.RR, relativeName, StringComparison.OrdinalIgnoreCase))
-            .Select(x => new DnsTxtRecord(
-                x.RecordId ?? string.Empty,
-                x.RR ?? relativeName,
-                x.Value ?? string.Empty))
-            .Where(x => x.Id.Length > 0)
-            .ToList();
+        for (var page = 1; page <= MaxPages; page++)
+        {
+            var response = await client.DescribeDomainRecordsAsync(new DescribeDomainRecordsRequest
+            {
+                DomainName = zone.Name,
+                RRKeyWord = relativeName,
+                Type = "TXT",
+                PageSize = PageSize,
+                PageNumber = page,
+                SearchMode = "EXACT",
+            });
+
+            var batch = response.Body?.DomainRecords?.Record ?? [];
+
+            records.AddRange(batch
+                .Where(x => string.Equals(x.RR, relativeName, StringComparison.OrdinalIgnoreCase))
+                .Select(x => new DnsTxtRecord(
+                    x.RecordId ?? string.Empty,
+                    x.RR ?? relativeName,
+                    x.Value ?? string.Empty))
+                .Where(x => x.Id.Length > 0));
+
+            seen += batch.Count;
+
+            if (batch.Count == 0 || seen >= (response.Body?.TotalCount ?? 0))
+            {
+                break;
+            }
+        }
+
+        return records;
     }
 
     public async Task<DnsTxtRecord> CreateTxtAsync(

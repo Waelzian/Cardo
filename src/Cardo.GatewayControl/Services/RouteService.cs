@@ -119,7 +119,7 @@ public sealed class RouteService(
         await EnsureNameAvailableAsync(application.Id, null, values.Name, cancellationToken);
 
         var siblings = await LoadSiblingsAsync(deploymentId, cancellationToken);
-        RouteRules.EnsureNoBlockingConflict(null, values, siblings);
+        RouteRules.EnsureNoBlockingConflict(null, values, siblings, request.Enabled);
 
         var now = clock.UtcNow;
         var route = new GatewayRoute
@@ -194,7 +194,7 @@ public sealed class RouteService(
         await EnsureNameAvailableAsync(application.Id, id, values.Name, cancellationToken);
 
         var siblings = await LoadSiblingsAsync(route.DeploymentId, cancellationToken);
-        RouteRules.EnsureNoBlockingConflict(id, values, siblings);
+        RouteRules.EnsureNoBlockingConflict(id, values, siblings, request.Route.Enabled);
 
         RowVersion.Apply(db, route, request.Version);
         Apply(route, values, clock.UtcNow);
@@ -240,6 +240,7 @@ public sealed class RouteService(
     public async Task DeleteAsync(Guid id, Actor actor, CancellationToken cancellationToken)
     {
         var route = await FindAsync(id, cancellationToken);
+        await deployments.FindAsync(route.DeploymentId, cancellationToken);
         db.GatewayRouteConsumerBindings.RemoveRange(route.ConsumerBindings);
         db.GatewayRoutes.Remove(route);
         await ResourcePatchCleanup.RemoveAsync(

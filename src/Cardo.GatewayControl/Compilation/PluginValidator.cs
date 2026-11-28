@@ -21,6 +21,9 @@ public static class PluginValidator
 {
     private static readonly string[] ReservedHeaders = ["authorization", "x-cardo-route-id"];
 
+    /// <summary>类型化插件文本字段上限；防止超大 header/script 进入 APISIX 配置。</summary>
+    private const int MaxTextLength = 8192;
+
     public static JsonObject ValidateAndNormalize(
         string? pluginsJson,
         PluginValidationContext context)
@@ -447,6 +450,20 @@ public static class PluginValidator
                 }
 
                 break;
+            case PluginFieldTypes.JsonObject:
+                if (value is not JsonObject)
+                {
+                    throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的字段 {field.Name} 必须是 JSON 对象。");
+                }
+
+                break;
+            case PluginFieldTypes.JsonArray:
+                if (value is not JsonArray)
+                {
+                    throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的字段 {field.Name} 必须是 JSON 数组。");
+                }
+
+                break;
             default:
                 throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的字段 {field.Name} 类型未知。");
         }
@@ -487,6 +504,14 @@ public static class PluginValidator
         if (text is null || (field.Required && string.IsNullOrWhiteSpace(text)))
         {
             throw InvalidField(pluginName, field.Name, $"插件 {pluginName} 的字段 {field.Name} 必须是文本。");
+        }
+
+        if (text.Length > MaxTextLength)
+        {
+            throw InvalidField(
+                pluginName,
+                field.Name,
+                $"插件 {pluginName} 的字段 {field.Name} 不能超过 {MaxTextLength} 个字符。");
         }
     }
 

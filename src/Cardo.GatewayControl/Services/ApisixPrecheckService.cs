@@ -22,7 +22,7 @@ public sealed record PrecheckOutcome(
 /// </summary>
 public sealed class ApisixPrecheckService(
     DeploymentCredentialStore credentials,
-    ApisixAdminClient apisix,
+    IGatewayDataPlane apisix,
     Security.SecretScrubber scrubber)
 {
     public async Task<PrecheckOutcome> CheckAsync(
@@ -41,19 +41,28 @@ public sealed class ApisixPrecheckService(
         }
 
         var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
-        var probe = await apisix.ProbeAsync(connection, cancellationToken);
+        var probe = await apisix.ProbeAsync(connection, DataPlaneKey.Admin, cancellationToken);
         var adminOk = probe.Reachable;
 
         if (!probe.Reachable)
         {
-            issues.Add(new CompileIssue(
-                "admin_unreachable",
-                probe.StatusCode is null
-                    ? $"无法连接 Admin API：{probe.Error}"
-                    : $"Admin API 返回 {probe.StatusCode}。"));
+            issues.Add(probe.ErrorKind switch
+            {
+                ApisixProbeErrorKind.Unauthorized => new CompileIssue(
+                    "admin_unauthorized",
+                    "Admin key 被 Admin API 拒绝（401/403）。"),
+                ApisixProbeErrorKind.Timeout => new CompileIssue(
+                    "admin_timeout",
+                    "Admin API 探测超时。"),
+                _ => new CompileIssue(
+                    "admin_unreachable",
+                    probe.StatusCode is null
+                        ? $"无法连接 Admin API：{probe.Error}"
+                        : $"Admin API 返回 {probe.StatusCode}。"),
+            });
         }
 
-        var viewer = await apisix.ProbeViewerAsync(connection, cancellationToken);
+        var viewer = await apisix.ValidateKeyAsync(connection, DataPlaneKey.Viewer, cancellationToken);
         var viewerOk = viewer.Ok;
 
         if (adminOk && !viewerOk)

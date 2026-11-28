@@ -1,12 +1,20 @@
 ﻿param(
     [string]$BaseUrl = 'http://127.0.0.1:5080',
     [string]$UserName = 'admin',
-    [string]$Password = 'CardoDemo!2026',
+    [string]$Password = '',
     [switch]$Force
 )
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
+if ([string]::IsNullOrWhiteSpace($Password)) {
+    $Password = $env:CARDO_DEMO_PASSWORD
+}
+
+if ([string]::IsNullOrWhiteSpace($Password)) {
+    throw '请通过 -Password 或环境变量 CARDO_DEMO_PASSWORD 提供演示管理员口令；脚本不再内置默认口令。'
+}
 
 if (-not $Force) {
     Write-Host '这会清空 gateway-a / gateway-b 的全部网关数据（环境、部署、路由、上游、调用方、密钥、证书、发布记录）。'

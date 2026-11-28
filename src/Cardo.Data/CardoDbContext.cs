@@ -127,6 +127,10 @@ public sealed class CardoDbContext(DbContextOptions<CardoDbContext> options) : D
 
     public DbSet<DriftReport> DriftReports => Set<DriftReport>();
 
+    public DbSet<DriftDisposition> DriftDispositions => Set<DriftDisposition>();
+
+    public DbSet<DeploymentCapability> DeploymentCapabilities => Set<DeploymentCapability>();
+
     public DbSet<ReconcileRun> ReconcileRuns => Set<ReconcileRun>();
 
     public DbSet<GatewayResourcePatch> GatewayResourcePatches => Set<GatewayResourcePatch>();

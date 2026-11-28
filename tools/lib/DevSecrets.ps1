@@ -102,12 +102,36 @@ function Initialize-CardoDevSecrets {
             CARDO_DP_CERT_PASSWORD   = New-CardoRandomKey 24
             CARDO_KEYS_PATH          = $keysDirectory
             CARDO_DP_CERT_PATH       = $certificatePath
+            CARDO_ETCD_ROOT_PASSWORD = New-CardoRandomKey 24
+            CARDO_DEMO_PASSWORD      = 'CardoDemo!2026'
         }
 
         $lines = foreach ($key in $values.Keys) {
             "$key=$($values[$key])"
         }
         Set-Content -Path $envPath -Value $lines -Encoding ASCII
+    }
+    else {
+        # 兼容旧 dev.env：补齐 etcd 与演示账号所需键，避免脚本再内置默认口令。
+        $extras = [ordered]@{
+            CARDO_ETCD_ROOT_PASSWORD = New-CardoRandomKey 24
+            CARDO_DEMO_PASSWORD      = 'CardoDemo!2026'
+        }
+        $dirty = $false
+
+        foreach ($key in $extras.Keys) {
+            if (-not $values.Contains($key) -or [string]::IsNullOrWhiteSpace($values[$key])) {
+                $values[$key] = $extras[$key]
+                $dirty = $true
+            }
+        }
+
+        if ($dirty) {
+            $lines = foreach ($key in $values.Keys) {
+                "$key=$($values[$key])"
+            }
+            Set-Content -Path $envPath -Value $lines -Encoding ASCII
+        }
     }
 
     Ensure-CardoDataProtectionCertificate `

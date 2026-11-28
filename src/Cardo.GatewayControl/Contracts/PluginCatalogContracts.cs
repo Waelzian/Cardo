@@ -21,6 +21,12 @@ public static class PluginFieldTypes
 
     /// <summary>复杂对象或数组，按原始 JSON 编辑并由 APISIX schema 兜底。</summary>
     public const string Json = "json";
+
+    /// <summary>必须是 JSON 对象（映射/配置块）。</summary>
+    public const string JsonObject = "json_object";
+
+    /// <summary>必须是 JSON 数组（规则列表/节点列表）。</summary>
+    public const string JsonArray = "json_array";
 }
 
 public sealed record PluginFieldResponse(

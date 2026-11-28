@@ -22,6 +22,7 @@ public sealed class AccountSessionService(
     UserService users,
     PermissionService permissions,
     SessionRevocationService revocations,
+    Cardo.Platform.AuditEventWriter audit,
     IClock clock)
 {
     public async Task<IReadOnlyList<BrowserAccount>> ListAsync(
@@ -141,6 +142,7 @@ public sealed class AccountSessionService(
         var wasActive = SessionCookie.Read(context) == sid;
 
         await RevokeSessionAsync(sid, userId, cancellationToken);
+        await WriteSessionAuditAsync(context, "auth.session.logout", userId, "self_logout", cancellationToken);
 
         var remaining = entries.Where(candidate => candidate.Sid != sid).ToList();
 
@@ -176,6 +178,16 @@ public sealed class AccountSessionService(
 
         var revoked = await RevokeSessionAsync(sid, ownerUserId, cancellationToken);
 
+        if (revoked)
+        {
+            await WriteSessionAuditAsync(
+                context,
+                "auth.session.endsession",
+                ownerUserId ?? Guid.Empty,
+                "rp_logout",
+                cancellationToken);
+        }
+
         var remaining = entries.Where(candidate => candidate.Sid != sid).ToList();
 
         if (wasActive)
@@ -197,4 +209,21 @@ public sealed class AccountSessionService(
         Guid? ownerUserId,
         CancellationToken cancellationToken)
         => revocations.RevokeBySidAsync(sid, ownerUserId, cancellationToken);
+
+    /// <summary>会话撤销审计：不写 sid（sid 是访问凭据），只记录用户、原因与来源 IP。</summary>
+    private Task WriteSessionAuditAsync(
+        HttpContext context,
+        string action,
+        Guid userId,
+        string reason,
+        CancellationToken cancellationToken)
+        => audit.WriteAsync(
+            action,
+            userId == Guid.Empty ? null : userId,
+            null,
+            "user",
+            userId == Guid.Empty ? null : userId.ToString(),
+            System.Text.Json.JsonSerializer.Serialize(new { reason }),
+            context.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
 }

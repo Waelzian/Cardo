@@ -261,6 +261,14 @@ public sealed partial class PluginPolicyService(CardoDbContext db)
             }
         }
 
+        // 元数据只对可配置插件开放；克隆带入的旧行在发布期也会再校验。
+        foreach (var name in metadataSchemas.Keys
+                     .Where(x => !Compilation.PluginSupport.IsMetadataConfigurable(x))
+                     .ToList())
+        {
+            metadataSchemas.Remove(name);
+        }
+
         return new PluginPolicySnapshot(
             identityMode,
             unsafePluginsEnabled,

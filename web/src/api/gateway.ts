@@ -1,4 +1,4 @@
-import { queryString, request } from "./http";
+import { queryString, request, requestText } from "./http";
 import type {
   Changeset,
   CloneResult,
@@ -47,7 +47,6 @@ import type {
   RoutePath,
   TrafficSplit,
   UpstreamCluster,
-  CredentialSummary,
   GatewayResourceOption,
   NativeResource,
   NativeResourceKind,
@@ -56,6 +55,18 @@ import type {
   NativeResourceSettings,
   ResourcePatchInfo,
   SaveResourcePatchResult,
+  CredentialRotation,
+  DriftDisposition,
+  DriftDispositionPayload,
+  DriftFixResult,
+  ObservedResourceList,
+  ObservedResourceDetail,
+  CapabilityProfile,
+  UpgradeCheck,
+  RestorePreview,
+  RestoreResult,
+  DeclarativeImportResult,
+  DeclarativeSecretInput,
 } from "./types";
 
 export interface PagedQuery {
@@ -272,8 +283,8 @@ export const deploymentsApi = {
     request<void>(`/api/gateway/deployments/${id}`, { method: "DELETE" }),
   offline: (id: string) =>
     request<void>(`/api/gateway/deployments/${id}/offline`, { method: "POST" }),
-  credentials: (id: string, payload: { adminKey: string; viewerKey: string }) =>
-    request<CredentialSummary>(`/api/gateway/deployments/${id}/credentials`, {
+  credentials: (id: string, payload: { adminKey: string; viewerKey: string; verify?: boolean }) =>
+    request<CredentialRotation>(`/api/gateway/deployments/${id}/credentials`, {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
@@ -287,6 +298,69 @@ export const deploymentsApi = {
   updateIdentityMode: (id: string, payload: { mode: string; version: string }) =>
     request<DeploymentSummary>(`/api/gateway/deployments/${id}/identity-mode`, {
       method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  resources: (id: string, query: PagedQuery & { kind?: string; managed?: boolean } = {}) =>
+    request<ObservedResourceList>(
+      `/api/gateway/deployments/${id}/resources${queryString({ ...query })}`,
+    ),
+  resource: (id: string, kind: string, resourceId: string) =>
+    request<ObservedResourceDetail>(
+      `/api/gateway/deployments/${id}/resources/${encodeURIComponent(kind)}/${encodeURIComponent(resourceId)}`,
+    ),
+  refreshResources: (id: string) =>
+    request<{ count: number; refreshedAt: string }>(
+      `/api/gateway/deployments/${id}/resources/refresh`,
+      { method: "POST" },
+    ),
+  capabilities: (id: string) =>
+    request<CapabilityProfile>(`/api/gateway/deployments/${id}/capabilities`),
+  upgradeCheck: (id: string) =>
+    request<UpgradeCheck>(`/api/gateway/deployments/${id}/upgrade-check`),
+  exportBackup: (id: string) =>
+    request<Record<string, unknown>>(`/api/gateway/deployments/${id}/backup`),
+  restore: (
+    environmentId: string,
+    payload: {
+      backup: string;
+      name: string;
+      adminUrl: string;
+      dataPlaneUrl: string | null;
+      adminKey: string;
+      viewerKey: string;
+      dryRun: boolean;
+    },
+  ) =>
+    request<RestorePreview | RestoreResult>(
+      `/api/gateway/environments/${environmentId}/deployments/restore`,
+      { method: "POST", body: JSON.stringify(payload) },
+    ),
+  exportDeclarative: (
+    id: string,
+    format: "json" | "yaml",
+    source: "target" | "applied",
+    allowUnconverged: boolean,
+  ) =>
+    requestText(
+      `/api/gateway/deployments/${id}/export${queryString({
+        format,
+        source,
+        allowUnconverged,
+      })}`,
+    ),
+  importDeclarative: (
+    id: string,
+    payload: {
+      document: string;
+      dryRun: boolean;
+      mode: "validate" | "adopt-native";
+      secrets?: DeclarativeSecretInput[];
+      allowUnconverged?: boolean;
+      overwriteNative?: boolean;
+    },
+  ) =>
+    request<DeclarativeImportResult>(`/api/gateway/deployments/${id}/import`, {
+      method: "POST",
       body: JSON.stringify(payload),
     }),
 };
@@ -565,6 +639,34 @@ export const driftApi = {
     request<PagedResponse<ReconcileRun>>(
       `/api/gateway/deployments/${deploymentId}/reconcile-runs${queryString({ ...query })}`,
     ),
+  dispositions: (deploymentId: string, active?: boolean) =>
+    request<DriftDisposition[]>(
+      `/api/gateway/deployments/${deploymentId}/drift/dispositions${queryString({ active })}`,
+    ),
+  createDisposition: (deploymentId: string, payload: DriftDispositionPayload) =>
+    request<DriftDisposition>(
+      `/api/gateway/deployments/${deploymentId}/drift/dispositions`,
+      { method: "POST", body: JSON.stringify(payload) },
+    ),
+  revokeDisposition: (deploymentId: string, dispositionId: string) =>
+    request<DriftDisposition>(
+      `/api/gateway/deployments/${deploymentId}/drift/dispositions/${dispositionId}`,
+      { method: "DELETE" },
+    ),
+  fix: (
+    deploymentId: string,
+    payload: {
+      kind: string;
+      resourceId: string;
+      itemType: string;
+      observedHash: string;
+      deleteOrphan?: boolean;
+    },
+  ) =>
+    request<DriftFixResult>(`/api/gateway/deployments/${deploymentId}/drift/fix`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };
 
 export const pluginCatalogApi = {

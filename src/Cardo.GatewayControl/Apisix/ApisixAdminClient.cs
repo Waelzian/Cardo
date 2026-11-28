@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -10,8 +11,9 @@ namespace Cardo.GatewayControl.Apisix;
 /// <summary>
 /// APISIX Admin API v3 客户端。控制面只通过 Admin API 操作数据面，不直连 etcd；
 /// 每次调用显式传入部署连接，Admin key 用于写入、Viewer key 用于只读与对账。
+/// 超时从 <see cref="IOptionsMonitor{TOptions}"/> 每次读取，配置热更新立即生效。
 /// </summary>
-public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOptions> options)
+public sealed class ApisixAdminClient(HttpClient httpClient, IOptionsMonitor<ApisixOptions> options)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private const int PageSize = 100;
@@ -22,7 +24,7 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
     /// <summary>本地默认部署探测；M2 起由部署记录的凭据驱动。</summary>
     public Task<ApisixProbeResult> ProbeAsync(CancellationToken cancellationToken)
     {
-        var access = options.Value;
+        var access = options.CurrentValue;
         return ProbeAsync(new ApisixConnection(access.AdminUrl, access.AdminKey, access.AdminKey), cancellationToken);
     }
 
@@ -43,6 +45,7 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
         CancellationToken cancellationToken)
     {
         var stopwatch = Stopwatch.StartNew();
+        using var timeout = CreateTimeoutSource(cancellationToken);
 
         try
         {
@@ -51,7 +54,7 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
                 HttpMethod.Get,
                 "apisix/admin/routes?page=1&page_size=10",
                 key);
-            using var response = await httpClient.SendAsync(request, cancellationToken);
+            using var response = await httpClient.SendAsync(request, timeout?.Token ?? cancellationToken);
             stopwatch.Stop();
 
             var server = response.Headers.TryGetValues("Server", out var values)
@@ -59,21 +62,49 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
                 : null;
 
             var version = ParseVersion(server);
+            var status = (int)response.StatusCode;
+            var errorKind = response.IsSuccessStatusCode
+                ? ApisixProbeErrorKind.None
+                : response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
+                    ? ApisixProbeErrorKind.Unauthorized
+                    : ApisixProbeErrorKind.ServerError;
 
             return new ApisixProbeResult(
                 response.IsSuccessStatusCode,
-                (int)response.StatusCode,
+                status,
                 stopwatch.ElapsedMilliseconds,
                 server,
                 version,
-                response.IsSuccessStatusCode
-                    ? null
-                    : $"Admin API 返回 {(int)response.StatusCode}。");
+                response.IsSuccessStatusCode ? null : $"Admin API 返回 {status}。",
+                errorKind);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
         {
             stopwatch.Stop();
-            return new ApisixProbeResult(false, null, stopwatch.ElapsedMilliseconds, null, null, ex.Message);
+            return new ApisixProbeResult(
+                false,
+                null,
+                stopwatch.ElapsedMilliseconds,
+                null,
+                null,
+                "Admin API 请求超时。",
+                ApisixProbeErrorKind.Timeout);
+        }
+        catch (HttpRequestException ex)
+        {
+            stopwatch.Stop();
+            return new ApisixProbeResult(
+                false,
+                null,
+                stopwatch.ElapsedMilliseconds,
+                null,
+                null,
+                ex.Message,
+                ApisixProbeErrorKind.Unreachable);
         }
     }
 
@@ -205,26 +236,42 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
         return result;
     }
 
-    /// <summary>读取某个消费者的凭据列表。</summary>
+    /// <summary>读取某个消费者的凭据列表；与前缀一致按页循环，避免 >100 条静默丢失。</summary>
     public async Task<IReadOnlyList<ApisixObservedResource>> ListCredentialsAsync(
         ApisixConnection connection,
         string username,
         CancellationToken cancellationToken)
     {
-        var path = $"apisix/admin/consumers/{Uri.EscapeDataString(username)}/credentials"
-                   + $"?page=1&page_size={PageSize}";
-        var response = await ExecuteAsync(connection, HttpMethod.Get, path, connection.ViewerKey, null, cancellationToken);
+        var result = new List<ApisixObservedResource>();
+        var page = 1;
 
-        if (response.StatusCode is < 200 or >= 300)
+        while (true)
         {
-            throw new ApisixException(
-                response.StatusCode,
-                response.StatusCode == 0
-                    ? response.TransportError ?? "Admin API 连接失败。"
-                    : Summarize(response.Body, response.StatusCode));
+            var path = $"apisix/admin/consumers/{Uri.EscapeDataString(username)}/credentials"
+                       + $"?page={page}&page_size={PageSize}";
+            var response = await ExecuteAsync(connection, HttpMethod.Get, path, connection.ViewerKey, null, cancellationToken);
+
+            if (response.StatusCode is < 200 or >= 300)
+            {
+                throw new ApisixException(
+                    response.StatusCode,
+                    response.StatusCode == 0
+                        ? response.TransportError ?? "Admin API 连接失败。"
+                        : Summarize(response.Body, response.StatusCode));
+            }
+
+            var batch = ParseList(ApisixResourceKinds.Credential, response.Body);
+            result.AddRange(batch);
+
+            if (batch.Count < PageSize)
+            {
+                break;
+            }
+
+            page++;
         }
 
-        return ParseList(ApisixResourceKinds.Credential, response.Body);
+        return result;
     }
 
     public async Task<ApisixWriteResult> PutResourceAsync(
@@ -387,6 +434,8 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
     {
         for (var attempt = 0; ; attempt++)
         {
+            using var timeout = CreateTimeoutSource(cancellationToken);
+
             try
             {
                 using var request = CreateRequest(connection, method, path, key);
@@ -395,7 +444,7 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
                     request.Content = contentFactory();
                 }
 
-                using var response = await httpClient.SendAsync(request, cancellationToken);
+                using var response = await httpClient.SendAsync(request, timeout?.Token ?? cancellationToken);
                 var body = await response.Content.ReadAsStringAsync(cancellationToken);
                 var status = (int)response.StatusCode;
 
@@ -411,16 +460,34 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
             {
                 throw;
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
             {
                 if (attempt >= MaxRetries)
                 {
-                    return new RawResponse(0, string.Empty, ex.Message);
+                    return new RawResponse(
+                        0,
+                        string.Empty,
+                        ex is OperationCanceledException ? "Admin API 请求超时。" : ex.Message);
                 }
 
                 await Task.Delay(RetryDelays[attempt], cancellationToken);
             }
         }
+    }
+
+    /// <summary>每次请求按当前配置创建超时；HttpClient 自身不设超时，便于热更新。</summary>
+    private CancellationTokenSource? CreateTimeoutSource(CancellationToken cancellationToken)
+    {
+        var timeout = options.CurrentValue.Timeout;
+
+        if (timeout <= TimeSpan.Zero || timeout == Timeout.InfiniteTimeSpan)
+        {
+            return null;
+        }
+
+        var source = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        source.CancelAfter(timeout);
+        return source;
     }
 
     private static bool IsTransient(int statusCode)
@@ -448,6 +515,11 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptions<ApisixOpti
 
         if (!string.IsNullOrWhiteSpace(effectiveKey))
         {
+            if (effectiveKey.Any(char.IsControl))
+            {
+                throw new ApisixException(0, "Admin API 密钥包含非法控制字符。");
+            }
+
             request.Headers.TryAddWithoutValidation("X-API-KEY", effectiveKey);
         }
 

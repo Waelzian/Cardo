@@ -31,7 +31,9 @@ public sealed class SetupService(
     public Task<bool> IsInitializedAsync(CancellationToken cancellationToken)
         => initialization.IsInitializedAsync(cancellationToken);
 
-    public async Task<SetupStatusResponse> GetStatusAsync(CancellationToken cancellationToken)
+    public async Task<SetupStatusResponse> GetStatusAsync(
+        bool includeDiagnostics,
+        CancellationToken cancellationToken)
     {
         var probeResult = await probe.TestAsync(cancellationToken);
         var snapshot = await settingsStore.GetAsync(cancellationToken);
@@ -42,7 +44,7 @@ public sealed class SetupService(
                 Initialized: false,
                 DatabaseConnected: false,
                 DatabaseVersion: null,
-                ConnectionTarget: probe.ConnectionTarget,
+                ConnectionTarget: includeDiagnostics ? probe.ConnectionTarget : null,
                 PlatformName: string.IsNullOrWhiteSpace(snapshot.PlatformName) ? "Cardo" : snapshot.PlatformName,
                 PublicBaseUrl: null,
                 Error: "数据库不可用。");
@@ -61,11 +63,12 @@ public sealed class SetupService(
                 Error: null);
         }
 
+        // 版本与连接目标只对回环/私网来源显示，公网匿名调用只得到连接状态。
         return new SetupStatusResponse(
             Initialized: false,
             DatabaseConnected: true,
-            DatabaseVersion: probeResult.Version,
-            ConnectionTarget: probe.ConnectionTarget,
+            DatabaseVersion: includeDiagnostics ? probeResult.Version : null,
+            ConnectionTarget: includeDiagnostics ? probe.ConnectionTarget : null,
             PlatformName: string.IsNullOrWhiteSpace(snapshot.PlatformName) ? "Cardo" : snapshot.PlatformName,
             PublicBaseUrl: snapshot.PublicBaseUrl,
             Error: null);

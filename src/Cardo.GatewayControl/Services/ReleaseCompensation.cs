@@ -18,7 +18,7 @@ namespace Cardo.GatewayControl.Services;
 /// </summary>
 public sealed class ReleaseCompensation(
     CardoDbContext db,
-    ApisixAdminClient apisix,
+    IGatewayDataPlane apisix,
     GatewaySecretProtector protector,
     SecretScrubber scrubber,
     IClock clock)

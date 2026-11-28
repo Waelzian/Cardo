@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 using Cardo.Data;
+using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -13,9 +14,11 @@ namespace Cardo.GatewayControl.Background;
 /// </summary>
 public sealed class CredentialSyncService(
     IServiceScopeFactory scopeFactory,
+    IClock clock,
     ILogger<CredentialSyncService> logger) : BackgroundService
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan MaxBackoff = TimeSpan.FromMinutes(5);
     private readonly Channel<Guid> _queue = Channel.CreateUnbounded<Guid>();
 
     public void Notify(Guid deploymentId) => _queue.Writer.TryWrite(deploymentId);
@@ -41,6 +44,13 @@ public sealed class CredentialSyncService(
                 foreach (var deploymentId in deploymentIds)
                 {
                     using var scope = scopeFactory.CreateScope();
+                    var db = scope.ServiceProvider.GetRequiredService<CardoDbContext>();
+
+                    if (await IsBackingOffAsync(db, deploymentId, stoppingToken))
+                    {
+                        continue;
+                    }
+
                     var sync = scope.ServiceProvider
                         .GetRequiredService<Services.CredentialSyncReleaseService>();
 
@@ -75,12 +85,65 @@ public sealed class CredentialSyncService(
         }
     }
 
+    /// <summary>
+    /// APISIX 不可达时同一凭据会一直命中扫描；按连续失败次数指数退避（60 秒起，上限 5 分钟），
+    /// 避免每次轮询都新增发布与快照。部署健康恢复后立即重试，撤销延迟仍由健康轮询兜底。
+    /// </summary>
+    private async Task<bool> IsBackingOffAsync(
+        CardoDbContext db,
+        Guid deploymentId,
+        CancellationToken cancellationToken)
+    {
+        var health = await db.GatewayDeployments
+            .Where(x => x.Id == deploymentId)
+            .Select(x => x.LastHealthStatus)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (health == Data.Entities.DeploymentHealthStatuses.Healthy)
+        {
+            return false;
+        }
+
+        var recent = await db.GatewayReleases
+            .Where(x => x.DeploymentId == deploymentId && x.Source == Data.Entities.SnapshotSources.CredentialSync)
+            .OrderByDescending(x => x.CreatedAt)
+            .Select(x => new { x.Status, x.CreatedAt, x.CompletedAt })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (recent is null
+            || recent.Status is Data.Entities.ReleaseStatuses.Converged
+                or Data.Entities.ReleaseStatuses.Queued
+                or Data.Entities.ReleaseStatuses.Applying)
+        {
+            return false;
+        }
+
+        var lastConvergedAt = await db.GatewayReleases
+            .Where(x => x.DeploymentId == deploymentId
+                        && x.Source == Data.Entities.SnapshotSources.CredentialSync
+                        && x.Status == Data.Entities.ReleaseStatuses.Converged)
+            .OrderByDescending(x => x.CreatedAt)
+            .Select(x => (DateTimeOffset?)x.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var failures = await db.GatewayReleases.CountAsync(
+            x => x.DeploymentId == deploymentId
+                 && x.Source == Data.Entities.SnapshotSources.CredentialSync
+                 && x.Status != Data.Entities.ReleaseStatuses.Converged
+                 && (lastConvergedAt == null || x.CreatedAt > lastConvergedAt),
+            cancellationToken);
+
+        var backoff = TimeSpan.FromSeconds(Math.Min(60 * Math.Pow(2, Math.Min(failures, 4)), MaxBackoff.TotalSeconds));
+        var since = recent.CompletedAt ?? recent.CreatedAt;
+        return clock.UtcNow - since < backoff;
+    }
+
     private async Task<IReadOnlyList<Guid>> ScanAsync(CancellationToken cancellationToken)
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<CardoDbContext>();
 
-        var now = DateTimeOffset.UtcNow;
+        var now = clock.UtcNow;
 
         // 通知可能因活跃发布被丢弃，扫描必须能独立发现停用消费者/分组。
         var disabledConsumers = await db.GatewayConsumers

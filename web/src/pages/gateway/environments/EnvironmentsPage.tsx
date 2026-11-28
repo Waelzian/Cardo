@@ -26,6 +26,7 @@ import { DeploymentSecurityDialog } from "./DeploymentSecurityDialog";
 import { EnvironmentsLeafPanel } from "./EnvironmentsLeafPanel";
 import { EnvironmentsListCard } from "./EnvironmentsListCard";
 import { EnvironmentFormDialog } from "./EnvironmentFormDialog";
+import { RestoreDeploymentDialog } from "./RestoreDeploymentDialog";
 import { useGatewayLabels } from "../shared/gatewayFormat";
 
 type Tab = "environments" | "deployments";
@@ -49,6 +50,7 @@ export function EnvironmentsPage() {
     | null
   >(null);
   const [probes, setProbes] = useState<Record<string, DeploymentProbe>>({});
+  const [restoreOpen, setRestoreOpen] = useState(false);
   const canWrite = hasPermission(user, "gateway.write");
   const canOffline = canWrite && hasPermission(user, "gateway.publish");
   const environment = scope.environments.find((item) => item.id === scope.envId) ?? null;
@@ -107,24 +109,29 @@ export function EnvironmentsPage() {
         subtitle={t("gateway.environments.subtitle")}
         actions={
           canWrite ? (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() =>
-                tab === "environments"
-                  ? setEnvForm({ environment: null })
-                  : environment
-                    ? setDepForm({ deployment: null })
-                    : setEnvForm({ environment: null })
-              }
-            >
-              <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
-              {t(
-                tab === "environments"
-                  ? "gateway.environments.newEnvironment"
-                  : "gateway.environments.newDeployment",
-              )}
-            </button>
+            <div className="leaf-actions leaf-actions--wrap">
+              <button type="button" className="btn" onClick={() => setRestoreOpen(true)}>
+                {t("gateway.backup.restoreOpen")}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() =>
+                  tab === "environments"
+                    ? setEnvForm({ environment: null })
+                    : environment
+                      ? setDepForm({ deployment: null })
+                      : setEnvForm({ environment: null })
+                }
+              >
+                <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
+                {t(
+                  tab === "environments"
+                    ? "gateway.environments.newEnvironment"
+                    : "gateway.environments.newDeployment",
+                )}
+              </button>
+            </div>
           ) : null
         }
       />
@@ -232,6 +239,17 @@ export function EnvironmentsPage() {
           onClose={() => setSecurityFor(null)}
           onSaved={(saved) => {
             setSecurityFor(saved);
+            invalidate();
+          }}
+        />
+      ) : null}
+
+      {restoreOpen ? (
+        <RestoreDeploymentDialog
+          environments={scope.environments}
+          defaultEnvironmentId={scope.envId}
+          onClose={() => {
+            setRestoreOpen(false);
             invalidate();
           }}
         />

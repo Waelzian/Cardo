@@ -33,10 +33,16 @@ public static class RateLimiting
                 FixedWindow(context, permitLimit: 20, window: TimeSpan.FromMinutes(1)));
 
             options.AddPolicy(AccountRateLimitPolicies.StepUp, context =>
-                SessionWindow(context, "step-up", permitLimit: 10, window: TimeSpan.FromMinutes(1)));
+                GlobalWindow(context, "step-up", permitLimit: 10, window: TimeSpan.FromMinutes(1)));
 
             options.AddPolicy(AccountRateLimitPolicies.PublicWrite, context =>
                 FixedWindow(context, permitLimit: 20, window: TimeSpan.FromMinutes(1)));
+
+            options.AddPolicy(AccountRateLimitPolicies.Accounts, context =>
+                FixedWindow(context, permitLimit: 60, window: TimeSpan.FromMinutes(1)));
+
+            options.AddPolicy(AccountRateLimitPolicies.SetupTestEmail, context =>
+                FixedWindow(context, permitLimit: 3, window: TimeSpan.FromMinutes(1)));
 
             options.AddPolicy(OidcRateLimitPolicies.Authorize, context =>
                 FixedWindow(context, permitLimit: 60, window: TimeSpan.FromMinutes(1)));
@@ -85,20 +91,16 @@ public static class RateLimiting
         TimeSpan window)
         => Partition($"{bucket}:{ClientIp(context)}", permitLimit, window);
 
-    /// <summary>敏感操作再认证按"会话 + IP"计数；无会话时退化为仅按 IP。</summary>
+    /// <summary>
+    /// 敏感操作再认证按 IP 计数。不能使用客户端 Cookie 作为键：未校验的会话值可被
+    /// 每次请求轮换，等价于无限桶；服务端已按会话行做再认证窗口校验。
+    /// </summary>
     private static RateLimitPartition<string> SessionWindow(
         HttpContext context,
         string bucket,
         int permitLimit,
         TimeSpan window)
-    {
-        var sid = context.Request.Cookies[CardoDefaults.CookieName];
-        var key = Guid.TryParse(sid, out var parsed)
-            ? $"{bucket}:{parsed:D}:{ClientIp(context)}"
-            : $"{bucket}:{ClientIp(context)}";
-
-        return Partition(key, permitLimit, window);
-    }
+        => Partition($"{bucket}:{ClientIp(context)}", permitLimit, window);
 
     private static RateLimitPartition<string> Partition(string key, int permitLimit, TimeSpan window)
         => RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions

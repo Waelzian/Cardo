@@ -30,6 +30,8 @@ public sealed class RoutePolicyReader(
         WHERE route_id = @routeId
         """;
 
+    private static readonly TimeSpan NegativeCacheLifetime = TimeSpan.FromSeconds(5);
+
     public async Task<EdgeRoutePolicy?> FindAsync(string routeId, CancellationToken cancellationToken)
     {
         var key = $"cardo.edge.route:{routeId}";
@@ -46,6 +48,8 @@ public sealed class RoutePolicyReader(
 
         if (row is null)
         {
+            // 负结果同样缓存，避免随机/未知 route_id 每请求打库。
+            cache.Set<EdgeRoutePolicy?>(key, null, NegativeCacheLifetime);
             return null;
         }
 
@@ -56,13 +60,12 @@ public sealed class RoutePolicyReader(
             ParseMethodScopes(row.MethodScopes),
             row.Enabled);
 
-        if (policy is { Enabled: true, Protection: RouteProtections.Bearer })
-        {
-            cache.Set(
-                key,
-                policy,
-                TimeSpan.FromSeconds(Math.Clamp(options.Value.RoutePolicyCacheSeconds, 1, 60)));
-        }
+        // bearer 且启用的策略按配置缓存；停用/拒绝类结果只做短缓存，便于恢复。
+        var lifetime = policy is { Enabled: true, Protection: RouteProtections.Bearer }
+            ? TimeSpan.FromSeconds(Math.Clamp(options.Value.RoutePolicyCacheSeconds, 1, 60))
+            : NegativeCacheLifetime;
+
+        cache.Set(key, policy, lifetime);
 
         return policy;
     }

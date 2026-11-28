@@ -15,7 +15,7 @@ public sealed record SchemaValidationOutcome(bool Validated, IReadOnlyList<strin
 /// </summary>
 public sealed class GatewaySchemaValidator(
     DeploymentCredentialStore credentials,
-    ApisixAdminClient apisix,
+    IGatewayDataPlane apisix,
     SecretScrubber scrubber)
 {
     public async Task<SchemaValidationOutcome> ValidateAsync(

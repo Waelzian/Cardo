@@ -69,6 +69,13 @@ public static class RouteRules
                 pluginSchemas.Select(kind == RouteKinds.Stream),
                 policy));
 
+        var sni = request.Sni?.Trim().ToLowerInvariant();
+
+        if (sni is not null && !GatewayValidation.IsCertificateHostname(sni))
+        {
+            throw BusinessErrorException.Invalid("invalid_sni", "L4 SNI 必须是合法主机名。");
+        }
+
         return new RouteValues(
             kind,
             application.Id,
@@ -89,7 +96,7 @@ public static class RouteRules
             request.ServerAddr?.Trim(),
             request.ServerPort,
             request.RemoteAddr?.Trim(),
-            request.Sni?.Trim().ToLowerInvariant(),
+            sni,
             NormalizeSnis(request.Snis),
             request.TlsPassthrough,
             plugins);
@@ -99,9 +106,10 @@ public static class RouteRules
     public static void EnsureNoBlockingConflict(
         Guid? excludeRouteId,
         RouteValues values,
-        IReadOnlyList<GatewayRoute> routes)
+        IReadOnlyList<GatewayRoute> routes,
+        bool selfEnabled = true)
     {
-        if (values.Kind != RouteKinds.Http)
+        if (!selfEnabled || values.Kind != RouteKinds.Http)
         {
             return;
         }
@@ -373,6 +381,13 @@ public static class RouteRules
             throw BusinessErrorException.Invalid(
                 "stream_unsupported_fields",
                 "L4 路由不支持方法级 Scope 或消费者绑定。");
+        }
+
+        if (request.EnableWebsocket)
+        {
+            throw BusinessErrorException.Invalid(
+                "stream_unsupported_field",
+                "L4 路由不支持 enable_websocket；该字段仅用于 HTTP 路由。");
         }
 
         if (request.ServerPort is null or < 1 or > 65535)
@@ -647,19 +662,7 @@ public static class RouteRules
     }
 
     private static bool IsValidHost(string host)
-    {
-        if (host.Length is 0 or > 253)
-        {
-            return false;
-        }
-
-        var candidate = IsWildcard(host) ? host[2..] : host;
-
-        return candidate.Length > 0
-               && candidate.All(ch => char.IsLetterOrDigit(ch) || ch is '-' or '.')
-               && !candidate.StartsWith('-')
-               && !candidate.EndsWith('-');
-    }
+        => GatewayValidation.IsCertificateHostname(host);
 
     private static bool MethodsIntersect(ISet<string> left, IReadOnlyCollection<string> right)
         => left.Count == 0 || right.Count == 0 || left.Overlaps(right);
