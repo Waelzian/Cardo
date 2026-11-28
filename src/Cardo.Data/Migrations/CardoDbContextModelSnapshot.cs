@@ -1024,6 +1024,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
+                    b.Property<bool>("NativeResourcesEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("native_resources_enabled");
+
                     b.Property<string>("PluginCatalogHash")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
@@ -1191,6 +1195,124 @@ namespace Cardo.Data.Migrations
                         .HasName("pk_global_plugins");
 
                     b.ToTable("global_plugins", "gateway");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayNativeResource", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("body");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Dependencies")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("dependencies");
+
+                    b.Property<Guid>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("hash");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("ResourceId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("resource_id");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("source");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_native_resources");
+
+                    b.HasIndex("DeploymentId", "Kind", "ResourceId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_native_resources_deployment_id_kind_resource_id");
+
+                    b.ToTable("native_resources", "gateway", t =>
+                        {
+                            t.HasCheckConstraint("ck_native_resources_kind", "kind IN ('service', 'plugin_config', 'proto')");
+
+                            t.HasCheckConstraint("ck_native_resources_source", "source IN ('manual', 'imported')");
+                        });
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayNativeResourceSecret", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Ciphertext")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("ciphertext");
+
+                    b.Property<string>("FieldPath")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("field_path");
+
+                    b.Property<Guid>("NativeResourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("native_resource_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_native_resource_secrets");
+
+                    b.HasIndex("NativeResourceId", "FieldPath")
+                        .IsUnique()
+                        .HasDatabaseName("ix_native_resource_secrets_native_resource_id_field_path");
+
+                    b.ToTable("native_resource_secrets", "gateway");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.GatewayPluginCatalogEntry", b =>
@@ -1659,6 +1781,50 @@ namespace Cardo.Data.Migrations
 
                             t.HasCheckConstraint("ck_releases_status", "status IN ('queued', 'applying', 'converged', 'rolled_back', 'blocked', 'inconsistent', 'cancelled')");
                         });
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayResourcePatch", b =>
+                {
+                    b.Property<Guid>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("ResourceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("resource_id");
+
+                    b.Property<string>("Patch")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("patch");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("DeploymentId", "Kind", "ResourceId")
+                        .HasName("pk_resource_patches");
+
+                    b.HasIndex("DeploymentId")
+                        .HasDatabaseName("ix_resource_patches_deployment_id");
+
+                    b.ToTable("resource_patches", "gateway");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.GatewayRoute", b =>
@@ -3576,6 +3742,30 @@ namespace Cardo.Data.Migrations
                     b.Navigation("Deployment");
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayNativeResource", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.GatewayDeployment", "Deployment")
+                        .WithMany()
+                        .HasForeignKey("DeploymentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_native_resources_gateway_deployments_deployment_id");
+
+                    b.Navigation("Deployment");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayNativeResourceSecret", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.GatewayNativeResource", "Resource")
+                        .WithMany("Secrets")
+                        .HasForeignKey("NativeResourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_native_resource_secrets_native_resources_native_resource_id");
+
+                    b.Navigation("Resource");
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.GatewayPluginMetadata", b =>
                 {
                     b.HasOne("Cardo.Data.Entities.GatewayDeployment", "Deployment")
@@ -3609,6 +3799,18 @@ namespace Cardo.Data.Migrations
                         .HasConstraintName("fk_releases_config_snapshots_snapshot_id");
 
                     b.Navigation("Snapshot");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayResourcePatch", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.GatewayDeployment", "Deployment")
+                        .WithMany()
+                        .HasForeignKey("DeploymentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_resource_patches_gateway_deployments_deployment_id");
+
+                    b.Navigation("Deployment");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.GatewayRoute", b =>
@@ -3955,6 +4157,11 @@ namespace Cardo.Data.Migrations
             modelBuilder.Entity("Cardo.Data.Entities.GatewayDeployment", b =>
                 {
                     b.Navigation("Credential");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayNativeResource", b =>
+                {
+                    b.Navigation("Secrets");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.GatewayRelease", b =>

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { deploymentsApi, errorMessage, unsafePluginsApi } from "@/api";
+import { deploymentsApi, errorMessage, nativeResourcesApi, unsafePluginsApi } from "@/api";
 import type { DeploymentSummary } from "@/api/types";
 import { Field } from "@/components/layout/Field";
 import { Modal } from "@/components/ui/Modal";
@@ -28,6 +28,11 @@ export function DeploymentSecurityDialog({
   const unsafe = useQuery({
     queryKey: ["gateway-unsafe-plugins", deployment.id],
     queryFn: () => unsafePluginsApi.get(deployment.id),
+  });
+
+  const native = useQuery({
+    queryKey: ["gateway-native-resources", deployment.id],
+    queryFn: () => nativeResourcesApi.list(deployment.id),
   });
 
   const changeMode = useMutation({
@@ -69,6 +74,18 @@ export function DeploymentSecurityDialog({
       notify("success", t("gateway.security.unsafeDisabled"));
       queryClient.invalidateQueries({ queryKey: ["gateway-unsafe-plugins", deployment.id] });
       queryClient.invalidateQueries({ queryKey: ["gateway-deployments"] });
+    },
+    onError: (err) => notify("error", errorMessage(err)),
+  });
+
+  const toggleNative = useMutation({
+    mutationFn: (enabled: boolean) =>
+      nativeResourcesApi.updateSettings(deployment.id, enabled, deployment.version ?? ""),
+    onSuccess: (saved) => {
+      notify("success", t("gateway.security.nativeSaved"));
+      queryClient.invalidateQueries({ queryKey: ["gateway-native-resources", deployment.id] });
+      queryClient.invalidateQueries({ queryKey: ["gateway-deployments"] });
+      onSaved({ ...deployment, nativeResourcesEnabled: saved.enabled });
     },
     onError: (err) => notify("error", errorMessage(err)),
   });
@@ -175,6 +192,39 @@ export function DeploymentSecurityDialog({
             onClick={() => requestUnsafe.mutate()}
           >
             {requestUnsafe.isPending ? t("common.saving") : t("gateway.security.unsafeRequest")}
+          </button>
+        </div>
+      )}
+
+      <h3 style={{ marginTop: 24 }}>{t("gateway.security.nativeTitle")}</h3>
+      <p className="hint">{t("gateway.security.nativeHint")}</p>
+
+      {native.isLoading ? (
+        <p className="hint">{t("common.loading")}</p>
+      ) : (
+        <div className="form-actions">
+          <span className="tag">
+            {native.data?.enabled
+              ? t("gateway.security.nativeEnabledTag")
+              : t("gateway.nativeResources.status.disabled")}
+          </span>
+          <span className="hint tnum">
+            {t("gateway.security.nativeCounts", {
+              resources: native.data?.items.length ?? 0,
+              patches: native.data?.patchCount ?? 0,
+            })}
+          </span>
+          <button
+            type="button"
+            className="btn btn-small"
+            disabled={toggleNative.isPending || native.isError}
+            onClick={() => toggleNative.mutate(!native.data?.enabled)}
+          >
+            {toggleNative.isPending
+              ? t("common.saving")
+              : native.data?.enabled
+                ? t("gateway.security.nativeDisable")
+                : t("gateway.security.nativeEnable")}
           </button>
         </div>
       )}

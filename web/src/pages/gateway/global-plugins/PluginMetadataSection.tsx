@@ -133,6 +133,7 @@ export function PluginMetadataSection({
           fields={fields}
           probedAt={probedAt}
           deploymentName={deploymentName}
+          deploymentId={scope.depId ?? ""}
           canWrite={canWrite}
           onEdit={() => current && setEditing(current)}
           onDelete={() => current && setConfirm(current)}

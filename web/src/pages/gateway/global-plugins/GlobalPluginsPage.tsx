@@ -229,6 +229,7 @@ export function GlobalPluginsPage() {
             catalog={catalog}
             typedCount={typed.length}
             schemaCount={schemaPlugins.length}
+            canWrite={canWrite}
           />
         ) : (
           <aside className="leaf leaf-empty">

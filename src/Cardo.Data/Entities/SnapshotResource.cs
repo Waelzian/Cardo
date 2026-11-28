@@ -11,22 +11,29 @@ public static class SnapshotResourceKinds
     public const string ConsumerGroup = "consumer_group";
     public const string GlobalRule = "global_rule";
     public const string PluginMetadata = "plugin_metadata";
+    public const string Service = "service";
+    public const string PluginConfig = "plugin_config";
+    public const string Proto = "proto";
 
     public static bool IsValid(string value)
-        => value is Upstream or Route or StreamRoute or Ssl or Consumer or Credential or ConsumerGroup or GlobalRule or PluginMetadata;
+        => value is Upstream or Route or StreamRoute or Ssl or Consumer or Credential or ConsumerGroup or GlobalRule or PluginMetadata
+            or Service or PluginConfig or Proto;
 
     /// <summary>资源在快照与应用顺序中的位置；删除按逆序。</summary>
     public static int Order(string value) => value switch
     {
         PluginMetadata => -1,
-        Ssl => 0,
-        Upstream => 1,
-        ConsumerGroup => 2,
-        Consumer => 3,
-        Credential => 4,
-        Route => 5,
-        StreamRoute => 5,
-        GlobalRule => 6,
+        Proto => 0,
+        Ssl => 1,
+        Upstream => 2,
+        Service => 3,
+        PluginConfig => 4,
+        ConsumerGroup => 5,
+        Consumer => 6,
+        Credential => 7,
+        Route => 8,
+        StreamRoute => 8,
+        GlobalRule => 9,
         _ => 99,
     };
 }

@@ -48,6 +48,12 @@ public static class GatewayControlModule
         services.AddScoped<PluginPackReferenceService>();
         services.AddScoped<PluginOverrideService>();
         services.AddScoped<UnsafePluginService>();
+        services.AddScoped<NativeResourceSecretService>();
+        services.AddScoped<NativeResourceFactory>();
+        services.AddScoped<NativeResourceService>();
+        services.AddScoped<NativeResourceSettingsService>();
+        services.AddScoped<ResourcePatchService>();
+        services.AddScoped<GatewaySchemaValidator>();
         services.AddSingleton<ClusterLeaseStore>();
 
         services.AddScoped<EnvironmentService>();
@@ -131,6 +137,8 @@ public static class GatewayControlModule
         app.MapPluginCatalogEndpoints();
         app.MapPluginPackEndpoints();
         app.MapUnsafePluginEndpoints();
+        app.MapNativeResourceEndpoints();
+        app.MapResourcePatchEndpoints();
         app.MapCertificateEndpoints();
         app.MapCertificateIssuerEndpoints();
         app.MapConsumerEndpoints();

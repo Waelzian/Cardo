@@ -3,6 +3,7 @@ import {
   Boxes,
   CloudUpload,
   FileBadge,
+  FileCode2,
   FileKey2,
   Fingerprint,
   GitCompareArrows,
@@ -83,6 +84,12 @@ const gateway: NavItem[] = [
     to: "/gateway/plugin-packs",
     labelKey: "nav.gatewayPluginPacks",
     icon: Boxes,
+    permission: "gateway.read",
+  },
+  {
+    to: "/gateway/native-resources",
+    labelKey: "nav.gatewayNativeResources",
+    icon: FileCode2,
     permission: "gateway.read",
   },
   {

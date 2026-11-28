@@ -871,6 +871,87 @@ export const gatewayZh = {
   "gateway.pluginPacks.resetOverride": "重置覆盖",
   "gateway.pluginPacks.notes": "备注",
   "gateway.plugins.notLoaded": "该网关实例未装载此插件",
+
+  "nav.gatewayNativeResources": "原生资源",
+  "gateway.nativeResources.title": "原生资源",
+  "gateway.nativeResources.subtitle": "托管 APISIX 原生 service、plugin_config 与 proto；变更随发布生效。",
+  "gateway.nativeResources.newResource": "新建原生资源",
+  "gateway.nativeResources.import": "从数据面导入",
+  "gateway.nativeResources.disabledTitle": "高级模式未开启",
+  "gateway.nativeResources.disabledHint":
+    "原生资源是受控逃生口，默认关闭。请在「环境与网关实例」的部署安全设置中开启；开启与每次写入都需要 MFA，并写入审计。",
+  "gateway.nativeResources.goToInstances": "去网关实例",
+  "gateway.nativeResources.empty": "尚未托管原生资源",
+  "gateway.nativeResources.emptyHint": "新建 service、plugin_config 或 proto，或从数据面导入现有资源。",
+  "gateway.nativeResources.table.resource": "资源",
+  "gateway.nativeResources.table.kind": "类型",
+  "gateway.nativeResources.table.source": "来源",
+  "gateway.nativeResources.table.status": "状态",
+  "gateway.nativeResources.table.dependencies": "依赖",
+  "gateway.nativeResources.table.updated": "更新时间",
+  "gateway.nativeResources.source.manual": "手工",
+  "gateway.nativeResources.source.imported": "导入",
+  "gateway.nativeResources.status.enabled": "启用",
+  "gateway.nativeResources.status.disabled": "停用",
+  "gateway.nativeResources.leafRecord": "原生资源",
+  "gateway.nativeResources.leaf.dependencies": "引用",
+  "gateway.nativeResources.leaf.secretFields": "密钥字段",
+  "gateway.nativeResources.leaf.none": "—",
+  "gateway.nativeResources.deleteTitle": "删除原生资源",
+  "gateway.nativeResources.deleteConfirm": "删除 {kind} {id} 后，需要发布才会从数据面移除。",
+  "gateway.nativeResources.deleteAction": "删除",
+  "gateway.nativeResources.created": "原生资源已创建。",
+  "gateway.nativeResources.updated": "原生资源已保存。",
+  "gateway.nativeResources.deleted": "原生资源已删除。",
+  "gateway.nativeResources.imported": "已从数据面导入。",
+  "gateway.nativeResources.dialog.createTitle": "新建原生资源",
+  "gateway.nativeResources.dialog.editTitle": "编辑原生资源",
+  "gateway.nativeResources.dialog.kind": "类型",
+  "gateway.nativeResources.dialog.resourceId": "资源 ID",
+  "gateway.nativeResources.dialog.resourceIdHint":
+    "字母、数字、点、下划线和连字符，最长 64 字符；创建后不可修改。",
+  "gateway.nativeResources.dialog.body": "资源正文（JSON）",
+  "gateway.nativeResources.dialog.bodyHint": "只填写业务字段；id 与所有权标签由系统写入。",
+  "gateway.nativeResources.dialog.secretFields": "密钥字段",
+  "gateway.nativeResources.dialog.secretFieldsHint":
+    "每行一个点路径，例如 plugins.jwt-auth.secret；插件 encrypt_fields 会自动识别。",
+  "gateway.nativeResources.dialog.enabled": "启用",
+  "gateway.nativeResources.dialog.schemaValidated": "已通过数据面 schema 校验。",
+  "gateway.nativeResources.dialog.schemaSkipped":
+    "数据面不可达或缺少凭据，未做远程校验；发布预检会再校验。",
+  "gateway.nativeResources.dialog.warnings": "提示",
+  "gateway.nativeResources.importTitle": "从数据面导入",
+  "gateway.nativeResources.importHint":
+    "按类型与 ID 读取 APISIX 当前资源并纳管；已属于其他部署的资源会被拒绝。",
+  "gateway.nativeResources.importAction": "导入",
+
+  "gateway.patch.button": "高级字段",
+  "gateway.patch.title": "高级字段（JSON）",
+  "gateway.patch.subtitle":
+    "补丁会合并进发布时生成的 APISIX body；身份、分流、路径重写与所有权字段不可覆盖。",
+  "gateway.patch.protected":
+    "保护字段：id、labels、upstream_id，以及 forward-auth、key-auth、consumer-restriction、traffic-split、proxy-rewrite 插件。",
+  "gateway.patch.emptyHint": "留空表示没有补丁；必须是 JSON 对象，null 表示删除该键。",
+  "gateway.patch.save": "保存补丁",
+  "gateway.patch.saved": "字段补丁已保存。",
+  "gateway.patch.deleted": "字段补丁已删除。",
+  "gateway.patch.delete": "删除补丁",
+  "gateway.patch.confirmDelete": "确认删除",
+  "gateway.patch.disabled": "该部署未开启原生资源高级模式，字段补丁不可编辑。",
+  "gateway.patch.loading": "正在加载补丁…",
+  "gateway.patch.schemaValidated": "合并结果已通过数据面 schema 校验。",
+  "gateway.patch.schemaSkipped": "数据面不可达或缺少凭据，未做远程校验。",
+
+  "gateway.security.nativeTitle": "原生资源",
+  "gateway.security.nativeHint":
+    "允许字段补丁与原生 service / plugin_config / proto。属于受控逃生口：开启与写入都需要 MFA，所有变更写审计；关闭前必须先清空原生资源与补丁。",
+  "gateway.security.nativeEnabledTag": "原生资源已开启",
+  "gateway.security.nativeEnable": "开启高级模式",
+  "gateway.security.nativeDisable": "关闭高级模式",
+  "gateway.security.nativeCounts": "当前 {resources} 个原生资源、{patches} 个字段补丁。",
+  "gateway.security.nativeSaved": "原生资源设置已保存。",
+
+  "gateway.environments.nativeTag": "原生资源",
 } as const;
 
 export const gatewayEn: Record<keyof typeof gatewayZh, string> = {
@@ -1745,4 +1826,92 @@ export const gatewayEn: Record<keyof typeof gatewayZh, string> = {
   "gateway.pluginPacks.resetOverride": "Reset override",
   "gateway.pluginPacks.notes": "Notes",
   "gateway.plugins.notLoaded": "This gateway instance does not have the plugin loaded",
+
+  "nav.gatewayNativeResources": "Native resources",
+  "gateway.nativeResources.title": "Native resources",
+  "gateway.nativeResources.subtitle":
+    "Manage native APISIX service, plugin_config and proto resources; changes apply on publish.",
+  "gateway.nativeResources.newResource": "New native resource",
+  "gateway.nativeResources.import": "Import from data plane",
+  "gateway.nativeResources.disabledTitle": "Advanced mode is off",
+  "gateway.nativeResources.disabledHint":
+    "Native resources are a controlled escape hatch and are off by default. Enable them in the deployment security dialog under Environments & gateway instances; enabling and every write require MFA and are audited.",
+  "gateway.nativeResources.goToInstances": "Go to gateway instances",
+  "gateway.nativeResources.empty": "No native resources yet",
+  "gateway.nativeResources.emptyHint":
+    "Create a service, plugin_config or proto, or import an existing resource from the data plane.",
+  "gateway.nativeResources.table.resource": "Resource",
+  "gateway.nativeResources.table.kind": "Kind",
+  "gateway.nativeResources.table.source": "Source",
+  "gateway.nativeResources.table.status": "Status",
+  "gateway.nativeResources.table.dependencies": "References",
+  "gateway.nativeResources.table.updated": "Updated",
+  "gateway.nativeResources.source.manual": "Manual",
+  "gateway.nativeResources.source.imported": "Imported",
+  "gateway.nativeResources.status.enabled": "Enabled",
+  "gateway.nativeResources.status.disabled": "Disabled",
+  "gateway.nativeResources.leafRecord": "Native resource",
+  "gateway.nativeResources.leaf.dependencies": "References",
+  "gateway.nativeResources.leaf.secretFields": "Secret fields",
+  "gateway.nativeResources.leaf.none": "—",
+  "gateway.nativeResources.deleteTitle": "Delete native resource",
+  "gateway.nativeResources.deleteConfirm":
+    "Deleting {kind} {id} removes it from the data plane on the next publish.",
+  "gateway.nativeResources.deleteAction": "Delete",
+  "gateway.nativeResources.created": "Native resource created.",
+  "gateway.nativeResources.updated": "Native resource saved.",
+  "gateway.nativeResources.deleted": "Native resource deleted.",
+  "gateway.nativeResources.imported": "Imported from the data plane.",
+  "gateway.nativeResources.dialog.createTitle": "New native resource",
+  "gateway.nativeResources.dialog.editTitle": "Edit native resource",
+  "gateway.nativeResources.dialog.kind": "Kind",
+  "gateway.nativeResources.dialog.resourceId": "Resource ID",
+  "gateway.nativeResources.dialog.resourceIdHint":
+    "Letters, digits, dots, underscores and hyphens, up to 64 characters; immutable after creation.",
+  "gateway.nativeResources.dialog.body": "Body (JSON)",
+  "gateway.nativeResources.dialog.bodyHint":
+    "Provide business fields only; the id and ownership labels are written by the system.",
+  "gateway.nativeResources.dialog.secretFields": "Secret fields",
+  "gateway.nativeResources.dialog.secretFieldsHint":
+    "One dot path per line, for example plugins.jwt-auth.secret; plugin encrypt_fields are detected automatically.",
+  "gateway.nativeResources.dialog.enabled": "Enabled",
+  "gateway.nativeResources.dialog.schemaValidated": "Validated against the data plane schema.",
+  "gateway.nativeResources.dialog.schemaSkipped":
+    "The data plane is unreachable or has no credentials, so remote validation was skipped; publish precheck validates again.",
+  "gateway.nativeResources.dialog.warnings": "Notes",
+  "gateway.nativeResources.importTitle": "Import from data plane",
+  "gateway.nativeResources.importHint":
+    "Reads the current APISIX resource by kind and ID and manages it here; resources owned by another deployment are refused.",
+  "gateway.nativeResources.importAction": "Import",
+
+  "gateway.patch.button": "Advanced fields",
+  "gateway.patch.title": "Advanced fields (JSON)",
+  "gateway.patch.subtitle":
+    "The patch merges into the APISIX body generated at publish; identity, traffic split, path rewrite and ownership fields cannot be overridden.",
+  "gateway.patch.protected":
+    "Protected: id, labels, upstream_id, and the forward-auth, key-auth, consumer-restriction, traffic-split and proxy-rewrite plugins.",
+  "gateway.patch.emptyHint":
+    "Leave empty for no patch; must be a JSON object, null removes a key.",
+  "gateway.patch.save": "Save patch",
+  "gateway.patch.saved": "Field patch saved.",
+  "gateway.patch.deleted": "Field patch deleted.",
+  "gateway.patch.delete": "Delete patch",
+  "gateway.patch.confirmDelete": "Confirm delete",
+  "gateway.patch.disabled":
+    "Native resource advanced mode is off for this deployment; field patches are read-only.",
+  "gateway.patch.loading": "Loading patch…",
+  "gateway.patch.schemaValidated": "The merged resource passed data-plane schema validation.",
+  "gateway.patch.schemaSkipped":
+    "The data plane is unreachable or has no credentials; remote validation was skipped.",
+
+  "gateway.security.nativeTitle": "Native resources",
+  "gateway.security.nativeHint":
+    "Allows field patches and native service / plugin_config / proto resources. This is a controlled escape hatch: enabling and every write require MFA and are audited; clear all resources and patches before disabling.",
+  "gateway.security.nativeEnabledTag": "Native resources on",
+  "gateway.security.nativeEnable": "Enable advanced mode",
+  "gateway.security.nativeDisable": "Disable advanced mode",
+  "gateway.security.nativeCounts": "{resources} native resources and {patches} field patches.",
+  "gateway.security.nativeSaved": "Native resource setting saved.",
+
+  "gateway.environments.nativeTag": "Native resources",
 };

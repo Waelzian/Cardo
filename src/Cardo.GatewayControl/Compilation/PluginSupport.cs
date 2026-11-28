@@ -17,7 +17,7 @@ public static class PluginSupport
     [
         "serverless-pre-function", "serverless-post-function",
         "ext-plugin-pre-req", "ext-plugin-post-req", "ext-plugin-post-resp",
-        "inspect", "public-api", "example-plugin", "grpc-transcode",
+        "inspect", "public-api", "example-plugin",
         "ai", "openwhisk", "openfunction", "aws-lambda", "azure-functions",
         "openapi-to-mcp", "exit-transformer", "server-info", "node-status",
     ];
@@ -72,6 +72,13 @@ public static class PluginSupport
         ["limit-conn"] = ["redis_password"],
         ["limit-count"] = ["redis_password", "sentinel_password"],
         ["forward-auth"] = ["extra_headers.X-Cardo-Edge-Key"],
+        // 以下插件在 APISIX schema 里没有声明 encrypt_fields，但字段本身就是凭据；
+        // 手工建原生资源时也要按密钥处理，避免明文进入快照/观测。
+        ["jwt-auth"] = ["secret", "private_key"],
+        ["basic-auth"] = ["password"],
+        ["hmac-auth"] = ["secret_key"],
+        ["authz-keycloak"] = ["client_secret"],
+        ["openid-connect"] = ["client_secret"],
     };
 
     /// <summary>插件 schema 的 encrypt_fields 与类型化静态表合并；这些字段按密钥处理。</summary>

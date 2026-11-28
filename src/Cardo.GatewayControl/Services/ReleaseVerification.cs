@@ -75,7 +75,8 @@ public sealed class ReleaseVerification(
                     var live = ObservedSanitizer.Sanitize(
                         resource.Kind,
                         read.Value,
-                        pluginSchemas.Select(resource.Kind == SnapshotResourceKinds.StreamRoute));
+                        pluginSchemas.Select(resource.Kind == SnapshotResourceKinds.StreamRoute),
+                        resource.Secrets.Select(x => x.FieldPath).ToList());
 
                     if (!ApisixVerification.MatchesManaged(resource.Body, live))
                     {

@@ -167,6 +167,12 @@ public sealed class PluginMetadataService(
         }
 
         db.GatewayPluginMetadata.Remove(row);
+        await ResourcePatchCleanup.RemoveAsync(
+            db,
+            deploymentId,
+            SnapshotResourceKinds.PluginMetadata,
+            plugin,
+            cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
         await audit.WriteAsync(

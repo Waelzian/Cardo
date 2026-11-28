@@ -15,6 +15,7 @@ import { CertificatesPage } from "@/pages/gateway/certificates/CertificatesPage"
 import { ConsumersPage } from "@/pages/gateway/consumers/ConsumersPage";
 import { GlobalPluginsPage } from "@/pages/gateway/global-plugins/GlobalPluginsPage";
 import { PluginPacksPage } from "@/pages/gateway/plugin-packs/PluginPacksPage";
+import { NativeResourcesPage } from "@/pages/gateway/native-resources/NativeResourcesPage";
 import { ReleasesPage } from "@/pages/gateway/releases/ReleasesPage";
 import { DriftPage } from "@/pages/gateway/drift/DriftPage";
 import { UsersPage } from "@/pages/identity/users/UsersPage";
@@ -210,6 +211,14 @@ export default function App() {
               element={
                 <Guard permission="gateway.read">
                   <PluginPacksPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/gateway/native-resources"
+              element={
+                <Guard permission="gateway.read">
+                  <NativeResourcesPage />
                 </Guard>
               }
             />

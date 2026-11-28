@@ -111,6 +111,12 @@ public sealed class CardoDbContext(DbContextOptions<CardoDbContext> options) : D
 
     public DbSet<ReconcileRun> ReconcileRuns => Set<ReconcileRun>();
 
+    public DbSet<GatewayResourcePatch> GatewayResourcePatches => Set<GatewayResourcePatch>();
+
+    public DbSet<GatewayNativeResource> GatewayNativeResources => Set<GatewayNativeResource>();
+
+    public DbSet<GatewayNativeResourceSecret> GatewayNativeResourceSecrets => Set<GatewayNativeResourceSecret>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
         => modelBuilder.ApplyConfigurationsFromAssembly(typeof(CardoDbContext).Assembly);
 }

@@ -28,9 +28,9 @@
 | `consumer_groups` | 是 | 消费者组与组级插件配置 |
 | `consumers/{username}/credentials` | 是 | 一消费者多把 API Key（独立 `credential` kind），支持轮换、过期与撤销 |
 | `global_rules` | 是 | 每个部署一条单例「全局插件」，编译为一条 `global_rule` |
-| `plugin_configs` | 否 | 不做应用级插件继承；插件只挂路由与全局（ADR-0026） |
-| `services` | 否 | 业务应用不编译为 APISIX service（ADR-0026） |
-| `protos` | 否 | 不托管 proto 文件；`grpc-transcode` 因此不开放 |
+| `plugin_configs` | 原生资源 | M2.7 Phase 3 起可作为受控原生资源托管；路由经字段补丁 `plugin_config_id` 引用（ADR-0034） |
+| `services` | 原生资源 | M2.7 Phase 3 起可作为受控原生资源托管；路由经字段补丁 `service_id` 引用（ADR-0034） |
+| `protos` | 原生资源 | M2.7 Phase 3 起托管 proto；`grpc-transcode` 经 `proto_id` 引用（ADR-0034） |
 | `secrets` | 否 | 不托管密钥管理器；外部 secret 由部署侧负责 |
 | `plugin_metadata` | 是 | 部署级插件元数据，随草稿/发布/补偿/观测/漂移/克隆/回滚；无 labels，按“部署即实例”全量托管（ADR-0031） |
 | `graphql_cost_decorations` | 否 | 3.21 新增子资源，不在本期范围 |
@@ -50,9 +50,9 @@
 | `priority` | 是 | 整数 |
 | `enable_websocket` | 是 | WebSocket 开关 |
 | `status` | 部分 | 停用路由不编译；启用的路由固定 `status=1` |
-| `timeout` | 否 | 超时统一在上游集群配置 |
-| `service_id` / `plugin_config_id` | 否 | 不使用 service/plugin_config |
-| `script` / `script_id` / `filter_func` | 否 | 执行任意 Lua，拒绝 |
+| `timeout` | 补丁 | 受管模型不编辑；可经原生字段补丁设置，随发布合并 |
+| `service_id` / `plugin_config_id` | 补丁 | 经原生字段补丁引用原生 service/plugin_config；引用目标必须存在 |
+| `script` / `script_id` / `filter_func` | 否 | 执行任意 Lua，拒绝；字段补丁与原生资源也阻断 |
 
 ## 上游字段
 
@@ -126,7 +126,7 @@
 | `body-transformer` | 请求与响应变换 | schema 驱动 |
 | `fault-injection` | 请求与响应变换 | 类型化 |
 | `degraphql` | 请求与响应变换 | schema 驱动 |
-| `grpc-transcode` | 请求与响应变换 | 不开放（依赖未托管的 protos） |
+| `grpc-transcode` | 请求与响应变换 | schema 驱动（`proto_id` 必须指向本部署原生 proto，受管路由还要求 gRPC 上游） |
 | `grpc-web` | 请求与响应变换 | schema 驱动 |
 | `proxy-cache` | 缓存与压缩 | 类型化 |
 | `graphql-proxy-cache` | 缓存与压缩 | schema 驱动 |
@@ -187,7 +187,7 @@
 | `azure-functions` | 外部函数与代码执行 | 不开放 |
 | `openapi-to-mcp` | 外部函数与代码执行 | 不开放 |
 
-统计：类型化 24（含 `proxy-rewrite` 系统段）、schema 驱动 49（含依赖外部 WAF 的 `chaitin-waf`）、系统生成 4、不开放（身份链路覆盖）17、不开放 15（含依赖未托管 protos 的 `grpc-transcode`）。
+统计：类型化 24（含 `proxy-rewrite` 系统段）、schema 驱动 50（含依赖外部 WAF 的 `chaitin-waf` 与依赖原生 proto 的 `grpc-transcode`）、系统生成 4、不开放（身份链路覆盖）17、不开放 14。
 
 ### 插件位置与依赖
 
@@ -235,10 +235,10 @@
 
 ## 明确不做
 
-> 2026-11-27 规划：`services`、`plugin_configs`、`protos` 与原始 JSON 的「否」将由 [ADR-0034](adr/0034-native-resources-and-field-patches.md) 的原生资源/字段补丁修订；`grpc-transcode` 随原生 `proto` 开放；`secrets` 后续评估。以下列表描述当前能力。
+> 2026-11-28 更新：`services`、`plugin_configs`、`protos` 已由 [ADR-0034](adr/0034-native-resources-and-field-patches.md) 的原生资源托管（高级模式）；受管资源的未建模字段可经字段补丁发布；`grpc-transcode` 随原生 `proto` 开放；`secrets` 后续评估。原始 APISIX JSON 与任意 Lua 仍不开放。
 
-- 多租户、LDAP/SAML/SCIM 联邦、原始 APISIX JSON 编辑、任意 Lua 脚本。
-- 应用级 `plugin_config` 继承、`services` 对象、`protos`、`secrets`；`plugin_metadata` 由 M2.6 托管，见 [ADR-0031](adr/0031-manage-plugin-metadata.md)。
+- 多租户、LDAP/SAML/SCIM 联邦、原始 APISIX JSON 编辑、任意 Lua 脚本（`script`/`script_id`/`filter_func` 在补丁与原生资源中同样阻断）。
+- 应用级 `plugin_config` 继承、`secrets`；`services`、`plugin_configs`、`protos` 以原生资源形式受控托管，`plugin_metadata` 由 M2.6 托管，见 [ADR-0031](adr/0031-manage-plugin-metadata.md) 与 [ADR-0034](adr/0034-native-resources-and-field-patches.md)。
 - `session` 保护类型（M5）、审计查询页与指标页（M4）、WAF 策略管理（M7）。
 - ACME HTTP-01（只做 DNS-01）、证书吊销列表（以替换/过期为主）。
 - L4 TLS 终止与客户端证书校验（部署配置能力，不由面板管理）。

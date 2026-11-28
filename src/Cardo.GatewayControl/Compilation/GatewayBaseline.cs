@@ -183,9 +183,44 @@ public static class GatewayBaseline
                     ["plugin"] = x.PluginName,
                     ["body"] = JsonNode.Parse(x.Body),
                 })),
+            ["resourcePatches"] = Array(input.ResourcePatches
+                .OrderBy(x => x.Kind, StringComparer.Ordinal)
+                .ThenBy(x => x.ResourceId, StringComparer.Ordinal)
+                .Select(x => new JsonObject
+                {
+                    ["kind"] = x.Kind,
+                    ["resourceId"] = x.ResourceId,
+                    ["patch"] = Parse(x.Patch),
+                })),
+            ["nativeResources"] = Array(input.NativeResources
+                .OrderBy(x => x.Kind, StringComparer.Ordinal)
+                .ThenBy(x => x.ResourceId, StringComparer.Ordinal)
+                .Select(x => new JsonObject
+                {
+                    ["kind"] = x.Kind,
+                    ["resourceId"] = x.ResourceId,
+                    ["body"] = Parse(x.Body),
+                    ["enabled"] = x.Enabled,
+                    ["secretFields"] = Strings(
+                        (input.NativeSecrets.GetValueOrDefault(x.Id) ?? [])
+                        .Select(s => s.FieldPath)
+                        .OrderBy(x => x, StringComparer.Ordinal)),
+                })),
         };
 
         return ResourceNormalizer.Serialize(root);
+    }
+
+    private static JsonNode Parse(string json)
+    {
+        try
+        {
+            return JsonNode.Parse(json) ?? new JsonObject();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return new JsonObject();
+        }
     }
 
     private static int PairCount(string pairs)

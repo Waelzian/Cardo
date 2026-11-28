@@ -86,6 +86,17 @@ public sealed class GlobalPluginService(
         row.UpdatedAt = now;
         row.UpdatedBy = actor.Id;
 
+        if (plugins.Count == 0)
+        {
+            // 全局插件清空后编译不再产生 global_rule，补丁目标也随之消失。
+            await ResourcePatchCleanup.RemoveAsync(
+                db,
+                deploymentId,
+                SnapshotResourceKinds.GlobalRule,
+                deploymentId.ToString(),
+                cancellationToken);
+        }
+
         try
         {
             await db.SaveChangesAsync(cancellationToken);

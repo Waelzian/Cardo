@@ -160,6 +160,12 @@ public sealed class ClusterService(
         }
 
         db.GatewayUpstreamClusters.Remove(cluster);
+        await ResourcePatchCleanup.RemoveAsync(
+            db,
+            cluster.DeploymentId,
+            SnapshotResourceKinds.Upstream,
+            cluster.Id.ToString(),
+            cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await WriteAuditAsync("gateway.upstream.deleted", id, actor, cancellationToken);
     }

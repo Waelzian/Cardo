@@ -21,6 +21,7 @@ public sealed record DeploymentSummary(
     DateTimeOffset? StreamProbedAt,
     string IdentityMode,
     bool UnsafePluginsEnabled,
+    bool NativeResourcesEnabled,
     string LastHealthStatus,
     int? LastHealthLatencyMs,
     string? LastHealthError,
@@ -92,4 +93,6 @@ public sealed record CloneResponse(
     int Consumers,
     int ConsumerGroups,
     int GlobalPlugins,
-    int PluginMetadata);
+    int PluginMetadata,
+    int NativeResources,
+    int ResourcePatches);

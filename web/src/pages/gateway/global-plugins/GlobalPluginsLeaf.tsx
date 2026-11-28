@@ -2,6 +2,7 @@ import type { DeploymentPluginCatalog, GlobalPlugins } from "@/api/types";
 import { DetailLeaf } from "@/components/layout/DetailLeaf";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
+import { AdvancedPatchButton } from "../shared/AdvancedPatchButton";
 import { shortHash } from "../shared/gatewayFormat";
 
 export function GlobalPluginsLeaf({
@@ -10,12 +11,14 @@ export function GlobalPluginsLeaf({
   catalog,
   typedCount,
   schemaCount,
+  canWrite,
 }: {
   deploymentName: string;
   data: GlobalPlugins | null;
   catalog: DeploymentPluginCatalog | null;
   typedCount: number;
   schemaCount: number;
+  canWrite: boolean;
 }) {
   const { t, lang } = useI18n();
   const plugins = Object.keys(data?.plugins ?? {});
@@ -62,6 +65,16 @@ export function GlobalPluginsLeaf({
       </dl>
 
       <p className="hint">{t("gateway.globalPlugins.systemHint")}</p>
+
+      {canWrite && data && plugins.length > 0 ? (
+        <div className="leaf-actions">
+          <AdvancedPatchButton
+            deploymentId={data.deploymentId}
+            kind="global_rule"
+            resourceId={data.deploymentId}
+          />
+        </div>
+      ) : null}
 
       <h3>{t("gateway.globalPlugins.configuredTitle")}</h3>
       {plugins.length === 0 ? (

@@ -12,7 +12,8 @@ public static class ObservedSanitizer
     public static JsonNode Sanitize(
         string kind,
         JsonNode body,
-        IReadOnlyDictionary<string, JsonObject> pluginSchemas)
+        IReadOnlyDictionary<string, JsonObject> pluginSchemas,
+        IReadOnlyList<string>? secretPaths = null)
     {
         var clone = (JsonObject)body.DeepClone();
         clone.Remove("create_time");
@@ -23,6 +24,16 @@ public static class ObservedSanitizer
             clone.Remove("key");
             clone.Remove("keys");
             return clone;
+        }
+
+        // 原生资源的密钥路径由用户标注；APISIX 读回的是明文，入库前替换为通用占位符。
+        // 凭据的 key 走下面的指纹逻辑，先替换会破坏指纹比对。
+        if (kind != SnapshotResourceKinds.Credential)
+        {
+            foreach (var path in secretPaths ?? [])
+            {
+                SecretPaths.Set(clone, path, SecretMarker.Generic);
+            }
         }
 
         if (kind == SnapshotResourceKinds.PluginMetadata)
@@ -57,9 +68,11 @@ public static class ObservedSanitizer
                 var schema = pluginSchemas.GetValueOrDefault(pair.Key);
 
                 // 既非类型化又无 schema：不知道哪些字段是密钥，整体脱敏而不是把明文写进观测。
+                // 身份覆盖插件没有探测 schema，但有静态密钥字段表，按密钥脱敏后仍可比较。
                 if (schema is null
                     && PluginCatalog.Find(pair.Key) is null
-                    && !PluginSupport.IsSystemGenerated(pair.Key))
+                    && !PluginSupport.IsSystemGenerated(pair.Key)
+                    && !PluginSupport.IsIdentityCovered(pair.Key))
                 {
                     plugins[pair.Key] = new JsonObject { ["_cardo_redacted"] = true };
                     continue;

@@ -138,6 +138,42 @@ public sealed class GatewayCompilationService(
             }
         }
 
+        var resourcePatches = await db.GatewayResourcePatches
+            .AsNoTracking()
+            .Where(x => x.DeploymentId == deploymentId)
+            .ToListAsync(cancellationToken);
+
+        var nativeResources = await db.GatewayNativeResources
+            .Include(x => x.Secrets)
+            .AsNoTracking()
+            .Where(x => x.DeploymentId == deploymentId)
+            .ToListAsync(cancellationToken);
+
+        var nativeSecrets = new Dictionary<Guid, IReadOnlyList<NativeSecretValue>>();
+
+        foreach (var native in nativeResources)
+        {
+            var values = new List<NativeSecretValue>();
+
+            foreach (var secret in native.Secrets)
+            {
+                try
+                {
+                    values.Add(new NativeSecretValue(
+                        secret.FieldPath,
+                        protector.UnprotectPluginSecret(secret.Ciphertext)));
+                }
+                catch (CryptographicException)
+                {
+                    throw BusinessErrorException.Conflict(
+                        "native_secret_unreadable",
+                        $"原生资源 {native.Kind} {native.ResourceId} 的密钥 {secret.FieldPath} 无法解密；请重新填写该字段。");
+                }
+            }
+
+            nativeSecrets[native.Id] = values;
+        }
+
         return compiler.Compile(new GatewayCompileInput(
             deploymentId,
             deployment.IdentityMode,
@@ -161,6 +197,10 @@ public sealed class GatewayCompilationService(
             pluginSchemas.Http,
             pluginSchemas.Stream,
             pluginSecrets,
-            policy));
+            policy,
+            deployment.NativeResourcesEnabled,
+            resourcePatches,
+            nativeResources,
+            nativeSecrets));
     }
 }

@@ -16,6 +16,9 @@ public static class ApisixResourceKinds
     public const string ConsumerGroup = "consumer_groups";
     public const string GlobalRule = "global_rules";
     public const string PluginMetadata = "plugin_metadata";
+    public const string Service = "services";
+    public const string PluginConfig = "plugin_configs";
+    public const string Proto = "protos";
 
     /// <summary>Admin API 中的路径段。credential 的 resourceId 是 username/credentialId。</summary>
     public static string Path(string kind, string? resourceId = null) => kind switch
@@ -28,6 +31,9 @@ public static class ApisixResourceKinds
         ConsumerGroup or "consumer_group" => "consumer_groups",
         GlobalRule or "global_rule" => "global_rules",
         PluginMetadata or "plugin_metadata" => "plugin_metadata",
+        Service or "service" => "services",
+        PluginConfig or "plugin_config" => "plugin_configs",
+        Proto or "proto" => "protos",
         Credential or "credential" => CredentialPath(resourceId),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "未知的 APISIX 资源类型。"),
     };

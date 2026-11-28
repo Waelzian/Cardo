@@ -144,6 +144,8 @@ public sealed class ChangesetService(
         ("routeBinding", "bindings", "id"),
         ("globalPlugin", "globalPlugins", "name"),
         ("pluginMetadata", "pluginMetadata", "plugin"),
+        ("nativeResource", "nativeResources", "resourceId"),
+        ("resourcePatch", "resourcePatches", "resourceId"),
     ];
 
     private static int KindOrder(string kind) => kind switch
@@ -159,7 +161,9 @@ public sealed class ChangesetService(
         "routeBinding" => 8,
         "globalPlugin" => 9,
         "pluginMetadata" => 10,
-        _ => 11,
+        "nativeResource" => 11,
+        "resourcePatch" => 12,
+        _ => 13,
     };
 
     /// <summary>
@@ -225,8 +229,10 @@ public sealed class ChangesetService(
 
         foreach (var item in array.OfType<JsonObject>())
         {
-            // 旧 baseline 的 pluginMetadata 只有 plugin 字段，没有 id。
-            var id = item["id"]?.GetValue<string>() ?? item["plugin"]?.GetValue<string>();
+            // 旧 baseline 的 pluginMetadata 只有 plugin 字段，没有 id；原生资源/补丁用 resourceId 作键。
+            var id = item["id"]?.GetValue<string>()
+                     ?? item["plugin"]?.GetValue<string>()
+                     ?? item["resourceId"]?.GetValue<string>();
             if (id is not null)
             {
                 result[id] = item;

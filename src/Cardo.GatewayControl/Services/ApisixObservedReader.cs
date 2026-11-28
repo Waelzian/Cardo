@@ -1,8 +1,10 @@
 using System.Text.Json.Nodes;
+using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Apisix;
 using Cardo.GatewayControl.Compilation;
 using Cardo.GatewayControl.Stores;
+using Microsoft.EntityFrameworkCore;
 
 namespace Cardo.GatewayControl.Services;
 
@@ -14,9 +16,9 @@ public sealed record ObservedState(
 
 /// <summary>
 /// 读取部署当前受管资源（Viewer key，分页），只保留 managed-by=cardo 的资源。
-/// SSL 私钥、凭据 key 与插件 encrypt_fields 在返回前脱敏为指纹。
+/// SSL 私钥、凭据 key、插件 encrypt_fields 与原生资源密钥在返回前脱敏为占位符。
 /// </summary>
-public sealed class ApisixObservedReader(ApisixAdminClient apisix)
+public sealed class ApisixObservedReader(ApisixAdminClient apisix, CardoDbContext db)
 {
     public async Task<Dictionary<string, ObservedState>> ReadAsync(
         ApisixConnection connection,
@@ -25,15 +27,19 @@ public sealed class ApisixObservedReader(ApisixAdminClient apisix)
         CancellationToken cancellationToken)
     {
         var result = new Dictionary<string, ObservedState>(StringComparer.Ordinal);
+        var secretPaths = await LoadNativeSecretPathsAsync(deploymentId, cancellationToken);
 
-        await AddListAsync(connection, deploymentId, ApisixResourceKinds.Upstream, SnapshotResourceKinds.Upstream, pluginSchemas, result, cancellationToken);
-        await AddListAsync(connection, deploymentId, ApisixResourceKinds.Route, SnapshotResourceKinds.Route, pluginSchemas, result, cancellationToken);
-        await AddListAsync(connection, deploymentId, ApisixResourceKinds.StreamRoute, SnapshotResourceKinds.StreamRoute, pluginSchemas, result, cancellationToken, tolerateMissing: true);
-        await AddListAsync(connection, deploymentId, ApisixResourceKinds.Ssl, SnapshotResourceKinds.Ssl, pluginSchemas, result, cancellationToken);
-        await AddListAsync(connection, deploymentId, ApisixResourceKinds.ConsumerGroup, SnapshotResourceKinds.ConsumerGroup, pluginSchemas, result, cancellationToken);
-        await AddListAsync(connection, deploymentId, ApisixResourceKinds.PluginMetadata, SnapshotResourceKinds.PluginMetadata, pluginSchemas, result, cancellationToken, tolerateMissing: true);
-        await AddGlobalRuleAsync(connection, deploymentId, pluginSchemas, result, cancellationToken);
-        await AddConsumersAsync(connection, deploymentId, pluginSchemas, result, cancellationToken);
+        await AddListAsync(connection, deploymentId, ApisixResourceKinds.Upstream, SnapshotResourceKinds.Upstream, pluginSchemas, secretPaths, result, cancellationToken);
+        await AddListAsync(connection, deploymentId, ApisixResourceKinds.Route, SnapshotResourceKinds.Route, pluginSchemas, secretPaths, result, cancellationToken);
+        await AddListAsync(connection, deploymentId, ApisixResourceKinds.StreamRoute, SnapshotResourceKinds.StreamRoute, pluginSchemas, secretPaths, result, cancellationToken, tolerateMissing: true);
+        await AddListAsync(connection, deploymentId, ApisixResourceKinds.Ssl, SnapshotResourceKinds.Ssl, pluginSchemas, secretPaths, result, cancellationToken);
+        await AddListAsync(connection, deploymentId, ApisixResourceKinds.ConsumerGroup, SnapshotResourceKinds.ConsumerGroup, pluginSchemas, secretPaths, result, cancellationToken);
+        await AddListAsync(connection, deploymentId, ApisixResourceKinds.PluginMetadata, SnapshotResourceKinds.PluginMetadata, pluginSchemas, secretPaths, result, cancellationToken, tolerateMissing: true);
+        await AddListAsync(connection, deploymentId, ApisixResourceKinds.Service, SnapshotResourceKinds.Service, pluginSchemas, secretPaths, result, cancellationToken);
+        await AddListAsync(connection, deploymentId, ApisixResourceKinds.PluginConfig, SnapshotResourceKinds.PluginConfig, pluginSchemas, secretPaths, result, cancellationToken);
+        await AddListAsync(connection, deploymentId, ApisixResourceKinds.Proto, SnapshotResourceKinds.Proto, pluginSchemas, secretPaths, result, cancellationToken);
+        await AddGlobalRuleAsync(connection, deploymentId, pluginSchemas, secretPaths, result, cancellationToken);
+        await AddConsumersAsync(connection, deploymentId, pluginSchemas, secretPaths, result, cancellationToken);
 
         return result;
     }
@@ -53,12 +59,34 @@ public sealed class ApisixObservedReader(ApisixAdminClient apisix)
         return clone;
     }
 
+    private async Task<Dictionary<string, IReadOnlyList<string>>> LoadNativeSecretPathsAsync(
+        Guid deploymentId,
+        CancellationToken cancellationToken)
+    {
+        var rows = await db.GatewayNativeResources
+            .AsNoTracking()
+            .Where(x => x.DeploymentId == deploymentId)
+            .Select(x => new
+            {
+                x.Kind,
+                x.ResourceId,
+                Paths = x.Secrets.Select(s => s.FieldPath).ToList(),
+            })
+            .ToListAsync(cancellationToken);
+
+        return rows.ToDictionary(
+            x => Key(x.Kind, x.ResourceId),
+            x => (IReadOnlyList<string>)x.Paths,
+            StringComparer.Ordinal);
+    }
+
     private async Task AddListAsync(
         ApisixConnection connection,
         Guid deploymentId,
         string apiKind,
         string kind,
         PluginSchemaSet pluginSchemas,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> secretPaths,
         Dictionary<string, ObservedState> result,
         CancellationToken cancellationToken,
         bool tolerateMissing = false)
@@ -89,7 +117,8 @@ public sealed class ApisixObservedReader(ApisixAdminClient apisix)
                 ObservedSanitizer.Sanitize(
                     kind,
                     resource.Value,
-                    pluginSchemas.Select(kind == SnapshotResourceKinds.StreamRoute)),
+                    pluginSchemas.Select(kind == SnapshotResourceKinds.StreamRoute),
+                    secretPaths.GetValueOrDefault(Key(kind, resource.ResourceId))),
                 resource.ModifiedIndex);
         }
     }
@@ -98,6 +127,7 @@ public sealed class ApisixObservedReader(ApisixAdminClient apisix)
         ApisixConnection connection,
         Guid deploymentId,
         PluginSchemaSet pluginSchemas,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> secretPaths,
         Dictionary<string, ObservedState> result,
         CancellationToken cancellationToken)
     {
@@ -115,7 +145,11 @@ public sealed class ApisixObservedReader(ApisixAdminClient apisix)
         result[Key(SnapshotResourceKinds.GlobalRule, deploymentId.ToString())] = new ObservedState(
             SnapshotResourceKinds.GlobalRule,
             deploymentId.ToString(),
-            ObservedSanitizer.Sanitize(SnapshotResourceKinds.GlobalRule, read.Value, pluginSchemas.Http),
+            ObservedSanitizer.Sanitize(
+                SnapshotResourceKinds.GlobalRule,
+                read.Value,
+                pluginSchemas.Http,
+                secretPaths.GetValueOrDefault(Key(SnapshotResourceKinds.GlobalRule, deploymentId.ToString()))),
             read.ModifiedIndex);
     }
 
@@ -123,6 +157,7 @@ public sealed class ApisixObservedReader(ApisixAdminClient apisix)
         ApisixConnection connection,
         Guid deploymentId,
         PluginSchemaSet pluginSchemas,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> secretPaths,
         Dictionary<string, ObservedState> result,
         CancellationToken cancellationToken)
     {

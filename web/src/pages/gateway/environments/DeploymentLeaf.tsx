@@ -78,6 +78,11 @@ export function DeploymentLeaf({
                 {t("gateway.security.unsafeEnabledTag")}
               </span>
             ) : null}
+            {deployment.nativeResourcesEnabled ? (
+              <span className="tag" style={{ marginLeft: 7 }}>
+                {t("gateway.environments.nativeTag")}
+              </span>
+            ) : null}
           </dd>
         </div>
         <div>

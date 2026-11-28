@@ -8,8 +8,10 @@ public static class GatewayLabels
     public const string Deployment = "cardo-deployment";
     public const string Id = "cardo-id";
     public const string Application = "cardo-app";
+    public const string Owner = "cardo-owner";
 
     public const string ManagedByValue = "cardo";
+    public const string OwnerNativeValue = "native";
 
     public static Dictionary<string, string> For(string kind, Guid deploymentId, Guid resourceId)
         => new(StringComparer.Ordinal)

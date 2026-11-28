@@ -52,6 +52,9 @@ public sealed class GatewayCompiler
         }
 
         GatewayObjectCompiler.CompileAll(context);
+        PatchMerger.ApplyAll(context);
+        NativeResourceCompiler.CompileAll(context);
+        GatewayReferenceValidator.Validate(context);
 
         foreach (var cluster in input.Clusters)
         {

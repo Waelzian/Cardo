@@ -242,6 +242,12 @@ public sealed class RouteService(
         var route = await FindAsync(id, cancellationToken);
         db.GatewayRouteConsumerBindings.RemoveRange(route.ConsumerBindings);
         db.GatewayRoutes.Remove(route);
+        await ResourcePatchCleanup.RemoveAsync(
+            db,
+            route.DeploymentId,
+            route.Kind == RouteKinds.Stream ? SnapshotResourceKinds.StreamRoute : SnapshotResourceKinds.Route,
+            route.Id.ToString(),
+            cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await WriteAuditAsync("gateway.route.deleted", id, actor, cancellationToken);
     }

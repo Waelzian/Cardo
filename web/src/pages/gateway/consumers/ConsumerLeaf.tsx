@@ -2,6 +2,7 @@ import type { GatewayConsumer } from "@/api/types";
 import { DetailLeaf } from "@/components/layout/DetailLeaf";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
+import { AdvancedPatchButton } from "../shared/AdvancedPatchButton";
 
 export function ConsumerLeaf({
   consumer,
@@ -62,6 +63,11 @@ export function ConsumerLeaf({
           <button type="button" className="btn btn-small" onClick={onCredentials}>
             {t("gateway.consumers.credentials")}
           </button>
+          <AdvancedPatchButton
+            deploymentId={consumer.deploymentId}
+            kind="consumer"
+            resourceId={consumer.username}
+          />
           <button type="button" className="btn btn-small btn-quiet" onClick={onDelete}>
             {t("common.delete")}
           </button>

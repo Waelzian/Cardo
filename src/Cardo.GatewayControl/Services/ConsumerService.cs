@@ -168,6 +168,12 @@ public sealed class ConsumerService(
 
         var deploymentId = consumer.DeploymentId;
         db.GatewayConsumers.Remove(consumer);
+        await ResourcePatchCleanup.RemoveAsync(
+            db,
+            deploymentId,
+            SnapshotResourceKinds.Consumer,
+            consumer.Username,
+            cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         credentialSync.Notify(deploymentId);
         await WriteAuditAsync("gateway.consumer.deleted", id, actor, cancellationToken);

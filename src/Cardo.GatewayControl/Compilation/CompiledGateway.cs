@@ -29,7 +29,14 @@ public sealed record GatewayCompileInput(
     IReadOnlyDictionary<string, JsonObject> PluginSchemas,
     IReadOnlyDictionary<string, JsonObject> StreamPluginSchemas,
     IReadOnlyDictionary<string, string> PluginSecrets,
-    PluginPolicySnapshot Policy);
+    PluginPolicySnapshot Policy,
+    bool NativeResourcesEnabled,
+    IReadOnlyList<GatewayResourcePatch> ResourcePatches,
+    IReadOnlyList<GatewayNativeResource> NativeResources,
+    IReadOnlyDictionary<Guid, IReadOnlyList<NativeSecretValue>> NativeSecrets);
+
+/// <summary>原生资源密文解密后的值；编译期合并为 CompiledSecret。</summary>
+public sealed record NativeSecretValue(string FieldPath, string Value);
 
 /// <summary>编译期产生的密钥；只进入 snapshot_secrets，不进入快照 body。</summary>
 public sealed record CompiledSecret(string Kind, string ResourceId, string FieldPath, string Value)

@@ -417,3 +417,19 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 30px;
   }
 }
+
+/* 原生资源正文预览：与插件 JSON 输入同一个深石墨井，不引入新的卡片语言。 */
+.native-body {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--ink-2);
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

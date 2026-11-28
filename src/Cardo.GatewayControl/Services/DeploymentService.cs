@@ -443,6 +443,7 @@ public sealed class DeploymentService(
             deployment.StreamProbedAt,
             deployment.IdentityMode,
             deployment.UnsafePluginsEnabled,
+            deployment.NativeResourcesEnabled,
             deployment.LastHealthStatus,
             deployment.LastHealthLatencyMs,
             deployment.LastHealthError,

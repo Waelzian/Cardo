@@ -267,6 +267,12 @@ public sealed class CertificateService(
         await usage.EnsureDeleteAllowedAsync(certificate, cancellationToken);
 
         db.GatewayCertificates.Remove(certificate);
+        await ResourcePatchCleanup.RemoveAsync(
+            db,
+            certificate.DeploymentId,
+            SnapshotResourceKinds.Ssl,
+            certificate.Id.ToString(),
+            cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await WriteAuditAsync("gateway.certificate.deleted", id, actor, cancellationToken);
     }

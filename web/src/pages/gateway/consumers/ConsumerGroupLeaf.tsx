@@ -2,6 +2,7 @@ import type { GatewayConsumerGroup } from "@/api/types";
 import { DetailLeaf } from "@/components/layout/DetailLeaf";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
+import { AdvancedPatchButton } from "../shared/AdvancedPatchButton";
 
 export function ConsumerGroupLeaf({
   group,
@@ -50,6 +51,11 @@ export function ConsumerGroupLeaf({
           <button type="button" className="btn btn-small" onClick={onEdit}>
             {t("common.edit")}
           </button>
+          <AdvancedPatchButton
+            deploymentId={group.deploymentId}
+            kind="consumer_group"
+            resourceId={group.id}
+          />
           <button type="button" className="btn btn-small btn-quiet" onClick={onDelete}>
             {t("common.delete")}
           </button>

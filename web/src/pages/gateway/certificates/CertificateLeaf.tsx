@@ -2,6 +2,7 @@ import type { GatewayCertificate } from "@/api/types";
 import { DetailLeaf } from "@/components/layout/DetailLeaf";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
+import { AdvancedPatchButton } from "../shared/AdvancedPatchButton";
 import { useGatewayLabels } from "../shared/gatewayFormat";
 import { certificateDaysLeft, certificateHosts, certificateStage, certificateStatus } from "./certificateFormat";
 
@@ -174,6 +175,11 @@ export function CertificateLeaf({
                 : t("gateway.certificates.renew")}
             </button>
           ) : null}
+          <AdvancedPatchButton
+            deploymentId={certificate.deploymentId}
+            kind="ssl"
+            resourceId={certificate.id}
+          />
           <button type="button" className="btn btn-small btn-quiet" onClick={onDelete}>
             {t("common.delete")}
           </button>

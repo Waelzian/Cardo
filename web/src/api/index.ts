@@ -25,6 +25,8 @@ export {
   pluginPacksApi,
   pluginOverridesApi,
   unsafePluginsApi,
+  nativeResourcesApi,
+  resourcePatchesApi,
   gatewayResourcesApi,
   type PagedQuery,
   type EnvironmentPayload,

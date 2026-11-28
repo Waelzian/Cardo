@@ -123,7 +123,8 @@ public sealed class ReleaseCompensation(
                                   step.Kind!,
                                   readBack.Value,
                                   pluginSchemas.Select(
-                                      step.Kind == SnapshotResourceKinds.StreamRoute)));
+                                      step.Kind == SnapshotResourceKinds.StreamRoute),
+                                  SecretPathsOf(step.BeforeSecrets)));
 
                     compensation.CompensationStatus = confirmed
                         ? CompensationStatuses.Succeeded
@@ -209,8 +210,23 @@ public sealed class ReleaseCompensation(
         SnapshotResourceKinds.ConsumerGroup => ApisixResourceKinds.ConsumerGroup,
         SnapshotResourceKinds.GlobalRule => ApisixResourceKinds.GlobalRule,
         SnapshotResourceKinds.PluginMetadata => ApisixResourceKinds.PluginMetadata,
+        SnapshotResourceKinds.Service => ApisixResourceKinds.Service,
+        SnapshotResourceKinds.PluginConfig => ApisixResourceKinds.PluginConfig,
+        SnapshotResourceKinds.Proto => ApisixResourceKinds.Proto,
         _ => ApisixResourceKinds.Upstream,
     };
+
+    private IReadOnlyList<string> SecretPathsOf(string? sealedSecrets)
+    {
+        try
+        {
+            return OpenSecrets(sealedSecrets).Keys.ToList();
+        }
+        catch (InvalidOperationException)
+        {
+            return [];
+        }
+    }
 
     private IReadOnlyList<string> SecretValues(string? sealedSecrets)
     {

@@ -1,6 +1,6 @@
 # 原生字段补丁与原生资源
 
-> 状态：accepted（2026-11-27）。修订 ADR-0026「不使用 service/plugin_config、不暴露原始 JSON」的边界。
+> 状态：accepted（2026-11-27）。已按 [M2.7 Phase 3](../M2.7-Phase3-方案.md) 实施（2026-11-28）。修订 ADR-0026「不使用 service/plugin_config、不暴露原始 JSON」的边界。
 
 ## 背景
 

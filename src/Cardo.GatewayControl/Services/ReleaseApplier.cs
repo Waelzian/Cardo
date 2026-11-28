@@ -281,7 +281,8 @@ public sealed class ReleaseApplier(
             var sanitized = ObservedSanitizer.Sanitize(
                 operation.Resource.Kind,
                 live.Value,
-                schemas.Select(operation.Resource.Kind == SnapshotResourceKinds.StreamRoute));
+                schemas.Select(operation.Resource.Kind == SnapshotResourceKinds.StreamRoute),
+                operation.AfterSecrets.Select(x => x.FieldPath).ToList());
 
             if (operation.After is not null && ApisixVerification.MatchesManaged(operation.After, sanitized))
             {

@@ -215,6 +215,12 @@ public sealed class ConsumerGroupService(
         }
 
         db.GatewayConsumerGroups.Remove(group);
+        await ResourcePatchCleanup.RemoveAsync(
+            db,
+            group.DeploymentId,
+            SnapshotResourceKinds.ConsumerGroup,
+            group.Id.ToString(),
+            cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await WriteAuditAsync("gateway.consumer_group.deleted", id, actor, cancellationToken);
     }

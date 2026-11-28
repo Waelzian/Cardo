@@ -3,6 +3,7 @@ import { DetailLeaf } from "@/components/layout/DetailLeaf";
 import { StatusMark } from "@/components/ui/StatusMark";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
+import { AdvancedPatchButton } from "../shared/AdvancedPatchButton";
 import type { NamedProperty, PluginJsonSchema } from "../shared/plugins/pluginSchema";
 import { usePluginCopy } from "../shared/plugins/usePluginCopy";
 
@@ -13,6 +14,7 @@ export function PluginMetadataLeaf({
   fields,
   probedAt,
   deploymentName,
+  deploymentId,
   canWrite,
   onEdit,
   onDelete,
@@ -22,6 +24,7 @@ export function PluginMetadataLeaf({
   fields: NamedProperty[];
   probedAt: string | null;
   deploymentName: string;
+  deploymentId: string;
   canWrite: boolean;
   onEdit: () => void;
   onDelete: () => void;
@@ -68,6 +71,11 @@ export function PluginMetadataLeaf({
             >
               {t("gateway.pluginMetadata.delete")}
             </button>
+            <AdvancedPatchButton
+              deploymentId={deploymentId}
+              kind="plugin_metadata"
+              resourceId={current.plugin}
+            />
           </div>
 
           {!canWrite ? <p className="hint">{t("gateway.pluginMetadata.readOnly")}</p> : null}

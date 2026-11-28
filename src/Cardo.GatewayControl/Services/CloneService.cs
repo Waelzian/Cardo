@@ -75,7 +75,7 @@ public sealed class CloneService(
             now,
             schemas.Http,
             cancellationToken);
-        var routeCount = await CopyRoutesAsync(
+        var (routeCount, routeMap) = await CopyRoutesAsync(
             source.Id,
             target.Id,
             actor,
@@ -101,6 +101,31 @@ public sealed class CloneService(
             now,
             cancellationToken);
 
+        var idMap = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        AddMap(idMap, SnapshotResourceKinds.Ssl, certificateMap);
+        AddMap(idMap, SnapshotResourceKinds.Upstream, clusterMap);
+        AddMap(idMap, SnapshotResourceKinds.ConsumerGroup, groupMap);
+        AddMap(idMap, SnapshotResourceKinds.Route, routeMap);
+        AddMap(idMap, SnapshotResourceKinds.StreamRoute, routeMap);
+        idMap[$"{SnapshotResourceKinds.GlobalRule}:{source.Id}"] = target.Id.ToString();
+
+        var nativeCount = await CopyNativeResourcesAsync(
+            source.Id,
+            target.Id,
+            actor,
+            now,
+            cancellationToken);
+        var patchCount = await CopyResourcePatchesAsync(
+            source.Id,
+            target.Id,
+            actor,
+            now,
+            idMap,
+            cancellationToken);
+
+        target.NativeResourcesEnabled = source.NativeResourcesEnabled;
+
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
@@ -115,6 +140,8 @@ public sealed class CloneService(
                 source_deployment_id = source.Id,
                 target_deployment_id = target.Id,
                 routes = routeCount,
+                native_resources = nativeCount,
+                resource_patches = patchCount,
             }),
             actor.IpAddress,
             cancellationToken);
@@ -130,7 +157,20 @@ public sealed class CloneService(
             consumerMap.Count,
             groupMap.Count,
             globalCount,
-            metadataCount);
+            metadataCount,
+            nativeCount,
+            patchCount);
+    }
+
+    private static void AddMap(
+        Dictionary<string, string> idMap,
+        string kind,
+        Dictionary<Guid, Guid> map)
+    {
+        foreach (var pair in map)
+        {
+            idMap[$"{kind}:{pair.Key}"] = pair.Value.ToString();
+        }
     }
 
     private async Task EnsureTargetEmptyAsync(Guid targetId, CancellationToken cancellationToken)
@@ -142,7 +182,9 @@ public sealed class CloneService(
                                || await db.GatewayConsumers.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
                                || await db.GatewayConsumerGroups.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
                                || await db.GatewayGlobalPlugins.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
-                               || await db.GatewayPluginMetadata.AnyAsync(x => x.DeploymentId == targetId, cancellationToken);
+                               || await db.GatewayPluginMetadata.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
+                               || await db.GatewayNativeResources.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
+                               || await db.GatewayResourcePatches.AnyAsync(x => x.DeploymentId == targetId, cancellationToken);
 
         var hasHistory = await db.ConfigSnapshots.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
                          || await db.GatewayReleases.AnyAsync(x => x.DeploymentId == targetId, cancellationToken);
@@ -409,7 +451,7 @@ public sealed class CloneService(
         return (groupMap, consumerMap);
     }
 
-    private async Task<int> CopyRoutesAsync(
+    private async Task<(int Count, Dictionary<Guid, Guid> Map)> CopyRoutesAsync(
         Guid sourceId,
         Guid targetId,
         Actor actor,
@@ -427,6 +469,8 @@ public sealed class CloneService(
             .Where(x => x.DeploymentId == sourceId)
             .ToListAsync(cancellationToken);
 
+        var routeMap = new Dictionary<Guid, Guid>();
+
         foreach (var route in routes)
         {
             if (!applicationMap.TryGetValue(route.ApplicationId, out var applicationId))
@@ -437,6 +481,7 @@ public sealed class CloneService(
             }
 
             var newId = Guid.CreateVersion7();
+            routeMap[route.Id] = newId;
             var split = RouteModelJson.ParseTrafficSplit(route.TrafficSplit);
             var remappedSplit = new TrafficSplitSpec(split.Rules
                 .Select(rule => new TrafficSplitRuleSpec(
@@ -520,7 +565,7 @@ public sealed class CloneService(
             db.GatewayRoutes.Add(copy);
         }
 
-        return routes.Count;
+        return (routes.Count, routeMap);
     }
 
     private async Task<int> CopyGlobalPluginsAsync(
@@ -591,5 +636,87 @@ public sealed class CloneService(
         }
 
         return rows.Count;
+    }
+
+    private async Task<int> CopyNativeResourcesAsync(
+        Guid sourceId,
+        Guid targetId,
+        Actor actor,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var resources = await db.GatewayNativeResources
+            .Include(x => x.Secrets)
+            .Where(x => x.DeploymentId == sourceId)
+            .OrderBy(x => x.Kind)
+            .ThenBy(x => x.ResourceId)
+            .ToListAsync(cancellationToken);
+
+        foreach (var resource in resources)
+        {
+            var newId = Guid.CreateVersion7();
+
+            var copy = new GatewayNativeResource
+            {
+                Id = newId,
+                DeploymentId = targetId,
+                Kind = resource.Kind,
+                ResourceId = resource.ResourceId,
+                Body = resource.Body,
+                Hash = resource.Hash,
+                Dependencies = resource.Dependencies,
+                Enabled = resource.Enabled,
+                CreatedAt = now,
+                UpdatedAt = now,
+                CreatedBy = actor.Id,
+            };
+
+            foreach (var secret in resource.Secrets)
+            {
+                copy.Secrets.Add(new GatewayNativeResourceSecret
+                {
+                    Id = Guid.CreateVersion7(),
+                    NativeResourceId = newId,
+                    FieldPath = secret.FieldPath,
+                    Ciphertext = protector.ProtectPluginSecret(
+                        protector.UnprotectPluginSecret(secret.Ciphertext)),
+                    UpdatedAt = now,
+                });
+            }
+
+            db.GatewayNativeResources.Add(copy);
+        }
+
+        return resources.Count;
+    }
+
+    private async Task<int> CopyResourcePatchesAsync(
+        Guid sourceId,
+        Guid targetId,
+        Actor actor,
+        DateTimeOffset now,
+        IReadOnlyDictionary<string, string> idMap,
+        CancellationToken cancellationToken)
+    {
+        var patches = await db.GatewayResourcePatches
+            .Where(x => x.DeploymentId == sourceId)
+            .ToListAsync(cancellationToken);
+
+        foreach (var patch in patches)
+        {
+            var resourceId = idMap.GetValueOrDefault($"{patch.Kind}:{patch.ResourceId}") ?? patch.ResourceId;
+
+            db.GatewayResourcePatches.Add(new GatewayResourcePatch
+            {
+                DeploymentId = targetId,
+                Kind = patch.Kind,
+                ResourceId = resourceId,
+                Patch = patch.Patch,
+                UpdatedBy = actor.Id,
+                UpdatedAt = now,
+            });
+        }
+
+        return patches.Count;
     }
 }

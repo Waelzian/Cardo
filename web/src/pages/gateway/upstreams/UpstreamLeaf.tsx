@@ -3,6 +3,7 @@ import { DetailLeaf } from "@/components/layout/DetailLeaf";
 import { StatusMark } from "@/components/ui/StatusMark";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
+import { AdvancedPatchButton } from "../shared/AdvancedPatchButton";
 import { useGatewayLabels } from "../shared/gatewayFormat";
 
 export function UpstreamLeaf({
@@ -69,6 +70,11 @@ export function UpstreamLeaf({
           <button type="button" className="btn btn-small" onClick={onEdit}>
             {t("common.edit")}
           </button>
+          <AdvancedPatchButton
+            deploymentId={cluster.deploymentId}
+            kind="upstream"
+            resourceId={cluster.id}
+          />
           <button type="button" className="btn btn-small btn-quiet" onClick={onDelete}>
             {t("common.delete")}
           </button>
