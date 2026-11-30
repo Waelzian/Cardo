@@ -3,14 +3,18 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { certificateIssuersApi, errorMessage } from "@/api";
 import type { CertificateIssuer } from "@/api/types";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { WorkspaceSection } from "@/components/layout/FocusWorkspace";
+import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Skeleton } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { hasPermission } from "@/lib/permissions";
 import { CertificateIssuerFormDialog } from "./CertificateIssuerFormDialog";
 import { CertificateIssuersTable } from "./CertificateIssuersTable";
+import "../shared/IdentityWorkspace.css";
 
 export function CertificateIssuersPage() {
   const { t } = useI18n();
@@ -21,10 +25,7 @@ export function CertificateIssuersPage() {
   const [confirm, setConfirm] = useState<CertificateIssuer | null>(null);
   const canWrite = hasPermission(user, "platform.settings.write");
 
-  const issuers = useQuery({
-    queryKey: ["certificate-issuers"],
-    queryFn: certificateIssuersApi.list,
-  });
+  const issuers = useQuery({ queryKey: ["certificate-issuers"], queryFn: certificateIssuersApi.list });
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["certificate-issuers"] });
@@ -52,59 +53,41 @@ export function CertificateIssuersPage() {
   const rows = issuers.data ?? [];
 
   return (
-    <div className="page">
-      <PageHeader
+    <div className="identity-workspace">
+      <WorkspaceHeading
         title={t("settings.certificateIssuers.title")}
-        subtitle={t("settings.certificateIssuers.subtitle")}
-        actions={
-          canWrite ? (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => setForm({ issuer: null })}
-            >
-              <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
-              {t("settings.certificateIssuers.new")}
-            </button>
-          ) : null
-        }
+        description={t("settings.certificateIssuers.subtitle")}
+        actions={canWrite && (
+          <Button variant="primary" onClick={() => setForm({ issuer: null })}>
+            <Plus size={17} aria-hidden="true" />{t("settings.certificateIssuers.new")}
+          </Button>
+        )}
       />
 
-      <div style={{ flex: 1, minHeight: 0, overflow: "auto", marginTop: 16, paddingBottom: 8 }}>
-        <section className="section" aria-label={t("settings.certificateIssuers.title")}>
-          <header className="section-head">
-            <div>
-              <h2>{t("settings.certificateIssuers.listTitle")}</h2>
-              <p>{t("settings.certificateIssuers.listHint")}</p>
-            </div>
-            <span className="tnum muted">{rows.length}</span>
-          </header>
-
-          <div className="section-body" style={{ padding: 0 }}>
-            {issuers.isLoading ? (
-              <div className="loading-block">
-                <span className="spinner" aria-hidden="true" />
-                {t("common.loading")}
-              </div>
-            ) : issuers.isError ? (
-              <div style={{ padding: 16 }}>
-                <div className="notice notice--error" role="status">
-                  {errorMessage(issuers.error)}
-                </div>
-              </div>
-            ) : (
-              <CertificateIssuersTable
-                rows={rows}
-                testingId={test.isPending ? (test.variables ?? null) : null}
-                canWrite={canWrite}
-                onEdit={(issuer) => setForm({ issuer })}
-                onTest={(issuer) => test.mutate(issuer.id)}
-                onDelete={setConfirm}
-              />
-            )}
+      <WorkspaceSection
+        title={t("settings.certificateIssuers.listTitle")}
+        description={t("settings.certificateIssuers.listHint")}
+      >
+        {issuers.isError && !issuers.data ? (
+          <div className="f-load-error" role="alert">
+            <h2>{t("settings.certificateIssuers.loadError")}</h2>
+            <p>{errorMessage(issuers.error)}</p>
+            <Button size="small" onClick={() => { void issuers.refetch(); }}>{t("common.retry")}</Button>
           </div>
-        </section>
-      </div>
+        ) : issuers.isLoading ? (
+          <Skeleton label={t("common.loading")} lines={4} />
+        ) : (
+          <CertificateIssuersTable
+            rows={rows}
+            testingId={test.isPending ? (test.variables ?? null) : null}
+            canWrite={canWrite}
+            onEdit={(issuer) => setForm({ issuer })}
+            onTest={(issuer) => test.mutate(issuer.id)}
+            onDelete={setConfirm}
+            onCreate={canWrite ? () => setForm({ issuer: null }) : undefined}
+          />
+        )}
+      </WorkspaceSection>
 
       {form ? (
         <CertificateIssuerFormDialog

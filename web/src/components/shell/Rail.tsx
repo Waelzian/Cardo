@@ -11,8 +11,6 @@ import {
   Layers,
   LayoutDashboard,
   Network,
-  PanelLeftClose,
-  PanelLeftOpen,
   Puzzle,
   Route,
   Server,
@@ -22,9 +20,8 @@ import {
   Users,
   UsersRound,
 } from "lucide-react";
+import { useId } from "react";
 import { NavLink } from "react-router-dom";
-import { BrandLogo } from "@/components/brand/BrandLogo";
-import { PivotMark } from "@/components/brand/PivotMark";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
@@ -136,77 +133,42 @@ const platform: NavItem[] = [
   },
 ];
 
-function RailLink({ item, label }: { item: NavItem; label: string }) {
-  const Icon = item.icon;
-
-  return (
-    <NavLink to={item.to} className={({ isActive }) => (isActive ? "is-active" : undefined)}>
-      <Icon size={15} strokeWidth={1.5} aria-hidden="true" />
-      <span>{label}</span>
-      <PivotMark size={12} className="rail-pivot" />
-    </NavLink>
-  );
-}
-
-export function Rail({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
-  const { t, lang } = useI18n();
+export function Rail({ compact, close }: { compact: boolean; close: () => void }) {
+  const { t } = useI18n();
   const { user } = useSession();
-
+  const id = useId();
   const visible = (items: NavItem[]) =>
     items.filter((item) => !item.permission || hasPermission(user, item.permission));
 
-  const identityItems = visible(identity);
-  const gatewayItems = visible(gateway);
-  const platformItems = visible(platform);
+  const groups = [
+    { label: null, items: overview },
+    { label: "nav.gateway", items: visible(gateway) },
+    { label: "nav.identity", items: visible(identity) },
+    { label: "nav.platform", items: visible(platform) },
+  ] as const;
 
   return (
-    <aside className="rail">
-      <div className="rail-brand">
-        <BrandLogo lang={lang} height={26} iconOnly={collapsed} />
-        <p className="rail-tagline">{t("app.tagline")}</p>
-      </div>
+    <nav className="shell-rail" aria-label={t("nav.primary")}>
+      {groups.map(({ label, items }, index) => {
+        if (items.length === 0) return null;
+        const labelId = label ? `${id}-${index}` : undefined;
 
-      <nav className="rail-nav" aria-label={t("nav.primary")}>
-        {overview.map((item) => (
-          <RailLink key={item.to} item={item} label={t(item.labelKey)} />
-        ))}
-
-        {gatewayItems.length > 0 ? <div className="rail-group">{t("nav.gateway")}</div> : null}
-
-        {gatewayItems.map((item) => (
-          <RailLink key={item.to} item={item} label={t(item.labelKey)} />
-        ))}
-
-        {identityItems.length > 0 ? <div className="rail-group">{t("nav.identity")}</div> : null}
-
-        {identityItems.map((item) => (
-          <RailLink key={item.to} item={item} label={t(item.labelKey)} />
-        ))}
-
-        {platformItems.length > 0 ? <div className="rail-group">{t("nav.platform")}</div> : null}
-
-        {platformItems.map((item) => (
-          <RailLink key={item.to} item={item} label={t(item.labelKey)} />
-        ))}
-      </nav>
-
-      <div className="rail-foot">
-        <span className="rail-dot" aria-hidden="true" />
-        <span className="rail-env">{t("nav.footer")}</span>
-        <button
-          type="button"
-          className="rail-toggle"
-          onClick={onToggle}
-          aria-label={collapsed ? t("nav.expand") : t("nav.collapse")}
-          title={collapsed ? t("nav.expand") : t("nav.collapse")}
-        >
-          {collapsed ? (
-            <PanelLeftOpen size={15} strokeWidth={1.5} aria-hidden="true" />
-          ) : (
-            <PanelLeftClose size={15} strokeWidth={1.5} aria-hidden="true" />
-          )}
-        </button>
-      </div>
-    </aside>
+        return (
+          <div className="shell-rail-group" key={label ?? "overview"}>
+            {label && <div id={labelId} className={compact ? "sr-only" : "shell-rail-label"}>{t(label)}</div>}
+            <ul aria-labelledby={labelId}>
+              {items.map(({ to, labelKey, icon: Icon }) => (
+                <li key={to}>
+                  <NavLink to={to} onClick={close} title={compact ? t(labelKey) : undefined}>
+                    <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
+                    <span className={compact ? "sr-only" : undefined}>{t(labelKey)}</span>
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+    </nav>
   );
 }

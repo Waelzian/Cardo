@@ -2,8 +2,9 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { errorMessage, pluginOverridesApi } from "@/api";
 import type { PluginOverride } from "@/api/types";
-import { Field } from "@/components/layout/Field";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { Checkbox, CheckboxGroup, FormField, Input, Textarea } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 
@@ -66,91 +67,87 @@ export function PluginOverrideDialog({
     <Modal
       title={t("gateway.pluginPacks.overrideTitle", { name: plugin })}
       onClose={onClose}
+      wide
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={save.isPending}
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button
+            busy={save.isPending}
             onClick={() => {
               setError(null);
               save.mutate();
             }}
           >
             {save.isPending ? t("common.saving") : t("common.save")}
-          </button>
+          </Button>
         </>
       }
     >
-      <div className="form-grid">
-        <Field label={t("gateway.pluginPacks.overrideDisplayName")} htmlFor="override-display">
-          <div className="field">
-            <input id="override-display" value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
-          </div>
-        </Field>
-        <Field label={t("gateway.pluginPacks.category")} htmlFor="override-category">
-          <div className="field">
-            <input id="override-category" value={category} onChange={(event) => setCategory(event.target.value)} />
-          </div>
-        </Field>
-      </div>
+      <div className="f-stack">
+        <div className="f-form-grid">
+          <FormField id="override-display" label={t("gateway.pluginPacks.overrideDisplayName")}>
+            <Input value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
+          </FormField>
+          <FormField id="override-category" label={t("gateway.pluginPacks.category")}>
+            <Input value={category} onChange={(event) => setCategory(event.target.value)} />
+          </FormField>
+        </div>
 
-      <div className="field field--inline">
-        <label className="checkbox">
-          <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
-          {t("gateway.pluginPacks.overrideEnabled")}
-        </label>
-        <label className="checkbox">
-          <input type="checkbox" checked={trusted} onChange={(event) => setTrusted(event.target.checked)} />
-          {t("gateway.pluginPacks.overrideTrusted")}
-        </label>
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={inheritPositions}
-            onChange={(event) => setInheritPositions(event.target.checked)}
+        <div className="f-check-options">
+          <label className="f-check-option">
+            <Checkbox checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
+            <span>{t("gateway.pluginPacks.overrideEnabled")}</span>
+          </label>
+          <label className="f-check-option">
+            <Checkbox checked={trusted} onChange={(event) => setTrusted(event.target.checked)} />
+            <span>{t("gateway.pluginPacks.overrideTrusted")}</span>
+          </label>
+          <label className="f-check-option">
+            <Checkbox
+              checked={inheritPositions}
+              onChange={(event) => setInheritPositions(event.target.checked)}
+            />
+            <span>{t("gateway.pluginPacks.overrideInheritPositions")}</span>
+          </label>
+        </div>
+
+        {!inheritPositions ? (
+          <CheckboxGroup legend={t("gateway.pluginPacks.positions")}>
+            {POSITIONS.map((position) => (
+              <label className="f-check-option" key={position}>
+                <Checkbox
+                  checked={positions.includes(position)}
+                  onChange={() => togglePosition(position)}
+                />
+                <span>{t(`gateway.pluginPacks.position.${position}`)}</span>
+              </label>
+            ))}
+          </CheckboxGroup>
+        ) : null}
+
+        <FormField
+          id="override-encrypt"
+          label={t("gateway.pluginPacks.encryptFields")}
+          hint={t("gateway.pluginPacks.encryptHint")}
+        >
+          <Input value={encryptFields} onChange={(event) => setEncryptFields(event.target.value)} />
+        </FormField>
+
+        <FormField id="override-ui" label={t("gateway.pluginPacks.uiSchema")}>
+          <Textarea
+            className="f-control--code"
+            rows={5}
+            value={uiSchema}
+            onChange={(event) => setUiSchema(event.target.value)}
           />
-          {t("gateway.pluginPacks.overrideInheritPositions")}
-        </label>
+        </FormField>
+
+        <FormField id="override-notes" label={t("gateway.pluginPacks.notes")}>
+          <Textarea rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} />
+        </FormField>
+
+        {error ? <p className="f-notice f-notice--danger" role="alert">{error}</p> : null}
       </div>
-
-      {!inheritPositions ? (
-        <div className="field field--inline">
-          {POSITIONS.map((position) => (
-            <label key={position} className="checkbox">
-              <input
-                type="checkbox"
-                checked={positions.includes(position)}
-                onChange={() => togglePosition(position)}
-              />
-              {t(`gateway.pluginPacks.position.${position}`)}
-            </label>
-          ))}
-        </div>
-      ) : null}
-
-      <Field label={t("gateway.pluginPacks.encryptFields")} htmlFor="override-encrypt" hint={t("gateway.pluginPacks.encryptHint")}>
-        <div className="field">
-          <input id="override-encrypt" value={encryptFields} onChange={(event) => setEncryptFields(event.target.value)} />
-        </div>
-      </Field>
-
-      <Field label={t("gateway.pluginPacks.uiSchema")} htmlFor="override-ui">
-        <div className="field">
-          <textarea id="override-ui" rows={5} className="tnum" value={uiSchema} onChange={(event) => setUiSchema(event.target.value)} />
-        </div>
-      </Field>
-
-      <Field label={t("gateway.pluginPacks.notes")} htmlFor="override-notes">
-        <div className="field">
-          <textarea id="override-notes" rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} />
-        </div>
-      </Field>
-
-      {error ? <p className="notice notice--error">{error}</p> : null}
     </Modal>
   );
 }

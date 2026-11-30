@@ -1,5 +1,8 @@
 import { KeyRound, ShieldCheck } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { Button } from "@/components/ui/Button";
+import { FormField, Input } from "@/components/ui/FormControls";
+import { Skeleton } from "@/components/ui/Feedback";
 import { OtpSetup } from "@/components/ui/OtpSetup";
 import { useI18n } from "@/i18n/I18nProvider";
 
@@ -46,18 +49,18 @@ export function StepUpVerifyForm({
   }, [method]);
 
   return (
-    <div className="stack">
-      {noMethods ? <div className="notice">{t("stepUp.noMethods")}</div> : null}
+    <div className="f-stack">
+      {noMethods ? <p className="f-notice" role="status">{t("stepUp.noMethods")}</p> : null}
 
       {methods.length > 1 ? (
-        <div>
-          <span className="field-label">{t("stepUp.method")}</span>
-          <div className="row" style={{ marginTop: 6 }}>
+        <div className="f-dialog-section">
+          <span className="f-field__label">{t("stepUp.method")}</span>
+          <div className="f-dialog-actions">
             {methods.map((option) => (
-              <button
+              <Button
                 key={option}
-                type="button"
-                className={`btn btn-small${method === option ? " btn-primary" : ""}`}
+                size="small"
+                variant={method === option ? "primary" : "secondary"}
                 aria-pressed={method === option}
                 onClick={() => onMethod(option)}
               >
@@ -71,36 +74,32 @@ export function StepUpVerifyForm({
                   : option === "otp"
                     ? t("stepUp.totp")
                     : t("stepUp.passkey")}
-              </button>
+              </Button>
             ))}
           </div>
         </div>
       ) : null}
 
       {method === "pwd" ? (
-        <div className="field-group">
-          <label htmlFor="stepup-password">{t("stepUp.password")}</label>
-          <div className="field">
-            <input
-              id="stepup-password"
-              ref={passwordRef}
-              type="password"
-              value={password}
-              onChange={(event) => onPassword(event.target.value)}
-              autoComplete="current-password"
-              data-autofocus
-            />
-          </div>
-        </div>
+        <FormField id="stepup-password" label={t("stepUp.password")}>
+          <Input
+            ref={passwordRef}
+            type="password"
+            value={password}
+            onChange={(event) => onPassword(event.target.value)}
+            autoComplete="current-password"
+            data-autofocus
+          />
+        </FormField>
       ) : null}
 
       {method === "otp" ? <CodeField value={code} onChange={onCode} label={t("stepUp.code")} /> : null}
 
       {method === "fido" ? (
-        <div className="notice">
+        <p className="f-notice">
           <ShieldCheck size={14} strokeWidth={1.5} aria-hidden="true" />
-          <span>{t("stepUp.passkey")}</span>
-        </div>
+          <span> {t("stepUp.passkey")}</span>
+        </p>
       ) : null}
     </div>
   );
@@ -110,33 +109,20 @@ export function StepUpEnrollmentForm({
   enrollment,
   code,
   onCode,
-  afterEnroll,
 }: {
   enrollment: { secret: string; otpAuthUri: string } | null;
   code: string;
   onCode: (value: string) => void;
-  afterEnroll: boolean;
 }) {
   const { t } = useI18n();
 
   if (!enrollment) {
-    return (
-      <div className="loading-block">
-        <span className="spinner" aria-hidden="true" />
-        {t("common.loading")}
-      </div>
-    );
+    return <Skeleton label={t("common.loading")} lines={3} />;
   }
 
   return (
-    <div className="stack">
+    <div className="f-stack">
       <OtpSetup secret={enrollment.secret} otpAuthUri={enrollment.otpAuthUri} />
-      {afterEnroll ? (
-        <div className="notice">
-          <ShieldCheck size={14} strokeWidth={1.5} aria-hidden="true" />
-          <span>{t("stepUp.boundNext")}</span>
-        </div>
-      ) : null}
       <CodeField value={code} onChange={onCode} label={t("stepUp.code")} />
     </div>
   );
@@ -152,23 +138,21 @@ function CodeField({
   label: string;
 }) {
   const inputRef = useAutoFocus<HTMLInputElement>();
+  const { t } = useI18n();
 
   return (
-    <div className="field-group">
-      <label htmlFor="stepup-code">{label}</label>
-      <div className="field">
-        <input
-          id="stepup-code"
-          ref={inputRef}
-          value={value}
-          onChange={(event) => onChange(event.target.value.replace(/\D/g, "").slice(0, 6))}
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          maxLength={6}
-          data-autofocus
-          style={{ letterSpacing: "0.4em", fontSize: 16 }}
-        />
-      </div>
-    </div>
+    <FormField id="stepup-code" label={label}>
+      <Input
+        ref={inputRef}
+        className="f-task-code"
+        value={value}
+        onChange={(event) => onChange(event.target.value.replace(/\D/g, "").slice(0, 6))}
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        maxLength={6}
+        data-autofocus
+        aria-label={t("stepUp.code")}
+      />
+    </FormField>
   );
 }

@@ -2,6 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { deploymentsApi, errorMessage } from "@/api";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { Input, Select } from "@/components/ui/FormControls";
+import { Skeleton } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 
@@ -73,96 +76,114 @@ export function ResourceBrowserDialog({
       footer={
         <>
           {canWrite ? (
-            <button
-              type="button"
-              className="btn"
+            <Button
+              variant="secondary"
+              busy={refresh.isPending}
               onClick={() => refresh.mutate()}
-              disabled={refresh.isPending}
             >
               {refresh.isPending ? t("gateway.resources.refreshing") : t("gateway.resources.refresh")}
-            </button>
+            </Button>
           ) : null}
-          <button type="button" className="btn btn-primary" onClick={onClose}>
-            {t("common.close")}
-          </button>
+          <Button onClick={onClose}>{t("common.close")}</Button>
         </>
       }
     >
-      <div className="form-grid form-grid--single">
-        <div className="toolbar">
-          <select value={kind} onChange={(event) => setKind(event.target.value)} aria-label={t("gateway.resources.kind")}>
+      <div className="f-stack">
+        <div className="f-dialog-actions">
+          <Select
+            aria-label={t("gateway.resources.kind")}
+            value={kind}
+            onChange={(event) => setKind(event.target.value)}
+          >
             {KINDS.map((value) => (
               <option key={value || "all"} value={value}>
                 {value || t("gateway.resources.allKinds")}
               </option>
             ))}
-          </select>
-          <input
+          </Select>
+          <Input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder={t("gateway.resources.search")}
             aria-label={t("gateway.resources.search")}
           />
-          <span className="hint tnum">
+          <span className="f-field__hint">
             {t("common.total")} {list.data?.total ?? 0}
           </span>
         </div>
 
-        <div className="table-scroll">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th scope="col">{t("gateway.resources.kind")}</th>
-                <th scope="col">{t("gateway.resources.resourceId")}</th>
-                <th scope="col">{t("gateway.resources.name")}</th>
-                <th scope="col">{t("gateway.resources.type")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(list.data?.items ?? []).map((row) => {
-                const active =
-                  selected?.kind === row.kind && selected?.resourceId === row.resourceId;
+        {list.isLoading ? (
+          <Skeleton label={t("common.loading")} lines={4} />
+        ) : list.isError ? (
+          <p className="f-notice f-notice--danger" role="alert">{errorMessage(list.error)}</p>
+        ) : (
+          <div className="f-resource-scroll">
+            <table className="f-resource-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t("gateway.resources.kind")}</th>
+                  <th scope="col">{t("gateway.resources.resourceId")}</th>
+                  <th scope="col">{t("gateway.resources.name")}</th>
+                  <th scope="col">{t("gateway.resources.type")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(list.data?.items ?? []).map((row) => {
+                  const active =
+                    selected?.kind === row.kind && selected?.resourceId === row.resourceId;
 
-                return (
-                  <tr
-                    key={`${row.kind}:${row.resourceId}`}
-                    className={`is-clickable${active ? " is-selected" : ""}`}
-                    onClick={() => setSelected({ kind: row.kind, resourceId: row.resourceId })}
-                  >
-                    <td className="tnum">{row.kind}</td>
-                    <td className="tnum">{row.resourceId.slice(0, 24)}</td>
-                    <td>{row.name ?? "—"}</td>
-                    <td>{row.managed ? t("gateway.resources.managed") : t("gateway.resources.external")}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                  return (
+                    <tr key={`${row.kind}:${row.resourceId}`}>
+                      <td>{row.kind}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="f-record-link"
+                          aria-current={active ? "true" : undefined}
+                          onClick={() => setSelected({ kind: row.kind, resourceId: row.resourceId })}
+                        >
+                          {row.resourceId.slice(0, 24)}
+                        </button>
+                      </td>
+                      <td>{row.name ?? "—"}</td>
+                      <td>{row.managed ? t("gateway.resources.managed") : t("gateway.resources.external")}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         {list.data && list.data.items.length === 0 ? (
-          <p className="hint">{t("gateway.resources.empty")}</p>
+          <p className="f-field__hint">{t("gateway.resources.empty")}</p>
         ) : null}
 
-        {selected && detail.data ? (
-          <>
-            <h3>
-              {selected.kind} · {selected.resourceId}
-            </h3>
-            <p className="hint">
-              {detail.data.managed
-                ? t("gateway.resources.managedHint")
-                : t("gateway.resources.externalHint")}
-            </p>
-            <h4>{t("gateway.resources.observed")}</h4>
-            <pre className="native-body">{JSON.stringify(detail.data.observed, null, 2)}</pre>
-            {detail.data.expected === null ? null : (
-              <>
-                <h4>{t("gateway.resources.expected")}</h4>
-                <pre className="native-body">{JSON.stringify(detail.data.expected, null, 2)}</pre>
-              </>
-            )}
-          </>
+        {selected ? (
+          detail.isLoading ? (
+            <Skeleton label={t("common.loading")} lines={3} />
+          ) : detail.isError ? (
+            <p className="f-notice f-notice--danger" role="alert">{errorMessage(detail.error)}</p>
+          ) : detail.data ? (
+            <section className="f-dialog-section">
+              <h3>
+                {selected.kind} · {selected.resourceId}
+              </h3>
+              <p className="f-field__hint">
+                {detail.data.managed
+                  ? t("gateway.resources.managedHint")
+                  : t("gateway.resources.externalHint")}
+              </p>
+              <h4>{t("gateway.resources.observed")}</h4>
+              <pre className="f-code-block">{JSON.stringify(detail.data.observed, null, 2)}</pre>
+              {detail.data.expected === null ? null : (
+                <>
+                  <h4>{t("gateway.resources.expected")}</h4>
+                  <pre className="f-code-block">{JSON.stringify(detail.data.expected, null, 2)}</pre>
+                </>
+              )}
+            </section>
+          ) : null
         ) : null}
       </div>
     </Modal>

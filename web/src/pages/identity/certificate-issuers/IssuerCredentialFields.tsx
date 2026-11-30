@@ -1,4 +1,4 @@
-import { Field } from "@/components/layout/Field";
+import { FormField, Input } from "@/components/ui/FormControls";
 import { useI18n } from "@/i18n/I18nProvider";
 
 export type IssuerCredentialState = {
@@ -86,83 +86,49 @@ export function IssuerCredentialFields({
 
   return (
     <>
-      <h3 className="form-section span-2">{t("settings.certificateIssuers.credentials")}</h3>
-      <p className="hint span-2">
+      <h3 className="f-permission-title f-span-2">{t("settings.certificateIssuers.credentials")}</h3>
+      <p className="f-field__hint f-span-2">
         {existing
           ? t("settings.certificateIssuers.credentialsKeepHint")
           : t("settings.certificateIssuers.credentialsNewHint")}
       </p>
 
       {provider === "cloudflare" ? (
-        <Field
-          label="API token"
-          htmlFor="issuer-cloudflare-token"
-          hint={required ? t("common.required") : undefined}
-        >
-          <div className="field">
-            <input
-              id="issuer-cloudflare-token"
-              type="password"
-              autoComplete="new-password"
-              value={value.apiToken}
-              onChange={(event) => patch({ apiToken: event.target.value })}
-            />
-          </div>
-        </Field>
+        <FormField id="issuer-cloudflare-token" label="API token" hint={required ? t("common.required") : undefined}>
+          <Input
+            type="password"
+            autoComplete="new-password"
+            value={value.apiToken}
+            onChange={(event) => patch({ apiToken: event.target.value })}
+          />
+        </FormField>
       ) : (
         <>
-          <Field
-            label="AccessKey ID"
-            htmlFor="issuer-aliyun-id"
-            hint={required ? t("common.required") : undefined}
-          >
-            <div className="field">
-              <input
-                id="issuer-aliyun-id"
-                value={value.accessKeyId}
-                autoComplete="off"
-                onChange={(event) => patch({ accessKeyId: event.target.value })}
-              />
-            </div>
-          </Field>
-
-          <Field
-            label="AccessKey Secret"
-            htmlFor="issuer-aliyun-secret"
-            hint={required ? t("common.required") : undefined}
-          >
-            <div className="field">
-              <input
-                id="issuer-aliyun-secret"
-                type="password"
-                autoComplete="new-password"
-                value={value.accessKeySecret}
-                onChange={(event) => patch({ accessKeySecret: event.target.value })}
-              />
-            </div>
-          </Field>
+          <FormField id="issuer-aliyun-id" label="AccessKey ID" hint={required ? t("common.required") : undefined}>
+            <Input value={value.accessKeyId} autoComplete="off"
+              onChange={(event) => patch({ accessKeyId: event.target.value })} />
+          </FormField>
+          <FormField id="issuer-aliyun-secret" label="AccessKey Secret" hint={required ? t("common.required") : undefined}>
+            <Input type="password" autoComplete="new-password" value={value.accessKeySecret}
+              onChange={(event) => patch({ accessKeySecret: event.target.value })} />
+          </FormField>
         </>
       )}
 
-      <Field
-        className="span-2"
+      <FormField
+        id="issuer-endpoint"
         label={t("settings.certificateIssuers.endpoint")}
-        htmlFor="issuer-endpoint"
         hint={t("settings.certificateIssuers.endpointHint")}
+        className="f-span-2"
       >
-        <div className="field">
-          <input
-            id="issuer-endpoint"
-            value={value.endpoint}
-            placeholder={
-              provider === "cloudflare"
-                ? "https://api.cloudflare.com/client/v4"
-                : "https://alidns.aliyuncs.com"
-            }
-            onChange={(event) => patch({ endpoint: event.target.value })}
-          />
-        </div>
-      </Field>
+        <Input
+          value={value.endpoint}
+          placeholder={provider === "cloudflare"
+            ? "https://api.cloudflare.com/client/v4"
+            : "https://alidns.aliyuncs.com"}
+          onChange={(event) => patch({ endpoint: event.target.value })}
+        />
+      </FormField>
     </>
   );
 }

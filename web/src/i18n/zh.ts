@@ -60,6 +60,7 @@ export const zh = {
   "common.download": "导出",
   "common.invite": "邀请",
   "common.revoke": "撤销",
+  "common.revoked": "已撤销",
   "common.rotate": "轮换",
   "common.assign": "分配",
   "common.permissions": "权限",
@@ -82,6 +83,7 @@ export const zh = {
   "common.unsaved": "有未保存的更改。",
 
   "nav.primary": "主导航",
+  "nav.skipToContent": "跳至主要内容",
   "nav.overview": "总览",
   "nav.identity": "身份",
   "nav.platform": "平台",
@@ -125,6 +127,9 @@ export const zh = {
   "auth.userName": "登录名",
   "auth.password": "密码",
   "auth.signIn": "登录",
+  "auth.authorizationLoginSubtitle": "登录组织账号以继续访问请求中的应用。",
+  "accounts.authorizationSubtitle": "选择要用于继续访问请求中应用的账号。",
+  "accounts.continue": "使用此账号继续",
   "auth.signingIn": "登录中…",
   "auth.usePasskey": "使用通行密钥",
   "auth.passkeyUnsupported": "当前浏览器不支持通行密钥。",
@@ -304,7 +309,8 @@ export const zh = {
   "stepUp.enrollTitle": "先绑定验证器",
   "stepUp.enrollHint": "该操作要求多因素认证。绑定验证器后继续。",
   "stepUp.bind": "绑定验证器",
-  "stepUp.boundNext": "绑定成功。请输入新的验证码完成验证。",
+  "stepUp.reauthHint": "为保护账号，绑定验证器前需要重新验证身份。",
+  "stepUp.reauthContinue": "验证并继续绑定",
   "stepUp.window": "验证有效期 {minutes} 分钟。",
 
   "users.title": "用户",
@@ -367,6 +373,8 @@ export const zh = {
   "users.viewDetails": "查看完整档案",
   "users.empty": "没有匹配的用户。",
   "users.emptyHint": "调整筛选条件，或清除搜索后重试。",
+  "users.backToList": "返回用户列表",
+  "users.loadError": "无法加载用户",
 
   "groups.title": "用户组",
   "groups.subtitle": "按团队或职责组织用户，并通过组分配角色。",
@@ -389,6 +397,8 @@ export const zh = {
   "groups.summary.members": "成员合计",
   "groups.summary.withMembers": "有成员",
   "groups.summary.empty": "空组",
+  "groups.backToList": "返回用户组列表",
+  "groups.loadError": "无法加载用户组",
 
   "roles.title": "角色",
   "roles.subtitle": "角色把平台权限组合起来，分配给用户或用户组。",
@@ -413,6 +423,8 @@ export const zh = {
   "roles.summary.builtin": "内置",
   "roles.summary.custom": "自定义",
   "roles.summary.assignments": "用户分配",
+  "roles.backToList": "返回角色列表",
+  "roles.loadError": "无法加载角色",
 
   "clients.title": "客户端",
   "clients.subtitle": "接入 Cardo 的 OIDC 应用及其回调、密钥与允许范围。",
@@ -462,6 +474,8 @@ export const zh = {
   "clients.summary.disabled": "已停用",
   "clients.summary.offline": "允许离线",
   "clients.summary.page": "当前页",
+  "clients.backToList": "返回客户端列表",
+  "clients.loadError": "无法加载客户端",
   "clients.selectResources": "选择资源",
   "clients.selectScopes": "选择 Scope",
   "clients.readOnlyId": "Client ID 创建后不可修改。",
@@ -501,6 +515,8 @@ export const zh = {
   "resources.summary.enabled": "已启用",
   "resources.summary.scopes": "Scope 合计",
   "resources.summary.clients": "客户端引用",
+  "resources.backToList": "返回资源列表",
+  "resources.loadError": "无法加载资源",
 
   "scopes.title": "Scope",
   "scopes.subtitle": "平台与业务资源的全部 Scope。",
@@ -518,6 +534,7 @@ export const zh = {
   "scopes.summary.platform": "平台",
   "scopes.summary.resource": "资源",
   "scopes.summary.builtin": "内置",
+  "scopes.loadError": "无法加载 Scope",
 
   "keys.title": "签名密钥",
   "keys.subtitle": "OIDC 令牌签名密钥与轮换状态。",
@@ -539,9 +556,11 @@ export const zh = {
   "keys.summary.active": "使用中",
   "keys.summary.next": "待启用",
   "keys.summary.retired": "已退役",
+  "keys.loadError": "无法加载签名密钥",
 
   "settings.title": "设置",
   "settings.subtitle": "平台信息、安全策略与 OIDC 令牌参数。",
+  "settings.loadError": "无法加载平台设置",
   "settings.tabPlatform": "平台",
   "settings.tabSecurity": "安全",
   "settings.tabOidc": "OIDC",
@@ -702,5 +721,7 @@ export const zh = {
 
   "notFound.title": "页面不存在",
   "notFound.body": "该地址没有对应的页面。",
+  "notFound.forbiddenTitle": "无权访问",
+  "notFound.forbiddenBody": "当前账号没有访问该页面的权限。请返回可访问的页面，或联系管理员。",
   ...gatewayZh,
 } as const;

@@ -2,17 +2,13 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { applicationsApi, errorMessage, fieldError, gatewayResourcesApi } from "@/api";
 import type { GatewayApplication } from "@/api/types";
-import { Field } from "@/components/layout/Field";
+import { Button } from "@/components/ui/Button";
+import { Checkbox, FormField, Input, Select, Textarea } from "@/components/ui/FormControls";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 
-export function ApplicationFormDialog({
-  deploymentId,
-  application,
-  onClose,
-  onSaved,
-}: {
+export function ApplicationFormDialog({ deploymentId, application, onClose, onSaved }: {
   deploymentId: string;
   application: GatewayApplication | null;
   onClose: () => void;
@@ -22,9 +18,7 @@ export function ApplicationFormDialog({
   const { notify } = useToast();
   const [name, setName] = useState(application?.name ?? "");
   const [description, setDescription] = useState(application?.description ?? "");
-  const [resourceIdentifier, setResourceIdentifier] = useState(
-    application?.resourceIdentifier ?? "",
-  );
+  const [resourceIdentifier, setResourceIdentifier] = useState(application?.resourceIdentifier ?? "");
   const [enabled, setEnabled] = useState(application?.enabled ?? true);
   const [error, setError] = useState<unknown>(null);
 
@@ -44,17 +38,11 @@ export function ApplicationFormDialog({
       };
 
       return application
-        ? applicationsApi.update(application.id, {
-            ...payload,
-            version: application.version ?? "",
-          })
+        ? applicationsApi.update(application.id, { ...payload, version: application.version ?? "" })
         : applicationsApi.create(deploymentId, payload);
     },
     onSuccess: (saved) => {
-      notify(
-        "success",
-        t(application ? "gateway.applications.updated" : "gateway.applications.created"),
-      );
+      notify("success", t(application ? "gateway.applications.updated" : "gateway.applications.created"));
       onSaved(saved);
     },
     onError: (err) => {
@@ -69,82 +57,46 @@ export function ApplicationFormDialog({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => mutation.mutate()}
-            disabled={mutation.isPending || !name.trim()}
-          >
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button variant="primary" onClick={() => mutation.mutate()} busy={mutation.isPending}
+            disabled={!name.trim()}>
             {mutation.isPending ? t("common.saving") : t("common.save")}
-          </button>
+          </Button>
         </>
       }
     >
-      <div className="form-grid form-grid--single">
-        <Field
-          label={t("common.name")}
-          htmlFor="gateway-app-name"
-          error={fieldError(error, "name")}
-        >
-          <div className="field">
-            <input
-              id="gateway-app-name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              autoFocus
-            />
-          </div>
-        </Field>
+      <div className="f-stack">
+        <FormField id="gateway-app-name" label={t("common.name")} required error={fieldError(error, "name")}>
+          <Input value={name} onChange={(event) => setName(event.target.value)} autoFocus />
+        </FormField>
 
-        <Field label={t("common.description")} htmlFor="gateway-app-description">
-          <div className="field field-area">
-            <textarea
-              id="gateway-app-description"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-            />
-          </div>
-        </Field>
+        <FormField id="gateway-app-description" label={t("common.description")}>
+          <Textarea value={description} onChange={(event) => setDescription(event.target.value)} />
+        </FormField>
 
-        <Field
+        <FormField
+          id="gateway-app-resource"
           label={t("gateway.applications.table.resource")}
-          htmlFor="gateway-app-resource"
           hint={t("gateway.applications.form.resourceHint")}
           error={fieldError(error, "resourceIdentifier")}
         >
-          <div className="field">
-            <select
-              id="gateway-app-resource"
-              value={resourceIdentifier}
-              onChange={(event) => setResourceIdentifier(event.target.value)}
-            >
-              <option value="">{t("gateway.applications.noResource")}</option>
-              {(resources.data ?? [])
-                .filter((resource) => resource.enabled)
-                .map((resource) => (                  <option key={resource.identifier} value={resource.identifier}>
-                    {resource.displayName}
-                  </option>
-                ))}
-            </select>
-          </div>
-        </Field>
+          <Select value={resourceIdentifier} onChange={(event) => setResourceIdentifier(event.target.value)}>
+            <option value="">{t("gateway.applications.noResource")}</option>
+            {(resources.data ?? []).filter((resource) => resource.enabled).map((resource) => (
+              <option key={resource.identifier} value={resource.identifier}>{resource.displayName}</option>
+            ))}
+          </Select>
+        </FormField>
 
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(event) => setEnabled(event.target.checked)}
-          />
-          <span>
-            {t("common.enabled")}
-            <br />
-            <span className="hint">{t("gateway.applications.form.enabledHint")}</span>
-          </span>
-        </label>
+        <FormField id="gateway-app-enabled" label={t("common.enabled")}
+          hint={t("gateway.applications.form.enabledHint")}>
+          <Checkbox checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
+        </FormField>
       </div>
+
+      {error && !fieldError(error, "name") && !fieldError(error, "resourceIdentifier") ? (
+        <p className="f-form-error" role="alert">{errorMessage(error)}</p>
+      ) : null}
     </Modal>
   );
 }

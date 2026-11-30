@@ -1,5 +1,7 @@
-import { Field } from "@/components/layout/Field";
 import { useI18n } from "@/i18n/I18nProvider";
+import { Button } from "@/components/ui/Button";
+import { Checkbox, FieldFrame, Input, Select } from "@/components/ui/FormControls";
+import { StatusBadge } from "@/components/ui/Feedback";
 import { JsonTextInput } from "./JsonTextInput";
 import { PluginHint } from "./PluginHint";
 import { safeId } from "./SchemaArrayField";
@@ -11,6 +13,7 @@ import {
   type PluginJsonSchema,
 } from "./pluginSchema";
 import { usePluginCopy } from "./usePluginCopy";
+import "./PluginWorkbench.css";
 
 export function SchemaMapField({
   plugin,
@@ -45,7 +48,7 @@ export function SchemaMapField({
   if (valueSchema && kind !== "string" && kind !== "number" && kind !== "integer"
     && kind !== "boolean" && kind !== "enum") {
     return (
-      <div className="plugin-field--full">
+      <div className="f-plugin-field--full">
         <JsonTextInput
           id={safeId(path)}
           label={label}
@@ -73,84 +76,77 @@ export function SchemaMapField({
   };
 
   return (
-    <Field
+    <FieldFrame
       label={label}
       labelCode={resolved.code ?? undefined}
-      htmlFor={safeId(path)}
       hint={hint ? <PluginHint hint={hint} /> : undefined}
-      className="plugin-field--full"
-      trailing={required ? <span className="tag tag--dim">{t("common.required")}</span> : null}
+      className="f-plugin-field--full"
+      trailing={required ? <StatusBadge>{t("common.required")}</StatusBadge> : null}
     >
-      <div className="plugin-rows">
+      <div className="f-plugin-rows">
         {entries.map(([key, item]) => (
-          <div className="plugin-row" key={`${path}-${key}`}>
-            <div className="field">
-              <input
-                aria-label={`${label} key`}
-                value={key}
-                onChange={(event) => update(key, event.target.value, item)}
-              />
-            </div>
+          <div className="f-plugin-row" key={`${path}-${key}`}>
+            <Input
+              aria-label={`${label} key`}
+              value={key}
+              onChange={(event) => update(key, event.target.value, item)}
+            />
             {kind === "boolean" ? (
-              <label className="check">
-                <input
-                  type="checkbox"
+              <label className="f-check-option">
+                <Checkbox
                   checked={item === true}
                   onChange={(event) => update(key, key, event.target.checked)}
                 />
-                <span>{key}</span>
+                <span>{key || "—"}</span>
               </label>
             ) : kind === "enum" && valueSchema ? (
-              <div className="field">
-                <select
-                  aria-label={`${label} value`}
-                  value={typeof item === "string" ? item : ""}
-                  onChange={(event) => update(key, key, event.target.value)}
-                >
-                  <option value="">—</option>
-                  {(enumValues(valueSchema) ?? []).map((option) => (
-                    <option key={String(option)} value={String(option)}>
-                      {String(option)}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <Select
+                aria-label={`${label} value`}
+                value={typeof item === "string" ? item : ""}
+                onChange={(event) => update(key, key, event.target.value)}
+              >
+                <option value="">—</option>
+                {(enumValues(valueSchema) ?? []).map((option) => (
+                  <option key={String(option)} value={String(option)}>
+                    {String(option)}
+                  </option>
+                ))}
+              </Select>
             ) : (
-              <div className="field">
-                <input
-                  aria-label={`${label} value`}
-                  type={kind === "number" || kind === "integer" ? "number" : "text"}
-                  step={kind === "integer" ? 1 : "any"}
-                  value={typeof item === "number" || typeof item === "string" ? String(item) : ""}
-                  onChange={(event) =>
-                    update(
-                      key,
-                      key,
-                      kind === "number" || kind === "integer"
-                        ? event.target.value === "" ? "" : Number(event.target.value)
-                        : event.target.value,
-                    )}
-                />
-              </div>
+              <Input
+                aria-label={`${label} value`}
+                type={kind === "number" || kind === "integer" ? "number" : "text"}
+                step={kind === "integer" ? 1 : "any"}
+                value={typeof item === "number" || typeof item === "string" ? String(item) : ""}
+                onChange={(event) =>
+                  update(
+                    key,
+                    key,
+                    kind === "number" || kind === "integer"
+                      ? event.target.value === "" ? "" : Number(event.target.value)
+                      : event.target.value,
+                  )}
+              />
             )}
-            <button
-              type="button"
-              className="btn btn-small btn-quiet"
+            <Button
+              size="small"
+              variant="quiet"
               onClick={() => onChange(Object.fromEntries(entries.filter(([entryKey]) => entryKey !== key)))}
               aria-label={t("gateway.plugins.removeItem")}
             >
               ×
-            </button>
+            </Button>
           </div>
         ))}
-        <button
-          type="button"
-          className="btn btn-small"
+        <Button
+          size="small"
+          variant="secondary"
+          className="f-plugin-row-add"
           onClick={() => onChange({ ...Object.fromEntries(entries), "": "" })}
         >
           {t("gateway.plugins.addItem")}
-        </button>
+        </Button>
       </div>
-    </Field>
+    </FieldFrame>
   );
 }

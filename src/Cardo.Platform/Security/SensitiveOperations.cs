@@ -9,7 +9,7 @@ public static class SensitiveOperationLevels
     /// <summary>要求窗口内最近一次认证包含 TOTP 或 Passkey。</summary>
     public const string Mfa = "mfa";
 
-    /// <summary>要求窗口内最近一次认证验过密码或 Passkey。</summary>
+    /// <summary>要求窗口内最近一次认证验过密码、TOTP 或 Passkey。</summary>
     public const string Reauth = "reauth";
 
     public static bool IsValid(string level) => level is Mfa or Reauth;

@@ -36,4 +36,40 @@
 
   --shadow-leaf: 0 24px 60px rgb(0 0 0 / 42%), 0 2px 8px rgb(0 0 0 / 30%);
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* 聚焦操作：新壳和逐批迁移的页面使用这一组令牌。 */
+  --f-bg: #131923;
+  --f-panel: #202a38;
+  --f-ink: #e8f2fa;
+  --f-muted: #afc1d2;
+  --f-accent: #70e0cd;
+  --f-on-accent: var(--f-bg);
+  --f-line: #3d4b5c;
+  --f-edge: #64788e;
+  --f-danger: #f7a3a5;
+  --f-warning: #ffbb6b;
+  --f-success: #9ddaa8;
+  --f-info: #acccfb;
+  --f-font: "Geist Variable", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif;
+  --f-text-caption: 0.75rem;
+  --f-text-dense: 0.8125rem;
+  --f-text-control: 0.9375rem;
+  --f-text-body: 1rem;
+  --f-text-section: 1.25rem;
+  --f-text-heading: 1.625rem;
+  --f-text-task: 2.5rem;
+  --f-text-task-narrow: 2rem;
+  --f-space-1: 4px;
+  --f-space-2: 8px;
+  --f-space-3: 12px;
+  --f-space-4: 16px;
+  --f-space-6: 24px;
+  --f-space-8: 32px;
+  --f-space-12: 48px;
+  --f-control: 44px;
+  --f-row: 44px;
+  --f-radius: 2px;
+  --f-radius-panel: 8px;
+  --f-duration: 180ms;
+  --f-shadow-overlay: 0 16px 40px rgb(0 0 0 / 40%);
 }

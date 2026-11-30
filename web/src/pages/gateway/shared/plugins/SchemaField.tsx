@@ -1,4 +1,5 @@
 import { useI18n } from "@/i18n/I18nProvider";
+import { StatusBadge } from "@/components/ui/Feedback";
 import { PluginHint } from "./PluginHint";
 import { SchemaArrayField, safeId, type ObjectFieldsRenderer } from "./SchemaArrayField";
 import { SchemaMapField } from "./SchemaMapField";
@@ -12,6 +13,7 @@ import {
   type PluginJsonSchema,
 } from "./pluginSchema";
 import { usePluginCopy } from "./usePluginCopy";
+import "./PluginWorkbench.css";
 
 export function joinPath(base: string, name: string): string {
   return base.length === 0 ? name : `${base}.${name}`;
@@ -129,19 +131,19 @@ export function SchemaField({
     const hint = copy.fieldHint(plugin, name, { schema: property.description });
 
     return (
-      <fieldset className="plugin-subgroup plugin-field--full">
+      <fieldset className="f-plugin-subgroup">
         <legend>
           {resolved.label}
-          {resolved.code ? <code className="plugin-field-code">{resolved.code}</code> : null}
-          {required ? <span className="tag tag--dim">{t("common.required")}</span> : null}
+          {resolved.code ? <code className="f-field__code">{resolved.code}</code> : null}
+          {required ? <StatusBadge>{t("common.required")}</StatusBadge> : null}
         </legend>
         {hint ? (
-          <p className="hint">
+          <p className="f-plugin-hint">
             <PluginHint hint={hint} />
           </p>
         ) : null}
-        {serverError ? <p className="field-error">{serverError}</p> : null}
-        <div className="plugin-form-grid plugin-form-grid--nested">
+        {serverError ? <p className="f-field__error">{serverError}</p> : null}
+        <div className="f-plugin-form-grid">
           {renderObjectFields({
             plugin,
             root,

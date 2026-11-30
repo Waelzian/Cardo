@@ -1,6 +1,7 @@
-import { Field } from "@/components/layout/Field";
+import { Checkbox, FormField, Input, Select } from "@/components/ui/FormControls";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { RouteFormState } from "./routeFormModel";
+import "../RoutesWorkspace.css";
 
 export function RouteStreamFields({
   state,
@@ -13,111 +14,96 @@ export function RouteStreamFields({
 
   return (
     <>
-      <h3 className="form-section">{t("gateway.routes.form.streamSection")}</h3>
+      <h3 className="routes-form-section">{t("gateway.routes.form.streamSection")}</h3>
 
-      <div className="form-grid">
-        <Field
+      <div className="f-form-grid">
+        <FormField
+          id="gateway-route-server-addr"
           label={t("gateway.routes.form.serverAddr")}
-          htmlFor="gateway-route-server-addr"
           hint={t("gateway.routes.form.serverAddrHint")}
         >
-          <div className="field">
-            <input
-              id="gateway-route-server-addr"
-              value={state.serverAddr}
-              onChange={(event) => patch({ serverAddr: event.target.value })}
-              placeholder="0.0.0.0"
-            />
-          </div>
-        </Field>
+          <Input
+            value={state.serverAddr}
+            onChange={(event) => patch({ serverAddr: event.target.value })}
+            placeholder="0.0.0.0"
+          />
+        </FormField>
 
-        <Field
+        <FormField
+          id="gateway-route-server-port"
           label={t("gateway.routes.form.serverPort")}
-          htmlFor="gateway-route-server-port"
           hint={t("gateway.routes.form.serverPortHint")}
         >
-          <div className="field">
-            <input
-              id="gateway-route-server-port"
-              type="number"
-              min={1}
-              max={65535}
-              value={state.serverPort || ""}
-              onChange={(event) => patch({ serverPort: Number(event.target.value) || 0 })}
-            />
-          </div>
-        </Field>
+          <Input
+            type="number"
+            min={1}
+            max={65535}
+            value={state.serverPort || ""}
+            onChange={(event) => patch({ serverPort: Number(event.target.value) || 0 })}
+          />
+        </FormField>
 
-        <Field
+        <FormField
+          id="gateway-route-remote-addr"
           label={t("gateway.routes.form.remoteAddr")}
-          htmlFor="gateway-route-remote-addr"
           hint={t("gateway.routes.form.remoteAddrHint")}
         >
-          <div className="field">
-            <input
-              id="gateway-route-remote-addr"
-              value={state.remoteAddr}
-              onChange={(event) => patch({ remoteAddr: event.target.value })}
-              placeholder="10.0.0.0/8"
-            />
-          </div>
-        </Field>
+          <Input
+            value={state.remoteAddr}
+            onChange={(event) => patch({ remoteAddr: event.target.value })}
+            placeholder="10.0.0.0/8"
+          />
+        </FormField>
 
-        <Field label={t("gateway.routes.form.sniMode")} htmlFor="gateway-route-sni-mode">
-          <div className="field">
-            <select
-              id="gateway-route-sni-mode"
-              value={state.sniMode}
-              onChange={(event) =>
-                patch({ sniMode: event.target.value as RouteFormState["sniMode"] })
-              }
-            >
-              <option value="none">{t("gateway.routes.form.sniNone")}</option>
-              <option value="sni">{t("gateway.routes.form.sniSingle")}</option>
-              <option value="snis">{t("gateway.routes.form.sniList")}</option>
-            </select>
-          </div>
-        </Field>
+        <FormField id="gateway-route-sni-mode" label={t("gateway.routes.form.sniMode")}>
+          <Select
+            value={state.sniMode}
+            onChange={(event) =>
+              patch({ sniMode: event.target.value as RouteFormState["sniMode"] })
+            }
+          >
+            <option value="none">{t("gateway.routes.form.sniNone")}</option>
+            <option value="sni">{t("gateway.routes.form.sniSingle")}</option>
+            <option value="snis">{t("gateway.routes.form.sniList")}</option>
+          </Select>
+        </FormField>
 
         {state.sniMode === "sni" ? (
-          <Field label="SNI" htmlFor="gateway-route-sni" hint={t("gateway.routes.form.sniHint")}>
-            <div className="field">
-              <input
-                id="gateway-route-sni"
-                value={state.sni}
-                onChange={(event) => patch({ sni: event.target.value })}
-                placeholder="tls.example.com"
-              />
-            </div>
-          </Field>
+          <FormField id="gateway-route-sni" label="SNI" hint={t("gateway.routes.form.sniHint")}>
+            <Input
+              value={state.sni}
+              onChange={(event) => patch({ sni: event.target.value })}
+              placeholder="tls.example.com"
+            />
+          </FormField>
         ) : null}
 
         {state.sniMode === "snis" ? (
-          <Field label={t("gateway.routes.form.sniList")} htmlFor="gateway-route-snis" hint={t("gateway.routes.form.snisHint")}>
-            <div className="field">
-              <input
-                id="gateway-route-snis"
-                value={state.snis}
-                onChange={(event) => patch({ snis: event.target.value })}
-                placeholder="api.example.com, *.example.com"
-              />
-            </div>
-          </Field>
+          <FormField
+            id="gateway-route-snis"
+            label={t("gateway.routes.form.sniList")}
+            hint={t("gateway.routes.form.snisHint")}
+          >
+            <Input
+              value={state.snis}
+              onChange={(event) => patch({ snis: event.target.value })}
+              placeholder="api.example.com, *.example.com"
+            />
+          </FormField>
         ) : null}
 
-        <div className="field-group">
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={state.tlsPassthrough}
-              onChange={(event) => patch({ tlsPassthrough: event.target.checked })}
-            />
-            <span>tls_passthrough</span>
-          </label>
-          <span className="hint">{t("gateway.routes.form.tlsPassthroughHint")}</span>
-        </div>
+        <FormField
+          id="gateway-route-tls-passthrough"
+          label="tls_passthrough"
+          hint={t("gateway.routes.form.tlsPassthroughHint")}
+        >
+          <Checkbox
+            checked={state.tlsPassthrough}
+            onChange={(event) => patch({ tlsPassthrough: event.target.checked })}
+          />
+        </FormField>
 
-        <p className="hint span-2">{t("gateway.routes.form.streamProtectionHint")}</p>
+        <p className="f-field__hint f-span-2">{t("gateway.routes.form.streamProtectionHint")}</p>
       </div>
     </>
   );

@@ -2,7 +2,8 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { errorMessage, fieldError, resourcesApi } from "@/api";
 import type { ResourceDetail } from "@/api/types";
-import { Field } from "@/components/layout/Field";
+import { Button } from "@/components/ui/Button";
+import { Checkbox, FormField, Input, Textarea } from "@/components/ui/FormControls";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -22,9 +23,7 @@ export function ResourceFormDialog({ resource, onClose, onSaved }: Props) {
   const [displayName, setDisplayName] = useState(summary?.displayName ?? "");
   const [description, setDescription] = useState(resource?.description ?? "");
   const [enabled, setEnabled] = useState(summary?.enabled ?? true);
-  const [lifetime, setLifetime] = useState(
-    resource?.accessTokenLifetimeSeconds?.toString() ?? "",
-  );
+  const [lifetime, setLifetime] = useState(resource?.accessTokenLifetimeSeconds?.toString() ?? "");
   const [includeEmail, setIncludeEmail] = useState(resource?.includeEmailClaim ?? false);
   const [includeGroups, setIncludeGroups] = useState(resource?.includeGroupsClaim ?? false);
   const [error, setError] = useState<unknown>(null);
@@ -60,106 +59,53 @@ export function ResourceFormDialog({ resource, onClose, onSaved }: Props) {
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => mutation.mutate()}
-            disabled={mutation.isPending || !displayName.trim() || (!resource && !identifier.trim())}
-          >
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button variant="primary" onClick={() => mutation.mutate()} busy={mutation.isPending}
+            disabled={!displayName.trim() || (!resource && !identifier.trim())}>
             {mutation.isPending ? t("common.saving") : t("common.save")}
-          </button>
+          </Button>
         </>
       }
     >
-      <div className="form-grid">
-        <Field
+      <div className="f-form-grid">
+        <FormField
+          id="resource-identifier"
           label={t("resources.identifier")}
-          htmlFor="resource-identifier"
+          required={!resource}
           error={fieldError(error, "identifier")}
           hint={resource ? undefined : t("resources.identifierHint")}
         >
-          <div className="field">
-            <input
-              id="resource-identifier"
-              value={identifier}
-              onChange={(event) => setIdentifier(event.target.value)}
-              disabled={Boolean(resource)}
-              autoComplete="off"
-            />
-          </div>
-        </Field>
+          <Input value={identifier} onChange={(event) => setIdentifier(event.target.value)}
+            disabled={Boolean(resource)} autoComplete="off" autoFocus={!resource} />
+        </FormField>
 
-        <Field
-          label={t("common.displayName")}
-          htmlFor="resource-name"
-          error={fieldError(error, "displayName")}
-        >
-          <div className="field">
-            <input
-              id="resource-name"
-              value={displayName}
-              onChange={(event) => setDisplayName(event.target.value)}
-            />
-          </div>
-        </Field>
+        <FormField id="resource-name" label={t("common.displayName")} required error={fieldError(error, "displayName")}>
+          <Input value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
+        </FormField>
 
-        <Field label={t("common.description")} htmlFor="resource-description" className="span-2">
-          <div className="field field-area">
-            <textarea
-              id="resource-description"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-            />
-          </div>
-        </Field>
+        <FormField id="resource-description" label={t("common.description")} className="f-span-2">
+          <Textarea value={description} onChange={(event) => setDescription(event.target.value)} />
+        </FormField>
 
-        <Field label={t("resources.accessTokenLifetime")} htmlFor="resource-lifetime">
-          <div className="field">
-            <input
-              id="resource-lifetime"
-              type="number"
-              min={1}
-              value={lifetime}
-              onChange={(event) => setLifetime(event.target.value)}
-            />
-          </div>
-        </Field>
+        <FormField id="resource-lifetime" label={t("resources.accessTokenLifetime")}>
+          <Input type="number" min={1} value={lifetime} onChange={(event) => setLifetime(event.target.value)} />
+        </FormField>
 
-        <div className="field-group">
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={enabled}
-              onChange={(event) => setEnabled(event.target.checked)}
-            />
-            <span>{t("common.enabled")}</span>
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={includeEmail}
-              onChange={(event) => setIncludeEmail(event.target.checked)}
-            />
-            <span>{t("resources.includeEmail")}</span>
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={includeGroups}
-              onChange={(event) => setIncludeGroups(event.target.checked)}
-            />
-            <span>{t("resources.includeGroups")}</span>
-          </label>
-        </div>
+        <FormField id="resource-enabled" label={t("common.enabled")}>
+          <Checkbox checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
+        </FormField>
+
+        <FormField id="resource-email" label={t("resources.includeEmail")}>
+          <Checkbox checked={includeEmail} onChange={(event) => setIncludeEmail(event.target.checked)} />
+        </FormField>
+
+        <FormField id="resource-groups" label={t("resources.includeGroups")}>
+          <Checkbox checked={includeGroups} onChange={(event) => setIncludeGroups(event.target.checked)} />
+        </FormField>
       </div>
 
       {error && !fieldError(error, "identifier") && !fieldError(error, "displayName") ? (
-        <div className="notice notice--error" role="alert" style={{ marginTop: 14 }}>
-          {errorMessage(error)}
-        </div>
+        <p className="f-form-error" role="alert">{errorMessage(error)}</p>
       ) : null}
     </Modal>
   );

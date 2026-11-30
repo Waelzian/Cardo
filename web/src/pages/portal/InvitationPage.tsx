@@ -2,7 +2,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { authApi, errorMessage } from "@/api";
-import { PortalShell } from "@/components/portal/PortalShell";
+import { FocusPortalShell, FocusSubmit, FocusTask } from "@/components/portal/FocusTask";
+import { FormField, Input } from "@/components/ui/FormControls";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
 
@@ -34,65 +35,45 @@ export function InvitationPage() {
     onError: (err) => setError(errorMessage(err)),
   });
 
+  const signIn = <Link className="f-task-quiet" to="/login">{t("auth.signIn")}</Link>;
+
   if (!token || preview.isError) {
     return (
-      <PortalShell title={t("auth.invitationTitle")}>
-        <div className="notice notice--error" role="alert">
-          {t("auth.invalidInvitation")}
-        </div>
-      </PortalShell>
+      <FocusPortalShell>
+        <FocusTask title={t("auth.invitationTitle")} actions={signIn}>
+          <p className="f-task-alert" role="alert">{t("auth.invalidInvitation")}</p>
+        </FocusTask>
+      </FocusPortalShell>
     );
   }
 
   if (preview.isLoading) {
     return (
-      <PortalShell title={t("auth.invitationTitle")}>
-        <div className="loading-block">
-          <span className="spinner" aria-hidden="true" />
-          {t("common.loading")}
-        </div>
-      </PortalShell>
+      <FocusPortalShell>
+        <FocusTask title={t("auth.invitationTitle")}>
+          <p className="f-task-note" role="status">{t("common.loading")}</p>
+        </FocusTask>
+      </FocusPortalShell>
     );
   }
 
   if (accepted) {
     return (
-      <PortalShell
-        title={t("auth.invitationTitle")}
-        footer={<Link className="link-button" to="/login">{t("auth.signIn")}</Link>}
-      >
-        <div className="notice">{t("auth.invitationSuccess")}</div>
-      </PortalShell>
+      <FocusPortalShell>
+        <FocusTask title={t("auth.invitationTitle")} actions={signIn}>
+          <p className="f-notice" role="status">{t("auth.invitationSuccess")}</p>
+        </FocusTask>
+      </FocusPortalShell>
     );
   }
 
   const minLength = policy.data?.passwordMinLength ?? 8;
 
   return (
-    <PortalShell
-      title={t("auth.invitationTitle")}
-      subtitle={t("auth.invitationSubtitle")}
-      footer={<Link className="link-button" to="/login">{t("auth.signIn")}</Link>}
-    >
-      {preview.data ? (
-        <dl className="consent-meta" style={{ marginBottom: 16 }}>
-          <div>
-            <dt>{t("auth.userName")}</dt>
-            <dd>{preview.data.userName}</dd>
-          </div>
-          <div>
-            <dt>{t("auth.email")}</dt>
-            <dd>{preview.data.email ?? "—"}</dd>
-          </div>
-          <div>
-            <dt>{t("common.expires")}</dt>
-            <dd className="tnum">{formatDateTime(preview.data.expiresAt, lang)}</dd>
-          </div>
-        </dl>
-      ) : null}
-
-      <form
-        className="stack"
+    <FocusPortalShell>
+      <FocusTask
+        title={t("auth.invitationTitle")}
+        description={t("auth.invitationSubtitle")}
         onSubmit={(event) => {
           event.preventDefault();
           setError(null);
@@ -102,48 +83,58 @@ export function InvitationPage() {
           }
           accept.mutate();
         }}
+        actions={(
+          <>
+            <FocusSubmit disabled={accept.isPending || password.length < minLength}>
+              {accept.isPending ? t("auth.accepting") : t("auth.acceptInvitation")}
+            </FocusSubmit>
+            {signIn}
+          </>
+        )}
       >
-        {error ? <div className="notice notice--error" role="alert">{error}</div> : null}
+        {preview.data ? (
+          <dl className="f-task-meta">
+            <div>
+              <dt>{t("auth.userName")}</dt>
+              <dd className="f-task-record"><strong>{preview.data.userName}</strong></dd>
+            </div>
+            <div>
+              <dt>{t("auth.email")}</dt>
+              <dd className="f-task-record"><strong>{preview.data.email ?? "—"}</strong></dd>
+            </div>
+            <div>
+              <dt>{t("common.expires")}</dt>
+              <dd className="f-task-record"><strong>{formatDateTime(preview.data.expiresAt, lang)}</strong></dd>
+            </div>
+          </dl>
+        ) : null}
 
-        <div className="field-group">
-          <label htmlFor="invite-password">{t("auth.password")}</label>
-          <div className="field">
-            <input
-              id="invite-password"
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              autoComplete="new-password"
-              minLength={minLength}
-              autoFocus
-            />
-          </div>
-          <span className="muted" style={{ fontSize: 10.5 }}>
-            {t("auth.passwordHint", { min: minLength })}
-          </span>
-        </div>
+        {error ? <p className="f-task-alert" role="alert">{error}</p> : null}
 
-        <div className="field-group">
-          <label htmlFor="invite-confirm">{t("auth.confirmPassword")}</label>
-          <div className="field">
-            <input
-              id="invite-confirm"
-              type="password"
-              value={confirm}
-              onChange={(event) => setConfirm(event.target.value)}
-              autoComplete="new-password"
-            />
-          </div>
-        </div>
-
-        <button
-          type="submit"
-          className="btn btn-primary btn-block"
-          disabled={accept.isPending || password.length < minLength}
+        <FormField
+          id="invite-password"
+          label={t("auth.password")}
+          hint={t("auth.passwordHint", { min: minLength })}
         >
-          {accept.isPending ? t("auth.accepting") : t("auth.acceptInvitation")}
-        </button>
-      </form>
-    </PortalShell>
+          <Input
+            type="password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            autoComplete="new-password"
+            minLength={minLength}
+            autoFocus
+          />
+        </FormField>
+
+        <FormField id="invite-confirm" label={t("auth.confirmPassword")}>
+          <Input
+            type="password"
+            value={confirm}
+            onChange={(event) => setConfirm(event.target.value)}
+            autoComplete="new-password"
+          />
+        </FormField>
+      </FocusTask>
+    </FocusPortalShell>
   );
 }

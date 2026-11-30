@@ -1,13 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import type { PluginDefinition, SchemaPlugin } from "@/api/types";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
-import { JsonTextInput } from "./JsonTextInput";
+import { PluginFormFields, PluginJsonFields } from "./PluginEditorFields";
 import { PluginShelf } from "./PluginShelf";
 import { PluginStack } from "./PluginStack";
-import { PluginTypedForm } from "./PluginTypedForm";
 import { PluginUnavailableAlert } from "./PluginUnavailableAlert";
-import { SchemaFields } from "./SchemaFields";
+import "./PluginWorkbench.css";
 import {
   schemaDefaults,
   typedDefaults,
@@ -15,7 +14,7 @@ import {
   type PluginContext,
   type PluginValues,
 } from "./pluginModel";
-import { stripSecretMarkers, type PluginObject } from "./pluginPaths";
+import type { PluginObject } from "./pluginPaths";
 import type { PluginJsonSchema } from "./pluginSchema";
 import type { PluginItem } from "./pluginItem";
 import { summarizePlugin } from "./pluginSummary";
@@ -25,8 +24,9 @@ import { usePluginReasonText } from "./pluginReason";
 import {
   PluginFieldErrorProvider,
   PluginSecretClearProvider,
-  type SecretClearApi,
 } from "./pluginWorkbenchContext";
+import { usePluginEditorErrors } from "./usePluginEditorErrors";
+import { usePluginSecretClear } from "./usePluginSecretClear";
 
 export { toPluginPayload } from "./pluginModel";
 
@@ -78,7 +78,7 @@ export function PluginEditor({
   const [announcement, setAnnouncement] = useState("");
   const [dragging, setDragging] = useState<string | null>(null);
   const [jsonErrors, setJsonErrors] = useState<Record<string, string | null>>({});
-  const [clearedSecrets, setClearedSecrets] = useState<Record<string, unknown>>({});
+  const { setClearedSecrets, secretClear } = usePluginSecretClear(onClearSecretsChange);
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -93,52 +93,6 @@ export function PluginEditor({
     }
   }, [serverErrors]);
 
-  useEffect(() => {
-    onClearSecretsChange?.(Object.keys(clearedSecrets));
-  }, [clearedSecrets, onClearSecretsChange]);
-
-  const secretClear: SecretClearApi = {
-    isCleared: (key) => key in clearedSecrets,
-    clear: (key, previous) =>
-      setClearedSecrets((current) => ({ ...current, [key]: previous })),
-    undo: (key) =>
-      setClearedSecrets((current) => {
-        if (!(key in current)) {
-          return current;
-        }
-
-        const next = { ...current };
-        delete next[key];
-        return next;
-      }),
-  };
-
-  const serverFieldErrors = useMemo(() => {
-    const errors: Record<string, string> = {};
-
-    for (const [key, messages] of Object.entries(serverErrors ?? {})) {
-      const plugin = key.slice(0, key.indexOf("."));
-
-      if (key.includes(".") && messages[0] && !dismissed.has(plugin)) {
-        errors[key] = messages[0];
-      }
-    }
-
-    return errors;
-  }, [serverErrors, dismissed]);
-
-  const pluginErrors = useMemo(() => {
-    const errors: Record<string, string> = {};
-
-    for (const [key, messages] of Object.entries(serverErrors ?? {})) {
-      if (!key.includes(".") && messages[0] && !dismissed.has(key)) {
-        errors[key] = messages[0];
-      }
-    }
-
-    return errors;
-  }, [serverErrors, dismissed]);
-
   const { byName, items, enabledItems, consumerIssues } = usePluginItems({
     typed,
     schemaPlugins,
@@ -150,19 +104,13 @@ export function PluginEditor({
     reasonText,
   });
 
-  const errorNames = useMemo(
-    () => new Set(
-      Object.entries(jsonErrors)
-        .filter(([, message]) => Boolean(message))
-        .map(([key]) => key.split("::")[0]),
-    ),
-    [jsonErrors],
-  );
-
-  const hasErrors = useMemo(
-    () => consumerIssues.length > 0 || errorNames.size > 0,
-    [consumerIssues, errorNames],
-  );
+  const { serverFieldErrors, pluginErrors, hasErrors, attention } = usePluginEditorErrors({
+    serverErrors,
+    jsonErrors,
+    consumerIssues,
+    unavailable,
+    dismissed,
+  });
 
   useEffect(() => {
     onJsonErrorChange?.(hasErrors);
@@ -176,20 +124,6 @@ export function PluginEditor({
     document.getElementById(`plugin-block-${focusName}`)?.focus();
     setFocusName(null);
   }, [focusName]);
-
-  const attention = useMemo(() => {
-    const names = new Set<string>(consumerIssues);
-
-    for (const name of errorNames) {
-      names.add(name);
-    }
-
-    for (const name of Object.keys(unavailable ?? {})) {
-      names.add(name);
-    }
-
-    return names;
-  }, [consumerIssues, errorNames, unavailable]);
 
   const report = (key: string, message: string | null) => {
     setJsonErrors((current) => {
@@ -267,35 +201,21 @@ export function PluginEditor({
       return null;
     }
 
-    const current = value[item.name] ?? {};
-    const schema = schemas[item.name] ?? null;
-
-    return candidate.kind === "typed" ? (
-      <PluginTypedForm
-        plugin={candidate.definition}
-        value={current}
-        schema={schema}
+    return (
+      <PluginFormFields
+        candidate={candidate}
+        current={value[item.name] ?? {}}
+        schema={schemas[item.name] ?? null}
         apiKey={context.apiKey}
         onChange={(next) => setPlugin(item.name, next)}
-        onFieldError={(fieldName, message) => report(`${item.name}::${fieldName}`, message)}
-      />
-    ) : (
-      <SchemaFields
-        plugin={item.name}
-        schema={schema}
-        value={current}
-        secretFields={candidate.definition.secretFields}
-        onChange={(next) => setPlugin(item.name, next)}
-        onJsonError={(fieldName, message) => report(`${item.name}::${fieldName}`, message)}
+        onFieldError={(field, message) => report(`${item.name}::${field}`, message)}
       />
     );
   };
 
   const renderJson = (item: PluginItem) => {
     const candidate = byName.get(item.name);
-    const current = value[item.name] ?? {};
-    const secretFields = candidate?.definition.secretFields ?? [];
-    const clientError = jsonErrors[`${item.name}::__json`];
+    const clientError = jsonErrors[`${item.name}::__json`] ?? null;
     const fieldErrors = Object.entries(serverFieldErrors)
       .filter(([key]) => key.startsWith(`${item.name}.`))
       .map(([key, message]) => ({
@@ -304,30 +224,15 @@ export function PluginEditor({
       }));
 
     return (
-      <>
-        <JsonTextInput
-          id={`plugin-${item.name}-json`}
-          label={t("gateway.plugins.rawConfig")}
-          hint={t("gateway.plugins.rawConfigHint")}
-          value={stripSecretMarkers(current, secretFields)}
-          rows={Math.max(6, Object.keys(current).length + 3)}
-          errors={clientError ? [{ field: "__json", message: clientError }, ...fieldErrors] : fieldErrors}
-          onChange={(next) => {
-            if (next && typeof next === "object" && !Array.isArray(next)) {
-              setPlugin(item.name, next as PluginObject);
-              report(`${item.name}::__json`, null);
-              return;
-            }
-
-            setPlugin(item.name, {});
-            report(`${item.name}::__json`, t("gateway.plugins.invalidObject"));
-          }}
-          onError={(message) => report(`${item.name}::__json`, message)}
-        />
-        {secretFields.length > 0 ? (
-          <p className="hint">{t("gateway.plugins.jsonSecretHint")}</p>
-        ) : null}
-      </>
+      <PluginJsonFields
+        itemName={item.name}
+        candidate={candidate}
+        current={value[item.name] ?? {}}
+        clientError={clientError}
+        fieldErrors={fieldErrors}
+        onChange={(next) => setPlugin(item.name, next)}
+        onReport={(key, message) => report(key, message)}
+      />
     );
   };
 
@@ -336,7 +241,7 @@ export function PluginEditor({
   return (
     <PluginSecretClearProvider value={secretClear}>
       <PluginFieldErrorProvider errors={serverFieldErrors}>
-        <div className="plugin-workbench">
+        <div className="f-plugin-workbench">
           <PluginUnavailableAlert
             entries={unavailableEntries}
             onRemove={() =>
@@ -345,7 +250,7 @@ export function PluginEditor({
               ))}
           />
 
-          <div className="plugin-workbench-panes">
+          <div className="f-plugin-panes">
             <PluginShelf
               items={items}
               onAdd={add}

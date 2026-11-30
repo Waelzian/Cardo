@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { errorMessage, nativeResourcesApi, resourcePatchesApi } from "@/api";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import { JsonTextInput } from "./plugins/JsonTextInput";
@@ -89,107 +91,94 @@ export function ResourcePatchDialog({
       title={t("gateway.patch.title")}
       description={`${kind} · ${resourceId}`}
       onClose={onClose}
+      wide
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.close")}
-          </button>
+          <Button variant="quiet" onClick={onClose}>{t("common.close")}</Button>
           {enabled ? (
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={save.isPending || jsonError !== null || value === undefined || loading}
+            <Button
+              busy={save.isPending}
+              disabled={jsonError !== null || value === undefined || loading}
               onClick={() => {
                 setError(null);
                 save.mutate();
               }}
             >
               {save.isPending ? t("common.saving") : t("gateway.patch.save")}
-            </button>
+            </Button>
           ) : null}
         </>
       }
     >
-      <p className="hint">{t("gateway.patch.subtitle")}</p>
-      <p className="hint">{t("gateway.patch.protected")}</p>
+      <div className="f-stack">
+        <p className="f-field__hint">{t("gateway.patch.subtitle")}</p>
+        <p className="f-field__hint">{t("gateway.patch.protected")}</p>
 
-      {loading ? (
-        <div className="loading-block">
-          <span className="spinner" aria-hidden="true" />
-          {t("gateway.patch.loading")}
-        </div>
-      ) : !enabled ? (
-        <div className="notice" role="status">
-          {t("gateway.patch.disabled")}
-        </div>
-      ) : (
-        <>
-          <JsonTextInput
-            key={patch.data?.updatedAt ?? "empty"}
-            id="gateway-resource-patch"
-            label={t("gateway.patch.title")}
-            hint={t("gateway.patch.emptyHint")}
-            value={value}
-            rows={12}
-            onChange={setValue}
-            onError={setJsonError}
-          />
+        {loading ? (
+          <Skeleton label={t("gateway.patch.loading")} lines={3} />
+        ) : !enabled ? (
+          <p className="f-notice" role="status">{t("gateway.patch.disabled")}</p>
+        ) : (
+          <>
+            <JsonTextInput
+              key={patch.data?.updatedAt ?? "empty"}
+              id="gateway-resource-patch"
+              label={t("gateway.patch.title")}
+              hint={t("gateway.patch.emptyHint")}
+              value={value}
+              rows={12}
+              onChange={setValue}
+              onError={setJsonError}
+            />
 
-          {error ? <p className="notice notice--error">{error}</p> : null}
+            {error ? <p className="f-notice f-notice--danger" role="alert">{error}</p> : null}
 
-          {warnings.length > 0 ? (
-            <div className="notice" role="status">
-              <strong>{t("gateway.nativeResources.dialog.warnings")}</strong>
-              <ul>
-                {warnings.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
+            {warnings.length > 0 ? (
+              <div className="f-notice" role="status">
+                <strong>{t("gateway.nativeResources.dialog.warnings")}</strong>
+                <ul>
+                  {warnings.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
 
-          {schemaValidated !== null ? (
-            <p className="hint">
-              {schemaValidated
-                ? t("gateway.patch.schemaValidated")
-                : t("gateway.patch.schemaSkipped")}
-            </p>
-          ) : null}
+            {schemaValidated !== null ? (
+              <p className="f-field__hint">
+                {schemaValidated
+                  ? t("gateway.patch.schemaValidated")
+                  : t("gateway.patch.schemaSkipped")}
+              </p>
+            ) : null}
 
-          {hasPatch ? (
-            <div className="form-actions">
-              {confirming ? (
-                <>
-                  <span className="hint">{t("gateway.patch.delete")}?</span>
-                  <button
-                    type="button"
-                    className="btn btn-small"
-                    disabled={remove.isPending}
-                    onClick={() => remove.mutate()}
-                  >
-                    {t("gateway.patch.confirmDelete")}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-small"
-                    onClick={() => setConfirming(false)}
-                  >
-                    {t("common.cancel")}
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  className="btn btn-quiet btn-small"
-                  onClick={() => setConfirming(true)}
-                >
-                  {t("gateway.patch.delete")}
-                </button>
-              )}
-            </div>
-          ) : null}
-        </>
-      )}
+            {hasPatch ? (
+              <div className="f-dialog-actions">
+                {confirming ? (
+                  <>
+                    <span className="f-field__hint">{t("gateway.patch.delete")}?</span>
+                    <Button
+                      size="small"
+                      variant="danger"
+                      busy={remove.isPending}
+                      onClick={() => remove.mutate()}
+                    >
+                      {t("gateway.patch.confirmDelete")}
+                    </Button>
+                    <Button size="small" variant="quiet" onClick={() => setConfirming(false)}>
+                      {t("common.cancel")}
+                    </Button>
+                  </>
+                ) : (
+                  <Button size="small" variant="quiet" onClick={() => setConfirming(true)}>
+                    {t("gateway.patch.delete")}
+                  </Button>
+                )}
+              </div>
+            ) : null}
+          </>
+        )}
+      </div>
     </Modal>
   );
 }

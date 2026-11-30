@@ -21,9 +21,9 @@ type I18nValue = {
 
 const I18nContext = createContext<I18nValue | null>(null);
 
-function readStoredLang(): Lang {
+function readStoredLang(storageKey: string): Lang {
   try {
-    return window.localStorage.getItem(STORAGE_KEY) === "en" ? "en" : "zh";
+    return window.localStorage.getItem(storageKey) === "en" ? "en" : "zh";
   } catch {
     return "zh";
   }
@@ -39,8 +39,8 @@ function interpolate(text: string, vars: Vars | undefined): string {
   );
 }
 
-export function I18nProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(readStoredLang);
+export function I18nProvider({ children, storageKey = STORAGE_KEY }: { children: ReactNode; storageKey?: string }) {
+  const [lang, setLangState] = useState<Lang>(() => readStoredLang(storageKey));
 
   useEffect(() => {
     document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
@@ -49,11 +49,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const setLang = useCallback((next: Lang) => {
     setLangState(next);
     try {
-      window.localStorage.setItem(STORAGE_KEY, next);
+      window.localStorage.setItem(storageKey, next);
     } catch {
       // Storage can be unavailable in private contexts; the in-memory choice still applies.
     }
-  }, []);
+  }, [storageKey]);
 
   const value = useMemo<I18nValue>(
     () => ({

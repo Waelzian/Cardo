@@ -3,31 +3,28 @@ import { Plus, Upload } from "lucide-react";
 import { useState } from "react";
 import { errorMessage, pluginCatalogApi, pluginOverridesApi, pluginPacksApi } from "@/api";
 import type { PluginOverride, PluginPack } from "@/api/types";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { Tabs } from "@/components/layout/Tabs";
+import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Skeleton } from "@/components/ui/Feedback";
+import { FocusTabs } from "@/components/ui/FocusTabs";
 import { useToast } from "@/components/ui/Toast";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
-import type { MessageKey } from "@/i18n/messages";
 import { hasPermission } from "@/lib/permissions";
 import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
+import { PluginAgentsPanel } from "./PluginAgentsPanel";
+import { PluginInstallationsPanel } from "./PluginInstallationsPanel";
 import { PluginOverrideDialog } from "./PluginOverrideDialog";
+import { PluginOverridesTable } from "./PluginOverridesTable";
 import { PluginPackDialog } from "./PluginPackDialog";
 import { PluginPackImportDialog } from "./PluginPackImportDialog";
+import { PluginPacksTable } from "./PluginPacksTable";
 import { PluginPackVersionsDialog } from "./PluginPackVersionsDialog";
-import { PluginInstallationsPanel } from "./PluginInstallationsPanel";
-import { PluginAgentsPanel } from "./PluginAgentsPanel";
+import "../../identity/shared/IdentityWorkspace.css";
 
 type Tab = "packs" | "installations" | "agents" | "overrides";
-
-const positionLabels: Record<string, MessageKey> = {
-  route: "gateway.pluginPacks.position.route",
-  global: "gateway.pluginPacks.position.global",
-  consumer_group: "gateway.pluginPacks.position.consumer_group",
-  stream: "gateway.pluginPacks.position.stream",
-};
 
 export function PluginPacksPage() {
   const { t } = useI18n();
@@ -88,179 +85,67 @@ export function PluginPacksPage() {
     .filter((item, index, all) => all.findIndex((other) => other.name === item.name) === index)
     .sort((left, right) => left.name.localeCompare(right.name));
 
+  const tabs = [
+    { key: "packs" as const, label: t("gateway.pluginPacks.tabPacks"), count: packItems.length },
+    { key: "installations" as const, label: t("gateway.pluginPacks.tabInstallations") },
+    { key: "agents" as const, label: t("gateway.pluginPacks.tabAgents") },
+    { key: "overrides" as const, label: t("gateway.pluginPacks.tabOverrides"), count: overrideItems.length },
+  ];
+
   return (
-    <div className="page">
-      <PageHeader
+    <div className="identity-workspace">
+      <WorkspaceHeading
         title={t("gateway.pluginPacks.title")}
-        subtitle={t("gateway.pluginPacks.subtitle")}
-        actions={
-          canWrite ? (
-            <>
-              <button type="button" className="btn" onClick={() => setImportOpen(true)}>
-                <Upload size={14} strokeWidth={1.5} aria-hidden="true" />
-                {t("gateway.pluginPacks.import")}
-              </button>
-              <button type="button" className="btn btn-primary" onClick={() => setPackForm({ pack: null })}>
-                <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
-                {t("gateway.pluginPacks.create")}
-              </button>
-            </>
-          ) : null
-        }
+        description={t("gateway.pluginPacks.subtitle")}
+        actions={canWrite && (
+          <>
+            <Button variant="quiet" onClick={() => setImportOpen(true)}>
+              <Upload size={17} aria-hidden="true" />{t("gateway.pluginPacks.import")}
+            </Button>
+            <Button variant="primary" onClick={() => setPackForm({ pack: null })}>
+              <Plus size={17} aria-hidden="true" />{t("gateway.pluginPacks.create")}
+            </Button>
+          </>
+        )}
       />
 
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        ariaLabel={t("gateway.pluginPacks.title")}
-        items={[
-          { key: "packs", label: t("gateway.pluginPacks.tabPacks"), count: packItems.length },
-          { key: "installations", label: t("gateway.pluginPacks.tabInstallations") },
-          { key: "agents", label: t("gateway.pluginPacks.tabAgents") },
-          { key: "overrides", label: t("gateway.pluginPacks.tabOverrides"), count: overrideItems.length },
-        ]}
-      />
+      <FocusTabs items={tabs} value={tab} onChange={setTab} ariaLabel={t("gateway.pluginPacks.title")} />
 
-      <div className="page-body">
-        <section className="list-card" aria-label={t("gateway.pluginPacks.title")}>
-          {tab === "installations" ? (
-            !scope.depId ? (
-              <GatewayScopeEmpty />
-            ) : (
-              <PluginInstallationsPanel deploymentId={scope.depId} canWrite={canWrite} />
-            )
-          ) : tab === "agents" ? (
-            !scope.depId ? (
-              <GatewayScopeEmpty />
-            ) : (
-              <PluginAgentsPanel deploymentId={scope.depId} canWrite={canWrite} />
-            )
-          ) : tab === "packs" ? (
-            packs.isLoading ? (
-              <div className="loading-block"><span className="spinner" aria-hidden="true" />{t("common.loading")}</div>
-            ) : packItems.length === 0 ? (
-              <div className="table-empty">
-                <h2>{t("gateway.pluginPacks.empty")}</h2>
-                <p>{t("gateway.pluginPacks.emptyHint")}</p>
-              </div>
-            ) : (
-              <div className="table-scroll">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>{t("gateway.pluginPacks.name")}</th>
-                      <th>{t("gateway.pluginPacks.packageVersion")}</th>
-                      <th>{t("gateway.pluginPacks.positions")}</th>
-                      <th>{t("gateway.pluginPacks.status")}</th>
-                      <th>{t("gateway.pluginPacks.source")}</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {packItems.map((pack) => (
-                      <tr key={pack.id}>
-                        <td>
-                          <div className="cell-primary">
-                            <b>{pack.displayName}</b>
-                            <span>{pack.name}</span>
-                          </div>
-                        </td>
-                        <td className="tnum">{pack.packageVersion}</td>
-                        <td>{pack.positions.map((item) => t(positionLabels[item] ?? "gateway.pluginPacks.position.route")).join(" · ")}</td>
-                        <td>{t(pack.status === "active" ? "gateway.pluginPacks.active" : "gateway.pluginPacks.disabled")}</td>
-                        <td>{pack.source}</td>
-                        <td className="cell-action">
-                          <>
-                            <button type="button" className="btn btn-small" onClick={() => setVersionsPack(pack)}>
-                              {t("gateway.pluginPacks.versions")}
-                            </button>
-                            {canWrite ? (
-                              <>
-                                {pack.versions.some((version) => version.hasArchive) ? null : (
-                                  <button type="button" className="btn btn-small" onClick={() => setPackForm({ pack })}>
-                                    {t("common.edit")}
-                                  </button>
-                                )}
-                                <button type="button" className="btn btn-small btn-quiet" onClick={() => setDeletePack(pack)}>
-                                  {t("common.delete")}
-                                </button>
-                              </>
-                            ) : null}
-                          </>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )
-          ) : !scope.depId ? (
-            <GatewayScopeEmpty />
-          ) : catalog.isLoading || overrides.isLoading ? (
-            <div className="loading-block"><span className="spinner" aria-hidden="true" />{t("common.loading")}</div>
-          ) : (
-            <div className="table-scroll">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>{t("gateway.pluginPacks.plugin")}</th>
-                    <th>{t("gateway.pluginPacks.available")}</th>
-                    <th>{t("gateway.pluginPacks.positions")}</th>
-                    <th>{t("gateway.pluginPacks.overrideState")}</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {plugins.map((plugin) => {
-                    const current = overrideByName.get(plugin.name) ?? null;
-                    return (
-                      <tr key={plugin.name}>
-                        <td>
-                          <div className="cell-primary">
-                            <b>{plugin.name}</b>
-                            <span>{plugin.warning ?? plugin.source}</span>
-                          </div>
-                        </td>
-                        <td>{plugin.available ? t("gateway.pluginPacks.loaded") : t("gateway.pluginPacks.notLoaded")}</td>
-                        <td>{plugin.positions.map((item) => t(positionLabels[item] ?? "gateway.pluginPacks.position.route")).join(" · ")}</td>
-                        <td>
-                          {current
-                            ? current.enabled
-                              ? t("gateway.pluginPacks.overrideEnabled")
-                              : t("gateway.pluginPacks.overrideDisabled")
-                            : t("gateway.pluginPacks.overrideInherit")}
-                        </td>
-                        <td className="cell-action">
-                          {canWrite ? (
-                            <>
-                              <button
-                                type="button"
-                                className="btn btn-small"
-                                onClick={() => setOverrideFor({ plugin: plugin.name, current })}
-                              >
-                                {t("common.edit")}
-                              </button>
-                              {current ? (
-                                <button
-                                  type="button"
-                                  className="btn btn-small btn-quiet"
-                                  onClick={() => setClearOverride(plugin.name)}
-                                >
-                                  {t("gateway.pluginPacks.resetOverride")}
-                                </button>
-                              ) : null}
-                            </>
-                          ) : null}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      </div>
+      {tab === "installations" ? (
+        !scope.depId ? <GatewayScopeEmpty /> : (
+          <PluginInstallationsPanel deploymentId={scope.depId} canWrite={canWrite} />
+        )
+      ) : tab === "agents" ? (
+        !scope.depId ? <GatewayScopeEmpty /> : (
+          <PluginAgentsPanel deploymentId={scope.depId} canWrite={canWrite} />
+        )
+      ) : tab === "packs" ? (
+        packs.isError && !packs.data ? (
+          <LoadError message={errorMessage(packs.error)} onRetry={() => { void packs.refetch(); }} />
+        ) : packs.isLoading ? <Skeleton label={t("common.loading")} lines={4} /> : (
+          <PluginPacksTable
+            rows={packItems}
+            canWrite={canWrite}
+            onVersions={setVersionsPack}
+            onEdit={(pack) => setPackForm({ pack })}
+            onDelete={setDeletePack}
+          />
+        )
+      ) : !scope.depId ? (
+        <GatewayScopeEmpty />
+      ) : catalog.isError && !catalog.data ? (
+        <LoadError message={errorMessage(catalog.error)} onRetry={() => { void catalog.refetch(); }} />
+      ) : catalog.isLoading || overrides.isLoading ? (
+        <Skeleton label={t("common.loading")} lines={4} />
+      ) : (
+        <PluginOverridesTable
+          plugins={plugins}
+          overrides={overrideByName}
+          canWrite={canWrite}
+          onEdit={(plugin, current) => setOverrideFor({ plugin, current })}
+          onReset={setClearOverride}
+        />
+      )}
 
       {packForm ? (
         <PluginPackDialog
@@ -275,11 +160,8 @@ export function PluginPacksPage() {
       ) : null}
 
       {versionsPack ? (
-        <PluginPackVersionsDialog
-          pack={versionsPack}
-          canWrite={canWrite}
-          onClose={() => setVersionsPack(null)}
-        />
+        <PluginPackVersionsDialog pack={versionsPack} canWrite={canWrite}
+          onClose={() => setVersionsPack(null)} />
       ) : null}
 
       {importOpen ? (
@@ -326,6 +208,17 @@ export function PluginPacksPage() {
           onClose={() => setClearOverride(null)}
         />
       ) : null}
+    </div>
+  );
+}
+
+function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="f-load-error" role="alert">
+      <h2>{t("gateway.pluginPacks.loadError")}</h2>
+      <p>{message}</p>
+      <Button size="small" onClick={onRetry}>{t("common.retry")}</Button>
     </div>
   );
 }

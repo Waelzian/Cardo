@@ -2,6 +2,9 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { errorMessage, fieldError, settingsApi } from "@/api";
 import type { OidcSettings, UpdateOidcSettings } from "@/api/types";
+import { WorkspaceSection } from "@/components/layout/FocusWorkspace";
+import { Button } from "@/components/ui/Button";
+import { FormField, Input } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
@@ -38,31 +41,21 @@ export function OidcSettingsForm({ data, canWrite }: Props) {
   }
 
   const field = (key: keyof UpdateOidcSettings, label: MessageKey) => (
-    <div className="field-group" key={key}>
-      <label htmlFor={`oidc-${key}`}>{t(label)}</label>
-      <div className="field">
-        <input
-          id={`oidc-${key}`}
-          type="number"
-          min={1}
-          value={form[key]}
-          disabled={!canWrite}
-          onChange={(event) => update(key, Number(event.target.value))}
-        />
-      </div>
-      {fieldError(error, key) ? <span className="field-error">{fieldError(error, key)}</span> : null}
-    </div>
+    <FormField id={`oidc-${key}`} label={t(label)} error={fieldError(error, key)} key={key}>
+      <Input
+        type="number"
+        min={1}
+        value={form[key]}
+        disabled={!canWrite}
+        onChange={(event) => update(key, Number(event.target.value))}
+      />
+    </FormField>
   );
 
   return (
-    <div className="stack">
-      <section className="section">
-        <header className="section-head">
-          <div>
-            <h2>{t("settings.oidcLifetimes")}</h2>
-          </div>
-        </header>
-        <div className="section-body form-grid">
+    <div>
+      <WorkspaceSection title={t("settings.oidcLifetimes")}>
+        <div className="f-form-grid">
           {field("accessTokenLifetimeSeconds", "settings.accessTokenLifetime")}
           {field("idTokenLifetimeSeconds", "settings.idTokenLifetime")}
           {field("refreshTokenLifetimeDays", "settings.refreshTokenLifetime")}
@@ -72,48 +65,25 @@ export function OidcSettingsForm({ data, canWrite }: Props) {
           {field("internalTokenLifetimeSeconds", "settings.internalTokenLifetime")}
           {field("internalTokenGroupsLimit", "settings.internalTokenGroupsLimit")}
         </div>
-      </section>
+      </WorkspaceSection>
 
-      <section className="section">
-        <header className="section-head">
-          <div>
-            <h2>{t("settings.limits")}</h2>
-          </div>
-        </header>
-        <div className="section-body">
-          <dl className="meta-grid">
-            <div>
-              <dt>{t("settings.maxAccessTokenLifetime")}</dt>
-              <dd className="tnum">{data.maxAccessTokenLifetimeSeconds}</dd>
-            </div>
-            <div>
-              <dt>{t("settings.maxIdTokenLifetime")}</dt>
-              <dd className="tnum">{data.maxIdTokenLifetimeSeconds}</dd>
-            </div>
-            <div>
-              <dt>{t("settings.maxRefreshTokenLifetime")}</dt>
-              <dd className="tnum">{data.maxRefreshTokenLifetimeDays}</dd>
-            </div>
-          </dl>
-        </div>
-      </section>
+      <WorkspaceSection title={t("settings.limits")}>
+        <dl className="f-meta">
+          <div><dt>{t("settings.maxAccessTokenLifetime")}</dt><dd>{data.maxAccessTokenLifetimeSeconds}</dd></div>
+          <div><dt>{t("settings.maxIdTokenLifetime")}</dt><dd>{data.maxIdTokenLifetimeSeconds}</dd></div>
+          <div><dt>{t("settings.maxRefreshTokenLifetime")}</dt><dd>{data.maxRefreshTokenLifetimeDays}</dd></div>
+        </dl>
+      </WorkspaceSection>
 
-      {error ? (
-        <div className="notice notice--error" role="alert">
-          {errorMessage(error)}
-        </div>
-      ) : null}
+      {error ? <p className="f-form-error" role="alert">{errorMessage(error)}</p> : null}
 
       {canWrite ? (
-        <div className="form-actions">
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => save.mutate()}
-            disabled={save.isPending}
-          >
-            {save.isPending ? t("common.saving") : t("settings.saveOidc")}
-          </button>
+        <div className="f-workspace-footer">
+          <div className="f-workspace-actions">
+            <Button variant="primary" onClick={() => save.mutate()} busy={save.isPending}>
+              {save.isPending ? t("common.saving") : t("settings.saveOidc")}
+            </Button>
+          </div>
         </div>
       ) : null}
     </div>

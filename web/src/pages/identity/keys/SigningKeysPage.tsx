@@ -2,27 +2,24 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCw } from "lucide-react";
 import { useState } from "react";
 import { errorMessage, signingKeysApi } from "@/api";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { SummaryStrip } from "@/components/layout/SummaryStrip";
+import type { SigningKeyInfo } from "@/api/types";
+import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
+import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { StatusMark, type MarkStatus } from "@/components/ui/StatusMark";
+import { EmptyState, Skeleton, StatusBadge } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
 import { formatDateTime } from "@/lib/format";
 import { hasPermission } from "@/lib/permissions";
+import "../shared/IdentityWorkspace.css";
 
-function markFor(status: string): { status: MarkStatus; label: MessageKey } {
-  if (status === "active") {
-    return { status: "active", label: "keys.active" };
-  }
-
-  if (status === "retiring") {
-    return { status: "pending", label: "keys.retiring" };
-  }
-
-  return { status: "disabled", label: "keys.retired" };
+function statusFor(status: string): { tone: "success" | "warning" | "neutral"; label: MessageKey } {
+  if (status === "active") return { tone: "success", label: "keys.active" };
+  if (status === "retiring") return { tone: "warning", label: "keys.retiring" };
+  return { tone: "neutral", label: "keys.retired" };
 }
 
 export function SigningKeysPage() {
@@ -49,74 +46,63 @@ export function SigningKeysPage() {
   const active = all.filter((key) => key.status === "active").length;
   const retiring = all.filter((key) => key.status === "retiring").length;
   const retired = all.filter((key) => key.status === "retired").length;
+  const summary = [
+    { label: t("keys.summary.total"), value: all.length },
+    { label: t("keys.summary.active"), value: active },
+    { label: t("keys.summary.next"), value: retiring },
+    { label: t("keys.summary.retired"), value: retired },
+  ];
+
+  const columns: ResourceColumn<SigningKeyInfo>[] = [
+    {
+      key: "kid",
+      label: t("keys.kid"),
+      rowHeader: true,
+      cell: (key) => <span className="mono">{key.kid}</span>,
+    },
+    { key: "algorithm", label: t("keys.algorithm"), cell: (key) => key.algorithm },
+    {
+      key: "status",
+      label: t("common.status"),
+      cell: (key) => {
+        const status = statusFor(key.status);
+        return <StatusBadge tone={status.tone}>{t(status.label)}</StatusBadge>;
+      },
+    },
+    { key: "created", label: t("keys.createdAt"), cell: (key) => formatDateTime(key.createdAt, lang) },
+    { key: "activated", label: t("keys.activatedAt"), cell: (key) => formatDateTime(key.activatedAt, lang) },
+    { key: "retireAt", label: t("keys.retireAt"), cell: (key) => formatDateTime(key.retireAt, lang) },
+    { key: "retiredAt", label: t("keys.retiredAt"), cell: (key) => formatDateTime(key.retiredAt, lang) },
+  ];
 
   return (
-    <div className="page">
-      <PageHeader
+    <div className="identity-workspace">
+      <WorkspaceHeading
         title={t("keys.title")}
-        subtitle={t("keys.subtitle")}
-        actions={
-          canRotate ? (
-            <button type="button" className="btn btn-primary" onClick={() => setConfirmRotate(true)}>
-              <RotateCw size={13} strokeWidth={1.5} aria-hidden="true" />
-              {t("keys.rotate")}
-            </button>
-          ) : null
-        }
+        description={t("keys.subtitle")}
+        actions={canRotate && (
+          <Button variant="primary" onClick={() => setConfirmRotate(true)}>
+            <RotateCw size={17} aria-hidden="true" />{t("keys.rotate")}
+          </Button>
+        )}
       />
+      <dl className="f-summary">
+        {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
+      </dl>
 
-      <SummaryStrip
-        items={[
-          { label: t("keys.summary.total"), value: all.length },
-          { label: t("keys.summary.active"), value: active },
-          { label: t("keys.summary.next"), value: retiring },
-          { label: t("keys.summary.retired"), value: retired },
-        ]}
-      />
-
-      <div className="page-body page-body--wide">
-        <section className="list-card" aria-label={t("keys.title")}>
-          {all.length === 0 ? (
-            <div className="table-empty">
-              <h2>{keys.isLoading ? t("common.loading") : t("keys.empty")}</h2>
-            </div>
-          ) : (
-            <div className="table-scroll">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>{t("keys.kid")}</th>
-                    <th>{t("keys.algorithm")}</th>
-                    <th>{t("common.status")}</th>
-                    <th>{t("keys.createdAt")}</th>
-                    <th>{t("keys.activatedAt")}</th>
-                    <th>{t("keys.retireAt")}</th>
-                    <th>{t("keys.retiredAt")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {all.map((key) => {
-                    const mark = markFor(key.status);
-                    return (
-                      <tr key={key.kid}>
-                        <td className="mono cell-strong">{key.kid}</td>
-                        <td className="cell-num">{key.algorithm}</td>
-                        <td>
-                          <StatusMark status={mark.status} label={t(mark.label)} />
-                        </td>
-                        <td className="cell-num">{formatDateTime(key.createdAt, lang)}</td>
-                        <td className="cell-num">{formatDateTime(key.activatedAt, lang)}</td>
-                        <td className="cell-num">{formatDateTime(key.retireAt, lang)}</td>
-                        <td className="cell-num">{formatDateTime(key.retiredAt, lang)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      </div>
+      {keys.isError && !keys.data ? (
+        <div className="f-load-error" role="alert">
+          <h2>{t("keys.loadError")}</h2>
+          <p>{t("common.loadFailed")}</p>
+          <Button size="small" onClick={() => { void keys.refetch(); }}>{t("common.retry")}</Button>
+        </div>
+      ) : keys.isLoading ? (
+        <Skeleton label={t("common.loading")} lines={3} />
+      ) : all.length === 0 ? (
+        <EmptyState title={t("keys.empty")} />
+      ) : (
+        <ResourceTable caption={t("keys.title")} rows={all} columns={columns} rowKey={(key) => key.kid} />
+      )}
 
       {confirmRotate ? (
         <ConfirmDialog

@@ -2,11 +2,11 @@
 
 > 基线：APISIX 3.21.0-debian（本地部署 A/B 实测，2026-11-22）。HTTP 插件 109 个、stream 插件 5 个、镜像内另有 13 个未装载。本表是 M2.5「能力健全」的量化验收标准：每个已装载插件都必须有支持方式，或写明不开放的理由，不允许沉默缺失。
 >
-> **2026-11-28 Phase 4 更新**：插件包可安装签名 `.lua` 并加入 APISIX 顶层 `plugins`/`stream_plugins`；装载数会随自定义插件增加（本机 109→110）。四层监听档案管理 `stream_proxy.tcp/udp`（端口、`tls`、`tls_passthrough`）；stream TLS 终止使用 `ssls` 资源按 SNI（ADR-0029 的进程级证书表述由 [ADR-0039](adr/0039-stream-listener-profile.md) 修订）。Admin API 仍不能修改监听与插件代码，必须由网关代理执行。详见 [M2.7-Phase4-验收](M2.7-Phase4-验收.md)。
+> **2026-11-28 Phase 4 更新**：插件包可安装签名 `.lua` 并加入 APISIX 顶层 `plugins`/`stream_plugins`；装载数会随自定义插件增加（本机 109→110）。四层监听档案管理 `stream_proxy.tcp/udp`（端口、`tls`、`tls_passthrough`）；stream TLS 终止使用 `ssls` 资源按 SNI（ADR-0029 的进程级证书表述由 [ADR-0039](adr/0039-stream-listener-profile.md) 修订）。Admin API 仍不能修改监听与插件代码，必须由网关代理执行。详见 [M2.7 实施与审计归档](archive/M2.7-实施与审计.md) Phase 4。
 >
-> **2026-11-28 Phase 2 更新**：插件密钥、全局/路由同名阻断、已装载过滤、`openapi-to-mcp`/`exit-transformer`/`server-info`/`node-status` 拒绝清单、stream `limit-conn` schema 驱动、边缘密钥密文化已实施；审计项 GW-01、GW-04、GW-06、GW-07、GW-14、GW-17 状态见 [M2.7-Phase2-验收](M2.7-Phase2-验收.md)。
+> **2026-11-28 Phase 2 更新**：插件密钥、全局/路由同名阻断、已装载过滤、`openapi-to-mcp`/`exit-transformer`/`server-info`/`node-status` 拒绝清单、stream `limit-conn` schema 驱动、边缘密钥密文化已实施；审计项 GW-01、GW-04、GW-06、GW-07、GW-14、GW-17 状态见 [M2.7 实施与审计归档](archive/M2.7-实施与审计.md) Phase 2。
 >
-> **2026-11-27 规划变更**：身份模式（[ADR-0032](adr/0032-gateway-identity-modes.md)）把「不开放（身份链路覆盖）」改为 `cardo` 默认策略，`native`/`hybrid` 按部署开放；原生资源（[ADR-0034](adr/0034-native-resources-and-field-patches.md)）修订 `services`/`plugin_configs`/`protos`/原始 JSON 的「否」；插件包/面板安装（[ADR-0033](adr/0033-plugin-packages-and-panel-installation.md)）与能力档案（[ADR-0035](adr/0035-capability-profile-and-data-plane-adapter.md)）见[网关解耦与插件管理方案](网关解耦与插件管理方案.md)。本表仍描述当前能力，实施后按新能力重写。
+> **2026-11-27 规划变更**：身份模式（[ADR-0032](adr/0032-gateway-identity-modes.md)）把「不开放（身份链路覆盖）」改为 `cardo` 默认策略，`native`/`hybrid` 按部署开放；原生资源（[ADR-0034](adr/0034-native-resources-and-field-patches.md)）修订 `services`/`plugin_configs`/`protos`/原始 JSON 的「否」；插件包/面板安装（[ADR-0033](adr/0033-plugin-packages-and-panel-installation.md)）与能力档案（[ADR-0035](adr/0035-capability-profile-and-data-plane-adapter.md)）见[网关解耦与插件管理方案](网关解耦与插件管理方案.md)。本表已按 Phase 2/3/4 更新。
 
 ## 支持方式
 
@@ -225,7 +225,7 @@
 | `syslog` | schema 驱动 | L4 日志 |
 | `mqtt-proxy` | schema 驱动 | 按探测到的 schema 配置 `protocol_name`/`protocol_level`（HTTP route `protocol` 由原生资源补丁提供） |
 
-**L4 TLS 边界**：APISIX stream 的 TLS 终止证书来自进程级 `apisix.ssl.ssl_cert`，不是 `ssls` 资源；面板只管理 `stream_route` 的 `sni`/`snis` 匹配与 `tls_passthrough`。TLS 终止与客户端证书校验属于部署配置，不在面板能力内。
+**L4 TLS 边界**：stream TLS 终止使用受管 `ssls` 资源按 SNI（ADR-0039/Phase 4），不是进程级 `apisix.ssl.ssl_cert`；四层监听档案管理 `stream_proxy.tcp/udp`（端口、`tls`、`tls_passthrough`），下游客户端 CA 配在证书资源（`ssl.client.ca/depth`）。Admin API 仍不能修改监听与插件代码，必须由网关代理执行。
 
 ## 镜像内未装载（13）
 

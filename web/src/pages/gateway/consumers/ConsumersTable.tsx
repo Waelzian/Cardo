@@ -1,69 +1,45 @@
+import { ChevronRight } from "lucide-react";
 import type { GatewayConsumer } from "@/api/types";
-import { StatusMark } from "@/components/ui/StatusMark";
+import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
+import { EmptyState, StatusBadge } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 
-export function ConsumersTable({
-  rows,
-  selectedId,
-  onSelect,
-}: {
+export function ConsumersTable({ rows, onSelect }: {
   rows: GatewayConsumer[];
-  selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
   const { t } = useI18n();
 
   if (rows.length === 0) {
-    return (
-      <div className="table-empty">
-        <h2>{t("gateway.consumers.empty")}</h2>
-        <p>{t("gateway.consumers.emptyHint")}</p>
-      </div>
-    );
+    return <EmptyState title={t("gateway.consumers.empty")} description={t("gateway.consumers.emptyHint")} />;
   }
 
-  return (
-    <div className="table-scroll">
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th scope="col">username</th>
-            <th scope="col">{t("common.displayName")}</th>
-            <th scope="col">{t("gateway.consumers.group")}</th>
-            <th scope="col">{t("gateway.consumers.credentials")}</th>
-            <th scope="col">{t("gateway.consumers.bindings")}</th>
-            <th scope="col">{t("common.status")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => {
-            const selected = row.id === selectedId;
+  const columns: ResourceColumn<GatewayConsumer>[] = [
+    {
+      key: "username",
+      label: "username",
+      rowHeader: true,
+      cell: (consumer) => (
+        <div className="identity-record">
+          <button type="button" className="identity-record-link" onClick={() => onSelect(consumer.id)}>
+            {consumer.username}<ChevronRight size={16} aria-hidden="true" />
+          </button>
+          <small>{consumer.displayName} · {consumer.id.slice(0, 8)}</small>
+        </div>
+      ),
+    },
+    { key: "group", label: t("gateway.consumers.group"), cell: (consumer) => consumer.consumerGroupName ?? "—" },
+    { key: "credentials", label: t("gateway.consumers.credentials"), cell: (consumer) => consumer.credentialCount },
+    { key: "bindings", label: t("gateway.consumers.bindings"), cell: (consumer) => consumer.bindingCount },
+    {
+      key: "status",
+      label: t("common.status"),
+      cell: (consumer) => <StatusBadge tone={consumer.enabled ? "success" : "neutral"}>
+        {consumer.enabled ? t("common.enabled") : t("common.disabled")}
+      </StatusBadge>,
+    },
+  ];
 
-            return (
-              <tr
-                key={row.id}
-                className={`is-clickable${selected ? " is-selected" : ""}`}
-                onClick={() => onSelect(row.id)}
-                aria-selected={selected}
-              >
-                <td>
-                  <div className="cell-primary">
-                    <b>{row.username}</b>
-                    <span className="tnum">{row.id.slice(0, 8)}</span>
-                  </div>
-                </td>
-                <td>{row.displayName}</td>
-                <td>{row.consumerGroupName ?? "—"}</td>
-                <td className="cell-num">{row.credentialCount}</td>
-                <td className="cell-num">{row.bindingCount}</td>
-                <td>
-                  <StatusMark status={row.enabled ? "active" : "disabled"} />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
+  return <ResourceTable caption={t("gateway.consumers.title")} rows={rows} columns={columns}
+    rowKey={(consumer) => consumer.id} />;
 }

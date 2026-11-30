@@ -1,5 +1,6 @@
 import type { ResolvedHint } from "./usePluginCopy";
 import { useI18n } from "@/i18n/I18nProvider";
+import "./PluginWorkbench.css";
 
 /**
  * 字段说明：翻译后的说明直接显示；APISIX schema 原厂说明加“上游”标记，
@@ -14,7 +15,7 @@ export function PluginHint({ hint }: { hint: ResolvedHint }) {
 
   return (
     <>
-      <span className="plugin-source">{t("gateway.plugins.upstreamNote")}</span>
+      <span className="f-plugin-source">{t("gateway.plugins.upstreamNote")}</span>
       <span lang="en">{hint.text}</span>
     </>
   );

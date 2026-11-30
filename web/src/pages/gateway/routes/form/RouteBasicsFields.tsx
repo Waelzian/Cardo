@@ -1,7 +1,8 @@
 import type { GatewayApplication } from "@/api/types";
-import { Field } from "@/components/layout/Field";
 import { useI18n } from "@/i18n/I18nProvider";
+import { Checkbox, FormField, Input, Select } from "@/components/ui/FormControls";
 import type { RouteFormState } from "./routeFormModel";
+import "../RoutesWorkspace.css";
 
 export function RouteBasicsFields({
   state,
@@ -18,90 +19,77 @@ export function RouteBasicsFields({
 
   return (
     <>
-      <h3 className="form-section">{t("gateway.routes.form.basics")}</h3>
+      <h3 className="routes-form-section">{t("gateway.routes.form.basics")}</h3>
 
-      <div className="form-grid">
-        <Field label={t("gateway.routes.form.kind")} htmlFor="gateway-route-kind" hint={t("gateway.routes.form.kindHint")}>
-          <div className="field">
-            <select
-              id="gateway-route-kind"
-              value={state.kind}
-              onChange={(event) =>
-                patch(
-                  event.target.value === "stream"
-                    ? { kind: "stream", protection: "public" }
-                    : { kind: "http" },
-                )
-              }
-            >
-              <option value="http">{t("gateway.routes.kind.http")}</option>
-              <option value="stream">{t("gateway.routes.kind.stream")}</option>
-            </select>
-          </div>
-        </Field>
+      <div className="f-form-grid">
+        <FormField
+          id="gateway-route-kind"
+          label={t("gateway.routes.form.kind")}
+          hint={t("gateway.routes.form.kindHint")}
+        >
+          <Select
+            value={state.kind}
+            onChange={(event) =>
+              patch(
+                event.target.value === "stream"
+                  ? { kind: "stream", protection: "public" }
+                  : { kind: "http" },
+              )
+            }
+          >
+            <option value="http">{t("gateway.routes.kind.http")}</option>
+            <option value="stream">{t("gateway.routes.kind.stream")}</option>
+          </Select>
+        </FormField>
 
-        <Field label={t("gateway.routes.form.application")} htmlFor="gateway-route-app">
-          <div className="field">
-            <select
-              id="gateway-route-app"
-              value={state.applicationId}
-              onChange={(event) => patch({ applicationId: event.target.value })}
-            >
-              {applications.map((application) => (
-                <option key={application.id} value={application.id}>
-                  {application.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </Field>
+        <FormField id="gateway-route-app" label={t("gateway.routes.form.application")}>
+          <Select
+            value={state.applicationId}
+            onChange={(event) => patch({ applicationId: event.target.value })}
+          >
+            {applications.map((application) => (
+              <option key={application.id} value={application.id}>
+                {application.name}
+              </option>
+            ))}
+          </Select>
+        </FormField>
 
-        <Field label={t("common.name")} htmlFor="gateway-route-name" error={nameError}>
-          <div className="field">
-            <input
-              id="gateway-route-name"
-              value={state.name}
-              onChange={(event) => patch({ name: event.target.value })}
-              autoFocus
-            />
-          </div>
-        </Field>
+        <FormField id="gateway-route-name" label={t("common.name")} error={nameError}>
+          <Input
+            value={state.name}
+            onChange={(event) => patch({ name: event.target.value })}
+            autoFocus
+            maxLength={128}
+          />
+        </FormField>
 
-        <Field label={t("common.description")} htmlFor="gateway-route-description">
-          <div className="field">
-            <input
-              id="gateway-route-description"
-              value={state.description}
-              onChange={(event) => patch({ description: event.target.value })}
-            />
-          </div>
-        </Field>
+        <FormField id="gateway-route-description" label={t("common.description")}>
+          <Input
+            value={state.description}
+            onChange={(event) => patch({ description: event.target.value })}
+            maxLength={256}
+          />
+        </FormField>
 
-        <Field
+        <FormField
+          id="gateway-route-priority"
           label={t("gateway.routes.form.priority")}
-          htmlFor="gateway-route-priority"
           hint={t("gateway.routes.form.priorityHint")}
         >
-          <div className="field">
-            <input
-              id="gateway-route-priority"
-              type="number"
-              value={state.priority}
-              onChange={(event) => patch({ priority: Number(event.target.value) || 0 })}
-            />
-          </div>
-        </Field>
+          <Input
+            type="number"
+            value={state.priority}
+            onChange={(event) => patch({ priority: Number(event.target.value) || 0 })}
+          />
+        </FormField>
 
-        <div className="field-group">
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={state.enabled}
-              onChange={(event) => patch({ enabled: event.target.checked })}
-            />
-            <span>{t("gateway.routes.form.enabled")}</span>
-          </label>
-        </div>
+        <FormField id="gateway-route-enabled" label={t("gateway.routes.form.enabled")}>
+          <Checkbox
+            checked={state.enabled}
+            onChange={(event) => patch({ enabled: event.target.checked })}
+          />
+        </FormField>
       </div>
     </>
   );

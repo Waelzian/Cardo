@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
-import { Field } from "@/components/layout/Field";
 import { useI18n } from "@/i18n/I18nProvider";
+import { Button } from "@/components/ui/Button";
+import { Checkbox, FieldFrame, Input, Select } from "@/components/ui/FormControls";
+import { StatusBadge } from "@/components/ui/Feedback";
 import { JsonTextInput } from "./JsonTextInput";
 import { PluginHint } from "./PluginHint";
 import {
@@ -11,6 +13,7 @@ import {
   type PluginJsonSchema,
 } from "./pluginSchema";
 import { usePluginCopy } from "./usePluginCopy";
+import "./PluginWorkbench.css";
 
 export type ObjectFieldsRenderer = (props: {
   plugin: string;
@@ -63,7 +66,7 @@ export function SchemaArrayField({
 
   if (kind === "json") {
     return (
-      <div className="plugin-field--full">
+      <div className="f-plugin-field--full">
         <JsonTextInput
           id={safeId(path)}
           label={resolved.label}
@@ -93,21 +96,20 @@ export function SchemaArrayField({
   };
 
   return (
-    <Field
+    <FieldFrame
       label={resolved.label}
       labelCode={resolved.code ?? undefined}
-      htmlFor={safeId(path)}
       hint={hintNode}
-      className="plugin-field--full"
-      trailing={required ? <span className="tag tag--dim">{t("common.required")}</span> : null}
+      className="f-plugin-field--full"
+      trailing={required ? <StatusBadge>{t("common.required")}</StatusBadge> : null}
     >
-      <div className="plugin-rows">
+      <div className="f-plugin-rows">
         {items.map((item, index) => (
-          <div className="plugin-row" key={`${path}-${index}`}>
+          <div className="f-plugin-row" key={`${path}-${index}`}>
             {kind === "object" ? (
-              <fieldset className="plugin-subgroup plugin-subgroup--inline">
+              <fieldset className="f-plugin-subgroup f-plugin-subgroup--inline">
                 <legend>{t("gateway.plugins.itemLabel", { index: index + 1 })}</legend>
-                <div className="plugin-form-grid plugin-form-grid--nested">
+                <div className="f-plugin-form-grid">
                   {renderObjectFields({
                     plugin,
                     root,
@@ -132,21 +134,21 @@ export function SchemaArrayField({
                 onChange={(next) => update(index, next)}
               />
             )}
-            <button
-              type="button"
-              className="btn btn-small btn-quiet"
+            <Button
+              size="small"
+              variant="quiet"
               onClick={() => remove(index)}
               aria-label={t("gateway.plugins.removeItem")}
             >
               ×
-            </button>
+            </Button>
           </div>
         ))}
-        <button type="button" className="btn btn-small" onClick={append}>
+        <Button size="small" variant="secondary" className="f-plugin-row-add" onClick={append}>
           {t("gateway.plugins.addItem")}
-        </button>
+        </Button>
       </div>
-    </Field>
+    </FieldFrame>
   );
 }
 
@@ -167,9 +169,8 @@ function ArrayItemInput({
 }) {
   if (kind === "boolean") {
     return (
-      <label className="check">
-        <input
-          type="checkbox"
+      <label className="f-check-option">
+        <Checkbox
           checked={value === true}
           onChange={(event) => onChange(event.target.checked)}
         />
@@ -182,39 +183,35 @@ function ArrayItemInput({
     const options = enumValues(schema) ?? [];
 
     return (
-      <div className="field">
-        <select
-          id={id}
-          aria-label={label}
-          value={typeof value === "string" ? value : ""}
-          onChange={(event) => onChange(event.target.value)}
-        >
-          <option value="">—</option>
-          {options.map((option) => (
-            <option key={String(option)} value={String(option)}>
-              {String(option)}
-            </option>
-          ))}
-        </select>
-      </div>
+      <Select
+        id={id}
+        aria-label={label}
+        value={typeof value === "string" ? value : ""}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="">—</option>
+        {options.map((option) => (
+          <option key={String(option)} value={String(option)}>
+            {String(option)}
+          </option>
+        ))}
+      </Select>
     );
   }
 
   const numeric = kind === "number" || kind === "integer";
 
   return (
-    <div className="field">
-      <input
-        id={id}
-        aria-label={label}
-        type={numeric ? "number" : "text"}
-        step={kind === "integer" ? 1 : "any"}
-        value={typeof value === "number" || typeof value === "string" ? String(value) : ""}
-        onChange={(event) =>
-          onChange(numeric
-            ? event.target.value === "" ? "" : Number(event.target.value)
-            : event.target.value)}
-      />
-    </div>
+    <Input
+      id={id}
+      aria-label={label}
+      type={numeric ? "number" : "text"}
+      step={kind === "integer" ? 1 : "any"}
+      value={typeof value === "number" || typeof value === "string" ? String(value) : ""}
+      onChange={(event) =>
+        onChange(numeric
+          ? event.target.value === "" ? "" : Number(event.target.value)
+          : event.target.value)}
+    />
   );
 }

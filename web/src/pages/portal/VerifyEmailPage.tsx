@@ -2,7 +2,8 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { accountApi, authApi, errorMessage } from "@/api";
-import { PortalShell } from "@/components/portal/PortalShell";
+import { FocusPortalShell, FocusSubmit, FocusTask } from "@/components/portal/FocusTask";
+import { FormField, Input } from "@/components/ui/FormControls";
 import { useI18n } from "@/i18n/I18nProvider";
 
 export function VerifyEmailPage() {
@@ -29,60 +30,51 @@ export function VerifyEmailPage() {
     onError: (error) => setResendMessage(errorMessage(error)),
   });
 
+  const signIn = <Link className="f-task-quiet" to="/login">{t("auth.signIn")}</Link>;
+
   if (!token) {
     return (
-      <PortalShell
-        title={t("auth.verifyEmailTitle")}
-        footer={<Link className="link-button" to="/login">{t("auth.signIn")}</Link>}
-      >
-        <form
-          className="stack"
+      <FocusPortalShell>
+        <FocusTask
+          title={t("auth.verifyEmailTitle")}
           onSubmit={(event) => {
             event.preventDefault();
-            resend.mutate();
+            if (resendName.trim()) resend.mutate();
           }}
+          actions={(
+            <>
+              <FocusSubmit disabled={resend.isPending || !resendName.trim()}>
+                {resend.isPending ? t("common.loading") : t("auth.resendVerification")}
+              </FocusSubmit>
+              {signIn}
+            </>
+          )}
         >
-          <div className="field-group">
-            <label htmlFor="verify-username">{t("auth.userName")}</label>
-            <div className="field">
-              <input
-                id="verify-username"
-                value={resendName}
-                onChange={(event) => setResendName(event.target.value)}
-              />
-            </div>
-          </div>
-          <button
-            type="submit"
-            className="btn btn-primary btn-block"
-            disabled={resend.isPending || !resendName.trim()}
-          >
-            {t("auth.resendVerification")}
-          </button>
-          {resendMessage ? <p className="muted" style={{ margin: 0 }}>{resendMessage}</p> : null}
-        </form>
-      </PortalShell>
+          <FormField id="verify-username" label={t("auth.userName")}>
+            <Input
+              value={resendName}
+              onChange={(event) => setResendName(event.target.value)}
+              autoComplete="username"
+            />
+          </FormField>
+          {resendMessage ? <p className="f-task-note" role="status">{resendMessage}</p> : null}
+        </FocusTask>
+      </FocusPortalShell>
     );
   }
 
   return (
-    <PortalShell
-      title={t("auth.verifyEmailTitle")}
-      footer={<Link className="link-button" to="/login">{t("auth.signIn")}</Link>}
-    >
-      {verify.isPending ? (
-        <div className="loading-block">
-          <span className="spinner" aria-hidden="true" />
-          {t("auth.verifyEmailVerifying")}
-        </div>
-      ) : verify.isSuccess ? (
-        <div className="notice">{t("auth.verifyEmailSuccess")}</div>
-      ) : verify.isError ? (
-        <div className="notice notice--error" role="alert">
-          {t("auth.verifyEmailFailed")}
-        </div>
-      ) : null}
-    </PortalShell>
+    <FocusPortalShell>
+      <FocusTask title={t("auth.verifyEmailTitle")} actions={signIn}>
+        {verify.isPending ? (
+          <p className="f-task-note" role="status">{t("auth.verifyEmailVerifying")}</p>
+        ) : verify.isSuccess ? (
+          <p className="f-notice" role="status">{t("auth.verifyEmailSuccess")}</p>
+        ) : (
+          <p className="f-task-alert" role="alert">{t("auth.verifyEmailFailed")}</p>
+        )}
+      </FocusTask>
+    </FocusPortalShell>
   );
 }
 
@@ -110,20 +102,19 @@ export function EmailChangeVerifyPage() {
   }, [token, verify]);
 
   return (
-    <PortalShell
-      title={t("account.emailChange")}
-      footer={<Link className="link-button" to="/account/profile">{t("nav.accountProfile")}</Link>}
-    >
-      {verify.isPending ? (
-        <div className="loading-block">
-          <span className="spinner" aria-hidden="true" />
-          {t("auth.verifyEmailVerifying")}
-        </div>
-      ) : (
-        <div className={`notice${failed ? " notice--error" : ""}`} role="status">
-          {message ?? t("auth.verifyEmailFailed")}
-        </div>
-      )}
-    </PortalShell>
+    <FocusPortalShell>
+      <FocusTask
+        title={t("account.emailChange")}
+        actions={<Link className="f-task-quiet" to="/account/profile">{t("nav.accountProfile")}</Link>}
+      >
+        {verify.isPending ? (
+          <p className="f-task-note" role="status">{t("auth.verifyEmailVerifying")}</p>
+        ) : (
+          <p className={failed ? "f-task-alert" : "f-notice"} role="status">
+            {message ?? t("auth.verifyEmailFailed")}
+          </p>
+        )}
+      </FocusTask>
+    </FocusPortalShell>
   );
 }

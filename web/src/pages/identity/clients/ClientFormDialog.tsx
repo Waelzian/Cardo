@@ -1,20 +1,12 @@
-import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
-import { clientsApi, errorMessage, fieldError } from "@/api";
-import type {
-  ClientDetail,
-  ClientWritePayload,
-  CreateClientPayload,
-  OidcClientType,
-  ResourceSummary,
-  ScopeInfo,
-} from "@/api/types";
-import { Field } from "@/components/layout/Field";
+import { errorMessage, fieldError } from "@/api";
+import type { ClientDetail, OidcClientType, ResourceSummary, ScopeInfo } from "@/api/types";
+import { Button } from "@/components/ui/Button";
+import { Checkbox, FormField, Input, Select, Textarea } from "@/components/ui/FormControls";
 import { Modal } from "@/components/ui/Modal";
-import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
 import { ClientLifetimeFields, ClientScopePicker } from "./ClientFormParts";
+import { useClientForm } from "./useClientForm";
 
 type Props = {
   client: ClientDetail | null;
@@ -36,73 +28,8 @@ const TYPE_LABELS: Record<OidcClientType, MessageKey> = {
 
 export function ClientFormDialog({ client, resources, scopes, onClose, onSaved }: Props) {
   const { t } = useI18n();
-  const { notify } = useToast();
-  const summary = client?.summary;
-
-  const [clientId, setClientId] = useState(summary?.clientId ?? "");
-  const [type, setType] = useState<OidcClientType>(summary?.type ?? "web");
-  const [displayName, setDisplayName] = useState(summary?.displayName ?? "");
-  const [description, setDescription] = useState(client?.description ?? "");
-  const [enabled, setEnabled] = useState(summary?.enabled ?? true);
-  const [consentMode, setConsentMode] = useState(summary?.consentMode ?? "user");
-  const [allowOfflineAccess, setAllowOfflineAccess] = useState(summary?.allowOfflineAccess ?? false);
-  const [redirects, setRedirects] = useState((client?.redirectUris ?? []).join("\n"));
-  const [postLogout, setPostLogout] = useState((client?.postLogoutRedirectUris ?? []).join("\n"));
-  const [resourceIds, setResourceIds] = useState<string[]>(
-    client?.allowedResources.map((resource) => resource.id) ?? [],
-  );
-  const [scopeIds, setScopeIds] = useState<string[]>(
-    client?.allowedScopes.map((scope) => scope.id) ?? [],
-  );
-  const [accessLifetime, setAccessLifetime] = useState(
-    client?.accessTokenLifetimeSeconds?.toString() ?? "",
-  );
-  const [idLifetime, setIdLifetime] = useState(
-    client?.idTokenLifetimeSeconds?.toString() ?? "",
-  );
-  const [refreshLifetime, setRefreshLifetime] = useState(
-    client?.refreshTokenLifetimeDays?.toString() ?? "",
-  );
-  const [error, setError] = useState<unknown>(null);
-
-  const mutation = useMutation({
-    mutationFn: async () => {
-      const payload: ClientWritePayload = {
-        displayName: displayName.trim(),
-        description: description.trim() || null,
-        enabled,
-        consentMode: consentMode as ClientWritePayload["consentMode"],
-        allowOfflineAccess,
-        redirectUris: splitLines(redirects),
-        postLogoutRedirectUris: splitLines(postLogout),
-        allowedResourceIds: resourceIds,
-        allowedScopeIds: scopeIds,
-        accessTokenLifetimeSeconds: toNumber(accessLifetime),
-        idTokenLifetimeSeconds: toNumber(idLifetime),
-        refreshTokenLifetimeDays: toNumber(refreshLifetime),
-      };
-
-      if (client) {
-        return { client: await clientsApi.update(client.summary.id, payload), secret: null };
-      }
-
-      const createPayload: CreateClientPayload = {
-        ...payload,
-        clientId: clientId.trim(),
-        type,
-      };
-      const created = await clientsApi.create(createPayload);
-      return { client: created.client, secret: created.clientSecret };
-    },
-    onSuccess: ({ client: saved, secret }) => {
-      notify("success", client ? t("clients.updated") : t("clients.created"));
-      onSaved(saved, secret);
-    },
-    onError: (err) => {
-      setError(err);
-      notify("error", errorMessage(err));
-    },
-  });
+  const form = useClientForm({ client, onSaved });
+  const fieldErrorFor = (key: string) => fieldError(form.error, key);
 
   return (
     <Modal
@@ -111,179 +38,99 @@ export function ClientFormDialog({ client, resources, scopes, onClose, onSaved }
       wide
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => mutation.mutate()}
-            disabled={
-              mutation.isPending
-              || !displayName.trim()
-              || (!client && !clientId.trim())
-            }
-          >
-            {mutation.isPending ? t("common.saving") : t("common.save")}
-          </button>
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button variant="primary" onClick={form.submit} busy={form.pending} disabled={!form.canSave}>
+            {form.pending ? t("common.saving") : t("common.save")}
+          </Button>
         </>
       }
     >
-      <div className="form-grid">
-        <Field
+      <div className="f-form-grid">
+        <FormField
+          id="client-id"
           label={t("clients.clientId")}
-          htmlFor="client-id"
-          error={fieldError(error, "clientId")}
+          required={!client}
+          error={fieldErrorFor("clientId")}
           hint={client ? t("clients.readOnlyId") : undefined}
         >
-          <div className="field">
-            <input
-              id="client-id"
-              value={clientId}
-              onChange={(event) => setClientId(event.target.value)}
-              disabled={Boolean(client)}
-              autoComplete="off"
-            />
-          </div>
-        </Field>
+          <Input
+            value={form.clientId}
+            onChange={(event) => form.setClientId(event.target.value)}
+            disabled={Boolean(client)}
+            autoComplete="off"
+            autoFocus={!client}
+          />
+        </FormField>
 
-        <Field label={t("clients.type")} htmlFor="client-type">
-          <div className="field">
-            <select
-              id="client-type"
-              value={type}
-              onChange={(event) => setType(event.target.value as OidcClientType)}
-              disabled={Boolean(client)}
-            >
-              {TYPES.map((value) => (
-                <option key={value} value={value}>
-                  {t(TYPE_LABELS[value])}
-                </option>
-              ))}
-            </select>
-          </div>
-        </Field>
+        <FormField id="client-type" label={t("clients.type")}>
+          <Select
+            value={form.type}
+            onChange={(event) => form.setType(event.target.value as OidcClientType)}
+            disabled={Boolean(client)}
+          >
+            {TYPES.map((value) => <option key={value} value={value}>{t(TYPE_LABELS[value])}</option>)}
+          </Select>
+        </FormField>
 
-        <Field
-          label={t("common.displayName")}
-          htmlFor="client-name"
-          error={fieldError(error, "displayName")}
-        >
-          <div className="field">
-            <input
-              id="client-name"
-              value={displayName}
-              onChange={(event) => setDisplayName(event.target.value)}
-            />
-          </div>
-        </Field>
+        <FormField id="client-name" label={t("common.displayName")} required error={fieldErrorFor("displayName")}>
+          <Input value={form.displayName} onChange={(event) => form.setDisplayName(event.target.value)} />
+        </FormField>
 
-        <Field label={t("clients.consentMode")} htmlFor="client-consent">
-          <div className="field">
-            <select
-              id="client-consent"
-              value={consentMode}
-              onChange={(event) => setConsentMode(event.target.value as "user" | "preauthorized")}
-            >
-              <option value="user">{t("clients.consentUser")}</option>
-              <option value="preauthorized">{t("clients.consentPreauthorized")}</option>
-            </select>
-          </div>
-        </Field>
+        <FormField id="client-consent" label={t("clients.consentMode")}>
+          <Select
+            value={form.consentMode}
+            onChange={(event) => form.setConsentMode(event.target.value as "user" | "preauthorized")}
+          >
+            <option value="user">{t("clients.consentUser")}</option>
+            <option value="preauthorized">{t("clients.consentPreauthorized")}</option>
+          </Select>
+        </FormField>
 
-        <div className="field-group span-2">
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={enabled}
-              onChange={(event) => setEnabled(event.target.checked)}
-            />
-            <span>{t("common.enabled")}</span>
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={allowOfflineAccess}
-              onChange={(event) => setAllowOfflineAccess(event.target.checked)}
-            />
-            <span>{t("clients.allowOfflineAccess")}</span>
-          </label>
-        </div>
+        <FormField id="client-enabled" label={t("common.enabled")}>
+          <Checkbox checked={form.enabled} onChange={(event) => form.setEnabled(event.target.checked)} />
+        </FormField>
 
-        <Field label={t("clients.redirectUris")} htmlFor="client-redirects" hint={t("clients.onePerLine")}>
-          <div className="field field-area">
-            <textarea
-              id="client-redirects"
-              value={redirects}
-              onChange={(event) => setRedirects(event.target.value)}
-            />
-          </div>
-        </Field>
+        <FormField id="client-offline" label={t("clients.allowOfflineAccess")}>
+          <Checkbox
+            checked={form.allowOfflineAccess}
+            onChange={(event) => form.setAllowOfflineAccess(event.target.checked)}
+          />
+        </FormField>
 
-        <Field
-          label={t("clients.postLogoutRedirectUris")}
-          htmlFor="client-post-logout"
-          hint={t("clients.onePerLine")}
-        >
-          <div className="field field-area">
-            <textarea
-              id="client-post-logout"
-              value={postLogout}
-              onChange={(event) => setPostLogout(event.target.value)}
-            />
-          </div>
-        </Field>
+        <FormField id="client-redirects" label={t("clients.redirectUris")} hint={t("clients.onePerLine")}>
+          <Textarea value={form.redirects} onChange={(event) => form.setRedirects(event.target.value)} />
+        </FormField>
 
-        <Field label={t("common.description")} htmlFor="client-description" className="span-2">
-          <div className="field field-area">
-            <textarea
-              id="client-description"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-            />
-          </div>
-        </Field>
+        <FormField id="client-post-logout" label={t("clients.postLogoutRedirectUris")} hint={t("clients.onePerLine")}>
+          <Textarea value={form.postLogout} onChange={(event) => form.setPostLogout(event.target.value)} />
+        </FormField>
+
+        <FormField id="client-description" label={t("common.description")} className="f-span-2">
+          <Textarea value={form.description} onChange={(event) => form.setDescription(event.target.value)} />
+        </FormField>
 
         <ClientScopePicker
           resources={resources}
           scopes={scopes}
-          resourceIds={resourceIds}
-          scopeIds={scopeIds}
-          onResources={setResourceIds}
-          onScopes={setScopeIds}
+          resourceIds={form.resourceIds}
+          scopeIds={form.scopeIds}
+          onResources={form.setResourceIds}
+          onScopes={form.setScopeIds}
         />
 
         <ClientLifetimeFields
-          accessToken={accessLifetime}
-          idToken={idLifetime}
-          refreshToken={refreshLifetime}
-          onAccessToken={setAccessLifetime}
-          onIdToken={setIdLifetime}
-          onRefreshToken={setRefreshLifetime}
+          accessToken={form.accessLifetime}
+          idToken={form.idLifetime}
+          refreshToken={form.refreshLifetime}
+          onAccessToken={form.setAccessLifetime}
+          onIdToken={form.setIdLifetime}
+          onRefreshToken={form.setRefreshLifetime}
         />
       </div>
 
-      {error && !fieldError(error, "clientId") && !fieldError(error, "displayName") ? (
-        <div className="notice notice--error" role="alert" style={{ marginTop: 14 }}>
-          {errorMessage(error)}
-        </div>
+      {form.error && !fieldErrorFor("clientId") && !fieldErrorFor("displayName") ? (
+        <p className="f-form-error" role="alert">{errorMessage(form.error)}</p>
       ) : null}
     </Modal>
   );
-}
-
-function splitLines(value: string): string[] {
-  return value
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
-}
-
-function toNumber(value: string): number | null {
-  if (!value.trim()) {
-    return null;
-  }
-
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed > 0 ? Math.trunc(parsed) : null;
 }

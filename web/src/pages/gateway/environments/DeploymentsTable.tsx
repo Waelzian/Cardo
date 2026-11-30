@@ -1,77 +1,52 @@
+import { ChevronRight } from "lucide-react";
 import type { DeploymentSummary } from "@/api/types";
-import { StatusMark } from "@/components/ui/StatusMark";
+import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
+import { EmptyState } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
+import { GatewayStatusBadge } from "../shared/GatewayBadges";
 import { useGatewayLabels } from "../shared/gatewayFormat";
 
-export function DeploymentsTable({
-  rows,
-  selectedId,
-  onSelect,
-}: {
+export function DeploymentsTable({ rows, onSelect }: {
   rows: DeploymentSummary[];
-  selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
   const { t, lang } = useI18n();
   const labels = useGatewayLabels();
 
   if (rows.length === 0) {
-    return (
-      <div className="table-empty">
-        <h2>{t("gateway.environments.deploymentEmpty")}</h2>
-        <p>{t("gateway.noDeploymentHint")}</p>
-      </div>
-    );
+    return <EmptyState title={t("gateway.environments.deploymentEmpty")} description={t("gateway.noDeploymentHint")} />;
   }
 
-  return (
-    <div className="table-scroll">
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th scope="col">{t("gateway.environments.table.name")}</th>
-            <th scope="col">{t("gateway.environments.table.health")}</th>
-            <th scope="col">{t("gateway.environments.table.adminUrl")}</th>
-            <th scope="col">{t("gateway.environments.table.apps")}</th>
-            <th scope="col">{t("gateway.environments.table.routes")}</th>
-            <th scope="col">{t("gateway.environments.table.clusters")}</th>
-            <th scope="col">{t("gateway.environments.table.updated")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => {
-            const selected = row.id === selectedId;
-            const health = labels.health(row.lastHealthStatus);
+  const columns: ResourceColumn<DeploymentSummary>[] = [
+    {
+      key: "name",
+      label: t("gateway.environments.table.name"),
+      rowHeader: true,
+      cell: (deployment) => (
+        <div className="identity-record">
+          <button type="button" className="identity-record-link" onClick={() => onSelect(deployment.id)}>
+            {deployment.name}<ChevronRight size={16} aria-hidden="true" />
+          </button>
+          <small>{deployment.apisixVersion ? `APISIX ${deployment.apisixVersion}` : "—"}</small>
+        </div>
+      ),
+    },
+    {
+      key: "health",
+      label: t("gateway.environments.table.health"),
+      cell: (deployment) => {
+        const health = labels.health(deployment.lastHealthStatus);
+        return <GatewayStatusBadge status={health.status}>{health.label}</GatewayStatusBadge>;
+      },
+    },
+    { key: "adminUrl", label: t("gateway.environments.table.adminUrl"), cell: (deployment) => <span className="mono">{deployment.adminUrl}</span> },
+    { key: "apps", label: t("gateway.environments.table.apps"), cell: (deployment) => deployment.applicationCount },
+    { key: "routes", label: t("gateway.environments.table.routes"), cell: (deployment) => deployment.routeCount },
+    { key: "clusters", label: t("gateway.environments.table.clusters"), cell: (deployment) => deployment.clusterCount },
+    { key: "updated", label: t("gateway.environments.table.updated"), cell: (deployment) => formatDateTime(deployment.updatedAt, lang) },
+  ];
 
-            return (
-              <tr
-                key={row.id}
-                className={`is-clickable${selected ? " is-selected" : ""}`}
-                onClick={() => onSelect(row.id)}
-                aria-selected={selected}
-              >
-                <td>
-                  <div className="cell-primary">
-                    <b>{row.name}</b>
-                    <span className="tnum">
-                      {row.apisixVersion ? `APISIX ${row.apisixVersion}` : "—"}
-                    </span>
-                  </div>
-                </td>
-                <td>
-                  <StatusMark status={health.status} label={health.label} />
-                </td>
-                <td className="tnum">{row.adminUrl}</td>
-                <td className="cell-num">{row.applicationCount}</td>
-                <td className="cell-num">{row.routeCount}</td>
-                <td className="cell-num">{row.clusterCount}</td>
-                <td className="cell-num">{formatDateTime(row.updatedAt, lang)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
+  return <ResourceTable caption={t("gateway.environments.tabDeployments")} rows={rows} columns={columns}
+    rowKey={(deployment) => deployment.id} />;
 }

@@ -1,4 +1,5 @@
 import { useI18n } from "@/i18n/I18nProvider";
+import { Button } from "./Button";
 import { Modal } from "./Modal";
 
 type Props = {
@@ -26,18 +27,14 @@ export function ConfirmDialog({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button type="button" className="btn btn-primary" onClick={onConfirm} disabled={busy}>
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button variant="primary" onClick={onConfirm} busy={busy}>
             {busy ? t("common.saving") : (confirmLabel ?? t("common.confirm"))}
-          </button>
+          </Button>
         </>
       }
     >
-      <p style={{ margin: 0, color: "var(--ink-2)", fontSize: 12 }}>
-        {message ?? t("common.irreversible")}
-      </p>
+      <p className="f-dialog-message">{message ?? t("common.irreversible")}</p>
     </Modal>
   );
 }

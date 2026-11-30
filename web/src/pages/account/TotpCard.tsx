@@ -2,10 +2,14 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { accountApi, errorMessage } from "@/api";
 import type { AccountSecurity } from "@/api/types";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { StatusBadge } from "@/components/ui/Feedback";
+import { FormField, Input } from "@/components/ui/FormControls";
 import { OtpSetup } from "@/components/ui/OtpSetup";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
+import "./AccountWorkspace.css";
 
 type Props = {
   security: AccountSecurity;
@@ -55,57 +59,49 @@ export function TotpCard({ security, onChanged }: Props) {
   });
 
   return (
-    <section className="section">
-      <header className="section-head">
+    <section className="f-workspace-section">
+      <header className="account-section-head">
         <div>
           <h2>{t("account.totp")}</h2>
           <p>{t("account.mfaSubtitle")}</p>
         </div>
-        <span className={`status status--${bound ? "active" : "disabled"}`}>
-          <i aria-hidden="true" />
+        <StatusBadge tone={bound ? "success" : "neutral"}>
           {bound ? t("account.totpBound") : t("account.totpNotBound")}
-        </span>
+        </StatusBadge>
       </header>
-      <div className="section-body">
+
+      <div className="account-section-body">
         {bound ? (
-          <div className="row row--between">
-            <span className="muted">{t("account.mfaRequired")}</span>
-            <button
-              type="button"
-              className="btn btn-small btn-quiet"
-              onClick={() => setConfirmRemove(true)}
-            >
+          <div className="account-actions">
+            <span className="account-inline-status">{t("account.mfaRequired")}</span>
+            <Button size="small" variant="quiet" onClick={() => setConfirmRemove(true)}>
               {t("account.removeTotp")}
-            </button>
+            </Button>
           </div>
         ) : enrollment ? (
-          <div className="stack">
+          <div className="f-stack">
             <OtpSetup secret={enrollment.secret} otpAuthUri={enrollment.otpAuthUri} />
-            <div className="field-group">
-              <label htmlFor="totp-confirm">{t("auth.code")}</label>
-              <div className="field">
-                <input
-                  id="totp-confirm"
-                  value={code}
-                  onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                  inputMode="numeric"
-                  maxLength={6}
-                />
-              </div>
-            </div>
-            {error ? <div className="notice notice--error">{error}</div> : null}
-            <div className="row">
-              <button
-                type="button"
-                className="btn btn-primary"
+            <FormField id="totp-confirm" label={t("auth.code")}>
+              <Input
+                className="f-task-code"
+                value={code}
+                onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+              />
+            </FormField>
+            {error ? <p className="f-form-error" role="alert">{error}</p> : null}
+            <div className="account-actions">
+              <Button
+                busy={confirm.isPending}
+                disabled={code.trim().length < 6}
                 onClick={() => confirm.mutate()}
-                disabled={confirm.isPending || code.trim().length < 6}
               >
-                {confirm.isPending ? t("common.saving") : t("account.confirmTotp")}
-              </button>
-              <button
-                type="button"
-                className="btn"
+                {t("account.confirmTotp")}
+              </Button>
+              <Button
+                variant="quiet"
                 onClick={() => {
                   setEnrollment(null);
                   setCode("");
@@ -113,21 +109,21 @@ export function TotpCard({ security, onChanged }: Props) {
                 }}
               >
                 {t("common.cancel")}
-              </button>
+              </Button>
             </div>
           </div>
         ) : (
-          <div className="row row--between">
-            <span className="muted">{t("account.totpHint")}</span>
-            <button
-              type="button"
-              className="btn btn-small"
+          <div className="account-actions">
+            <span className="account-inline-status">{t("account.totpHint")}</span>
+            <Button
+              size="small"
+              busy={begin.isPending}
+              disabled={!security.totpEnabled}
               onClick={() => begin.mutate()}
-              disabled={begin.isPending || !security.totpEnabled}
             >
-              {begin.isPending ? t("common.loading") : t("account.bindTotp")}
-            </button>
-            {error ? <span className="field-error">{error}</span> : null}
+              {t("account.bindTotp")}
+            </Button>
+            {error ? <span className="f-field__error" role="alert">{error}</span> : null}
           </div>
         )}
       </div>

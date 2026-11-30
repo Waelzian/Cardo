@@ -1,6 +1,8 @@
 import type { MessageKey } from "@/i18n/messages";
 import { useI18n } from "@/i18n/I18nProvider";
+import { StatusBadge } from "@/components/ui/Feedback";
 import { pluginBadges, type PluginBadgeKey } from "./pluginBadgeRules";
+import "./PluginWorkbench.css";
 
 const BADGE_KEYS: Record<PluginBadgeKey, MessageKey> = {
   routeOnly: "gateway.plugins.badge.routeOnly",
@@ -30,11 +32,9 @@ export function PluginBadges({
   }
 
   return (
-    <span className={className ? `plugin-badges ${className}` : "plugin-badges"}>
+    <span className={className ? `f-plugin-badges ${className}` : "f-plugin-badges"}>
       {badges.map((badge) => (
-        <span key={badge} className="tag tag--dim">
-          {t(BADGE_KEYS[badge])}
-        </span>
+        <StatusBadge key={badge}>{t(BADGE_KEYS[badge])}</StatusBadge>
       ))}
     </span>
   );

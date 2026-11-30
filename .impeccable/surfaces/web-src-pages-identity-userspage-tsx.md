@@ -1,46 +1,28 @@
 ---
 version: 1
 slug: "web-src-pages-identity-userspage-tsx"
-primary_target: "web/src/pages/identity/UsersPage.tsx"
-related_targets: ["web/src/pages/overview/OverviewPage.tsx","web/src/pages/auth/LoginPage.tsx"]
+primary_target: "web/src/components/shell/AppShell.tsx"
+related_targets: ["web/src/components/shell/Rail.tsx", "web/src/components/shell/TopBar.tsx", "web/src/pages/overview/OverviewPage.tsx"]
 ---
 
-# Surface brief — M1-B control panel
+# M2.8 方向契约 — 面板壳与概览
 
-> **2026-11-27**：视觉方向将在 M2.8 全站 UI 重构中替换；本契约描述现任实现，待新方向确认后重写，不作为新页面的方向依据。见 [docs/UI重构方案.md](../../docs/UI重构方案.md)。
+> 2026-11-29 确认「聚焦操作」。适用共享壳与概览；令牌和迁移规则见 [UI 重构方案](../../docs/UI重构方案.md)。
 
-## Scope
+## 范围与任务
 
-Operate. The control panel shell, global overview, identity admin pages (users, groups, roles, clients, resources, scopes, signing keys, settings), and the user portal (login, account selection, consent, device activation, account self-service). Delivered in M1-B; gateway, server, and audit pages arrive in later milestones.
-
-## Audience and job
-
-Platform/IT administrators and developers share the panel. The administrator keeps identities, access, and configuration correct; the developer traces an OIDC client to its resource, scopes, and consent without leaving the record. Both work in long desktop sessions and need dense, predictable tables, keyboard reach, and visible state.
-
-## Action and proof
-
-The first surface is the Users index: scan the directory, filter by status/group/role, select a user, and read identity, state, and cross-references in one place. The memorable moment is the hinge: the selected record pivots into a detail leaf along the rail-edge hairline, carrying its identity and its "see also" references. Synthetic demo data is labelled as such; no invented customers, prices, or performance claims.
-
-## Constraints
-
-Bilingual Chinese/English, Simplified Chinese default. WCAG 2.1 AA. Desktop-first, responsive down to tablet. Monochrome dark surface; no chromatic accents, neon, glass, pure black, or decorative gradients. Layout follows Cloudflare Dashboard information architecture: grouped collapsible rail, top bar, page header, summary strip, tabs, table card, right detail leaf. The supplied logo lives in `web/public/brand` and is rendered all-white; the C+pin is also the interface pivot.
+Operate。管理员和应用负责人从概览进入当前模块，在桌面端长时间操作，需要快速定位模块、作用域和对象；窄屏保留完整能力。概览只使用现有权限下可见的摘要和入口。不改导航分组、顺序、路由和权限。
 
 ## Direction contract
 
-THESIS: Cardo is the hinge between identity, traffic, and servers; the screen is a black-and-white precision instrument, not an ops-dashboard costume.
+THESIS: 当前工作区优先；壳只负责定位、切换和返回，不将概览做成没有数据来源的卡片墙。
 
-OWN-WORLD: Neutral near-black ground `#0A0B0D`, panel `#14161A`, raised surface `#101216`, ink `#F4F5F7`, neutral gray hierarchy, white primary actions. No chromatic accents; state is carried by shape and label. Swiss grotesk for UI and tabular numerals; the supplied logo is all-white, with Noto Serif SC only inside the logo for 枢.
+OWN-WORLD: 连续深色表面、细分隔和高对比文字。薄荷色定位当前项、焦点和主操作；不复用装饰性铰链，正式白色 Logo 原样保留。
 
-STORY: The administrator sees the record, its state, and its cross-references in one leaf; the developer can copy an ID and trace a client to its scopes without leaving the page.
+STORY: 从模块进入任务、回到索引时认得同一个位置和筛选结果；切换部署或语言只改对应上下文，不改权限与信息结构。
 
-FIRST VIEWPORT: Grouped collapsible rail with the C+pin pivot on the active module; top bar with breadcrumb, search, language toggle, account; page header 用户 with invite action; a four-cell summary strip; status tabs; a table card with toolbar, dense index, and a right-hand record leaf with the C+pin hinge.
+FIRST VIEWPORT: 既有模块分组、面包屑、部署选择或用户搜索、语言与账号入口在壳内可定位；概览只展示现有摘要和有权进入的模块。窄屏收起导航，关闭后归还焦点。
 
-FORM: The Monochrome Hinge; seed: none (pinned) — “不要青铜，走黑白简约风格”、“我比较喜欢 Cloudflare Dashboard 的布局设计”。
+FORM: 聚焦操作；第二轮对照，挑战者 digital-design-canon-metro-typographic-tiles；seed:8ca1f302828b3a6b。负责人选择「聚焦操作」，仅采纳平涂色面、字号层级及聚焦方式，不移植磁贴交互。
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance.
-
-## Unresolved
-
-- Whether a light theme is required later; tokens are structured for it but only the dark theme ships in M1-B.
-- Passkey ceremonies need a real authenticator for final visual/success verification.
-- Responsive breakpoints (1180/1024/900) are implemented in CSS; only the 1280×720 desktop viewport was captured during M1-B acceptance.

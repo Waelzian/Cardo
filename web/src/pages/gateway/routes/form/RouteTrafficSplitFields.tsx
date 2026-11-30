@@ -1,6 +1,7 @@
 import { Plus } from "lucide-react";
 import type { UpstreamCluster } from "@/api/types";
-import { Field } from "@/components/layout/Field";
+import { Button } from "@/components/ui/Button";
+import { FieldFrame, FormField, Input, Select } from "@/components/ui/FormControls";
 import { useI18n } from "@/i18n/I18nProvider";
 import { ConditionRows } from "./ConditionRows";
 import {
@@ -10,6 +11,7 @@ import {
   type SplitRuleRow,
   type SplitTargetRow,
 } from "./routeFormModel";
+import "../RoutesWorkspace.css";
 
 export function RouteTrafficSplitFields({
   state,
@@ -42,41 +44,38 @@ export function RouteTrafficSplitFields({
 
   return (
     <>
-      <h3 className="form-section">{t("gateway.routes.form.upstreamSection")}</h3>
+      <h3 className="routes-form-section">{t("gateway.routes.form.upstreamSection")}</h3>
 
-      <div className="form-grid">
-        <Field label={t("gateway.routes.form.upstream")} htmlFor="gateway-route-cluster">
-          <div className="field">
-            <select
-              id="gateway-route-cluster"
-              value={state.upstreamClusterId}
-              onChange={(event) => patch({ upstreamClusterId: event.target.value })}
-            >
-              {primaryClusters.map((cluster) => (
-                <option key={cluster.id} value={cluster.id}>
-                  {cluster.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </Field>
+      <div className="f-form-grid">
+        <FormField id="gateway-route-cluster" label={t("gateway.routes.form.upstream")}>
+          <Select
+            value={state.upstreamClusterId}
+            onChange={(event) => patch({ upstreamClusterId: event.target.value })}
+          >
+            {primaryClusters.map((cluster) => (
+              <option key={cluster.id} value={cluster.id}>
+                {cluster.name}
+              </option>
+            ))}
+          </Select>
+        </FormField>
       </div>
 
-      <Field
-        className="split-field"
+      <FieldFrame
+        className="routes-split-field"
         label={t("gateway.routes.form.trafficSplit")}
         hint={t("gateway.routes.form.trafficSplitHint")}
       >
-        <div className="line-editor">
+        <div className="routes-split-rules">
           {state.splitRules.map((rule, ruleIndex) => {
             const weight = rule.targets.reduce((sum, target) => sum + (target.weight || 0), 0);
             const conditionsInvalid =
               rule.conditions.length === 0 || rule.conditions.some(conditionRowIncomplete);
 
             return (
-              <fieldset className="plugin-block split-rule" key={ruleIndex}>
+              <fieldset className="routes-split-rule" key={ruleIndex}>
                 <legend>
-                  <span className="plugin-code">
+                  <span className="f-plugin-code">
                     {t("gateway.routes.form.splitRule")} {ruleIndex + 1}
                   </span>
                 </legend>
@@ -89,49 +88,45 @@ export function RouteTrafficSplitFields({
                 />
 
                 {conditionsInvalid ? (
-                  <span className="hint">
+                  <span className="f-field__hint">
                     {t("gateway.routes.form.conditionIncomplete")}
                   </span>
                 ) : null}
 
-                <div className="line-editor split-targets">
+                <div className="routes-rows">
                   {rule.targets.map((target, targetIndex) => (
-                    <div className="split-target" key={targetIndex}>
-                      <div className="field">
-                        <select
-                          aria-label={t("gateway.routes.form.targetCluster")}
-                          value={target.clusterId}
-                          onChange={(event) =>
-                            updateTarget(ruleIndex, targetIndex, {
-                              ...target,
-                              clusterId: event.target.value,
-                            })
-                          }
-                        >
-                          {clusters.map((cluster) => (
-                            <option key={cluster.id} value={cluster.id}>
-                              {cluster.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="field field-weight">
-                        <input
-                          aria-label={t("gateway.routes.form.targetWeight")}
-                          type="number"
-                          min={0}
-                          value={target.weight}
-                          onChange={(event) =>
-                            updateTarget(ruleIndex, targetIndex, {
-                              ...target,
-                              weight: Number(event.target.value) || 0,
-                            })
-                          }
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        className="btn btn-small btn-quiet"
+                    <div className="routes-line" key={targetIndex}>
+                      <Select
+                        aria-label={t("gateway.routes.form.targetCluster")}
+                        value={target.clusterId}
+                        onChange={(event) =>
+                          updateTarget(ruleIndex, targetIndex, {
+                            ...target,
+                            clusterId: event.target.value,
+                          })
+                        }
+                      >
+                        {clusters.map((cluster) => (
+                          <option key={cluster.id} value={cluster.id}>
+                            {cluster.name}
+                          </option>
+                        ))}
+                      </Select>
+                      <Input
+                        aria-label={t("gateway.routes.form.targetWeight")}
+                        type="number"
+                        min={0}
+                        value={target.weight}
+                        onChange={(event) =>
+                          updateTarget(ruleIndex, targetIndex, {
+                            ...target,
+                            weight: Number(event.target.value) || 0,
+                          })
+                        }
+                      />
+                      <Button
+                        size="small"
+                        variant="quiet"
                         aria-label={t("common.remove")}
                         disabled={rule.targets.length === 1}
                         onClick={() =>
@@ -142,14 +137,14 @@ export function RouteTrafficSplitFields({
                         }
                       >
                         ×
-                      </button>
+                      </Button>
                     </div>
                   ))}
 
-                  <div className="split-foot">
-                    <button
-                      type="button"
-                      className="btn btn-small"
+                  <div className="routes-split-foot">
+                    <Button
+                      size="small"
+                      variant="secondary"
                       onClick={() =>
                         updateRule(ruleIndex, {
                           ...rule,
@@ -162,16 +157,17 @@ export function RouteTrafficSplitFields({
                     >
                       <Plus size={12} strokeWidth={1.5} aria-hidden="true" />
                       {t("gateway.routes.form.addTarget")}
-                    </button>
+                    </Button>
                     {weight <= 0 ? (
-                      <span className="hint">{t("gateway.routes.form.weightHint")}</span>
+                      <span className="f-field__hint">{t("gateway.routes.form.weightHint")}</span>
                     ) : null}
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  className="btn btn-small btn-quiet"
+                <Button
+                  size="small"
+                  variant="quiet"
+                  className="routes-line-add"
                   onClick={() =>
                     patch({
                       splitRules: state.splitRules.filter((_, position) => position !== ruleIndex),
@@ -179,21 +175,22 @@ export function RouteTrafficSplitFields({
                   }
                 >
                   {t("gateway.routes.form.removeRule")}
-                </button>
+                </Button>
               </fieldset>
             );
           })}
 
-          <button
-            type="button"
-            className="btn btn-small"
+          <Button
+            size="small"
+            variant="secondary"
+            className="routes-line-add"
             onClick={() => patch({ splitRules: [...state.splitRules, emptyRule(fallbackClusterId)] })}
           >
             <Plus size={12} strokeWidth={1.5} aria-hidden="true" />
             {t("gateway.routes.form.addRule")}
-          </button>
+          </Button>
         </div>
-      </Field>
+      </FieldFrame>
     </>
   );
 }

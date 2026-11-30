@@ -2,8 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { certificatesApi, errorMessage } from "@/api";
 import type { GatewayCertificate } from "@/api/types";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
+import "./CertificateForm.css";
 
 const blockerKeys: Record<string, MessageKey> = {
   issuance_in_progress: "gateway.certificates.delete.blockedIssuing",
@@ -39,34 +41,31 @@ export function CertificateDeleteDialog({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button
             onClick={onConfirm}
-            disabled={busy || usage.isLoading || usage.isError || blocked}
+            busy={busy}
+            disabled={usage.isLoading || usage.isError || blocked}
           >
             {busy ? t("common.saving") : t("common.delete")}
-          </button>
+          </Button>
         </>
       }
     >
-      <div className="stack">
-        <p className="hint">{t("gateway.certificates.deleteConfirm")}</p>
+      <div className="f-stack">
+        <p className="f-field__hint">{t("gateway.certificates.deleteConfirm")}</p>
 
         {usage.isError ? (
-          <div className="notice notice--error" role="alert">
+          <p className="f-notice f-notice--danger" role="alert">
             {errorMessage(usage.error)}
-          </div>
+          </p>
         ) : null}
 
-        {usage.isLoading ? <p className="hint">{t("common.loading")}</p> : null}
+        {usage.isLoading ? <p className="f-field__hint">{t("common.loading")}</p> : null}
 
         {data?.blockers.length ? (
-          <div className="notice notice--error" role="alert">
-            <ul>
+          <div className="f-notice f-notice--danger" role="alert">
+            <ul className="cert-impact">
               {data.blockers.map((code) => (
                 <li key={code}>{blockerKeys[code] ? t(blockerKeys[code]) : code}</li>
               ))}
@@ -75,13 +74,13 @@ export function CertificateDeleteDialog({
         ) : null}
 
         {data && !blocked && !data.upstreams.length && !data.routes.length ? (
-          <p className="hint">{t("gateway.certificates.delete.noImpact")}</p>
+          <p className="f-field__hint">{t("gateway.certificates.delete.noImpact")}</p>
         ) : null}
 
         {data?.upstreams.length ? (
-          <section>
+          <section className="cert-impact">
             <h3>{t("gateway.certificates.delete.upstreams")}</h3>
-            <ul className="impact-list">
+            <ul>
               {data.upstreams.map((item) => (
                 <li key={item.id}>{item.name}</li>
               ))}
@@ -90,15 +89,15 @@ export function CertificateDeleteDialog({
         ) : null}
 
         {data?.routes.length ? (
-          <section>
+          <section className="cert-impact">
             <h3>{t("gateway.certificates.delete.routes")}</h3>
-            <ul className="impact-list">
+            <ul>
               {data.routes.map((item) => (
                 <li key={item.id}>
                   {item.applicationName ? `${item.applicationName} / ` : ""}
                   {item.name}
                   {item.matchedHosts.length > 0 ? (
-                    <span className="hint"> · {item.matchedHosts.join(", ")}</span>
+                    <span className="f-field__hint"> · {item.matchedHosts.join(", ")}</span>
                   ) : null}
                 </li>
               ))}
@@ -107,16 +106,14 @@ export function CertificateDeleteDialog({
         ) : null}
 
         {data?.uncoveredSnis.length ? (
-          <section>
+          <section className="cert-impact">
             <h3>{t("gateway.certificates.delete.uncovered")}</h3>
-            <p className="hint">{data.uncoveredSnis.join(", ")}</p>
+            <p className="f-field__hint">{data.uncoveredSnis.join(", ")}</p>
           </section>
         ) : null}
 
         {data?.warnings.map((warning) => (
-          <div className="notice" key={warning}>
-            {warning}
-          </div>
+          <p className="f-notice" key={warning}>{warning}</p>
         ))}
       </div>
     </Modal>

@@ -1,246 +1,198 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowLeft, ArrowUpRight, Plus } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { applicationsApi, clustersApi, errorMessage, routesApi } from "@/api";
 import type { GatewayRoute } from "@/api/types";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
 import { Pagination } from "@/components/layout/Pagination";
-import { SummaryStrip } from "@/components/layout/SummaryStrip";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Skeleton } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { hasPermission } from "@/lib/permissions";
-import { RouteFormDialog } from "./RouteFormDialog";
+import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
+import { RouteFormWorkspace } from "./RouteFormWorkspace";
 import { RouteLeaf } from "./RouteLeaf";
 import { RoutesTable } from "./RoutesTable";
 import { RoutesToolbar } from "./RoutesToolbar";
-import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
+import "./RoutesWorkspace.css";
+
 const PAGE_SIZE = 25;
+type View = { kind: "list" } | { kind: "detail"; id: string } | { kind: "editor"; route: GatewayRoute | null };
+
 export function RoutesPage() {
+  const { t } = useI18n();
+  const scope = useDeploymentScope();
+  if (!scope.depId) {
+    return (
+      <div className="routes-workspace">
+        <WorkspaceHeading title={t("gateway.routes.title")} description={t("gateway.routes.subtitle")} />
+        {scope.loading ? <Skeleton label={t("common.loading")} /> : <GatewayScopeEmpty />}
+      </div>
+    );
+  }
+  return <RoutesWorkspace key={scope.depId} deploymentId={scope.depId} environmentId={scope.envId} />;
+}
+
+function RoutesWorkspace({ deploymentId, environmentId }: { deploymentId: string; environmentId: string | null }) {
   const { t } = useI18n();
   const { notify } = useToast();
   const { user } = useSession();
-  const scope = useDeploymentScope();
-  const queryClient = useQueryClient();
+  const client = useQueryClient();
   const [search, setSearch] = useState("");
   const [applicationId, setApplicationId] = useState("all");
   const [kind, setKind] = useState("all");
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [form, setForm] = useState<{ route: GatewayRoute | null } | null>(null);
+  const [view, setView] = useState<View>({ kind: "list" });
   const [confirm, setConfirm] = useState<GatewayRoute | null>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const returnTargetId = useRef<string | null>(null);
+  const listScroll = useRef(0);
+  const moveFocus = useRef(false);
   const debounced = useDebouncedValue(search.trim(), 250);
   const canWrite = hasPermission(user, "gateway.write");
 
-  const applications = useQuery({
-    queryKey: ["gateway-applications", "options", scope.depId],
-    queryFn: () => applicationsApi.list(scope.depId!, { pageSize: 100 }),
-    enabled: Boolean(scope.depId),
-    staleTime: 30_000,
-  });
-  const clusters = useQuery({
-    queryKey: ["gateway-clusters", "options", scope.depId],
-    queryFn: () => clustersApi.list(scope.depId!, { pageSize: 100 }),
-    enabled: Boolean(scope.depId),
-    staleTime: 30_000,
-  });
-
+  const applications = useQuery({ queryKey: ["gateway-applications", "options", deploymentId],
+    queryFn: () => applicationsApi.list(deploymentId, { pageSize: 100 }), staleTime: 30_000 });
+  const clusters = useQuery({ queryKey: ["gateway-clusters", "options", deploymentId],
+    queryFn: () => clustersApi.list(deploymentId, { pageSize: 100 }), staleTime: 30_000 });
   const list = useQuery({
-    queryKey: ["gateway-routes", scope.depId, applicationId, kind, debounced, page],
-    queryFn: () =>
-      routesApi.list(scope.depId!, {
-        applicationId: applicationId === "all" ? undefined : applicationId,
-        kind: kind === "all" ? undefined : kind,
-        search: debounced || undefined,
-        page,
-        pageSize: PAGE_SIZE,
-      }),
-    enabled: Boolean(scope.depId),
+    queryKey: ["gateway-routes", deploymentId, applicationId, kind, debounced, page],
+    queryFn: () => routesApi.list(deploymentId, {
+      applicationId: applicationId === "all" ? undefined : applicationId,
+      kind: kind === "all" ? undefined : kind,
+      search: debounced || undefined, page, pageSize: PAGE_SIZE,
+    }),
     placeholderData: keepPreviousData,
   });
+  const detailId = view.kind === "detail" ? view.id : null;
+  const detail = useQuery({ queryKey: ["gateway-route", detailId], queryFn: () => routesApi.get(detailId!), enabled: Boolean(detailId) });
 
-  useEffect(() => {
-    setPage(1);
-    setSelectedId(null);
-  }, [scope.depId, applicationId, kind]);
+  function move(next: View) {
+    const main = pane.current?.closest("main");
+    if (view.kind === "list" && next.kind !== "list") listScroll.current = main?.scrollTop ?? 0;
+    moveFocus.current = true;
+    setView(next);
+  }
 
-  const rows = list.data?.items ?? [];
+  useLayoutEffect(() => {
+    if (!moveFocus.current || !pane.current) return;
+    moveFocus.current = false;
+    const main = pane.current.closest("main");
+    if (main) main.scrollTop = view.kind === "list" ? listScroll.current : 0;
+    const target = view.kind === "list" && returnTargetId.current
+      ? document.getElementById(returnTargetId.current) : null;
+    (target ?? pane.current).focus({ preventScroll: true });
+  }, [view]);
 
-  useEffect(() => {
-    if (rows.length === 0) {
-      setSelectedId(null);
-      return;
-    }
-
-    if (!selectedId || !rows.some((row) => row.id === selectedId)) {
-      setSelectedId(rows[0].id);
-    }
-  }, [rows, selectedId]);
-
-  const detail = useQuery({
-    queryKey: ["gateway-route", selectedId],
-    queryFn: () => routesApi.get(selectedId!),
-    enabled: Boolean(selectedId),
-  });
+  function invalidateDrafts() {
+    void client.invalidateQueries({ queryKey: ["gateway-routes"] });
+    void client.invalidateQueries({ queryKey: ["gateway-deployments"] });
+    void client.invalidateQueries({ queryKey: ["gateway-changeset"] });
+  }
 
   const remove = useMutation({
     mutationFn: (id: string) => routesApi.remove(id),
     onSuccess: () => {
       notify("success", t("gateway.routes.deleted"));
       setConfirm(null);
-      queryClient.invalidateQueries({ queryKey: ["gateway-routes"] });
-      queryClient.invalidateQueries({ queryKey: ["gateway-deployments"] });
-      queryClient.invalidateQueries({ queryKey: ["gateway-changeset"] });
+      setSelectedId(null);
+      returnTargetId.current = null;
+      move({ kind: "list" });
+      invalidateDrafts();
     },
     onError: (err) => notify("error", errorMessage(err)),
   });
+  const rows = list.data?.items ?? [];
+  const total = list.data?.total ?? 0;
+  const canCreate = canWrite && Boolean(applications.data?.items.length && clusters.data?.items.length);
+  const changesParams = new URLSearchParams({ dep: deploymentId });
+  if (environmentId) changesParams.set("env", environmentId);
+  const changes = `/gateway/releases?${changesParams.toString()}`;
+  const counts = [
+    [t("gateway.routes.title"), list.data ? total : "—"],
+    [t("gateway.routes.summary.pageBearer"), rows.filter((row) => row.protection === "bearer").length],
+    [t("gateway.routes.summary.pageApiKey"), rows.filter((row) => row.protection === "api_key").length],
+    [t("gateway.routes.summary.pageStream"), rows.filter((row) => row.kind === "stream").length],
+  ] as const;
 
-  const bearer = rows.filter((row) => row.protection === "bearer").length;
-  const apiKey = rows.filter((row) => row.protection === "api_key").length;
-  const stream = rows.filter((row) => row.kind === "stream").length;
-  const canCreate = Boolean(scope.depId && applications.data?.items.length && clusters.data?.items.length);
+  function create() {
+    returnTargetId.current = "routes-create";
+    move({ kind: "editor", route: null });
+  }
 
   return (
-    <div className="page">
-      <PageHeader
-        title={t("gateway.routes.title")}
-        subtitle={t("gateway.routes.subtitle")}
-        actions={
-          canWrite && canCreate ? (
-            <button type="button" className="btn btn-primary" onClick={() => setForm({ route: null })}>
-              <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
-              {t("gateway.routes.new")}
-            </button>
-          ) : null
-        }
-      />
-
-      <SummaryStrip
-        items={[
-          { label: t("gateway.routes.title"), value: list.data?.total ?? "—" },
-          { label: t("gateway.routes.summary.pageBearer"), value: bearer },
-          { label: t("gateway.routes.summary.pageApiKey"), value: apiKey },
-          { label: t("gateway.routes.summary.pageStream"), value: stream },
-        ]}
-      />
-
-      <div className="page-body">
-        <section
-          className="list-card"
-          aria-label={t("gateway.routes.title")}
-          aria-busy={list.isFetching}
-        >
-          {!scope.depId ? (
-            <GatewayScopeEmpty />
-          ) : (
-            <>
-              <RoutesToolbar
-                search={search}
-                onSearch={(value) => {
-                  setSearch(value);
-                  setPage(1);
-                }}
-                applicationId={applicationId}
-                onApplicationId={setApplicationId}
-                applications={applications.data?.items ?? []}
-                kind={kind}
-                onKind={setKind}
-                total={list.data?.total ?? 0}
-              />
-
-              {list.isError && rows.length === 0 ? (
-                <div className="table-empty" role="alert">
-                  <h2>{t("gateway.routes.loadError")}</h2>
-                  <p>{errorMessage(list.error)}</p>
-                  <button type="button" className="btn btn-small" onClick={() => list.refetch()}>
-                    {t("common.retry")}
-                  </button>
-                </div>
-              ) : list.isLoading && rows.length === 0 ? (
-                <div className="loading-block" role="status" aria-live="polite">
-                  <span className="spinner" aria-hidden="true" />
-                  {t("common.loading")}
-                </div>
-              ) : (
-                <RoutesTable
-                  rows={rows}
-                  selectedId={selectedId}
-                  onSelect={setSelectedId}
-                  onCreate={canWrite && canCreate ? () => setForm({ route: null }) : undefined}
-                />
-              )}
-
-              <footer className="list-foot">
-                <span className="tnum">
-                  {t("common.total")} {list.data?.total ?? 0}
-                </span>
-                <Pagination
-                  page={page}
-                  pageSize={PAGE_SIZE}
-                  total={list.data?.total ?? 0}
-                  onPage={setPage}
-                />
-              </footer>
-            </>
-          )}
-        </section>
-
-        {detail.isError ? (
-          <aside className="leaf leaf-empty" role="alert">
-            <h2>{t("gateway.routes.detailError")}</h2>
-            <p>{errorMessage(detail.error)}</p>
-            <button type="button" className="btn btn-small" onClick={() => detail.refetch()}>
-              {t("common.retry")}
-            </button>
-          </aside>
-        ) : detail.data ? (
-          <RouteLeaf
-            key={detail.data.id}
-            route={detail.data}
-            canWrite={canWrite}
-            onEdit={() => setForm({ route: detail.data })}
-            onDelete={() => setConfirm(detail.data)}
-          />
-        ) : (
-          <aside className="leaf leaf-empty">
-            <h2>{canCreate ? t("gateway.routes.empty") : t("gateway.routes.noApplication")}</h2>
-            <p>{t("gateway.routes.emptyHint")}</p>
-          </aside>
-        )}
-      </div>
-
-      {form && scope.depId ? (
-        <RouteFormDialog
-          deploymentId={scope.depId}
-          route={form.route}
-          applications={applications.data?.items ?? []}
-          clusters={clusters.data?.items ?? []}
-          onClose={() => setForm(null)}
+    <div className="routes-workspace" ref={pane} tabIndex={-1}>
+      {view.kind === "list" ? (
+        <>
+          <WorkspaceHeading title={t("gateway.routes.title")} description={t("gateway.routes.subtitle")} actions={<>
+            <Link className="f-button f-button--quiet" to={changes}>
+              {t("gateway.routes.reviewChanges")}<ArrowUpRight size={16} aria-hidden="true" />
+            </Link>
+            {canCreate && <Button id="routes-create" variant="primary" onClick={create}>
+              <Plus size={17} aria-hidden="true" />{t("gateway.routes.new")}
+            </Button>}
+          </>} />
+          <dl className="routes-summary">
+            {counts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+          </dl>
+          <section aria-label={t("gateway.routes.title")} aria-busy={list.isFetching}>
+            <RoutesToolbar search={search} onSearch={(value) => { setSearch(value); setPage(1); }}
+              applicationId={applicationId} onApplicationId={(value) => { setApplicationId(value); setPage(1); }}
+              applications={applications.data?.items ?? []} kind={kind} onKind={(value) => { setKind(value); setPage(1); }} total={total} />
+            {list.isError && rows.length === 0 ? (
+              <LoadError title={t("gateway.routes.loadError")} message={errorMessage(list.error)} onRetry={() => { void list.refetch(); }} />
+            ) : list.isLoading && rows.length === 0 ? <Skeleton label={t("common.loading")} /> : (
+              <RoutesTable rows={rows} selectedId={selectedId} onSelect={(id) => {
+                setSelectedId(id); returnTargetId.current = `route-${id}`; move({ kind: "detail", id });
+              }} onCreate={canCreate ? create : undefined} />
+            )}
+            {total > PAGE_SIZE && <div className="routes-list-foot"><Pagination page={page} pageSize={PAGE_SIZE} total={total} onPage={setPage} /></div>}
+          </section>
+        </>
+      ) : view.kind === "detail" ? (
+        <>
+          <Button size="small" variant="quiet" onClick={() => move({ kind: "list" })}>
+            <ArrowLeft size={16} aria-hidden="true" />{t("gateway.routes.backToList")}
+          </Button>
+          {detail.isError ? <LoadError title={t("gateway.routes.detailError")} message={errorMessage(detail.error)}
+            onRetry={() => { void detail.refetch(); }} />
+            : detail.data ? <RouteLeaf key={detail.data.id} route={detail.data} canWrite={canWrite}
+              onEdit={() => move({ kind: "editor", route: detail.data })} onDelete={() => setConfirm(detail.data)} />
+              : <Skeleton label={t("common.loading")} />}
+        </>
+      ) : (
+        <RouteFormWorkspace deploymentId={deploymentId} route={view.route}
+          applications={applications.data?.items ?? []} clusters={clusters.data?.items ?? []}
+          onClose={() => move({ kind: "list" })}
           onSaved={(saved) => {
-            setForm(null);
             setSelectedId(saved.id);
-            queryClient.invalidateQueries({ queryKey: ["gateway-routes"] });
-            queryClient.invalidateQueries({ queryKey: ["gateway-route", saved.id] });
-            queryClient.invalidateQueries({ queryKey: ["gateway-deployments"] });
-            queryClient.invalidateQueries({ queryKey: ["gateway-changeset"] });
-            queryClient.invalidateQueries({ queryKey: ["gateway-consumers"] });
-            queryClient.invalidateQueries({ queryKey: ["gateway-consumer-groups"] });
-          }}
-        />
-      ) : null}
+            move({ kind: "list" });
+            invalidateDrafts();
+            void client.invalidateQueries({ queryKey: ["gateway-route", saved.id] });
+            void client.invalidateQueries({ queryKey: ["gateway-consumers"] });
+            void client.invalidateQueries({ queryKey: ["gateway-consumer-groups"] });
+          }} />
+      )}
+      {confirm && (
+        <ConfirmDialog title={t("common.delete")} message={t("gateway.routes.deleteConfirm")} busy={remove.isPending}
+          onConfirm={() => remove.mutate(confirm.id)} onClose={() => setConfirm(null)} />
+      )}
+    </div>
+  );
+}
 
-      {confirm ? (
-        <ConfirmDialog
-          title={t("common.delete")}
-          message={t("gateway.routes.deleteConfirm")}
-          busy={remove.isPending}
-          onConfirm={() => remove.mutate(confirm.id)}
-          onClose={() => setConfirm(null)}
-        />
-      ) : null}
+function LoadError({ title, message, onRetry }: { title: string; message: string; onRetry: () => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="routes-load-error" role="alert">
+      <h2>{title}</h2><p>{message}</p><Button size="small" onClick={onRetry}>{t("common.retry")}</Button>
     </div>
   );
 }

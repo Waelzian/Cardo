@@ -2,11 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { accountApi, errorMessage } from "@/api";
 import type { AuthorizedClient } from "@/api/types";
-import { LoadingBlock } from "@/components/layout/Field";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { EmptyState, Skeleton, StatusBadge } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
+import "./AccountWorkspace.css";
 
 type Target = { client: AuthorizedClient; offline: boolean };
 
@@ -35,71 +37,84 @@ export function AuthorizationsPage() {
   });
 
   if (authorizations.isLoading) {
-    return <LoadingBlock label={t("common.loading")} />;
+    return <Skeleton label={t("common.loading")} lines={4} />;
+  }
+
+  if (authorizations.isError && !authorizations.data) {
+    return (
+      <div className="f-load-error" role="alert">
+        <h2>{t("common.loadFailed")}</h2>
+        <p>{errorMessage(authorizations.error)}</p>
+        <Button size="small" onClick={() => { void authorizations.refetch(); }}>{t("common.retry")}</Button>
+      </div>
+    );
   }
 
   const rows = authorizations.data ?? [];
 
   return (
-    <div className="stack">
-      <section className="section">
-        <header className="section-head">
+    <>
+      <section className="f-workspace-section">
+        <header className="account-section-head">
           <div>
             <h2>{t("account.authorizationsTitle")}</h2>
             <p>{t("account.authorizationsSubtitle")}</p>
           </div>
         </header>
-        <div className="section-body">
+        <div className="account-section-body">
           {rows.length === 0 ? (
-            <p className="muted" style={{ margin: 0 }}>{t("account.noAuthorizations")}</p>
+            <EmptyState title={t("account.noAuthorizations")} />
           ) : (
-            <div className="leaf-list">
-              {rows.map((client) => {
-                const offlineScope = client.scopes.find((scope) => scope.isOfflineAccess);
-                return (
-                  <div className="leaf-list-item" key={`${client.id}-${client.resourceIdentifier ?? ""}`}>
-                    <div>
-                      <b>
-                        {client.displayName}
-                        {client.preauthorized ? (
-                          <span className="tag" style={{ marginLeft: 7 }}>
-                            {t("clients.consentPreauthorized")}
-                          </span>
-                        ) : null}
-                      </b>
-                      <span>
-                        {client.resourceDisplayName ?? client.resourceIdentifier ?? "—"}
-                        {` · ${t("account.granted")} ${formatDateTime(client.grantedAt, lang)}`}
-                      </span>
-                      <div className="inline-list" style={{ marginTop: 6 }}>
-                        {client.scopes.map((scope) => (
-                          <span className="tag tag--dim" key={scope.name}>
-                            {scope.name}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="row" style={{ flexWrap: "nowrap" }}>
-                      {offlineScope?.revocable ? (
-                        <button
-                          type="button"
-                          className="btn btn-small btn-quiet"
-                          onClick={() => setTarget({ client, offline: true })}
-                        >
-                          {t("account.revokeOffline")}
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        className="btn btn-small btn-quiet"
-                        onClick={() => setTarget({ client, offline: false })}
-                      >
-                        {t("account.revokeAuthorization")}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+            <div className="f-resource-scroll">
+              <table className="f-resource-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t("device.client")}</th>
+                    <th scope="col">{t("device.resource")}</th>
+                    <th scope="col">{t("resources.scopes")}</th>
+                    <th scope="col">{t("account.granted")}</th>
+                    <th scope="col"><span className="sr-only">{t("common.actions")}</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((client) => {
+                    const offlineScope = client.scopes.find((scope) => scope.isOfflineAccess);
+                    return (
+                      <tr key={`${client.id}-${client.resourceIdentifier ?? ""}`}>
+                        <td>
+                          <div className="account-list__record">
+                            <strong>{client.displayName}</strong>
+                            {client.preauthorized ? (
+                              <small>{t("clients.consentPreauthorized")}</small>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td>{client.resourceDisplayName ?? client.resourceIdentifier ?? "—"}</td>
+                        <td>
+                          <div className="account-table-badges">
+                            {client.scopes.map((scope) => (
+                              <StatusBadge key={scope.name}>{scope.name}</StatusBadge>
+                            ))}
+                          </div>
+                        </td>
+                        <td>{formatDateTime(client.grantedAt, lang)}</td>
+                        <td>
+                          <div className="account-list__actions">
+                            {offlineScope?.revocable ? (
+                              <Button size="small" variant="quiet" onClick={() => setTarget({ client, offline: true })}>
+                                {t("account.revokeOffline")}
+                              </Button>
+                            ) : null}
+                            <Button size="small" variant="quiet" onClick={() => setTarget({ client, offline: false })}>
+                              {t("account.revokeAuthorization")}
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
         </div>
@@ -118,6 +133,6 @@ export function AuthorizationsPage() {
           onClose={() => setTarget(null)}
         />
       ) : null}
-    </div>
+    </>
   );
 }

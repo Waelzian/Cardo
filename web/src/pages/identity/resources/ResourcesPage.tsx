@@ -1,18 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { errorMessage, resourcesApi, scopesApi } from "@/api";
 import type { ResourceDetail, ScopeInfo } from "@/api/types";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { SummaryStrip } from "@/components/layout/SummaryStrip";
+import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Skeleton } from "@/components/ui/Feedback";
+import { Input } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { hasPermission } from "@/lib/permissions";
+import { ResourceDetailView } from "./ResourceDetailView";
 import { ResourceFormDialog } from "./ResourceFormDialog";
-import { ResourceLeaf } from "./ResourceLeaf";
+import { ResourcesTable } from "./ResourcesTable";
 import { ScopeFormDialog } from "./ScopeFormDialog";
+import "../shared/IdentityWorkspace.css";
+
+type View = { kind: "list" } | { kind: "detail"; id: string };
 
 export function ResourcesPage() {
   const { t } = useI18n();
@@ -22,36 +28,27 @@ export function ResourcesPage() {
   const canWrite = hasPermission(user, "resources.write");
 
   const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [view, setView] = useState<View>({ kind: "list" });
   const [form, setForm] = useState<{ resource: ResourceDetail | null } | null>(null);
   const [scopeForm, setScopeForm] = useState<{ scope: ScopeInfo | null } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<ResourceDetail | null>(null);
   const [confirmScope, setConfirmScope] = useState<ScopeInfo | null>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const listScroll = useRef(0);
+  const moveFocus = useRef(false);
 
-  const resources = useQuery({
-    queryKey: ["resources"],
-    queryFn: resourcesApi.list,
-    staleTime: 30_000,
-  });
-
+  const resources = useQuery({ queryKey: ["resources"], queryFn: resourcesApi.list, staleTime: 30_000 });
   const rows = (resources.data ?? []).filter((resource) => {
     const needle = search.trim().toLowerCase();
     return !needle
       || resource.identifier.toLowerCase().includes(needle)
       || resource.displayName.toLowerCase().includes(needle);
   });
-  const selected = rows.find((resource) => resource.id === selectedId) ?? rows[0] ?? null;
-
-  useEffect(() => {
-    if (!selectedId && rows[0]) {
-      setSelectedId(rows[0].id);
-    }
-  }, [rows, selectedId]);
-
+  const detailId = view.kind === "detail" ? view.id : null;
   const detail = useQuery({
-    queryKey: ["resource", selected?.id],
-    queryFn: () => resourcesApi.get(selected!.id),
-    enabled: Boolean(selected),
+    queryKey: ["resource", detailId],
+    queryFn: () => resourcesApi.get(detailId!),
+    enabled: Boolean(detailId),
   });
 
   function refresh() {
@@ -67,6 +64,7 @@ export function ResourcesPage() {
       notify("success", t("resources.deleted"));
       refresh();
       setConfirmDelete(null);
+      if (view.kind === "detail") move({ kind: "list" });
     },
     onError: (error) => notify("error", errorMessage(error)),
   });
@@ -81,99 +79,47 @@ export function ResourcesPage() {
     onError: (error) => notify("error", errorMessage(error)),
   });
 
+  useLayoutEffect(() => {
+    if (!moveFocus.current || !pane.current) return;
+    moveFocus.current = false;
+    const main = pane.current.closest("main");
+    if (main) main.scrollTop = view.kind === "list" ? listScroll.current : 0;
+    pane.current.focus({ preventScroll: true });
+  }, [view]);
+
+  function move(next: View) {
+    const main = pane.current?.closest("main");
+    if (view.kind === "list" && next.kind !== "list") listScroll.current = main?.scrollTop ?? 0;
+    moveFocus.current = true;
+    setView(next);
+  }
+
   const all = resources.data ?? [];
   const enabled = all.filter((resource) => resource.enabled).length;
   const scopeTotal = all.reduce((sum, resource) => sum + resource.scopeCount, 0);
   const clientTotal = all.reduce((sum, resource) => sum + resource.clientCount, 0);
+  const summary = [
+    { label: t("resources.summary.total"), value: all.length },
+    { label: t("resources.summary.enabled"), value: enabled },
+    { label: t("resources.summary.scopes"), value: scopeTotal },
+    { label: t("resources.summary.clients"), value: clientTotal },
+  ];
 
   return (
-    <div className="page">
-      <PageHeader
-        title={t("resources.title")}
-        subtitle={t("resources.subtitle")}
-        actions={
-          canWrite ? (
-            <button type="button" className="btn btn-primary" onClick={() => setForm({ resource: null })}>
-              <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
-              {t("resources.create")}
-            </button>
-          ) : null
-        }
-      />
-
-      <SummaryStrip
-        items={[
-          { label: t("resources.summary.total"), value: all.length },
-          { label: t("resources.summary.enabled"), value: enabled },
-          { label: t("resources.summary.scopes"), value: scopeTotal },
-          { label: t("resources.summary.clients"), value: clientTotal },
-        ]}
-      />
-
-      <div className="page-body">
-        <section className="list-card" aria-label={t("resources.title")}>
-          <div className="table-toolbar">
-            <label className="field field-search">
-              <span className="sr-only">{t("resources.searchPlaceholder")}</span>
-              <input
-                id="page-search"
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={t("resources.searchPlaceholder")}
-              />
-            </label>
-            <span className="toolbar-count tnum">
-              {rows.length} {t("common.rows")}
-            </span>
+    <div className="identity-workspace" ref={pane} tabIndex={-1}>
+      {view.kind === "detail" ? (
+        detail.isError ? (
+          <div className="f-load-error" role="alert">
+            <h2>{t("resources.loadError")}</h2>
+            <p>{t("common.loadFailed")}</p>
+            <Button size="small" onClick={() => { void detail.refetch(); }}>{t("common.retry")}</Button>
           </div>
-
-          {rows.length === 0 ? (
-            <div className="table-empty">
-              <h2>{t("resources.empty")}</h2>
-            </div>
-          ) : (
-            <div className="table-scroll">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>{t("resources.identifier")}</th>
-                    <th>{t("common.name")}</th>
-                    <th>{t("common.status")}</th>
-                    <th>{t("resources.scopeCount")}</th>
-                    <th>{t("resources.clientCount")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((resource) => (
-                    <tr
-                      key={resource.id}
-                      className={`is-clickable${resource.id === selected?.id ? " is-selected" : ""}`}
-                      onClick={() => setSelectedId(resource.id)}
-                    >
-                      <td className="mono cell-strong">{resource.identifier}</td>
-                      <td>{resource.displayName}</td>
-                      <td>
-                        <span className={`status status--${resource.enabled ? "active" : "disabled"}`}>
-                          <i aria-hidden="true" />
-                          {resource.enabled ? t("common.enabled") : t("common.disabled")}
-                        </span>
-                      </td>
-                      <td className="cell-num">{resource.scopeCount}</td>
-                      <td className="cell-num">{resource.clientCount}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-
-        {detail.data ? (
-          <ResourceLeaf
+        ) : detail.data ? (
+          <ResourceDetailView
             key={detail.data.summary.id}
             resource={detail.data}
             canWrite={canWrite}
+            onBack={() => move({ kind: "list" })}
             onEdit={() => setForm({ resource: detail.data })}
             onCreateScope={() => setScopeForm({ scope: null })}
             onEditScope={(scope) => setScopeForm({ scope })}
@@ -181,11 +127,42 @@ export function ResourcesPage() {
             onDelete={() => setConfirmDelete(detail.data)}
           />
         ) : (
-          <aside className="leaf leaf-empty">
-            <h2>{resources.isLoading ? t("common.loading") : t("resources.empty")}</h2>
-          </aside>
-        )}
-      </div>
+          <Skeleton label={t("common.loading")} />
+        )
+      ) : (
+        <>
+          <WorkspaceHeading
+            title={t("resources.title")}
+            description={t("resources.subtitle")}
+            actions={canWrite && (
+              <Button variant="primary" onClick={() => setForm({ resource: null })}>
+                <Plus size={17} aria-hidden="true" />{t("resources.create")}
+              </Button>
+            )}
+          />
+          <dl className="f-summary">
+            {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
+          </dl>
+          <div className="identity-toolbar">
+            <Input
+              type="search"
+              value={search}
+              placeholder={t("resources.searchPlaceholder")}
+              aria-label={t("resources.searchPlaceholder")}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            <span className="identity-toolbar-count">{rows.length} {t("common.rows")}</span>
+          </div>
+          <ResourcesTable
+            rows={rows}
+            loading={resources.isLoading}
+            error={resources.isError && !resources.data}
+            onRetry={() => { void resources.refetch(); }}
+            onSelect={(id) => move({ kind: "detail", id })}
+            onCreate={canWrite ? () => setForm({ resource: null }) : undefined}
+          />
+        </>
+      )}
 
       {form ? (
         <ResourceFormDialog
@@ -193,15 +170,15 @@ export function ResourcesPage() {
           onClose={() => setForm(null)}
           onSaved={(saved) => {
             setForm(null);
-            setSelectedId(saved.summary.id);
             refresh();
+            move({ kind: "detail", id: saved.summary.id });
           }}
         />
       ) : null}
 
-      {scopeForm && detail.data ? (
+      {scopeForm && detailId ? (
         <ScopeFormDialog
-          resourceId={detail.data.summary.id}
+          resourceId={detailId}
           scope={scopeForm.scope ?? undefined}
           onClose={() => setScopeForm(null)}
           onSaved={() => {

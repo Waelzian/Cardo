@@ -1,0 +1,110 @@
+.shell-account {
+  position: relative;
+  flex: none;
+}
+
+.shell-account-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--f-space-2);
+  min-block-size: var(--f-control);
+  min-inline-size: var(--f-control);
+  padding: 0 var(--f-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--f-radius);
+  background: transparent;
+  color: var(--f-ink);
+}
+
+.shell-account-trigger:hover,
+.shell-account-trigger[aria-expanded="true"] {
+  background: var(--f-panel);
+}
+
+.shell-account-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 28px;
+  block-size: 28px;
+  border: 1px solid var(--f-edge);
+  border-radius: 50%;
+  color: var(--f-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.shell-account-name {
+  max-inline-size: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell-account-popup {
+  position: absolute;
+  inset-block-start: calc(100% + var(--f-space-2));
+  inset-inline-end: 0;
+  z-index: 10;
+  inline-size: min(16rem, calc(100vw - 2 * var(--f-space-4)));
+  max-block-size: min(27rem, 72dvh);
+  overflow: auto;
+  padding: var(--f-space-2);
+  border: 1px solid var(--f-line);
+  border-radius: var(--f-radius);
+  background: var(--f-panel);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 32%);
+}
+
+.shell-account-heading {
+  display: grid;
+  gap: var(--f-space-1);
+  padding: var(--f-space-2) var(--f-space-3) var(--f-space-3);
+  margin-block-end: var(--f-space-1);
+  border-block-end: 1px solid var(--f-line);
+  color: var(--f-muted);
+  font-size: 0.75rem;
+}
+
+.shell-account-heading b {
+  color: var(--f-ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.shell-account-popup :is(a, button) {
+  display: flex;
+  align-items: center;
+  gap: var(--f-space-2);
+  inline-size: 100%;
+  min-block-size: var(--f-control);
+  padding: var(--f-space-2) var(--f-space-3);
+  border: 0;
+  border-radius: var(--f-radius);
+  background: transparent;
+  color: var(--f-ink);
+  text-align: start;
+  text-decoration: none;
+}
+
+.shell-account-popup svg {
+  flex: none;
+}
+
+.shell-account-popup :is(a, button):hover {
+  background: var(--f-bg);
+}
+
+.shell-account-popup button {
+  margin-block-start: var(--f-space-1);
+  border-block-start: 1px solid var(--f-line);
+}
+
+@media (max-width: 900px) {
+  .shell-account-name,
+  .shell-account-trigger > svg {
+    display: none;
+  }
+}

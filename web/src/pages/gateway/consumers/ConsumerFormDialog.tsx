@@ -2,18 +2,13 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { consumersApi, errorMessage, fieldError } from "@/api";
 import type { GatewayConsumer, GatewayConsumerGroup } from "@/api/types";
-import { Field } from "@/components/layout/Field";
+import { Button } from "@/components/ui/Button";
+import { Checkbox, FormField, Input, Select } from "@/components/ui/FormControls";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 
-export function ConsumerFormDialog({
-  deploymentId,
-  consumer,
-  groups,
-  onClose,
-  onSaved,
-}: {
+export function ConsumerFormDialog({ deploymentId, consumer, groups, onClose, onSaved }: {
   deploymentId: string;
   consumer: GatewayConsumer | null;
   groups: GatewayConsumerGroup[];
@@ -31,20 +26,19 @@ export function ConsumerFormDialog({
   const usernameValid = /^[A-Za-z0-9_-]{1,64}$/.test(username.trim());
 
   const mutation = useMutation({
-    mutationFn: () =>
-      consumer
-        ? consumersApi.update(consumer.id, {
-            displayName: displayName.trim(),
-            enabled,
-            consumerGroupId: groupId || null,
-            version: consumer.version ?? "",
-          })
-        : consumersApi.create(deploymentId, {
-            username: username.trim(),
-            displayName: displayName.trim(),
-            enabled,
-            consumerGroupId: groupId || null,
-          }),
+    mutationFn: () => consumer
+      ? consumersApi.update(consumer.id, {
+          displayName: displayName.trim(),
+          enabled,
+          consumerGroupId: groupId || null,
+          version: consumer.version ?? "",
+        })
+      : consumersApi.create(deploymentId, {
+          username: username.trim(),
+          displayName: displayName.trim(),
+          enabled,
+          consumerGroupId: groupId || null,
+        }),
     onSuccess: (saved) => {
       notify("success", t(consumer ? "gateway.consumers.updated" : "gateway.consumers.created"));
       onSaved(saved);
@@ -61,84 +55,38 @@ export function ConsumerFormDialog({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => mutation.mutate()}
-            disabled={
-              mutation.isPending
-              || !displayName.trim()
-              || (!consumer && !usernameValid)
-            }
-          >
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button variant="primary" onClick={() => mutation.mutate()} busy={mutation.isPending}
+            disabled={!displayName.trim() || (!consumer && !usernameValid)}>
             {mutation.isPending ? t("common.saving") : t("common.save")}
-          </button>
+          </Button>
         </>
       }
     >
-      <div className="form-grid form-grid--single">
-        <Field
-          label="username"
-          htmlFor="gateway-consumer-username"
+      <div className="f-stack">
+        <FormField id="gateway-consumer-username" label="username" required={!consumer}
           hint={consumer ? t("gateway.consumers.form.usernameImmutable") : t("gateway.consumers.form.usernameHint")}
-          error={fieldError(error, "username")}
-        >
-          <div className="field">
-            <input
-              id="gateway-consumer-username"
-              value={username}
-              disabled={Boolean(consumer)}
-              autoFocus={!consumer}
-              onChange={(event) => setUsername(event.target.value)}
-            />
-          </div>
-        </Field>
+          error={fieldError(error, "username")}>
+          <Input value={username} disabled={Boolean(consumer)} autoFocus={!consumer}
+            onChange={(event) => setUsername(event.target.value)} />
+        </FormField>
 
-        <Field
-          label={t("common.displayName")}
-          htmlFor="gateway-consumer-display-name"
-          error={fieldError(error, "displayName")}
-        >
-          <div className="field">
-            <input
-              id="gateway-consumer-display-name"
-              value={displayName}
-              onChange={(event) => setDisplayName(event.target.value)}
-            />
-          </div>
-        </Field>
+        <FormField id="gateway-consumer-display-name" label={t("common.displayName")} required
+          error={fieldError(error, "displayName")}>
+          <Input value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
+        </FormField>
 
-        <Field label={t("gateway.consumers.group")} htmlFor="gateway-consumer-group">
-          <div className="field">
-            <select
-              id="gateway-consumer-group"
-              value={groupId}
-              onChange={(event) => setGroupId(event.target.value)}
-            >
-              <option value="">—</option>
-              {groups.map((group) => (
-                <option key={group.id} value={group.id}>
-                  {group.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </Field>
+        <FormField id="gateway-consumer-group" label={t("gateway.consumers.group")}>
+          <Select value={groupId} onChange={(event) => setGroupId(event.target.value)}>
+            <option value="">—</option>
+            {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+          </Select>
+        </FormField>
 
-        <div className="field-group">
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={enabled}
-              onChange={(event) => setEnabled(event.target.checked)}
-            />
-            <span>{t("gateway.consumers.form.enabled")}</span>
-          </label>
-          <span className="hint">{t("gateway.consumers.form.enabledHint")}</span>
-        </div>
+        <FormField id="gateway-consumer-enabled" label={t("gateway.consumers.form.enabled")}
+          hint={t("gateway.consumers.form.enabledHint")}>
+          <Checkbox checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
+        </FormField>
       </div>
     </Modal>
   );

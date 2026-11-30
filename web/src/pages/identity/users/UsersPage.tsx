@@ -1,138 +1,77 @@
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { groupsApi, rolesApi, usersApi } from "@/api";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLayoutEffect, useRef, useState } from "react";
+import { usersApi } from "@/api";
 import type { UserDetail, UserStatus } from "@/api/types";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { Skeleton } from "@/components/ui/Feedback";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { hasPermission } from "@/lib/permissions";
 import { InvitationDialog } from "./InvitationDialog";
+import { UserDetailView } from "./UserDetailView";
 import { UserFormDialog } from "./UserFormDialog";
-import { UserLeaf } from "./UserLeaf";
+import { UsersListView, type UserStatusTab } from "./UsersListView";
+import { exportUsersCsv } from "./exportUsersCsv";
 import { UserSessionsDialog } from "./UserSessionsDialog";
-import { UsersListCard, UsersOverview, type StatusTab } from "./UsersListParts";
 import { useUserActions } from "./useUserActions";
+import { USERS_PAGE_SIZE, useUsersData } from "./useUsersData";
+import "../shared/IdentityWorkspace.css";
 
-type ConfirmTarget = {
-  id: string;
-  userName: string;
-  displayName: string;
-  status: UserStatus;
-};
-
+type ConfirmTarget = { id: string; userName: string; displayName: string; status: UserStatus };
 type Confirm = { kind: "delete" | "disable" | "reset"; user: ConfirmTarget };
-
-const PAGE_SIZE = 20;
+type View = { kind: "list" } | { kind: "detail"; id: string };
 
 export function UsersPage() {
   const { t } = useI18n();
   const { user: sessionUser } = useSession();
   const queryClient = useQueryClient();
-  const [params] = useSearchParams();
-  const urlSearch = params.get("search") ?? "";
+  const data = useUsersData();
+  const actions = useUserActions();
+  const canRevoke = hasPermission(sessionUser, "sessions.revoke");
 
-  const [search, setSearch] = useState(urlSearch);
-  const [status, setStatus] = useState<StatusTab>("all");
-  const [groupId, setGroupId] = useState("all");
-  const [page, setPage] = useState(1);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [view, setView] = useState<View>({ kind: "list" });
   const [form, setForm] = useState<{ user: UserDetail | null } | null>(null);
   const [sessionsFor, setSessionsFor] = useState<{ id: string; name: string } | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const listScroll = useRef(0);
+  const moveFocus = useRef(false);
+  const returnTargetId = useRef<string | null>(null);
 
-  const debouncedSearch = useDebouncedValue(search.trim(), 250);
-
-  useEffect(() => {
-    setSearch(urlSearch);
-    setPage(1);
-  }, [urlSearch]);
-
-  const canWrite = hasPermission(sessionUser, "users.write");
-  const canSessions = hasPermission(sessionUser, "sessions.read");
-  const actions = useUserActions();
-
-  const groups = useQuery({ queryKey: ["groups"], queryFn: groupsApi.list, staleTime: 60_000 });
-  const roles = useQuery({
-    queryKey: ["roles"],
-    queryFn: rolesApi.list,
-    enabled: canWrite,
-    staleTime: 60_000,
-  });
-
-  const counts = useQuery({
-    queryKey: ["user-counts"],
-    queryFn: async () => {
-      const [active, pending, disabled] = await Promise.all([
-        usersApi.list({ status: "active", pageSize: 1 }),
-        usersApi.list({ status: "pending", pageSize: 1 }),
-        usersApi.list({ status: "disabled", pageSize: 1 }),
-      ]);
-
-      return {
-        active: active.total,
-        pending: pending.total,
-        disabled: disabled.total,
-        all: active.total + pending.total + disabled.total,
-      };
-    },
-    staleTime: 30_000,
-  });
-
-  const list = useQuery({
-    queryKey: ["users", { search: debouncedSearch, status, groupId, page }],
-    queryFn: () =>
-      usersApi.list({
-        search: debouncedSearch || undefined,
-        status: status === "all" ? undefined : status,
-        groupId: groupId === "all" ? undefined : groupId,
-        page,
-        pageSize: PAGE_SIZE,
-      }),
-    placeholderData: keepPreviousData,
-  });
-
-  const rows = list.data?.items ?? [];
-
-  useEffect(() => {
-    if (!list.data) {
-      return;
-    }
-
-    if (!selectedId || !list.data.items.some((row) => row.id === selectedId)) {
-      setSelectedId(list.data.items[0]?.id ?? null);
-    }
-  }, [list.data, selectedId]);
-
+  const detailId = view.kind === "detail" ? view.id : null;
   const detail = useQuery({
-    queryKey: ["user", selectedId],
-    queryFn: () => usersApi.get(selectedId!),
-    enabled: Boolean(selectedId),
+    queryKey: ["user", detailId],
+    queryFn: () => usersApi.get(detailId!),
+    enabled: Boolean(detailId),
   });
-
   const detailSessions = useQuery({
-    queryKey: ["user-sessions", selectedId],
-    queryFn: () => usersApi.sessions(selectedId!),
-    enabled: Boolean(selectedId) && canSessions,
+    queryKey: ["user-sessions", detailId],
+    queryFn: () => usersApi.sessions(detailId!),
+    enabled: Boolean(detailId) && data.canSessions,
     staleTime: 15_000,
   });
 
-  function applyStatus(next: StatusTab) {
-    setStatus(next);
-    setPage(1);
+  useLayoutEffect(() => {
+    if (!moveFocus.current || !pane.current) return;
+    moveFocus.current = false;
+    const main = pane.current.closest("main");
+    if (main) main.scrollTop = view.kind === "list" ? listScroll.current : 0;
+    const target = view.kind === "list" && returnTargetId.current
+      ? document.getElementById(returnTargetId.current) : null;
+    (target ?? pane.current).focus({ preventScroll: true });
+  }, [view]);
+
+  function move(next: View) {
+    const main = pane.current?.closest("main");
+    if (view.kind === "list" && next.kind !== "list") listScroll.current = main?.scrollTop ?? 0;
+    moveFocus.current = true;
+    setView(next);
   }
 
-  function applySearch(next: string) {
-    setSearch(next);
-    setPage(1);
-  }
-
-  function applyGroup(next: string) {
-    setGroupId(next);
-    setPage(1);
+  function openDetail(id: string) {
+    returnTargetId.current = `user-${id}`;
+    move({ kind: "detail", id });
   }
 
   function onToggleStatus(target: ConfirmTarget) {
@@ -145,99 +84,87 @@ export function UsersPage() {
   }
 
   function runConfirm() {
-    if (!confirm) {
-      return;
-    }
+    if (!confirm) return;
 
-    if (confirm.kind === "delete") {
-      actions.remove.mutate(confirm.user.id);
-    } else if (confirm.kind === "disable") {
-      actions.setStatus.mutate({ userId: confirm.user.id, status: "disabled" });
-    } else {
-      actions.resetMfa.mutate(confirm.user.id);
-    }
+    if (confirm.kind === "delete") actions.remove.mutate(confirm.user.id);
+    else if (confirm.kind === "disable") actions.setStatus.mutate({ userId: confirm.user.id, status: "disabled" });
+    else actions.resetMfa.mutate(confirm.user.id);
 
     setConfirm(null);
   }
 
-  const selectedRow = rows.find((row) => row.id === selectedId) ?? null;
+  const tabs: { key: UserStatusTab; label: string; count?: number }[] = [
+    { key: "all", label: t("users.tabs.all"), count: data.counts.data?.all },
+    { key: "active", label: t("status.active"), count: data.counts.data?.active },
+    { key: "pending", label: t("status.pending"), count: data.counts.data?.pending },
+    { key: "disabled", label: t("status.disabled"), count: data.counts.data?.disabled },
+  ];
 
   return (
-    <div className="page">
-      <PageHeader
-        title={t("users.title")}
-        subtitle={t("users.subtitle")}
-        actions={
-          canWrite ? (
-            <button type="button" className="btn btn-primary" onClick={() => setForm({ user: null })}>
-              <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
-              {t("users.invite")}
-            </button>
-          ) : null
-        }
-      />
-
-      <UsersOverview counts={counts.data} status={status} onStatus={applyStatus} />
-
-      <div className="page-body">
-        <UsersListCard
-          rows={rows}
-          total={list.data?.total ?? 0}
-          page={page}
-          pageSize={PAGE_SIZE}
-          search={search}
-          groupId={groupId}
-          groups={groups.data ?? []}
-          selectedId={selectedId}
-          loading={list.isLoading}
-          onSearch={applySearch}
-          onGroup={applyGroup}
-          onPage={setPage}
-          onSelect={setSelectedId}
-        />
-
-        {detail.data ? (
-          <UserLeaf
+    <div className="identity-workspace" ref={pane} tabIndex={-1}>
+      {view.kind === "detail" ? (
+        detail.isError ? (
+          <div className="f-load-error" role="alert">
+            <h2>{t("users.loadError")}</h2>
+            <p>{t("common.loadFailed")}</p>
+            <Button size="small" onClick={() => { void detail.refetch(); }}>{t("common.retry")}</Button>
+          </div>
+        ) : detail.data ? (
+          <UserDetailView
             key={detail.data.id}
             user={detail.data}
             sessionCount={detailSessions.data?.length}
-            canWrite={canWrite}
-            canSessions={canSessions}
+            canWrite={data.canWrite}
+            canSessions={data.canSessions}
+            onBack={() => move({ kind: "list" })}
             onEdit={() => setForm({ user: detail.data })}
-            onToggleStatus={() => {
-              if (selectedRow) {
-                onToggleStatus(selectedRow);
-              }
-            }}
-            onResendInvitation={() =>
-              actions.resend.mutate({
-                userId: detail.data.id,
-                userName: detail.data.userName,
-              })
-            }
+            onToggleStatus={() => onToggleStatus(detail.data)}
+            onResendInvitation={() => actions.resend.mutate({
+              userId: detail.data.id,
+              userName: detail.data.userName,
+            })}
             onResetMfa={() => setConfirm({ kind: "reset", user: detail.data })}
-            onOpenSessions={() =>
-              setSessionsFor({ id: detail.data.id, name: detail.data.displayName })
-            }
+            onOpenSessions={() => setSessionsFor({ id: detail.data.id, name: detail.data.displayName })}
             onDelete={() => setConfirm({ kind: "delete", user: detail.data })}
           />
         ) : (
-          <aside className="leaf leaf-empty">
-            <h2>{list.isLoading ? t("common.loading") : t("users.empty")}</h2>
-            <p>{list.isLoading ? "" : t("users.emptyHint")}</p>
-          </aside>
-        )}
-      </div>
+          <Skeleton label={t("common.loading")} />
+        )
+      ) : (
+        <UsersListView
+          tabs={tabs}
+          status={data.status}
+          onStatus={data.applyStatus}
+          search={data.search}
+          groupId={data.groupId}
+          groups={data.groups.data ?? []}
+          total={data.total}
+          onSearch={data.applySearch}
+          onGroup={data.applyGroup}
+          onExport={() => exportUsersCsv(data.rows)}
+          rows={data.rows}
+          selectedId={returnTargetId.current?.replace("user-", "") ?? null}
+          onSelect={openDetail}
+          canWrite={data.canWrite}
+          onCreate={() => setForm({ user: null })}
+          loading={data.list.isLoading}
+          error={data.list.isError && data.rows.length === 0}
+          onRetry={() => { void data.list.refetch(); }}
+          page={data.page}
+          pageSize={USERS_PAGE_SIZE}
+          onPage={data.setPage}
+          fetching={data.list.isFetching}
+        />
+      )}
 
       {form ? (
         <UserFormDialog
           user={form.user}
-          groups={groups.data ?? []}
-          roles={roles.data ?? []}
+          groups={data.groups.data ?? []}
+          roles={data.roles.data ?? []}
           onClose={() => setForm(null)}
           onSaved={(saved, invitation) => {
             setForm(null);
-            setSelectedId(saved.id);
             queryClient.invalidateQueries({ queryKey: ["users"] });
             queryClient.invalidateQueries({ queryKey: ["user-counts"] });
             queryClient.invalidateQueries({ queryKey: ["overview"] });
@@ -253,27 +180,17 @@ export function UsersPage() {
         <UserSessionsDialog
           userId={sessionsFor.id}
           userName={sessionsFor.name}
-          canRevoke={hasPermission(sessionUser, "sessions.revoke")}
+          canRevoke={canRevoke}
           onClose={() => setSessionsFor(null)}
         />
       ) : null}
 
       {confirm ? (
         <ConfirmDialog
-          title={
-            confirm.kind === "delete"
-              ? t("common.delete")
-              : confirm.kind === "disable"
-                ? t("users.deactivate")
-                : t("users.resetMfa")
-          }
-          message={
-            confirm.kind === "delete"
-              ? t("users.deleteConfirm")
-              : confirm.kind === "disable"
-                ? t("users.deactivateConfirm")
-                : t("users.resetMfaConfirm")
-          }
+          title={confirm.kind === "delete" ? t("common.delete")
+            : confirm.kind === "disable" ? t("users.deactivate") : t("users.resetMfa")}
+          message={confirm.kind === "delete" ? t("users.deleteConfirm")
+            : confirm.kind === "disable" ? t("users.deactivateConfirm") : t("users.resetMfaConfirm")}
           busy={actions.remove.isPending || actions.setStatus.isPending || actions.resetMfa.isPending}
           onConfirm={runConfirm}
           onClose={() => setConfirm(null)}

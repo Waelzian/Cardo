@@ -1,5 +1,6 @@
-import { Field } from "@/components/layout/Field";
 import { useI18n } from "@/i18n/I18nProvider";
+import { CheckboxGroup, Checkbox, FormField, Input, Select } from "@/components/ui/FormControls";
+import "./CertificateForm.css";
 
 const PROTOCOLS = ["TLSv1.1", "TLSv1.2", "TLSv1.3"];
 
@@ -41,95 +42,81 @@ export function CertificateMetaFields({
 
   return (
     <>
-      <Field label={t("common.name")} htmlFor="gateway-cert-name" error={nameError}>
-        <div className="field">
-          <input
-            id="gateway-cert-name"
-            value={name}
-            onChange={(event) => onName(event.target.value)}
-            autoFocus
-          />
-        </div>
-      </Field>
+      <FormField id="gateway-cert-name" label={t("common.name")} error={nameError}>
+        <Input
+          value={name}
+          onChange={(event) => onName(event.target.value)}
+          autoFocus
+          maxLength={128}
+        />
+      </FormField>
 
-      <Field label={t("gateway.certificates.form.source")} htmlFor="gateway-cert-source">
-        <div className="field">
-          <select
-            id="gateway-cert-source"
-            value={source}
-            disabled={sourceLocked}
-            onChange={(event) => onSource(event.target.value)}
-          >
-            <option value="manual">{t("gateway.certificates.source.manual")}</option>
-            {allowAcme ? (
-              <option value="acme">{t("gateway.certificates.source.acme")}</option>
-            ) : null}
-          </select>
-        </div>
-      </Field>
+      <FormField id="gateway-cert-source" label={t("gateway.certificates.form.source")}>
+        <Select
+          value={source}
+          disabled={sourceLocked}
+          onChange={(event) => onSource(event.target.value)}
+        >
+          <option value="manual">{t("gateway.certificates.source.manual")}</option>
+          {allowAcme ? (
+            <option value="acme">{t("gateway.certificates.source.acme")}</option>
+          ) : null}
+        </Select>
+      </FormField>
 
-      <Field
+      <FormField
+        id="gateway-cert-usage"
         label={t("gateway.certificates.form.usage")}
-        htmlFor="gateway-cert-usage"
         hint={acme ? t("gateway.certificates.form.acmeUsageHint") : undefined}
       >
-        <div className="field">
-          <select
-            id="gateway-cert-usage"
-            value={acme ? "server" : usage}
-            disabled={usageLocked || acme}
-            onChange={(event) => onUsage(event.target.value)}
-          >
-            <option value="server">{t("gateway.certificates.usage.server")}</option>
-            {!acme ? (
-              <option value="client">{t("gateway.certificates.usage.client")}</option>
-            ) : null}
-          </select>
-        </div>
-      </Field>
+        <Select
+          value={acme ? "server" : usage}
+          disabled={usageLocked || acme}
+          onChange={(event) => onUsage(event.target.value)}
+        >
+          <option value="server">{t("gateway.certificates.usage.server")}</option>
+          {!acme ? (
+            <option value="client">{t("gateway.certificates.usage.client")}</option>
+          ) : null}
+        </Select>
+      </FormField>
 
       {!acme && usage === "server" ? (
-        <Field
+        <FormField
+          id="gateway-cert-snis"
           label="SNI"
-          htmlFor="gateway-cert-snis"
           hint={t("gateway.certificates.form.sniHint")}
-          error={sniInvalid ? t("gateway.certificates.form.sniRequired") : null}
+          error={sniInvalid ? t("gateway.certificates.form.sniRequired") : undefined}
         >
-          <div className="field">
-            <input
-              id="gateway-cert-snis"
-              value={snis}
-              onChange={(event) => onSnis(event.target.value)}
-              placeholder="api.example.com, *.example.com"
-            />
-          </div>
-        </Field>
+          <Input
+            value={snis}
+            onChange={(event) => onSnis(event.target.value)}
+            placeholder="api.example.com, *.example.com"
+          />
+        </FormField>
       ) : null}
 
       {!acme && usage === "client" ? (
-        <p className="hint span-2">{t("gateway.certificates.form.clientHint")}</p>
+        <p className="f-field__hint f-span-2">{t("gateway.certificates.form.clientHint")}</p>
       ) : null}
 
-      <Field label={t("gateway.certificates.form.protocols")} htmlFor="gateway-cert-protocols">
-        <div className="check-group" id="gateway-cert-protocols">
-          {PROTOCOLS.map((protocol) => (
-            <label className="check" key={protocol}>
-              <input
-                type="checkbox"
-                checked={protocols.includes(protocol)}
-                onChange={(event) =>
-                  onProtocols(
-                    event.target.checked
-                      ? [...new Set([...protocols, protocol])]
-                      : protocols.filter((item) => item !== protocol),
-                  )
-                }
-              />
-              <span>{protocol}</span>
-            </label>
-          ))}
-        </div>
-      </Field>
+      <CheckboxGroup legend={t("gateway.certificates.form.protocols")}>
+        {PROTOCOLS.map((protocol) => (
+          <label className="f-check-option" key={protocol}>
+            <Checkbox
+              checked={protocols.includes(protocol)}
+              onChange={(event) =>
+                onProtocols(
+                  event.target.checked
+                    ? [...new Set([...protocols, protocol])]
+                    : protocols.filter((item) => item !== protocol),
+                )
+              }
+            />
+            <span>{protocol}</span>
+          </label>
+        ))}
+      </CheckboxGroup>
     </>
   );
 }

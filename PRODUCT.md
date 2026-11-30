@@ -44,12 +44,12 @@ Cardo（枢）是单组织内部唯一的控制面板，统一管理身份（IdP
 
 - 产品名 **Cardo（枢）**：拉丁语“铰链/主轴”，控制面板是身份、流量与服务器的中轴。
 - 正式 logo/字标由负责人提供，源文件在 `C:\Users\Wzl\.codex\visualizations\2026\11\21\01a1fe58-a895-7e60-9553-a00ee6922a8f\cardo-logo-assets`，应用副本在 `web/public/brand/`。
-- **视觉方向（2026-11-27 修订）**：负责人决定在 M2.8 全站 UI 重构中替换 The Monochrome Hinge；新方向待定，确认后更新本节与 `DESIGN.md`。现任实现仍使用黑白铰链与 Cloudflare 布局，仅作为迁移基线，不再约束新方向。
+- **视觉方向（2026-11-29 确认）**：M2.8 用「聚焦操作」替换 The Monochrome Hinge。面板使用者和门户使用者同等重要：面板让当前工作区保有操作所需上下文，门户每屏完成一件事。方向与规格见 [M2.8 UI 重构方案](docs/UI重构方案.md)。`DESIGN.md` 仍是现任实现的迁移基线，待新系统构建并完成评审后重写。
 - **Logo 约束**：正式 logo 由负责人提供，应用副本在 `web/public/brand/`；不得重绘、改色或替换字体。若新方向使用浅色底，需负责人提供深色变体，或保留深色承载面承载白色 logo。
 
 ## Evidence on Hand
 
-- 权威产品与架构文档：[docs/控制面板-方案.md](docs/控制面板-方案.md)、[docs/M1-方案.md](docs/M1-方案.md)、[docs/M1-验收.md](docs/M1-验收.md)。
+- 权威产品与架构文档：[docs/控制面板-方案.md](docs/控制面板-方案.md)、[docs/网关解耦与插件管理方案.md](docs/网关解耦与插件管理方案.md)、[docs/UI重构方案.md](docs/UI重构方案.md)；历史里程碑与审计见 [docs/archive/](docs/archive/)。
 - 真实 API 与数据模型：`src/Cardo.Identity`、`src/Cardo.Host`、`src/Cardo.GatewayControl`。
 - 没有现成前端、真实用户截图或生产统计数据；界面中的演示数据必须标注为合成，不能编造客户、价格、性能或合规结论。
 

@@ -2,7 +2,8 @@ import { errorMessage, nativeResourcesApi } from "@/api";
 import type { NativeResource, NativeResourceKind } from "@/api/types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Field } from "@/components/layout/Field";
+import { Button } from "@/components/ui/Button";
+import { Checkbox, FormField, Input, Select, Textarea } from "@/components/ui/FormControls";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -11,12 +12,7 @@ import { JsonTextInput } from "../shared/plugins/JsonTextInput";
 const KINDS: NativeResourceKind[] = ["service", "plugin_config", "proto"];
 
 /** 新建/编辑原生资源：kind 与 ID 创建后不可改，密钥字段按行录入。 */
-export function NativeResourceDialog({
-  deploymentId,
-  initial,
-  onClose,
-  onSaved,
-}: {
+export function NativeResourceDialog({ deploymentId, initial, onClose, onSaved }: {
   deploymentId: string;
   initial: NativeResource | null;
   onClose: () => void;
@@ -77,65 +73,37 @@ export function NativeResourceDialog({
       wide
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={request.isPending || jsonError !== null || body === undefined}
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button
+            variant="primary"
+            busy={request.isPending}
+            disabled={jsonError !== null || body === undefined}
             onClick={() => {
               setError(null);
               request.mutate();
             }}
           >
             {request.isPending ? t("common.saving") : t("common.save")}
-          </button>
+          </Button>
         </>
       }
     >
-      <div className="form-grid">
-        <Field label={t("gateway.nativeResources.dialog.kind")} htmlFor="native-kind">
-          <div className="field">
-            <select
-              id="native-kind"
-              value={kind}
-              disabled={editing}
-              onChange={(event) => setKind(event.target.value as NativeResourceKind)}
-            >
-              {KINDS.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </select>
-          </div>
-        </Field>
-        <Field
-          label={t("gateway.nativeResources.dialog.resourceId")}
-          htmlFor="native-resource-id"
-          hint={t("gateway.nativeResources.dialog.resourceIdHint")}
-        >
-          <div className="field">
-            <input
-              id="native-resource-id"
-              value={resourceId}
-              disabled={editing}
-              maxLength={64}
-              onChange={(event) => setResourceId(event.target.value)}
-            />
-          </div>
-        </Field>
+      <div className="f-form-grid">
+        <FormField id="native-kind" label={t("gateway.nativeResources.dialog.kind")}>
+          <Select value={kind} disabled={editing}
+            onChange={(event) => setKind(event.target.value as NativeResourceKind)}>
+            {KINDS.map((item) => <option key={item} value={item}>{item}</option>)}
+          </Select>
+        </FormField>
+        <FormField id="native-resource-id" label={t("gateway.nativeResources.dialog.resourceId")}
+          hint={t("gateway.nativeResources.dialog.resourceIdHint")} required={!editing}>
+          <Input value={resourceId} disabled={editing} maxLength={64}
+            onChange={(event) => setResourceId(event.target.value)} autoFocus={!editing} />
+        </FormField>
+        <FormField id="native-enabled" label={t("gateway.nativeResources.dialog.enabled")}>
+          <Checkbox checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
+        </FormField>
       </div>
-
-      <label className="checkbox">
-        <input
-          type="checkbox"
-          checked={enabled}
-          onChange={(event) => setEnabled(event.target.checked)}
-        />
-        {t("gateway.nativeResources.dialog.enabled")}
-      </label>
 
       <JsonTextInput
         id="native-body"
@@ -147,24 +115,17 @@ export function NativeResourceDialog({
         onError={setJsonError}
       />
 
-      <Field
+      <FormField
+        id="native-secret-fields"
         label={t("gateway.nativeResources.dialog.secretFields")}
-        htmlFor="native-secret-fields"
         hint={t("gateway.nativeResources.dialog.secretFieldsHint")}
       >
-        <div className="field field-area">
-          <textarea
-            id="native-secret-fields"
-            rows={3}
-            spellCheck={false}
-            value={secretText}
-            placeholder="plugins.jwt-auth.secret"
-            onChange={(event) => setSecretText(event.target.value)}
-          />
-        </div>
-      </Field>
+        <Textarea rows={3} spellCheck={false} value={secretText}
+          placeholder="plugins.jwt-auth.secret"
+          onChange={(event) => setSecretText(event.target.value)} />
+      </FormField>
 
-      {error ? <p className="notice notice--error">{error}</p> : null}
+      {error ? <p className="f-form-error" role="alert">{error}</p> : null}
     </Modal>
   );
 }

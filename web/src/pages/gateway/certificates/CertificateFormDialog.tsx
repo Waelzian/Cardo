@@ -2,8 +2,9 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { certificatesApi, errorMessage, fieldError } from "@/api";
 import type { CertificateIssuer, GatewayCertificate } from "@/api/types";
-import { Field } from "@/components/layout/Field";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { FormField, Input } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import { CertificateAcmeFields } from "./CertificateAcmeFields";
@@ -17,6 +18,7 @@ import {
   pairsComplete,
   type PendingPair,
 } from "./CertificateMaterialFields";
+import "./CertificateForm.css";
 
 export function CertificateFormDialog({
   deploymentId,
@@ -141,16 +143,12 @@ export function CertificateFormDialog({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button
             onClick={() => mutation.mutate()}
+            busy={mutation.isPending}
             disabled={
-              mutation.isPending
-              || !name.trim()
+              !name.trim()
               || issuerInvalid
               || domainsInvalid
               || materialInvalid
@@ -160,27 +158,21 @@ export function CertificateFormDialog({
             }
           >
             {mutation.isPending ? t("common.saving") : t("common.save")}
-          </button>
+          </Button>
         </>
       }
     >
-      <div className="form-grid">
+      <div className="f-form-grid">
         {systemManaged ? (
           <>
-            <Field
-              label={t("common.name")}
-              htmlFor="gateway-cert-name"
-              error={fieldError(error, "name")}
-            >
-              <div className="field">
-                <input
-                  id="gateway-cert-name"
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  autoFocus
-                />
-              </div>
-            </Field>
+            <FormField id="gateway-cert-name" label={t("common.name")} error={fieldError(error, "name")}>
+              <Input
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                autoFocus
+                maxLength={128}
+              />
+            </FormField>
             {acmeFields}
             <CertificateAcmeSummary certificate={certificate!} />
           </>

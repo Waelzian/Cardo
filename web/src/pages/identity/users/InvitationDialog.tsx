@@ -1,4 +1,5 @@
 import { CopyButton } from "@/components/ui/CopyButton";
+import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
@@ -21,25 +22,19 @@ export function InvitationDialog({
       footer={
         <>
           <CopyButton value={notice.info.url} />
-          <button type="button" className="btn btn-primary" onClick={onClose}>
-            {t("common.close")}
-          </button>
+          <Button variant="primary" onClick={onClose}>{t("common.close")}</Button>
         </>
       }
     >
-      <div className="stack">
-        <div className="notice">
-          {notice.info.emailSent
-            ? t("users.invitationSent")
-            : t("users.invitationNotSentHint")}
-        </div>
-        <div className="copy-row">
-          <code>{notice.info.url}</code>
-        </div>
-        <dl className="meta-grid">
+      <div className="f-stack">
+        <p className="f-notice">
+          {notice.info.emailSent ? t("users.invitationSent") : t("users.invitationNotSentHint")}
+        </p>
+        <code className="f-code-block">{notice.info.url}</code>
+        <dl className="f-meta">
           <div>
             <dt>{t("common.expires")}</dt>
-            <dd className="tnum">{formatDateTime(notice.info.expiresAt, lang)}</dd>
+            <dd>{formatDateTime(notice.info.expiresAt, lang)}</dd>
           </div>
           <div>
             <dt>{t("auth.email")}</dt>

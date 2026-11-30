@@ -1,11 +1,15 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { accountApi, errorMessage, fieldError } from "@/api";
-import { LoadingBlock } from "@/components/layout/Field";
+import { WorkspaceSection } from "@/components/layout/FocusWorkspace";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Feedback";
+import { FormField, Input } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
+import "./AccountWorkspace.css";
 
 export function ProfilePage() {
   const { t, lang } = useI18n();
@@ -52,101 +56,102 @@ export function ProfilePage() {
   });
 
   if (profile.isLoading) {
-    return <LoadingBlock label={t("common.loading")} />;
+    return <Skeleton label={t("common.loading")} lines={4} />;
   }
 
-  if (!profile.data) {
-    return <div className="notice notice--error">{t("common.loadFailed")}</div>;
+  if (profile.isError || !profile.data) {
+    return (
+      <div className="f-load-error" role="alert">
+        <h2>{t("common.loadFailed")}</h2>
+        <p>{errorMessage(profile.error)}</p>
+        <Button size="small" onClick={() => { void profile.refetch(); }}>{t("common.retry")}</Button>
+      </div>
+    );
   }
+
+  const data = profile.data;
+  const emailFieldError = fieldError(emailError, "email");
+  const displayFieldError = fieldError(profileError, "displayName");
 
   return (
-    <div className="portal-grid">
-      <section className="section span-2">
-        <header className="section-head">
-          <div>
-            <h2>{t("account.profileTitle")}</h2>
-            <p>{t("account.profileSubtitle")}</p>
-          </div>
-        </header>
-        <div className="section-body">
-          <div className="form-grid">
-            <div className="field-group">
-              <label htmlFor="account-username">{t("account.userName")}</label>
-              <div className="field">
-                <input id="account-username" value={profile.data.userName} disabled />
-              </div>
-            </div>
-            <div className="field-group">
-              <label htmlFor="account-email">{t("account.email")}</label>
-              <div className="field">
-                <input
-                  id="account-email"
-                  type="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  disabled={!profile.data.canChangeEmail}
-                />
-              </div>
-              <span className="muted" style={{ fontSize: 10.5 }}>
-                {profile.data.emailVerified ? t("account.emailVerified") : t("account.emailUnverified")}
-                {profile.data.canChangeEmail ? ` · ${t("account.emailChangeHint")}` : ""}
-              </span>
-              {profile.data.canChangeEmail ? (
-                <div className="row">
-                  <button
-                    type="button"
-                    className="btn btn-small"
-                    onClick={() => changeEmail.mutate()}
-                    disabled={changeEmail.isPending || !email.trim()}
-                  >
-                    {t("account.emailChange")}
-                  </button>
-                  {emailNotice ? <span className="muted">{emailNotice}</span> : null}
-                </div>
-              ) : null}
-              {fieldError(emailError, "email") ? (
-                <span className="field-error">{fieldError(emailError, "email")}</span>
-              ) : null}
-            </div>
+    <WorkspaceSection title={t("account.profileTitle")} description={t("account.profileSubtitle")}>
+      <form
+        className="f-form-grid"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (displayName.trim()) saveProfile.mutate();
+        }}
+      >
+        <FormField id="account-username" label={t("account.userName")}>
+          <Input value={data.userName} disabled autoComplete="username" />
+        </FormField>
 
-            <div className="field-group">
-              <label htmlFor="account-display-name">{t("account.displayName")}</label>
-              <div className="field">
-                <input
-                  id="account-display-name"
-                  value={displayName}
-                  onChange={(event) => setDisplayName(event.target.value)}
-                />
-              </div>
-              {fieldError(profileError, "displayName") ? (
-                <span className="field-error">{fieldError(profileError, "displayName")}</span>
-              ) : null}
-            </div>
+        <FormField id="account-display-name" label={t("account.displayName")} error={displayFieldError}>
+          <Input
+            value={displayName}
+            onChange={(event) => setDisplayName(event.target.value)}
+            autoComplete="name"
+            maxLength={128}
+          />
+        </FormField>
 
-            <dl className="meta-grid">
-              <div>
-                <dt>{t("common.created")}</dt>
-                <dd className="tnum">{formatDateTime(profile.data.createdAt, lang)}</dd>
-              </div>
-              <div>
-                <dt>{t("users.lastLogin")}</dt>
-                <dd className="tnum">{formatDateTime(profile.data.lastLoginAt, lang)}</dd>
-              </div>
-            </dl>
-          </div>
-
-          <div className="form-actions">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => saveProfile.mutate()}
-              disabled={saveProfile.isPending || !displayName.trim()}
+        <div className="f-span-2">
+          <div className="account-email-row">
+            <FormField
+              id="account-email"
+              label={t("account.email")}
+              hint={[
+                data.emailVerified ? t("account.emailVerified") : t("account.emailUnverified"),
+                data.canChangeEmail ? t("account.emailChangeHint") : null,
+              ].filter(Boolean).join(" · ")}
+              error={emailFieldError}
             >
-              {saveProfile.isPending ? t("common.saving") : t("account.saveProfile")}
-            </button>
+              <Input
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                disabled={!data.canChangeEmail}
+                autoComplete="email"
+              />
+            </FormField>
+            {data.canChangeEmail ? (
+              <Button
+                size="small"
+                busy={changeEmail.isPending}
+                disabled={!email.trim()}
+                onClick={() => changeEmail.mutate()}
+              >
+                {t("account.emailChange")}
+              </Button>
+            ) : null}
           </div>
+          {emailNotice ? <p className="f-notice account-email-notice" role="status">{emailNotice}</p> : null}
+          {emailError && !emailFieldError ? (
+            <p className="f-form-error" role="alert">{errorMessage(emailError)}</p>
+          ) : null}
         </div>
-      </section>
-    </div>
+
+        <dl className="f-meta f-span-2">
+          <div>
+            <dt>{t("common.created")}</dt>
+            <dd>{formatDateTime(data.createdAt, lang)}</dd>
+          </div>
+          <div>
+            <dt>{t("users.lastLogin")}</dt>
+            <dd>{formatDateTime(data.lastLoginAt, lang)}</dd>
+          </div>
+        </dl>
+
+        {profileError && !displayFieldError ? (
+          <p className="f-form-error f-span-2" role="alert">{errorMessage(profileError)}</p>
+        ) : null}
+
+        <div className="account-actions f-span-2">
+          <Button type="submit" busy={saveProfile.isPending} disabled={!displayName.trim()}>
+            {t("account.saveProfile")}
+          </Button>
+        </div>
+      </form>
+    </WorkspaceSection>
   );
 }

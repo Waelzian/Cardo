@@ -1,0 +1,132 @@
+.f-workspace-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: end;
+  gap: var(--f-space-4);
+  margin-block: var(--f-space-6) var(--f-space-8);
+}
+
+.f-workspace-heading > div { min-inline-size: 0; }
+.f-workspace-heading h1, .f-workspace-section h2 { margin: 0; overflow-wrap: anywhere; }
+.f-workspace-heading h1 {
+  font-size: var(--f-text-task);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.f-workspace-heading p, .f-workspace-section > p {
+  margin: var(--f-space-2) 0 0;
+  max-inline-size: 70ch;
+  color: var(--f-muted);
+  font-size: var(--f-text-control);
+  overflow-wrap: anywhere;
+}
+
+.f-workspace-actions { display: flex; align-items: center; gap: var(--f-space-2); flex-wrap: wrap; }
+.f-workspace-section {
+  padding-block: var(--f-space-6);
+  border-block-start: 1px solid var(--f-line);
+}
+
+.f-workspace-section h2 { font-size: var(--f-text-section); }
+.f-workspace-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--f-space-4) var(--f-space-6);
+  margin-block-start: var(--f-space-4);
+}
+
+.f-workspace-fields > .f-span-2 { grid-column: 1 / -1; }
+
+.f-workspace-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--f-space-3);
+  border-block-start: 1px solid var(--f-line);
+  padding-block: var(--f-space-4);
+  color: var(--f-muted);
+  font-size: var(--f-text-dense);
+}
+
+.f-resource-scroll { overflow-x: auto; max-inline-size: 100%; }
+.f-resource-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  text-align: start;
+  font-size: var(--f-text-dense);
+  font-variant-numeric: tabular-nums;
+}
+
+.f-resource-table th, .f-resource-table td {
+  padding: var(--f-space-2) var(--f-space-3);
+  border-block-end: 1px solid var(--f-line);
+  text-align: start;
+}
+
+.f-resource-table thead { background: var(--f-panel); color: var(--f-muted); }
+.f-resource-table tbody tr { block-size: var(--f-row); }
+.f-resource-table tbody tr:focus-within { background: var(--f-panel); }
+.f-resource-table code { white-space: nowrap; }
+.f-resource-table small { display: block; color: var(--f-muted); font-size: var(--f-text-caption); }
+
+.f-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  margin: 0 0 var(--f-space-6);
+  border-block: 1px solid var(--f-line);
+}
+.f-summary > div { min-inline-size: 0; padding: var(--f-space-3) var(--f-space-4); }
+.f-summary > div + div { border-inline-start: 1px solid var(--f-line); }
+.f-summary dt { color: var(--f-muted); font-size: var(--f-text-dense); overflow-wrap: anywhere; }
+.f-summary dd { margin: var(--f-space-1) 0 0; font-size: var(--f-text-section); font-variant-numeric: tabular-nums; }
+
+.f-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--f-space-4) var(--f-space-6);
+  margin: 0;
+}
+.f-meta dt { color: var(--f-muted); font-size: var(--f-text-dense); }
+.f-meta dd { margin: var(--f-space-1) 0 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.f-meta dd .f-status-badge + .f-status-badge { margin-inline-start: var(--f-space-1); }
+
+.f-load-error { padding-block: var(--f-space-4); }
+.f-load-error h2 { margin: 0 0 var(--f-space-2); font-size: var(--f-text-section); }
+.f-load-error p { margin: 0 0 var(--f-space-3); color: var(--f-muted); overflow-wrap: anywhere; }
+
+.f-state-page {
+  inline-size: min(100%, 46rem);
+  margin-block: var(--f-space-12);
+}
+.f-state-page .f-empty-state { border-block: 1px solid var(--f-line); }
+
+.f-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--f-space-2);
+  color: var(--f-muted);
+  font-size: var(--f-text-dense);
+  font-variant-numeric: tabular-nums;
+}
+.f-pagination button {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  padding: 0;
+  border: 1px solid var(--f-edge);
+  border-radius: var(--f-radius);
+  background: transparent;
+  color: var(--f-ink);
+}
+.f-pagination button:enabled:hover { background: var(--f-panel); }
+.f-pagination button:disabled { border-color: var(--f-line); color: var(--f-muted); opacity: 0.65; cursor: not-allowed; }
+
+@media (max-width: 720px) {
+  .f-workspace-heading h1 { font-size: var(--f-text-task-narrow); }
+  .f-workspace-fields { grid-template-columns: minmax(0, 1fr); }
+}

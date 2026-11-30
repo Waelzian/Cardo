@@ -1,14 +1,12 @@
+import { ChevronRight } from "lucide-react";
 import type { GatewayRoute } from "@/api/types";
-import { StatusMark } from "@/components/ui/StatusMark";
+import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
+import { Button } from "@/components/ui/Button";
+import { EmptyState, StatusBadge } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 import { useGatewayLabels } from "../shared/gatewayFormat";
 
-export function RoutesTable({
-  rows,
-  selectedId,
-  onSelect,
-  onCreate,
-}: {
+export function RoutesTable({ rows, selectedId, onSelect, onCreate }: {
   rows: GatewayRoute[];
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -16,90 +14,40 @@ export function RoutesTable({
 }) {
   const { t } = useI18n();
   const labels = useGatewayLabels();
-
   if (rows.length === 0) {
-    return (
-      <div className="table-empty">
-        <h2>{t("gateway.routes.empty")}</h2>
-        <p>{t("gateway.routes.emptyHint")}</p>
-        {onCreate ? (
-          <button type="button" className="btn btn-primary btn-small" onClick={onCreate}>
-            {t("gateway.routes.emptyCreate")}
-          </button>
-        ) : null}
-      </div>
-    );
+    return <EmptyState title={t("gateway.routes.empty")} description={t("gateway.routes.emptyHint")}
+      action={onCreate && <Button variant="secondary" size="small" onClick={onCreate}>{t("gateway.routes.emptyCreate")}</Button>} />;
   }
 
-  return (
-    <div className="table-scroll">
-      <table className="data-table route-table">
-        <thead>
-          <tr>
-            <th scope="col">{t("gateway.routes.table.name")}</th>
-            <th scope="col">{t("gateway.routes.table.matching")}</th>
-            <th scope="col">{t("gateway.routes.table.protection")}</th>
-            <th scope="col">{t("gateway.routes.table.upstream")}</th>
-            <th scope="col">{t("gateway.routes.table.status")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => {
-            const selected = row.id === selectedId;
-            const methods = row.methods.length > 0 ? ` · ${row.methods.join("/")}` : "";
-            const matching =
-              row.kind === "stream"
-                ? `:${row.serverPort ?? "—"}${row.sni ? ` · ${row.sni}` : ""}${row.snis.length ? ` · ${t("gateway.routes.sniCount", { count: row.snis.length })}` : ""}`
-                : `${row.paths.map((path) => path.value).join(", ") || "—"}${methods}`;
-
-            return (
-              <tr
-                key={row.id}
-                className={`is-clickable${selected ? " is-selected" : ""}`}
-                onClick={() => onSelect(row.id)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    onSelect(row.id);
-                  }
-                }}
-                tabIndex={0}
-                aria-selected={selected}
-              >
-                <td>
-                  <div className="cell-primary">
-                    <b>{row.name}</b>
-                    <span className="cell-subline">
-                      <span>{row.applicationName}</span>
-                      <span className="tag">{labels.routeKind(row.kind)}</span>
-                    </span>
-                  </div>
-                </td>
-                <td className="tnum" data-label={t("gateway.routes.table.matching")} title={matching}>
-                  {matching}
-                </td>
-                <td data-label={t("gateway.routes.table.protection")}>
-                  <span className="tag">{labels.protection(row.protection)}</span>
-                  {row.consumerBinding ? (
-                    <span className="muted">
-                      {" "}
-                      ·{" "}
-                      {row.consumerBinding.consumerGroupName
-                        ?? row.consumerBinding.consumerNames.join(", ")}
-                    </span>
-                  ) : null}
-                </td>
-                <td className="cell-truncate" data-label={t("gateway.routes.table.upstream")} title={row.upstreamClusterName}>
-                  {row.upstreamClusterName}
-                </td>
-                <td data-label={t("gateway.routes.table.status")}>
-                  <StatusMark status={row.enabled ? "active" : "disabled"} />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
+  const columns: ResourceColumn<GatewayRoute>[] = [
+    { key: "name", label: t("gateway.routes.table.name"), rowHeader: true, cell: (row) => (
+      <div className="routes-record">
+        <button type="button" id={`route-${row.id}`} aria-current={row.id === selectedId ? "true" : undefined}
+          className="routes-record-link" onClick={() => onSelect(row.id)}>
+          {row.name}<ChevronRight size={16} aria-hidden="true" />
+        </button>
+        <small>{row.applicationName} · {labels.routeKind(row.kind)}</small>
+      </div>
+    ) },
+    { key: "matching", label: t("gateway.routes.table.matching"), cell: (row) => {
+      const methods = row.methods.length > 0 ? ` · ${row.methods.join("/")}` : "";
+      const matching = row.kind === "stream"
+        ? `:${row.serverPort ?? "—"}${row.sni ? ` · ${row.sni}` : ""}${row.snis.length ? ` · ${t("gateway.routes.sniCount", { count: row.snis.length })}` : ""}`
+        : `${row.paths.map((path) => path.value).join(", ") || "—"}${methods}`;
+      return <code>{matching}</code>;
+    } },
+    { key: "protection", label: t("gateway.routes.table.protection"), cell: (row) => (
+      <>
+        <StatusBadge>{labels.protection(row.protection)}</StatusBadge>
+        {row.consumerBinding && <small className="routes-binding">
+          {row.consumerBinding.consumerGroupName ?? row.consumerBinding.consumerNames.join(", ")}
+        </small>}
+      </>
+    ) },
+    { key: "upstream", label: t("gateway.routes.table.upstream"), cell: (row) => row.upstreamClusterName },
+    { key: "status", label: t("gateway.routes.draftStatus"), cell: (row) => (
+      <StatusBadge>{t(row.enabled ? "common.enabled" : "common.disabled")}</StatusBadge>
+    ) },
+  ];
+  return <ResourceTable caption={t("gateway.routes.title")} rows={rows} columns={columns} rowKey={(row) => row.id} />;
 }

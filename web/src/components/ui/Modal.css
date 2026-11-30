@@ -1,0 +1,104 @@
+.f-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: var(--f-space-6);
+  background: rgb(0 0 0 / 62%);
+}
+
+.f-modal {
+  display: flex;
+  flex-direction: column;
+  inline-size: min(560px, 100%);
+  max-block-size: calc(100dvh - 48px);
+  overflow: hidden;
+  border: 1px solid var(--f-line);
+  border-radius: var(--f-radius-panel);
+  background: var(--f-panel);
+  box-shadow: var(--f-shadow-overlay);
+  color: var(--f-ink);
+  font-family: var(--f-font);
+  animation: f-modal-in var(--f-duration) ease-out both;
+}
+
+.f-modal:focus { outline: none; }
+.f-modal :focus-visible { outline: 2px solid var(--f-accent); outline-offset: 2px; }
+.f-modal--wide { inline-size: min(760px, 100%); }
+.f-modal--xl { inline-size: min(1080px, 100%); }
+.f-modal--tall { block-size: min(820px, calc(100dvh - 48px)); }
+
+.f-modal-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--f-space-4);
+  padding: var(--f-space-4) var(--f-space-6);
+  border-block-end: 1px solid var(--f-line);
+}
+
+.f-modal-head h2 {
+  margin: 0;
+  font-size: var(--f-text-section);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.f-modal-head p {
+  margin: var(--f-space-1) 0 0;
+  color: var(--f-muted);
+  font-size: var(--f-text-dense);
+}
+
+.f-modal-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--f-control);
+  block-size: var(--f-control);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--f-radius);
+  background: transparent;
+  color: var(--f-ink);
+}
+
+.f-modal-close:hover {
+  background: color-mix(in srgb, var(--f-edge) 24%, var(--f-panel));
+}
+
+.f-modal-body {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  padding: var(--f-space-6);
+}
+
+.f-modal-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--f-space-2);
+  padding: var(--f-space-3) var(--f-space-6);
+  border-block-start: 1px solid var(--f-line);
+}
+
+@keyframes f-modal-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 720px) {
+  .f-modal-backdrop { padding: var(--f-space-3); }
+  .f-modal { max-block-size: calc(100dvh - 24px); }
+  .f-modal--tall { block-size: auto; }
+  .f-modal-head, .f-modal-body, .f-modal-foot { padding-inline: var(--f-space-4); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .f-modal { animation: none; }
+}

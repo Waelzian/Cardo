@@ -2,7 +2,9 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { errorMessage, groupsApi, rolesApi } from "@/api";
 import type { Group } from "@/api/types";
-import { LoadingBlock } from "@/components/layout/Field";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Feedback";
+import { Checkbox, CheckboxGroup } from "@/components/ui/FormControls";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -51,50 +53,32 @@ export function GroupRolesDialog({ group, onClose }: Props) {
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => mutation.mutate()}
-            disabled={mutation.isPending || loading}
-          >
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button variant="primary" onClick={() => mutation.mutate()} busy={mutation.isPending}
+            disabled={loading}>
             {mutation.isPending ? t("common.saving") : t("common.save")}
-          </button>
+          </Button>
         </>
       }
     >
       {loading ? (
-        <LoadingBlock label={t("common.loading")} />
+        <Skeleton label={t("common.loading")} lines={4} />
       ) : (
-        <div className="check-group">
+        <CheckboxGroup legend={t("users.roles")}>
           {(roles.data ?? []).map((role) => (
-            <label className="check" key={role.id}>
-              <input
-                type="checkbox"
+            <label className="f-check-option" key={role.id}>
+              <Checkbox
                 checked={roleIds.includes(role.id)}
-                onChange={() =>
-                  setRoleIds((current) =>
-                    current.includes(role.id)
-                      ? current.filter((id) => id !== role.id)
-                      : [...current, role.id],
-                  )
-                }
+                onChange={() => setRoleIds((current) => current.includes(role.id)
+                  ? current.filter((id) => id !== role.id)
+                  : [...current, role.id])}
               />
-              <span>
-                {role.name}
-                {role.isBuiltin ? <span className="muted"> · {t("roles.builtin")}</span> : null}
-              </span>
+              <span>{role.name}{role.isBuiltin ? <span className="f-muted"> · {t("roles.builtin")}</span> : null}</span>
             </label>
           ))}
-        </div>
+        </CheckboxGroup>
       )}
-      {error ? (
-        <div className="notice notice--error" role="alert" style={{ marginTop: 14 }}>
-          {error}
-        </div>
-      ) : null}
+      {error ? <p className="f-form-error" role="alert">{error}</p> : null}
     </Modal>
   );
 }

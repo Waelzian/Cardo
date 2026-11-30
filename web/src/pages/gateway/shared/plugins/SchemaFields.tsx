@@ -2,6 +2,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { schemaProperties, type PluginJsonSchema } from "./pluginSchema";
 import { SchemaPropertyList } from "./SchemaField";
 import { JsonTextInput } from "./JsonTextInput";
+import "./PluginWorkbench.css";
 
 export function SchemaFields({
   plugin,
@@ -42,7 +43,7 @@ export function SchemaFields({
   }
 
   return (
-    <div className="plugin-form-grid">
+    <div className="f-plugin-form-grid">
       <SchemaPropertyList
         plugin={plugin}
         root={schema}

@@ -2,8 +2,9 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, errorMessage, portalApi } from "@/api";
-import { LoadingBlock } from "@/components/layout/Field";
-import { PortalShell } from "@/components/portal/PortalShell";
+import { FocusPortalShell, FocusSubmit, FocusTask } from "@/components/portal/FocusTask";
+import { StatusBadge } from "@/components/ui/Feedback";
+import { Checkbox, FormField, Input } from "@/components/ui/FormControls";
 import { useI18n } from "@/i18n/I18nProvider";
 
 export function DevicePage() {
@@ -30,156 +31,156 @@ export function DevicePage() {
 
   if (status) {
     return (
-      <PortalShell
-        title={t("device.title")}
-        footer={
-          <Link className="link-button" to="/account/profile">
-            {t("nav.account")}
-          </Link>
-        }
-      >
-        <div className="notice" role="status">
-          {status === "approved" ? t("device.approved") : t("device.denied")}
-        </div>
-      </PortalShell>
+      <FocusPortalShell>
+        <FocusTask
+          title={t("device.title")}
+          actions={<Link className="f-task-quiet" to="/account/profile">{t("nav.account")}</Link>}
+        >
+          <p className="f-notice" role="status">
+            {status === "approved" ? t("device.approved") : t("device.denied")}
+          </p>
+        </FocusTask>
+      </FocusPortalShell>
     );
   }
 
   if (!code) {
     return (
-      <PortalShell title={t("device.title")} subtitle={t("device.subtitle")}>
-        <form
-          className="stack"
+      <FocusPortalShell>
+        <FocusTask
+          title={t("device.title")}
+          description={t("device.subtitle")}
           onSubmit={(event) => {
             event.preventDefault();
-            setCode(input.trim());
+            if (input.trim()) setCode(input.trim());
           }}
+          actions={<FocusSubmit disabled={!input.trim()}>{t("device.continue")}</FocusSubmit>}
         >
-          <div className="field-group">
-            <label htmlFor="device-code">{t("device.code")}</label>
-            <div className="field">
-              <input
-                id="device-code"
-                value={input}
-                onChange={(event) => setInput(event.target.value.toUpperCase())}
-                placeholder={t("device.codeHint")}
-                autoFocus
-                autoComplete="off"
-              />
-            </div>
-          </div>
-          <button type="submit" className="btn btn-primary btn-block" disabled={!input.trim()}>
-            {t("device.continue")}
-          </button>
-        </form>
-      </PortalShell>
+          <FormField id="device-code" label={t("device.code")} hint={t("device.codeHint")}>
+            <Input
+              value={input}
+              onChange={(event) => setInput(event.target.value.toUpperCase())}
+              autoFocus
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </FormField>
+        </FocusTask>
+      </FocusPortalShell>
     );
   }
 
   if (details.isLoading) {
     return (
-      <PortalShell title={t("device.title")}>
-        <LoadingBlock label={t("device.loading")} />
-      </PortalShell>
+      <FocusPortalShell>
+        <FocusTask title={t("device.title")}>
+          <p className="f-task-note" role="status">{t("device.loading")}</p>
+        </FocusTask>
+      </FocusPortalShell>
     );
   }
 
   if (details.isError || !details.data) {
     return (
-      <PortalShell title={t("device.title")}>
-        <div className="stack">
-          <div className="notice notice--error" role="alert">
+      <FocusPortalShell>
+        <FocusTask
+          title={t("device.title")}
+          actions={(
+            <button type="button" className="f-task-quiet" onClick={() => setCode("")}>
+              {t("common.back")}
+            </button>
+          )}
+        >
+          <p className="f-task-alert" role="alert">
             {details.error instanceof ApiError && details.error.code === "invalid_user_code"
               ? t("device.invalid")
               : errorMessage(details.error)}
-          </div>
-          <button type="button" className="btn" onClick={() => setCode("")}>
-            {t("common.back")}
-          </button>
-        </div>
-      </PortalShell>
+          </p>
+        </FocusTask>
+      </FocusPortalShell>
     );
   }
 
   const data = details.data;
   const offlineAvailable = data.offlineAccessRequested && !data.offlineAccessGranted;
+  const busy = decide.isPending;
 
   return (
-    <PortalShell
-      title={t("device.title")}
-      subtitle={data.clientName}
-      footer={<span className="mono">{data.userCode}</span>}
-    >
-      <div className="consent-head">
-        <div className="consent-client">
-          <span className="consent-client-mark" aria-hidden="true">
-            {data.clientName.slice(0, 1).toUpperCase()}
-          </span>
+    <FocusPortalShell>
+      <FocusTask
+        title={t("device.title")}
+        description={data.clientName}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!busy) decide.mutate({ approve: true });
+        }}
+        actions={(
+          <>
+            <FocusSubmit disabled={busy}>
+              {decide.isPending ? t("consent.approving") : t("device.approve")}
+            </FocusSubmit>
+            <button
+              type="button"
+              className="f-task-quiet"
+              onClick={() => decide.mutate({ approve: false })}
+              disabled={busy}
+            >
+              {t("device.deny")}
+            </button>
+          </>
+        )}
+      >
+        <dl className="f-task-meta">
           <div>
-            <b>{data.clientName}</b>
-            <span>{data.clientId}</span>
+            <dt>{t("device.client")}</dt>
+            <dd className="f-task-record">
+              <strong>{data.clientName}</strong>
+              <small>{data.clientId}</small>
+              {data.clientDescription ? <p>{data.clientDescription}</p> : null}
+            </dd>
           </div>
-        </div>
-        {data.clientDescription ? <p>{data.clientDescription}</p> : null}
-      </div>
-
-      {data.resourceDisplayName || data.resourceIdentifier ? (
-        <dl className="consent-meta">
+          {data.resourceDisplayName || data.resourceIdentifier ? (
+            <div>
+              <dt>{t("device.resource")}</dt>
+              <dd className="f-task-record">
+                <strong>{data.resourceDisplayName ?? data.resourceIdentifier}</strong>
+                {data.resourceDisplayName && data.resourceIdentifier ? <small>{data.resourceIdentifier}</small> : null}
+              </dd>
+            </div>
+          ) : null}
           <div>
-            <dt>{t("device.resource")}</dt>
-            <dd>{data.resourceDisplayName ?? data.resourceIdentifier}</dd>
+            <dt>{t("device.code")}</dt>
+            <dd className="f-task-record"><strong>{data.userCode}</strong></dd>
           </div>
         </dl>
-      ) : null}
 
-      <h2 className="consent-scope-title">{t("device.scopes")}</h2>
-      <ul className="consent-scopes">
-        {data.scopes.map((scope) => (
-          <li key={scope.name}>
-            <div>
-              <b>{scope.displayName}</b>
-              <span>{scope.description ?? scope.name}</span>
-            </div>
-            {scope.alreadyGranted ? <span className="tag">{t("consent.alreadyGranted")}</span> : null}
-          </li>
-        ))}
-      </ul>
+        <section className="f-task-permissions" aria-labelledby="device-scopes">
+          <h2 id="device-scopes">{t("device.scopes")}</h2>
+          <ul role="list">
+            {data.scopes.map((scope) => (
+              <li key={scope.name}>
+                <div className="f-task-record">
+                  <strong>{scope.displayName}</strong>
+                  <small>{scope.description ?? scope.name}</small>
+                </div>
+                {scope.alreadyGranted ? <StatusBadge>{t("consent.alreadyGranted")}</StatusBadge> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
 
-      {offlineAvailable ? (
-        <label className="check" style={{ marginTop: 14 }}>
-          <input
-            type="checkbox"
-            checked={offline}
-            onChange={(event) => setOffline(event.target.checked)}
-          />
-          <span>{t("device.offlineAccess")}</span>
-        </label>
-      ) : null}
+        {offlineAvailable ? (
+          <FormField id="device-offline" label={t("device.offlineAccess")}>
+            <Checkbox
+              checked={offline}
+              onChange={(event) => setOffline(event.target.checked)}
+              disabled={busy}
+            />
+          </FormField>
+        ) : null}
 
-      {decide.isError ? (
-        <div className="notice notice--error" role="alert" style={{ marginTop: 14 }}>
-          {errorMessage(decide.error)}
-        </div>
-      ) : null}
-
-      <div className="consent-actions">
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => decide.mutate({ approve: true })}
-          disabled={decide.isPending}
-        >
-          {decide.isPending ? t("consent.approving") : t("device.approve")}
-        </button>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => decide.mutate({ approve: false })}
-          disabled={decide.isPending}
-        >
-          {t("device.deny")}
-        </button>
-      </div>
-    </PortalShell>
+        {decide.isError ? <p className="f-task-alert" role="alert">{errorMessage(decide.error)}</p> : null}
+      </FocusTask>
+    </FocusPortalShell>
   );
 }

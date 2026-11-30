@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { ApiError, errorMessage, pluginMetadataApi } from "@/api";
 import type { PluginMetadataItem } from "@/api/types";
+import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -101,26 +102,24 @@ export function PluginMetadataEditor({
       }}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose} disabled={save.isPending}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
+          <Button variant="quiet" onClick={onClose} disabled={save.isPending}>{t("common.cancel")}</Button>
+          <Button
+            variant="primary"
             onClick={() => save.mutate()}
+            busy={save.isPending}
             disabled={disabled || (mode === "form" && hasJsonError)}
           >
             {save.isPending ? t("common.saving") : t("common.save")}
-          </button>
+          </Button>
         </>
       }
     >
-      <div className="plugin-metadata-head">
-        <code className="plugin-code">{item.plugin}</code>
-        <div className="row" role="group" aria-label={t("gateway.pluginMetadata.editTitle")}>
-          <button
-            type="button"
-            className={`btn btn-small${mode === "form" ? " btn-primary" : " btn-ghost"}`}
+      <div className="f-dialog-actions f-dialog-actions--between">
+        <code className="f-plugin-code">{item.plugin}</code>
+        <div className="f-dialog-actions" role="group" aria-label={t("gateway.pluginMetadata.editTitle")}>
+          <Button
+            size="small"
+            variant={mode === "form" ? "primary" : "quiet"}
             aria-pressed={mode === "form"}
             onClick={() => {
               setFieldJsonErrors({});
@@ -128,10 +127,10 @@ export function PluginMetadataEditor({
             }}
           >
             {t("gateway.pluginMetadata.formMode")}
-          </button>
-          <button
-            type="button"
-            className={`btn btn-small${mode === "json" ? " btn-primary" : " btn-ghost"}`}
+          </Button>
+          <Button
+            size="small"
+            variant={mode === "json" ? "primary" : "quiet"}
             aria-pressed={mode === "json"}
             onClick={() => {
               setFieldJsonErrors({});
@@ -139,18 +138,18 @@ export function PluginMetadataEditor({
             }}
           >
             {t("gateway.pluginMetadata.jsonMode")}
-          </button>
+          </Button>
         </div>
       </div>
 
       {pluginError ? (
-        <div className="notice notice--error" role="alert" style={{ marginBottom: 14 }}>
+        <p className="f-notice f-notice--danger" role="alert" style={{ marginBlockEnd: "var(--f-space-4)" }}>
           {pluginError}
-        </div>
+        </p>
       ) : null}
 
       {!schema ? (
-        <p className="hint">{t("gateway.pluginMetadata.schemaMissing")}</p>
+        <p className="f-field__hint">{t("gateway.pluginMetadata.schemaMissing")}</p>
       ) : mode === "form" ? (
         <div ref={formRef}>
           <PluginFieldErrorProvider errors={inlineErrors}>

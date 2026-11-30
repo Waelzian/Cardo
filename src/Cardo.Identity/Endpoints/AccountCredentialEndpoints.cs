@@ -166,15 +166,32 @@ public static class AccountCredentialEndpoints
         ClaimsPrincipal principal,
         UserService users,
         TotpService totp,
+        StepUpService stepUp,
+        SessionStore sessions,
+        HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         var user = await AccountUser.LoadActiveAsync(principal, users, cancellationToken);
-        if (user is null)
+        if (user is null || principal.GetSessionId() is not { } sid)
+        {
+            return Results.Unauthorized();
+        }
+
+        var session = await sessions.FindActiveAsync(sid, cancellationToken);
+        if (session is null)
         {
             return Results.Unauthorized();
         }
 
         await totp.ConfirmEnrollmentAsync(user, Scope(user.Id), request.Code, cancellationToken);
+
+        // 绑定用的验证码就是一次有效的 otp 认证，直接提升会话。
+        await stepUp.CompleteEnrollmentAsync(
+            session,
+            user,
+            httpContext.GetClientIp(),
+            cancellationToken);
+
         return Results.Ok(new { message = "TOTP 已绑定。" });
     }
 

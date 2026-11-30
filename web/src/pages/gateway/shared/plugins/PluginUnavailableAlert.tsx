@@ -1,7 +1,9 @@
 import { useI18n } from "@/i18n/I18nProvider";
+import { Button } from "@/components/ui/Button";
 import type { AvailabilityReason } from "./pluginModel";
 import { usePluginCopy } from "./usePluginCopy";
 import { usePluginReasonText } from "./pluginReason";
+import "./PluginWorkbench.css";
 
 /** 已配置但当前上下文不再可用的插件；保存前必须移除。 */
 export function PluginUnavailableAlert({
@@ -20,17 +22,17 @@ export function PluginUnavailableAlert({
   }
 
   return (
-    <div className="plugin-workbench-alert" role="alert">
+    <div className="f-plugin-alert" role="alert">
       <p>
         {t("gateway.plugins.unavailableTitle")}
-        <button type="button" className="btn btn-small" onClick={onRemove}>
+        <Button size="small" variant="secondary" onClick={onRemove}>
           {t("gateway.plugins.removeUnavailable")}
-        </button>
+        </Button>
       </p>
       <ul>
         {entries.map(([name, reason]) => (
           <li key={name}>
-            <b>{copy.title({ name })}</b> <code className="plugin-code">{name}</code> —{" "}
+            <b>{copy.title({ name })}</b> <code className="f-plugin-code">{name}</code> —{" "}
             {reasonText(reason)}
           </li>
         ))}

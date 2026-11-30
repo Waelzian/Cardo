@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { settingsApi } from "@/api";
-import { LoadingBlock } from "@/components/layout/Field";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { Tabs } from "@/components/layout/Tabs";
+import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Feedback";
+import { FocusTabs } from "@/components/ui/FocusTabs";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { hasPermission } from "@/lib/permissions";
@@ -11,6 +12,7 @@ import { OidcSettingsForm } from "./OidcSettingsForm";
 import { PlatformInfoPanel } from "./PlatformInfoPanel";
 import { PlatformSettingsForm } from "./PlatformSettingsForm";
 import { SecuritySettingsForm } from "./SecuritySettingsForm";
+import "../shared/IdentityWorkspace.css";
 
 type Tab = "platform" | "security" | "oidc" | "info";
 
@@ -36,49 +38,54 @@ export function SettingsPage() {
     enabled: tab === "oidc",
   });
 
+  const tabs = [
+    { key: "platform" as const, label: t("settings.tabPlatform") },
+    { key: "security" as const, label: t("settings.tabSecurity") },
+    { key: "oidc" as const, label: t("settings.tabOidc") },
+    { key: "info" as const, label: t("settings.tabInfo") },
+  ];
+
   return (
-    <div className="page">
-      <PageHeader title={t("settings.title")} subtitle={t("settings.subtitle")} />
+    <div className="identity-workspace">
+      <WorkspaceHeading title={t("settings.title")} description={t("settings.subtitle")} />
+      <FocusTabs items={tabs} value={tab} onChange={setTab} ariaLabel={t("settings.title")} />
 
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        ariaLabel={t("settings.title")}
-        items={[
-          { key: "platform", label: t("settings.tabPlatform") },
-          { key: "security", label: t("settings.tabSecurity") },
-          { key: "oidc", label: t("settings.tabOidc") },
-          { key: "info", label: t("settings.tabInfo") },
-        ]}
-      />
+      {tab === "platform" ? (
+        platform.isError && !platform.data ? (
+          <LoadError onRetry={() => { void platform.refetch(); }} />
+        ) : platform.data ? (
+          <PlatformSettingsForm data={platform.data} canWrite={canWrite} />
+        ) : <Skeleton label={t("common.loading")} lines={4} />
+      ) : null}
 
-      <div style={{ flex: 1, minHeight: 0, overflow: "auto", marginTop: 16, paddingBottom: 8 }}>
-        {tab === "platform" ? (
-          platform.data ? (
-            <PlatformSettingsForm data={platform.data} canWrite={canWrite} />
-          ) : (
-            <LoadingBlock label={t("common.loading")} />
-          )
-        ) : null}
+      {tab === "security" ? (
+        security.isError && !security.data ? (
+          <LoadError onRetry={() => { void security.refetch(); }} />
+        ) : security.data ? (
+          <SecuritySettingsForm data={security.data} canWrite={canWrite} />
+        ) : <Skeleton label={t("common.loading")} lines={4} />
+      ) : null}
 
-        {tab === "security" ? (
-          security.data ? (
-            <SecuritySettingsForm data={security.data} canWrite={canWrite} />
-          ) : (
-            <LoadingBlock label={t("common.loading")} />
-          )
-        ) : null}
+      {tab === "oidc" ? (
+        oidc.isError && !oidc.data ? (
+          <LoadError onRetry={() => { void oidc.refetch(); }} />
+        ) : oidc.data ? (
+          <OidcSettingsForm data={oidc.data} canWrite={canWrite} />
+        ) : <Skeleton label={t("common.loading")} lines={4} />
+      ) : null}
 
-        {tab === "oidc" ? (
-          oidc.data ? (
-            <OidcSettingsForm data={oidc.data} canWrite={canWrite} />
-          ) : (
-            <LoadingBlock label={t("common.loading")} />
-          )
-        ) : null}
+      {tab === "info" ? <PlatformInfoPanel /> : null}
+    </div>
+  );
+}
 
-        {tab === "info" ? <PlatformInfoPanel /> : null}
-      </div>
+function LoadError({ onRetry }: { onRetry: () => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="f-load-error" role="alert">
+      <h2>{t("settings.loadError")}</h2>
+      <p>{t("common.loadFailed")}</p>
+      <Button size="small" onClick={onRetry}>{t("common.retry")}</Button>
     </div>
   );
 }

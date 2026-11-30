@@ -2,7 +2,8 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { errorMessage, fieldError, usersApi } from "@/api";
 import type { CreateUserResponse, Group, Role, UserDetail } from "@/api/types";
-import { Field } from "@/components/layout/Field";
+import { Button } from "@/components/ui/Button";
+import { Checkbox, CheckboxGroup, FormField, Input, Select } from "@/components/ui/FormControls";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -73,126 +74,78 @@ export function UserFormDialog({ user, groups, roles, onClose, onSaved }: Props)
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button
+            variant="primary"
             onClick={() => mutation.mutate()}
-            disabled={mutation.isPending || (!editing && !userName.trim()) || !displayName.trim()}
+            busy={mutation.isPending}
+            disabled={(!editing && !userName.trim()) || !displayName.trim()}
           >
             {mutation.isPending ? t("common.saving") : t("common.save")}
-          </button>
+          </Button>
         </>
       }
     >
-      <div className="form-grid">
+      <div className="f-form-grid">
         {!editing ? (
-          <Field label={t("users.userName")} htmlFor="user-name" error={fieldError(error, "userName")}>
-            <div className={`field${fieldError(error, "userName") ? " field--invalid" : ""}`}>
-              <input
-                id="user-name"
-                value={userName}
-                onChange={(event) => setUserName(event.target.value)}
-                autoComplete="off"
-                autoFocus
-              />
-            </div>
-          </Field>
+          <FormField id="user-name" label={t("users.userName")} required error={fieldError(error, "userName")}>
+            <Input value={userName} onChange={(event) => setUserName(event.target.value)} autoComplete="off" autoFocus />
+          </FormField>
         ) : null}
 
-        <Field
-          label={t("common.displayName")}
-          htmlFor="user-display-name"
-          error={fieldError(error, "displayName")}
-        >
-          <div className="field">
-            <input
-              id="user-display-name"
-              value={displayName}
-              onChange={(event) => setDisplayName(event.target.value)}
-            />
-          </div>
-        </Field>
+        <FormField id="user-display-name" label={t("common.displayName")} required
+          error={fieldError(error, "displayName")}>
+          <Input value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
+        </FormField>
 
-        <Field label={t("auth.email")} htmlFor="user-email" error={fieldError(error, "email")}>
-          <div className="field">
-            <input
-              id="user-email"
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              autoComplete="off"
-            />
-          </div>
-        </Field>
+        <FormField id="user-email" label={t("auth.email")} error={fieldError(error, "email")}>
+          <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="off" />
+        </FormField>
 
-        <Field label={t("users.mfaRequired")} htmlFor="user-mfa">
-          <div className="field">
-            <select
-              id="user-mfa"
-              value={mfaRequired}
-              onChange={(event) => setMfaRequired(event.target.value)}
-            >
-              <option value="inherit">{t("users.mfaInherit")}</option>
-              <option value="true">{t("users.mfaYes")}</option>
-              <option value="false">{t("users.mfaNo")}</option>
-            </select>
-          </div>
-        </Field>
+        <FormField id="user-mfa" label={t("users.mfaRequired")}>
+          <Select value={mfaRequired} onChange={(event) => setMfaRequired(event.target.value)}>
+            <option value="inherit">{t("users.mfaInherit")}</option>
+            <option value="true">{t("users.mfaYes")}</option>
+            <option value="false">{t("users.mfaNo")}</option>
+          </Select>
+        </FormField>
 
-        <div className="field-group span-2">
-          <span className="field-label">{t("users.roles")}</span>
-          <div className="check-group">
-            {roles.map((role) => (
-              <label className="check" key={role.id}>
-                <input
-                  type="checkbox"
-                  checked={roleIds.includes(role.id)}
-                  onChange={() => setRoleIds((current) => toggle(current, role.id))}
-                />
-                <span>
-                  {role.name}
-                  {role.isBuiltin ? <span className="muted"> · {t("roles.builtin")}</span> : null}
-                </span>
-              </label>
-            ))}
-          </div>
-        </div>
+        <CheckboxGroup className="f-span-2" legend={t("users.roles")}>
+          {roles.map((role) => (
+            <label className="f-check-option" key={role.id}>
+              <Checkbox
+                checked={roleIds.includes(role.id)}
+                onChange={() => setRoleIds((current) => toggle(current, role.id))}
+              />
+              <span>{role.name}{role.isBuiltin ? <span className="f-muted"> · {t("roles.builtin")}</span> : null}</span>
+            </label>
+          ))}
+        </CheckboxGroup>
 
-        <div className="field-group span-2">
-          <span className="field-label">{t("users.groups")}</span>
-          <div className="check-group">
-            {groups.map((group) => (
-              <label className="check" key={group.id}>
-                <input
-                  type="checkbox"
-                  checked={groupIds.includes(group.id)}
-                  onChange={() => setGroupIds((current) => toggle(current, group.id))}
-                />
-                <span>{group.name}</span>
-              </label>
-            ))}
-          </div>
-        </div>
+        <CheckboxGroup className="f-span-2" legend={t("users.groups")}>
+          {groups.map((group) => (
+            <label className="f-check-option" key={group.id}>
+              <Checkbox
+                checked={groupIds.includes(group.id)}
+                onChange={() => setGroupIds((current) => toggle(current, group.id))}
+              />
+              <span>{group.name}</span>
+            </label>
+          ))}
+        </CheckboxGroup>
 
         {!editing ? (
-          <label className="check span-2">
-            <input
-              type="checkbox"
+          <FormField id="user-invite" className="f-span-2" label={t("users.sendInvitation")}>
+            <Checkbox
               checked={sendInvitation}
               onChange={(event) => setSendInvitation(event.target.checked)}
             />
-            <span>{t("users.sendInvitation")}</span>
-          </label>
+          </FormField>
         ) : null}
       </div>
 
       {error && !hasFieldErrors(error) ? (
-        <div className="notice notice--error" role="alert" style={{ marginTop: 14 }}>
-          {errorMessage(error)}
-        </div>
+        <p className="f-form-error" role="alert">{errorMessage(error)}</p>
       ) : null}
     </Modal>
   );

@@ -3,6 +3,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { PluginBlock } from "./PluginBlock";
 import type { PluginItem } from "./pluginItem";
 import type { SummaryPart } from "./pluginSummary";
+import "./PluginWorkbench.css";
 
 /**
  * 当前配置的积木堆叠：只放已启用的插件，一次展开一块。
@@ -43,7 +44,7 @@ export function PluginStack({
 
   return (
     <div
-      className={`plugin-stack${dragOver ? " is-drop-target" : ""}`}
+      className={`f-plugin-pane f-plugin-stack${dragOver ? " is-drop-target" : ""}`}
       onDragEnter={(event) => {
         if (!dragging) {
           return;
@@ -80,21 +81,21 @@ export function PluginStack({
         }
       }}
     >
-      <div className="plugin-stack-head">
-        <span className="plugin-pane-title">{title}</span>
-        <span className="toolbar-count tnum">
+      <div className="f-plugin-pane-head">
+        <span className="f-plugin-pane-title">{title}</span>
+        <span className="f-plugin-count">
           {t("gateway.plugins.stackCount", { count: items.length })}
         </span>
       </div>
 
-      <div className="plugin-stack-scroll">
+      <div className="f-plugin-stack-scroll">
         {items.length === 0 ? (
-          <div className="plugin-stack-empty">
-            <p className="plugin-stack-empty-title">{t("gateway.plugins.stackEmptyTitle")}</p>
-            <p className="hint">{emptyHint}</p>
+          <div className="f-plugin-stack-empty">
+            <p className="f-plugin-stack-empty-title">{t("gateway.plugins.stackEmptyTitle")}</p>
+            <p className="f-plugin-hint">{emptyHint}</p>
           </div>
         ) : (
-          <div className="plugin-stack-blocks">
+          <div className="f-plugin-blocks">
             {items.map((item) => (
               <PluginBlock
                 key={item.name}
@@ -111,16 +112,10 @@ export function PluginStack({
             ))}
           </div>
         )}
-
-        {dragOver ? (
-          <div className="plugin-drop-indicator" aria-hidden="true">
-            {t("gateway.plugins.dropHere")}
-          </div>
-        ) : null}
       </div>
 
-      <div className="plugin-stack-foot">
-        <p className="hint">{t("gateway.plugins.orderNote")}</p>
+      <div className="f-plugin-stack-foot">
+        <p className="f-plugin-hint">{t("gateway.plugins.orderNote")}</p>
       </div>
     </div>
   );

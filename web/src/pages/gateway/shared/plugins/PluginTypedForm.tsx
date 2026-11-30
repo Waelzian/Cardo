@@ -1,9 +1,11 @@
 import type { PluginDefinition } from "@/api/types";
 import { useI18n } from "@/i18n/I18nProvider";
+import { Checkbox } from "@/components/ui/FormControls";
 import { getPath, setPath, type PluginObject } from "./pluginPaths";
 import { supportsConsumerKey } from "./pluginModel";
 import type { PluginJsonSchema } from "./pluginSchema";
 import { TypedFieldInput } from "./TypedFieldInput";
+import "./PluginWorkbench.css";
 
 const CONSUMER_KEY = "consumer_name";
 
@@ -108,46 +110,45 @@ export function PluginTypedForm({
     <>
       {supported && apiKey ? (
         <>
-          <label className="check">
-            <input
-              type="checkbox"
+          <label className="f-check-option">
+            <Checkbox
               checked={consumerKey}
               onChange={(event) => toggleConsumerKey(event.target.checked)}
             />
             <span>{t("gateway.plugins.consumerKeyShortcut")}</span>
           </label>
-          <p className="hint">{t("gateway.plugins.consumerKeyHint")}</p>
+          <p className="f-plugin-hint">{t("gateway.plugins.consumerKeyHint")}</p>
         </>
       ) : null}
 
       {consumerKey ? (
-        <p className="plugin-note">
+        <p className="f-plugin-note">
           {t("gateway.plugins.consumerKeyActive")}
           {!apiKey ? ` · ${t("gateway.plugins.consumerKeyInvalid")}` : ""}
         </p>
       ) : null}
 
       {invalidKeyType ? (
-        <p className="plugin-note">{t("gateway.plugins.consumerKeyTypeInvalid")}</p>
+        <p className="f-plugin-note">{t("gateway.plugins.consumerKeyTypeInvalid")}</p>
       ) : null}
 
       {unknownFields.length > 0 ? (
-        <p className="plugin-note">
+        <p className="f-plugin-note">
           {t("gateway.plugins.extraFields", { count: unknownFields.length })}
         </p>
       ) : null}
 
-      <div className="plugin-form-grid">{primaryFields.map(renderField)}</div>
+      <div className="f-plugin-form-grid">{primaryFields.map(renderField)}</div>
 
       {dependentFields.length > 0 ? (
-        <details className="plugin-advanced">
+        <details className="f-plugin-advanced">
           <summary>
-            <span className="plugin-advanced-title">
+            <span className="f-plugin-advanced-title">
               {t("gateway.plugins.advancedGroup")}
             </span>
-            <code className="plugin-code">{dependentConditions.join(" · ")}</code>
+            <code className="f-plugin-code">{dependentConditions.join(" · ")}</code>
           </summary>
-          <div className="plugin-form-grid">{dependentFields.map(renderField)}</div>
+          <div className="f-plugin-form-grid">{dependentFields.map(renderField)}</div>
         </details>
       ) : null}
     </>

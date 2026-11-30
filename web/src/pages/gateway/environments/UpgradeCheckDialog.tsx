@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { deploymentsApi, errorMessage } from "@/api";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 
 /** 升级检查：实时探测与存档能力档案对比，只读，不落库。 */
@@ -26,64 +28,66 @@ export function UpgradeCheckDialog({
       description={t("gateway.upgrade.hint")}
       onClose={onClose}
       wide
-      footer={
-        <button type="button" className="btn btn-primary" onClick={onClose}>
-          {t("common.close")}
-        </button>
-      }
+      footer={<Button onClick={onClose}>{t("common.close")}</Button>}
     >
-      {check.isLoading ? <p className="hint">{t("common.loading")}</p> : null}
-      {check.error ? <p className="notice notice--error">{errorMessage(check.error)}</p> : null}
+      <div className="f-stack">
+        {check.isLoading ? <Skeleton label={t("common.loading")} lines={3} /> : null}
+        {check.error ? (
+          <p className="f-notice f-notice--danger" role="alert">{errorMessage(check.error)}</p>
+        ) : null}
 
-      {data ? (
-        <>
-          <dl className="leaf-meta">
-            <div>
-              <dt>{t("gateway.upgrade.storedVersion")}</dt>
-              <dd className="tnum">{data.storedVersion ?? "—"}</dd>
-            </div>
-            <div>
-              <dt>{t("gateway.upgrade.liveVersion")}</dt>
-              <dd className="tnum">{data.liveVersion ?? "—"}</dd>
-            </div>
-            <div>
-              <dt>{t("gateway.upgrade.verdict")}</dt>
-              <dd>{t(`gateway.upgrade.verdict.${data.verdict}` as never)}</dd>
-            </div>
-            <div>
-              <dt>{t("gateway.upgrade.checkedAt")}</dt>
-              <dd className="tnum">{new Date(data.checkedAt).toLocaleString()}</dd>
-            </div>
-          </dl>
+        {data ? (
+          <>
+            <dl className="f-meta">
+              <div>
+                <dt>{t("gateway.upgrade.storedVersion")}</dt>
+                <dd>{data.storedVersion ?? "—"}</dd>
+              </div>
+              <div>
+                <dt>{t("gateway.upgrade.liveVersion")}</dt>
+                <dd>{data.liveVersion ?? "—"}</dd>
+              </div>
+              <div>
+                <dt>{t("gateway.upgrade.verdict")}</dt>
+                <dd>{t(`gateway.upgrade.verdict.${data.verdict}` as never)}</dd>
+              </div>
+              <div>
+                <dt>{t("gateway.upgrade.checkedAt")}</dt>
+                <dd>{new Date(data.checkedAt).toLocaleString()}</dd>
+              </div>
+            </dl>
 
-          {data.warnings.length > 0 ? (
-            <ul className="notice notice--error">
-              {data.warnings.map((warning) => (
-                <li key={warning}>{warning}</li>
-              ))}
-            </ul>
-          ) : null}
+            {data.warnings.length > 0 ? (
+              <ul className="f-notice f-notice--danger">
+                {data.warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
+            ) : null}
 
-          <h3>{t("gateway.upgrade.pluginDiff")}</h3>
-          <p className="tnum">
-            {t("gateway.upgrade.added")}: {data.addedHttpPlugins.join("、") || "—"}
-          </p>
-          <p className="tnum">
-            {t("gateway.upgrade.removed")}: {data.removedHttpPlugins.join("、") || "—"}
-          </p>
-          <p className="tnum">
-            {t("gateway.upgrade.addedStream")}: {data.addedStreamPlugins.join("、") || "—"}
-          </p>
-          <p className="tnum">
-            {t("gateway.upgrade.removedStream")}: {data.removedStreamPlugins.join("、") || "—"}
-          </p>
-          <p className="hint">
-            {t("gateway.upgrade.streamChanged")}: {data.streamSupportedChanged ? t("common.yes") : t("common.no")}
-            {" · "}
-            {t("gateway.upgrade.catalogChanged")}: {data.catalogHashChanged ? t("common.yes") : t("common.no")}
-          </p>
-        </>
-      ) : null}
+            <section className="f-dialog-section">
+              <h3>{t("gateway.upgrade.pluginDiff")}</h3>
+              <p className="f-field__hint">
+                {t("gateway.upgrade.added")}: {data.addedHttpPlugins.join("、") || "—"}
+              </p>
+              <p className="f-field__hint">
+                {t("gateway.upgrade.removed")}: {data.removedHttpPlugins.join("、") || "—"}
+              </p>
+              <p className="f-field__hint">
+                {t("gateway.upgrade.addedStream")}: {data.addedStreamPlugins.join("、") || "—"}
+              </p>
+              <p className="f-field__hint">
+                {t("gateway.upgrade.removedStream")}: {data.removedStreamPlugins.join("、") || "—"}
+              </p>
+              <p className="f-field__hint">
+                {t("gateway.upgrade.streamChanged")}: {data.streamSupportedChanged ? t("common.yes") : t("common.no")}
+                {" · "}
+                {t("gateway.upgrade.catalogChanged")}: {data.catalogHashChanged ? t("common.yes") : t("common.no")}
+              </p>
+            </section>
+          </>
+        ) : null}
+      </div>
     </Modal>
   );
 }

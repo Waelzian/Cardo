@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/i18n/I18nProvider";
+import "./Modal.css";
 
 type Props = {
   title: string;
@@ -143,7 +144,7 @@ export function Modal({
 
     if (dialog
         && !(document.activeElement instanceof Node && dialog.contains(document.activeElement))) {
-      const body = dialog.querySelector<HTMLElement>(".modal-body") ?? dialog;
+      const body = dialog.querySelector<HTMLElement>(".f-modal-body") ?? dialog;
       const target =
         dialog.querySelector<HTMLElement>("[data-autofocus]") ??
         focusableWithin(body)[0] ??
@@ -218,7 +219,7 @@ export function Modal({
 
   return createPortal(
     <div
-      className="modal-backdrop"
+      className="f-modal-backdrop"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
@@ -228,29 +229,29 @@ export function Modal({
     >
       <div
         ref={dialogRef}
-        className={`modal${wide ? " modal--wide" : ""}${xl ? " modal--xl" : ""}${tall ? " modal--tall" : ""}`}
+        className={`f-modal${wide ? " f-modal--wide" : ""}${xl ? " f-modal--xl" : ""}${tall ? " f-modal--tall" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
       >
-        <header className="modal-head">
+        <header className="f-modal-head">
           <div>
             <h2 id={titleId}>{title}</h2>
             {description ? <p id={descriptionId}>{description}</p> : null}
           </div>
           <button
             type="button"
-            className="modal-close"
+            className="f-modal-close"
             onClick={onClose}
             aria-label={t("common.close")}
           >
             <X size={14} strokeWidth={1.5} aria-hidden="true" />
           </button>
         </header>
-        <div className={`modal-body${bodyClassName ? ` ${bodyClassName}` : ""}`}>{children}</div>
-        {footer ? <footer className="modal-foot">{footer}</footer> : null}
+        <div className={`f-modal-body${bodyClassName ? ` ${bodyClassName}` : ""}`}>{children}</div>
+        {footer ? <footer className="f-modal-foot">{footer}</footer> : null}
       </div>
     </div>,
     document.body,

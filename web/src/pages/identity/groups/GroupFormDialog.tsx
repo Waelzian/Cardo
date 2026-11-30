@@ -2,7 +2,8 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { errorMessage, fieldError, groupsApi } from "@/api";
 import type { Group } from "@/api/types";
-import { Field } from "@/components/layout/Field";
+import { Button } from "@/components/ui/Button";
+import { FormField, Input, Textarea } from "@/components/ui/FormControls";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -41,41 +42,25 @@ export function GroupFormDialog({ group, onClose, onSaved }: Props) {
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => mutation.mutate()}
-            disabled={mutation.isPending || !name.trim()}
-          >
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button variant="primary" onClick={() => mutation.mutate()} busy={mutation.isPending}
+            disabled={!name.trim()}>
             {mutation.isPending ? t("common.saving") : t("common.save")}
-          </button>
+          </Button>
         </>
       }
     >
-      <div className="form-grid form-grid--single">
-        <Field label={t("groups.name")} htmlFor="group-name" error={fieldError(error, "name")}>
-          <div className="field">
-            <input
-              id="group-name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              autoFocus
-            />
-          </div>
-        </Field>
-        <Field label={t("common.description")} htmlFor="group-description">
-          <div className="field field-area">
-            <textarea
-              id="group-description"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-            />
-          </div>
-        </Field>
+      <div className="f-stack">
+        <FormField id="group-name" label={t("groups.name")} required error={fieldError(error, "name")}>
+          <Input value={name} onChange={(event) => setName(event.target.value)} autoFocus />
+        </FormField>
+        <FormField id="group-description" label={t("common.description")}>
+          <Textarea value={description} onChange={(event) => setDescription(event.target.value)} />
+        </FormField>
       </div>
+      {error && !fieldError(error, "name") ? (
+        <p className="f-form-error" role="alert">{errorMessage(error)}</p>
+      ) : null}
     </Modal>
   );
 }

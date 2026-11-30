@@ -1,0 +1,62 @@
+# 架构决策记录索引
+
+> 本目录一份 ADR 只记录一个决策，状态以文件开头为准；被取代/修订的 ADR 保留原文，不删除。新决策按顺序编号追加，并在本索引登记。
+> 现行方案与 ADR 冲突时，以日期更晚的 ADR 或现行方案为准；历史过程见 [../archive/](../archive/)。
+
+## IdP 核心（保留）
+
+| ADR | 决策 | 状态 |
+|---|---|---|
+| [0001](0001-identity-claims-in-internal-jwt.md) | 内部令牌按资源可选携带身份声明 | accepted（前提：网关换票架构） |
+| [0002](0002-maintain-phantom-token.md) | 维持网关换票架构（Phantom Token） | accepted |
+| [0004](0004-session-lifetime-and-step-up.md) | 会话空闲/绝对双上限与敏感操作再认证 | accepted |
+
+## 产品、基线与进程拓扑
+
+| ADR | 决策 | 状态 |
+|---|---|---|
+| [0011](0011-control-panel-as-product.md) | 控制面板是产品，IdP/网关/服务器是模块 | accepted |
+| [0012](0012-apisix-data-plane.md) | 网关数据面采用 APISIX 标准模式 | accepted；插件白名单由 0027 取代，对象映射见 0026，原生边界见 0034 |
+| [0013](0013-server-agent-reverse-tunnel.md) | 服务器代理采用反向隧道、会话录制与分阶段主机管理 | accepted |
+| [0014](0014-observability-postgres-rollup.md) | 可观测性用 Postgres 汇总 + Prometheus/OTel 端点 | accepted |
+| [0015](0015-apisix-publish-reconciliation.md) | APISIX 发布采用资源级 apply、对账与补偿回滚 | accepted |
+| [0016](0016-keep-oidc-core-refactor-tokens.md) | 保留 OIDC 协议核心，重构令牌表示与身份链路 | accepted |
+| [0017](0017-new-schema-and-frontend-baseline.md) | 新数据 schema 与新前端信息架构 | accepted |
+| [0018](0018-identity-edge-forward-auth.md) | 薄 .NET 身份服务 + APISIX forward-auth | accepted；身份模式由 0032 修订 |
+| [0019](0019-server-agent-go.md) | 服务器代理使用 Go | accepted |
+| [0020](0020-m0-baseline-migration.md) | M0 改名、单初始迁移、IdP 数据迁移与本地 APISIX 环境 | accepted |
+
+## 网关模型与发布
+
+| ADR | 决策 | 状态 |
+|---|---|---|
+| [0021](0021-identity-edge-route-policy-read-model.md) | 身份边缘读取最小路由策略读模型 | accepted；方法级 Scope 由 M2.5 修订 |
+| [0022](0022-per-deployment-gateway-config.md) | 网关配置以部署为单位，克隆复用 | accepted |
+| [0023](0023-business-model-resource-and-scope-ownership.md) | 业务应用持有授权资源，路由持有 Scope 与方法约束 | accepted |
+| [0024](0024-curated-plugin-catalog.md) | 插件目录采用受控类型化表单 | superseded by 0027 |
+| [0025](0025-async-release-and-per-deployment-compensation.md) | 发布异步执行，以运行时为 diff 基准并补偿失败步骤 | accepted |
+| [0026](0026-gateway-objects-map-to-apisix-resources.md) | 网关业务对象与 APISIX 资源一一映射 | accepted；`service/plugin_config/原始 JSON` 边界由 0034 修订 |
+| [0027](0027-plugin-catalog-schema-driven.md) | 插件目录改为部署探测、schema 驱动与拒绝清单 | accepted；元数据由 0031、身份模式由 0032、插件包由 0033 修订 |
+| [0028](0028-api-key-consumers.md) | API Key 消费者作为第三种保护类型 | accepted |
+| [0029](0029-l4-stream-routes.md) | L4 流路由作为第二种路由类型，只允许无身份保护 | accepted；TLS 边界由 0039 修订 |
+| [0030](0030-identity-edge-trust-boundary.md) | 身份边缘补信任边界并审计鉴权决策 | accepted |
+
+## 网关通用化、APISIX 管理与 UI
+
+| ADR | 决策 | 状态 |
+|---|---|---|
+| [0031](0031-manage-plugin-metadata.md) | 托管 APISIX `plugin_metadata` | accepted |
+| [0032](0032-gateway-identity-modes.md) | 网关身份模式 `cardo`/`native`/`hybrid` 与插件策略 | accepted |
+| [0033](0033-plugin-packages-and-panel-installation.md) | 插件包与面板安装（签名、审批、代理、执行器） | accepted |
+| [0034](0034-native-resources-and-field-patches.md) | 原生字段补丁与原生资源（受控高级模式） | accepted；Phase 3 已实施 |
+| [0035](0035-capability-profile-and-data-plane-adapter.md) | 能力档案与 `IGatewayDataPlane` 适配器 | accepted |
+| [0036](0036-declarative-export.md) | 声明式只做导出/导入，Admin API 仍是主路径 | accepted |
+| [0037](0037-full-ui-refactor-and-visual-reset.md) | 全站 UI 重构与视觉方向重置（「聚焦操作」） | accepted；U1–U5 已实施 |
+| [0038](0038-gateway-agent-protocol.md) | 网关代理协议与安装执行器（HTTPS/JSON + mTLS） | accepted |
+| [0039](0039-stream-listener-profile.md) | 四层监听档案与下游客户端 CA | accepted |
+
+## 阅读提示
+
+- 只看当前结论：读上表中状态为 accepted 且未被修订的最近 ADR，再读[控制面板-方案](../控制面板-方案.md)与[网关解耦与插件管理方案](../网关解耦与插件管理方案.md)。
+- 查为什么这样设计：按编号读 ADR 的“背景/决定/考虑过的替代方案/后果”。
+- 查实施结果与遗留：读[../archive/M2.7-实施与审计.md](../archive/M2.7-实施与审计.md)。

@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
-import { Field } from "@/components/layout/Field";
 import { useI18n } from "@/i18n/I18nProvider";
+import { Button } from "@/components/ui/Button";
+import { FieldFrame, Input } from "@/components/ui/FormControls";
+import { StatusBadge } from "@/components/ui/Feedback";
 import { isSecretMarker } from "./pluginPaths";
 import { useSecretClear } from "./pluginWorkbenchContext";
+import "./PluginWorkbench.css";
 
 /**
  * 密钥字段：已配置时只显示占位与状态，不暴露后端 marker；
@@ -41,67 +44,66 @@ export function SecretTextInput({
 
   const trailing = clearKey && clear ? (
     cleared ? (
-      <span className="field-label-actions">
-        <span className="tag tag--dim">{t("gateway.plugins.secretCleared")}</span>
-        <button
-          type="button"
-          className="btn btn-ghost btn-small"
+      <>
+        <StatusBadge>{t("gateway.plugins.secretCleared")}</StatusBadge>
+        <Button
+          size="small"
+          variant="quiet"
           onClick={() => clear.undo(clearKey)}
         >
           {t("gateway.plugins.secretClearUndo")}
-        </button>
-      </span>
+        </Button>
+      </>
     ) : configured && canClear ? (
-      <span className="field-label-actions">
-        <span className="tag tag--dim">{t("gateway.plugins.secretConfigured")}</span>
-        <button
-          type="button"
-          className="btn btn-ghost btn-small"
+      <>
+        <StatusBadge>{t("gateway.plugins.secretConfigured")}</StatusBadge>
+        <Button
+          size="small"
+          variant="quiet"
           onClick={() => clear.clear(clearKey, value)}
         >
           {t("gateway.plugins.secretClear")}
-        </button>
-      </span>
+        </Button>
+      </>
     ) : configured ? (
-      <span className="tag tag--dim">{t("gateway.plugins.secretConfigured")}</span>
+      <StatusBadge>{t("gateway.plugins.secretConfigured")}</StatusBadge>
     ) : null
   ) : configured ? (
-    <span className="tag tag--dim">{t("gateway.plugins.secretConfigured")}</span>
+    <StatusBadge>{t("gateway.plugins.secretConfigured")}</StatusBadge>
   ) : null;
 
   return (
-    <Field
+    <FieldFrame
       label={label}
       labelCode={labelCode}
-      htmlFor={id}
+      id={id}
       error={error}
       hint={hint ?? (cleared ? t("gateway.plugins.secretClearHint") : t("gateway.plugins.secretHint"))}
       trailing={trailing}
     >
-      <div className="field">
-        <input
-          id={id}
-          type="password"
-          autoComplete="new-password"
-          value={text}
-          placeholder={
-            cleared
-              ? t("gateway.plugins.secretClearedPlaceholder")
-              : configured
-                ? t("gateway.plugins.secretKeep")
-                : undefined
+      <Input
+        id={id}
+        type="password"
+        autoComplete="new-password"
+        value={text}
+        aria-invalid={error ? true : undefined}
+        placeholder={
+          cleared
+            ? t("gateway.plugins.secretClearedPlaceholder")
+            : configured
+              ? t("gateway.plugins.secretKeep")
+              : undefined
+        }
+        onChange={(event) => {
+          const next = event.target.value;
+
+          if (clearKey && clear?.isCleared(clearKey)) {
+            clear.undo(clearKey);
           }
-          onChange={(event) => {
-            const next = event.target.value;
 
-            if (clearKey && clear?.isCleared(clearKey)) {
-              clear.undo(clearKey);
-            }
-
-            onChange(next.length === 0 ? undefined : next);
-          }}
-        />
-      </div>
-    </Field>
+          onChange(next.length === 0 ? undefined : next);
+        }}
+      />
+    </FieldFrame>
   );
 }

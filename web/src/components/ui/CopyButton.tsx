@@ -1,6 +1,7 @@
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 import { useI18n } from "@/i18n/I18nProvider";
+import { Button } from "./Button";
 
 export function CopyButton({ value, label }: { value: string; label?: string }) {
   const { t } = useI18n();
@@ -17,13 +18,11 @@ export function CopyButton({ value, label }: { value: string; label?: string }) 
   }
 
   return (
-    <button type="button" className="btn btn-small btn-quiet" onClick={copy}>
-      {copied ? (
-        <Check size={12} strokeWidth={1.8} aria-hidden="true" />
-      ) : (
-        <Copy size={12} strokeWidth={1.5} aria-hidden="true" />
-      )}
+    <Button size="small" variant="quiet" onClick={copy}>
+      {copied
+        ? <Check size={16} strokeWidth={1.8} aria-hidden="true" />
+        : <Copy size={16} strokeWidth={1.5} aria-hidden="true" />}
       {copied ? t("common.copied") : (label ?? t("common.copy"))}
-    </button>
+    </Button>
   );
 }

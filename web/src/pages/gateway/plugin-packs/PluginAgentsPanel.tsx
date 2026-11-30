@@ -2,16 +2,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import { useState } from "react";
 import { errorMessage, gatewayAgentsApi } from "@/api";
+import type { GatewayAgentInfo } from "@/api/types";
+import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { EmptyState, Skeleton, StatusBadge } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
 import { AgentEnrollmentDialog } from "./AgentEnrollmentDialog";
 
-export function PluginAgentsPanel({
-  deploymentId,
-  canWrite,
-}: {
+export function PluginAgentsPanel({ deploymentId, canWrite }: {
   deploymentId: string;
   canWrite: boolean;
 }) {
@@ -39,80 +40,68 @@ export function PluginAgentsPanel({
 
   const items = agents.data?.items ?? [];
 
+  const columns: ResourceColumn<GatewayAgentInfo>[] = [
+    {
+      key: "name",
+      label: t("gateway.pluginPacks.agentName"),
+      rowHeader: true,
+      cell: (agent) => (
+        <span>
+          <b>{agent.name}</b>
+          <small className="f-muted">{agent.os ?? "—"} / {agent.arch ?? "—"}</small>
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      label: t("gateway.pluginPacks.agentStatus"),
+      cell: (agent) => <StatusBadge tone={agent.status === "revoked" ? "neutral" : agent.online ? "success" : "warning"}>
+        {agent.status === "revoked"
+          ? t("gateway.pluginPacks.agent.revoked")
+          : agent.online
+            ? t("gateway.pluginPacks.agent.online")
+            : t("gateway.pluginPacks.agent.offline")}
+      </StatusBadge>,
+    },
+    { key: "version", label: t("gateway.pluginPacks.agentVersion"), cell: (agent) => agent.agentVersion ?? "—" },
+    { key: "lastSeen", label: t("gateway.pluginPacks.agentLastSeen"), cell: (agent) => formatDateTime(agent.lastSeenAt, lang) },
+    {
+      key: "certificate",
+      label: t("gateway.pluginPacks.agentCertificate"),
+      cell: (agent) => agent.certificateExpiresAt ? formatDateTime(agent.certificateExpiresAt, lang) : "—",
+    },
+    {
+      key: "actions",
+      label: "",
+      cell: (agent) => canWrite && agent.status === "active" ? (
+        <Button size="small" variant="danger" onClick={() => setRevoke({ id: agent.id, name: agent.name })}>
+          {t("gateway.pluginPacks.revokeAgent")}
+        </Button>
+      ) : null,
+    },
+  ];
+
   return (
     <div>
-      <div className="form-actions" style={{ marginBottom: 12 }}>
+      <div className="identity-toolbar">
         {canWrite ? (
-          <button type="button" className="btn btn-primary btn-small" onClick={() => setEnrollOpen(true)}>
-            <KeyRound size={14} strokeWidth={1.5} aria-hidden="true" />
-            {t("gateway.pluginPacks.enrollAgent")}
-          </button>
+          <Button size="small" variant="primary" onClick={() => setEnrollOpen(true)}>
+            <KeyRound size={16} aria-hidden="true" />{t("gateway.pluginPacks.enrollAgent")}
+          </Button>
         ) : null}
-        <a className="btn btn-small" href="/api/gateway/agents/ca">
+        <a className="f-button f-button--small f-button--secondary" href="/api/gateway/agents/ca">
           {t("gateway.pluginPacks.downloadCa")}
         </a>
-        <span className="hint">{t("gateway.pluginPacks.agentsHint")}</span>
+        <span className="f-muted">{t("gateway.pluginPacks.agentsHint")}</span>
       </div>
 
       {agents.isLoading ? (
-        <div className="loading-block"><span className="spinner" aria-hidden="true" />{t("common.loading")}</div>
+        <Skeleton label={t("common.loading")} lines={4} />
       ) : items.length === 0 ? (
-        <div className="table-empty">
-          <h2>{t("gateway.pluginPacks.noAgents")}</h2>
-          <p>{t("gateway.pluginPacks.noAgentsHint")}</p>
-        </div>
+        <EmptyState title={t("gateway.pluginPacks.noAgents")} description={t("gateway.pluginPacks.noAgentsHint")} />
       ) : (
-        <div className="table-scroll">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>{t("gateway.pluginPacks.agentName")}</th>
-                <th>{t("gateway.pluginPacks.agentStatus")}</th>
-                <th>{t("gateway.pluginPacks.agentVersion")}</th>
-                <th>{t("gateway.pluginPacks.agentLastSeen")}</th>
-                <th>{t("gateway.pluginPacks.agentCertificate")}</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((agent) => (
-                <tr key={agent.id}>
-                  <td>
-                    <div className="cell-primary">
-                      <b>{agent.name}</b>
-                      <span>{agent.os ?? "—"} / {agent.arch ?? "—"}</span>
-                    </div>
-                  </td>
-                  <td>
-                    {agent.status === "revoked"
-                      ? t("gateway.pluginPacks.agent.revoked")
-                      : agent.online
-                        ? t("gateway.pluginPacks.agent.online")
-                        : t("gateway.pluginPacks.agent.offline")}
-                  </td>
-                  <td className="tnum">{agent.agentVersion ?? "—"}</td>
-                  <td className="tnum">{formatDateTime(agent.lastSeenAt, lang)}</td>
-                  <td className="tnum">
-                    {agent.certificateExpiresAt
-                      ? formatDateTime(agent.certificateExpiresAt, lang)
-                      : "—"}
-                  </td>
-                  <td className="cell-action">
-                    {canWrite && agent.status === "active" ? (
-                      <button
-                        type="button"
-                        className="btn btn-small btn-quiet"
-                        onClick={() => setRevoke({ id: agent.id, name: agent.name })}
-                      >
-                        {t("gateway.pluginPacks.revokeAgent")}
-                      </button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ResourceTable caption={t("gateway.pluginPacks.tabAgents")} rows={items} columns={columns}
+          rowKey={(agent) => agent.id} />
       )}
 
       {enrollOpen ? (

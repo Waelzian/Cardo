@@ -1,32 +1,27 @@
-import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { GatewayConsumer, GatewayConsumerGroup } from "@/api/types";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { Pagination } from "@/components/layout/Pagination";
-import { SummaryStrip } from "@/components/layout/SummaryStrip";
-import { Tabs } from "@/components/layout/Tabs";
+import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Skeleton } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { hasPermission } from "@/lib/permissions";
-import { ConsumerFormDialog } from "./ConsumerFormDialog";
-import { ConsumerGroupFormDialog } from "./ConsumerGroupFormDialog";
-import { ConsumerGroupLeaf } from "./ConsumerGroupLeaf";
-import { ConsumerGroupsTable } from "./ConsumerGroupsTable";
-import { ConsumerLeaf } from "./ConsumerLeaf";
-import { ConsumersTable } from "./ConsumersTable";
-import { CredentialsDialog } from "./CredentialsDialog";
-import {
-  useConsumersData,
-  type ConsumerDeleteTarget,
-  type ConsumersTab,
-} from "./useConsumersData";
 import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
+import { ConsumerDetailView } from "./ConsumerDetailView";
+import { ConsumerFormDialog } from "./ConsumerFormDialog";
+import { ConsumerGroupDetailView } from "./ConsumerGroupDetailView";
+import { ConsumerGroupFormDialog } from "./ConsumerGroupFormDialog";
+import { ConsumersListView } from "./ConsumersListView";
+import { CredentialsDialog } from "./CredentialsDialog";
+import { useConsumersData, type ConsumerDeleteTarget, type ConsumersTab } from "./useConsumersData";
+import "../../identity/shared/IdentityWorkspace.css";
 
 const PAGE_SIZE = 25;
+type View = { kind: "list" } | { kind: "detail" };
 
 export function ConsumersPage() {
   const { t } = useI18n();
@@ -36,10 +31,14 @@ export function ConsumersPage() {
   const [tab, setTab] = useState<ConsumersTab>("consumers");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [view, setView] = useState<View>({ kind: "list" });
   const [consumerForm, setConsumerForm] = useState<{ consumer: GatewayConsumer | null } | null>(null);
   const [groupForm, setGroupForm] = useState<{ group: GatewayConsumerGroup | null } | null>(null);
   const [credentialsFor, setCredentialsFor] = useState<GatewayConsumer | null>(null);
   const [confirm, setConfirm] = useState<ConsumerDeleteTarget | null>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const listScroll = useRef(0);
+  const moveFocus = useRef(false);
   const debounced = useDebouncedValue(search.trim(), 250);
   const canWrite = hasPermission(user, "gateway.write");
 
@@ -49,10 +48,7 @@ export function ConsumersPage() {
     search: debounced,
     page,
     onRemoved: (kind) => {
-      notify(
-        "success",
-        t(kind === "consumer" ? "gateway.consumers.deleted" : "gateway.consumers.groupDeleted"),
-      );
+      notify("success", t(kind === "consumer" ? "gateway.consumers.deleted" : "gateway.consumers.groupDeleted"));
       setConfirm(null);
     },
     onError: (message) => notify("error", message),
@@ -63,128 +59,118 @@ export function ConsumersPage() {
     setSearch("");
   }, [scope.depId, tab]);
 
+  useLayoutEffect(() => {
+    if (!moveFocus.current || !pane.current) return;
+    moveFocus.current = false;
+    const main = pane.current.closest("main");
+    if (main) main.scrollTop = view.kind === "list" ? listScroll.current : 0;
+    pane.current.focus({ preventScroll: true });
+  }, [view]);
+
+  function move(next: View) {
+    const main = pane.current?.closest("main");
+    if (view.kind === "list" && next.kind !== "list") listScroll.current = main?.scrollTop ?? 0;
+    moveFocus.current = true;
+    setView(next);
+  }
+
+  function openConsumer(id: string) {
+    data.setConsumerId(id);
+    move({ kind: "detail" });
+  }
+
+  function openGroup(id: string) {
+    data.setGroupId(id);
+    move({ kind: "detail" });
+  }
+
+  function changeTab(next: ConsumersTab) {
+    setTab(next);
+    move({ kind: "list" });
+  }
+
+  if (!scope.depId) {
+    return (
+      <div className="identity-workspace">
+        <WorkspaceHeading title={t("gateway.consumers.title")} description={t("gateway.consumers.subtitle")} />
+        {scope.loading ? <Skeleton label={t("common.loading")} /> : <GatewayScopeEmpty />}
+      </div>
+    );
+  }
+
   const activeRows = tab === "consumers" ? data.consumerRows : data.groupRows;
   const total = tab === "consumers" ? data.consumerTotal : data.groupTotal;
   const disabled = activeRows.filter((row) => !row.enabled).length;
+  const summary = [
+    { label: t("gateway.consumers.title"), value: data.consumerCount },
+    { label: t("gateway.consumers.groups"), value: data.groupCount },
+    { label: t("gateway.consumers.recordsOnPage"), value: activeRows.length },
+    { label: t("status.disabled"), value: disabled },
+  ];
+  const tabs = [
+    { key: "consumers" as const, label: t("gateway.consumers.tabConsumers"), count: data.consumerCount },
+    { key: "groups" as const, label: t("gateway.consumers.tabGroups"), count: data.groupCount },
+  ];
 
   return (
-    <div className="page">
-      <PageHeader
-        title={t("gateway.consumers.title")}
-        subtitle={t("gateway.consumers.subtitle")}
-        actions={
-          canWrite && scope.depId ? (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() =>
-                tab === "consumers"
-                  ? setConsumerForm({ consumer: null })
-                  : setGroupForm({ group: null })
-              }
-            >
-              <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
-              {t(tab === "consumers" ? "gateway.consumers.new" : "gateway.consumers.newGroup")}
-            </button>
-          ) : null
-        }
-      />
-
-      <SummaryStrip
-        items={[
-          { label: t("gateway.consumers.title"), value: data.consumerCount },
-          { label: t("gateway.consumers.groups"), value: data.groupCount },
-          { label: t("gateway.consumers.recordsOnPage"), value: activeRows.length },
-          { label: t("status.disabled"), value: disabled },
-        ]}
-      />
-
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        ariaLabel={t("gateway.consumers.title")}
-        items={[
-          { key: "consumers", label: t("gateway.consumers.tabConsumers"), count: data.consumerCount },
-          { key: "groups", label: t("gateway.consumers.tabGroups"), count: data.groupCount },
-        ]}
-      />
-
-      <div className="page-body">
-        <section className="list-card" aria-label={t("gateway.consumers.title")}>
-          {!scope.depId ? (
-            <GatewayScopeEmpty />
-          ) : (
-            <>
-              <div className="table-toolbar">
-                <label className="field field-search">
-                  <span className="sr-only">{t("common.search")}</span>
-                  <input
-                    type="search"
-                    value={search}
-                    onChange={(event) => {
-                      setSearch(event.target.value);
-                      setPage(1);
-                    }}
-                    placeholder={t("common.search")}
-                  />
-                </label>
-                <span className="toolbar-count tnum">
-                  {total} {t(tab === "consumers" ? "gateway.consumers.title" : "gateway.consumers.groups")}
-                </span>
-              </div>
-
-              {tab === "consumers" ? (
-                <ConsumersTable
-                  rows={data.consumerRows}
-                  selectedId={data.consumerId}
-                  onSelect={data.setConsumerId}
-                />
-              ) : (
-                <ConsumerGroupsTable
-                  rows={data.groupRows}
-                  selectedId={data.groupId}
-                  onSelect={data.setGroupId}
-                />
-              )}
-
-              <footer className="list-foot">
-                <span className="tnum">
-                  {t("common.total")} {total}
-                </span>
-                <Pagination page={page} pageSize={PAGE_SIZE} total={total} onPage={setPage} />
-              </footer>
-            </>
-          )}
-        </section>
-
-        {tab === "consumers" && data.consumerDetail.data ? (
-          <ConsumerLeaf
-            key={data.consumerDetail.data.id}
-            consumer={data.consumerDetail.data}
-            canWrite={canWrite}
-            onEdit={() => setConsumerForm({ consumer: data.consumerDetail.data! })}
-            onCredentials={() => setCredentialsFor(data.consumerDetail.data!)}
-            onDelete={() =>
-              setConfirm({ kind: "consumer", consumer: data.consumerDetail.data! })
-            }
-          />
-        ) : tab === "groups" && data.groupDetail.data ? (
-          <ConsumerGroupLeaf
-            key={data.groupDetail.data.id}
+    <div className="identity-workspace" ref={pane} tabIndex={-1}>
+      {view.kind === "detail" ? (
+        tab === "consumers" ? (
+          data.consumerDetail.isError ? (
+            <div className="f-load-error" role="alert">
+              <h2>{t("gateway.consumers.loadError")}</h2>
+              <p>{t("common.loadFailed")}</p>
+              <Button size="small" onClick={() => { void data.consumerDetail.refetch(); }}>{t("common.retry")}</Button>
+            </div>
+          ) : data.consumerDetail.data ? (
+            <ConsumerDetailView
+              consumer={data.consumerDetail.data}
+              canWrite={canWrite}
+              onBack={() => move({ kind: "list" })}
+              onEdit={() => setConsumerForm({ consumer: data.consumerDetail.data! })}
+              onCredentials={() => setCredentialsFor(data.consumerDetail.data!)}
+              onDelete={() => setConfirm({ kind: "consumer", consumer: data.consumerDetail.data! })}
+            />
+          ) : <Skeleton label={t("common.loading")} />
+        ) : data.groupDetail.isError ? (
+          <div className="f-load-error" role="alert">
+            <h2>{t("gateway.consumers.loadError")}</h2>
+            <p>{t("common.loadFailed")}</p>
+            <Button size="small" onClick={() => { void data.groupDetail.refetch(); }}>{t("common.retry")}</Button>
+          </div>
+        ) : data.groupDetail.data ? (
+          <ConsumerGroupDetailView
             group={data.groupDetail.data}
             canWrite={canWrite}
+            onBack={() => move({ kind: "list" })}
             onEdit={() => setGroupForm({ group: data.groupDetail.data! })}
             onDelete={() => setConfirm({ kind: "group", group: data.groupDetail.data! })}
           />
-        ) : (
-          <aside className="leaf leaf-empty">
-            <h2>{t("gateway.consumers.empty")}</h2>
-            <p>{t("gateway.consumers.emptyHint")}</p>
-          </aside>
-        )}
-      </div>
+        ) : <Skeleton label={t("common.loading")} />
+      ) : (
+        <ConsumersListView
+          canWrite={canWrite}
+          summary={summary}
+          tabs={tabs}
+          tab={tab}
+          onTab={changeTab}
+          search={search}
+          onSearch={(value) => { setSearch(value); setPage(1); }}
+          total={total}
+          consumers={data.consumerRows}
+          groups={data.groupRows}
+          onNew={() => tab === "consumers"
+            ? setConsumerForm({ consumer: null })
+            : setGroupForm({ group: null })}
+          onOpenConsumer={openConsumer}
+          onOpenGroup={openGroup}
+          page={page}
+          onPage={setPage}
+          pageSize={PAGE_SIZE}
+        />
+      )}
 
-      {consumerForm && scope.depId ? (
+      {consumerForm ? (
         <ConsumerFormDialog
           deploymentId={scope.depId}
           consumer={consumerForm.consumer}
@@ -194,11 +180,13 @@ export function ConsumersPage() {
             setConsumerForm(null);
             data.setConsumerId(saved.id);
             data.invalidate();
+            setTab("consumers");
+            move({ kind: "detail" });
           }}
         />
       ) : null}
 
-      {groupForm && scope.depId ? (
+      {groupForm ? (
         <ConsumerGroupFormDialog
           deploymentId={scope.depId}
           group={groupForm.group}
@@ -207,6 +195,8 @@ export function ConsumersPage() {
             setGroupForm(null);
             data.setGroupId(saved.id);
             data.invalidate();
+            setTab("groups");
+            move({ kind: "detail" });
           }}
         />
       ) : null}
@@ -225,13 +215,13 @@ export function ConsumersPage() {
       {confirm ? (
         <ConfirmDialog
           title={t("common.delete")}
-          message={t(
-            confirm.kind === "consumer"
-              ? "gateway.consumers.deleteConfirm"
-              : "gateway.consumers.groupDeleteConfirm",
-          )}
+          message={t(confirm.kind === "consumer"
+            ? "gateway.consumers.deleteConfirm"
+            : "gateway.consumers.groupDeleteConfirm")}
           busy={data.remove.isPending}
-          onConfirm={() => data.remove.mutate(confirm)}
+          onConfirm={() => data.remove.mutate(confirm, {
+            onSuccess: () => { if (view.kind === "detail") move({ kind: "list" }); },
+          })}
           onClose={() => setConfirm(null)}
         />
       ) : null}

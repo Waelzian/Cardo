@@ -44,7 +44,7 @@ export function OtpSetup({ secret, otpAuthUri }: Props) {
           <span>{t("auth.secret")}</span>
           <p className="qr-secret">{secret}</p>
         </div>
-        <div className="row">
+        <div className="f-dialog-actions">
           <CopyButton value={secret} />
           <a className="link-button" href={otpAuthUri}>
             {t("auth.openInApp")}

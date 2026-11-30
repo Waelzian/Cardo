@@ -1,32 +1,39 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { errorMessage, groupsApi } from "@/api";
 import type { Group } from "@/api/types";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { SummaryStrip } from "@/components/layout/SummaryStrip";
+import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Input } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
-import { formatDateTime } from "@/lib/format";
 import { hasPermission } from "@/lib/permissions";
+import { GroupDetailView } from "./GroupDetailView";
 import { GroupFormDialog } from "./GroupFormDialog";
-import { GroupLeaf } from "./GroupLeaf";
 import { GroupRolesDialog } from "./GroupRolesDialog";
+import { GroupsTable } from "./GroupsTable";
+import "../shared/IdentityWorkspace.css";
+
+type View = { kind: "list" } | { kind: "detail"; id: string };
 
 export function GroupsPage() {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const { user } = useSession();
   const { notify } = useToast();
   const queryClient = useQueryClient();
   const canWrite = hasPermission(user, "groups.write");
 
   const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [view, setView] = useState<View>({ kind: "list" });
   const [form, setForm] = useState<{ group: Group | null } | null>(null);
   const [rolesFor, setRolesFor] = useState<Group | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Group | null>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const listScroll = useRef(0);
+  const moveFocus = useRef(false);
 
   const groups = useQuery({ queryKey: ["groups"], queryFn: groupsApi.list, staleTime: 30_000 });
   const rows = (groups.data ?? []).filter((group) => {
@@ -35,8 +42,7 @@ export function GroupsPage() {
       || group.name.toLowerCase().includes(needle)
       || (group.description ?? "").toLowerCase().includes(needle);
   });
-
-  const selected = rows.find((group) => group.id === selectedId) ?? rows[0] ?? null;
+  const selected = view.kind === "detail" ? rows.find((group) => group.id === view.id) ?? null : null;
 
   const selectedRoles = useQuery({
     queryKey: ["group-roles", selected?.id],
@@ -52,9 +58,25 @@ export function GroupsPage() {
       queryClient.invalidateQueries({ queryKey: ["groups"] });
       queryClient.invalidateQueries({ queryKey: ["overview"] });
       setConfirmDelete(null);
+      if (view.kind === "detail") move({ kind: "list" });
     },
     onError: (error) => notify("error", errorMessage(error)),
   });
+
+  useLayoutEffect(() => {
+    if (!moveFocus.current || !pane.current) return;
+    moveFocus.current = false;
+    const main = pane.current.closest("main");
+    if (main) main.scrollTop = view.kind === "list" ? listScroll.current : 0;
+    pane.current.focus({ preventScroll: true });
+  }, [view]);
+
+  function move(next: View) {
+    const main = pane.current?.closest("main");
+    if (view.kind === "list" && next.kind !== "list") listScroll.current = main?.scrollTop ?? 0;
+    moveFocus.current = true;
+    setView(next);
+  }
 
   function refresh() {
     queryClient.invalidateQueries({ queryKey: ["groups"] });
@@ -63,100 +85,61 @@ export function GroupsPage() {
 
   const memberTotal = (groups.data ?? []).reduce((sum, group) => sum + group.memberCount, 0);
   const withMembers = (groups.data ?? []).filter((group) => group.memberCount > 0).length;
+  const summary = [
+    { label: t("groups.summary.total"), value: groups.data?.length ?? "—" },
+    { label: t("groups.summary.members"), value: memberTotal },
+    { label: t("groups.summary.withMembers"), value: withMembers },
+    { label: t("groups.summary.empty"), value: (groups.data?.length ?? 0) - withMembers },
+  ];
 
   return (
-    <div className="page">
-      <PageHeader
-        title={t("groups.title")}
-        subtitle={t("groups.subtitle")}
-        actions={
-          canWrite ? (
-            <button type="button" className="btn btn-primary" onClick={() => setForm({ group: null })}>
-              <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
-              {t("groups.create")}
-            </button>
-          ) : null
-        }
-      />
-
-      <SummaryStrip
-        items={[
-          { label: t("groups.summary.total"), value: groups.data?.length ?? "—" },
-          { label: t("groups.summary.members"), value: memberTotal },
-          { label: t("groups.summary.withMembers"), value: withMembers },
-          { label: t("groups.summary.empty"), value: (groups.data?.length ?? 0) - withMembers },
-        ]}
-      />
-
-      <div className="page-body">
-        <section className="list-card" aria-label={t("groups.title")}>
-          <div className="table-toolbar">
-            <label className="field field-search">
-              <span className="sr-only">{t("groups.searchPlaceholder")}</span>
-              <input
-                id="page-search"
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={t("groups.searchPlaceholder")}
-              />
-            </label>
-            <span className="toolbar-count tnum">
-              {rows.length} {t("common.rows")}
-            </span>
-          </div>
-
-          {rows.length === 0 ? (
-            <div className="table-empty">
-              <h2>{t("groups.empty")}</h2>
-            </div>
-          ) : (
-            <div className="table-scroll">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>{t("common.name")}</th>
-                    <th>{t("common.description")}</th>
-                    <th>{t("groups.memberCount")}</th>
-                    <th>{t("common.created")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((group) => (
-                    <tr
-                      key={group.id}
-                      className={`is-clickable${group.id === selected?.id ? " is-selected" : ""}`}
-                      onClick={() => setSelectedId(group.id)}
-                    >
-                      <td className="cell-strong">{group.name}</td>
-                      <td className="muted">{group.description || "—"}</td>
-                      <td className="cell-num">{group.memberCount}</td>
-                      <td className="cell-num">{formatDateTime(group.createdAt, lang)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-
-        {selected ? (
-          <GroupLeaf
-            key={selected.id}
-            group={selected}
-            roles={selectedRoles.data}
-            rolesLoading={selectedRoles.isLoading}
-            canWrite={canWrite}
-            onEdit={() => setForm({ group: selected })}
-            onAssignRoles={() => setRolesFor(selected)}
-            onDelete={() => setConfirmDelete(selected)}
+    <div className="identity-workspace" ref={pane} tabIndex={-1}>
+      {view.kind === "detail" && selected ? (
+        <GroupDetailView
+          key={selected.id}
+          group={selected}
+          roles={selectedRoles.data}
+          rolesLoading={selectedRoles.isLoading}
+          canWrite={canWrite}
+          onBack={() => move({ kind: "list" })}
+          onEdit={() => setForm({ group: selected })}
+          onAssignRoles={() => setRolesFor(selected)}
+          onDelete={() => setConfirmDelete(selected)}
+        />
+      ) : (
+        <>
+          <WorkspaceHeading
+            title={t("groups.title")}
+            description={t("groups.subtitle")}
+            actions={canWrite && (
+              <Button variant="primary" onClick={() => setForm({ group: null })}>
+                <Plus size={17} aria-hidden="true" />{t("groups.create")}
+              </Button>
+            )}
           />
-        ) : (
-          <aside className="leaf leaf-empty">
-            <h2>{t("groups.empty")}</h2>
-          </aside>
-        )}
-      </div>
+          <dl className="f-summary">
+            {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
+          </dl>
+          <div className="identity-toolbar">
+            <Input
+              type="search"
+              value={search}
+              placeholder={t("groups.searchPlaceholder")}
+              aria-label={t("groups.searchPlaceholder")}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            <span className="identity-toolbar-count">{rows.length} {t("common.rows")}</span>
+          </div>
+          <GroupsTable
+            rows={rows}
+            loading={groups.isLoading}
+            error={groups.isError && !groups.data}
+            onRetry={() => { void groups.refetch(); }}
+            onSelect={(id) => move({ kind: "detail", id })}
+            onCreate={canWrite ? () => setForm({ group: null }) : undefined}
+          />
+        </>
+      )}
 
       {form ? (
         <GroupFormDialog
@@ -164,8 +147,8 @@ export function GroupsPage() {
           onClose={() => setForm(null)}
           onSaved={(saved) => {
             setForm(null);
-            setSelectedId(saved.id);
             refresh();
+            move({ kind: "detail", id: saved.id });
           }}
         />
       ) : null}

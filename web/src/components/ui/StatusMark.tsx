@@ -1,7 +1,15 @@
+import { StatusBadge, type StatusBadgeProps } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
 
 export type MarkStatus = "active" | "pending" | "disabled" | "retired";
+
+const TONES: Record<MarkStatus, StatusBadgeProps["tone"]> = {
+  active: "success",
+  pending: "warning",
+  disabled: "neutral",
+  retired: "neutral",
+};
 
 export function StatusMark({
   status,
@@ -18,10 +26,5 @@ export function StatusMark({
     retired: "status.retired",
   };
 
-  return (
-    <span className={`status status--${status}`}>
-      <i aria-hidden="true" />
-      {label ?? t(fallback[status])}
-    </span>
-  );
+  return <StatusBadge tone={TONES[status]}>{label ?? t(fallback[status])}</StatusBadge>;
 }

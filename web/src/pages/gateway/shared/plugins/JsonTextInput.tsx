@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { Field } from "@/components/layout/Field";
 import { useI18n } from "@/i18n/I18nProvider";
+import { Button } from "@/components/ui/Button";
+import { FieldFrame, Textarea } from "@/components/ui/FormControls";
 import type { ReactNode } from "react";
+import "./PluginWorkbench.css";
 
 export type JsonFieldError = { field: string; message: string };
 
@@ -54,62 +56,67 @@ export function JsonTextInput({
 
   const visible = (errors ?? []).slice(0, VISIBLE_ERRORS);
   const hidden = (errors ?? []).slice(VISIBLE_ERRORS);
+  const describedBy = [
+    hint ? `${id}-hint` : null,
+    error ? `${id}-error` : null,
+  ].filter(Boolean).join(" ") || undefined;
 
   return (
-    <Field
+    <FieldFrame
       label={label}
       labelCode={labelCode}
-      htmlFor={id}
+      id={id}
       hint={hint}
       error={error}
-      trailing={
-        <button
-          type="button"
-          className="btn btn-ghost btn-small"
+      trailing={(
+        <Button
+          size="small"
+          variant="quiet"
           onClick={format}
           disabled={text.trim().length === 0 || error !== null}
         >
           {t("gateway.plugins.formatJson")}
-        </button>
-      }
+        </Button>
+      )}
     >
-      <div className="field field-area">
-        <textarea
-          id={id}
-          rows={rows}
-          value={text}
-          spellCheck={false}
-          placeholder="{ }"
-          onChange={(event) => {
-            const next = event.target.value;
-            setText(next);
+      <Textarea
+        id={id}
+        className="f-control--code"
+        rows={rows}
+        value={text}
+        spellCheck={false}
+        placeholder="{ }"
+        aria-describedby={describedBy}
+        aria-invalid={error ? true : undefined}
+        onChange={(event) => {
+          const next = event.target.value;
+          setText(next);
 
-            if (next.trim().length === 0) {
-              setError(null);
-              onError?.(null);
-              onChange(undefined);
-              return;
-            }
+          if (next.trim().length === 0) {
+            setError(null);
+            onError?.(null);
+            onChange(undefined);
+            return;
+          }
 
-            try {
-              const parsed = JSON.parse(next);
-              setError(null);
-              onError?.(null);
-              onChange(parsed);
-            } catch {
-              const message = t("gateway.plugins.invalidJson");
-              setError(message);
-              onError?.(message);
-            }
-          }}
-        />
-      </div>
+          try {
+            const parsed = JSON.parse(next);
+            setError(null);
+            onError?.(null);
+            onChange(parsed);
+          } catch {
+            const message = t("gateway.plugins.invalidJson");
+            setError(message);
+            onError?.(message);
+          }
+        }}
+      />
 
       {visible.length > 0 ? (
-        <ul className="plugin-error-list" aria-label={t("gateway.plugins.fieldErrors")}>
+        <ul className="f-plugin-error-list" aria-label={t("gateway.plugins.fieldErrors")}>
           {visible.map((item) => (
             <li key={`${item.field}-${item.message}`}>
-              <code className="plugin-code">{item.field}</code>
+              <code className="f-plugin-code">{item.field}</code>
               <span>{item.message}</span>
             </li>
           ))}
@@ -122,7 +129,7 @@ export function JsonTextInput({
                 <ul>
                   {hidden.map((item) => (
                     <li key={`${item.field}-${item.message}`}>
-                      <code className="plugin-code">{item.field}</code>
+                      <code className="f-plugin-code">{item.field}</code>
                       <span>{item.message}</span>
                     </li>
                   ))}
@@ -132,6 +139,6 @@ export function JsonTextInput({
           ) : null}
         </ul>
       ) : null}
-    </Field>
+    </FieldFrame>
   );
 }

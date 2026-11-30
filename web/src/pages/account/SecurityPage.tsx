@@ -1,66 +1,72 @@
 import { useQuery } from "@tanstack/react-query";
-import { accountApi } from "@/api";
-import { LoadingBlock } from "@/components/layout/Field";
+import { accountApi, errorMessage } from "@/api";
+import { Button } from "@/components/ui/Button";
+import { Skeleton, StatusBadge } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 import { PasskeyCard } from "./PasskeyCard";
 import { PasswordCard } from "./PasswordCard";
 import { TotpCard } from "./TotpCard";
+import "./AccountWorkspace.css";
 
 export function SecurityPage() {
   const { t } = useI18n();
   const security = useQuery({ queryKey: ["account-security"], queryFn: accountApi.security });
 
   if (security.isLoading) {
-    return <LoadingBlock label={t("common.loading")} />;
+    return <Skeleton label={t("common.loading")} lines={4} />;
   }
 
-  if (!security.data) {
-    return <div className="notice notice--error">{t("common.loadFailed")}</div>;
+  if (security.isError || !security.data) {
+    return (
+      <div className="f-load-error" role="alert">
+        <h2>{t("common.loadFailed")}</h2>
+        <p>{errorMessage(security.error)}</p>
+        <Button size="small" onClick={() => { void security.refetch(); }}>{t("common.retry")}</Button>
+      </div>
+    );
   }
+
+  const data = security.data;
 
   function refresh() {
     void security.refetch();
   }
 
   return (
-    <div className="stack">
-      <section className="section">
-        <header className="section-head">
+    <>
+      <section className="f-workspace-section">
+        <header className="account-section-head">
           <div>
             <h2>{t("account.mfaTitle")}</h2>
             <p>{t("account.sensitiveHint")}</p>
           </div>
-          {security.data.mfaRequired ? (
-            <span className="tag">{t("account.mfaRequired")}</span>
-          ) : null}
+          {data.mfaRequired ? <StatusBadge tone="warning">{t("account.mfaRequired")}</StatusBadge> : null}
         </header>
-        <div className="section-body">
-          <dl className="meta-grid">
-            <div>
-              <dt>{t("account.mfaPolicy")}</dt>
-              <dd>
-                {security.data.mfaPolicy === "required"
-                  ? t("settings.mfaRequired")
-                  : security.data.mfaPolicy === "optional"
-                    ? t("settings.mfaOptional")
-                    : t("settings.mfaDisabled")}
-              </dd>
-            </div>
-            <div>
-              <dt>{t("common.status")}</dt>
-              <dd>
-                {security.data.mfaMethods
-                  .map((method) => (method === "totp" ? t("account.totp") : t("account.passkeys")))
-                  .join(" · ") || t("common.none")}
-              </dd>
-            </div>
-          </dl>
-        </div>
+        <dl className="f-meta account-section-body">
+          <div>
+            <dt>{t("account.mfaPolicy")}</dt>
+            <dd>
+              {data.mfaPolicy === "required"
+                ? t("settings.mfaRequired")
+                : data.mfaPolicy === "optional"
+                  ? t("settings.mfaOptional")
+                  : t("settings.mfaDisabled")}
+            </dd>
+          </div>
+          <div>
+            <dt>{t("common.status")}</dt>
+            <dd>
+              {data.mfaMethods
+                .map((method) => (method === "totp" ? t("account.totp") : t("account.passkeys")))
+                .join(" · ") || t("common.none")}
+            </dd>
+          </div>
+        </dl>
       </section>
 
       <PasswordCard />
-      <TotpCard security={security.data} onChanged={refresh} />
-      <PasskeyCard security={security.data} onChanged={refresh} />
-    </div>
+      <TotpCard security={data} onChanged={refresh} />
+      <PasskeyCard security={data} onChanged={refresh} />
+    </>
   );
 }

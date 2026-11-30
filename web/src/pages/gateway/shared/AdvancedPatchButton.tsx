@@ -1,13 +1,10 @@
 import { useState } from "react";
+import { Button } from "@/components/ui/Button";
 import { useI18n } from "@/i18n/I18nProvider";
 import { ResourcePatchDialog } from "./ResourcePatchDialog";
 
 /** 受管对象详情里的「高级字段」入口；只打开对话框，不预取数据。 */
-export function AdvancedPatchButton({
-  deploymentId,
-  kind,
-  resourceId,
-}: {
+export function AdvancedPatchButton({ deploymentId, kind, resourceId }: {
   deploymentId: string;
   kind: string;
   resourceId: string;
@@ -17,9 +14,9 @@ export function AdvancedPatchButton({
 
   return (
     <>
-      <button type="button" className="btn btn-ghost btn-small" onClick={() => setOpen(true)}>
+      <Button size="small" variant="quiet" onClick={() => setOpen(true)}>
         {t("gateway.patch.button")}
-      </button>
+      </Button>
       {open ? (
         <ResourcePatchDialog
           deploymentId={deploymentId}

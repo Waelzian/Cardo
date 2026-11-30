@@ -1,22 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { driftApi, errorMessage } from "@/api";
 import type { DriftItem } from "@/api/types";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { SummaryStrip } from "@/components/layout/SummaryStrip";
-import { Tabs } from "@/components/layout/Tabs";
+import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Skeleton } from "@/components/ui/Feedback";
+import { FocusTabs } from "@/components/ui/FocusTabs";
 import { useToast } from "@/components/ui/Toast";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { hasPermission } from "@/lib/permissions";
-import { DriftLeaf } from "./DriftLeaf";
+import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
+import { DriftDetailView } from "./DriftDetailView";
 import { DriftTable } from "./DriftTable";
 import { ReconcileRunsTable } from "./ReconcileRunsTable";
-import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
+import "../../identity/shared/IdentityWorkspace.css";
 
 type Tab = "reports" | "runs";
+type View = { kind: "list" } | { kind: "detail"; id: string };
 
 export function DriftPage() {
   const { t } = useI18n();
@@ -25,43 +28,34 @@ export function DriftPage() {
   const scope = useDeploymentScope();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("reports");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [view, setView] = useState<View>({ kind: "list" });
   const [confirm, setConfirm] = useState(false);
   const [orphanItem, setOrphanItem] = useState<DriftItem | null>(null);
-  const canPublish =
-    hasPermission(user, "gateway.publish") && hasPermission(user, "gateway.write");
+  const pane = useRef<HTMLDivElement>(null);
+  const listScroll = useRef(0);
+  const moveFocus = useRef(false);
+  const canPublish = hasPermission(user, "gateway.publish") && hasPermission(user, "gateway.write");
 
   const reports = useQuery({
     queryKey: ["gateway-drift", scope.depId],
     queryFn: () => driftApi.list(scope.depId!, { pageSize: 100 }),
-    enabled: Boolean(scope.depId) && tab === "reports",
+    enabled: Boolean(scope.depId),
     refetchInterval: 30_000,
   });
-
   const runs = useQuery({
     queryKey: ["gateway-reconcile-runs", scope.depId],
     queryFn: () => driftApi.runs(scope.depId!, { pageSize: 50 }),
     enabled: Boolean(scope.depId) && tab === "runs",
   });
 
-  useEffect(() => {
-    setSelectedId(null);
-  }, [scope.depId, tab]);
-
   const rows = reports.data?.items ?? [];
-
-  useEffect(() => {
-    if (rows.length === 0) {
-      setSelectedId(null);
-      return;
-    }
-
-    if (!selectedId || !rows.some((row) => row.id === selectedId)) {
-      setSelectedId(rows[0].id);
-    }
-  }, [rows, selectedId]);
-
-  const selected = rows.find((row) => row.id === selectedId) ?? null;
+  const selected = view.kind === "detail" ? rows.find((row) => row.id === view.id) ?? null : null;
+  const openRows = rows.filter((row) => row.status === "open");
+  const items = openRows.flatMap((row) => row.items);
+  const open = openRows.length;
+  const missing = items.filter((item) => item.type === "missing").length;
+  const modified = items.filter((item) => item.type === "modified").length;
+  const orphan = items.filter((item) => item.type === "orphan").length;
 
   const reconcile = useMutation({
     mutationFn: () => driftApi.reconcile(scope.depId!),
@@ -88,10 +82,9 @@ export function DriftPage() {
         observedHash: item.observedHash ?? item.expectedHash ?? "",
         action,
         note: null,
-        expiresAt:
-          action === "ignore"
-            ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
-            : null,
+        expiresAt: action === "ignore"
+          ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+          : null,
       }),
     onSuccess: () => {
       notify("success", t("gateway.drift.dispositionDone"));
@@ -123,84 +116,93 @@ export function DriftPage() {
     },
   });
 
-  const open = rows.filter((row) => row.status === "open");  const missing = open.flatMap((row) => row.items).filter((item) => item.type === "missing").length;
-  const modified = open.flatMap((row) => row.items).filter((item) => item.type === "modified").length;
-  const orphan = open.flatMap((row) => row.items).filter((item) => item.type === "orphan").length;
+  useLayoutEffect(() => {
+    if (!moveFocus.current || !pane.current) return;
+    moveFocus.current = false;
+    const main = pane.current.closest("main");
+    if (main) main.scrollTop = view.kind === "list" ? listScroll.current : 0;
+    pane.current.focus({ preventScroll: true });
+  }, [view]);
+
+  function move(next: View) {
+    const main = pane.current?.closest("main");
+    if (view.kind === "list" && next.kind !== "list") listScroll.current = main?.scrollTop ?? 0;
+    moveFocus.current = true;
+    setView(next);
+  }
+
+  function changeTab(next: Tab) {
+    setTab(next);
+    setView({ kind: "list" });
+  }
 
   if (!scope.depId) {
     return (
-      <div className="page">
-        <PageHeader title={t("gateway.drift.title")} subtitle={t("gateway.drift.subtitle")} />
-        <div className="page-body page-body--wide">
-          <section className="list-card">
-            <GatewayScopeEmpty />
-          </section>
-        </div>
+      <div className="identity-workspace">
+        <WorkspaceHeading title={t("gateway.drift.title")} description={t("gateway.drift.subtitle")} />
+        {scope.loading ? <Skeleton label={t("common.loading")} /> : <GatewayScopeEmpty />}
       </div>
     );
   }
 
+  const summary = [
+    { label: t("gateway.drift.status.open"), value: open },
+    { label: t("gateway.drift.item.missing"), value: missing },
+    { label: t("gateway.drift.item.modified"), value: modified },
+    { label: t("gateway.drift.item.orphan"), value: orphan },
+  ];
+  const tabs = [
+    { key: "reports" as const, label: t("gateway.drift.tab.reports"), count: reports.data?.total },
+    { key: "runs" as const, label: t("gateway.drift.tab.runs"), count: runs.data?.total },
+  ];
+
   return (
-    <div className="page">
-      <PageHeader title={t("gateway.drift.title")} subtitle={t("gateway.drift.subtitle")} />
-
-      <SummaryStrip
-        items={[
-          { label: t("gateway.drift.status.open"), value: open.length },
-          { label: t("gateway.drift.item.missing"), value: missing },
-          { label: t("gateway.drift.item.modified"), value: modified },
-          { label: t("gateway.drift.item.orphan"), value: orphan },
-        ]}
-      />
-
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        ariaLabel={t("gateway.drift.title")}
-        items={[
-          { key: "reports", label: t("gateway.drift.tab.reports"), count: reports.data?.total },
-          { key: "runs", label: t("gateway.drift.tab.runs"), count: runs.data?.total },
-        ]}
-      />
-
-      {tab === "reports" ? (
-        <div className="page-body">
-          <section className="list-card" aria-label={t("gateway.drift.tab.reports")}>
-            {reports.isLoading && rows.length === 0 ? (
-              <div className="loading-block">
-                <span className="spinner" aria-hidden="true" />
-                {t("common.loading")}
-              </div>
-            ) : (
-              <DriftTable rows={rows} selectedId={selectedId} onSelect={setSelectedId} />
-            )}
-          </section>
-
-          {selected ? (
-            <DriftLeaf
-              key={selected.id}
-              report={selected}
-              canPublish={canPublish}
-              reconciling={reconcile.isPending}
-              onReconcile={() => setConfirm(true)}
-              onFix={(item) => fix.mutate({ item })}
-              onAccept={(item) => disposition.mutate({ item, action: "accept" })}
-              onIgnore={(item) => disposition.mutate({ item, action: "ignore" })}
-              onDeleteOrphan={setOrphanItem}
-            />
-          ) : (
-            <aside className="leaf leaf-empty">
-              <h2>{t("gateway.drift.noDrift")}</h2>
-              <p>{t("gateway.drift.noDriftHint")}</p>
-            </aside>
-          )}
-        </div>
+    <div className="identity-workspace" ref={pane} tabIndex={-1}>
+      {view.kind === "detail" && selected ? (
+        <DriftDetailView
+          key={selected.id}
+          report={selected}
+          canPublish={canPublish}
+          reconciling={reconcile.isPending}
+          onBack={() => move({ kind: "list" })}
+          onReconcile={() => setConfirm(true)}
+          onFix={(item) => fix.mutate({ item })}
+          onAccept={(item) => disposition.mutate({ item, action: "accept" })}
+          onIgnore={(item) => disposition.mutate({ item, action: "ignore" })}
+          onDeleteOrphan={setOrphanItem}
+        />
       ) : (
-        <div className="page-body page-body--wide">
-          <section className="list-card" aria-label={t("gateway.drift.tab.runs")}>
+        <>
+          <WorkspaceHeading title={t("gateway.drift.title")} description={t("gateway.drift.subtitle")} />
+          <dl className="f-summary">
+            {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
+          </dl>
+          <FocusTabs items={tabs} value={tab} onChange={changeTab} ariaLabel={t("gateway.drift.title")} />
+
+          {tab === "reports" ? (
+            reports.isError && !reports.data ? (
+              <div className="f-load-error" role="alert">
+                <h2>{t("gateway.drift.loadError")}</h2>
+                <p>{t("common.loadFailed")}</p>
+                <Button size="small" onClick={() => { void reports.refetch(); }}>{t("common.retry")}</Button>
+              </div>
+            ) : reports.isLoading ? (
+              <Skeleton label={t("common.loading")} lines={4} />
+            ) : (
+              <DriftTable rows={rows} onSelect={(id) => move({ kind: "detail", id })} />
+            )
+          ) : runs.isError && !runs.data ? (
+            <div className="f-load-error" role="alert">
+              <h2>{t("gateway.drift.loadError")}</h2>
+              <p>{t("common.loadFailed")}</p>
+              <Button size="small" onClick={() => { void runs.refetch(); }}>{t("common.retry")}</Button>
+            </div>
+          ) : runs.isLoading ? (
+            <Skeleton label={t("common.loading")} lines={4} />
+          ) : (
             <ReconcileRunsTable rows={runs.data?.items ?? []} />
-          </section>
-        </div>
+          )}
+        </>
       )}
 
       {orphanItem ? (

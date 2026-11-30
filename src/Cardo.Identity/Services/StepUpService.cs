@@ -109,6 +109,17 @@ public sealed class StepUpService(
         return await CompleteAsync(user, session, StepUpMethodValues.Passkey, ip, cancellationToken);
     }
 
+    /// <summary>
+    /// 绑定新验证器时提交的验证码已经证明持有新因子，绑定成功后直接按 otp 提升会话；
+    /// 触发绑定的敏感操作随即可以通过，不再要求第二次输入验证码。
+    /// </summary>
+    public Task<StepUpResult> CompleteEnrollmentAsync(
+        SessionRecord session,
+        User user,
+        string? ip,
+        CancellationToken cancellationToken)
+        => CompleteAsync(user, session, StepUpMethodValues.Totp, ip, cancellationToken);
+
     private async Task<StepUpResult> CompleteAsync(
         User user,
         SessionRecord session,

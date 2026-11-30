@@ -1,7 +1,8 @@
 import type { GatewayConsumer, GatewayConsumerGroup } from "@/api/types";
-import { Field } from "@/components/layout/Field";
+import { Checkbox, FieldFrame, FormField, Select } from "@/components/ui/FormControls";
 import { useI18n } from "@/i18n/I18nProvider";
 import { unmappedScopeMethods, type RouteFormState } from "./routeFormModel";
+import "../RoutesWorkspace.css";
 
 export function RouteProtectionFields({
   state,
@@ -58,12 +59,12 @@ export function RouteProtectionFields({
 
   return (
     <>
-      <h3 className="form-section">{t("gateway.routes.form.protectionSection")}</h3>
+      <h3 className="routes-form-section">{t("gateway.routes.form.protectionSection")}</h3>
 
-      <div className="form-grid">
-        <Field
+      <div className="f-form-grid">
+        <FormField
+          id="gateway-route-protection"
           label={t("gateway.routes.form.protection")}
-          htmlFor="gateway-route-protection"
           hint={
             state.protection === "bearer"
               ? t("gateway.routes.form.bearerHint")
@@ -72,22 +73,19 @@ export function RouteProtectionFields({
                 : t("gateway.routes.form.publicHint")
           }
         >
-          <div className="field">
-            <select
-              id="gateway-route-protection"
-              value={state.protection}
-              onChange={(event) => setProtection(event.target.value)}
-            >
-              <option value="bearer">{t("gateway.routes.form.bearer")}</option>
-              <option value="public">{t("gateway.routes.form.public")}</option>
-              <option value="api_key">{t("gateway.routes.form.apiKey")}</option>
-            </select>
-          </div>
-        </Field>
+          <Select
+            value={state.protection}
+            onChange={(event) => setProtection(event.target.value)}
+          >
+            <option value="bearer">{t("gateway.routes.form.bearer")}</option>
+            <option value="public">{t("gateway.routes.form.public")}</option>
+            <option value="api_key">{t("gateway.routes.form.apiKey")}</option>
+          </Select>
+        </FormField>
 
         {state.protection === "bearer" ? (
-          <Field
-            className="span-2"
+          <FieldFrame
+            className="f-span-2"
             label={t("gateway.routes.form.methodScopes")}
             hint={t("gateway.routes.form.methodScopesHint")}
             error={
@@ -99,20 +97,19 @@ export function RouteProtectionFields({
             }
           >
             {state.methods.length === 0 ? (
-              <p className="hint">{t("gateway.routes.form.methodsFirst")}</p>
+              <p className="f-field__hint">{t("gateway.routes.form.methodsFirst")}</p>
             ) : (
-              <div className="scope-matrix">
+              <div className="routes-scope-matrix">
                 {state.methods.map((method) => (
-                  <div className="scope-row" key={method}>
-                    <span className="scope-method">{method}</span>
-                    <div className="check-group">
+                  <div className="routes-scope-row" key={method}>
+                    <span className="routes-scope-method">{method}</span>
+                    <div className="f-check-options">
                       {scopeOptions.length === 0 ? (
-                        <span className="hint">{t("gateway.routes.form.scopesEmpty")}</span>
+                        <span className="f-field__hint">{t("gateway.routes.form.scopesEmpty")}</span>
                       ) : (
                         scopeOptions.map((scope) => (
-                          <label className="check" key={scope}>
-                            <input
-                              type="checkbox"
+                          <label className="f-check-option" key={scope}>
+                            <Checkbox
                               checked={(state.methodScopes[method] ?? []).includes(scope)}
                               onChange={(event) =>
                                 toggleScope(method, scope, event.target.checked)
@@ -126,61 +123,56 @@ export function RouteProtectionFields({
                   </div>
                 ))}
                 {state.methods.includes("HEAD") && state.methods.includes("GET") ? (
-                  <p className="hint">{t("gateway.routes.form.headFollowsGet")}</p>
+                  <p className="f-field__hint">{t("gateway.routes.form.headFollowsGet")}</p>
                 ) : null}
               </div>
             )}
-          </Field>
+          </FieldFrame>
         ) : null}
 
         {state.protection === "api_key" ? (
-          <Field
-            className="span-2"
+          <FieldFrame
+            className="f-span-2"
             label={t("gateway.routes.form.consumerBinding")}
             hint={t("gateway.routes.form.consumerBindingHint")}
           >
-            <div className="binding-editor">
-              <div className="field field-kind">
-                <select
-                  aria-label={t("gateway.routes.form.bindingMode")}
-                  value={state.bindingMode}
-                  onChange={(event) =>
-                    patch({
-                      bindingMode: event.target.value as RouteFormState["bindingMode"],
-                      consumerIds: [],
-                      consumerGroupId: "",
-                    })
-                  }
-                >
-                  <option value="consumer">{t("gateway.consumers.title")}</option>
-                  <option value="group">{t("gateway.consumers.groups")}</option>
-                </select>
-              </div>
+            <div className="routes-binding">
+              <Select
+                aria-label={t("gateway.routes.form.bindingMode")}
+                value={state.bindingMode}
+                onChange={(event) =>
+                  patch({
+                    bindingMode: event.target.value as RouteFormState["bindingMode"],
+                    consumerIds: [],
+                    consumerGroupId: "",
+                  })
+                }
+              >
+                <option value="consumer">{t("gateway.consumers.title")}</option>
+                <option value="group">{t("gateway.consumers.groups")}</option>
+              </Select>
 
               {state.bindingMode === "group" ? (
-                <div className="field field-grow">
-                  <select
-                    aria-label={t("gateway.consumers.groups")}
-                    value={state.consumerGroupId}
-                    onChange={(event) => patch({ consumerGroupId: event.target.value })}
-                  >
-                    <option value="">{t("common.select")}</option>
-                    {groups.map((group) => (
-                      <option key={group.id} value={group.id}>
-                        {group.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <Select
+                  aria-label={t("gateway.consumers.groups")}
+                  value={state.consumerGroupId}
+                  onChange={(event) => patch({ consumerGroupId: event.target.value })}
+                >
+                  <option value="">{t("common.select")}</option>
+                  {groups.map((group) => (
+                    <option key={group.id} value={group.id}>
+                      {group.name}
+                    </option>
+                  ))}
+                </Select>
               ) : (
-                <div className="check-group binding-consumers">
+                <div className="f-check-options">
                   {consumers.length === 0 ? (
-                    <span className="hint">{t("gateway.consumers.empty")}</span>
+                    <span className="f-field__hint">{t("gateway.consumers.empty")}</span>
                   ) : (
                     consumers.map((consumer) => (
-                      <label className="check" key={consumer.id}>
-                        <input
-                          type="checkbox"
+                      <label className="f-check-option" key={consumer.id}>
+                        <Checkbox
                           checked={state.consumerIds.includes(consumer.id)}
                           onChange={(event) => toggleConsumer(consumer.id, event.target.checked)}
                         />
@@ -191,7 +183,7 @@ export function RouteProtectionFields({
                 </div>
               )}
             </div>
-          </Field>
+          </FieldFrame>
         ) : null}
       </div>
     </>

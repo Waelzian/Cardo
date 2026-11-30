@@ -1,68 +1,82 @@
+import { ChevronRight, Plus } from "lucide-react";
 import type { GatewayApplication } from "@/api/types";
-import { StatusMark } from "@/components/ui/StatusMark";
+import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
+import { Button } from "@/components/ui/Button";
+import { EmptyState, Skeleton, StatusBadge } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
 
-export function ApplicationsTable({
-  rows,
-  selectedId,
-  onSelect,
-}: {
+export function ApplicationsTable({ rows, loading, error, onRetry, onSelect, onCreate }: {
   rows: GatewayApplication[];
-  selectedId: string | null;
+  loading: boolean;
+  error: boolean;
+  onRetry: () => void;
   onSelect: (id: string) => void;
+  onCreate?: () => void;
 }) {
   const { t, lang } = useI18n();
 
-  if (rows.length === 0) {
+  if (error) {
     return (
-      <div className="table-empty">
-        <h2>{t("gateway.applications.empty")}</h2>
-        <p>{t("gateway.applications.emptyHint")}</p>
+      <div className="f-load-error" role="alert">
+        <h2>{t("gateway.applications.loadError")}</h2>
+        <p>{t("common.loadFailed")}</p>
+        <Button size="small" onClick={onRetry}>{t("common.retry")}</Button>
       </div>
     );
   }
 
-  return (
-    <div className="table-scroll">
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th scope="col">{t("gateway.applications.table.name")}</th>
-            <th scope="col">{t("gateway.applications.table.resource")}</th>
-            <th scope="col">{t("gateway.applications.table.routes")}</th>
-            <th scope="col">{t("gateway.applications.table.status")}</th>
-            <th scope="col">{t("gateway.applications.table.updated")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => {
-            const selected = row.id === selectedId;
+  if (loading && rows.length === 0) {
+    return <Skeleton label={t("common.loading")} lines={4} />;
+  }
 
-            return (
-              <tr
-                key={row.id}
-                className={`is-clickable${selected ? " is-selected" : ""}`}
-                onClick={() => onSelect(row.id)}
-                aria-selected={selected}
-              >
-                <td>
-                  <div className="cell-primary">
-                    <b>{row.name}</b>
-                    <span>{row.description ?? row.id.slice(0, 8)}</span>
-                  </div>
-                </td>
-                <td>{row.resourceDisplayName ?? row.resourceIdentifier ?? <span className="muted">—</span>}</td>
-                <td className="cell-num">{row.routeCount}</td>
-                <td>
-                  <StatusMark status={row.enabled ? "active" : "disabled"} />
-                </td>
-                <td className="cell-num">{formatDateTime(row.updatedAt, lang)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
+  if (rows.length === 0) {
+    return (
+      <EmptyState
+        title={t("gateway.applications.empty")}
+        description={t("gateway.applications.emptyHint")}
+        action={onCreate ? <Button size="small" variant="secondary" onClick={onCreate}>
+          <Plus size={16} aria-hidden="true" />{t("gateway.applications.new")}
+        </Button> : null}
+      />
+    );
+  }
+
+  const columns: ResourceColumn<GatewayApplication>[] = [
+    {
+      key: "name",
+      label: t("gateway.applications.table.name"),
+      rowHeader: true,
+      cell: (application) => (
+        <div className="identity-record">
+          <button type="button" className="identity-record-link" onClick={() => onSelect(application.id)}>
+            {application.name}<ChevronRight size={16} aria-hidden="true" />
+          </button>
+          <small>{application.description ?? application.id.slice(0, 8)}</small>
+        </div>
+      ),
+    },
+    {
+      key: "resource",
+      label: t("gateway.applications.table.resource"),
+      cell: (application) => application.resourceDisplayName ?? application.resourceIdentifier
+        ?? <span className="f-muted">—</span>,
+    },
+    { key: "routes", label: t("gateway.applications.table.routes"), cell: (application) => application.routeCount },
+    {
+      key: "status",
+      label: t("gateway.applications.table.status"),
+      cell: (application) => <StatusBadge tone={application.enabled ? "success" : "neutral"}>
+        {application.enabled ? t("common.enabled") : t("common.disabled")}
+      </StatusBadge>,
+    },
+    {
+      key: "updated",
+      label: t("gateway.applications.table.updated"),
+      cell: (application) => formatDateTime(application.updatedAt, lang),
+    },
+  ];
+
+  return <ResourceTable caption={t("gateway.applications.title")} rows={rows} columns={columns}
+    rowKey={(application) => application.id} />;
 }

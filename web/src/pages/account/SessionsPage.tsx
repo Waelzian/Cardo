@@ -2,11 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { accountApi, errorMessage } from "@/api";
 import type { AccountSessionInfo } from "@/api/types";
-import { LoadingBlock } from "@/components/layout/Field";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Skeleton, StatusBadge } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
+import "./AccountWorkspace.css";
 
 export function SessionsPage() {
   const { t, lang } = useI18n();
@@ -28,7 +30,17 @@ export function SessionsPage() {
   });
 
   if (sessions.isLoading) {
-    return <LoadingBlock label={t("common.loading")} />;
+    return <Skeleton label={t("common.loading")} lines={4} />;
+  }
+
+  if (sessions.isError && !sessions.data) {
+    return (
+      <div className="f-load-error" role="alert">
+        <h2>{t("common.loadFailed")}</h2>
+        <p>{errorMessage(sessions.error)}</p>
+        <Button size="small" onClick={() => { void sessions.refetch(); }}>{t("common.retry")}</Button>
+      </div>
+    );
   }
 
   const rows = sessions.data ?? [];
@@ -36,58 +48,52 @@ export function SessionsPage() {
   const offline = rows.filter((session) => !session.active);
 
   const table = (list: AccountSessionInfo[]) => (
-    <div className="table-scroll">
-      <table className="data-table">
+    <div className="f-resource-scroll">
+      <table className="f-resource-table">
         <thead>
           <tr>
-            <th>{t("account.authMethod")}</th>
-            <th>{t("account.sessionState")}</th>
-            <th>IP</th>
-            <th>{t("account.lastSeen")}</th>
-            <th>{t("common.created")}</th>
-            <th>{t("common.expires")}</th>
-            <th />
+            <th scope="col">{t("account.authMethod")}</th>
+            <th scope="col">{t("account.sessionState")}</th>
+            <th scope="col">IP</th>
+            <th scope="col">{t("account.lastSeen")}</th>
+            <th scope="col">{t("common.created")}</th>
+            <th scope="col">{t("common.expires")}</th>
+            <th scope="col"><span className="sr-only">{t("common.actions")}</span></th>
           </tr>
         </thead>
         <tbody>
           {list.map((session) => (
             <tr key={session.id}>
               <td>
-                <div className="cell-primary">
-                  <b>
+                <div className="account-list__record">
+                  <strong>
                     {[session.browser, session.os].filter(Boolean).join(" · ")
                       || session.device
                       || "—"}
-                    {session.isCurrent ? (
-                      <span className="tag" style={{ marginLeft: 7 }}>
-                        {t("account.currentSession")}
-                      </span>
-                    ) : null}
-                  </b>
-                  <span>{session.amr.join(", ") || session.authMethod}</span>
+                  </strong>
+                  <small>{session.amr.join(", ") || session.authMethod}</small>
                 </div>
               </td>
               <td>
-                <span className="tag">
-                  {session.active ? t("account.sessionActive") : t("account.sessionOffline")}
-                </span>
-                {!session.active && session.refreshable ? (
-                  <span className="hint"> {t("account.sessionRefreshable")}</span>
-                ) : null}
+                <div className="account-table-badges">
+                  <StatusBadge tone={session.active ? "success" : "neutral"}>
+                    {session.active ? t("account.sessionActive") : t("account.sessionOffline")}
+                  </StatusBadge>
+                  {session.isCurrent ? <StatusBadge>{t("account.currentSession")}</StatusBadge> : null}
+                  {!session.active && session.refreshable ? (
+                    <StatusBadge tone="info">{t("account.sessionRefreshable")}</StatusBadge>
+                  ) : null}
+                </div>
               </td>
-              <td className="tnum">{session.ip ?? "—"}</td>
-              <td className="tnum">{formatDateTime(session.lastSeenAt, lang)}</td>
-              <td className="tnum">{formatDateTime(session.createdAt, lang)}</td>
-              <td className="tnum">{formatDateTime(session.expiresAt, lang)}</td>
-              <td className="cell-action">
+              <td>{session.ip ?? "—"}</td>
+              <td>{formatDateTime(session.lastSeenAt, lang)}</td>
+              <td>{formatDateTime(session.createdAt, lang)}</td>
+              <td>{formatDateTime(session.expiresAt, lang)}</td>
+              <td>
                 {!session.isCurrent ? (
-                  <button
-                    type="button"
-                    className="btn btn-small btn-quiet"
-                    onClick={() => setTarget(session)}
-                  >
+                  <Button size="small" variant="quiet" onClick={() => setTarget(session)}>
                     {t("account.revokeSession")}
-                  </button>
+                  </Button>
                 ) : null}
               </td>
             </tr>
@@ -98,28 +104,35 @@ export function SessionsPage() {
   );
 
   return (
-    <div className="portal-grid">
-      <section className="section span-2">
-        <header className="section-head">
+    <>
+      <section className="f-workspace-section">
+        <header className="account-section-head">
           <div>
             <h2>{t("account.sessionsTitle")}</h2>
             <p>{t("account.sessionsSubtitle")}</p>
           </div>
         </header>
-        <div className="section-body" style={{ padding: 0 }}>
+        <div className="account-section-body">
+          {sessions.isError ? (
+            <div className="f-form-error" role="alert">
+              {errorMessage(sessions.error)}{" "}
+              <Button size="small" variant="quiet" onClick={() => { void sessions.refetch(); }}>
+                {t("common.retry")}
+              </Button>
+            </div>
+          ) : null}
+
           {rows.length === 0 ? (
-            <p className="muted" style={{ margin: 0, padding: 16 }}>{t("common.noResults")}</p>
+            !sessions.isError && <p className="f-muted">{t("common.noResults")}</p>
           ) : (
             <>
               {online.length > 0 ? table(online) : null}
               {offline.length > 0 ? (
-                <>
-                  <h3 style={{ margin: "18px 16px 6px" }}>{t("account.offlineSessionsTitle")}</h3>
-                  <p className="hint" style={{ margin: "0 16px 8px" }}>
-                    {t("account.offlineSessionsHint")}
-                  </p>
+                <div className="account-subsection">
+                  <h2>{t("account.offlineSessionsTitle")}</h2>
+                  <p>{t("account.offlineSessionsHint")}</p>
                   {table(offline)}
-                </>
+                </div>
               ) : null}
             </>
           )}
@@ -135,6 +148,6 @@ export function SessionsPage() {
           onClose={() => setTarget(null)}
         />
       ) : null}
-    </div>
+    </>
   );
 }

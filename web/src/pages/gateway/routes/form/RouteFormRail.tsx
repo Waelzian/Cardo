@@ -1,5 +1,7 @@
+import { StatusBadge } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
+import "../RoutesWorkspace.css";
 
 export type RouteSectionKey =
   | "basics"
@@ -33,17 +35,17 @@ export function RouteFormRail({
   const { t } = useI18n();
 
   return (
-    <nav className="form-rail" aria-label={ariaLabel}>
+    <nav className="routes-rail" aria-label={ariaLabel}>
       {sections.map((section) => (
         <button
           key={section.key}
           type="button"
-          className="form-rail-item"
+          className="routes-rail-item"
           aria-current={active === section.key ? "true" : undefined}
           onClick={() => onSelect(section.key)}
         >
           <span>{t(section.labelKey)}</span>
-          {section.flag ? <span className="tag tag--dim">{needsFixLabel}</span> : null}
+          {section.flag ? <StatusBadge tone="warning">{needsFixLabel}</StatusBadge> : null}
         </button>
       ))}
     </nav>

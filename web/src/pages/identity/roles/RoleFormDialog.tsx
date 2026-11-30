@@ -2,7 +2,9 @@ import { useMutation } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { errorMessage, fieldError, rolesApi } from "@/api";
 import type { PermissionInfo, Role } from "@/api/types";
-import { Field } from "@/components/layout/Field";
+import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/FormControls";
+import { FormField, Input } from "@/components/ui/FormControls";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -53,69 +55,42 @@ export function RoleFormDialog({ role, permissions, onClose, onSaved }: Props) {
       wide
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => mutation.mutate()}
-            disabled={mutation.isPending || !name.trim()}
-          >
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button variant="primary" onClick={() => mutation.mutate()} busy={mutation.isPending}
+            disabled={!name.trim()}>
             {mutation.isPending ? t("common.saving") : t("common.save")}
-          </button>
+          </Button>
         </>
       }
     >
-      <div className="form-grid">
-        <Field label={t("roles.name")} htmlFor="role-name" error={fieldError(error, "name")}>
-          <div className="field">
-            <input
-              id="role-name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              autoFocus
-            />
-          </div>
-        </Field>
-        <Field label={t("common.description")} htmlFor="role-description">
-          <div className="field">
-            <input
-              id="role-description"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-            />
-          </div>
-        </Field>
+      <div className="f-form-grid">
+        <FormField id="role-name" label={t("roles.name")} required error={fieldError(error, "name")}>
+          <Input value={name} onChange={(event) => setName(event.target.value)} autoFocus />
+        </FormField>
+        <FormField id="role-description" label={t("common.description")}>
+          <Input value={description} onChange={(event) => setDescription(event.target.value)} />
+        </FormField>
       </div>
 
-      <h3 className="permission-title">{t("roles.selectPermissions")}</h3>
-      <div className="permission-groups">
+      <h3 className="f-permission-title">{t("roles.selectPermissions")}</h3>
+      <div className="f-permission-groups">
         {grouped.map(([group, items]) => {
           const groupKey = permissionGroupKey(group);
           return (
-            <section key={group} className="permission-group">
+            <section key={group}>
               <h4>{groupKey ? t(groupKey) : group}</h4>
-              <div className="check-group check-group--single">
+              <div className="f-check-options f-check-options--column">
                 {items.map((item) => {
                   const key = permissionKey(item.value);
                   return (
-                    <label className="check" key={item.value}>
-                      <input
-                        type="checkbox"
+                    <label className="f-check-option" key={item.value}>
+                      <Checkbox
                         checked={selected.includes(item.value)}
-                        onChange={() =>
-                          setSelected((current) =>
-                            current.includes(item.value)
-                              ? current.filter((value) => value !== item.value)
-                              : [...current, item.value],
-                          )
-                        }
+                        onChange={() => setSelected((current) => current.includes(item.value)
+                          ? current.filter((value) => value !== item.value)
+                          : [...current, item.value])}
                       />
-                      <span>
-                        {key ? t(key) : item.displayName}
-                        <span className="muted"> · {item.value}</span>
-                      </span>
+                      <span>{key ? t(key) : item.displayName}<span className="f-muted"> · {item.value}</span></span>
                     </label>
                   );
                 })}
@@ -124,6 +99,10 @@ export function RoleFormDialog({ role, permissions, onClose, onSaved }: Props) {
           );
         })}
       </div>
+
+      {error && !fieldError(error, "name") ? (
+        <p className="f-form-error" role="alert">{errorMessage(error)}</p>
+      ) : null}
     </Modal>
   );
 }

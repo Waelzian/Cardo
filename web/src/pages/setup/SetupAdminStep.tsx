@@ -1,5 +1,9 @@
 import { useI18n } from "@/i18n/I18nProvider";
+import { WorkspaceFields, WorkspaceSection } from "@/components/layout/FocusWorkspace";
+import { Button } from "@/components/ui/Button";
+import { Checkbox, FormField, Input } from "@/components/ui/FormControls";
 import type { SetupFieldErrors, SetupFormChange, SetupFormState } from "./setupTypes";
+import "./setup.css";
 
 export function SetupAdminStep({
   form,
@@ -27,182 +31,124 @@ export function SetupAdminStep({
     && (!form.smtpEnabled || Boolean(form.smtpHost.trim()));
 
   return (
-    <div className="stack">
-      <section className="section">
-        <header className="section-head">
-          <div>
-            <h2>{t("setup.stepAdmin")}</h2>
-          </div>
-        </header>
-        <div className="section-body">
-          <div className="form-grid">
-            <div className="field-group">
-              <label htmlFor="setup-username">{t("setup.adminUserName")}</label>
-              <div className="field">
-                <input
-                  id="setup-username"
-                  value={form.userName}
-                  onChange={(event) => onChange("userName", event.target.value)}
-                  autoComplete="username"
-                  autoFocus
-                />
-              </div>
-              {errors.userName ? <span className="field-error">{errors.userName}</span> : null}
-            </div>
-            <div className="field-group">
-              <label htmlFor="setup-display-name">{t("setup.adminDisplayName")}</label>
-              <div className="field">
-                <input
-                  id="setup-display-name"
-                  value={form.displayName}
-                  onChange={(event) => onChange("displayName", event.target.value)}
-                />
-              </div>
-            </div>
-            <div className="field-group">
-              <label htmlFor="setup-email">{t("setup.adminEmail")}</label>
-              <div className="field">
-                <input
-                  id="setup-email"
-                  type="email"
-                  value={form.email}
-                  onChange={(event) => onChange("email", event.target.value)}
-                />
-              </div>
-              {errors.email ? <span className="field-error">{errors.email}</span> : null}
-            </div>
-            <div className="field-group">
-              <label htmlFor="setup-password">{t("setup.adminPassword")}</label>
-              <div className="field">
-                <input
-                  id="setup-password"
-                  type="password"
-                  value={form.password}
-                  onChange={(event) => onChange("password", event.target.value)}
-                  autoComplete="new-password"
-                />
-              </div>
-              <span className="muted" style={{ fontSize: 10.5 }}>
-                {t("setup.passwordHint", { min: minLength })}
-              </span>
-              {errors.password ? <span className="field-error">{errors.password}</span> : null}
-            </div>
-            <div className="field-group">
-              <label htmlFor="setup-confirm">{t("auth.confirmPassword")}</label>
-              <div className="field">
-                <input
-                  id="setup-confirm"
-                  type="password"
-                  value={form.confirm}
-                  onChange={(event) => onChange("confirm", event.target.value)}
-                  autoComplete="new-password"
-                />
-              </div>
-              {form.confirm && form.password !== form.confirm ? (
-                <span className="field-error">{t("auth.passwordMismatch")}</span>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="section">
-        <header className="section-head">
-          <div>
-            <h2>{t("setup.smtpTitle")}</h2>
-            <p>{t("setup.smtpHint")}</p>
-          </div>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={form.smtpEnabled}
-              onChange={(event) => onChange("smtpEnabled", event.target.checked)}
+    <>
+      <WorkspaceSection title={t("setup.stepAdmin")}>
+        <WorkspaceFields>
+          <FormField id="setup-username" label={t("setup.adminUserName")} error={errors.userName}>
+            <Input
+              value={form.userName}
+              onChange={(event) => onChange("userName", event.target.value)}
+              autoComplete="username"
+              autoFocus
+              maxLength={64}
             />
-            <span>{t("settings.smtpEnabled")}</span>
-          </label>
-        </header>
+          </FormField>
+          <FormField id="setup-display-name" label={t("setup.adminDisplayName")}>
+            <Input
+              value={form.displayName}
+              onChange={(event) => onChange("displayName", event.target.value)}
+              autoComplete="name"
+              maxLength={128}
+            />
+          </FormField>
+          <FormField id="setup-email" label={t("setup.adminEmail")} error={errors.email} className="f-span-2">
+            <Input
+              type="email"
+              value={form.email}
+              onChange={(event) => onChange("email", event.target.value)}
+              autoComplete="email"
+            />
+          </FormField>
+          <FormField
+            id="setup-password"
+            label={t("setup.adminPassword")}
+            hint={t("setup.passwordHint", { min: minLength })}
+            error={errors.password}
+          >
+            <Input
+              type="password"
+              value={form.password}
+              onChange={(event) => onChange("password", event.target.value)}
+              autoComplete="new-password"
+              minLength={minLength}
+            />
+          </FormField>
+          <FormField
+            id="setup-confirm"
+            label={t("auth.confirmPassword")}
+            error={form.confirm && form.password !== form.confirm ? t("auth.passwordMismatch") : undefined}
+          >
+            <Input
+              type="password"
+              value={form.confirm}
+              onChange={(event) => onChange("confirm", event.target.value)}
+              autoComplete="new-password"
+            />
+          </FormField>
+        </WorkspaceFields>
+      </WorkspaceSection>
+
+      <WorkspaceSection title={t("setup.smtpTitle")} description={t("setup.smtpHint")}>
+        <FormField id="setup-smtp-enabled" label={t("settings.smtpEnabled")}>
+          <Checkbox
+            checked={form.smtpEnabled}
+            onChange={(event) => onChange("smtpEnabled", event.target.checked)}
+          />
+        </FormField>
+
         {form.smtpEnabled ? (
-          <div className="section-body form-grid">
-            <div className="field-group">
-              <label htmlFor="setup-smtp-host">{t("settings.smtpHost")}</label>
-              <div className="field">
-                <input
-                  id="setup-smtp-host"
-                  value={form.smtpHost}
-                  onChange={(event) => onChange("smtpHost", event.target.value)}
-                />
-              </div>
-              {errors.smtpHost ? <span className="field-error">{errors.smtpHost}</span> : null}
-            </div>
-            <div className="field-group">
-              <label htmlFor="setup-smtp-port">{t("settings.smtpPort")}</label>
-              <div className="field">
-                <input
-                  id="setup-smtp-port"
-                  type="number"
-                  value={form.smtpPort}
-                  onChange={(event) => onChange("smtpPort", event.target.value)}
-                />
-              </div>
-            </div>
-            <div className="field-group">
-              <label htmlFor="setup-smtp-user">{t("settings.smtpUser")}</label>
-              <div className="field">
-                <input
-                  id="setup-smtp-user"
-                  value={form.smtpUser}
-                  onChange={(event) => onChange("smtpUser", event.target.value)}
-                />
-              </div>
-            </div>
-            <div className="field-group">
-              <label htmlFor="setup-smtp-password">{t("settings.smtpPassword")}</label>
-              <div className="field">
-                <input
-                  id="setup-smtp-password"
-                  type="password"
-                  value={form.smtpPassword}
-                  onChange={(event) => onChange("smtpPassword", event.target.value)}
-                  autoComplete="new-password"
-                />
-              </div>
-            </div>
-            <div className="field-group">
-              <label htmlFor="setup-smtp-from">{t("settings.smtpFrom")}</label>
-              <div className="field">
-                <input
-                  id="setup-smtp-from"
-                  type="email"
-                  value={form.smtpFrom}
-                  onChange={(event) => onChange("smtpFrom", event.target.value)}
-                />
-              </div>
-            </div>
-            <label className="check">
-              <input
-                type="checkbox"
+          <WorkspaceFields>
+            <FormField id="setup-smtp-host" label={t("settings.smtpHost")} error={errors.smtpHost}>
+              <Input
+                value={form.smtpHost}
+                onChange={(event) => onChange("smtpHost", event.target.value)}
+              />
+            </FormField>
+            <FormField id="setup-smtp-port" label={t("settings.smtpPort")}>
+              <Input
+                type="number"
+                value={form.smtpPort}
+                onChange={(event) => onChange("smtpPort", event.target.value)}
+              />
+            </FormField>
+            <FormField id="setup-smtp-user" label={t("settings.smtpUser")}>
+              <Input
+                value={form.smtpUser}
+                onChange={(event) => onChange("smtpUser", event.target.value)}
+                autoComplete="off"
+              />
+            </FormField>
+            <FormField id="setup-smtp-password" label={t("settings.smtpPassword")}>
+              <Input
+                type="password"
+                value={form.smtpPassword}
+                onChange={(event) => onChange("smtpPassword", event.target.value)}
+                autoComplete="new-password"
+              />
+            </FormField>
+            <FormField id="setup-smtp-from" label={t("settings.smtpFrom")}>
+              <Input
+                type="email"
+                value={form.smtpFrom}
+                onChange={(event) => onChange("smtpFrom", event.target.value)}
+              />
+            </FormField>
+            <FormField id="setup-smtp-starttls" label={t("settings.smtpStartTls")}>
+              <Checkbox
                 checked={form.smtpStartTls}
                 onChange={(event) => onChange("smtpStartTls", event.target.checked)}
               />
-              <span>{t("settings.smtpStartTls")}</span>
-            </label>
-          </div>
+            </FormField>
+          </WorkspaceFields>
         ) : null}
-      </section>
+      </WorkspaceSection>
 
-      <div className="row">
-        <button type="button" className="btn" onClick={onBack}>
-          {t("common.back")}
-        </button>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={onComplete}
-          disabled={completing || !canSubmit}
-        >
+      <div className="setup-actions">
+        <Button variant="secondary" onClick={onBack}>{t("common.back")}</Button>
+        <Button busy={completing} disabled={!canSubmit} onClick={onComplete}>
           {completing ? t("setup.completing") : t("setup.complete")}
-        </button>
+        </Button>
       </div>
-    </div>
+    </>
   );
 }

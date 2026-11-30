@@ -1,25 +1,32 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { clustersApi, errorMessage } from "@/api";
 import type { Destination, UpstreamCluster } from "@/api/types";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
 import { Pagination } from "@/components/layout/Pagination";
-import { SummaryStrip } from "@/components/layout/SummaryStrip";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Skeleton } from "@/components/ui/Feedback";
+import { Input } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { hasPermission } from "@/lib/permissions";
-import { DestinationDialog } from "./DestinationDialog";
-import { UpstreamFormDialog } from "./UpstreamFormDialog";
-import { UpstreamLeaf } from "./UpstreamLeaf";
-import { UpstreamsTable } from "./UpstreamsTable";
 import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
+import { DestinationDialog } from "./DestinationDialog";
+import { UpstreamDetailView } from "./UpstreamDetailView";
+import { UpstreamFormDialog } from "./UpstreamFormDialog";
+import { UpstreamsTable } from "./UpstreamsTable";
+import "../../identity/shared/IdentityWorkspace.css";
 
 const PAGE_SIZE = 25;
+type View = { kind: "list" } | { kind: "detail"; id: string };
+type Confirm =
+  | { kind: "cluster"; cluster: UpstreamCluster }
+  | { kind: "destination"; destination: Destination };
 
 export function UpstreamsPage() {
   const { t } = useI18n();
@@ -29,47 +36,33 @@ export function UpstreamsPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [view, setView] = useState<View>({ kind: "list" });
   const [form, setForm] = useState<{ cluster: UpstreamCluster | null } | null>(null);
-  const [destinationForm, setDestinationForm] = useState<{ destination: Destination | null } | null>(
-    null,
-  );
-  const [confirm, setConfirm] = useState<
-    { kind: "cluster"; cluster: UpstreamCluster } | { kind: "destination"; destination: Destination } | null
-  >(null);
+  const [destinationForm, setDestinationForm] = useState<{ destination: Destination | null } | null>(null);
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const listScroll = useRef(0);
+  const moveFocus = useRef(false);
+  const returnTargetId = useRef<string | null>(null);
   const debounced = useDebouncedValue(search.trim(), 250);
   const canWrite = hasPermission(user, "gateway.write");
 
   const list = useQuery({
     queryKey: ["gateway-clusters", scope.depId, debounced, page],
-    queryFn: () =>
-      clustersApi.list(scope.depId!, { search: debounced || undefined, page, pageSize: PAGE_SIZE }),
+    queryFn: () => clustersApi.list(scope.depId!, {
+      search: debounced || undefined,
+      page,
+      pageSize: PAGE_SIZE,
+    }),
     enabled: Boolean(scope.depId),
     placeholderData: keepPreviousData,
   });
 
-  useEffect(() => {
-    setPage(1);
-    setSelectedId(null);
-  }, [scope.depId]);
-
-  const rows = list.data?.items ?? [];
-
-  useEffect(() => {
-    if (rows.length === 0) {
-      setSelectedId(null);
-      return;
-    }
-
-    if (!selectedId || !rows.some((row) => row.id === selectedId)) {
-      setSelectedId(rows[0].id);
-    }
-  }, [rows, selectedId]);
-
+  const detailId = view.kind === "detail" ? view.id : null;
   const detail = useQuery({
-    queryKey: ["gateway-cluster", selectedId],
-    queryFn: () => clustersApi.get(selectedId!),
-    enabled: Boolean(selectedId),
+    queryKey: ["gateway-cluster", detailId],
+    queryFn: () => clustersApi.get(detailId!),
+    enabled: Boolean(detailId),
   });
 
   const invalidate = () => {
@@ -80,121 +73,124 @@ export function UpstreamsPage() {
   };
 
   const remove = useMutation({
-    mutationFn: () =>
-      confirm?.kind === "cluster"
-        ? clustersApi.remove(confirm.cluster.id)
-        : clustersApi.removeDestination((confirm as { destination: Destination }).destination.id),
+    mutationFn: () => confirm?.kind === "cluster"
+      ? clustersApi.remove(confirm.cluster.id)
+      : clustersApi.removeDestination((confirm as { destination: Destination }).destination.id),
     onSuccess: () => {
-      notify(
-        "success",
-        t(
-          confirm?.kind === "cluster"
-            ? "gateway.upstreams.deleted"
-            : "gateway.upstreams.destinationDeleted",
-        ),
-      );
+      notify("success", t(confirm?.kind === "cluster"
+        ? "gateway.upstreams.deleted"
+        : "gateway.upstreams.destinationDeleted"));
+      const wasCluster = confirm?.kind === "cluster";
       setConfirm(null);
       invalidate();
+      if (wasCluster && view.kind === "detail") move({ kind: "list" });
     },
     onError: (err) => notify("error", errorMessage(err)),
   });
 
+  useLayoutEffect(() => {
+    if (!moveFocus.current || !pane.current) return;
+    moveFocus.current = false;
+    const main = pane.current.closest("main");
+    if (main) main.scrollTop = view.kind === "list" ? listScroll.current : 0;
+    const target = view.kind === "list" && returnTargetId.current
+      ? document.getElementById(returnTargetId.current) : null;
+    (target ?? pane.current).focus({ preventScroll: true });
+  }, [view]);
+
+  function move(next: View) {
+    const main = pane.current?.closest("main");
+    if (view.kind === "list" && next.kind !== "list") listScroll.current = main?.scrollTop ?? 0;
+    moveFocus.current = true;
+    setView(next);
+  }
+
+  function openDetail(id: string) {
+    returnTargetId.current = `upstream-${id}`;
+    move({ kind: "detail", id });
+  }
+
+  if (!scope.depId) {
+    return (
+      <div className="identity-workspace">
+        <WorkspaceHeading title={t("gateway.upstreams.title")} description={t("gateway.upstreams.subtitle")} />
+        {scope.loading ? <Skeleton label={t("common.loading")} /> : <GatewayScopeEmpty />}
+      </div>
+    );
+  }
+
+  const rows = list.data?.items ?? [];
   const totalDestinations = rows.reduce((sum, row) => sum + row.destinations.length, 0);
   const activeDestinations = rows.reduce(
     (sum, row) => sum + row.destinations.filter((item) => item.enabled).length,
     0,
   );
+  const summary = [
+    { label: t("gateway.upstreams.title"), value: list.data?.total ?? "—" },
+    { label: t("gateway.upstreams.destinations.title"), value: totalDestinations },
+    { label: t("status.active"), value: activeDestinations },
+    { label: t("status.disabled"), value: totalDestinations - activeDestinations },
+  ];
 
   return (
-    <div className="page">
-      <PageHeader
-        title={t("gateway.upstreams.title")}
-        subtitle={t("gateway.upstreams.subtitle")}
-        actions={
-          canWrite && scope.depId ? (
-            <button type="button" className="btn btn-primary" onClick={() => setForm({ cluster: null })}>
-              <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
-              {t("gateway.upstreams.new")}
-            </button>
-          ) : null
-        }
-      />
-
-      <SummaryStrip
-        items={[
-          { label: t("gateway.upstreams.title"), value: list.data?.total ?? "—" },
-          { label: t("gateway.upstreams.destinations.title"), value: totalDestinations },
-          { label: t("status.active"), value: activeDestinations },
-          { label: t("status.disabled"), value: totalDestinations - activeDestinations },
-        ]}
-      />
-
-      <div className="page-body">
-        <section className="list-card" aria-label={t("gateway.upstreams.title")}>
-          {!scope.depId ? (
-            <GatewayScopeEmpty />
-          ) : (
-            <>
-              <div className="table-toolbar">
-                <label className="field field-search">
-                  <span className="sr-only">{t("common.search")}</span>
-                  <input
-                    type="search"
-                    value={search}
-                    onChange={(event) => {
-                      setSearch(event.target.value);
-                      setPage(1);
-                    }}
-                    placeholder={t("common.search")}
-                  />
-                </label>
-                <span className="toolbar-count tnum">
-                  {list.data?.total ?? 0} {t("gateway.upstreams.title")}
-                </span>
-              </div>
-
-              {list.isLoading && rows.length === 0 ? (
-                <div className="loading-block">
-                  <span className="spinner" aria-hidden="true" />
-                  {t("common.loading")}
-                </div>
-              ) : (
-                <UpstreamsTable rows={rows} selectedId={selectedId} onSelect={setSelectedId} />
-              )}
-
-              <footer className="list-foot">
-                <span className="tnum">
-                  {t("common.total")} {list.data?.total ?? 0}
-                </span>
-                <Pagination
-                  page={page}
-                  pageSize={PAGE_SIZE}
-                  total={list.data?.total ?? 0}
-                  onPage={setPage}
-                />
-              </footer>
-            </>
-          )}
-        </section>
-
-        {detail.data ? (
-          <UpstreamLeaf
+    <div className="identity-workspace" ref={pane} tabIndex={-1}>
+      {view.kind === "detail" ? (
+        detail.isError ? (
+          <div className="f-load-error" role="alert">
+            <h2>{t("gateway.upstreams.loadError")}</h2>
+            <p>{t("common.loadFailed")}</p>
+            <Button size="small" onClick={() => { void detail.refetch(); }}>{t("common.retry")}</Button>
+          </div>
+        ) : detail.data ? (
+          <UpstreamDetailView
             key={detail.data.id}
             cluster={detail.data}
             canWrite={canWrite}
+            onBack={() => move({ kind: "list" })}
             onEdit={() => setForm({ cluster: detail.data })}
             onDelete={() => setConfirm({ kind: "cluster", cluster: detail.data })}
             onAddDestination={() => setDestinationForm({ destination: null })}
             onEditDestination={(destination) => setDestinationForm({ destination })}
             onDeleteDestination={(destination) => setConfirm({ kind: "destination", destination })}
           />
-        ) : (
-          <aside className="leaf leaf-empty">
-            <h2>{t("gateway.upstreams.empty")}</h2>
-            <p>{t("gateway.upstreams.emptyHint")}</p>
-          </aside>
-        )}
-      </div>
+        ) : <Skeleton label={t("common.loading")} />
+      ) : (
+        <>
+          <WorkspaceHeading
+            title={t("gateway.upstreams.title")}
+            description={t("gateway.upstreams.subtitle")}
+            actions={canWrite && (
+              <Button variant="primary" onClick={() => setForm({ cluster: null })}>
+                <Plus size={17} aria-hidden="true" />{t("gateway.upstreams.new")}
+              </Button>
+            )}
+          />
+          <dl className="f-summary">
+            {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
+          </dl>
+          <div className="identity-toolbar">
+            <Input type="search" value={search} placeholder={t("common.search")}
+              aria-label={t("common.search")}
+              onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
+            <span className="identity-toolbar-count">{list.data?.total ?? 0} {t("gateway.upstreams.title")}</span>
+          </div>
+          <section aria-label={t("gateway.upstreams.title")} aria-busy={list.isFetching}>
+            <UpstreamsTable rows={rows} onSelect={openDetail} />
+            {list.isError && rows.length === 0 ? (
+              <div className="f-load-error" role="alert">
+                <h2>{t("gateway.upstreams.loadError")}</h2>
+                <p>{t("common.loadFailed")}</p>
+                <Button size="small" onClick={() => { void list.refetch(); }}>{t("common.retry")}</Button>
+              </div>
+            ) : null}
+            {list.data && list.data.total > PAGE_SIZE && (
+              <div className="identity-list-foot">
+                <Pagination page={page} pageSize={PAGE_SIZE} total={list.data.total} onPage={setPage} />
+              </div>
+            )}
+          </section>
+        </>
+      )}
 
       {form && scope.depId ? (
         <UpstreamFormDialog
@@ -203,8 +199,8 @@ export function UpstreamsPage() {
           onClose={() => setForm(null)}
           onSaved={(saved) => {
             setForm(null);
-            setSelectedId(saved.id);
             invalidate();
+            move({ kind: "detail", id: saved.id });
           }}
         />
       ) : null}
@@ -224,11 +220,9 @@ export function UpstreamsPage() {
       {confirm ? (
         <ConfirmDialog
           title={t("common.delete")}
-          message={t(
-            confirm.kind === "cluster"
-              ? "gateway.upstreams.deleteConfirm"
-              : "gateway.upstreams.destinations.deleteConfirm",
-          )}
+          message={t(confirm.kind === "cluster"
+            ? "gateway.upstreams.deleteConfirm"
+            : "gateway.upstreams.destinations.deleteConfirm")}
           busy={remove.isPending}
           onConfirm={() => remove.mutate()}
           onClose={() => setConfirm(null)}

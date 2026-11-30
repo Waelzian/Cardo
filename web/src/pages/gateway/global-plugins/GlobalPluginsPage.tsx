@@ -1,12 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, errorMessage, globalPluginsApi, pluginMetadataApi } from "@/api";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { WorkspaceHeading, WorkspaceSection } from "@/components/layout/FocusWorkspace";
+import { Button } from "@/components/ui/Button";
+import { EmptyState, Skeleton, StatusBadge } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { hasPermission } from "@/lib/permissions";
+import { formatDateTime } from "@/lib/format";
 import { PluginEditor, toPluginPayload } from "../shared/plugins/PluginEditor";
 import {
   filterByPosition,
@@ -16,12 +19,12 @@ import {
 import { useDeploymentPlugins } from "../shared/plugins/useDeploymentPlugins";
 import { shortHash } from "../shared/gatewayFormat";
 import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
-import { GlobalPluginsLeaf } from "./GlobalPluginsLeaf";
 import { GlobalPluginsNav, type GlobalPluginsSection } from "./GlobalPluginsNav";
 import { PluginMetadataSection } from "./PluginMetadataSection";
+import "../../identity/shared/IdentityWorkspace.css";
 
 export function GlobalPluginsPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { notify } = useToast();
   const { user } = useSession();
   const scope = useDeploymentScope();
@@ -49,14 +52,10 @@ export function GlobalPluginsPage() {
     useDeploymentPlugins(scope.depId);
 
   useEffect(() => {
-    if (!scope.depId || !global.data) {
-      return;
-    }
+    if (!scope.depId || !global.data) return;
 
     const key = `${scope.depId}:${global.data.updatedAt}`;
-    if (loadedKey.current === key) {
-      return;
-    }
+    if (loadedKey.current === key) return;
 
     loadedKey.current = key;
     setValue((global.data.plugins as PluginValues | undefined) ?? {});
@@ -70,16 +69,14 @@ export function GlobalPluginsPage() {
     ? {}
     : unavailableConfigured(value, [...typed, ...schemaPlugins], context);
   const hasUnavailable = Object.keys(unavailable).length > 0;
-  const deploymentName =
-    scope.deployments.find((item) => item.id === scope.depId)?.name ?? "—";
+  const deploymentName = scope.deployments.find((item) => item.id === scope.depId)?.name ?? "—";
 
   const save = useMutation({
-    mutationFn: () =>
-      globalPluginsApi.save(scope.depId!, {
-        plugins: toPluginPayload(value),
-        clearPluginSecrets: clearSecrets,
-        version,
-      }),
+    mutationFn: () => globalPluginsApi.save(scope.depId!, {
+      plugins: toPluginPayload(value),
+      clearPluginSecrets: clearSecrets,
+      version,
+    }),
     onSuccess: (saved) => {
       setVersion(saved.version ?? null);
       setServerErrors(null);
@@ -105,22 +102,16 @@ export function GlobalPluginsPage() {
   );
 
   return (
-    <div className="page">
-      <PageHeader
+    <div className="identity-workspace">
+      <WorkspaceHeading
         title={t("gateway.globalPlugins.title")}
-        subtitle={t("gateway.globalPlugins.subtitle")}
-        actions={
-          section === "plugins" && canWrite && scope.depId ? (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => save.mutate()}
-              disabled={save.isPending || jsonErrors || !loaded || pluginsLoading || hasUnavailable}
-            >
-              {save.isPending ? t("common.saving") : t("common.save")}
-            </button>
-          ) : null
-        }
+        description={t("gateway.globalPlugins.subtitle")}
+        actions={section === "plugins" && canWrite && scope.depId ? (
+          <Button variant="primary" onClick={() => save.mutate()} busy={save.isPending}
+            disabled={jsonErrors || !loaded || pluginsLoading || hasUnavailable}>
+            {save.isPending ? t("common.saving") : t("common.save")}
+          </Button>
+        ) : null}
       />
 
       <GlobalPluginsNav
@@ -145,99 +136,72 @@ export function GlobalPluginsPage() {
           error={metadata.error}
           canWrite={canWrite}
         />
+      ) : !scope.depId ? (
+        scope.loading ? <Skeleton label={t("common.loading")} /> : <GatewayScopeEmpty />
       ) : (
-        <div className="page-body">
-        <section className="list-card" aria-label={t("gateway.globalPlugins.title")}>
-          {!scope.depId ? (
-            <GatewayScopeEmpty />
+        <>
+          <div className="identity-toolbar">
+            <span className="mono">{deploymentName}</span>
+            <StatusBadge>{shortHash(catalog?.catalogHash)}</StatusBadge>
+            <span className="f-muted">{t("gateway.globalPlugins.positionFilter")}</span>
+            <span className="identity-toolbar-count">{configured}</span>
+          </div>
+
+          {global.isError ? (
+            <div className="f-load-error" role="alert">
+              <h2>{t("gateway.globalPlugins.loadError")}</h2>
+              <p>{errorMessage(global.error)}</p>
+              <Button size="small" onClick={() => { void global.refetch(); }}>{t("common.retry")}</Button>
+            </div>
+          ) : !loaded || pluginsLoading ? (
+            <Skeleton label={t("common.loading")} lines={5} />
+          ) : canWrite ? (
+            <div>
+              <PluginEditor
+                typed={typed}
+                schemaPlugins={schemaPlugins}
+                schemas={httpSchemas}
+                value={value}
+                onChange={setValue}
+                onJsonErrorChange={setJsonErrors}
+                context={context}
+                unavailable={unavailable}
+                catalog={{ loading: pluginsLoading, error: pluginsError, probed }}
+                emptyLabel={t("gateway.globalPlugins.nothingAvailable")}
+                serverErrors={serverErrors}
+                onClearSecretsChange={setClearSecrets}
+              />
+            </div>
+          ) : configured === 0 ? (
+            <EmptyState title={t("gateway.globalPlugins.none")} description={t("gateway.globalPlugins.readOnly")} />
           ) : (
-            <>
-              <div className="table-toolbar">
-                <span className="cell-strong">{deploymentName}</span>
-                <span className="tag tag--dim tnum">
-                  {shortHash(catalog?.catalogHash)}
-                </span>
-                <span className="toolbar-count tnum">
-                  {t("gateway.globalPlugins.positionFilter")}
-                </span>
-              </div>
-
-              <div
-                className={
-                  canWrite && loaded && !pluginsLoading && !global.isError
-                    ? "plugin-page plugin-page--fill"
-                    : "plugin-page"
-                }
-              >
-                {global.isError ? (
-                  <p className="hint">{errorMessage(global.error)}</p>
-                ) : !loaded ? (
-                  <div className="loading-block">
-                    <span className="spinner" aria-hidden="true" />
-                    {t("common.loading")}
-                  </div>
-                ) : pluginsLoading ? (
-                  <div className="loading-block">
-                    <span className="spinner" aria-hidden="true" />
-                    {t("common.loading")}
-                  </div>
-                ) : canWrite ? (
-                  <PluginEditor
-                    typed={typed}
-                    schemaPlugins={schemaPlugins}
-                    schemas={httpSchemas}
-                    value={value}
-                    onChange={setValue}
-                    onJsonErrorChange={setJsonErrors}
-                    context={context}
-                    unavailable={unavailable}
-                    catalog={{ loading: pluginsLoading, error: pluginsError, probed }}
-                    emptyLabel={t("gateway.globalPlugins.nothingAvailable")}
-                    serverErrors={serverErrors}
-                    onClearSecretsChange={setClearSecrets}
-                  />
-                ) : configured === 0 ? (
-                  <p className="hint">{t("gateway.globalPlugins.none")}</p>
-                ) : (
-                  <>
-                    <p className="hint">{t("gateway.globalPlugins.readOnly")}</p>
-                    <ul className="leaf-refs">
-                      {Object.keys(value).map((plugin) => (
-                        <li key={plugin} className="ref ref--medium">
-                          <i aria-hidden="true" />
-                          <span>{plugin}</span>
-                          <b>{Object.keys(value[plugin] ?? {}).length}</b>
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-              </div>
-
-              <footer className="list-foot">
-                <span>{t("gateway.globalPlugins.probeHint")}</span>
-                <span className="tnum">{configured}</span>
-              </footer>
-            </>
+            <ul className="identity-list">
+              {Object.keys(value).map((plugin) => (
+                <li key={plugin}>
+                  <span className="mono">{plugin}</span>
+                  <b>{Object.keys(value[plugin] ?? {}).length}</b>
+                </li>
+              ))}
+            </ul>
           )}
-        </section>
 
-        {scope.depId ? (
-          <GlobalPluginsLeaf
-            deploymentName={deploymentName}
-            data={global.data ?? null}
-            catalog={catalog}
-            typedCount={typed.length}
-            schemaCount={schemaPlugins.length}
-            canWrite={canWrite}
-          />
-        ) : (
-          <aside className="leaf leaf-empty">
-            <h2>{t("gateway.globalPlugins.title")}</h2>
-            <p>{t("gateway.globalPlugins.noDeployment")}</p>
-          </aside>
-        )}
-        </div>
+          <WorkspaceSection title={t("gateway.globalPlugins.configuredTitle")}>
+            <dl className="f-meta">
+              <div><dt>{t("gateway.globalPlugins.catalogHash")}</dt><dd className="mono">{shortHash(catalog?.catalogHash)}</dd></div>
+              <div><dt>{t("gateway.globalPlugins.catalogUpdated")}</dt><dd>{formatDateTime(catalog?.updatedAt, lang)}</dd></div>
+              <div><dt>{t("gateway.globalPlugins.typedAvailable")}</dt><dd>{typed.length}</dd></div>
+              <div><dt>{t("gateway.globalPlugins.schemaAvailable")}</dt><dd>{schemaPlugins.length}</dd></div>
+              <div><dt>{t("gateway.routes.pluginsTitle")}</dt><dd>{configured}</dd></div>
+              <div><dt>{t("common.updated")}</dt><dd>{updatedAt ? formatDateTime(updatedAt, lang) : "—"}</dd></div>
+            </dl>
+            <p className="f-field__hint">{t("gateway.globalPlugins.systemHint")}</p>
+            {catalog && catalog.rejected.length > 0 ? (
+              <p className="f-field__hint">{t("gateway.globalPlugins.rejected")}: {catalog.rejected.join(", ")}</p>
+            ) : null}
+          </WorkspaceSection>
+
+          <p className="f-field__hint">{t("gateway.globalPlugins.probeHint")}</p>
+        </>
       )}
     </div>
   );

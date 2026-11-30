@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { certificatesApi, clustersApi, errorMessage, fieldError } from "@/api";
 import type { UpstreamCluster } from "@/api/types";
+import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -69,21 +70,15 @@ export function UpstreamFormDialog({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button
+            variant="primary"
             onClick={() => mutation.mutate()}
-            disabled={
-              mutation.isPending
-              || clientCertInvalid
-              || isUpstreamFormInvalid(state, cluster?.hasTlsCaCerts)
-            }
+            busy={mutation.isPending}
+            disabled={clientCertInvalid || isUpstreamFormInvalid(state, cluster?.hasTlsCaCerts)}
           >
             {mutation.isPending ? t("common.saving") : t("common.save")}
-          </button>
+          </Button>
         </>
       }
     >

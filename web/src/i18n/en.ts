@@ -63,6 +63,7 @@ export const en: Dictionary = {
   "common.download": "Export",
   "common.invite": "Invite",
   "common.revoke": "Revoke",
+  "common.revoked": "Revoked",
   "common.rotate": "Rotate",
   "common.assign": "Assign",
   "common.permissions": "Permissions",
@@ -85,6 +86,7 @@ export const en: Dictionary = {
   "common.unsaved": "You have unsaved changes.",
 
   "nav.primary": "Primary",
+  "nav.skipToContent": "Skip to main content",
   "nav.overview": "Overview",
   "nav.identity": "Identity",
   "nav.platform": "Platform",
@@ -128,6 +130,9 @@ export const en: Dictionary = {
   "auth.userName": "Username",
   "auth.password": "Password",
   "auth.signIn": "Sign in",
+  "auth.authorizationLoginSubtitle": "Sign in with your organization account to continue to the requesting application.",
+  "accounts.authorizationSubtitle": "Choose the account to use for the requesting application.",
+  "accounts.continue": "Continue with this account",
   "auth.signingIn": "Signing in…",
   "auth.usePasskey": "Use a passkey",
   "auth.passkeyUnsupported": "This browser does not support passkeys.",
@@ -307,7 +312,8 @@ export const en: Dictionary = {
   "stepUp.enrollTitle": "Bind an authenticator first",
   "stepUp.enrollHint": "This action requires multi-factor authentication. Bind an authenticator to continue.",
   "stepUp.bind": "Bind authenticator",
-  "stepUp.boundNext": "Bound. Enter a new code to finish verification.",
+  "stepUp.reauthHint": "Confirm it is you before binding an authenticator.",
+  "stepUp.reauthContinue": "Verify and continue binding",
   "stepUp.window": "Verification is valid for {minutes} minutes.",
 
   "users.title": "Users",
@@ -370,6 +376,8 @@ export const en: Dictionary = {
   "users.viewDetails": "Open full record",
   "users.empty": "No matching users.",
   "users.emptyHint": "Adjust the filters, or clear the search and try again.",
+  "users.backToList": "Back to users",
+  "users.loadError": "Could not load users",
 
   "groups.title": "Groups",
   "groups.subtitle": "Organize users by team or responsibility and assign roles through groups.",
@@ -392,6 +400,8 @@ export const en: Dictionary = {
   "groups.summary.members": "Total members",
   "groups.summary.withMembers": "With members",
   "groups.summary.empty": "Empty",
+  "groups.backToList": "Back to groups",
+  "groups.loadError": "Could not load groups",
 
   "roles.title": "Roles",
   "roles.subtitle": "Roles bundle platform permissions and are assigned to users or groups.",
@@ -416,6 +426,8 @@ export const en: Dictionary = {
   "roles.summary.builtin": "Built-in",
   "roles.summary.custom": "Custom",
   "roles.summary.assignments": "User assignments",
+  "roles.backToList": "Back to roles",
+  "roles.loadError": "Could not load roles",
 
   "clients.title": "Clients",
   "clients.subtitle": "OIDC applications, their redirects, secrets, and allowed scopes.",
@@ -465,6 +477,8 @@ export const en: Dictionary = {
   "clients.summary.disabled": "Disabled",
   "clients.summary.offline": "Offline allowed",
   "clients.summary.page": "This page",
+  "clients.backToList": "Back to clients",
+  "clients.loadError": "Could not load clients",
   "clients.selectResources": "Select resources",
   "clients.selectScopes": "Select scopes",
   "clients.readOnlyId": "The Client ID cannot be changed after creation.",
@@ -504,6 +518,8 @@ export const en: Dictionary = {
   "resources.summary.enabled": "Enabled",
   "resources.summary.scopes": "Total scopes",
   "resources.summary.clients": "Client references",
+  "resources.backToList": "Back to resources",
+  "resources.loadError": "Could not load resources",
 
   "scopes.title": "Scopes",
   "scopes.subtitle": "Every platform and resource scope.",
@@ -521,6 +537,7 @@ export const en: Dictionary = {
   "scopes.summary.platform": "Platform",
   "scopes.summary.resource": "Resource",
   "scopes.summary.builtin": "Built-in",
+  "scopes.loadError": "Could not load scopes",
 
   "keys.title": "Signing keys",
   "keys.subtitle": "OIDC token signing keys and rotation state.",
@@ -542,9 +559,11 @@ export const en: Dictionary = {
   "keys.summary.active": "In use",
   "keys.summary.next": "Next",
   "keys.summary.retired": "Retired",
+  "keys.loadError": "Could not load signing keys",
 
   "settings.title": "Settings",
   "settings.subtitle": "Platform identity, security policy, and OIDC token parameters.",
+  "settings.loadError": "Could not load platform settings",
   "settings.tabPlatform": "Platform",
   "settings.tabSecurity": "Security",
   "settings.tabOidc": "OIDC",
@@ -705,5 +724,7 @@ export const en: Dictionary = {
 
   "notFound.title": "Page not found",
   "notFound.body": "There is no page at this address.",
+  "notFound.forbiddenTitle": "Access denied",
+  "notFound.forbiddenBody": "This account does not have permission to view this page. Go back to a page you can access, or contact an administrator.",
   ...gatewayEn,
 };

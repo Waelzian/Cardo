@@ -3,14 +3,14 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { authApi, errorMessage, fieldError, setupApi } from "@/api";
 import type { SetupStatus, SmtpSettingsInput } from "@/api/types";
-import { LoadingBlock } from "@/components/layout/Field";
-import { PortalShell } from "@/components/portal/PortalShell";
+import { FocusPortalShell, FocusTask } from "@/components/portal/FocusTask";
 import { useI18n } from "@/i18n/I18nProvider";
 import { SetupAdminStep } from "./SetupAdminStep";
 import { SetupDatabaseStep } from "./SetupDatabaseStep";
 import { SetupPlatformStep } from "./SetupPlatformStep";
 import { SetupSteps } from "./SetupSteps";
 import type { SetupFieldErrors, SetupFormChange, SetupFormState } from "./setupTypes";
+import "./setup.css";
 
 export function SetupPage() {
   const { t } = useI18n();
@@ -105,33 +105,44 @@ export function SetupPage() {
     },
   });
 
+  const loginLink = <Link className="f-task-quiet" to="/login">{t("setup.goToLogin")}</Link>;
+
   if (status.isLoading) {
     return (
-      <PortalShell title={t("setup.title")}>
-        <LoadingBlock label={t("common.loading")} />
-      </PortalShell>
+      <FocusPortalShell>
+        <FocusTask title={t("setup.title")}>
+          <p className="f-task-note" role="status">{t("common.loading")}</p>
+        </FocusTask>
+      </FocusPortalShell>
     );
   }
 
-  if (status.data?.initialized && !done) {
+  if (status.isError) {
     return (
-      <PortalShell
-        title={t("setup.title")}
-        footer={<Link className="link-button" to="/login">{t("setup.goToLogin")}</Link>}
-      >
-        <div className="notice">{t("setup.alreadyInitialized")}</div>
-      </PortalShell>
+      <FocusPortalShell>
+        <FocusTask
+          title={t("setup.title")}
+          actions={(
+            <button type="button" className="f-task-quiet" onClick={() => { void status.refetch(); }}>
+              {t("common.retry")}
+            </button>
+          )}
+        >
+          <p className="f-task-alert" role="alert">{errorMessage(status.error)}</p>
+        </FocusTask>
+      </FocusPortalShell>
     );
   }
 
-  if (done) {
+  if ((status.data?.initialized && !done) || done) {
     return (
-      <PortalShell
-        title={t("setup.title")}
-        footer={<Link className="link-button" to="/login">{t("setup.goToLogin")}</Link>}
-      >
-        <div className="notice">{t("setup.success")}</div>
-      </PortalShell>
+      <FocusPortalShell>
+        <FocusTask title={t("setup.title")} actions={loginLink}>
+          <p className="f-notice" role="status">
+            {done ? t("setup.success") : t("setup.alreadyInitialized")}
+          </p>
+        </FocusTask>
+      </FocusPortalShell>
     );
   }
 
@@ -147,55 +158,57 @@ export function SetupPage() {
   };
 
   return (
-    <PortalShell
-      title={t("setup.title")}
-      subtitle={t("setup.subtitle")}
-      wide
-      footer={<span>{t("setup.finishHint")}</span>}
-    >
-      <SetupSteps step={step} />
+    <FocusPortalShell wide>
+      <div className="f-portal-page setup-page">
+        <header className="setup-heading">
+          <h1>{t("setup.title")}</h1>
+          <p>{t("setup.subtitle")}</p>
+        </header>
 
-      {error && !hasFieldErrors(errors) ? (
-        <div className="notice notice--error" role="alert" style={{ marginBottom: 14 }}>
-          {errorMessage(error)}
-        </div>
-      ) : null}
+        <SetupSteps step={step} />
 
-      {step === 1 ? (
-        <SetupDatabaseStep
-          status={status.data}
-          tested={tested}
-          testError={testError}
-          testing={testDatabase.isPending}
-          onTest={() => testDatabase.mutate()}
-          onNext={() => setStep(2)}
-        />
-      ) : null}
+        {error && !hasFieldErrors(errors) ? (
+          <p className="f-task-alert setup-error" role="alert">{errorMessage(error)}</p>
+        ) : null}
 
-      {step === 2 ? (
-        <SetupPlatformStep
-          form={form}
-          errors={errors}
-          valid={isOrigin(form.publicBaseUrl)}
-          onChange={change}
-          onBack={() => setStep(1)}
-          onNext={() => setStep(3)}
-        />
-      ) : null}
+        {step === 1 ? (
+          <SetupDatabaseStep
+            status={status.data}
+            tested={tested}
+            testError={testError}
+            testing={testDatabase.isPending}
+            onTest={() => testDatabase.mutate()}
+            onNext={() => setStep(2)}
+          />
+        ) : null}
 
-      {step === 3 ? (
-        <SetupAdminStep
-          form={form}
-          errors={errors}
-          minLength={minLength}
-          passwordValid={passwordValid}
-          completing={complete.isPending}
-          onChange={change}
-          onBack={() => setStep(2)}
-          onComplete={() => complete.mutate()}
-        />
-      ) : null}
-    </PortalShell>
+        {step === 2 ? (
+          <SetupPlatformStep
+            form={form}
+            errors={errors}
+            valid={isOrigin(form.publicBaseUrl)}
+            onChange={change}
+            onBack={() => setStep(1)}
+            onNext={() => setStep(3)}
+          />
+        ) : null}
+
+        {step === 3 ? (
+          <SetupAdminStep
+            form={form}
+            errors={errors}
+            minLength={minLength}
+            passwordValid={passwordValid}
+            completing={complete.isPending}
+            onChange={change}
+            onBack={() => setStep(2)}
+            onComplete={() => complete.mutate()}
+          />
+        ) : null}
+
+        <p className="f-workspace-footer">{t("setup.finishHint")}</p>
+      </div>
+    </FocusPortalShell>
   );
 }
 

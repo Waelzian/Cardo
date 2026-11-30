@@ -1,4 +1,5 @@
 import type { GatewayApplication } from "@/api/types";
+import { Input, Select } from "@/components/ui/FormControls";
 import { useI18n } from "@/i18n/I18nProvider";
 
 export function RoutesToolbar({
@@ -23,41 +24,28 @@ export function RoutesToolbar({
   const { t } = useI18n();
 
   return (
-    <div className="table-toolbar">
-      <label className="field field-search">
+    <div className="routes-toolbar">
+      <label>
         <span className="sr-only">{t("common.search")}</span>
-        <input
-          type="search"
-          value={search}
-          onChange={(event) => onSearch(event.target.value)}
-          placeholder={t("gateway.routes.searchPlaceholder")}
-        />
+        <Input type="search" value={search} onChange={(event) => onSearch(event.target.value)}
+          placeholder={t("gateway.routes.searchPlaceholder")} />
       </label>
-
-      <label className="field">
+      <label>
         <span className="sr-only">{t("gateway.routes.form.application")}</span>
-        <select value={applicationId} onChange={(event) => onApplicationId(event.target.value)}>
+        <Select value={applicationId} onChange={(event) => onApplicationId(event.target.value)}>
           <option value="all">{t("gateway.routes.filter.allApplications")}</option>
-          {applications.map((application) => (
-            <option key={application.id} value={application.id}>
-              {application.name}
-            </option>
-          ))}
-        </select>
+          {applications.map((application) => <option key={application.id} value={application.id}>{application.name}</option>)}
+        </Select>
       </label>
-
-      <label className="field">
+      <label>
         <span className="sr-only">{t("gateway.routes.form.kind")}</span>
-        <select value={kind} onChange={(event) => onKind(event.target.value)}>
+        <Select value={kind} onChange={(event) => onKind(event.target.value)}>
           <option value="all">{t("gateway.routes.filter.allKinds")}</option>
           <option value="http">{t("gateway.routes.kind.http")}</option>
           <option value="stream">{t("gateway.routes.kind.stream")}</option>
-        </select>
+        </Select>
       </label>
-
-      <span className="toolbar-count tnum">
-        {total} {t("gateway.routes.title")}
-      </span>
+      <span className="routes-toolbar-count tnum">{t("common.total")} {total}</span>
     </div>
   );
 }

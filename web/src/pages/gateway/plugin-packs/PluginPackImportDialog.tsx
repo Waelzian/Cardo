@@ -2,6 +2,8 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { errorMessage, pluginPacksApi } from "@/api";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { Checkbox, Textarea } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 
@@ -40,39 +42,38 @@ export function PluginPackImportDialog({
     <Modal
       title={t("gateway.pluginPacks.importTitle")}
       onClose={onClose}
+      wide
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={importPack.isPending || !manifest.trim()}
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button
+            busy={importPack.isPending}
+            disabled={!manifest.trim()}
             onClick={() => {
               setError(null);
               importPack.mutate();
             }}
           >
             {importPack.isPending ? t("common.saving") : t("gateway.pluginPacks.import")}
-          </button>
+          </Button>
         </>
       }
     >
-      <p className="hint">{t("gateway.pluginPacks.importHint")}</p>
-      <div className="field">
-        <textarea
+      <div className="f-stack">
+        <p className="f-field__hint">{t("gateway.pluginPacks.importHint")}</p>
+        <Textarea
+          className="f-control--code"
           rows={16}
-          className="tnum"
+          aria-label={t("gateway.pluginPacks.importTitle")}
           value={manifest}
           onChange={(event) => setManifest(event.target.value)}
         />
+        <label className="f-check-option">
+          <Checkbox checked={replace} onChange={(event) => setReplace(event.target.checked)} />
+          <span>{t("gateway.pluginPacks.replace")}</span>
+        </label>
+        {error ? <p className="f-notice f-notice--danger" role="alert">{error}</p> : null}
       </div>
-      <label className="checkbox">
-        <input type="checkbox" checked={replace} onChange={(event) => setReplace(event.target.checked)} />
-        {t("gateway.pluginPacks.replace")}
-      </label>
-      {error ? <p className="notice notice--error">{error}</p> : null}
     </Modal>
   );
 }

@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import { errorMessage, streamProfileApi } from "@/api";
 import type { StreamListener } from "@/api/types";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { Checkbox, Input, Select } from "@/components/ui/FormControls";
+import { Skeleton, StatusBadge } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
@@ -90,142 +93,148 @@ export function StreamProfileDialog({
     <Modal
       title={t("gateway.pluginPacks.streamTitle", { name: deploymentName })}
       onClose={onClose}
-      footer={
-        <button type="button" className="btn" onClick={onClose}>
-          {t("common.close")}
-        </button>
-      }
+      footer={<Button variant="secondary" onClick={onClose}>{t("common.close")}</Button>}
     >
-      <p className="hint">{t("gateway.pluginPacks.streamHint")}</p>
+      <div className="f-stack">
+        <p className="f-field__hint">{t("gateway.pluginPacks.streamHint")}</p>
 
-      {error ? <div className="notice notice--error">{error}</div> : null}
+        {error ? <p className="f-notice f-notice--danger" role="alert">{error}</p> : null}
 
-      <div className="form-actions" style={{ marginBottom: 12 }}>
-        <span className="tag">
-          {t(`gateway.pluginPacks.streamStatus.${profile.data?.status ?? "draft"}` as MessageKey)}
-        </span>
-        <span className="hint tnum">
-          revision {profile.data?.revision ?? 0}
-          {profile.data?.appliedRevision ? ` · applied ${profile.data.appliedRevision}` : ""}
-        </span>
-        {profile.data?.lastError ? <span className="hint">{profile.data.lastError}</span> : null}
-      </div>
+        <div className="f-dialog-actions">
+          <StatusBadge tone={profile.data?.status === "applied" ? "success" : "neutral"}>
+            {t(`gateway.pluginPacks.streamStatus.${profile.data?.status ?? "draft"}` as MessageKey)}
+          </StatusBadge>
+          <span className="f-field__hint">
+            revision {profile.data?.revision ?? 0}
+            {profile.data?.appliedRevision ? ` · applied ${profile.data.appliedRevision}` : ""}
+          </span>
+          {profile.data?.lastError ? <span className="f-field__hint">{profile.data.lastError}</span> : null}
+        </div>
 
-      {profile.isLoading ? (
-        <div className="loading-block"><span className="spinner" aria-hidden="true" />{t("common.loading")}</div>
-      ) : (
-        <div className="table-scroll">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>{t("gateway.pluginPacks.streamProtocol")}</th>
-                <th>{t("gateway.pluginPacks.streamPort")}</th>
-                <th>{t("gateway.pluginPacks.streamTls")}</th>
-                <th>{t("gateway.pluginPacks.streamPassthrough")}</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {listeners.map((listener, index) => (
-                <tr key={`${listener.protocol}-${listener.port}-${index}`}>
-                  <td>
-                    <select
-                      value={listener.protocol}
-                      disabled={!canWrite}
-                      onChange={(event) =>
-                        update(index, {
-                          protocol: event.target.value as StreamListener["protocol"],
-                          tls: false,
-                          tlsPassthrough: false,
-                        })}
-                    >
-                      <option value="tcp">TCP</option>
-                      <option value="udp">UDP</option>
-                    </select>
-                  </td>
-                  <td>
-                    <input
-                      className="tnum"
-                      type="number"
-                      min={1}
-                      max={65535}
-                      value={listener.port}
-                      disabled={!canWrite}
-                      onChange={(event) => update(index, { port: Number(event.target.value) })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      type="checkbox"
-                      checked={listener.tls}
-                      disabled={!canWrite || listener.protocol === "udp"}
-                      onChange={(event) => update(index, { tls: event.target.checked })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      type="checkbox"
-                      checked={listener.tlsPassthrough}
-                      disabled={!canWrite || listener.protocol === "udp"}
-                      onChange={(event) => update(index, { tlsPassthrough: event.target.checked })}
-                    />
-                  </td>
-                  <td className="cell-action">
-                    {canWrite ? (
-                      <button
-                        type="button"
-                        className="btn btn-small btn-quiet"
-                        onClick={() => setListeners((current) => current.filter((_, i) => i !== index))}
-                      >
-                        <Trash2 size={13} strokeWidth={1.5} aria-hidden="true" />
-                      </button>
-                    ) : null}
-                  </td>
+        {profile.isLoading ? (
+          <Skeleton label={t("common.loading")} lines={3} />
+        ) : listeners.length === 0 ? (
+          <p className="f-field__hint">{t("gateway.pluginPacks.streamAdd")}</p>
+        ) : (
+          <div className="f-resource-scroll">
+            <table className="f-resource-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t("gateway.pluginPacks.streamProtocol")}</th>
+                  <th scope="col">{t("gateway.pluginPacks.streamPort")}</th>
+                  <th scope="col">{t("gateway.pluginPacks.streamTls")}</th>
+                  <th scope="col">{t("gateway.pluginPacks.streamPassthrough")}</th>
+                  <th scope="col"><span className="sr-only">{t("common.actions")}</span></th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+              </thead>
+              <tbody>
+                {listeners.map((listener, index) => (
+                  <tr key={`${listener.protocol}-${listener.port}-${index}`}>
+                    <td>
+                      <Select
+                        aria-label={t("gateway.pluginPacks.streamProtocol")}
+                        value={listener.protocol}
+                        disabled={!canWrite}
+                        onChange={(event) =>
+                          update(index, {
+                            protocol: event.target.value as StreamListener["protocol"],
+                            tls: false,
+                            tlsPassthrough: false,
+                          })}
+                      >
+                        <option value="tcp">TCP</option>
+                        <option value="udp">UDP</option>
+                      </Select>
+                    </td>
+                    <td>
+                      <Input
+                        aria-label={t("gateway.pluginPacks.streamPort")}
+                        type="number"
+                        min={1}
+                        max={65535}
+                        value={listener.port}
+                        disabled={!canWrite}
+                        onChange={(event) => update(index, { port: Number(event.target.value) })}
+                      />
+                    </td>
+                    <td>
+                      <Checkbox
+                        aria-label={t("gateway.pluginPacks.streamTls")}
+                        checked={listener.tls}
+                        disabled={!canWrite || listener.protocol === "udp"}
+                        onChange={(event) => update(index, { tls: event.target.checked })}
+                      />
+                    </td>
+                    <td>
+                      <Checkbox
+                        aria-label={t("gateway.pluginPacks.streamPassthrough")}
+                        checked={listener.tlsPassthrough}
+                        disabled={!canWrite || listener.protocol === "udp"}
+                        onChange={(event) => update(index, { tlsPassthrough: event.target.checked })}
+                      />
+                    </td>
+                    <td>
+                      {canWrite ? (
+                        <Button
+                          size="small"
+                          variant="quiet"
+                          aria-label={t("common.remove")}
+                          onClick={() => setListeners((current) => current.filter((_, i) => i !== index))}
+                        >
+                          <Trash2 size={13} strokeWidth={1.5} aria-hidden="true" />
+                        </Button>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
-      {canWrite ? (
-        <div className="form-actions" style={{ marginTop: 12 }}>
-          <button type="button" className="btn btn-small" onClick={() => setListeners((current) => [...current, { ...empty }])}>
-            <Plus size={13} strokeWidth={1.5} aria-hidden="true" />
-            {t("gateway.pluginPacks.streamAdd")}
-          </button>
-          <button type="button" className="btn btn-small" disabled={save.isPending} onClick={() => save.mutate()}>
-            {save.isPending ? t("common.saving") : t("common.save")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary btn-small"
-            disabled={apply.isPending || profile.data?.revision === 0}
-            onClick={() => apply.mutate()}
-          >
-            {apply.isPending ? t("gateway.pluginPacks.streamApplying") : t("gateway.pluginPacks.streamApply")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-small btn-quiet"
-            disabled={rollback.isPending}
-            onClick={() => rollback.mutate()}
-          >
-            {t("gateway.pluginPacks.streamRollback")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-small btn-quiet"
-            disabled={importActual.isPending}
-            onClick={() => importActual.mutate()}
-          >
-            {t("gateway.pluginPacks.streamImport")}
-          </button>
-          <a className="btn btn-small" href={streamProfileApi.bundleUrl(deploymentId)}>
-            {t("gateway.pluginPacks.streamBundle")}
-          </a>
-        </div>
-      ) : null}
+        {canWrite ? (
+          <div className="f-dialog-actions">
+            <Button
+              size="small"
+              variant="secondary"
+              onClick={() => setListeners((current) => [...current, { ...empty }])}
+            >
+              <Plus size={13} strokeWidth={1.5} aria-hidden="true" />
+              {t("gateway.pluginPacks.streamAdd")}
+            </Button>
+            <Button size="small" variant="secondary" busy={save.isPending} onClick={() => save.mutate()}>
+              {t("common.save")}
+            </Button>
+            <Button
+              size="small"
+              busy={apply.isPending}
+              disabled={profile.data?.revision === 0}
+              onClick={() => apply.mutate()}
+            >
+              {apply.isPending ? t("gateway.pluginPacks.streamApplying") : t("gateway.pluginPacks.streamApply")}
+            </Button>
+            <Button
+              size="small"
+              variant="quiet"
+              busy={rollback.isPending}
+              onClick={() => rollback.mutate()}
+            >
+              {t("gateway.pluginPacks.streamRollback")}
+            </Button>
+            <Button
+              size="small"
+              variant="quiet"
+              busy={importActual.isPending}
+              onClick={() => importActual.mutate()}
+            >
+              {t("gateway.pluginPacks.streamImport")}
+            </Button>
+            <a className="f-button f-button--secondary f-button--small" href={streamProfileApi.bundleUrl(deploymentId)}>
+              {t("gateway.pluginPacks.streamBundle")}
+            </a>
+          </div>
+        ) : null}
+      </div>
     </Modal>
   );
 }

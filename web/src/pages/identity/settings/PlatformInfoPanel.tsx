@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { settingsApi } from "@/api";
-import { LoadingBlock } from "@/components/layout/Field";
+import { WorkspaceSection } from "@/components/layout/FocusWorkspace";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime, formatUptime } from "@/lib/format";
 
@@ -14,57 +16,33 @@ export function PlatformInfoPanel() {
   });
 
   if (info.isLoading) {
-    return <LoadingBlock label={t("common.loading")} />;
+    return <Skeleton label={t("common.loading")} lines={4} />;
   }
 
   if (!info.data) {
-    return <div className="notice notice--error">{t("common.loadFailed")}</div>;
+    return (
+      <div className="f-load-error" role="alert">
+        <p>{t("common.loadFailed")}</p>
+        <Button size="small" onClick={() => { void info.refetch(); }}>{t("common.retry")}</Button>
+      </div>
+    );
   }
 
   return (
-    <section className="section">
-      <header className="section-head">
+    <WorkspaceSection title={t("settings.tabInfo")} description={info.data.platformName}>
+      <dl className="f-meta">
+        <div><dt>{t("settings.platform")}</dt><dd>{info.data.platformName}</dd></div>
+        <div><dt>{t("settings.version")}</dt><dd>{info.data.version}</dd></div>
+        <div><dt>{t("settings.database")}</dt><dd>{info.data.databaseVersion ?? "—"}</dd></div>
+        <div><dt>{t("settings.userCount")}</dt><dd>{info.data.userCount}</dd></div>
+        <div><dt>{t("settings.uptime")}</dt><dd>{formatUptime(info.data.uptimeSeconds, lang)}</dd></div>
+        <div><dt>{t("settings.serverTime")}</dt><dd>{formatDateTime(info.data.serverTime, lang)}</dd></div>
+        <div><dt>{t("settings.initializedAt")}</dt><dd>{formatDateTime(info.data.initializedAt, lang)}</dd></div>
         <div>
-          <h2>{t("settings.tabInfo")}</h2>
-          <p>{info.data.platformName}</p>
+          <dt>{t("settings.publicBaseUrl")}</dt>
+          <dd>{info.data.publicBaseUrl ?? t("settings.publicBaseUrlMissing")}</dd>
         </div>
-      </header>
-      <div className="section-body">
-        <dl className="meta-grid">
-          <div>
-            <dt>{t("settings.platform")}</dt>
-            <dd>{info.data.platformName}</dd>
-          </div>
-          <div>
-            <dt>{t("settings.version")}</dt>
-            <dd className="tnum">{info.data.version}</dd>
-          </div>
-          <div>
-            <dt>{t("settings.database")}</dt>
-            <dd className="tnum">{info.data.databaseVersion ?? "—"}</dd>
-          </div>
-          <div>
-            <dt>{t("settings.userCount")}</dt>
-            <dd className="tnum">{info.data.userCount}</dd>
-          </div>
-          <div>
-            <dt>{t("settings.uptime")}</dt>
-            <dd className="tnum">{formatUptime(info.data.uptimeSeconds, lang)}</dd>
-          </div>
-          <div>
-            <dt>{t("settings.serverTime")}</dt>
-            <dd className="tnum">{formatDateTime(info.data.serverTime, lang)}</dd>
-          </div>
-          <div>
-            <dt>{t("settings.initializedAt")}</dt>
-            <dd className="tnum">{formatDateTime(info.data.initializedAt, lang)}</dd>
-          </div>
-          <div>
-            <dt>{t("settings.publicBaseUrl")}</dt>
-            <dd>{info.data.publicBaseUrl ?? t("settings.publicBaseUrlMissing")}</dd>
-          </div>
-        </dl>
-      </div>
-    </section>
+      </dl>
+    </WorkspaceSection>
   );
 }

@@ -48,23 +48,42 @@ function Start-Existing([string]$Name) {
 # etcd 默认匿名可写；首次启动后创建 root 用户并启用鉴权（幂等）。
 # APISIX 通过 config.yaml 的 deployment.etcd.username/password 使用同一口令。
 function Ensure-EtcdAuth([string]$Name) {
-    for ($i = 0; $i -lt 60; $i++) {
-        & $podman exec $Name etcdctl endpoint health *> $null
-        if ($LASTEXITCODE -eq 0) {
-            break
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $healthy = $false
+        for ($i = 0; $i -lt 60; $i++) {
+            $null = & $podman exec $Name etcdctl --user "root:$etcdPassword" endpoint health 2>&1
+            if ($LASTEXITCODE -eq 0) {
+                $healthy = $true
+                break
+            }
+            $null = & $podman exec $Name etcdctl endpoint health 2>&1
+            if ($LASTEXITCODE -eq 0) {
+                $healthy = $true
+                break
+            }
+            Start-Sleep -Milliseconds 500
         }
-        Start-Sleep -Milliseconds 500
-    }
+        if (-not $healthy) {
+            throw "etcd $Name 未就绪。"
+        }
 
-    $status = (& $podman exec $Name etcdctl auth status 2>$null) -join "`n"
-    if ($status -match 'Authentication Status:\s*true') {
-        return
-    }
+        $status = (& $podman exec $Name etcdctl --user "root:$etcdPassword" auth status 2>&1) -join "`n"
+        if ($status -match 'Authentication Status:\s*true') {
+            return
+        }
 
-    & $podman exec $Name etcdctl user add "root:$etcdPassword" *> $null
-    & $podman exec $Name etcdctl auth enable *> $null
-    if ($LASTEXITCODE -ne 0) {
-        throw "etcd $Name 启用鉴权失败；如数据卷已有其他 root 口令，请删除数据卷后重建。"
+        # Auth is still off: create the root user, grant the root role, then enable.
+        $null = & $podman exec $Name etcdctl user add "root:$etcdPassword" 2>&1
+        $null = & $podman exec $Name etcdctl user grant-role root root 2>&1
+        $null = & $podman exec $Name etcdctl auth enable 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            throw "etcd $Name 启用鉴权失败；如数据卷已有其他 root 口令，请删除数据卷后重建。"
+        }
+    }
+    finally {
+        $ErrorActionPreference = $previous
     }
 }
 
@@ -383,7 +402,7 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host '等待 etcd 就绪...'
 $ready = $false
 for ($i = 0; $i -lt 60; $i++) {
-    & $podman exec cardo-etcd etcdctl endpoint health *> $null
+    $null = & $podman exec cardo-etcd etcdctl --user "root:$etcdPassword" endpoint health 2>&1
     if ($LASTEXITCODE -eq 0) {
         $ready = $true
         break

@@ -1,10 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage, usersApi } from "@/api";
-import { LoadingBlock } from "@/components/layout/Field";
+import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
+import { Button } from "@/components/ui/Button";
+import { EmptyState, Skeleton } from "@/components/ui/Feedback";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
+import type { AccountSessionInfo } from "@/api/types";
 
 type Props = {
   userId: string;
@@ -33,65 +36,53 @@ export function UserSessionsDialog({ userId, userName, canRevoke, onClose }: Pro
     onError: (error) => notify("error", errorMessage(error)),
   });
 
+  const columns: ResourceColumn<AccountSessionInfo>[] = [
+    {
+      key: "device",
+      label: t("account.authMethod"),
+      rowHeader: true,
+      cell: (session) => (
+        <div className="identity-record">
+          <b>{[session.browser, session.os].filter(Boolean).join(" · ") || session.device || "—"}</b>
+          <small>{session.amr.join(", ") || session.authMethod}</small>
+        </div>
+      ),
+    },
+    { key: "ip", label: "IP", cell: (session) => session.ip ?? "—" },
+    { key: "seen", label: t("account.lastSeen"), cell: (session) => formatDateTime(session.lastSeenAt, lang) },
+    { key: "expires", label: t("common.expires"), cell: (session) => formatDateTime(session.expiresAt, lang) },
+    {
+      key: "action",
+      label: "",
+      cell: (session) => canRevoke ? (
+        <Button size="small" variant="danger" busy={revoke.isPending && revoke.variables === session.id}
+          onClick={() => revoke.mutate(session.id)}>
+          {t("account.revokeSession")}
+        </Button>
+      ) : null,
+    },
+  ];
+
   return (
     <Modal
       title={t("users.sessionsTitle")}
       description={userName}
       wide
       onClose={onClose}
-      footer={
-        <button type="button" className="btn" onClick={onClose}>
-          {t("common.close")}
-        </button>
-      }
+      footer={<Button variant="quiet" onClick={onClose}>{t("common.close")}</Button>}
     >
       {sessions.isLoading ? (
-        <LoadingBlock label={t("common.loading")} />
+        <Skeleton label={t("common.loading")} lines={4} />
+      ) : sessions.isError ? (
+        <div className="f-load-error" role="alert">
+          <p>{t("common.loadFailed")}</p>
+          <Button size="small" onClick={() => { void sessions.refetch(); }}>{t("common.retry")}</Button>
+        </div>
       ) : sessions.data && sessions.data.length > 0 ? (
-        <table className="data-table" style={{ width: "100%" }}>
-          <thead>
-            <tr>
-              <th>{t("account.authMethod")}</th>
-              <th>IP</th>
-              <th>{t("account.lastSeen")}</th>
-              <th>{t("common.expires")}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {sessions.data.map((session) => (
-              <tr key={session.id}>
-                <td>
-                  <div className="cell-primary">
-                    <b>
-                      {[session.browser, session.os].filter(Boolean).join(" · ") || session.device || "—"}
-                    </b>
-                    <span>{session.amr.join(", ") || session.authMethod}</span>
-                  </div>
-                </td>
-                <td className="tnum">{session.ip ?? "—"}</td>
-                <td className="tnum">{formatDateTime(session.lastSeenAt, lang)}</td>
-                <td className="tnum">{formatDateTime(session.expiresAt, lang)}</td>
-                <td className="cell-action">
-                  {canRevoke ? (
-                    <button
-                      type="button"
-                      className="btn btn-small btn-quiet"
-                      onClick={() => revoke.mutate(session.id)}
-                      disabled={revoke.isPending}
-                    >
-                      {t("account.revokeSession")}
-                    </button>
-                  ) : null}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ResourceTable caption={t("users.sessionsTitle")} rows={sessions.data} columns={columns}
+          rowKey={(session) => session.id} />
       ) : (
-        <p className="muted" style={{ margin: 0 }}>
-          {t("common.noResults")}
-        </p>
+        <EmptyState title={t("common.noResults")} />
       )}
     </Modal>
   );

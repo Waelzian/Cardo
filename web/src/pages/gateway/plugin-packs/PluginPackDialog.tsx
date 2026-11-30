@@ -2,8 +2,16 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { errorMessage, pluginPacksApi } from "@/api";
 import type { PluginPack } from "@/api/types";
-import { Field } from "@/components/layout/Field";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import {
+  Checkbox,
+  CheckboxGroup,
+  FormField,
+  Input,
+  Select,
+  Textarea,
+} from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 
@@ -75,113 +83,113 @@ export function PluginPackDialog({
     <Modal
       title={t(editing ? "gateway.pluginPacks.editTitle" : "gateway.pluginPacks.createTitle")}
       onClose={onClose}
+      wide
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={save.isPending || !name.trim() || !displayName.trim() || !packageVersion.trim() || positions.length === 0}
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button
+            busy={save.isPending}
+            disabled={!name.trim() || !displayName.trim() || !packageVersion.trim() || positions.length === 0}
             onClick={() => {
               setError(null);
               save.mutate();
             }}
           >
             {save.isPending ? t("common.saving") : t("common.save")}
-          </button>
+          </Button>
         </>
       }
     >
-      <div className="form-grid">
-        <Field label={t("gateway.pluginPacks.name")} htmlFor="pack-name">
-          <div className="field">
-            <input id="pack-name" value={name} disabled={editing} onChange={(event) => setName(event.target.value)} />
-          </div>
-        </Field>
-        <Field label={t("gateway.pluginPacks.displayName")} htmlFor="pack-display">
-          <div className="field">
-            <input id="pack-display" value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
-          </div>
-        </Field>
-        <Field label={t("gateway.pluginPacks.packageVersion")} htmlFor="pack-version">
-          <div className="field">
-            <input id="pack-version" value={packageVersion} onChange={(event) => setPackageVersion(event.target.value)} />
-          </div>
-        </Field>
-        <Field label={t("gateway.pluginPacks.category")} htmlFor="pack-category">
-          <div className="field">
-            <input id="pack-category" value={category} onChange={(event) => setCategory(event.target.value)} />
-          </div>
-        </Field>
-        <Field label={t("gateway.pluginPacks.versionRange")} htmlFor="pack-range">
-          <div className="field">
-            <input id="pack-range" value={versionRange} onChange={(event) => setVersionRange(event.target.value)} />
-          </div>
-        </Field>
-        <Field label={t("gateway.pluginPacks.docsUrl")} htmlFor="pack-docs">
-          <div className="field">
-            <input id="pack-docs" value={docsUrl} onChange={(event) => setDocsUrl(event.target.value)} />
-          </div>
-        </Field>
-      </div>
-
-      <Field label={t("gateway.pluginPacks.description")} htmlFor="pack-description">
-        <div className="field">
-          <textarea id="pack-description" rows={2} value={description} onChange={(event) => setDescription(event.target.value)} />
+      <div className="f-stack">
+        <div className="f-form-grid">
+          <FormField id="pack-name" label={t("gateway.pluginPacks.name")}>
+            <Input
+              value={name}
+              disabled={editing}
+              onChange={(event) => setName(event.target.value)}
+              maxLength={64}
+            />
+          </FormField>
+          <FormField id="pack-display" label={t("gateway.pluginPacks.displayName")}>
+            <Input value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={128} />
+          </FormField>
+          <FormField id="pack-version" label={t("gateway.pluginPacks.packageVersion")}>
+            <Input value={packageVersion} onChange={(event) => setPackageVersion(event.target.value)} />
+          </FormField>
+          <FormField id="pack-category" label={t("gateway.pluginPacks.category")}>
+            <Input value={category} onChange={(event) => setCategory(event.target.value)} />
+          </FormField>
+          <FormField id="pack-range" label={t("gateway.pluginPacks.versionRange")}>
+            <Input value={versionRange} onChange={(event) => setVersionRange(event.target.value)} />
+          </FormField>
+          <FormField id="pack-docs" label={t("gateway.pluginPacks.docsUrl")}>
+            <Input value={docsUrl} onChange={(event) => setDocsUrl(event.target.value)} />
+          </FormField>
+          <FormField id="pack-description" label={t("gateway.pluginPacks.description")} className="f-span-2">
+            <Textarea
+              rows={2}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+            />
+          </FormField>
         </div>
-      </Field>
 
-      <Field label={t("gateway.pluginPacks.positions")}>
-        <div className="field field--inline">
+        <CheckboxGroup legend={t("gateway.pluginPacks.positions")}>
           {POSITIONS.map((position) => (
-            <label key={position} className="checkbox">
-              <input
-                type="checkbox"
+            <label className="f-check-option" key={position}>
+              <Checkbox
                 checked={positions.includes(position)}
                 onChange={() => togglePosition(position)}
               />
-              {t(`gateway.pluginPacks.position.${position}`)}
+              <span>{t(`gateway.pluginPacks.position.${position}`)}</span>
             </label>
           ))}
-        </div>
-      </Field>
+        </CheckboxGroup>
 
-      <Field label={t("gateway.pluginPacks.encryptFields")} htmlFor="pack-encrypt" hint={t("gateway.pluginPacks.encryptHint")}>
-        <div className="field">
-          <input id="pack-encrypt" value={encryptFields} onChange={(event) => setEncryptFields(event.target.value)} />
-        </div>
-      </Field>
+        <FormField
+          id="pack-encrypt"
+          label={t("gateway.pluginPacks.encryptFields")}
+          hint={t("gateway.pluginPacks.encryptHint")}
+        >
+          <Input value={encryptFields} onChange={(event) => setEncryptFields(event.target.value)} />
+        </FormField>
 
-      <Field label={t("gateway.pluginPacks.schema")} htmlFor="pack-schema">
-        <div className="field">
-          <textarea id="pack-schema" rows={8} className="tnum" value={schema} onChange={(event) => setSchema(event.target.value)} />
-        </div>
-      </Field>
+        <FormField id="pack-schema" label={t("gateway.pluginPacks.schema")}>
+          <Textarea
+            className="f-control--code"
+            rows={8}
+            value={schema}
+            onChange={(event) => setSchema(event.target.value)}
+          />
+        </FormField>
 
-      <Field label={t("gateway.pluginPacks.metadataSchema")} htmlFor="pack-metadata">
-        <div className="field">
-          <textarea id="pack-metadata" rows={5} className="tnum" value={metadataSchema} onChange={(event) => setMetadataSchema(event.target.value)} />
-        </div>
-      </Field>
+        <FormField id="pack-metadata" label={t("gateway.pluginPacks.metadataSchema")}>
+          <Textarea
+            className="f-control--code"
+            rows={5}
+            value={metadataSchema}
+            onChange={(event) => setMetadataSchema(event.target.value)}
+          />
+        </FormField>
 
-      <Field label={t("gateway.pluginPacks.uiSchema")} htmlFor="pack-ui">
-        <div className="field">
-          <textarea id="pack-ui" rows={4} className="tnum" value={uiSchema} onChange={(event) => setUiSchema(event.target.value)} />
-        </div>
-      </Field>
+        <FormField id="pack-ui" label={t("gateway.pluginPacks.uiSchema")}>
+          <Textarea
+            className="f-control--code"
+            rows={4}
+            value={uiSchema}
+            onChange={(event) => setUiSchema(event.target.value)}
+          />
+        </FormField>
 
-      <Field label={t("gateway.pluginPacks.status")} htmlFor="pack-status">
-        <div className="field">
-          <select id="pack-status" value={status} onChange={(event) => setStatus(event.target.value)}>
+        <FormField id="pack-status" label={t("gateway.pluginPacks.status")}>
+          <Select value={status} onChange={(event) => setStatus(event.target.value)}>
             <option value="active">{t("gateway.pluginPacks.active")}</option>
             <option value="disabled">{t("gateway.pluginPacks.disabled")}</option>
-          </select>
-        </div>
-      </Field>
+          </Select>
+        </FormField>
 
-      {error ? <p className="notice notice--error">{error}</p> : null}
+        {error ? <p className="f-notice f-notice--danger" role="alert">{error}</p> : null}
+      </div>
     </Modal>
   );
 }

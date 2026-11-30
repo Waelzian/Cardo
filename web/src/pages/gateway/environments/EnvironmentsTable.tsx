@@ -1,58 +1,39 @@
+import { ChevronRight } from "lucide-react";
 import type { GatewayEnvironment } from "@/api/types";
+import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
+import { EmptyState } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
 
-export function EnvironmentsTable({
-  rows,
-  selectedId,
-  onSelect,
-}: {
+export function EnvironmentsTable({ rows, onSelect }: {
   rows: GatewayEnvironment[];
-  selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
   const { t, lang } = useI18n();
 
   if (rows.length === 0) {
-    return (
-      <div className="table-empty">
-        <h2>{t("gateway.environments.empty")}</h2>
-        <p>{t("gateway.environments.emptyHint")}</p>
-      </div>
-    );
+    return <EmptyState title={t("gateway.environments.empty")} description={t("gateway.environments.emptyHint")} />;
   }
 
-  return (
-    <div className="table-scroll">
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th scope="col">{t("gateway.environments.table.name")}</th>
-            <th scope="col">{t("gateway.environments.description")}</th>
-            <th scope="col">{t("gateway.environments.table.deployments")}</th>
-            <th scope="col">{t("gateway.environments.table.updated")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => {
-            const selected = row.id === selectedId;
+  const columns: ResourceColumn<GatewayEnvironment>[] = [
+    {
+      key: "name",
+      label: t("gateway.environments.table.name"),
+      rowHeader: true,
+      cell: (environment) => (
+        <div className="identity-record">
+          <button type="button" className="identity-record-link" onClick={() => onSelect(environment.id)}>
+            {environment.name}<ChevronRight size={16} aria-hidden="true" />
+          </button>
+          <small>{environment.description ?? "—"}</small>
+        </div>
+      ),
+    },
+    { key: "deployments", label: t("gateway.environments.table.deployments"), cell: (environment) => environment.deploymentCount },
+    { key: "sort", label: t("gateway.environments.sortOrder"), cell: (environment) => environment.sortOrder },
+    { key: "updated", label: t("gateway.environments.table.updated"), cell: (environment) => formatDateTime(environment.updatedAt, lang) },
+  ];
 
-            return (
-              <tr
-                key={row.id}
-                className={`is-clickable${selected ? " is-selected" : ""}`}
-                onClick={() => onSelect(row.id)}
-                aria-selected={selected}
-              >
-                <td className="cell-strong">{row.name}</td>
-                <td>{row.description ?? <span className="muted">—</span>}</td>
-                <td className="cell-num">{row.deploymentCount}</td>
-                <td className="cell-num">{formatDateTime(row.updatedAt, lang)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
+  return <ResourceTable caption={t("gateway.environments.tabEnvironments")} rows={rows} columns={columns}
+    rowKey={(environment) => environment.id} />;
 }

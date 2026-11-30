@@ -1,9 +1,11 @@
 import { X } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { StatusBadge } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 import { PluginBadges } from "./PluginBadges";
 import type { PluginItem } from "./pluginItem";
 import type { SummaryPart } from "./pluginSummary";
+import "./PluginWorkbench.css";
 
 type EditMode = "form" | "json";
 
@@ -37,22 +39,22 @@ export function PluginBlock({
   const bodyId = `plugin-body-${item.name}`;
 
   return (
-    <section className={`plugin-block${open ? " is-open" : ""}`}>
-      <div className="plugin-block-head">
+    <section className={`f-plugin-block${open ? " is-open" : ""}`}>
+      <div className="f-plugin-block-head">
         <button
           type="button"
           id={`plugin-block-${item.name}`}
-          className="plugin-block-toggle"
+          className="f-plugin-block-toggle"
           aria-expanded={open}
           aria-controls={open ? bodyId : undefined}
           onClick={onToggle}
         >
-          <span className="plugin-block-pivot" aria-hidden="true" />
-          <span className="plugin-block-title">{item.title}</span>
-          <code className="plugin-code">{item.name}</code>
-          <PluginBadges name={item.name} max={2} className="plugin-block-badges" />
+          <span className="f-plugin-pivot" aria-hidden="true" />
+          <span className="f-plugin-block-title">{item.title}</span>
+          <code className="f-plugin-code">{item.name}</code>
+          <PluginBadges name={item.name} max={2} />
           {!open && summary.length > 0 ? (
-            <span className="plugin-block-summary tnum">
+            <span className="f-plugin-summary">
               {summary
                 .map((part) => (part.value ? `${part.label}=${part.value}` : part.label))
                 .join(" · ")}
@@ -60,13 +62,12 @@ export function PluginBlock({
           ) : null}
         </button>
 
-        {attention ? <span className="tag tag--dim">{t("gateway.plugins.needsAttention")}</span> : null}
+        {attention ? <StatusBadge tone="warning">{t("gateway.plugins.needsAttention")}</StatusBadge> : null}
 
         {open ? (
-          <span className="plugin-mode" role="group" aria-label={t("gateway.plugins.modeLabel")}>
+          <span className="f-plugin-mode" role="group" aria-label={t("gateway.plugins.modeLabel")}>
             <button
               type="button"
-              className="plugin-mode-btn"
               aria-pressed={mode === "form"}
               onClick={() => setMode("form")}
             >
@@ -74,7 +75,6 @@ export function PluginBlock({
             </button>
             <button
               type="button"
-              className="plugin-mode-btn"
               aria-pressed={mode === "json"}
               onClick={() => setMode("json")}
             >
@@ -85,7 +85,7 @@ export function PluginBlock({
 
         <button
           type="button"
-          className="plugin-block-remove"
+          className="f-plugin-remove"
           onClick={onRemove}
           aria-label={t("gateway.plugins.removeNamed", { name: item.title })}
           title={t("gateway.plugins.removeNamed", { name: item.title })}
@@ -95,15 +95,13 @@ export function PluginBlock({
       </div>
 
       {open ? (
-        <div className="plugin-block-body" id={bodyId}>
+        <div className="f-plugin-block-body" id={bodyId}>
           {error ? (
-            <p className="plugin-note plugin-note--error" role="alert">
-              {error}
-            </p>
+            <p className="f-plugin-error" role="alert">{error}</p>
           ) : null}
-          {item.note ? <p className="plugin-note">{item.note}</p> : null}
+          {item.note ? <p className="f-plugin-note">{item.note}</p> : null}
           {item.hasMetadata ? (
-            <p className="hint">{t("gateway.plugins.metadataPartial")}</p>
+            <p className="f-plugin-hint">{t("gateway.plugins.metadataPartial")}</p>
           ) : null}
           {mode === "form" ? renderForm() : renderJson()}
         </div>

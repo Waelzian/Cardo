@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/Button";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { Modal } from "@/components/ui/Modal";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -19,17 +20,13 @@ export function ClientSecretDialog({ clientName, secret, onClose }: Props) {
       footer={
         <>
           <CopyButton value={secret} />
-          <button type="button" className="btn btn-primary" onClick={onClose}>
-            {t("common.close")}
-          </button>
+          <Button variant="primary" onClick={onClose}>{t("common.close")}</Button>
         </>
       }
     >
-      <div className="stack">
-        <div className="notice">{t("clients.secretHint")}</div>
-        <div className="copy-row">
-          <code>{secret}</code>
-        </div>
+      <div className="f-stack">
+        <p className="f-notice">{t("clients.secretHint")}</p>
+        <code className="f-code-block">{secret}</code>
       </div>
     </Modal>
   );

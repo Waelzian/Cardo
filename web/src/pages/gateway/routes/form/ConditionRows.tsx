@@ -1,6 +1,9 @@
 import { Plus } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Input, Select } from "@/components/ui/FormControls";
 import { useI18n } from "@/i18n/I18nProvider";
 import { CONDITION_OPERATORS, emptyCondition, type ConditionRow } from "./routeFormModel";
+import "../RoutesWorkspace.css";
 
 export function ConditionRows({
   rows,
@@ -20,53 +23,52 @@ export function ConditionRows({
   };
 
   return (
-    <div className="line-editor" role="group" aria-label={ariaLabel}>
+    <div className="routes-rows" role="group" aria-label={ariaLabel}>
       {rows.map((row, index) => (
-        <div className="cond-line" key={index}>
-          <div className="field">
-            <input
-              aria-label={t("gateway.routes.form.conditionSubject")}
-              value={row.subject}
-              placeholder="header:x-api-version"
-              onChange={(event) => update(index, { subject: event.target.value })}
-            />
-          </div>
-          <div className="field field-op">
-            <select
-              aria-label={t("gateway.routes.form.conditionOperator")}
-              value={row.operator}
-              onChange={(event) => update(index, { operator: event.target.value })}
-            >
-              {CONDITION_OPERATORS.map((operator) => (
-                <option key={operator} value={operator}>
-                  {operator}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field">
-            <input
-              aria-label={t("gateway.routes.form.conditionValues")}
-              value={row.values}
-              placeholder="a, b"
-              onChange={(event) => update(index, { values: event.target.value })}
-            />
-          </div>
-          <button
-            type="button"
-            className="btn btn-small btn-quiet"
+        <div className="routes-line routes-line--cond" key={index}>
+          <Input
+            aria-label={t("gateway.routes.form.conditionSubject")}
+            value={row.subject}
+            placeholder="header:x-api-version"
+            onChange={(event) => update(index, { subject: event.target.value })}
+          />
+          <Select
+            aria-label={t("gateway.routes.form.conditionOperator")}
+            value={row.operator}
+            onChange={(event) => update(index, { operator: event.target.value })}
+          >
+            {CONDITION_OPERATORS.map((operator) => (
+              <option key={operator} value={operator}>
+                {operator}
+              </option>
+            ))}
+          </Select>
+          <Input
+            aria-label={t("gateway.routes.form.conditionValues")}
+            value={row.values}
+            placeholder="a, b"
+            onChange={(event) => update(index, { values: event.target.value })}
+          />
+          <Button
+            size="small"
+            variant="quiet"
             aria-label={t("common.remove")}
             onClick={() => onChange(rows.filter((_, position) => position !== index))}
           >
             ×
-          </button>
+          </Button>
         </div>
       ))}
 
-      <button type="button" className="btn btn-small" onClick={() => onChange([...rows, emptyCondition()])}>
+      <Button
+        size="small"
+        variant="secondary"
+        className="routes-line-add"
+        onClick={() => onChange([...rows, emptyCondition()])}
+      >
         <Plus size={12} strokeWidth={1.5} aria-hidden="true" />
         {addLabel}
-      </button>
+      </Button>
     </div>
   );
 }

@@ -2,12 +2,15 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, errorMessage, portalApi } from "@/api";
-import { PortalShell } from "@/components/portal/PortalShell";
-import { LoadingBlock } from "@/components/layout/Field";
+import { FocusPortalShell, FocusSubmit, FocusTask } from "@/components/portal/FocusTask";
+import { StatusBadge } from "@/components/ui/Feedback";
+import { Checkbox, FormField } from "@/components/ui/FormControls";
+import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 
 export function ConsentPage() {
   const { t } = useI18n();
+  const { user } = useSession();
   const [params] = useSearchParams();
   const requestId = params.get("request_id") ?? "";
   const [offline, setOffline] = useState(true);
@@ -27,145 +30,111 @@ export function ConsentPage() {
     },
   });
 
-  if (!requestId) {
-    return (
-      <PortalShell title={t("consent.title")}>
-        <ErrorNotice message={t("consent.invalid")} />
-      </PortalShell>
-    );
-  }
+  const title = t("consent.title");
 
-  if (details.isLoading) {
+  if (!requestId || details.isLoading || details.isError || !details.data) {
+    const mismatch = details.error instanceof ApiError && details.error.code === "user_mismatch";
     return (
-      <PortalShell title={t("consent.title")}>
-        <LoadingBlock label={t("common.loading")} />
-      </PortalShell>
-    );
-  }
-
-  if (details.isError || !details.data) {
-    return (
-      <PortalShell title={t("consent.title")}>
-        <ErrorNotice
-          message={errorText(details.error)}
-          action={
-            details.error instanceof ApiError && details.error.code === "user_mismatch" ? (
-              <Link className="btn btn-small" to="/select-account">
-                {t("accounts.title")}
-              </Link>
-            ) : null
-          }
-        />
-      </PortalShell>
+      <FocusPortalShell>
+        <FocusTask title={title} actions={mismatch && (
+          <Link className="f-task-quiet" to="/select-account">{t("accounts.title")}</Link>
+        )}>
+          {details.isLoading ? (
+            <p className="f-task-note" role="status">{t("common.loading")}</p>
+          ) : (
+            <p className="f-task-alert" role="alert">
+              {requestId ? errorText(details.error) : t("consent.invalid")}
+            </p>
+          )}
+        </FocusTask>
+      </FocusPortalShell>
     );
   }
 
   const data = details.data;
   const offlineAvailable = data.offlineAccessRequested && !data.offlineAccessGranted;
+  const busy = decide.isPending || decide.isSuccess;
+  const approveLabel = decide.isSuccess ? t("consent.redirecting")
+    : t(decide.isPending && decide.variables.approve ? "consent.approving" : "consent.approve");
 
   return (
-    <PortalShell
-      title={t("consent.title")}
-      subtitle={t("consent.subtitle")}
-      footer={<span>{data.clientName}</span>}
-    >
-      <div className="consent-head">
-        <div className="consent-client">
-          <span className="consent-client-mark" aria-hidden="true">
-            {data.clientName.slice(0, 1).toUpperCase()}
-          </span>
+    <FocusPortalShell>
+      <FocusTask
+        title={title}
+        description={t("consent.subtitle")}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!busy) decide.mutate({ approve: true });
+        }}
+        actions={(
+          <>
+            <FocusSubmit disabled={busy}>{approveLabel}</FocusSubmit>
+            <button
+              type="button"
+              className="f-task-quiet"
+              onClick={() => decide.mutate({ approve: false })}
+              disabled={busy}
+            >
+              {t(decide.isPending && !decide.variables.approve ? "consent.approving" : "consent.deny")}
+            </button>
+          </>
+        )}
+      >
+        <dl className="f-task-meta">
           <div>
-            <b>{data.clientName}</b>
-            <span>{data.clientId}</span>
+            <dt>{t("consent.client")}</dt>
+            <dd className="f-task-record">
+              <strong>{data.clientName}</strong>
+              <small>{data.clientId}</small>
+              {data.clientDescription ? <p>{data.clientDescription}</p> : null}
+            </dd>
           </div>
-        </div>
-        {data.clientDescription ? <p>{data.clientDescription}</p> : null}
-      </div>
-
-      {data.preauthorized ? (
-        <div className="notice" style={{ marginBottom: 14 }}>
-          {t("consent.preauthorized")}
-        </div>
-      ) : null}
-
-      {data.resourceDisplayName || data.resourceIdentifier ? (
-        <dl className="consent-meta">
-          <div>
-            <dt>{t("consent.resource")}</dt>
-            <dd>{data.resourceDisplayName ?? data.resourceIdentifier}</dd>
-          </div>
-          {data.resourceIdentifier ? (
+          {user ? (
             <div>
-              <dt>{t("common.id")}</dt>
-              <dd className="mono">{data.resourceIdentifier}</dd>
+              <dt>{t("auth.userName")}</dt>
+              <dd className="f-task-record">
+                <strong>{user.displayName || user.userName}</strong>
+                {user.displayName && user.displayName !== user.userName ? <small>{user.userName}</small> : null}
+              </dd>
+            </div>
+          ) : null}
+          {data.resourceDisplayName || data.resourceIdentifier ? (
+            <div>
+              <dt>{t("consent.resource")}</dt>
+              <dd className="f-task-record">
+                <strong>{data.resourceDisplayName ?? data.resourceIdentifier}</strong>
+                {data.resourceDisplayName && data.resourceIdentifier ? <small>{data.resourceIdentifier}</small> : null}
+              </dd>
             </div>
           ) : null}
         </dl>
-      ) : null}
 
-      <h2 className="consent-scope-title">{t("consent.scopes")}</h2>
-      <ul className="consent-scopes">
-        {data.scopes.map((scope) => (
-          <li key={scope.name}>
-            <div>
-              <b>{scope.displayName}</b>
-              <span>{scope.description ?? scope.name}</span>
-            </div>
-            {scope.alreadyGranted ? <span className="tag">{t("consent.alreadyGranted")}</span> : null}
-          </li>
-        ))}
-      </ul>
+        {data.preauthorized ? <p className="f-task-note">{t("consent.preauthorized")}</p> : null}
 
-      {offlineAvailable ? (
-        <label className="check" style={{ marginTop: 14 }}>
-          <input
-            type="checkbox"
-            checked={offline}
-            onChange={(event) => setOffline(event.target.checked)}
-          />
-          <span>
-            {t("consent.offlineAccess")}
-            <span className="muted"> · {t("consent.offlineHint")}</span>
-          </span>
-        </label>
-      ) : null}
+        <section className="f-task-permissions" aria-labelledby="consent-scopes">
+          <h2 id="consent-scopes">{t("consent.scopes")}</h2>
+          <ul role="list">
+            {data.scopes.map((scope) => (
+              <li key={scope.name}>
+                <div className="f-task-record">
+                  <strong>{scope.displayName}</strong>
+                  <small>{scope.description ?? scope.name}</small>
+                </div>
+                {scope.alreadyGranted ? <StatusBadge>{t("consent.alreadyGranted")}</StatusBadge> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
 
-      {decide.isError ? (
-        <div className="notice notice--error" role="alert" style={{ marginTop: 14 }}>
-          {errorMessage(decide.error)}
-        </div>
-      ) : null}
+        {offlineAvailable ? (
+          <FormField id="consent-offline" label={t("consent.offlineAccess")} hint={t("consent.offlineHint")}>
+            <Checkbox checked={offline} onChange={(event) => setOffline(event.target.checked)} disabled={busy} />
+          </FormField>
+        ) : null}
 
-      <div className="consent-actions">
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => decide.mutate({ approve: true })}
-          disabled={decide.isPending}
-        >
-          {decide.isPending ? t("consent.approving") : t("consent.approve")}
-        </button>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => decide.mutate({ approve: false })}
-          disabled={decide.isPending}
-        >
-          {t("consent.deny")}
-        </button>
-      </div>
-    </PortalShell>
-  );
-}
-
-function ErrorNotice({ message, action }: { message: string; action?: React.ReactNode }) {
-  return (
-    <div className="stack">
-      <div className="notice notice--error" role="alert">
-        {message}
-      </div>
-      {action}
-    </div>
+        {decide.isError ? <p className="f-task-alert" role="alert">{errorMessage(decide.error)}</p> : null}
+      </FocusTask>
+    </FocusPortalShell>
   );
 }
 
@@ -174,9 +143,7 @@ export function errorText(error: unknown): string {
     switch (error.code) {
       case "invalid_request":
       case "expired":
-        return error.message;
       case "already_decided":
-        return error.message;
       case "user_mismatch":
         return error.message;
       default:

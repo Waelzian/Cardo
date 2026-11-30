@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { authApi, ApiError, errorMessage } from "@/api";
 import type { BrowserAccount } from "@/api/types";
-import { PortalShell } from "@/components/portal/PortalShell";
+import { FocusPortalShell, FocusSubmit, FocusTask } from "@/components/portal/FocusTask";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Radio } from "@/components/ui/FormControls";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { initials } from "@/lib/format";
@@ -17,6 +18,7 @@ export function SelectAccountPage() {
   const queryClient = useQueryClient();
   const [params] = useSearchParams();
   const requestId = params.get("request_id");
+  const [selectedId, setSelectedId] = useState<string>();
   const [removeTarget, setRemoveTarget] = useState<BrowserAccount | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,10 +50,11 @@ export function SelectAccountPage() {
 
   const remove = useMutation({
     mutationFn: (userId: string) => authApi.removeAccount(userId),
-    onSuccess: (result) => {
+    onSuccess: (result, userId) => {
       queryClient.clear();
       setUser(result.activeUser);
       queryClient.invalidateQueries({ queryKey: ["browser-accounts"] });
+      setSelectedId((selected) => selected === userId ? undefined : selected);
       setRemoveTarget(null);
       if (!result.activeUser) {
         navigate("/login", { replace: true });
@@ -72,7 +75,7 @@ export function SelectAccountPage() {
   }
 
   function loginUrl(id: string | null, hint?: string) {
-    const returnUrl = id ? `/connect/authorize?request_id=${id}` : "/overview";
+    const returnUrl = id ? `/connect/authorize?request_id=${encodeURIComponent(id)}` : "/overview";
     const query = new URLSearchParams({ returnUrl, switch: "1" });
     if (hint) {
       query.set("login_hint", hint);
@@ -81,72 +84,82 @@ export function SelectAccountPage() {
   }
 
   const list = accounts.data?.accounts ?? [];
+  const selected = list.find((account) => account.userId === selectedId)
+    ?? list.find((account) => account.isCurrent)
+    ?? list[0];
+  const addUrl = loginUrl(requestId);
+  const busy = activate.isPending || remove.isPending;
+  const submitDisabled = busy || (selected?.isCurrent === true && !requestId);
+  const submitLabel = !selected ? t("accounts.add")
+    : selected.requiresReauth && !selected.isCurrent ? t("accounts.reauthShort")
+    : t(requestId ? "accounts.continue" : "accounts.switch");
+  const message = error ?? (accounts.isError ? errorMessage(accounts.error) : null);
 
   return (
-    <PortalShell
-      title={t("accounts.title")}
-      subtitle={t("accounts.subtitle")}
-      footer={
-        <button
-          type="button"
-          className="link-button"
-          onClick={() => navigate(loginUrl(requestId))}
-        >
-          {t("accounts.add")}
-        </button>
-      }
-    >
-      {error ? (
-        <div className="notice notice--error" role="alert" style={{ marginBottom: 14 }}>
-          {error}
-        </div>
-      ) : null}
+    <FocusPortalShell>
+      <FocusTask
+        title={t("accounts.title")}
+        description={t(requestId ? "accounts.authorizationSubtitle" : "accounts.subtitle")}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (submitDisabled || accounts.isLoading) return;
 
-      {accounts.isLoading ? (
-        <div className="loading-block">
-          <span className="spinner" aria-hidden="true" />
-          {t("common.loading")}
-        </div>
-      ) : list.length === 0 ? (
-        <p className="muted" style={{ margin: 0 }}>
-          {t("accounts.empty")}
-        </p>
-      ) : (
-        <div className="stack">
-          {list.map((account) => (
-            <div className={`account-row${account.isCurrent ? " is-current" : ""}`} key={account.userId}>
-              <span className="account-avatar" aria-hidden="true">
-                {initials(account.displayName)}
-              </span>
-              <div className="account-row-meta">
-                <b>{account.displayName}</b>
-                <span>{account.userName}</span>
-              </div>
-              {account.isCurrent ? (
-                <span className="account-current">{t("accounts.current")}</span>
-              ) : null}
-              <button
-                type="button"
-                className="btn btn-small"
-                onClick={() => activate.mutate(account.userId)}
-                disabled={activate.isPending || account.isCurrent}
-              >
-                {account.requiresReauth ? t("accounts.reauthShort") : t("accounts.switch")}
-              </button>
-              <button
-                type="button"
-                className="btn btn-small btn-quiet"
-                onClick={() => setRemoveTarget(account)}
-              >
-                {t("accounts.remove")}
-              </button>
-            </div>
-          ))}
-          <p className="muted" style={{ margin: 0, fontSize: 10.5 }}>
-            {t("accounts.maxReached")}
-          </p>
-        </div>
-      )}
+          setError(null);
+          if (!selected) navigate(addUrl);
+          else if (selected.isCurrent) continueAfterSwitch(null);
+          else activate.mutate(selected.userId);
+        }}
+        actions={(
+          <>
+            {!accounts.isLoading && <FocusSubmit disabled={submitDisabled}>{submitLabel}</FocusSubmit>}
+            {(selected || accounts.isLoading) && <Link className="f-task-quiet" to={addUrl}>{t("accounts.add")}</Link>}
+          </>
+        )}
+      >
+        {message ? <p className="f-task-alert" role="alert">{message}</p> : null}
+        {accounts.isLoading ? (
+          <p className="f-task-note" role="status">{t("common.loading")}</p>
+        ) : list.length === 0 ? (
+          !accounts.isError && <p className="f-task-note">{t("accounts.empty")}</p>
+        ) : (
+          <>
+            <fieldset className="f-task-list" disabled={busy}>
+              <legend className="sr-only">{t("accounts.title")}</legend>
+              {list.map((account) => (
+                <div className="f-task-account" key={account.userId}>
+                  <label>
+                    <Radio
+                      name="browser-account"
+                      value={account.userId}
+                      checked={account.userId === selected?.userId}
+                      onChange={() => setSelectedId(account.userId)}
+                    />
+                    <span className="f-task-monogram" aria-hidden="true">{initials(account.displayName)}</span>
+                    <span className="f-task-record">
+                      <strong>{account.displayName}</strong>
+                      <small>{account.userName}</small>
+                      {account.isCurrent ? <small>{t("accounts.current")}</small> : null}
+                      {!account.isCurrent && account.requiresReauth ? <small>{t("accounts.reauthRequired")}</small> : null}
+                    </span>
+                  </label>
+                  <button
+                    type="button"
+                    className="f-task-quiet"
+                    aria-label={`${t("accounts.remove")}: ${account.displayName}`}
+                    onClick={() => {
+                      setError(null);
+                      setRemoveTarget(account);
+                    }}
+                  >
+                    {t("accounts.remove")}
+                  </button>
+                </div>
+              ))}
+            </fieldset>
+            <p className="f-task-note f-task-note--small">{t("accounts.maxReached")}</p>
+          </>
+        )}
+      </FocusTask>
 
       {removeTarget ? (
         <ConfirmDialog
@@ -157,6 +170,6 @@ export function SelectAccountPage() {
           onClose={() => setRemoveTarget(null)}
         />
       ) : null}
-    </PortalShell>
+    </FocusPortalShell>
   );
 }

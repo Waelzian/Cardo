@@ -1,23 +1,25 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useLayoutEffect, useRef, useState } from "react";
 import { certificateIssuersApi, certificatesApi, errorMessage } from "@/api";
 import type { GatewayCertificate } from "@/api/types";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { SummaryStrip } from "@/components/layout/SummaryStrip";
+import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { hasPermission } from "@/lib/permissions";
+import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
 import { CertificateDeleteDialog } from "./CertificateDeleteDialog";
+import { CertificateDetailView } from "./CertificateDetailView";
 import { CertificateFormDialog } from "./CertificateFormDialog";
-import { CertificateLeaf } from "./CertificateLeaf";
-import { CertificatesListCard } from "./CertificatesListCard";
+import { CertificatesListView } from "./CertificatesListView";
+import "../../identity/shared/IdentityWorkspace.css";
 
 const PAGE_SIZE = 25;
+type View = { kind: "list" } | { kind: "detail"; id: string };
 
 export function CertificatesPage() {
   const { t } = useI18n();
@@ -29,9 +31,12 @@ export function CertificatesPage() {
   const [usage, setUsage] = useState("all");
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [view, setView] = useState<View>({ kind: "list" });
   const [form, setForm] = useState<{ certificate: GatewayCertificate | null } | null>(null);
   const [confirm, setConfirm] = useState<GatewayCertificate | null>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const listScroll = useRef(0);
+  const moveFocus = useRef(false);
   const debounced = useDebouncedValue(search.trim(), 250);
   const canWrite = hasPermission(user, "gateway.write");
   const canReadIssuers = hasPermission(user, "platform.settings.read");
@@ -42,61 +47,38 @@ export function CertificatesPage() {
     enabled: canReadIssuers,
     staleTime: 60_000,
   });
-
   const summary = useQuery({
     queryKey: ["gateway-certificate-summary", scope.depId],
     queryFn: () => certificatesApi.summary(scope.depId!),
     enabled: Boolean(scope.depId),
     refetchInterval: 30_000,
   });
-
   const list = useQuery({
     queryKey: ["gateway-certificates", scope.depId, usage, status, debounced, page],
-    queryFn: () =>
-      certificatesApi.list(scope.depId!, {
-        usage: usage === "all" ? undefined : usage,
-        status: status === "all" ? undefined : status,
-        search: debounced || undefined,
-        page,
-        pageSize: PAGE_SIZE,
-      }),
+    queryFn: () => certificatesApi.list(scope.depId!, {
+      usage: usage === "all" ? undefined : usage,
+      status: status === "all" ? undefined : status,
+      search: debounced || undefined,
+      page,
+      pageSize: PAGE_SIZE,
+    }),
     enabled: Boolean(scope.depId),
     placeholderData: keepPreviousData,
     refetchInterval: (query) => {
-      const items = query.state.data?.items;
-      const busy = items?.some(
-        (item) => item.status === "pending" || item.status === "issuing",
-      );
+      const busy = query.state.data?.items?.some((item) =>
+        item.status === "pending" || item.status === "issuing");
       return busy ? 5_000 : 60_000;
     },
   });
 
-  useEffect(() => {
-    setPage(1);
-    setSelectedId(null);
-  }, [scope.depId, usage, status]);
-
-  const rows = list.data?.items ?? [];
-
-  useEffect(() => {
-    if (rows.length === 0) {
-      setSelectedId(null);
-      return;
-    }
-
-    if (!selectedId || !rows.some((row) => row.id === selectedId)) {
-      setSelectedId(rows[0].id);
-    }
-  }, [rows, selectedId]);
-
+  const detailId = view.kind === "detail" ? view.id : null;
   const detail = useQuery({
-    queryKey: ["gateway-certificate", selectedId],
-    queryFn: () => certificatesApi.get(selectedId!),
-    enabled: Boolean(selectedId),
+    queryKey: ["gateway-certificate", detailId],
+    queryFn: () => certificatesApi.get(detailId!),
+    enabled: Boolean(detailId),
     refetchInterval: (query) => {
       const value = query.state.data;
-      return value &&
-        ["pending", "issuing", "sync_pending", "sync_failed"].includes(value.status)
+      return value && ["pending", "issuing", "sync_pending", "sync_failed"].includes(value.status)
         ? 5_000
         : 60_000;
     },
@@ -114,8 +96,8 @@ export function CertificatesPage() {
     onSuccess: () => {
       notify("success", t("gateway.certificates.deleted"));
       setConfirm(null);
-      setSelectedId(null);
       invalidate();
+      if (view.kind === "detail") move({ kind: "list" });
     },
     onError: (err) => notify("error", errorMessage(err)),
   });
@@ -129,104 +111,107 @@ export function CertificatesPage() {
     onError: (err) => notify("error", errorMessage(err)),
   });
 
+  useLayoutEffect(() => {
+    if (!moveFocus.current || !pane.current) return;
+    moveFocus.current = false;
+    const main = pane.current.closest("main");
+    if (main) main.scrollTop = view.kind === "list" ? listScroll.current : 0;
+    pane.current.focus({ preventScroll: true });
+  }, [view]);
+
+  function move(next: View) {
+    const main = pane.current?.closest("main");
+    if (view.kind === "list" && next.kind !== "list") listScroll.current = main?.scrollTop ?? 0;
+    moveFocus.current = true;
+    setView(next);
+  }
+
+  function changeFilter(setter: (value: string) => void, value: string) {
+    setter(value);
+    setPage(1);
+    setView({ kind: "list" });
+  }
+
+  if (!scope.depId) {
+    return (
+      <div className="identity-workspace">
+        <WorkspaceHeading title={t("gateway.certificates.title")} description={t("gateway.certificates.subtitle")} />
+        {scope.loading ? <Skeleton label={t("common.loading")} /> : <GatewayScopeEmpty />}
+      </div>
+    );
+  }
+
+  const rows = list.data?.items ?? [];
+  const summaryItems = [
+    { label: t("gateway.certificates.title"), value: summary.data?.total ?? list.data?.total ?? "—" },
+    { label: t("gateway.certificates.usage.server"), value: summary.data?.server ?? "—" },
+    { label: t("gateway.certificates.usage.client"), value: summary.data?.client ?? "—" },
+    { label: t("gateway.certificates.attention"), value: summary.data?.attention ?? "—" },
+  ];
+  const statusOptions: [string, string][] = [
+    ["attention", t("gateway.certificates.attention")],
+    ["expiring", t("gateway.certificates.status.expiring")],
+    ["expired", t("gateway.certificates.status.expired")],
+    ["failed", t("gateway.certificates.status.failed")],
+    ["sync_pending", t("gateway.certificates.status.syncPending")],
+    ["sync_failed", t("gateway.certificates.status.syncFailed")],
+    ["issuing", t("gateway.certificates.status.issuing")],
+  ];
+
   return (
-    <div className="page">
-      <PageHeader
-        title={t("gateway.certificates.title")}
-        subtitle={t("gateway.certificates.subtitle")}
-        actions={
-          canReadIssuers || (canWrite && scope.depId) ? (
-            <>
-              {canReadIssuers ? (
-                <Link className="btn" to="/identity/certificate-issuers">
-                  {t("settings.certificateIssuers.title")}
-                </Link>
-              ) : null}
-              {canWrite && scope.depId ? (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => setForm({ certificate: null })}
-                >
-                  <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
-                  {t("gateway.certificates.new")}
-                </button>
-              ) : null}
-            </>
-          ) : null
-        }
-      />
-
-      <SummaryStrip
-        items={[
-          {
-            label: t("gateway.certificates.title"),
-            value: summary.data?.total ?? list.data?.total ?? "—",
-          },
-          {
-            label: t("gateway.certificates.usage.server"),
-            value: summary.data?.server ?? "—",
-          },
-          {
-            label: t("gateway.certificates.usage.client"),
-            value: summary.data?.client ?? "—",
-          },
-          {
-            label: t("gateway.certificates.attention"),
-            value: summary.data?.attention ?? "—",
-          },
-        ]}
-      />
-
-      <div className="page-body">
-        <CertificatesListCard
-          deploymentId={scope.depId}
-          rows={rows}
-          total={list.data?.total ?? 0}
-          loading={list.isLoading}
-          selectedId={selectedId}
-          onSelect={setSelectedId}
-          search={search}
-          onSearch={(value) => {
-            setSearch(value);
-            setPage(1);
-          }}
-          usage={usage}
-          onUsage={setUsage}
-          status={status}
-          onStatus={setStatus}
-          onRefresh={() => {
-            queryClient.invalidateQueries({ queryKey: ["gateway-certificates"] });
-            queryClient.invalidateQueries({ queryKey: ["gateway-certificate-summary"] });
-          }}
-          refreshing={list.isFetching || summary.isFetching}
-          page={page}
-          onPage={setPage}
-        />
-
-        {detail.data ? (
-          <CertificateLeaf
+    <div className="identity-workspace" ref={pane} tabIndex={-1}>
+      {view.kind === "detail" ? (
+        detail.isError ? (
+          <div className="f-load-error" role="alert">
+            <h2>{t("gateway.certificates.loadError")}</h2>
+            <p>{t("common.loadFailed")}</p>
+            <Button size="small" onClick={() => { void detail.refetch(); }}>{t("common.retry")}</Button>
+          </div>
+        ) : detail.data ? (
+          <CertificateDetailView
             key={detail.data.id}
             certificate={detail.data}
-            issuerName={
-              issuers.data?.find((issuer) => issuer.id === detail.data.acmeIssuerId)?.name
-            }
+            issuerName={issuers.data?.find((issuer) => issuer.id === detail.data.acmeIssuerId)?.name}
             canWrite={canWrite}
             canManageIssuers={canReadIssuers}
             renewing={renew.isPending && renew.variables === detail.data.id}
+            onBack={() => move({ kind: "list" })}
             onEdit={() => setForm({ certificate: detail.data })}
             onRenew={() => renew.mutate(detail.data.id)}
             onDelete={() => setConfirm(detail.data)}
           />
-        ) : (
-          <aside className="leaf leaf-empty">
-            <h2>{t("gateway.certificates.empty")}</h2>
-            <p>{t("gateway.certificates.emptyHint")}</p>
-          </aside>
-        )}
-      </div>
+        ) : <Skeleton label={t("common.loading")} />
+      ) : (
+        <CertificatesListView
+          canWrite={canWrite}
+          canReadIssuers={canReadIssuers}
+          summary={summaryItems}
+          search={search}
+          usage={usage}
+          status={status}
+          statusOptions={statusOptions}
+          onSearch={(value) => changeFilter(setSearch, value)}
+          onUsage={(value) => changeFilter(setUsage, value)}
+          onStatus={(value) => changeFilter(setStatus, value)}
+          refreshing={list.isFetching || summary.isFetching}
+          onRefresh={() => {
+            queryClient.invalidateQueries({ queryKey: ["gateway-certificates"] });
+            queryClient.invalidateQueries({ queryKey: ["gateway-certificate-summary"] });
+          }}
+          total={list.data?.total ?? 0}
+          rows={rows}
+          error={list.isError}
+          loading={list.isLoading}
+          onRetry={() => { void list.refetch(); }}
+          onSelect={(id) => move({ kind: "detail", id })}
+          onNew={() => setForm({ certificate: null })}
+          page={page}
+          onPage={setPage}
+          pageSize={PAGE_SIZE}
+        />
+      )}
 
-      {form && scope.depId ? (
+      {form ? (
         <CertificateFormDialog
           deploymentId={scope.depId}
           certificate={form.certificate}
@@ -236,8 +221,8 @@ export function CertificatesPage() {
           onClose={() => setForm(null)}
           onSaved={(saved) => {
             setForm(null);
-            setSelectedId(saved.id);
             invalidate();
+            move({ kind: "detail", id: saved.id });
           }}
         />
       ) : null}

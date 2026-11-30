@@ -8,8 +8,10 @@ import {
   unsafePluginsApi,
 } from "@/api";
 import type { DeploymentSummary } from "@/api/types";
-import { Field } from "@/components/layout/Field";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { FormField, Input, Select } from "@/components/ui/FormControls";
+import { StatusBadge } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -116,161 +118,156 @@ export function DeploymentSecurityDialog({
     <Modal
       title={t("gateway.security.title")}
       onClose={onClose}
-      footer={
-        <button type="button" className="btn" onClick={onClose}>
-          {t("common.close")}
-        </button>
-      }
+      footer={<Button variant="secondary" onClick={onClose}>{t("common.close")}</Button>}
     >
-      <h3>{t("gateway.security.identityMode")}</h3>
-      <p className="hint">{t("gateway.security.identityModeHint")}</p>
-      <div className="form-grid form-grid--single">
-        <Field label={t("gateway.security.mode")} htmlFor="gateway-identity-mode">
-          <div className="field">
-            <select
-              id="gateway-identity-mode"
+      <div className="f-stack">
+        <section className="f-dialog-section">
+          <h3>{t("gateway.security.identityMode")}</h3>
+          <p className="f-field__hint">{t("gateway.security.identityModeHint")}</p>
+          <FormField id="gateway-identity-mode" label={t("gateway.security.mode")}>
+            <Select
               value={mode}
               onChange={(event) => setMode(event.target.value as DeploymentSummary["identityMode"])}
             >
               <option value="cardo">{t("gateway.security.modeCardo")}</option>
               <option value="native">{t("gateway.security.modeNative")}</option>
               <option value="hybrid">{t("gateway.security.modeHybrid")}</option>
-            </select>
-          </div>
-        </Field>
-      </div>
-      {error ? <p className="notice notice--error">{error}</p> : null}
-      <div className="form-actions">
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={changeMode.isPending || mode === deployment.identityMode}
-          onClick={() => {
-            setError(null);
-            changeMode.mutate();
-          }}
-        >
-          {changeMode.isPending ? t("common.saving") : t("gateway.security.saveMode")}
-        </button>
-      </div>
-
-      <h3 style={{ marginTop: 24 }}>{t("gateway.security.unsafeTitle")}</h3>
-      <p className="hint">{t("gateway.security.unsafeHint")}</p>
-
-      {unsafe.isLoading ? (
-        <p className="hint">{t("common.loading")}</p>
-      ) : unsafe.data?.enabled ? (
-        <div className="form-actions">
-          <span className="tag">{t("gateway.security.unsafeEnabledTag")}</span>
-          <button
-            type="button"
-            className="btn btn-small"
-            disabled={disableUnsafe.isPending}
-            onClick={() => disableUnsafe.mutate()}
-          >
-            {t("gateway.security.unsafeDisable")}
-          </button>
-        </div>
-      ) : pending ? (
-        <div className="stack">
-          <p className="hint">
-            {t("gateway.security.unsafePending", { name: pending.requestedByName })}
-          </p>
-          <p className="hint tnum">
-            {new Date(pending.requestedAt).toLocaleString(lang === "zh" ? "zh-CN" : "en-US")}
-          </p>
-          {canApprove ? (
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={approveUnsafe.isPending}
-              onClick={() => approveUnsafe.mutate(pending.id)}
+            </Select>
+          </FormField>
+          {error ? <p className="f-notice f-notice--danger" role="alert">{error}</p> : null}
+          <div className="f-dialog-actions">
+            <Button
+              busy={changeMode.isPending}
+              disabled={mode === deployment.identityMode}
+              onClick={() => {
+                setError(null);
+                changeMode.mutate();
+              }}
             >
-              {t("gateway.security.unsafeApprove")}
-            </button>
-          ) : (
-            <p className="hint">{t("gateway.security.unsafeWaitOther")}</p>
-          )}
-        </div>
-      ) : (
-        <div className="form-grid form-grid--single">
-          <Field label={t("gateway.security.unsafeNote")} htmlFor="gateway-unsafe-note">
-            <div className="field">
-              <input
-                id="gateway-unsafe-note"
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                placeholder={t("gateway.security.unsafeNotePlaceholder")}
-              />
+              {t("gateway.security.saveMode")}
+            </Button>
+          </div>
+        </section>
+
+        <section className="f-dialog-section">
+          <h3>{t("gateway.security.unsafeTitle")}</h3>
+          <p className="f-field__hint">{t("gateway.security.unsafeHint")}</p>
+
+          {unsafe.isLoading ? (
+            <p className="f-field__hint" role="status">{t("common.loading")}</p>
+          ) : unsafe.isError ? (
+            <p className="f-notice f-notice--danger" role="alert">{errorMessage(unsafe.error)}</p>
+          ) : unsafe.data?.enabled ? (
+            <div className="f-dialog-actions">
+              <StatusBadge tone="warning">{t("gateway.security.unsafeEnabledTag")}</StatusBadge>
+              <Button
+                size="small"
+                variant="secondary"
+                busy={disableUnsafe.isPending}
+                onClick={() => disableUnsafe.mutate()}
+              >
+                {t("gateway.security.unsafeDisable")}
+              </Button>
             </div>
-          </Field>
-          <button
-            type="button"
-            className="btn"
-            disabled={requestUnsafe.isPending}
-            onClick={() => requestUnsafe.mutate()}
-          >
-            {requestUnsafe.isPending ? t("common.saving") : t("gateway.security.unsafeRequest")}
-          </button>
-        </div>
-      )}
+          ) : pending ? (
+            <div className="f-stack">
+              <p className="f-field__hint">
+                {t("gateway.security.unsafePending", { name: pending.requestedByName })}
+              </p>
+              <p className="f-field__hint">
+                {new Date(pending.requestedAt).toLocaleString(lang === "zh" ? "zh-CN" : "en-US")}
+              </p>
+              {canApprove ? (
+                <div className="f-dialog-actions">
+                  <Button busy={approveUnsafe.isPending} onClick={() => approveUnsafe.mutate(pending.id)}>
+                    {t("gateway.security.unsafeApprove")}
+                  </Button>
+                </div>
+              ) : (
+                <p className="f-field__hint">{t("gateway.security.unsafeWaitOther")}</p>
+              )}
+            </div>
+          ) : (
+            <>
+              <FormField id="gateway-unsafe-note" label={t("gateway.security.unsafeNote")}>
+                <Input
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                  placeholder={t("gateway.security.unsafeNotePlaceholder")}
+                />
+              </FormField>
+              <div className="f-dialog-actions">
+                <Button
+                  variant="secondary"
+                  busy={requestUnsafe.isPending}
+                  onClick={() => requestUnsafe.mutate()}
+                >
+                  {t("gateway.security.unsafeRequest")}
+                </Button>
+              </div>
+            </>
+          )}
+        </section>
 
-      <h3 style={{ marginTop: 24 }}>{t("gateway.security.nativeTitle")}</h3>
-      <p className="hint">{t("gateway.security.nativeHint")}</p>
+        <section className="f-dialog-section">
+          <h3>{t("gateway.security.nativeTitle")}</h3>
+          <p className="f-field__hint">{t("gateway.security.nativeHint")}</p>
 
-      {native.isLoading ? (
-        <p className="hint">{t("common.loading")}</p>
-      ) : (
-        <div className="form-actions">
-          <span className="tag">
-            {native.data?.enabled
-              ? t("gateway.security.nativeEnabledTag")
-              : t("gateway.nativeResources.status.disabled")}
-          </span>
-          <span className="hint tnum">
-            {t("gateway.security.nativeCounts", {
-              resources: native.data?.items.length ?? 0,
-              patches: native.data?.patchCount ?? 0,
-            })}
-          </span>
-          <button
-            type="button"
-            className="btn btn-small"
-            disabled={toggleNative.isPending || native.isError}
-            onClick={() => toggleNative.mutate(!native.data?.enabled)}
-          >
-            {toggleNative.isPending
-              ? t("common.saving")
-              : native.data?.enabled
-                ? t("gateway.security.nativeDisable")
-                : t("gateway.security.nativeEnable")}
-          </button>
-        </div>
-      )}
+          {native.isLoading ? (
+            <p className="f-field__hint" role="status">{t("common.loading")}</p>
+          ) : native.isError ? (
+            <p className="f-notice f-notice--danger" role="alert">{errorMessage(native.error)}</p>
+          ) : (
+            <div className="f-dialog-actions">
+              <StatusBadge tone={native.data?.enabled ? "success" : "neutral"}>
+                {native.data?.enabled
+                  ? t("gateway.security.nativeEnabledTag")
+                  : t("gateway.nativeResources.status.disabled")}
+              </StatusBadge>
+              <span className="f-field__hint">
+                {t("gateway.security.nativeCounts", {
+                  resources: native.data?.items.length ?? 0,
+                  patches: native.data?.patchCount ?? 0,
+                })}
+              </span>
+              <Button
+                size="small"
+                variant="secondary"
+                busy={toggleNative.isPending}
+                onClick={() => toggleNative.mutate(!native.data?.enabled)}
+              >
+                {native.data?.enabled
+                  ? t("gateway.security.nativeDisable")
+                  : t("gateway.security.nativeEnable")}
+              </Button>
+            </div>
+          )}
+        </section>
 
-      <h3 style={{ marginTop: 24 }}>{t("gateway.security.pluginInstallTitle")}</h3>
-      <p className="hint">{t("gateway.security.pluginInstallHint")}</p>
-      <div className="form-actions">
-        <span className="tag">
-          {deployment.pluginInstallationsEnabled
-            ? t("gateway.security.pluginInstallEnabledTag")
-            : t("gateway.security.pluginInstallDisabledTag")}
-        </span>
-        <button
-          type="button"
-          className="btn btn-small"
-          disabled={toggleInstallations.isPending}
-          onClick={() => toggleInstallations.mutate(!deployment.pluginInstallationsEnabled)}
-        >
-          {toggleInstallations.isPending
-            ? t("common.saving")
-            : deployment.pluginInstallationsEnabled
-              ? t("gateway.security.pluginInstallDisable")
-              : t("gateway.security.pluginInstallEnable")}
-        </button>
-        <button type="button" className="btn btn-small" onClick={() => setStreamOpen(true)}>
-          {t("gateway.security.streamProfile")}
-        </button>
+        <section className="f-dialog-section">
+          <h3>{t("gateway.security.pluginInstallTitle")}</h3>
+          <p className="f-field__hint">{t("gateway.security.pluginInstallHint")}</p>
+          <div className="f-dialog-actions">
+            <StatusBadge tone={deployment.pluginInstallationsEnabled ? "success" : "neutral"}>
+              {deployment.pluginInstallationsEnabled
+                ? t("gateway.security.pluginInstallEnabledTag")
+                : t("gateway.security.pluginInstallDisabledTag")}
+            </StatusBadge>
+            <Button
+              size="small"
+              variant="secondary"
+              busy={toggleInstallations.isPending}
+              onClick={() => toggleInstallations.mutate(!deployment.pluginInstallationsEnabled)}
+            >
+              {deployment.pluginInstallationsEnabled
+                ? t("gateway.security.pluginInstallDisable")
+                : t("gateway.security.pluginInstallEnable")}
+            </Button>
+            <Button size="small" variant="quiet" onClick={() => setStreamOpen(true)}>
+              {t("gateway.security.streamProfile")}
+            </Button>
+          </div>
+        </section>
       </div>
 
       {streamOpen ? (

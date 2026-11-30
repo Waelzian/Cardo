@@ -68,9 +68,14 @@ public sealed class SensitiveOperationAuthorizationHandler(
             : DeriveLoginMethod(principal);
 
         var withinWindow = now - recentAt <= window;
+
+        // mfa 要求第二因素；reauth 只要求窗口内有过任一因素的验证。
+        // reauth 接受 otp，避免 TOTP 登录的会话和仅有 TOTP 的账号无法执行账户安全操作。
         var strongEnough = metadata.Level == SensitiveOperationLevels.Mfa
             ? method is AuthenticationMethodReferences.Totp or AuthenticationMethodReferences.Passkey
-            : method is AuthenticationMethodReferences.Password or AuthenticationMethodReferences.Passkey;
+            : method is AuthenticationMethodReferences.Password
+                or AuthenticationMethodReferences.Totp
+                or AuthenticationMethodReferences.Passkey;
 
         if (withinWindow && strongEnough)
         {

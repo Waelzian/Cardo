@@ -2,16 +2,13 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { environmentsApi, errorMessage, fieldError } from "@/api";
 import type { GatewayEnvironment } from "@/api/types";
-import { Field } from "@/components/layout/Field";
+import { Button } from "@/components/ui/Button";
+import { FormField, Input, Textarea } from "@/components/ui/FormControls";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 
-export function EnvironmentFormDialog({
-  environment,
-  onClose,
-  onSaved,
-}: {
+export function EnvironmentFormDialog({ environment, onClose, onSaved }: {
   environment: GatewayEnvironment | null;
   onClose: () => void;
   onSaved: (environment: GatewayEnvironment) => void;
@@ -24,24 +21,20 @@ export function EnvironmentFormDialog({
   const [error, setError] = useState<unknown>(null);
 
   const mutation = useMutation({
-    mutationFn: () =>
-      environment
-        ? environmentsApi.update(environment.id, {
-            name: name.trim(),
-            description: description.trim() || null,
-            sortOrder,
-            version: environment.version ?? "",
-          })
-        : environmentsApi.create({
-            name: name.trim(),
-            description: description.trim() || null,
-            sortOrder,
-          }),
+    mutationFn: () => environment
+      ? environmentsApi.update(environment.id, {
+          name: name.trim(),
+          description: description.trim() || null,
+          sortOrder,
+          version: environment.version ?? "",
+        })
+      : environmentsApi.create({
+          name: name.trim(),
+          description: description.trim() || null,
+          sortOrder,
+        }),
     onSuccess: (saved) => {
-      notify(
-        "success",
-        t(environment ? "gateway.environments.updated" : "gateway.environments.created"),
-      );
+      notify("success", t(environment ? "gateway.environments.updated" : "gateway.environments.created"));
       onSaved(saved);
     },
     onError: (err) => {
@@ -52,63 +45,31 @@ export function EnvironmentFormDialog({
 
   return (
     <Modal
-      title={t(
-        environment ? "gateway.environments.editEnvTitle" : "gateway.environments.createEnvTitle",
-      )}
+      title={t(environment ? "gateway.environments.editEnvTitle" : "gateway.environments.createEnvTitle")}
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => mutation.mutate()}
-            disabled={mutation.isPending || !name.trim()}
-          >
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button variant="primary" onClick={() => mutation.mutate()} busy={mutation.isPending}
+            disabled={!name.trim()}>
             {mutation.isPending ? t("common.saving") : t("common.save")}
-          </button>
+          </Button>
         </>
       }
     >
-      <div className="form-grid form-grid--single">
-        <Field
-          label={t("gateway.environments.name")}
-          htmlFor="gateway-env-name"
-          error={fieldError(error, "name")}
-        >
-          <div className="field">
-            <input
-              id="gateway-env-name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              autoFocus
-            />
-          </div>
-        </Field>
-
-        <Field label={t("gateway.environments.description")} htmlFor="gateway-env-description">
-          <div className="field field-area">
-            <textarea
-              id="gateway-env-description"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-            />
-          </div>
-        </Field>
-
-        <Field label={t("gateway.environments.sortOrder")} htmlFor="gateway-env-sort">
-          <div className="field">
-            <input
-              id="gateway-env-sort"
-              type="number"
-              value={sortOrder}
-              onChange={(event) => setSortOrder(Number(event.target.value) || 0)}
-            />
-          </div>
-        </Field>
+      <div className="f-stack">
+        <FormField id="gateway-env-name" label={t("gateway.environments.name")} required error={fieldError(error, "name")}>
+          <Input value={name} onChange={(event) => setName(event.target.value)} autoFocus />
+        </FormField>
+        <FormField id="gateway-env-description" label={t("gateway.environments.description")}>
+          <Textarea value={description} onChange={(event) => setDescription(event.target.value)} />
+        </FormField>
+        <FormField id="gateway-env-sort" label={t("gateway.environments.sortOrder")}>
+          <Input type="number" value={sortOrder}
+            onChange={(event) => setSortOrder(Number(event.target.value) || 0)} />
+        </FormField>
       </div>
+      {error && !fieldError(error, "name") ? <p className="f-form-error" role="alert">{errorMessage(error)}</p> : null}
     </Modal>
   );
 }

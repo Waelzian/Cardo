@@ -1,7 +1,9 @@
 import type { ReconcileRun } from "@/api/types";
-import { StatusMark } from "@/components/ui/StatusMark";
+import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
+import { EmptyState } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
+import { GatewayStatusBadge } from "../shared/GatewayBadges";
 import { useGatewayLabels } from "../shared/gatewayFormat";
 
 export function ReconcileRunsTable({ rows }: { rows: ReconcileRun[] }) {
@@ -9,44 +11,25 @@ export function ReconcileRunsTable({ rows }: { rows: ReconcileRun[] }) {
   const labels = useGatewayLabels();
 
   if (rows.length === 0) {
-    return (
-      <div className="table-empty">
-        <h2>{t("gateway.drift.runs.empty")}</h2>
-        <p>{t("gateway.drift.reconcileConfirm")}</p>
-      </div>
-    );
+    return <EmptyState title={t("gateway.drift.runs.empty")} description={t("gateway.drift.reconcileConfirm")} />;
   }
 
-  return (
-    <div className="table-scroll">
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th scope="col">{t("gateway.drift.table.status")}</th>
-            <th scope="col">{t("gateway.drift.runs.steps")}</th>
-            <th scope="col">{t("gateway.drift.runs.started")}</th>
-            <th scope="col">{t("gateway.releases.detail.completed")}</th>
-            <th scope="col">{t("gateway.drift.runs.error")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => {
-            const status = labels.run(row.status);
+  const columns: ResourceColumn<ReconcileRun>[] = [
+    {
+      key: "status",
+      label: t("gateway.drift.table.status"),
+      rowHeader: true,
+      cell: (run) => {
+        const status = labels.run(run.status);
+        return <GatewayStatusBadge status={status.status}>{status.label}</GatewayStatusBadge>;
+      },
+    },
+    { key: "steps", label: t("gateway.drift.runs.steps"), cell: (run) => run.steps.length },
+    { key: "started", label: t("gateway.drift.runs.started"), cell: (run) => formatDateTime(run.startedAt, lang) },
+    { key: "completed", label: t("gateway.releases.detail.completed"), cell: (run) => formatDateTime(run.completedAt, lang) },
+    { key: "error", label: t("gateway.drift.runs.error"), cell: (run) => run.errorSummary ?? <span className="f-muted">—</span> },
+  ];
 
-            return (
-              <tr key={row.id}>
-                <td>
-                  <StatusMark status={status.status} label={status.label} />
-                </td>
-                <td className="cell-num">{row.steps.length}</td>
-                <td className="cell-num">{formatDateTime(row.startedAt, lang)}</td>
-                <td className="cell-num">{formatDateTime(row.completedAt, lang)}</td>
-                <td>{row.errorSummary ?? <span className="muted">—</span>}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
+  return <ResourceTable caption={t("gateway.drift.tab.runs")} rows={rows} columns={columns}
+    rowKey={(run) => run.id} />;
 }

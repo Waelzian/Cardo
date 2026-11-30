@@ -1,0 +1,21 @@
+.focus-theme {
+  background: var(--f-bg);
+  color: var(--f-ink);
+  font-family: var(--f-font);
+  caret-color: var(--f-accent);
+}
+
+.focus-theme ::selection {
+  background: var(--f-accent);
+  color: var(--f-on-accent);
+}
+
+.focus-theme :focus-visible {
+  outline: 2px solid var(--f-accent);
+  outline-offset: 3px;
+}
+
+.focus-theme,
+.focus-theme * {
+  scrollbar-color: var(--f-edge) transparent;
+}

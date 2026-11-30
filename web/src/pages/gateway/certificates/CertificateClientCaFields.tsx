@@ -1,5 +1,6 @@
-import { Field } from "@/components/layout/Field";
+import { Checkbox, FormField, Input, Textarea } from "@/components/ui/FormControls";
 import { useI18n } from "@/i18n/I18nProvider";
+import "./CertificateForm.css";
 
 export function CertificateClientCaFields({
   hasExistingCa,
@@ -26,10 +27,10 @@ export function CertificateClientCaFields({
 
   return (
     <>
-      <Field
-        className="span-2"
+      <FormField
+        className="f-span-2"
+        id="gateway-cert-client-ca"
         label={t("gateway.certificates.form.clientCa")}
-        htmlFor="gateway-cert-client-ca"
         hint={
           hasExistingCa
             ? t("gateway.certificates.form.existingClientCa")
@@ -40,27 +41,24 @@ export function CertificateClientCaFields({
             ? t("gateway.certificates.form.clientCaInvalid")
             : existingCaPending
               ? t("gateway.certificates.form.existingClientCaRequired")
-              : null
+              : undefined
         }
       >
-        <div className="field field-area">
-          <textarea
-            id="gateway-cert-client-ca"
-            rows={3}
-            value={clientCa}
-            spellCheck={false}
-            disabled={clearClientCa}
-            placeholder="-----BEGIN CERTIFICATE-----"
-            onChange={(event) => onClientCa(event.target.value)}
-          />
-        </div>
-      </Field>
+        <Textarea
+          className="f-control--code"
+          rows={3}
+          value={clientCa}
+          spellCheck={false}
+          disabled={clearClientCa}
+          placeholder="-----BEGIN CERTIFICATE-----"
+          onChange={(event) => onClientCa(event.target.value)}
+        />
+      </FormField>
 
       {hasExistingCa ? (
-        <div className="field-group span-2">
-          <label className="check">
-            <input
-              type="checkbox"
+        <div className="f-span-2">
+          <label className="f-check-option">
+            <Checkbox
               checked={clearClientCa}
               onChange={(event) => onClear(event.target.checked)}
             />
@@ -70,18 +68,18 @@ export function CertificateClientCaFields({
       ) : null}
 
       {clientCa.trim() && !clearClientCa ? (
-        <Field label={t("gateway.certificates.form.clientDepth")} htmlFor="gateway-cert-client-depth">
-          <div className="field">
-            <input
-              id="gateway-cert-client-depth"
-              type="number"
-              min={0}
-              max={16}
-              value={clientDepth}
-              onChange={(event) => onDepth(Number(event.target.value))}
-            />
-          </div>
-        </Field>
+        <FormField
+          id="gateway-cert-client-depth"
+          label={t("gateway.certificates.form.clientDepth")}
+        >
+          <Input
+            type="number"
+            min={0}
+            max={16}
+            value={clientDepth}
+            onChange={(event) => onDepth(Number(event.target.value))}
+          />
+        </FormField>
       ) : null}
     </>
   );

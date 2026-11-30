@@ -1,5 +1,7 @@
 import type { GatewayRoute } from "@/api/types";
-import { DetailLeaf } from "@/components/layout/DetailLeaf";
+import { WorkspaceFooter, WorkspaceHeading, WorkspaceSection } from "@/components/layout/FocusWorkspace";
+import { Button } from "@/components/ui/Button";
+import { StatusBadge } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
 import { AdvancedPatchButton } from "../shared/AdvancedPatchButton";
@@ -31,19 +33,15 @@ export function RouteLeaf({
     .join(" · ");
 
   return (
-    <DetailLeaf
-      recordLabel={`${t("gateway.routes.leafRecord")} · ${route.id.slice(0, 8)}`}
-      title={route.name}
-      subtitle={
-        stream
+    <article className="routes-detail">
+      <WorkspaceHeading title={route.name}
+        description={stream
           ? `${route.applicationName} · :${route.serverPort ?? "—"}`
-          : `${route.applicationName} · ${route.paths.map((path) => path.value).join(", ")}`
-      }
-      status={{ status: route.enabled ? "active" : "disabled" }}
-      footerLeft={t("gateway.routes.title")}
-      footerRight={formatDateTime(route.updatedAt, lang)}
-    >
-      <dl className="leaf-meta">
+          : `${route.applicationName} · ${route.paths.map((path) => path.value).join(", ")}`}
+        status={<StatusBadge>{t("gateway.routes.draftStatus")} · {t(route.enabled ? "common.enabled" : "common.disabled")}</StatusBadge>}
+        actions={canWrite && <Button variant="primary" onClick={onEdit}>{t("common.edit")}</Button>} />
+      <WorkspaceSection title={`${t("gateway.routes.leafRecord")} · ${route.id.slice(0, 8)}`}>
+      <dl className="f-meta">
         <div>
           <dt>{t("gateway.routes.form.kind")}</dt>
           <dd>{labels.routeKind(route.kind)}</dd>
@@ -129,9 +127,10 @@ export function RouteLeaf({
         )}
 
       </dl>
+      </WorkspaceSection>
 
       {route.warnings.length > 0 ? (
-        <div className="notice" role="status">
+        <div className="f-notice" role="status">
           <b>{t("gateway.routes.warnings")}</b>
           <ul>
             {route.warnings.map((warning) => (
@@ -141,40 +140,30 @@ export function RouteLeaf({
         </div>
       ) : null}
 
-      {canWrite ? (
-        <div className="leaf-actions">
-          <button type="button" className="btn btn-small" onClick={onEdit}>
-            {t("common.edit")}
-          </button>
-          <AdvancedPatchButton
-            deploymentId={route.deploymentId}
-            kind={stream ? "stream_route" : "route"}
-            resourceId={route.id}
-          />
-          <button type="button" className="btn btn-small btn-quiet" onClick={onDelete}>
-            {t("common.delete")}
-          </button>
-        </div>
-      ) : null}
-
-      <h3>{t("gateway.routes.pluginsTitle")}</h3>
+      <WorkspaceSection title={t("gateway.routes.pluginsTitle")}>
       {plugins.length === 0 ? (
-        <p className="hint">{t("gateway.routes.pluginsEmpty")}</p>
+        <p className="f-field__hint">{t("gateway.routes.pluginsEmpty")}</p>
       ) : (
-        <ul className="leaf-refs">
+        <ul className="routes-tags">
           {plugins.map((plugin) => (
-            <li key={plugin} className="ref ref--medium">
-              <i aria-hidden="true" />
+            <li key={plugin}>
               <span>{pluginTitle(plugin)}</span>
-              <b>
+              <StatusBadge>
                 {t("gateway.routes.pluginFields", {
                   count: Object.keys(route.plugins[plugin] as Record<string, unknown>).length,
                 })}
-              </b>
+              </StatusBadge>
             </li>
           ))}
         </ul>
       )}
-    </DetailLeaf>
+      </WorkspaceSection>
+      <WorkspaceFooter actions={canWrite && <>
+        <AdvancedPatchButton deploymentId={route.deploymentId} kind={stream ? "stream_route" : "route"} resourceId={route.id} />
+        <Button variant="danger" onClick={onDelete}>{t("common.delete")}</Button>
+      </>}>
+        {formatDateTime(route.updatedAt, lang)}
+      </WorkspaceFooter>
+    </article>
   );
 }

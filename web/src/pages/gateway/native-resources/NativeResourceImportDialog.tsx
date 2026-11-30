@@ -2,8 +2,9 @@ import { errorMessage, nativeResourcesApi } from "@/api";
 import type { NativeResourceKind } from "@/api/types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Field } from "@/components/layout/Field";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { FormField, Input, Select } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 
@@ -44,13 +45,10 @@ export function NativeResourceImportDialog({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={importOne.isPending || resourceId.trim().length === 0}
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button
+            busy={importOne.isPending}
+            disabled={resourceId.trim().length === 0}
             onClick={() => {
               setError(null);
               importOne.mutate();
@@ -59,17 +57,16 @@ export function NativeResourceImportDialog({
             {importOne.isPending
               ? t("common.saving")
               : t("gateway.nativeResources.importAction")}
-          </button>
+          </Button>
         </>
       }
     >
-      <p className="hint">{t("gateway.nativeResources.importHint")}</p>
+      <div className="f-stack">
+        <p className="f-field__hint">{t("gateway.nativeResources.importHint")}</p>
 
-      <div className="form-grid">
-        <Field label={t("gateway.nativeResources.dialog.kind")} htmlFor="import-kind">
-          <div className="field">
-            <select
-              id="import-kind"
+        <div className="f-form-grid">
+          <FormField id="import-kind" label={t("gateway.nativeResources.dialog.kind")}>
+            <Select
               value={kind}
               onChange={(event) => setKind(event.target.value as NativeResourceKind)}
             >
@@ -78,25 +75,22 @@ export function NativeResourceImportDialog({
                   {item}
                 </option>
               ))}
-            </select>
-          </div>
-        </Field>
-        <Field
-          label={t("gateway.nativeResources.dialog.resourceId")}
-          htmlFor="import-resource-id"
-        >
-          <div className="field">
-            <input
-              id="import-resource-id"
+            </Select>
+          </FormField>
+          <FormField
+            id="import-resource-id"
+            label={t("gateway.nativeResources.dialog.resourceId")}
+          >
+            <Input
               value={resourceId}
               maxLength={64}
               onChange={(event) => setResourceId(event.target.value)}
             />
-          </div>
-        </Field>
-      </div>
+          </FormField>
+        </div>
 
-      {error ? <p className="notice notice--error">{error}</p> : null}
+        {error ? <p className="f-notice f-notice--danger" role="alert">{error}</p> : null}
+      </div>
     </Modal>
   );
 }

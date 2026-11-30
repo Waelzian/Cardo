@@ -1,5 +1,5 @@
 import type { ResourceSummary, ScopeInfo } from "@/api/types";
-import { Field } from "@/components/layout/Field";
+import { Checkbox, CheckboxGroup, FormField, Input } from "@/components/ui/FormControls";
 import { useI18n } from "@/i18n/I18nProvider";
 
 export function ClientScopePicker({
@@ -24,47 +24,34 @@ export function ClientScopePicker({
   }
 
   return (
-    <>
-      <div className="field-group">
-        <span className="field-label">{t("clients.allowedResources")}</span>
-        <div className="check-group check-group--single scroll-check">
-          {resources.map((resource) => (
-            <label className="check" key={resource.id}>
-              <input
-                type="checkbox"
-                checked={resourceIds.includes(resource.id)}
-                onChange={() => onResources(toggle(resourceIds, resource.id))}
-              />
-              <span>
-                {resource.displayName} <span className="muted">{resource.identifier}</span>
-              </span>
-            </label>
-          ))}
-        </div>
-      </div>
+    <div className="f-span-2 f-form-grid">
+      <CheckboxGroup legend={t("clients.allowedResources")}>
+        {resources.map((resource) => (
+          <label className="f-check-option" key={resource.id}>
+            <Checkbox
+              checked={resourceIds.includes(resource.id)}
+              onChange={() => onResources(toggle(resourceIds, resource.id))}
+            />
+            <span>{resource.displayName} <span className="f-muted">{resource.identifier}</span></span>
+          </label>
+        ))}
+      </CheckboxGroup>
 
-      <div className="field-group">
-        <span className="field-label">{t("clients.allowedScopes")}</span>
-        <div className="check-group check-group--single scroll-check">
-          {scopes.map((scope) => (
-            <label className="check" key={scope.id}>
-              <input
-                type="checkbox"
-                checked={scopeIds.includes(scope.id)}
-                onChange={() => onScopes(toggle(scopeIds, scope.id))}
-              />
-              <span>
-                {scope.name}
-                <span className="muted">
-                  {" "}
-                  · {scope.resourceId ? scope.displayName : t("scopes.platform")}
-                </span>
-              </span>
-            </label>
-          ))}
-        </div>
-      </div>
-    </>
+      <CheckboxGroup legend={t("clients.allowedScopes")}>
+        {scopes.map((scope) => (
+          <label className="f-check-option" key={scope.id}>
+            <Checkbox
+              checked={scopeIds.includes(scope.id)}
+              onChange={() => onScopes(toggle(scopeIds, scope.id))}
+            />
+            <span>
+              {scope.name}
+              <span className="f-muted"> · {scope.resourceId ? scope.displayName : t("scopes.platform")}</span>
+            </span>
+          </label>
+        ))}
+      </CheckboxGroup>
+    </div>
   );
 }
 
@@ -87,41 +74,15 @@ export function ClientLifetimeFields({
 
   return (
     <>
-      <Field label={t("clients.accessTokenLifetime")} htmlFor="client-access-lifetime">
-        <div className="field">
-          <input
-            id="client-access-lifetime"
-            type="number"
-            min={1}
-            value={accessToken}
-            onChange={(event) => onAccessToken(event.target.value)}
-          />
-        </div>
-      </Field>
-
-      <Field label={t("clients.idTokenLifetime")} htmlFor="client-id-lifetime">
-        <div className="field">
-          <input
-            id="client-id-lifetime"
-            type="number"
-            min={1}
-            value={idToken}
-            onChange={(event) => onIdToken(event.target.value)}
-          />
-        </div>
-      </Field>
-
-      <Field label={t("clients.refreshTokenLifetime")} htmlFor="client-refresh-lifetime">
-        <div className="field">
-          <input
-            id="client-refresh-lifetime"
-            type="number"
-            min={1}
-            value={refreshToken}
-            onChange={(event) => onRefreshToken(event.target.value)}
-          />
-        </div>
-      </Field>
+      <FormField id="client-access-lifetime" label={t("clients.accessTokenLifetime")}>
+        <Input type="number" min={1} value={accessToken} onChange={(event) => onAccessToken(event.target.value)} />
+      </FormField>
+      <FormField id="client-id-lifetime" label={t("clients.idTokenLifetime")}>
+        <Input type="number" min={1} value={idToken} onChange={(event) => onIdToken(event.target.value)} />
+      </FormField>
+      <FormField id="client-refresh-lifetime" label={t("clients.refreshTokenLifetime")}>
+        <Input type="number" min={1} value={refreshToken} onChange={(event) => onRefreshToken(event.target.value)} />
+      </FormField>
     </>
   );
 }

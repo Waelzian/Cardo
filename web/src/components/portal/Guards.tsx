@@ -1,24 +1,17 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
-import { BrandLogo } from "@/components/brand/BrandLogo";
+import { FocusPortalShell } from "@/components/portal/FocusTask";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import "./Guards.css";
 
 export function BootScreen({ message }: { message?: string }) {
-  const { lang } = useI18n();
-
   return (
-    <div className="portal">
-      <main className="portal-main">
-        <div className="boot">
-          <BrandLogo lang={lang} height={26} />
-          <div className="loading-block" role="status">
-            <span className="spinner" aria-hidden="true" />
-            {message}
-          </div>
-        </div>
-      </main>
-    </div>
+    <FocusPortalShell>
+      <div className="focus-boot" role="status">
+        <span className="focus-boot__spinner" aria-hidden="true" />
+        <span>{message}</span>
+      </div>
+    </FocusPortalShell>
   );
 }
 

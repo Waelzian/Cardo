@@ -2,11 +2,15 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { accountApi, errorMessage } from "@/api";
 import type { AccountSecurity, PasskeyInfo } from "@/api/types";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { StatusBadge } from "@/components/ui/Feedback";
+import { FormField, Input } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
 import { createPasskey, describePasskeyError, isPasskeySupported } from "@/lib/webauthn";
+import "./AccountWorkspace.css";
 
 type Props = {
   security: AccountSecurity;
@@ -64,113 +68,92 @@ export function PasskeyCard({ security, onChanged }: Props) {
   const supported = isPasskeySupported() && security.passkeyEnabled;
 
   return (
-    <section className="section">
-      <header className="section-head">
+    <section className="f-workspace-section">
+      <header className="account-section-head">
         <div>
           <h2>{t("account.passkeys")}</h2>
           <p>{t("account.mfaSubtitle")}</p>
         </div>
-        <span className={`status status--${security.passkeys.length > 0 ? "active" : "disabled"}`}>
-          <i aria-hidden="true" />
+        <StatusBadge tone={security.passkeys.length > 0 ? "success" : "neutral"}>
           {security.passkeys.length}
-        </span>
+        </StatusBadge>
       </header>
-      <div className="section-body">
+
+      <div className="account-section-body">
         {security.passkeys.length === 0 ? (
-          <p className="muted" style={{ margin: 0 }}>{t("account.noPasskeys")}</p>
+          <p className="f-muted">{t("account.noPasskeys")}</p>
         ) : (
-          <div className="leaf-list">
+          <ul className="account-list">
             {security.passkeys.map((passkey) => (
-              <div className="leaf-list-item" key={passkey.id}>
-                <div style={{ flex: 1 }}>
-                  {editingId === passkey.id ? (
-                    <div className="row">
-                      <div className="field" style={{ flex: 1 }}>
-                        <input
-                          value={editingName}
-                          onChange={(event) => setEditingName(event.target.value)}
-                          autoFocus
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        className="btn btn-small"
-                        onClick={() =>
-                          rename.mutate({ id: passkey.id, value: editingName.trim() })
-                        }
-                        disabled={rename.isPending || !editingName.trim()}
-                      >
-                        {t("common.save")}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-small btn-quiet"
-                        onClick={() => setEditingId(null)}
-                      >
-                        {t("common.cancel")}
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <b>{passkey.name}</b>
-                      <span>
+              <li key={passkey.id}>
+                {editingId === passkey.id ? (
+                  <div className="account-inline-edit">
+                    <Input
+                      aria-label={t("account.passkeyName")}
+                      value={editingName}
+                      onChange={(event) => setEditingName(event.target.value)}
+                      autoFocus
+                    />
+                    <Button
+                      size="small"
+                      busy={rename.isPending}
+                      disabled={!editingName.trim()}
+                      onClick={() => rename.mutate({ id: passkey.id, value: editingName.trim() })}
+                    >
+                      {t("common.save")}
+                    </Button>
+                    <Button size="small" variant="quiet" onClick={() => setEditingId(null)}>
+                      {t("common.cancel")}
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="account-list__record">
+                      <strong>{passkey.name}</strong>
+                      <small>
                         {formatDateTime(passkey.createdAt, lang)}
                         {passkey.lastUsedAt
                           ? ` · ${t("common.lastUsed")} ${formatDateTime(passkey.lastUsedAt, lang)}`
                           : ""}
-                      </span>
-                    </>
-                  )}
-                </div>
-                {editingId !== passkey.id ? (
-                  <div className="row" style={{ flexWrap: "nowrap" }}>
-                    <button
-                      type="button"
-                      className="btn btn-small btn-quiet"
-                      onClick={() => {
-                        setEditingId(passkey.id);
-                        setEditingName(passkey.name);
-                      }}
-                    >
-                      {t("common.edit")}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-small btn-quiet"
-                      onClick={() => setRemoveTarget(passkey)}
-                    >
-                      {t("common.remove")}
-                    </button>
-                  </div>
-                ) : null}
-              </div>
+                      </small>
+                    </div>
+                    <div className="account-list__actions">
+                      <Button
+                        size="small"
+                        variant="quiet"
+                        onClick={() => {
+                          setEditingId(passkey.id);
+                          setEditingName(passkey.name);
+                        }}
+                      >
+                        {t("common.edit")}
+                      </Button>
+                      <Button size="small" variant="quiet" onClick={() => setRemoveTarget(passkey)}>
+                        {t("common.remove")}
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </li>
             ))}
-          </div>
+          </ul>
         )}
 
-        {error ? (
-          <div className="notice notice--error" role="alert" style={{ marginTop: 12 }}>
-            {error}
-          </div>
-        ) : null}
+        {error ? <p className="f-form-error" role="alert">{error}</p> : null}
 
         {supported ? (
-          <div className="row" style={{ marginTop: 14 }}>
-            <div className="field" style={{ width: 220 }}>
-              <input
+          <div className="f-inline-form">
+            <FormField id="passkey-name" label={t("account.passkeyName")}>
+              <Input
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 placeholder={t("account.passkeyName")}
+                maxLength={64}
               />
-            </div>
-            <button
-              type="button"
-              className="btn btn-small"
-              onClick={() => void addPasskey()}
-              disabled={busy}
-            >
-              {busy ? t("common.loading") : t("account.addPasskey")}
-            </button>
+            </FormField>
+            <Button size="small" busy={busy} onClick={() => void addPasskey()}>
+              {t("account.addPasskey")}
+            </Button>
           </div>
         ) : null}
       </div>

@@ -1,11 +1,20 @@
 import { useLocation } from "react-router-dom";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
 import { useI18n } from "@/i18n/I18nProvider";
+import "./TopBar.css";
 
-/**
- * Environment + deployment selector. It is the only gateway scope control in the
- * shell; every gateway page reads the same URL scope instead of keeping its own.
- */
+type ScopeOption = { id: string; name: string };
+
+type DeploymentScopeFieldsProps = {
+  environments: readonly ScopeOption[];
+  deployments: readonly ScopeOption[];
+  envId: string | null;
+  depId: string | null;
+  onEnvironmentChange: (id: string) => void;
+  onDeploymentChange: (id: string) => void;
+};
+
+/** Environment + deployment selector driven by the existing URL scope. */
 export function DeploymentScopeSelect() {
   const { t } = useI18n();
   const { pathname } = useLocation();
@@ -16,42 +25,58 @@ export function DeploymentScopeSelect() {
   }
 
   if (scope.loading && scope.environments.length === 0) {
-    return <span className="top-scope is-loading">{t("common.loading")}</span>;
-  }
-
-  if (scope.environments.length === 0) {
-    return <span className="top-scope is-empty">{t("gateway.noEnvironment")}</span>;
+    return <span className="shell-scope-status" role="status">{t("common.loading")}</span>;
   }
 
   return (
-    <div className="top-scope" aria-label={t("gateway.scope")}>
+    <DeploymentScopeFields
+      environments={scope.environments}
+      deployments={scope.deployments}
+      envId={scope.envId}
+      depId={scope.depId}
+      onEnvironmentChange={scope.setEnv}
+      onDeploymentChange={scope.setDep}
+    />
+  );
+}
+
+export function DeploymentScopeFields({
+  environments, deployments, envId, depId, onEnvironmentChange, onDeploymentChange,
+}: DeploymentScopeFieldsProps) {
+  const { t } = useI18n();
+
+  if (environments.length === 0) {
+    return <span className="shell-scope-status" role="status">{t("gateway.noEnvironment")}</span>;
+  }
+
+  return (
+    <div className="shell-scope" role="group" aria-label={t("gateway.scope")}>
       <label>
-        <span className="sr-only">{t("gateway.environment")}</span>
+        <span>{t("gateway.environment")}</span>
         <select
-          value={scope.envId ?? ""}
-          onChange={(event) => scope.setEnv(event.target.value)}
+          value={envId ?? ""}
+          title={environments.find((environment) => environment.id === envId)?.name}
+          onChange={(event) => onEnvironmentChange(event.target.value)}
         >
-          {scope.environments.map((environment) => (
+          {environments.map((environment) => (
             <option key={environment.id} value={environment.id}>
               {environment.name}
             </option>
           ))}
         </select>
       </label>
-
-      <i aria-hidden="true">/</i>
-
       <label>
-        <span className="sr-only">{t("gateway.deployment")}</span>
+        <span>{t("gateway.deployment")}</span>
         <select
-          value={scope.depId ?? ""}
-          onChange={(event) => scope.setDep(event.target.value)}
-          disabled={scope.deployments.length === 0}
+          value={depId ?? ""}
+          title={deployments.find((deployment) => deployment.id === depId)?.name}
+          onChange={(event) => onDeploymentChange(event.target.value)}
+          disabled={deployments.length === 0}
         >
-          {scope.deployments.length === 0 ? (
+          {deployments.length === 0 ? (
             <option value="">{t("gateway.noDeployment")}</option>
           ) : (
-            scope.deployments.map((deployment) => (
+            deployments.map((deployment) => (
               <option key={deployment.id} value={deployment.id}>
                 {deployment.name}
               </option>

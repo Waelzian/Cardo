@@ -1,14 +1,20 @@
-import { Field } from "@/components/layout/Field";
 import { useI18n } from "@/i18n/I18nProvider";
+import { Checkbox, FieldFrame, Input, Select } from "@/components/ui/FormControls";
 import { JsonTextInput } from "./JsonTextInput";
 import { PluginHint } from "./PluginHint";
 import { SecretTextInput } from "./SecretTextInput";
 import { enumValues, schemaKind, type JsonSchemaProperty } from "./pluginSchema";
 import { usePluginCopy } from "./usePluginCopy";
 import { usePluginFieldError } from "./pluginWorkbenchContext";
+import "./PluginWorkbench.css";
 
 function optionValue(value: unknown): string {
   return typeof value === "string" ? value : JSON.stringify(value);
+}
+
+function describedBy(id: string, hint: boolean, error: boolean): string | undefined {
+  const ids = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean);
+  return ids.length > 0 ? ids.join(" ") : undefined;
 }
 
 export function SchemaScalarField({
@@ -46,8 +52,8 @@ export function SchemaScalarField({
   const serverError = usePluginFieldError(`${plugin}.${path}`);
   const span = kind === "boolean" || kind === "enum" || kind === "number"
     || kind === "integer" || kind === "string"
-    ? "plugin-field--half"
-    : "plugin-field--full";
+    ? "f-plugin-field--half"
+    : "f-plugin-field--full";
 
   if (secret && kind === "string") {
     return (
@@ -87,19 +93,17 @@ export function SchemaScalarField({
   if (kind === "boolean") {
     return (
       <div className={span}>
-        <label className="check">
-          <input
-            type="checkbox"
+        <label className="f-check-option">
+          <Checkbox
             checked={value === true}
             onChange={(event) => onChange(event.target.checked)}
           />
           <span>
             {label}
-            {labelCode ? <code className="plugin-field-code">{labelCode}</code> : null}
-            {required ? <span className="tag tag--dim">{t("common.required")}</span> : null}
+            {labelCode ? <code className="f-field__code">{labelCode}</code> : null}
           </span>
         </label>
-        {serverError ? <span className="field-error">{serverError}</span> : null}
+        {serverError ? <p className="f-field__error">{serverError}</p> : null}
       </div>
     );
   }
@@ -108,61 +112,79 @@ export function SchemaScalarField({
     const options = (enumValues(property) ?? []).filter((item) => item !== undefined);
 
     return (
-      <Field label={label} labelCode={labelCode} htmlFor={id} hint={hintNode} error={serverError} className={span}>
-        <div className="field">
-          <select
-            id={id}
-            value={value === undefined || value === null ? "" : optionValue(value)}
-            onChange={(event) => {
-              if (event.target.value === "") {
-                onChange(undefined);
-                return;
-              }
+      <FieldFrame
+        label={label}
+        labelCode={labelCode}
+        htmlFor={id}
+        hint={hintNode}
+        error={serverError}
+        className={span}
+      >
+        <Select
+          id={id}
+          value={value === undefined || value === null ? "" : optionValue(value)}
+          aria-describedby={describedBy(id, Boolean(hintNode), Boolean(serverError))}
+          onChange={(event) => {
+            if (event.target.value === "") {
+              onChange(undefined);
+              return;
+            }
 
-              onChange(options.find((item) => optionValue(item) === event.target.value));
-            }}
-          >
-            <option value="">—</option>
-            {options.map((item) => (
-              <option key={optionValue(item)} value={optionValue(item)}>
-                {optionValue(item)}
-              </option>
-            ))}
-          </select>
-        </div>
-      </Field>
+            onChange(options.find((item) => optionValue(item) === event.target.value));
+          }}
+        >
+          <option value="">—</option>
+          {options.map((item) => (
+            <option key={optionValue(item)} value={optionValue(item)}>
+              {optionValue(item)}
+            </option>
+          ))}
+        </Select>
+      </FieldFrame>
     );
   }
 
   if (kind === "number" || kind === "integer") {
     return (
-      <Field label={label} labelCode={labelCode} htmlFor={id} hint={hintNode} error={serverError} className={span}>
-        <div className="field">
-          <input
-            id={id}
-            type="number"
-            step={kind === "integer" ? 1 : "any"}
-            min={property.minimum}
-            max={property.maximum}
-            value={typeof value === "number" || typeof value === "string" ? String(value) : ""}
-            onChange={(event) =>
-              onChange(event.target.value === "" ? undefined : Number(event.target.value))
-            }
-          />
-        </div>
-      </Field>
+      <FieldFrame
+        label={label}
+        labelCode={labelCode}
+        htmlFor={id}
+        hint={hintNode}
+        error={serverError}
+        className={span}
+      >
+        <Input
+          id={id}
+          type="number"
+          step={kind === "integer" ? 1 : "any"}
+          min={property.minimum}
+          max={property.maximum}
+          value={typeof value === "number" || typeof value === "string" ? String(value) : ""}
+          aria-describedby={describedBy(id, Boolean(hintNode), Boolean(serverError))}
+          onChange={(event) =>
+            onChange(event.target.value === "" ? undefined : Number(event.target.value))
+          }
+        />
+      </FieldFrame>
     );
   }
 
   return (
-    <Field label={label} labelCode={labelCode} htmlFor={id} hint={hintNode} error={serverError} className={span}>
-      <div className="field">
-        <input
-          id={id}
-          value={typeof value === "string" || typeof value === "number" ? String(value) : ""}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      </div>
-    </Field>
+    <FieldFrame
+      label={label}
+      labelCode={labelCode}
+      htmlFor={id}
+      hint={hintNode}
+      error={serverError}
+      className={span}
+    >
+      <Input
+        id={id}
+        value={typeof value === "string" || typeof value === "number" ? String(value) : ""}
+        aria-describedby={describedBy(id, Boolean(hintNode), Boolean(serverError))}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </FieldFrame>
   );
 }

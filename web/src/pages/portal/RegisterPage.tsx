@@ -2,7 +2,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, authApi, errorMessage } from "@/api";
-import { PortalShell } from "@/components/portal/PortalShell";
+import { FocusPortalShell, FocusSubmit, FocusTask } from "@/components/portal/FocusTask";
+import { FormField, Input } from "@/components/ui/FormControls";
 import { useI18n } from "@/i18n/I18nProvider";
 
 export function RegisterPage() {
@@ -50,146 +51,141 @@ export function RegisterPage() {
     onError: (err) => setResendMessage(errorMessage(err)),
   });
 
-  const minLength = policy.data?.passwordMinLength ?? 8;
-  const canRegister = registration.data?.enabled && registration.data?.emailDeliveryAvailable;
+  const signIn = <Link className="f-task-quiet" to="/login">{t("auth.signIn")}</Link>;
 
-  return (
-    <PortalShell
-      title={t("auth.registerTitle")}
-      subtitle={t("auth.registerSubtitle")}
-      footer={
-        <Link className="link-button" to="/login">
-          {t("auth.signIn")}
-        </Link>
-      }
-    >
-      {done ? (
-        <div className="stack">
-          <div className="notice">{t("auth.registerSuccess")}</div>
-          <div className="field-group">
-            <label htmlFor="resend-user">{t("auth.userName")}</label>
-            <div className="field">
-              <input
-                id="resend-user"
-                value={resendName}
-                onChange={(event) => setResendName(event.target.value)}
-              />
-            </div>
-          </div>
-          <button
-            type="button"
-            className="btn btn-block"
-            onClick={() => resend.mutate()}
-            disabled={resend.isPending || !resendName.trim()}
-          >
-            {t("auth.resendVerification")}
-          </button>
-          {resendMessage ? <p className="muted" style={{ margin: 0 }}>{resendMessage}</p> : null}
-        </div>
-      ) : !canRegister ? (
-        <div className="stack">
-          <div className="notice">
-            {!registration.data?.enabled
-              ? t("auth.registerDisabled")
-              : t("auth.registerSubtitle")}
-          </div>
-        </div>
-      ) : (
-        <form
-          className="stack"
+  if (done) {
+    return (
+      <FocusPortalShell>
+        <FocusTask
+          title={t("auth.registerTitle")}
           onSubmit={(event) => {
             event.preventDefault();
-            setError(null);
-            if (password !== confirm) {
-              setError(t("auth.passwordMismatch"));
-              return;
-            }
-            register.mutate();
+            if (resendName.trim()) resend.mutate();
           }}
+          actions={<FocusSubmit disabled={resend.isPending || !resendName.trim()}>
+            {resend.isPending ? t("common.loading") : t("auth.resendVerification")}
+          </FocusSubmit>}
         >
-          {error ? <div className="notice notice--error" role="alert">{error}</div> : null}
+          <p className="f-notice" role="status">{t("auth.registerSuccess")}</p>
+          <FormField id="resend-user" label={t("auth.userName")}>
+            <Input
+              value={resendName}
+              onChange={(event) => setResendName(event.target.value)}
+              autoComplete="username"
+            />
+          </FormField>
+          {resendMessage ? <p className="f-task-note" role="status">{resendMessage}</p> : null}
+          {signIn}
+        </FocusTask>
+      </FocusPortalShell>
+    );
+  }
 
-          <div className="field-group">
-            <label htmlFor="register-username">{t("auth.userName")}</label>
-            <div className="field">
-              <input
-                id="register-username"
-                value={userName}
-                onChange={(event) => setUserName(event.target.value)}
-                autoComplete="username"
-                required
-              />
-            </div>
-          </div>
+  if (registration.isLoading) {
+    return (
+      <FocusPortalShell>
+        <FocusTask title={t("auth.registerTitle")}>
+          <p className="f-task-note" role="status">{t("common.loading")}</p>
+        </FocusTask>
+      </FocusPortalShell>
+    );
+  }
 
-          <div className="field-group">
-            <label htmlFor="register-name">{t("auth.displayName")}</label>
-            <div className="field">
-              <input
-                id="register-name"
-                value={displayName}
-                onChange={(event) => setDisplayName(event.target.value)}
-                required
-              />
-            </div>
-          </div>
+  const canRegister = registration.data?.enabled && registration.data?.emailDeliveryAvailable;
+  const minLength = policy.data?.passwordMinLength ?? 8;
 
-          <div className="field-group">
-            <label htmlFor="register-email">{t("auth.email")}</label>
-            <div className="field">
-              <input
-                id="register-email"
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                autoComplete="email"
-                required
-              />
-            </div>
-          </div>
+  if (!canRegister) {
+    return (
+      <FocusPortalShell>
+        <FocusTask title={t("auth.registerTitle")} actions={signIn}>
+          <p className="f-notice" role="status">{t("auth.registerDisabled")}</p>
+        </FocusTask>
+      </FocusPortalShell>
+    );
+  }
 
-          <div className="field-group">
-            <label htmlFor="register-password">{t("auth.password")}</label>
-            <div className="field">
-              <input
-                id="register-password"
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                autoComplete="new-password"
-                minLength={minLength}
-                required
-              />
-            </div>
-            <span className="muted" style={{ fontSize: 10.5 }}>
-              {t("auth.passwordHint", { min: minLength })}
-            </span>
-          </div>
+  const submitDisabled = register.isPending
+    || !userName.trim()
+    || !displayName.trim()
+    || !email.trim()
+    || !password;
 
-          <div className="field-group">
-            <label htmlFor="register-confirm">{t("auth.confirmPassword")}</label>
-            <div className="field">
-              <input
-                id="register-confirm"
-                type="password"
-                value={confirm}
-                onChange={(event) => setConfirm(event.target.value)}
-                autoComplete="new-password"
-                required
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            className="btn btn-primary btn-block"
-            disabled={register.isPending || !userName.trim() || !displayName.trim() || !email.trim() || !password}
-          >
-            {register.isPending ? t("auth.registering") : t("auth.registerSubmit")}
-          </button>
-        </form>
-      )}
-    </PortalShell>
+  return (
+    <FocusPortalShell>
+      <FocusTask
+        title={t("auth.registerTitle")}
+        description={t("auth.registerSubtitle")}
+        onSubmit={(event) => {
+          event.preventDefault();
+          setError(null);
+          if (password !== confirm) {
+            setError(t("auth.passwordMismatch"));
+            return;
+          }
+          register.mutate();
+        }}
+        actions={(
+          <>
+            <FocusSubmit disabled={submitDisabled}>
+              {register.isPending ? t("auth.registering") : t("auth.registerSubmit")}
+            </FocusSubmit>
+            {signIn}
+          </>
+        )}
+      >
+        {error ? <p className="f-task-alert" role="alert">{error}</p> : null}
+        <FormField id="register-username" label={t("auth.userName")}>
+          <Input
+            value={userName}
+            onChange={(event) => setUserName(event.target.value)}
+            autoComplete="username"
+            required
+            maxLength={64}
+          />
+        </FormField>
+        <FormField id="register-name" label={t("auth.displayName")}>
+          <Input
+            value={displayName}
+            onChange={(event) => setDisplayName(event.target.value)}
+            autoComplete="name"
+            required
+            maxLength={128}
+          />
+        </FormField>
+        <FormField id="register-email" label={t("auth.email")}>
+          <Input
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            autoComplete="email"
+            required
+          />
+        </FormField>
+        <FormField
+          id="register-password"
+          label={t("auth.password")}
+          hint={t("auth.passwordHint", { min: minLength })}
+        >
+          <Input
+            type="password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            autoComplete="new-password"
+            minLength={minLength}
+            required
+          />
+        </FormField>
+        <FormField id="register-confirm" label={t("auth.confirmPassword")}>
+          <Input
+            type="password"
+            value={confirm}
+            onChange={(event) => setConfirm(event.target.value)}
+            autoComplete="new-password"
+            required
+          />
+        </FormField>
+      </FocusTask>
+    </FocusPortalShell>
   );
 }
 

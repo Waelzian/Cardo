@@ -1,97 +1,88 @@
-import { StatusMark } from "@/components/ui/StatusMark";
+import { ChevronRight, Plus } from "lucide-react";
+import type { UserSummary } from "@/api/types";
+import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
+import { Button } from "@/components/ui/Button";
+import { EmptyState, Skeleton, StatusBadge } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
-import type { UserSummary } from "@/api/types";
+import { UserStatusBadge } from "../shared/IdentityStatus";
 
-type Props = {
+export function UsersTable({ rows, selectedId, onSelect, onCreate, loading, error, onRetry }: {
   rows: UserSummary[];
   selectedId: string | null;
   onSelect: (id: string) => void;
-};
-
-export function UsersTable({ rows, selectedId, onSelect }: Props) {
+  onCreate?: () => void;
+  loading: boolean;
+  error: boolean;
+  onRetry: () => void;
+}) {
   const { t, lang } = useI18n();
 
-  if (rows.length === 0) {
+  if (error) {
     return (
-      <div className="table-empty">
-        <h2>{t("users.empty")}</h2>
-        <p>{t("users.emptyHint")}</p>
+      <div className="f-load-error" role="alert">
+        <h2>{t("users.loadError")}</h2>
+        <p>{t("common.loadFailed")}</p>
+        <Button size="small" onClick={onRetry}>{t("common.retry")}</Button>
       </div>
     );
   }
 
-  return (
-    <div className="table-scroll">
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th scope="col">{t("common.id")}</th>
-            <th scope="col">{t("users.table.user")}</th>
-            <th scope="col">{t("users.table.status")}</th>
-            <th scope="col">{t("users.table.roles")}</th>
-            <th scope="col">{t("users.table.groups")}</th>
-            <th scope="col">MFA</th>
-            <th scope="col">{t("users.table.lastSeen")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((user) => {
-            const selected = user.id === selectedId;
+  if (loading && rows.length === 0) {
+    return <Skeleton label={t("common.loading")} lines={5} />;
+  }
 
-            return (
-              <tr
-                key={user.id}
-                className={`is-clickable${selected ? " is-selected" : ""}`}
-                onClick={() => onSelect(user.id)}
-                aria-selected={selected}
-              >
-                <td className="cell-num" style={{ width: 96 }}>
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
-                    <i
-                      aria-hidden="true"
-                      style={{
-                        width: 5,
-                        height: 5,
-                        borderRadius: "50%",
-                        background: selected ? "var(--pivot)" : "transparent",
-                      }}
-                    />
-                    {user.id.slice(0, 8)}
-                  </span>
-                </td>
-                <td>
-                  <div className="cell-primary">
-                    <b>{user.displayName}</b>
-                    <span>{user.userName}{user.email ? ` · ${user.email}` : ""}</span>
-                  </div>
-                </td>
-                <td>
-                  <StatusMark status={user.status} />
-                </td>
-                <td>
-                  <div className="inline-list">
-                    {user.roles.length === 0 ? (
-                      <span className="muted">—</span>
-                    ) : (
-                      user.roles.map((role) => (
-                        <span className="tag" key={role.id}>
-                          {role.name}
-                        </span>
-                      ))
-                    )}
-                  </div>
-                </td>
-                <td>{user.groups.join(", ") || <span className="muted">—</span>}</td>
-                <td className="cell-num">
-                  {user.hasTotp ? "TOTP" : user.passkeyCount > 0 ? "Passkey" : "—"}
-                </td>
-                <td className="cell-num">{formatDateTime(user.lastLoginAt, lang)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
+  if (rows.length === 0) {
+    return (
+      <EmptyState
+        title={t("users.empty")}
+        description={t("users.emptyHint")}
+        action={onCreate ? <Button size="small" variant="secondary" onClick={onCreate}>
+          <Plus size={16} aria-hidden="true" />{t("users.invite")}
+        </Button> : null}
+      />
+    );
+  }
+
+  const columns: ResourceColumn<UserSummary>[] = [
+    {
+      key: "user",
+      label: t("users.table.user"),
+      rowHeader: true,
+      cell: (user) => (
+        <div className="identity-record">
+          <button
+            type="button"
+            className="identity-record-link"
+            aria-current={user.id === selectedId ? "true" : undefined}
+            onClick={() => onSelect(user.id)}
+          >
+            {user.displayName}<ChevronRight size={16} aria-hidden="true" />
+          </button>
+          <small>{user.userName}{user.email ? ` · ${user.email}` : ""}</small>
+        </div>
+      ),
+    },
+    { key: "status", label: t("users.table.status"), cell: (user) => <UserStatusBadge status={user.status} /> },
+    {
+      key: "roles",
+      label: t("users.table.roles"),
+      cell: (user) => user.roles.length === 0
+        ? <span className="f-muted">—</span>
+        : <div className="identity-tags">{user.roles.map((role) => <StatusBadge key={role.id}>{role.name}</StatusBadge>)}</div>,
+    },
+    {
+      key: "groups",
+      label: t("users.table.groups"),
+      cell: (user) => user.groups.join(", ") || <span className="f-muted">—</span>,
+    },
+    {
+      key: "mfa",
+      label: t("users.table.mfa"),
+      cell: (user) => user.hasTotp ? "TOTP" : user.passkeyCount > 0 ? "Passkey" : <span className="f-muted">—</span>,
+    },
+    { key: "lastSeen", label: t("users.table.lastSeen"), cell: (user) => formatDateTime(user.lastLoginAt, lang) },
+  ];
+
+  return <ResourceTable caption={t("users.title")} rows={rows} columns={columns} rowKey={(user) => user.id} />;
 }

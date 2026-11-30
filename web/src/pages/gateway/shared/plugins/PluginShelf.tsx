@@ -1,10 +1,12 @@
 import { Check, GripVertical, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
+import { Input } from "@/components/ui/FormControls";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
 import { PLUGIN_CATEGORY_ORDER, type PluginCategory } from "./copy/types";
 import { PluginBadges } from "./PluginBadges";
 import type { PluginItem } from "./pluginItem";
+import "./PluginWorkbench.css";
 
 const CATEGORY_KEYS: Record<PluginCategory, MessageKey> = {
   access: "gateway.plugins.category.access",
@@ -92,10 +94,10 @@ export function PluginShelf({
   const blocked = sortByTitle(visible.filter((item) => item.blocked), lang);
   const availableCount = items.filter((item) => !item.blocked).length;
   const renderItem = (item: PluginItem) => (
-    <li key={item.name} className={`shelf-item${item.enabled ? " is-enabled" : ""}`}>
+    <li key={item.name} className={`f-plugin-shelf-item${item.enabled ? " is-enabled" : ""}`}>
       <button
         type="button"
-        className="shelf-item-main"
+        className="f-plugin-shelf-main"
         draggable={!item.enabled && !item.blocked}
         aria-disabled={item.enabled || item.blocked}
         onClick={() => {
@@ -113,20 +115,20 @@ export function PluginShelf({
 ${item.summary}`}
       >
         {item.enabled || item.blocked ? (
-          <span className="shelf-grip" aria-hidden />
+          <span className="f-plugin-grip" aria-hidden />
         ) : (
-          <GripVertical className="shelf-grip" size={11} strokeWidth={1.5} aria-hidden />
+          <GripVertical className="f-plugin-grip" size={11} strokeWidth={1.5} aria-hidden />
         )}
-        <span className="shelf-item-text">
-          <span className="shelf-item-title">{item.title}</span>
-          <span className="shelf-item-code">{item.name}</span>
-          <PluginBadges name={item.name} max={1} className="shelf-item-badges" />
-          {item.note ? <span className="shelf-item-note">{item.note}</span> : null}
+        <span className="f-plugin-shelf-text">
+          <span className="f-plugin-shelf-title">{item.title}</span>
+          <span className="f-plugin-shelf-code">{item.name}</span>
+          <PluginBadges name={item.name} max={1} />
+          {item.note ? <span className="f-plugin-shelf-summary">{item.note}</span> : null}
         </span>
       </button>
       <button
         type="button"
-        className="shelf-add"
+        className="f-plugin-add"
         onClick={() => onAdd(item.name)}
         disabled={item.enabled || item.blocked}
         aria-label={t("gateway.plugins.addNamed", { name: item.title })}
@@ -149,50 +151,49 @@ ${item.summary}`}
     const expanded = query.length > 0 || open[key];
 
     return (
-      <section className="shelf-group" key={key}>
+      <section className="f-plugin-shelf-group" key={key}>
         <button
           type="button"
-          className="shelf-group-head"
+          className="f-plugin-group-head"
           aria-expanded={expanded}
           onClick={() => setOpen((current) => ({ ...current, [key]: !current[key] }))}
         >
-          <span className="shelf-caret" aria-hidden="true">
+          <span className="f-plugin-caret" aria-hidden="true">
             {expanded ? "−" : "+"}
           </span>
-          <span className="shelf-group-title">{title}</span>
-          <span className="toolbar-count tnum">{list.length}</span>
+          <span className="f-plugin-group-title">{title}</span>
+          <span className="f-plugin-count">{list.length}</span>
         </button>
-        {expanded ? <ul className="shelf-list">{list.map(renderItem)}</ul> : null}
+        {expanded ? <ul className="f-plugin-shelf-list">{list.map(renderItem)}</ul> : null}
       </section>
     );
   };
 
   return (
-    <div className="plugin-shelf">
-      <div className="plugin-shelf-head">
-        <span className="plugin-pane-title">{t("gateway.plugins.shelfTitle")}</span>
-        <span className="toolbar-count tnum">
+    <div className="f-plugin-pane f-plugin-shelf">
+      <div className="f-plugin-pane-head">
+        <span className="f-plugin-pane-title">{t("gateway.plugins.shelfTitle")}</span>
+        <span className="f-plugin-count">
           {query
             ? t("gateway.plugins.shelfMatches", { count: visible.length })
             : t("gateway.plugins.shelfCount", { count: availableCount })}
         </span>
       </div>
 
-      <label className="field field-search plugin-shelf-search">
-        <span className="sr-only">{t("gateway.plugins.shelfSearch")}</span>
-        <input
+      <div className="f-plugin-shelf-search">
+        <Input
           id="plugin-shelf-search"
           type="search"
           value={search}
           placeholder={t("gateway.plugins.shelfSearch")}
+          aria-label={t("gateway.plugins.shelfSearch")}
           onChange={(event) => setSearch(event.target.value)}
         />
-      </label>
+      </div>
 
-      <div className="plugin-shelf-scope" role="group" aria-label={t("gateway.plugins.shelfScope")}>
+      <div className="f-plugin-scope" role="group" aria-label={t("gateway.plugins.shelfScope")}>
         <button
           type="button"
-          className="plugin-scope-btn"
           aria-pressed={scope === "common"}
           onClick={() => setScope("common")}
         >
@@ -200,7 +201,6 @@ ${item.summary}`}
         </button>
         <button
           type="button"
-          className="plugin-scope-btn"
           aria-pressed={scope === "all"}
           onClick={() => setScope("all")}
         >
@@ -209,12 +209,12 @@ ${item.summary}`}
       </div>
 
       {query.length === 0 ? (
-        <p className="hint plugin-shelf-note">
+        <p className="f-plugin-hint f-plugin-shelf-note">
           {t(scope === "common" ? "gateway.plugins.shelfCommonHint" : "gateway.plugins.shelfAllHint")}
         </p>
       ) : null}
 
-      <div className="plugin-shelf-scroll">
+      <div className="f-plugin-shelf-scroll">
         {query.length === 0 ? (
           scope === "common" ? (
             <>
@@ -239,35 +239,35 @@ ${item.summary}`}
         ) : (
           <>
             {available.length > 0 ? (
-              <ul className="shelf-list">{available.map(renderItem)}</ul>
+              <ul className="f-plugin-shelf-list">{available.map(renderItem)}</ul>
             ) : null}
             {blocked.length > 0 ? (
               <>
-                <p className="shelf-subhead">{t("gateway.plugins.shelfBlocked")}</p>
-                <ul className="shelf-list">{blocked.map(renderItem)}</ul>
+                <p className="f-plugin-hint">{t("gateway.plugins.shelfBlocked")}</p>
+                <ul className="f-plugin-shelf-list">{blocked.map(renderItem)}</ul>
               </>
             ) : null}
             {visible.length === 0 ? (
-              <p className="hint shelf-empty">{t("gateway.plugins.shelfEmpty")}</p>
+              <p className="f-plugin-hint">{t("gateway.plugins.shelfEmpty")}</p>
             ) : null}
           </>
         )}
 
         {items.length === 0 ? (
-          <p className="hint shelf-empty">{emptyLabel}</p>
+          <p className="f-plugin-hint">{emptyLabel}</p>
         ) : null}
       </div>
 
-      <div className="plugin-shelf-foot">
-        {catalog?.loading ? <p className="hint">{t("gateway.plugins.catalogLoading")}</p> : null}
+      <div className="f-plugin-shelf-foot">
+        {catalog?.loading ? <p className="f-plugin-hint">{t("gateway.plugins.catalogLoading")}</p> : null}
         {catalog?.error ? (
-          <p className="hint">{t("gateway.plugins.catalogError", { message: catalog.error })}</p>
+          <p className="f-plugin-hint">{t("gateway.plugins.catalogError", { message: catalog.error })}</p>
         ) : null}
         {!catalog?.loading && !catalog?.error && catalog?.probed === false ? (
-          <p className="hint">{t("gateway.plugins.catalogUnprobed")}</p>
+          <p className="f-plugin-hint">{t("gateway.plugins.catalogUnprobed")}</p>
         ) : null}
         {!catalog?.loading && !catalog?.error && catalog?.probed ? (
-          <p className="hint">{t("gateway.plugins.catalogLoadedOnly")}</p>
+          <p className="f-plugin-hint">{t("gateway.plugins.catalogLoadedOnly")}</p>
         ) : null}
       </div>
     </div>

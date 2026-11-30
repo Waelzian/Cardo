@@ -2,8 +2,9 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { errorMessage, gatewayAgentsApi } from "@/api";
 import type { AgentEnrollmentToken } from "@/api/types";
-import { Field } from "@/components/layout/Field";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { FormField, Input } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 
@@ -41,49 +42,41 @@ export function AgentEnrollmentDialog({
     <Modal
       title={t("gateway.pluginPacks.enrollAgentTitle")}
       onClose={onClose}
-      footer={
-        <button type="button" className="btn" onClick={onClose}>
-          {t("common.close")}
-        </button>
-      }
+      footer={<Button variant="secondary" onClick={onClose}>{t("common.close")}</Button>}
     >
-      <p className="hint">{t("gateway.pluginPacks.enrollAgentHint")}</p>
+      <div className="f-stack">
+        <p className="f-field__hint">{t("gateway.pluginPacks.enrollAgentHint")}</p>
 
-      {error ? <div className="notice notice--error">{error}</div> : null}
+        {error ? <p className="f-notice f-notice--danger" role="alert">{error}</p> : null}
 
-      <div className="form-grid form-grid--single">
-        <Field label={t("gateway.pluginPacks.agentName")} htmlFor="agent-enroll-name">
-          <div className="field">
-            <input
-              id="agent-enroll-name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              disabled={Boolean(token)}
-            />
+        <FormField id="agent-enroll-name" label={t("gateway.pluginPacks.agentName")}>
+          <Input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            disabled={Boolean(token)}
+          />
+        </FormField>
+
+        {!token ? (
+          <div className="f-dialog-actions">
+            <Button
+              busy={create.isPending}
+              disabled={name.trim().length === 0}
+              onClick={() => create.mutate()}
+            >
+              {create.isPending ? t("common.saving") : t("gateway.pluginPacks.createEnrollmentToken")}
+            </Button>
           </div>
-        </Field>
+        ) : (
+          <>
+            <p className="f-field__hint">{t("gateway.pluginPacks.enrollmentCommandHint")}</p>
+            <pre className="f-code-block">{command}</pre>
+            <p className="f-field__hint">
+              {t("gateway.pluginPacks.enrollmentExpires")}: {token.expiresAt}
+            </p>
+          </>
+        )}
       </div>
-
-      {!token ? (
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={create.isPending || name.trim().length === 0}
-          onClick={() => create.mutate()}
-        >
-          {create.isPending ? t("common.saving") : t("gateway.pluginPacks.createEnrollmentToken")}
-        </button>
-      ) : (
-        <>
-          <p className="hint">{t("gateway.pluginPacks.enrollmentCommandHint")}</p>
-          <pre className="code-block" style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
-            {command}
-          </pre>
-          <p className="hint tnum">
-            {t("gateway.pluginPacks.enrollmentExpires")}: {token.expiresAt}
-          </p>
-        </>
-      )}
     </Modal>
   );
 }

@@ -1,29 +1,30 @@
 .toast-stack {
   position: fixed;
-  right: 24px;
-  bottom: 24px;
+  inset-inline-end: var(--f-space-6);
+  inset-block-end: var(--f-space-6);
   z-index: 80;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  max-width: 380px;
+  gap: var(--f-space-2);
+  max-inline-size: min(380px, calc(100vw - var(--f-space-8)));
   pointer-events: none;
 }
 
 .toast {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 11px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--bg-panel);
-  color: var(--ink);
-  font-size: 12px;
-  line-height: 1.45;
-  box-shadow: 0 12px 32px rgb(0 0 0 / 38%);
+  gap: var(--f-space-3);
+  padding: var(--f-space-3);
+  border: 1px solid var(--f-edge);
+  border-radius: var(--f-radius);
+  background: var(--f-panel);
+  color: var(--f-ink);
+  font-family: var(--f-font);
+  font-size: var(--f-text-dense);
+  line-height: 1.5;
+  box-shadow: var(--f-shadow-overlay);
   pointer-events: auto;
-  animation: toast-in 160ms var(--ease-out) both;
+  animation: toast-in var(--f-duration) ease-out both;
 }
 
 @keyframes toast-in {
@@ -42,29 +43,22 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 16px;
-  height: 16px;
-  margin-top: 1px;
-  border: 1px solid var(--line-strong);
-  color: var(--ink-2);
+  inline-size: 18px;
+  block-size: 18px;
+  margin-block-start: 1px;
+  border: 1px solid var(--f-edge);
+  border-radius: var(--f-radius);
+  color: var(--f-muted);
 }
 
-.toast--success .toast-mark {
-  border-color: var(--state-active);
-  color: var(--state-active);
-}
-
-.toast--error .toast-mark {
-  border-color: var(--ink-2);
-  color: var(--ink);
-}
-
-.toast--error {
-  border-color: var(--ink-3);
-}
+.toast--success .toast-mark { border-color: var(--f-success); color: var(--f-success); }
+.toast--error .toast-mark { border-color: var(--f-danger); color: var(--f-danger); }
+.toast--info .toast-mark { border-color: var(--f-info); color: var(--f-info); }
+.toast--error { border-color: color-mix(in srgb, var(--f-danger) 55%, var(--f-line)); }
 
 .toast > span {
   flex: 1;
+  min-inline-size: 0;
   overflow-wrap: anywhere;
 }
 
@@ -72,14 +66,16 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 18px;
-  height: 18px;
+  inline-size: 24px;
+  block-size: 24px;
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--ink-3);
+  color: var(--f-muted);
 }
 
-.toast > button:hover {
-  color: var(--ink);
+.toast > button:hover { color: var(--f-ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  .toast { animation: none; }
 }

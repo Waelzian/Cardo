@@ -1,17 +1,18 @@
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
-import { accountApi, errorMessage, type StepUpRequirement } from "@/api";
+import { useEffect, useState } from "react";
+import { ApiError, accountApi, errorMessage, type StepUpRequirement } from "@/api";
 import {
   StepUpEnrollmentForm,
   StepUpVerifyForm,
   type StepUpMethod,
 } from "@/components/portal/StepUpForms";
+import { useStepUpMethods } from "@/components/portal/useStepUpMethods";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
-import { describePasskeyError, getPasskeyAssertion, isPasskeySupported } from "@/lib/webauthn";
+import { describePasskeyError, getPasskeyAssertion } from "@/lib/webauthn";
 
-type Phase = "verify" | "enroll" | "afterEnroll";
+type Phase = "verify" | "enroll" | "enrollReauth";
 
 type Props = {
   requirement: StepUpRequirement;
@@ -24,54 +25,23 @@ export function StepUpDialog({ requirement, onResolved }: Props) {
   const [phase, setPhase] = useState<Phase>(
     requirement.error === "mfa_enrollment_required" ? "enroll" : "verify",
   );
-  const [method, setMethod] = useState<StepUpMethod>("pwd");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
+  const [reauthPassword, setReauthPassword] = useState("");
+  const [reauthCode, setReauthCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [enrollment, setEnrollment] = useState<{ secret: string; otpAuthUri: string } | null>(null);
 
-  const methods = useQuery({
-    queryKey: ["step-up-methods"],
-    queryFn: accountApi.stepUpMethods,
-    enabled: phase === "verify",
-    retry: false,
-    staleTime: 0,
-  });
-
-  const required = requirement.required;
-
-  const availableMethods = useMemo(() => {
-    if (!methods.data) {
-      return [] as StepUpMethod[];
-    }
-
-    const list: StepUpMethod[] = [];
-
-    // reauth proves knowledge/possession (password or passkey); MFA proves a
-    // second factor (TOTP or passkey). Passkeys satisfy both levels.
-    if (required !== "mfa" && methods.data.password) {
-      list.push("pwd");
-    }
-
-    if (required !== "reauth" && methods.data.totp) {
-      list.push("otp");
-    }
-
-    if (methods.data.passkey && isPasskeySupported()) {
-      list.push("fido");
-    }
-
-    return list;
-  }, [methods.data, required]);
-
-  useEffect(() => {
-    if (availableMethods.length === 0 || availableMethods.includes(method)) {
-      return;
-    }
-
-    setMethod(availableMethods[0]);
-  }, [availableMethods, method]);
+  const {
+    query: methods,
+    availableMethods,
+    method,
+    setMethod,
+    reauthMethods,
+    reauthMethod,
+    setReauthMethod,
+  } = useStepUpMethods(requirement.required, phase === "verify" || phase === "enrollReauth");
 
   useEffect(() => {
     if (phase !== "enroll" || enrollment) {
@@ -104,21 +74,24 @@ export function StepUpDialog({ requirement, onResolved }: Props) {
     };
   }, [phase, enrollment]);
 
+  async function performStepUp(stepUpMethod: StepUpMethod, currentPassword: string, oneTimeCode: string) {
+    if (stepUpMethod === "pwd") {
+      await accountApi.stepUp({ method: "pwd", password: currentPassword });
+    } else if (stepUpMethod === "otp") {
+      await accountApi.stepUp({ method: "otp", code: oneTimeCode.trim() });
+    } else {
+      const begin = await accountApi.beginStepUpPasskey();
+      const assertion = await getPasskeyAssertion(begin.options);
+      await accountApi.stepUp({ method: "fido", ceremonyId: begin.ceremonyId, assertion });
+    }
+  }
+
   async function verify() {
     setBusy(true);
     setError(null);
 
     try {
-      if (method === "pwd") {
-        await accountApi.stepUp({ method: "pwd", password });
-      } else if (method === "otp") {
-        await accountApi.stepUp({ method: "otp", code: code.trim() });
-      } else {
-        const begin = await accountApi.beginStepUpPasskey();
-        const assertion = await getPasskeyAssertion(begin.options);
-        await accountApi.stepUp({ method: "fido", ceremonyId: begin.ceremonyId, assertion });
-      }
-
+      await performStepUp(method, password, code);
       onResolved(true);
     } catch (err) {
       setError(
@@ -131,26 +104,78 @@ export function StepUpDialog({ requirement, onResolved }: Props) {
     }
   }
 
+  function restartEnrollment(err: unknown) {
+    setPhase("enroll");
+    setEnrollment(null);
+    setCode("");
+    setError(errorMessage(err));
+  }
+
   async function confirmEnrollment() {
     setBusy(true);
     setError(null);
 
     try {
-      await accountApi.confirmTotp(code.trim());
+      // 再验证失败要留在本弹窗内处理，不能让全局拦截器顶掉绑定流程。
+      await accountApi.confirmTotp(code.trim(), { allowStepUp: false });
       notify("success", t("account.totpBoundSuccess"));
-      setCode("");
-      setMethod("otp");
-      setPhase("afterEnroll");
+      onResolved(true);
     } catch (err) {
-      setError(errorMessage(err));
+      if (err instanceof ApiError && err.code === "reauth_required") {
+        setPhase("enrollReauth");
+        setReauthPassword("");
+        setReauthCode("");
+      } else if (err instanceof ApiError && err.code === "enrollment_expired") {
+        restartEnrollment(err);
+      } else {
+        setError(errorMessage(err));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reauthAndConfirm() {
+    setBusy(true);
+    setError(null);
+
+    try {
+      await performStepUp(reauthMethod, reauthPassword, reauthCode);
+    } catch (err) {
+      setError(
+        err instanceof DOMException || reauthMethod === "fido"
+          ? describePasskeyError(err)
+          : errorMessage(err),
+      );
+      setBusy(false);
+      return;
+    }
+
+    try {
+      await accountApi.confirmTotp(code.trim(), { allowStepUp: false });
+      notify("success", t("account.totpBoundSuccess"));
+      onResolved(true);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "enrollment_expired") {
+        restartEnrollment(err);
+      } else {
+        setPhase("enroll");
+        setCode("");
+        setError(errorMessage(err));
+      }
     } finally {
       setBusy(false);
     }
   }
 
   const enrolling = phase === "enroll";
+  const reauthenticating = phase === "enrollReauth";
   const title = enrolling ? t("stepUp.enrollTitle") : t("stepUp.title");
-  const description = enrolling ? t("stepUp.enrollHint") : t("stepUp.subtitle");
+  const description = enrolling
+    ? t("stepUp.enrollHint")
+    : reauthenticating
+      ? t("stepUp.reauthHint")
+      : t("stepUp.subtitle");
 
   return (
     <Modal
@@ -163,26 +188,38 @@ export function StepUpDialog({ requirement, onResolved }: Props) {
       }}
       footer={
         <>
-          <button type="button" className="btn" onClick={() => onResolved(false)} disabled={busy}>
+          <Button variant="quiet" onClick={() => onResolved(false)} disabled={busy}>
             {t("common.cancel")}
-          </button>
+          </Button>
           {enrolling ? (
-            <button
-              type="button"
-              className="btn btn-primary"
+            <Button
               onClick={confirmEnrollment}
-              disabled={busy || code.trim().length < 6}
+              busy={busy}
+              disabled={code.trim().length < 6}
             >
               {busy ? t("common.saving") : t("stepUp.bind")}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={verify}
+            </Button>
+          ) : reauthenticating ? (
+            <Button
+              onClick={reauthAndConfirm}
+              busy={busy}
               disabled={
-                busy
-                || (phase === "verify" && availableMethods.length === 0)
+                reauthMethods.length === 0
+                || (reauthMethod === "pwd"
+                  ? !reauthPassword
+                  : reauthMethod === "otp"
+                    ? reauthCode.trim().length < 6
+                    : false)
+              }
+            >
+              {busy ? t("stepUp.verifying") : t("stepUp.reauthContinue")}
+            </Button>
+          ) : (
+            <Button
+              onClick={verify}
+              busy={busy}
+              disabled={
+                availableMethods.length === 0
                 || (method === "pwd"
                   ? !password
                   : method === "otp"
@@ -191,31 +228,39 @@ export function StepUpDialog({ requirement, onResolved }: Props) {
               }
             >
               {busy ? t("stepUp.verifying") : t("stepUp.continue")}
-            </button>
+            </Button>
           )}
         </>
       }
     >
       {error ? (
-        <div className="notice notice--error" role="alert" style={{ marginBottom: 14 }}>
+        <p className="f-notice f-notice--danger" role="alert" style={{ marginBlockEnd: "var(--f-space-4)" }}>
           {error}
-        </div>
+        </p>
       ) : null}
 
       {phase === "verify" && requirement.windowSeconds ? (
-        <p className="muted" style={{ margin: "0 0 12px", fontSize: 10.5 }}>
+        <p className="f-field__hint" style={{ marginBlockEnd: "var(--f-space-3)" }}>
           {t("stepUp.window", {
             minutes: Math.max(1, Math.ceil(requirement.windowSeconds / 60)),
           })}
         </p>
       ) : null}
 
-      {phase === "enroll" || phase === "afterEnroll" ? (
-        <StepUpEnrollmentForm
-          enrollment={enrollment}
-          code={code}
-          onCode={setCode}
-          afterEnroll={phase === "afterEnroll"}
+      {enrolling ? (
+        <StepUpEnrollmentForm enrollment={enrollment} code={code} onCode={setCode} />
+      ) : null}
+
+      {reauthenticating ? (
+        <StepUpVerifyForm
+          methods={reauthMethods}
+          method={reauthMethod}
+          onMethod={setReauthMethod}
+          password={reauthPassword}
+          onPassword={setReauthPassword}
+          code={reauthCode}
+          onCode={setReauthCode}
+          noMethods={reauthMethods.length === 0 && methods.isSuccess}
         />
       ) : null}
 

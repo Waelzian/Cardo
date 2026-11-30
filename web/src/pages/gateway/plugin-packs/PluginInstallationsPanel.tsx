@@ -1,24 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import {
-  errorMessage,
-  gatewayAgentsApi,
-  pluginInstallationsApi,
-  pluginPacksApi,
-} from "@/api";
+import { errorMessage, gatewayAgentsApi, pluginInstallationsApi, pluginPacksApi } from "@/api";
 import type { PluginInstallation } from "@/api/types";
+import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { EmptyState, Skeleton, StatusBadge } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
 import { formatDateTime } from "@/lib/format";
 import { PluginInstallDialog } from "./PluginInstallDialog";
 
-export function PluginInstallationsPanel({
-  deploymentId,
-  canWrite,
-}: {
+export function PluginInstallationsPanel({ deploymentId, canWrite }: {
   deploymentId: string;
   canWrite: boolean;
 }) {
@@ -36,8 +31,7 @@ export function PluginInstallationsPanel({
     queryKey: ["gateway-plugin-installations", deploymentId],
     queryFn: () => pluginInstallationsApi.list(deploymentId),
     refetchInterval: (query) =>
-      query.state.data?.items.some((item) =>
-        ["pending", "running", "rolling_back"].includes(item.status))
+      query.state.data?.items.some((item) => ["pending", "running", "rolling_back"].includes(item.status))
         ? 2000
         : false,
   });
@@ -46,10 +40,7 @@ export function PluginInstallationsPanel({
     queryFn: () => gatewayAgentsApi.list(deploymentId),
     refetchInterval: 15000,
   });
-  const packs = useQuery({
-    queryKey: ["gateway-plugin-packs"],
-    queryFn: pluginPacksApi.list,
-  });
+  const packs = useQuery({ queryKey: ["gateway-plugin-packs"], queryFn: pluginPacksApi.list });
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["gateway-plugin-installations", deploymentId] });
@@ -77,12 +68,11 @@ export function PluginInstallationsPanel({
       notify("success", t("gateway.pluginPacks.operationRequested"));
       invalidate();
     },
-    onError: (err) => notify("error", errorMessage(err)),
+    onError: (err) => notify("error", err instanceof Error ? err.message : String(err)),
   });
 
   const remove = useMutation({
-    mutationFn: (item: PluginInstallation) =>
-      pluginInstallationsApi.uninstall(deploymentId, item.pluginName),
+    mutationFn: (item: PluginInstallation) => pluginInstallationsApi.uninstall(deploymentId, item.pluginName),
     onSuccess: () => {
       notify("success", t("gateway.pluginPacks.operationRequested"));
       setUninstall(null);
@@ -93,137 +83,112 @@ export function PluginInstallationsPanel({
 
   const items = installations.data?.items ?? [];
   const agentItems = agents.data?.items ?? [];
+  const enabled = settings.data?.enabled ?? false;
+
+  const columns: ResourceColumn<PluginInstallation>[] = [
+    {
+      key: "plugin",
+      label: t("gateway.pluginPacks.plugin"),
+      rowHeader: true,
+      cell: (item) => <b className="mono">{item.pluginName}</b>,
+    },
+    { key: "version", label: t("gateway.pluginPacks.packageVersion"), cell: (item) => item.version ?? "—" },
+    { key: "operation", label: t("gateway.pluginPacks.operation"), cell: (item) => t(`gateway.pluginPacks.operation.${item.operation}` as MessageKey) },
+    {
+      key: "status",
+      label: t("gateway.pluginPacks.installStatus"),
+      cell: (item) => (
+        <span>
+          <StatusBadge tone={item.status === "installed" ? "success" : item.status === "failed" ? "danger" : "warning"}>
+            {t(`gateway.pluginPacks.installStatus.${item.status}` as MessageKey)}
+          </StatusBadge>
+          {item.error ? <small className="f-muted">{item.error}</small> : null}
+        </span>
+      ),
+    },
+    {
+      key: "agents",
+      label: t("gateway.pluginPacks.agents"),
+      cell: (item) => (
+        <span>
+          {item.agents.map((agent) => (
+            <small key={agent.agentId}>
+              {agent.name} · {t(`gateway.pluginPacks.commandStatus.${agent.status}` as MessageKey)}
+            </small>
+          ))}
+        </span>
+      ),
+    },
+    { key: "requested", label: t("gateway.pluginPacks.requestedAt"), cell: (item) => formatDateTime(item.requestedAt, lang) },
+    {
+      key: "actions",
+      label: "",
+      cell: (item) => canWrite ? (
+        <span className="identity-inline-actions">
+          {item.status === "installed" ? (
+            <>
+              <Button size="small" variant="secondary" disabled={action.isPending}
+                onClick={() => action.mutate({ kind: "verify", id: item.id })}>
+                {t("gateway.pluginPacks.verify")}
+              </Button>
+              {item.previousVersionId ? (
+                <Button size="small" variant="quiet" disabled={action.isPending}
+                  onClick={() => action.mutate({ kind: "rollback", id: item.id })}>
+                  {t("gateway.pluginPacks.rollback")}
+                </Button>
+              ) : null}
+              <Button size="small" variant="danger" onClick={() => setUninstall(item)}>
+                {t("gateway.pluginPacks.uninstall")}
+              </Button>
+            </>
+          ) : null}
+          {item.status === "failed" ? (
+            <>
+              <Button size="small" variant="secondary" disabled={action.isPending}
+                onClick={() => action.mutate({ kind: "retry", id: item.id })}>
+                {t("gateway.pluginPacks.retry")}
+              </Button>
+              {item.previousVersionId ? (
+                <Button size="small" variant="quiet" disabled={action.isPending}
+                  onClick={() => action.mutate({ kind: "rollback", id: item.id })}>
+                  {t("gateway.pluginPacks.rollback")}
+                </Button>
+              ) : null}
+            </>
+          ) : null}
+        </span>
+      ) : null,
+    },
+  ];
 
   return (
     <div>
-      <div className="form-actions" style={{ marginBottom: 12 }}>
-        <button
-          type="button"
-          className="btn btn-small"
-          disabled={toggle.isPending || settings.isLoading}
-          onClick={() => toggle.mutate(!(settings.data?.enabled ?? false))}
-        >
-          {settings.data?.enabled
+      <div className="identity-toolbar">
+        <Button size="small" variant="secondary" busy={toggle.isPending} disabled={settings.isLoading}
+          onClick={() => toggle.mutate(!enabled)}>
+          {enabled
             ? t("gateway.pluginPacks.disableInstallations")
             : t("gateway.pluginPacks.enableInstallations")}
-        </button>
-        <span className="hint">
-          {t("gateway.pluginPacks.installationState", {
-            count: settings.data?.installedCount ?? 0,
-          })}
+        </Button>
+        <span className="f-muted">
+          {t("gateway.pluginPacks.installationState", { count: settings.data?.installedCount ?? 0 })}
         </span>
-        {canWrite && settings.data?.enabled ? (
-          <button type="button" className="btn btn-primary btn-small" onClick={() => setInstallOpen(true)}>
-            <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
-            {t("gateway.pluginPacks.install")}
-          </button>
+        {canWrite && enabled ? (
+          <Button size="small" variant="primary" onClick={() => setInstallOpen(true)}>
+            <Plus size={16} aria-hidden="true" />{t("gateway.pluginPacks.install")}
+          </Button>
         ) : null}
       </div>
 
-      {!settings.data?.enabled ? (
-        <div className="notice">{t("gateway.pluginPacks.installationsDisabledHint")}</div>
-      ) : null}
+      {!enabled ? <p className="f-notice">{t("gateway.pluginPacks.installationsDisabledHint")}</p> : null}
 
       {installations.isLoading ? (
-        <div className="loading-block"><span className="spinner" aria-hidden="true" />{t("common.loading")}</div>
+        <Skeleton label={t("common.loading")} lines={4} />
       ) : items.length === 0 ? (
-        <div className="table-empty">
-          <h2>{t("gateway.pluginPacks.noInstallations")}</h2>
-          <p>{t("gateway.pluginPacks.noInstallationsHint")}</p>
-        </div>
+        <EmptyState title={t("gateway.pluginPacks.noInstallations")} description={t("gateway.pluginPacks.noInstallationsHint")} />
       ) : (
-        <div className="table-scroll">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>{t("gateway.pluginPacks.plugin")}</th>
-                <th>{t("gateway.pluginPacks.packageVersion")}</th>
-                <th>{t("gateway.pluginPacks.operation")}</th>
-                <th>{t("gateway.pluginPacks.installStatus")}</th>
-                <th>{t("gateway.pluginPacks.agents")}</th>
-                <th>{t("gateway.pluginPacks.requestedAt")}</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={item.id}>
-                  <td><b>{item.pluginName}</b></td>
-                  <td className="tnum">{item.version ?? "—"}</td>
-                  <td>{t(`gateway.pluginPacks.operation.${item.operation}` as MessageKey)}</td>
-                  <td>
-                    <div className="cell-primary">
-                      <b>{t(`gateway.pluginPacks.installStatus.${item.status}` as MessageKey)}</b>
-                      {item.error ? <span>{item.error}</span> : null}
-                    </div>
-                  </td>
-                  <td>
-                    {item.agents.map((agent) => (
-                      <div key={agent.agentId} className="cell-primary">
-                        <b>{agent.name}</b>
-                        <span>{t(`gateway.pluginPacks.commandStatus.${agent.status}` as MessageKey)}</span>
-                      </div>
-                    ))}
-                  </td>
-                  <td className="tnum">{formatDateTime(item.requestedAt, lang)}</td>
-                  <td className="cell-action">
-                    {canWrite && item.status === "installed" ? (
-                      <>
-                        <button
-                          type="button"
-                          className="btn btn-small"
-                          disabled={action.isPending}
-                          onClick={() => action.mutate({ kind: "verify", id: item.id })}
-                        >
-                          {t("gateway.pluginPacks.verify")}
-                        </button>
-                        {item.previousVersionId ? (
-                          <button
-                            type="button"
-                            className="btn btn-small btn-quiet"
-                            disabled={action.isPending}
-                            onClick={() => action.mutate({ kind: "rollback", id: item.id })}
-                          >
-                            {t("gateway.pluginPacks.rollback")}
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          className="btn btn-small btn-quiet"
-                          onClick={() => setUninstall(item)}
-                        >
-                          {t("gateway.pluginPacks.uninstall")}
-                        </button>
-                      </>
-                    ) : null}
-                    {canWrite && item.status === "failed" ? (
-                      <>
-                        <button
-                          type="button"
-                          className="btn btn-small"
-                          disabled={action.isPending}
-                          onClick={() => action.mutate({ kind: "retry", id: item.id })}
-                        >
-                          {t("gateway.pluginPacks.retry")}
-                        </button>
-                        {item.previousVersionId ? (
-                          <button
-                            type="button"
-                            className="btn btn-small btn-quiet"
-                            disabled={action.isPending}
-                            onClick={() => action.mutate({ kind: "rollback", id: item.id })}
-                          >
-                            {t("gateway.pluginPacks.rollback")}
-                          </button>
-                        ) : null}
-                      </>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ResourceTable caption={t("gateway.pluginPacks.tabInstallations")} rows={items}
+          columns={columns} rowKey={(item) => item.id} />
       )}
 
       {installOpen ? (

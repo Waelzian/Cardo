@@ -1,6 +1,8 @@
 import type { CertificateMaterial } from "@/api/types";
-import { Field } from "@/components/layout/Field";
+import { Button } from "@/components/ui/Button";
+import { FormField, Textarea } from "@/components/ui/FormControls";
 import { useI18n } from "@/i18n/I18nProvider";
+import "./CertificateForm.css";
 
 export type PendingPair = { cert: string; key: string };
 
@@ -30,95 +32,86 @@ export function CertificateMaterialFields({
   return (
     <>
       {existing.length > 0 ? (
-        <div className="field-group span-2">
-          <span className="field-label">{t("gateway.certificates.form.existingMaterials")}</span>
-          <ul className="leaf-refs">
+        <div className="cert-existing f-span-2">
+          <span className="f-field__label">{t("gateway.certificates.form.existingMaterials")}</span>
+          <ul>
             {existing.map((material, index) => (
-              <li key={`${material.keyFingerprint}-${index}`} className="ref ref--medium">
-                <i aria-hidden="true" />
+              <li key={`${material.keyFingerprint}-${index}`}>
                 <span>{t("gateway.certificates.form.keyFingerprint")}</span>
-                <b className="tnum">{material.keyFingerprint || "—"}</b>
+                <b>{material.keyFingerprint || "—"}</b>
               </li>
             ))}
           </ul>
-          <span className="hint">{t("gateway.certificates.form.keepMaterialHint")}</span>
+          <span className="f-field__hint">{t("gateway.certificates.form.keepMaterialHint")}</span>
         </div>
       ) : null}
 
       {pairs.map((pair, index) => (
-        <div className="pair-block span-2" key={index}>
-          <div className="pair-head">
-            <span className="plugin-code">
+        <div className="cert-pair" key={index}>
+          <div className="cert-pair-head">
+            <span className="f-field__label">
               {t("gateway.certificates.form.pair")} {index + 1}
             </span>
             {pairs.length > 1 ? (
-              <button
-                type="button"
-                className="btn btn-small btn-quiet"
+              <Button
+                size="small"
+                variant="quiet"
                 onClick={() => onChange(pairs.filter((_, position) => position !== index))}
               >
                 {t("common.remove")}
-              </button>
+              </Button>
             ) : null}
           </div>
 
-          <Field
+          <FormField
+            id={`gateway-cert-pem-${index}`}
             label={t("gateway.certificates.form.certPem")}
-            htmlFor={`gateway-cert-pem-${index}`}
             hint={t("gateway.certificates.form.certPemHint")}
           >
-            <div className="field field-area">
-              <textarea
-                id={`gateway-cert-pem-${index}`}
-                rows={4}
-                value={pair.cert}
-                spellCheck={false}
-                placeholder="-----BEGIN CERTIFICATE-----"
-                onChange={(event) =>
-                  onChange(
-                    pairs.map((item, position) =>
-                      position === index ? { ...item, cert: event.target.value } : item,
-                    ),
-                  )
-                }
-              />
-            </div>
-          </Field>
+            <Textarea
+              className="f-control--code"
+              rows={4}
+              value={pair.cert}
+              spellCheck={false}
+              placeholder="-----BEGIN CERTIFICATE-----"
+              onChange={(event) =>
+                onChange(
+                  pairs.map((item, position) =>
+                    position === index ? { ...item, cert: event.target.value } : item,
+                  ),
+                )
+              }
+            />
+          </FormField>
 
-          <Field
+          <FormField
+            id={`gateway-cert-key-${index}`}
             label={t("gateway.certificates.form.keyPem")}
-            htmlFor={`gateway-cert-key-${index}`}
             hint={t("gateway.certificates.form.keyPemHint")}
           >
-            <div className="field field-area">
-              <textarea
-                id={`gateway-cert-key-${index}`}
-                rows={4}
-                value={pair.key}
-                spellCheck={false}
-                placeholder="-----BEGIN PRIVATE KEY-----"
-                onChange={(event) =>
-                  onChange(
-                    pairs.map((item, position) =>
-                      position === index ? { ...item, key: event.target.value } : item,
-                    ),
-                  )
-                }
-              />
-            </div>
-          </Field>
+            <Textarea
+              className="f-control--code"
+              rows={4}
+              value={pair.key}
+              spellCheck={false}
+              placeholder="-----BEGIN PRIVATE KEY-----"
+              onChange={(event) =>
+                onChange(
+                  pairs.map((item, position) =>
+                    position === index ? { ...item, key: event.target.value } : item,
+                  ),
+                )
+              }
+            />
+          </FormField>
         </div>
       ))}
 
       {pairs.length < 4 ? (
-        <div className="span-2">
-          <button
-            type="button"
-            className="btn btn-small"
-            onClick={() => onChange([...pairs, emptyPair()])}
-          >
+        <div className="f-span-2">
+          <Button size="small" variant="secondary" onClick={() => onChange([...pairs, emptyPair()])}>
             {t("gateway.certificates.form.addPair")}
-          </button>
+          </Button>
         </div>
       ) : null}
     </>

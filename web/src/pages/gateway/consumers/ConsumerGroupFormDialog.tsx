@@ -2,7 +2,8 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, consumerGroupsApi, errorMessage, fieldError } from "@/api";
 import type { GatewayConsumerGroup } from "@/api/types";
-import { Field } from "@/components/layout/Field";
+import { Button } from "@/components/ui/Button";
+import { Checkbox, FormField, Input } from "@/components/ui/FormControls";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -87,56 +88,30 @@ export function ConsumerGroupFormDialog({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => mutation.mutate()}
-            disabled={mutation.isPending || !name.trim() || pluginJsonErrors || hasUnavailable}
-          >
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button variant="primary" onClick={() => mutation.mutate()} busy={mutation.isPending}
+            disabled={!name.trim() || pluginJsonErrors || hasUnavailable}>
             {mutation.isPending ? t("common.saving") : t("common.save")}
-          </button>
+          </Button>
         </>
       }
     >
-      <div className="form-grid">
-        <Field label={t("common.name")} htmlFor="gateway-group-name" error={fieldError(error, "name")}>
-          <div className="field">
-            <input
-              id="gateway-group-name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              autoFocus
-            />
-          </div>
-        </Field>
+      <div className="f-form-grid">
+        <FormField id="gateway-group-name" label={t("common.name")} required error={fieldError(error, "name")}>
+          <Input value={name} onChange={(event) => setName(event.target.value)} autoFocus />
+        </FormField>
 
-        <Field label={t("common.description")} htmlFor="gateway-group-description">
-          <div className="field">
-            <input
-              id="gateway-group-description"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-            />
-          </div>
-        </Field>
+        <FormField id="gateway-group-description" label={t("common.description")}>
+          <Input value={description} onChange={(event) => setDescription(event.target.value)} />
+        </FormField>
 
-        <div className="field-group span-2">
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={enabled}
-              onChange={(event) => setEnabled(event.target.checked)}
-            />
-            <span>{t("gateway.consumers.groupForm.enabled")}</span>
-          </label>
-          <span className="hint">{t("gateway.consumers.groupForm.pluginsHint")}</span>
-        </div>
+        <FormField id="gateway-group-enabled" label={t("gateway.consumers.groupForm.enabled")}
+          hint={t("gateway.consumers.groupForm.pluginsHint")} className="f-span-2">
+          <Checkbox checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
+        </FormField>
       </div>
 
-      <h3 className="form-section">{t("gateway.consumers.groupPlugins")}</h3>
+      <h3 className="f-permission-title">{t("gateway.consumers.groupPlugins")}</h3>
       <PluginEditor
         typed={typed}
         schemaPlugins={schemaPlugins}

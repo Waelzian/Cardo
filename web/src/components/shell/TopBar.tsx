@@ -1,12 +1,13 @@
-import { ChevronDown, ChevronRight, LogOut, Search, Settings, ShieldCheck, User } from "lucide-react";
+import { ChevronRight, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
-import { initials } from "@/lib/format";
 import { hasPermission, homePathFor } from "@/lib/permissions";
+import { AccountMenu } from "./AccountMenu";
 import { DeploymentScopeSelect } from "./DeploymentScopeSelect";
+import { LanguageToggle } from "./LanguageToggle";
 import "./TopBar.css";
 
 const titles: Record<string, { section: MessageKey; page: MessageKey }> = {
@@ -38,24 +39,23 @@ const titles: Record<string, { section: MessageKey; page: MessageKey }> = {
 };
 
 export function TopBar() {
-  const { t, lang, setLang } = useI18n();
+  const { t } = useI18n();
   const { user, logout } = useSession();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
+  const search = useRef<HTMLInputElement>(null);
   const crumb = titles[pathname] ?? { section: "nav.primary", page: "nav.overview" };
   const canSearch = hasPermission(user, "users.read");
   const isGateway = pathname.startsWith("/gateway");
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        const target = document.getElementById("global-search");
-        if (target) {
-          event.preventDefault();
-          target.focus();
-        }
-      }
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
+      const target = search.current;
+      if (!target || target.closest(".shell")?.querySelector(".shell-drawer[open]")) return;
+      event.preventDefault();
+      target.focus();
     }
 
     window.addEventListener("keydown", onKeyDown);
@@ -71,18 +71,18 @@ export function TopBar() {
   }
 
   return (
-    <header className="top">
-      <nav className="top-crumb" aria-label={t("nav.primary")}>
+    <>
+      <div className="shell-crumb">
         <span>{t(crumb.section)}</span>
-        <ChevronRight size={12} strokeWidth={1.5} aria-hidden="true" />
-        <b aria-current="page">{t(crumb.page)}</b>
-      </nav>
+        <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
+        <span aria-current="page">{t(crumb.page)}</span>
+      </div>
 
       {isGateway ? (
-        <DeploymentScopeSelect />
+        <div className="shell-toolbar-context"><DeploymentScopeSelect /></div>
       ) : canSearch ? (
         <form
-          className="top-search"
+          className="shell-toolbar-context shell-search"
           role="search"
           onSubmit={(event) => {
             event.preventDefault();
@@ -90,108 +90,22 @@ export function TopBar() {
             navigate(value ? `/identity/users?search=${encodeURIComponent(value)}` : "/identity/users");
           }}
         >
-          <Search size={14} strokeWidth={1.5} aria-hidden="true" />
+          <Search size={16} strokeWidth={1.5} aria-hidden="true" />
           <input
+            ref={search}
             id="global-search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t("top.search")}
             aria-label={t("top.search")}
+            aria-keyshortcuts="Control+K Meta+K"
           />
-          <kbd>⌘K</kbd>
+          <kbd aria-hidden="true">Ctrl/⌘ K</kbd>
         </form>
-      ) : (
-        <span className="top-spacer" />
-      )}
-
-      <div className="top-lang" role="group" aria-label={t("top.language")}>
-        <button type="button" aria-pressed={lang === "zh"} onClick={() => setLang("zh")}>
-          中
-        </button>
-        <button type="button" aria-pressed={lang === "en"} onClick={() => setLang("en")}>
-          EN
-        </button>
-      </div>
-
-      <AccountMenu name={user?.displayName ?? user?.userName ?? "—"} onSignOut={signOut} />
-    </header>
-  );
-}
-
-function AccountMenu({ name, onSignOut }: { name: string; onSignOut: () => void }) {
-  const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    function onPointerDown(event: MouseEvent) {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    }
-
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setOpen(false);
-      }
-    }
-
-    window.addEventListener("mousedown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
-
-  return (
-    <div className="account" ref={rootRef}>
-      <button
-        type="button"
-        className="account-trigger"
-        aria-expanded={open}
-        aria-haspopup="menu"
-        onClick={() => setOpen((value) => !value)}
-      >
-        <span className="account-avatar" aria-hidden="true">
-          {initials(name)}
-        </span>
-        <span className="account-name">{name}</span>
-        <ChevronDown size={12} strokeWidth={1.5} aria-hidden="true" />
-      </button>
-
-      {open ? (
-        <div className="account-menu" role="menu">
-          <div className="account-menu-head">
-            <span>{t("top.signedInAs")}</span>
-            <b>{name}</b>
-          </div>
-          <Link role="menuitem" to="/account/profile" onClick={() => setOpen(false)}>
-            <User size={13} strokeWidth={1.5} aria-hidden="true" />
-            {t("top.profile")}
-          </Link>
-          <Link role="menuitem" to="/account/security" onClick={() => setOpen(false)}>
-            <ShieldCheck size={13} strokeWidth={1.5} aria-hidden="true" />
-            {t("top.security")}
-          </Link>
-          <Link role="menuitem" to="/account/sessions" onClick={() => setOpen(false)}>
-            <Settings size={13} strokeWidth={1.5} aria-hidden="true" />
-            {t("nav.accountSessions")}
-          </Link>
-          <Link role="menuitem" to="/select-account" onClick={() => setOpen(false)}>
-            <User size={13} strokeWidth={1.5} aria-hidden="true" />
-            {t("top.switchAccount")}
-          </Link>
-          <button type="button" role="menuitem" onClick={onSignOut}>
-            <LogOut size={13} strokeWidth={1.5} aria-hidden="true" />
-            {t("top.signOut")}
-          </button>
-        </div>
       ) : null}
-    </div>
+
+      <LanguageToggle />
+      <AccountMenu name={user?.displayName ?? user?.userName ?? "—"} onSignOut={signOut} />
+    </>
   );
 }

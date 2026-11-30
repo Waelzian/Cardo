@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
-import { Field } from "@/components/layout/Field";
 import { useI18n } from "@/i18n/I18nProvider";
+import { Button } from "@/components/ui/Button";
+import { FieldFrame, Input } from "@/components/ui/FormControls";
+import "./PluginWorkbench.css";
 
 type Headers = Record<string, string>;
 
@@ -27,39 +29,35 @@ export function PluginHeadersInput({
   const entries = Object.entries(headers);
 
   return (
-    <Field
+    <FieldFrame
       label={label}
       labelCode={labelCode}
-      htmlFor={id}
+      id={id}
       hint={hint}
-      className="plugin-field--full"
+      className="f-plugin-field--full"
       error={error}
     >
-      <div className="plugin-headers">
+      <div className="f-plugin-headers">
         {entries.map(([header, headerValue], index) => (
-          <div className="plugin-headers-row" key={`${header}-${index}`}>
-            <div className="field">
-              <input
-                aria-label={`${label} header`}
-                value={header}
-                onChange={(event) => {
-                  const next = { ...headers };
-                  delete next[header];
-                  next[event.target.value] = headerValue;
-                  onChange(next);
-                }}
-              />
-            </div>
-            <div className="field">
-              <input
-                aria-label={`${label} value`}
-                value={headerValue}
-                onChange={(event) => onChange({ ...headers, [header]: event.target.value })}
-              />
-            </div>
-            <button
-              type="button"
-              className="btn btn-small btn-quiet"
+          <div className="f-plugin-headers-row" key={`${header}-${index}`}>
+            <Input
+              aria-label={`${label} header`}
+              value={header}
+              onChange={(event) => {
+                const next = { ...headers };
+                delete next[header];
+                next[event.target.value] = headerValue;
+                onChange(next);
+              }}
+            />
+            <Input
+              aria-label={`${label} value`}
+              value={headerValue}
+              onChange={(event) => onChange({ ...headers, [header]: event.target.value })}
+            />
+            <Button
+              size="small"
+              variant="quiet"
               onClick={() => {
                 const next = { ...headers };
                 delete next[header];
@@ -68,17 +66,18 @@ export function PluginHeadersInput({
               aria-label={t("gateway.plugins.removeItem")}
             >
               ×
-            </button>
+            </Button>
           </div>
         ))}
-        <button
-          type="button"
-          className="btn btn-small"
+        <Button
+          size="small"
+          variant="secondary"
+          className="f-plugin-row-add"
           onClick={() => onChange({ ...headers, "": "" })}
         >
           {t("gateway.plugins.addItem")}
-        </button>
+        </Button>
       </div>
-    </Field>
+    </FieldFrame>
   );
 }

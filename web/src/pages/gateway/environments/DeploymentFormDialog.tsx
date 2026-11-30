@@ -2,17 +2,13 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { deploymentsApi, errorMessage, fieldError } from "@/api";
 import type { DeploymentSummary } from "@/api/types";
-import { Field } from "@/components/layout/Field";
+import { Button } from "@/components/ui/Button";
+import { FormField, Input } from "@/components/ui/FormControls";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 
-export function DeploymentFormDialog({
-  environmentId,
-  deployment,
-  onClose,
-  onSaved,
-}: {
+export function DeploymentFormDialog({ environmentId, deployment, onClose, onSaved }: {
   environmentId: string;
   deployment: DeploymentSummary | null;
   onClose: () => void;
@@ -31,10 +27,7 @@ export function DeploymentFormDialog({
 
   const dataPlaneValid = (() => {
     const text = dataPlaneUrl.trim();
-    if (!text) {
-      return true;
-    }
-
+    if (!text) return true;
     try {
       const url = new URL(text);
       return url.protocol === "http:" || url.protocol === "https:";
@@ -65,14 +58,9 @@ export function DeploymentFormDialog({
       });
     },
     onSuccess: (saved) => {
-      notify(
-        "success",
-        t(
-          editing
-            ? "gateway.environments.deploymentUpdated"
-            : "gateway.environments.deploymentCreated",
-        ),
-      );
+      notify("success", t(editing
+        ? "gateway.environments.deploymentUpdated"
+        : "gateway.environments.deploymentCreated"));
       onSaved(saved);
     },
     onError: (err) => {
@@ -83,126 +71,66 @@ export function DeploymentFormDialog({
 
   return (
     <Modal
-      title={t(
-        editing
-          ? "gateway.environments.editDeploymentTitle"
-          : "gateway.environments.createDeploymentTitle",
-      )}
+      title={t(editing
+        ? "gateway.environments.editDeploymentTitle"
+        : "gateway.environments.createDeploymentTitle")}
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button
+            variant="primary"
             onClick={() => mutation.mutate()}
-            disabled={
-              mutation.isPending
-              || !name.trim()
-              || !adminUrl.trim()
-              || !dataPlaneValid
-              || (!editing && (!adminKey.trim() || !viewerKey.trim()))
-            }
+            busy={mutation.isPending}
+            disabled={!name.trim() || !adminUrl.trim() || !dataPlaneValid
+              || (!editing && (!adminKey.trim() || !viewerKey.trim()))}
           >
             {mutation.isPending ? t("common.saving") : t("common.save")}
-          </button>
+          </Button>
         </>
       }
     >
-      <div className="form-grid form-grid--single">
-        <Field
-          label={t("gateway.environments.name")}
-          htmlFor="gateway-dep-name"
-          error={fieldError(error, "name")}
-        >
-          <div className="field">
-            <input
-              id="gateway-dep-name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              autoFocus
-            />
-          </div>
-        </Field>
-
-        <Field
-          label={t("gateway.environments.adminUrl")}
-          htmlFor="gateway-dep-url"
-          error={fieldError(error, "adminUrl")}
-        >
-          <div className="field">
-            <input
-              id="gateway-dep-url"
-              value={adminUrl}
-              onChange={(event) => setAdminUrl(event.target.value)}
-              placeholder="http://127.0.0.1:9180"
-            />
-          </div>
-        </Field>
-
-        <Field
+      <div className="f-stack">
+        <FormField id="gateway-dep-name" label={t("gateway.environments.name")} required error={fieldError(error, "name")}>
+          <Input value={name} onChange={(event) => setName(event.target.value)} autoFocus />
+        </FormField>
+        <FormField id="gateway-dep-url" label={t("gateway.environments.adminUrl")} required
+          error={fieldError(error, "adminUrl")}>
+          <Input value={adminUrl} onChange={(event) => setAdminUrl(event.target.value)}
+            placeholder="http://127.0.0.1:9180" />
+        </FormField>
+        <FormField
+          id="gateway-dep-data-plane-url"
           label={t("gateway.environments.dataPlaneUrl")}
-          htmlFor="gateway-dep-data-plane-url"
           hint={t("gateway.environments.dataPlaneUrlHint")}
-          error={
-            dataPlaneValid
-              ? fieldError(error, "dataPlaneUrl")
-              : t("gateway.environments.dataPlaneUrlInvalid")
-          }
+          error={dataPlaneValid ? fieldError(error, "dataPlaneUrl") : t("gateway.environments.dataPlaneUrlInvalid")}
         >
-          <div className="field">
-            <input
-              id="gateway-dep-data-plane-url"
-              value={dataPlaneUrl}
-              onChange={(event) => setDataPlaneUrl(event.target.value)}
-              placeholder="https://gateway.example.com"
-            />
-          </div>
-        </Field>
+          <Input value={dataPlaneUrl} onChange={(event) => setDataPlaneUrl(event.target.value)}
+            placeholder="https://gateway.example.com" />
+        </FormField>
 
         {!editing ? (
           <>
-            <Field label={t("gateway.environments.adminKey")} htmlFor="gateway-dep-admin-key">
-              <div className="field">
-                <input
-                  id="gateway-dep-admin-key"
-                  type="password"
-                  value={adminKey}
-                  onChange={(event) => setAdminKey(event.target.value)}
-                  autoComplete="new-password"
-                />
-              </div>
-            </Field>
-
-            <Field label={t("gateway.environments.viewerKey")} htmlFor="gateway-dep-viewer-key">
-              <div className="field">
-                <input
-                  id="gateway-dep-viewer-key"
-                  type="password"
-                  value={viewerKey}
-                  onChange={(event) => setViewerKey(event.target.value)}
-                  autoComplete="new-password"
-                />
-              </div>
-            </Field>
-
-            <p className="hint">{t("gateway.environments.keysHint")}</p>
+            <FormField id="gateway-dep-admin-key" label={t("gateway.environments.adminKey")} required>
+              <Input type="password" value={adminKey} onChange={(event) => setAdminKey(event.target.value)}
+                autoComplete="new-password" />
+            </FormField>
+            <FormField id="gateway-dep-viewer-key" label={t("gateway.environments.viewerKey")} required>
+              <Input type="password" value={viewerKey} onChange={(event) => setViewerKey(event.target.value)}
+                autoComplete="new-password" />
+            </FormField>
+            <p className="f-field__hint">{t("gateway.environments.keysHint")}</p>
           </>
         ) : null}
 
-        <Field label={t("gateway.environments.sortOrder")} htmlFor="gateway-dep-sort">
-          <div className="field">
-            <input
-              id="gateway-dep-sort"
-              type="number"
-              value={sortOrder}
-              onChange={(event) => setSortOrder(Number(event.target.value) || 0)}
-            />
-          </div>
-        </Field>
+        <FormField id="gateway-dep-sort" label={t("gateway.environments.sortOrder")}>
+          <Input type="number" value={sortOrder}
+            onChange={(event) => setSortOrder(Number(event.target.value) || 0)} />
+        </FormField>
       </div>
+      {error && !fieldError(error, "name") && !fieldError(error, "adminUrl") ? (
+        <p className="f-form-error" role="alert">{errorMessage(error)}</p>
+      ) : null}
     </Modal>
   );
 }

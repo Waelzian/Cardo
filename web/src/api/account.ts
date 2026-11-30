@@ -1,4 +1,4 @@
-import { request } from "./http";
+import { request, type RequestOptions } from "./http";
 import type {
   AccountProfile,
   AccountSecurity,
@@ -61,11 +61,15 @@ export const accountApi = {
 
   beginTotp: () => request<TotpBegin>("/api/account/mfa/totp/begin", { method: "POST" }),
 
-  confirmTotp: (code: string) =>
-    request<{ message: string }>("/api/account/mfa/totp/confirm", {
-      method: "POST",
-      body: JSON.stringify({ code }),
-    }),
+  confirmTotp: (code: string, options: RequestOptions = {}) =>
+    request<{ message: string }>(
+      "/api/account/mfa/totp/confirm",
+      {
+        method: "POST",
+        body: JSON.stringify({ code }),
+      },
+      options,
+    ),
 
   removeTotp: () => request<void>("/api/account/mfa/totp", { method: "DELETE" }),
 

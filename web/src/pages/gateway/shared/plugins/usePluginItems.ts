@@ -14,7 +14,7 @@ import { getPath } from "./pluginPaths";
 import type { PluginItem } from "./pluginItem";
 import type { usePluginCopy } from "./usePluginCopy";
 
-export type Candidate =
+export type PluginCandidate =
   | { kind: "typed"; definition: PluginDefinition }
   | { kind: "schema"; definition: SchemaPlugin };
 
@@ -41,7 +41,7 @@ export function usePluginItems({
   reasonText: (reason: AvailabilityReason) => string;
 }) {
   const candidates = useMemo(() => {
-    const map = new Map<string, Candidate>();
+    const map = new Map<string, PluginCandidate>();
 
     for (const definition of typed) {
       map.set(definition.name, { kind: "typed", definition });

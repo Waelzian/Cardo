@@ -2,8 +2,9 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { errorMessage, pluginInstallationsApi } from "@/api";
 import type { GatewayAgentInfo, PluginPack } from "@/api/types";
-import { Field } from "@/components/layout/Field";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { FormField, Input, Select } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
@@ -55,32 +56,30 @@ export function PluginInstallDialog({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={!packId || !versionId || install.isPending}
+          <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button
+            busy={install.isPending}
+            disabled={!packId || !versionId}
             onClick={() => install.mutate()}
           >
             {install.isPending ? t("gateway.pluginPacks.installing") : t("gateway.pluginPacks.install")}
-          </button>
+          </Button>
         </>
       }
     >
-      <p className="hint">{t("gateway.pluginPacks.installHint")}</p>
+      <div className="f-stack">
+        <p className="f-field__hint">{t("gateway.pluginPacks.installHint")}</p>
 
-      {error ? <div className="notice notice--error">{error}</div> : null}
-      {agents.length === 0 ? (
-        <div className="notice notice--error">{t("gateway.pluginPacks.noOnlineAgents")}</div>
-      ) : null}
+        {error ? <p className="f-notice f-notice--danger" role="alert">{error}</p> : null}
+        {agents.length === 0 ? (
+          <p className="f-notice f-notice--danger" role="alert">
+            {t("gateway.pluginPacks.noOnlineAgents")}
+          </p>
+        ) : null}
 
-      <div className="form-grid form-grid--single">
-        <Field label={t("gateway.pluginPacks.plugin")} htmlFor="plugin-install-pack">
-          <div className="field">
-            <select
-              id="plugin-install-pack"
+        <div className="f-form-grid">
+          <FormField id="plugin-install-pack" label={t("gateway.pluginPacks.plugin")} className="f-span-2">
+            <Select
               value={packId}
               onChange={(event) => {
                 const next = event.target.value;
@@ -94,14 +93,11 @@ export function PluginInstallDialog({
               {packs.map((item) => (
                 <option key={item.id} value={item.id}>{item.name}</option>
               ))}
-            </select>
-          </div>
-        </Field>
+            </Select>
+          </FormField>
 
-        <Field label={t("gateway.pluginPacks.packageVersion")} htmlFor="plugin-install-version">
-          <div className="field">
-            <select
-              id="plugin-install-version"
+          <FormField id="plugin-install-version" label={t("gateway.pluginPacks.packageVersion")}>
+            <Select
               value={versionId}
               onChange={(event) => setVersionId(event.target.value)}
             >
@@ -110,32 +106,24 @@ export function PluginInstallDialog({
                   {item.version} · {t(`gateway.pluginPacks.signatureState.${item.signatureStatus}` as MessageKey)}
                 </option>
               ))}
-            </select>
-          </div>
-        </Field>
+            </Select>
+          </FormField>
 
-        <Field label={t("gateway.pluginPacks.agents")} htmlFor="plugin-install-agents">
-          <div className="field">
-            <select id="plugin-install-agents" value="all" disabled>
+          <FormField id="plugin-install-agents" label={t("gateway.pluginPacks.agents")}>
+            <Select value="all" disabled>
               <option value="all">
                 {agents.map((agent) => agent.name).join("、") || "—"}
               </option>
-            </select>
-          </div>
-        </Field>
+            </Select>
+          </FormField>
 
-        <Field label={t("gateway.pluginPacks.notes")} htmlFor="plugin-install-note">
-          <div className="field">
-            <input
-              id="plugin-install-note"
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-            />
-          </div>
-        </Field>
+          <FormField id="plugin-install-note" label={t("gateway.pluginPacks.notes")} className="f-span-2">
+            <Input value={note} onChange={(event) => setNote(event.target.value)} />
+          </FormField>
+        </div>
+
+        <p className="f-field__hint">{t("gateway.pluginPacks.installEffects")}</p>
       </div>
-
-      <p className="hint">{t("gateway.pluginPacks.installEffects")}</p>
     </Modal>
   );
 }

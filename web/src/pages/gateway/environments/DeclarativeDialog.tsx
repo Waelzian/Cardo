@@ -3,6 +3,8 @@ import { useState } from "react";
 import { deploymentsApi, errorMessage } from "@/api";
 import type { DeclarativeImportResult, DeclarativeSecretInput } from "@/api/types";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { Checkbox, Input, Select, Textarea } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 
@@ -79,133 +81,141 @@ export function DeclarativeDialog({
       description={t("gateway.declarative.hint")}
       onClose={onClose}
       wide
-      footer={
-        <button type="button" className="btn btn-primary" onClick={onClose}>
-          {t("common.close")}
-        </button>
-      }
+      footer={<Button onClick={onClose}>{t("common.close")}</Button>}
     >
-      <h3>{t("gateway.declarative.export")}</h3>
-      <div className="toolbar">
-        <select value={format} onChange={(event) => setFormat(event.target.value as "json" | "yaml")}>
-          <option value="json">JSON</option>
-          <option value="yaml">YAML</option>
-        </select>
-        <select value={source} onChange={(event) => setSource(event.target.value as "target" | "applied")}>
-          <option value="target">{t("gateway.declarative.source.target")}</option>
-          <option value="applied">{t("gateway.declarative.source.applied")}</option>
-        </select>
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={allowUnconverged}
-            onChange={(event) => setAllowUnconverged(event.target.checked)}
-          />
-          <span>{t("gateway.declarative.allowUnconverged")}</span>
-        </label>
-        <button
-          type="button"
-          className="btn btn-small"
-          onClick={() => exportMutation.mutate()}
-          disabled={exportMutation.isPending}
-        >
-          {exportMutation.isPending ? t("gateway.declarative.exporting") : t("gateway.declarative.download")}
-        </button>
-      </div>
+      <div className="f-stack">
+        <section className="f-dialog-section">
+          <h3>{t("gateway.declarative.export")}</h3>
+          <div className="f-dialog-actions">
+            <Select
+              aria-label={t("gateway.declarative.export")}
+              value={format}
+              onChange={(event) => setFormat(event.target.value as "json" | "yaml")}
+            >
+              <option value="json">JSON</option>
+              <option value="yaml">YAML</option>
+            </Select>
+            <Select
+              aria-label={t("gateway.declarative.source.target")}
+              value={source}
+              onChange={(event) => setSource(event.target.value as "target" | "applied")}
+            >
+              <option value="target">{t("gateway.declarative.source.target")}</option>
+              <option value="applied">{t("gateway.declarative.source.applied")}</option>
+            </Select>
+            <label className="f-check-option">
+              <Checkbox
+                checked={allowUnconverged}
+                onChange={(event) => setAllowUnconverged(event.target.checked)}
+              />
+              <span>{t("gateway.declarative.allowUnconverged")}</span>
+            </label>
+            <Button
+              size="small"
+              variant="secondary"
+              busy={exportMutation.isPending}
+              onClick={() => exportMutation.mutate()}
+            >
+              {t("gateway.declarative.download")}
+            </Button>
+          </div>
+        </section>
 
-      {canWrite ? (
-        <>
-          <h3>{t("gateway.declarative.import")}</h3>
-          <div className="field">
-            <input
+        {canWrite ? (
+          <section className="f-dialog-section">
+            <h3>{t("gateway.declarative.import")}</h3>
+            <Input
               type="file"
+              aria-label={t("gateway.declarative.import")}
               accept=".json,.yaml,.yml,application/json,application/yaml"
               onChange={(event) => void onFile(event.target.files?.[0] ?? null)}
             />
-          </div>
-          <textarea
-            className="json-input"
-            rows={8}
-            value={document}
-            onChange={(event) => setDocument(event.target.value)}
-            placeholder={t("gateway.declarative.documentPlaceholder")}
-          />
-          <textarea
-            className="json-input"
-            rows={3}
-            value={secrets}
-            onChange={(event) => setSecrets(event.target.value)}
-            placeholder={t("gateway.declarative.secretsPlaceholder")}
-          />
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={overwriteNative}
-              onChange={(event) => setOverwriteNative(event.target.checked)}
+            <Textarea
+              className="f-control--code"
+              rows={8}
+              value={document}
+              aria-label={t("gateway.declarative.import")}
+              onChange={(event) => setDocument(event.target.value)}
+              placeholder={t("gateway.declarative.documentPlaceholder")}
             />
-            <span>{t("gateway.declarative.overwriteNative")}</span>
-          </label>
-          <div className="leaf-actions">
-            <button
-              type="button"
-              className="btn btn-small"
-              onClick={() => importMutation.mutate(true)}
-              disabled={importMutation.isPending || !document}
-            >
-              {t("gateway.declarative.preview")}
-            </button>
-            <button
-              type="button"
-              className="btn btn-small btn-primary"
-              onClick={() => importMutation.mutate(false)}
-              disabled={importMutation.isPending || !result?.canApply}
-            >
-              {t("gateway.declarative.apply")}
-            </button>
-          </div>
+            <Textarea
+              className="f-control--code"
+              rows={3}
+              value={secrets}
+              aria-label={t("gateway.declarative.secretsPlaceholder")}
+              onChange={(event) => setSecrets(event.target.value)}
+              placeholder={t("gateway.declarative.secretsPlaceholder")}
+            />
+            <label className="f-check-option">
+              <Checkbox
+                checked={overwriteNative}
+                onChange={(event) => setOverwriteNative(event.target.checked)}
+              />
+              <span>{t("gateway.declarative.overwriteNative")}</span>
+            </label>
+            <div className="f-dialog-actions">
+              <Button
+                size="small"
+                variant="secondary"
+                busy={importMutation.isPending}
+                disabled={!document}
+                onClick={() => importMutation.mutate(true)}
+              >
+                {t("gateway.declarative.preview")}
+              </Button>
+              <Button
+                size="small"
+                busy={importMutation.isPending}
+                disabled={!result?.canApply}
+                onClick={() => importMutation.mutate(false)}
+              >
+                {t("gateway.declarative.apply")}
+              </Button>
+            </div>
 
-          {result ? (
-            <>
-              <p className="hint">
-                {t("gateway.declarative.counts")}: {result.counts.total} ·{" "}
-                {t("gateway.declarative.unchanged")} {result.counts.unchanged} ·{" "}
-                {t("gateway.declarative.adopt")} {result.counts.adopt} ·{" "}
-                {t("gateway.declarative.conflict")} {result.counts.conflict} ·{" "}
-                {t("gateway.declarative.invalid")} {result.counts.invalid}
-              </p>
-              {result.warnings.length > 0 ? (
-                <ul className="notice">
-                  {result.warnings.map((warning) => (
-                    <li key={warning}>{warning}</li>
-                  ))}
-                </ul>
-              ) : null}
-              <div className="table-scroll">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">{t("gateway.resources.kind")}</th>
-                      <th scope="col">{t("gateway.resources.resourceId")}</th>
-                      <th scope="col">{t("gateway.declarative.action")}</th>
-                      <th scope="col">{t("gateway.declarative.reason")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {result.items.map((item) => (
-                      <tr key={`${item.kind}:${item.id}:${item.action}`}>
-                        <td className="tnum">{item.kind}</td>
-                        <td className="tnum">{item.id}</td>
-                        <td>{item.action}</td>
-                        <td>{item.reason ?? "—"}</td>
-                      </tr>
+            {result ? (
+              <>
+                <p className="f-field__hint">
+                  {t("gateway.declarative.counts")}: {result.counts.total} ·{" "}
+                  {t("gateway.declarative.unchanged")} {result.counts.unchanged} ·{" "}
+                  {t("gateway.declarative.adopt")} {result.counts.adopt} ·{" "}
+                  {t("gateway.declarative.conflict")} {result.counts.conflict} ·{" "}
+                  {t("gateway.declarative.invalid")} {result.counts.invalid}
+                </p>
+                {result.warnings.length > 0 ? (
+                  <ul className="f-notice">
+                    {result.warnings.map((warning) => (
+                      <li key={warning}>{warning}</li>
                     ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          ) : null}
-        </>
-      ) : null}
+                  </ul>
+                ) : null}
+                <div className="f-resource-scroll">
+                  <table className="f-resource-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{t("gateway.resources.kind")}</th>
+                        <th scope="col">{t("gateway.resources.resourceId")}</th>
+                        <th scope="col">{t("gateway.declarative.action")}</th>
+                        <th scope="col">{t("gateway.declarative.reason")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {result.items.map((item) => (
+                        <tr key={`${item.kind}:${item.id}:${item.action}`}>
+                          <td>{item.kind}</td>
+                          <td>{item.id}</td>
+                          <td>{item.action}</td>
+                          <td>{item.reason ?? "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            ) : null}
+          </section>
+        ) : null}
+      </div>
     </Modal>
   );
 }

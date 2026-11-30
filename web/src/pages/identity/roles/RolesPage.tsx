@@ -1,17 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { errorMessage, rolesApi } from "@/api";
 import type { Role } from "@/api/types";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { SummaryStrip } from "@/components/layout/SummaryStrip";
+import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Input } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { hasPermission } from "@/lib/permissions";
+import { RoleDetailView } from "./RoleDetailView";
 import { RoleFormDialog } from "./RoleFormDialog";
-import { RoleLeaf } from "./RoleLeaf";
+import { RolesTable } from "./RolesTable";
+import "../shared/IdentityWorkspace.css";
+
+type View = { kind: "list" } | { kind: "detail"; id: string };
 
 export function RolesPage() {
   const { t } = useI18n();
@@ -21,9 +26,12 @@ export function RolesPage() {
   const canWrite = hasPermission(user, "roles.write");
 
   const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [view, setView] = useState<View>({ kind: "list" });
   const [form, setForm] = useState<{ role: Role | null } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Role | null>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const listScroll = useRef(0);
+  const moveFocus = useRef(false);
 
   const roles = useQuery({ queryKey: ["roles"], queryFn: rolesApi.list, staleTime: 30_000 });
   const permissions = useQuery({
@@ -38,7 +46,7 @@ export function RolesPage() {
       || role.name.toLowerCase().includes(needle)
       || (role.description ?? "").toLowerCase().includes(needle);
   });
-  const selected = rows.find((role) => role.id === selectedId) ?? rows[0] ?? null;
+  const selected = view.kind === "detail" ? rows.find((role) => role.id === view.id) ?? null : null;
 
   const remove = useMutation({
     mutationFn: (id: string) => rolesApi.remove(id),
@@ -46,113 +54,81 @@ export function RolesPage() {
       notify("success", t("roles.deleted"));
       queryClient.invalidateQueries({ queryKey: ["roles"] });
       setConfirmDelete(null);
+      if (view.kind === "detail") move({ kind: "list" });
     },
     onError: (error) => notify("error", errorMessage(error)),
   });
 
+  useLayoutEffect(() => {
+    if (!moveFocus.current || !pane.current) return;
+    moveFocus.current = false;
+    const main = pane.current.closest("main");
+    if (main) main.scrollTop = view.kind === "list" ? listScroll.current : 0;
+    pane.current.focus({ preventScroll: true });
+  }, [view]);
+
+  function move(next: View) {
+    const main = pane.current?.closest("main");
+    if (view.kind === "list" && next.kind !== "list") listScroll.current = main?.scrollTop ?? 0;
+    moveFocus.current = true;
+    setView(next);
+  }
+
   const builtin = (roles.data ?? []).filter((role) => role.isBuiltin).length;
   const assignments = (roles.data ?? []).reduce((sum, role) => sum + role.userCount, 0);
+  const summary = [
+    { label: t("roles.summary.total"), value: roles.data?.length ?? "—" },
+    { label: t("roles.summary.builtin"), value: builtin },
+    { label: t("roles.summary.custom"), value: (roles.data?.length ?? 0) - builtin },
+    { label: t("roles.summary.assignments"), value: assignments },
+  ];
 
   return (
-    <div className="page">
-      <PageHeader
-        title={t("roles.title")}
-        subtitle={t("roles.subtitle")}
-        actions={
-          canWrite ? (
-            <button type="button" className="btn btn-primary" onClick={() => setForm({ role: null })}>
-              <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
-              {t("roles.create")}
-            </button>
-          ) : null
-        }
-      />
-
-      <SummaryStrip
-        items={[
-          { label: t("roles.summary.total"), value: roles.data?.length ?? "—" },
-          { label: t("roles.summary.builtin"), value: builtin },
-          { label: t("roles.summary.custom"), value: (roles.data?.length ?? 0) - builtin },
-          { label: t("roles.summary.assignments"), value: assignments },
-        ]}
-      />
-
-      <div className="page-body">
-        <section className="list-card" aria-label={t("roles.title")}>
-          <div className="table-toolbar">
-            <label className="field field-search">
-              <span className="sr-only">{t("roles.searchPlaceholder")}</span>
-              <input
-                id="page-search"
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={t("roles.searchPlaceholder")}
-              />
-            </label>
-            <span className="toolbar-count tnum">
-              {rows.length} {t("common.rows")}
-            </span>
-          </div>
-
-          {rows.length === 0 ? (
-            <div className="table-empty">
-              <h2>{t("roles.empty")}</h2>
-            </div>
-          ) : (
-            <div className="table-scroll">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>{t("common.name")}</th>
-                    <th>{t("common.description")}</th>
-                    <th>{t("common.permissions")}</th>
-                    <th>{t("roles.userCount")}</th>
-                    <th>{t("roles.groupCount")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((role) => (
-                    <tr
-                      key={role.id}
-                      className={`is-clickable${role.id === selected?.id ? " is-selected" : ""}`}
-                      onClick={() => setSelectedId(role.id)}
-                    >
-                      <td>
-                        <span className="cell-strong">{role.name}</span>
-                        {role.isBuiltin ? (
-                          <span className="tag" style={{ marginLeft: 7 }}>
-                            {t("roles.builtin")}
-                          </span>
-                        ) : null}
-                      </td>
-                      <td className="muted">{role.description || "—"}</td>
-                      <td className="cell-num">{role.permissions.length}</td>
-                      <td className="cell-num">{role.userCount}</td>
-                      <td className="cell-num">{role.groupCount}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-
-        {selected ? (
-          <RoleLeaf
-            key={selected.id}
-            role={selected}
-            permissions={permissions.data ?? []}
-            canWrite={canWrite}
-            onEdit={() => setForm({ role: selected })}
-            onDelete={() => setConfirmDelete(selected)}
+    <div className="identity-workspace" ref={pane} tabIndex={-1}>
+      {view.kind === "detail" && selected ? (
+        <RoleDetailView
+          key={selected.id}
+          role={selected}
+          permissions={permissions.data ?? []}
+          canWrite={canWrite}
+          onBack={() => move({ kind: "list" })}
+          onEdit={() => setForm({ role: selected })}
+          onDelete={() => setConfirmDelete(selected)}
+        />
+      ) : (
+        <>
+          <WorkspaceHeading
+            title={t("roles.title")}
+            description={t("roles.subtitle")}
+            actions={canWrite && (
+              <Button variant="primary" onClick={() => setForm({ role: null })}>
+                <Plus size={17} aria-hidden="true" />{t("roles.create")}
+              </Button>
+            )}
           />
-        ) : (
-          <aside className="leaf leaf-empty">
-            <h2>{t("roles.empty")}</h2>
-          </aside>
-        )}
-      </div>
+          <dl className="f-summary">
+            {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
+          </dl>
+          <div className="identity-toolbar">
+            <Input
+              type="search"
+              value={search}
+              placeholder={t("roles.searchPlaceholder")}
+              aria-label={t("roles.searchPlaceholder")}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            <span className="identity-toolbar-count">{rows.length} {t("common.rows")}</span>
+          </div>
+          <RolesTable
+            rows={rows}
+            loading={roles.isLoading}
+            error={roles.isError && !roles.data}
+            onRetry={() => { void roles.refetch(); }}
+            onSelect={(id) => move({ kind: "detail", id })}
+            onCreate={canWrite ? () => setForm({ role: null }) : undefined}
+          />
+        </>
+      )}
 
       {form ? (
         <RoleFormDialog
@@ -161,8 +137,8 @@ export function RolesPage() {
           onClose={() => setForm(null)}
           onSaved={(saved) => {
             setForm(null);
-            setSelectedId(saved.id);
             queryClient.invalidateQueries({ queryKey: ["roles"] });
+            move({ kind: "detail", id: saved.id });
           }}
         />
       ) : null}

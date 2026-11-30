@@ -1,20 +1,25 @@
 import { errorMessage, nativeResourcesApi } from "@/api";
 import type { NativeResource } from "@/api/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { Modal } from "@/components/ui/Modal";
+import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
+import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { EmptyState, Skeleton, StatusBadge } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { hasPermission } from "@/lib/permissions";
 import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
+import { NativeResourceDetailView } from "./NativeResourceDetailView";
 import { NativeResourceDialog } from "./NativeResourceDialog";
 import { NativeResourceImportDialog } from "./NativeResourceImportDialog";
-import { NativeResourceLeaf } from "./NativeResourceLeaf";
 import { nativeKey, NativeResourcesTable } from "./NativeResourcesTable";
+import "../../identity/shared/IdentityWorkspace.css";
+
+type View = { kind: "list" } | { kind: "detail"; key: string };
 
 export function NativeResourcesPage() {
   const { t } = useI18n();
@@ -22,11 +27,14 @@ export function NativeResourcesPage() {
   const { user } = useSession();
   const scope = useDeploymentScope();
   const queryClient = useQueryClient();
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [view, setView] = useState<View>({ kind: "list" });
   const [editor, setEditor] = useState<{ resource: NativeResource | null } | null>(null);
   const [importing, setImporting] = useState(false);
   const [deleting, setDeleting] = useState<NativeResource | null>(null);
   const [outcome, setOutcome] = useState<{ warnings: string[]; schemaValidated: boolean } | null>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const listScroll = useRef(0);
+  const moveFocus = useRef(false);
   const canWrite = hasPermission(user, "gateway.write");
 
   const list = useQuery({
@@ -38,7 +46,9 @@ export function NativeResourcesPage() {
   const deploymentName = scope.deployments.find((item) => item.id === scope.depId)?.name ?? "—";
   const enabled = list.data?.enabled === true;
   const items = list.data?.items ?? [];
-  const selected = items.find((item) => nativeKey(item) === selectedKey) ?? null;
+  const selected = view.kind === "detail"
+    ? items.find((item) => nativeKey(item) === view.key) ?? null
+    : null;
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["gateway-native-resources", scope.depId] });
@@ -50,124 +60,111 @@ export function NativeResourcesPage() {
       nativeResourcesApi.remove(scope.depId!, resource.kind, resource.resourceId),
     onSuccess: () => {
       setDeleting(null);
-      setSelectedKey(null);
       notify("success", t("gateway.nativeResources.deleted"));
+      move({ kind: "list" });
       invalidate();
     },
     onError: (err) => notify("error", errorMessage(err)),
   });
 
-  return (
-    <div className="page">
-      <PageHeader
-        title={t("gateway.nativeResources.title")}
-        subtitle={t("gateway.nativeResources.subtitle")}
-        actions={
-          enabled && canWrite && scope.depId ? (
-            <>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => setImporting(true)}
-              >
-                {t("gateway.nativeResources.import")}
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => setEditor({ resource: null })}
-              >
-                {t("gateway.nativeResources.newResource")}
-              </button>
-            </>
-          ) : null
-        }
-      />
+  useLayoutEffect(() => {
+    if (!moveFocus.current || !pane.current) return;
+    moveFocus.current = false;
+    const main = pane.current.closest("main");
+    if (main) main.scrollTop = view.kind === "list" ? listScroll.current : 0;
+    pane.current.focus({ preventScroll: true });
+  }, [view]);
 
-      <div className="page-body">
-        <section className="list-card" aria-label={t("gateway.nativeResources.title")}>
-          {!scope.depId ? (
-            <GatewayScopeEmpty />
-          ) : (
-            <>
-              <div className="table-toolbar">
-                <span className="cell-strong">{deploymentName}</span>
-                {enabled ? (
-                  <span className="tag">{t("gateway.security.nativeEnabledTag")}</span>
-                ) : (
-                  <span className="tag tag--dim">{t("gateway.nativeResources.disabledTitle")}</span>
-                )}
-                <span className="toolbar-count tnum">
-                  {items.length} · {list.data?.patchCount ?? 0}
-                </span>
-              </div>
+  function move(next: View) {
+    const main = pane.current?.closest("main");
+    if (view.kind === "list" && next.kind !== "list") listScroll.current = main?.scrollTop ?? 0;
+    moveFocus.current = true;
+    setView(next);
+  }
 
-              {list.isError ? (
-                <p className="hint">{errorMessage(list.error)}</p>
-              ) : list.isLoading ? (
-                <div className="loading-block">
-                  <span className="spinner" aria-hidden="true" />
-                  {t("common.loading")}
-                </div>
-              ) : !enabled ? (
-                <div className="table-empty">
-                  <h2>{t("gateway.nativeResources.disabledTitle")}</h2>
-                  <p>{t("gateway.nativeResources.disabledHint")}</p>
-                  <Link className="btn btn-small" to="/gateway/environments">
-                    {t("gateway.nativeResources.goToInstances")}
-                  </Link>
-                </div>
-              ) : (
-                <NativeResourcesTable
-                  rows={items}
-                  selectedKey={selectedKey}
-                  onSelect={(resource) => setSelectedKey(nativeKey(resource))}
-                />
-              )}
-
-              {outcome ? (
-                <div className="notice" role="status">
-                  <span className="hint">
-                    {outcome.schemaValidated
-                      ? t("gateway.nativeResources.dialog.schemaValidated")
-                      : t("gateway.nativeResources.dialog.schemaSkipped")}
-                  </span>
-                  {outcome.warnings.length > 0 ? (
-                    <ul>
-                      {outcome.warnings.map((item) => (
-                        <li key={item}>{item}</li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </div>
-              ) : null}
-
-              <footer className="list-foot">
-                <span>{t("gateway.nativeResources.subtitle")}</span>
-                <span className="tnum">{items.filter((item) => item.enabled).length}</span>
-              </footer>
-            </>
-          )}
-        </section>
-
-        {selected ? (
-          <NativeResourceLeaf
-            resource={selected}
-            canWrite={canWrite && enabled}
-            onEdit={() => setEditor({ resource: selected })}
-            onDelete={() => setDeleting(selected)}
-          />
-        ) : (
-          <aside className="leaf leaf-empty">
-            <h2>{t("gateway.nativeResources.leafRecord")}</h2>
-            <p>
-              {enabled
-                ? t("gateway.nativeResources.emptyHint")
-                : t("gateway.nativeResources.disabledHint")}
-            </p>
-          </aside>
-        )}
+  if (!scope.depId) {
+    return (
+      <div className="identity-workspace">
+        <WorkspaceHeading title={t("gateway.nativeResources.title")} description={t("gateway.nativeResources.subtitle")} />
+        {scope.loading ? <Skeleton label={t("common.loading")} /> : <GatewayScopeEmpty />}
       </div>
+    );
+  }
+
+  return (
+    <div className="identity-workspace" ref={pane} tabIndex={-1}>
+      {view.kind === "detail" && selected ? (
+        <NativeResourceDetailView
+          key={nativeKey(selected)}
+          resource={selected}
+          canWrite={canWrite && enabled}
+          onBack={() => move({ kind: "list" })}
+          onEdit={() => setEditor({ resource: selected })}
+          onDelete={() => setDeleting(selected)}
+        />
+      ) : (
+        <>
+          <WorkspaceHeading
+            title={t("gateway.nativeResources.title")}
+            description={t("gateway.nativeResources.subtitle")}
+            actions={enabled && canWrite && (
+              <>
+                <Button variant="quiet" onClick={() => setImporting(true)}>
+                  {t("gateway.nativeResources.import")}
+                </Button>
+                <Button variant="primary" onClick={() => setEditor({ resource: null })}>
+                  {t("gateway.nativeResources.newResource")}
+                </Button>
+              </>
+            )}
+          />
+
+          <div className="identity-toolbar">
+            <span className="mono">{deploymentName}</span>
+            {enabled ? (
+              <StatusBadge tone="success">{t("gateway.security.nativeEnabledTag")}</StatusBadge>
+            ) : (
+              <StatusBadge>{t("gateway.nativeResources.disabledTitle")}</StatusBadge>
+            )}
+            <span className="identity-toolbar-count">{items.length} · {list.data?.patchCount ?? 0}</span>
+          </div>
+
+          {list.isError && !list.data ? (
+            <div className="f-load-error" role="alert">
+              <h2>{t("gateway.nativeResources.loadError")}</h2>
+              <p>{errorMessage(list.error)}</p>
+              <Button size="small" onClick={() => { void list.refetch(); }}>{t("common.retry")}</Button>
+            </div>
+          ) : list.isLoading ? (
+            <Skeleton label={t("common.loading")} lines={4} />
+          ) : !enabled ? (
+            <EmptyState
+              title={t("gateway.nativeResources.disabledTitle")}
+              description={t("gateway.nativeResources.disabledHint")}
+              action={<Link className="f-button f-button--small f-button--secondary" to="/gateway/environments">
+                {t("gateway.nativeResources.goToInstances")}
+              </Link>}
+            />
+          ) : (
+            <NativeResourcesTable rows={items} onSelect={(resource) => move({ kind: "detail", key: nativeKey(resource) })} />
+          )}
+
+          {outcome ? (
+            <div className="f-notice" role="status">
+              <span className="f-field__hint">
+                {outcome.schemaValidated
+                  ? t("gateway.nativeResources.dialog.schemaValidated")
+                  : t("gateway.nativeResources.dialog.schemaSkipped")}
+              </span>
+              {outcome.warnings.length > 0 ? (
+                <ul>{outcome.warnings.map((item) => <li key={item}>{item}</li>)}</ul>
+              ) : null}
+            </div>
+          ) : null}
+
+          <p className="f-field__hint">{t("gateway.nativeResources.subtitle")} · {items.filter((item) => item.enabled).length}</p>
+        </>
+      )}
 
       {editor && scope.depId ? (
         <NativeResourceDialog
@@ -188,34 +185,14 @@ export function NativeResourcesPage() {
       ) : null}
 
       {deleting ? (
-        <Modal
+        <ConfirmDialog
           title={t("gateway.nativeResources.deleteTitle")}
+          message={t("gateway.nativeResources.deleteConfirm", { kind: deleting.kind, id: deleting.resourceId })}
+          confirmLabel={t("gateway.nativeResources.deleteAction")}
+          busy={remove.isPending}
+          onConfirm={() => remove.mutate(deleting)}
           onClose={() => setDeleting(null)}
-          footer={
-            <>
-              <button type="button" className="btn" onClick={() => setDeleting(null)}>
-                {t("common.cancel")}
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={remove.isPending}
-                onClick={() => remove.mutate(deleting)}
-              >
-                {remove.isPending
-                  ? t("common.saving")
-                  : t("gateway.nativeResources.deleteAction")}
-              </button>
-            </>
-          }
-        >
-          <p className="hint">
-            {t("gateway.nativeResources.deleteConfirm", {
-              kind: deleting.kind,
-              id: deleting.resourceId,
-            })}
-          </p>
-        </Modal>
+        />
       ) : null}
     </div>
   );
