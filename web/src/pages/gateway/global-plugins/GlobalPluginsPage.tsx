@@ -62,7 +62,7 @@ export function GlobalPluginsPage() {
     setVersion(global.data.version ?? null);
   }, [global.data, scope.depId]);
 
-  const context = { position: "global", apiKey: false, upstreamScheme: null };
+  const context = { position: "global", apiKey: false, upstreamScheme: null, plane: "none" as const };
   const typed = filterByPosition(catalog?.typed ?? [], "global");
   const schemaPlugins = filterByPosition(catalog?.schemaDriven ?? [], "global");
   const unavailable = pluginsLoading || !probed

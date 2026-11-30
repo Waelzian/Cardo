@@ -44,6 +44,7 @@ public sealed class DeploymentBackupService(CardoDbContext db, IClock clock)
         var groups = await db.GatewayConsumerGroups.AsNoTracking()
             .Where(x => x.DeploymentId == deploymentId).ToListAsync(cancellationToken);
         var credentials = await db.GatewayConsumerCredentials.AsNoTracking()
+            .Include(x => x.Secrets)
             .Where(x => db.GatewayConsumers.Any(c => c.Id == x.ConsumerId && c.DeploymentId == deploymentId))
             .ToListAsync(cancellationToken);
         var globalPlugins = await db.GatewayGlobalPlugins.AsNoTracking()
@@ -214,10 +215,17 @@ public sealed class DeploymentBackupService(CardoDbContext db, IClock clock)
                     x => new JsonObject
                     {
                         ["consumerId"] = x.ConsumerId.ToString(),
+                        ["type"] = x.Type,
                         ["name"] = x.Name,
-                        ["keyCiphertext"] = x.KeyCiphertext,
-                        ["keyPrefix"] = x.KeyPrefix,
-                        ["keyHash"] = x.KeyHash,
+                        ["identifier"] = x.Identifier,
+                        ["secretPrefix"] = x.SecretPrefix,
+                        ["identityHash"] = x.IdentityHash,
+                        ["config"] = Json(x.Config),
+                        ["secrets"] = Array(x.Secrets, s => new JsonObject
+                        {
+                            ["fieldPath"] = s.FieldPath,
+                            ["ciphertext"] = s.Ciphertext,
+                        }),
                         ["expiresAt"] = x.ExpiresAt,
                         ["createdAt"] = x.CreatedAt,
                     }),

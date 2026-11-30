@@ -122,12 +122,16 @@ _Avoid_: OIDC 应用、客户端
 _Avoid_: 映射、规则
 
 **保护类型**：
-路由的鉴权模式，一条路由只能选一种：`bearer`（Cardo opaque 令牌经身份边缘校验）、`public`（无身份）、`api_key`（消费者 API Key）；L4 路由当前只有 `public`。`cardo` 模式下认证类 APISIX 插件不由用户配置，只能由保护类型生成；`native`/`hybrid` 模式规划新增 `native` 保护类型，允许用户配置 APISIX 认证插件（ADR-0032）。
+路由的鉴权模式，一条路由只能选一种：`bearer`（Cardo opaque 令牌经身份边缘校验）、`anonymous`（不建立身份，旧值 `public` 自动归一化）、`api_key`（Cardo 消费者 API Key）、`native`（由 APISIX 认证插件校验，使用原生消费者凭据）；L4 路由当前只有 `anonymous`。`cardo` 模式下认证类 APISIX 插件不由用户配置，只能由保护类型生成；`native`/`hybrid` 模式允许在 `native` 路由上配置 APISIX 认证插件（ADR-0032/0040）。
 _Avoid_: 认证插件、鉴权方式
 
 **身份模式（identityMode）**：
-部署级认证策略：`cardo`（默认，认证走 Cardo IdP）、`native`（使用 APISIX 原生认证插件）、`hybrid`（按路由选择）。切换需 MFA 与审计；`native` 路由不进入身份边缘策略。
+部署级认证策略：`cardo`（默认，认证走 Cardo IdP）、`native`（使用 APISIX 原生认证插件）、`hybrid`（按路由选择）。切换需再认证与审计；只有 `native` 保护路由不进入身份边缘策略。
 _Avoid_: 认证开关、IdP 模式
+
+**原生消费者凭据**：
+APISIX 消费者上的认证凭据，按类型（`key-auth`、`basic-auth`、`jwt-auth`、`hmac-auth`、`oauth2` 等）保存非密文字段与 Data Protection 密文字段；明文只在创建时显示一次。与 Cardo 的 API 密钥共用消费者，但认证决策在 APISIX（ADR-0040）。
+_Avoid_: API 密钥、OIDC 客户端密钥
 
 **插件包**：
 受控安装的 APISIX 插件制品，包含 manifest、Lua 文件、schema、元数据 schema、位置、密钥字段、版本范围与签名；面板负责上传、校验、审批、分发与回滚，不是公共插件市场（ADR-0033）。

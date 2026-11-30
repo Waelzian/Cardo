@@ -147,7 +147,7 @@ function Ensure-Application {
     if (-not $app) {
         $app = Invoke-Cardo POST "/api/gateway/deployments/$DeploymentId/applications" @{
             name               = $Name
-            description        = 'Demo public application'
+            description        = 'Demo anonymous application'
             resourceIdentifier = $null
             enabled            = $true
         }
@@ -238,13 +238,13 @@ function Ensure-Route {
     $payload = @{
         applicationId      = $ApplicationId
         name               = $Name
-        description        = 'M2 demo public route'
+        description        = 'M2 demo anonymous route'
         hosts              = @()
         path               = $Path
         pathType           = 'prefix'
         methods            = @('GET')
         priority           = $Priority
-        protection         = 'public'
+        protection         = 'anonymous'
         requiredScopes     = @()
         upstreamClusterId  = $ClusterId
         plugins            = @{ 'request-id' = @{ header_name = 'X-Request-Id'; include_in_response = $true } }

@@ -12,8 +12,8 @@ M1–M2.6 的身份模型是：所有认证走 Cardo IdP，APISIX 只生成 `for
 
 - **部署级 `identityMode`**：
   - `cardo`（默认）：保持现状；`bearer` 生成 forward-auth，`api_key` 生成 key-auth；APISIX 原生认证插件默认不开放；`route_policies` 生效。
-  - `native`：不生成 Cardo 认证插件；允许 APISIX 原生认证插件；路由保护新增 `native`；`route_policies` 不生效。
-  - `hybrid`：按路由选择；`bearer`/`api_key` 走 Cardo，`native` 走 APISIX 插件；同一部署并存。
+  - `native`：不生成 Cardo 认证插件；允许 APISIX 原生认证插件；路由保护新增 `native`；`route_policies` 不生效。`forward-auth`、`key-auth`、`consumer-restriction` 可在 native 路由上手配，消费者凭据按 APISIX `consumer_schema` 管理（见 [ADR-0040](0040-auth-planes-and-native-credentials.md)）。
+  - `hybrid`：按路由选择；`bearer`/`api_key` 走 Cardo，`native` 走 APISIX 插件；同一部署并存。只有 `native` 路由允许身份插件与手配系统认证插件，Cardo 路由仍拦截。
 - **插件策略包**：`PluginSupport.IdentityCovered` 从全局硬编码改为 `cardo` 模式的默认策略包；`native`/`hybrid` 下可配置，保存/发布给出「绕过 Cardo 会话、同意、Scope、撤销与审计」警告。
 - **系统生成插件**：`forward-auth`、`key-auth`、`consumer-restriction` 只在 `cardo` 模式生成；`traffic-split`、`proxy-rewrite` 按模式切换系统段保护。
 - **不安全插件**：`serverless-*`、`ext-plugin-*`、`script`/`filter_func` 默认关闭；部署级 `unsafePluginsEnabled` + MFA + 双人审批 + 审计才可开启；开启后仍不允许上传任意代码，只能使用已安装插件/签名包。

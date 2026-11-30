@@ -64,7 +64,7 @@ public sealed class GatewayRoute
 
     public bool EnableWebsocket { get; set; }
 
-    /// <summary>取值见 <see cref="RouteProtections"/>；stream 只允许 public。</summary>
+    /// <summary>取值见 <see cref="RouteProtections"/>；stream 只允许 anonymous。</summary>
     public string Protection { get; set; } = RouteProtections.Bearer;
 
     public Guid? UpstreamClusterId { get; set; }

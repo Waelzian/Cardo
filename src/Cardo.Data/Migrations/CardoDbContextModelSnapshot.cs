@@ -1268,6 +1268,11 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Config")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("config");
+
                     b.Property<Guid>("ConsumerId")
                         .HasColumnType("uuid")
                         .HasColumnName("consumer_id");
@@ -1284,22 +1289,16 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
 
-                    b.Property<string>("KeyCiphertext")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("key_ciphertext");
+                    b.Property<string>("Identifier")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("identifier");
 
-                    b.Property<string>("KeyHash")
+                    b.Property<string>("IdentityHash")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
-                        .HasColumnName("key_hash");
-
-                    b.Property<string>("KeyPrefix")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasColumnName("key_prefix");
+                        .HasColumnName("identity_hash");
 
                     b.Property<string>("Name")
                         .HasMaxLength(100)
@@ -1309,6 +1308,18 @@ namespace Cardo.Data.Migrations
                     b.Property<DateTimeOffset?>("RevokedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_at");
+
+                    b.Property<string>("SecretPrefix")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("secret_prefix");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("type");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -1323,14 +1334,43 @@ namespace Cardo.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_consumer_credentials");
 
-                    b.HasIndex("KeyHash")
+                    b.HasIndex("IdentityHash")
                         .IsUnique()
-                        .HasDatabaseName("ix_consumer_credentials_key_hash");
+                        .HasDatabaseName("ix_consumer_credentials_identity_hash");
 
                     b.HasIndex("ConsumerId", "RevokedAt")
                         .HasDatabaseName("ix_consumer_credentials_consumer_id_revoked_at");
 
+                    b.HasIndex("ConsumerId", "Type")
+                        .HasDatabaseName("ix_consumer_credentials_consumer_id_type");
+
                     b.ToTable("consumer_credentials", "gateway");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayConsumerCredentialSecret", b =>
+                {
+                    b.Property<Guid>("CredentialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("credential_id");
+
+                    b.Property<string>("FieldPath")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("field_path");
+
+                    b.Property<string>("Ciphertext")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("ciphertext");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("CredentialId", "FieldPath")
+                        .HasName("pk_consumer_credential_secrets");
+
+                    b.ToTable("consumer_credential_secrets", "gateway");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.GatewayConsumerGroup", b =>
@@ -1771,6 +1811,10 @@ namespace Cardo.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
+
+                    b.Property<string>("ConsumerSchema")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("consumer_schema");
 
                     b.Property<bool>("HasMetadataSchema")
                         .ValueGeneratedOnAdd()
@@ -2745,9 +2789,9 @@ namespace Cardo.Data.Migrations
                         {
                             t.HasCheckConstraint("ck_routes_kind", "kind IN ('http', 'stream')");
 
-                            t.HasCheckConstraint("ck_routes_protection", "protection IN ('bearer', 'public', 'api_key')");
+                            t.HasCheckConstraint("ck_routes_protection", "protection IN ('bearer', 'anonymous', 'api_key', 'native')");
 
-                            t.HasCheckConstraint("ck_routes_stream_protection", "kind <> 'stream' OR protection = 'public'");
+                            t.HasCheckConstraint("ck_routes_stream_protection", "kind <> 'stream' OR protection = 'anonymous'");
                         });
                 });
 
@@ -4590,6 +4634,18 @@ namespace Cardo.Data.Migrations
                     b.Navigation("Consumer");
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayConsumerCredentialSecret", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.GatewayConsumerCredential", "Credential")
+                        .WithMany("Secrets")
+                        .HasForeignKey("CredentialId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_consumer_credential_secrets_consumer_credentials_credential");
+
+                    b.Navigation("Credential");
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.GatewayConsumerGroup", b =>
                 {
                     b.HasOne("Cardo.Data.Entities.GatewayDeployment", "Deployment")
@@ -5135,6 +5191,11 @@ namespace Cardo.Data.Migrations
             modelBuilder.Entity("Cardo.Data.Entities.GatewayConsumer", b =>
                 {
                     b.Navigation("Credentials");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayConsumerCredential", b =>
+                {
+                    b.Navigation("Secrets");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.GatewayConsumerGroup", b =>

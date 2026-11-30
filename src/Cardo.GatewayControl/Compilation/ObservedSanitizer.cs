@@ -44,18 +44,6 @@ public static class ObservedSanitizer
             return clone;
         }
 
-        if (kind == SnapshotResourceKinds.Credential
-            && clone["plugins"] is JsonObject credentialPlugins
-            && credentialPlugins["key-auth"] is JsonObject keyAuth)
-        {
-            var credentialKey = SecretPaths.Read(keyAuth, "key");
-
-            if (!string.IsNullOrEmpty(credentialKey))
-            {
-                SecretPaths.Set(keyAuth, "key", SecretMarker.For(credentialKey));
-            }
-        }
-
         if (clone["plugins"] is JsonObject plugins)
         {
             foreach (var pair in plugins.ToList())
@@ -78,7 +66,7 @@ public static class ObservedSanitizer
                     continue;
                 }
 
-                foreach (var field in PluginSupport.EncryptFields(pair.Key, schema))
+                foreach (var field in PluginSupport.EncryptFields(pair.Key, schema, null, instance))
                 {
                     var value = SecretPaths.Read(instance, field);
 

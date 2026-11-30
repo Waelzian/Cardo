@@ -14,8 +14,9 @@ import { RouteStreamFields } from "./form/RouteStreamFields";
 import { RouteTrafficSplitFields } from "./form/RouteTrafficSplitFields";
 import { useRouteForm } from "./useRouteForm";
 
-export function RouteFormWorkspace({ deploymentId, route, applications, clusters, onClose, onSaved }: {
+export function RouteFormWorkspace({ deploymentId, identityMode, route, applications, clusters, onClose, onSaved }: {
   deploymentId: string;
+  identityMode: "cardo" | "native" | "hybrid";
   route: GatewayRoute | null;
   applications: GatewayApplication[];
   clusters: UpstreamCluster[];
@@ -23,7 +24,7 @@ export function RouteFormWorkspace({ deploymentId, route, applications, clusters
   onSaved: (route: GatewayRoute) => void;
 }) {
   const { t } = useI18n();
-  const form = useRouteForm({ deploymentId, route, applications, clusters, onSaved });
+  const form = useRouteForm({ deploymentId, identityMode, route, applications, clusters, onSaved });
   const { state, patch, activeSection, isStream } = form;
   const mode = t(route ? "gateway.routes.form.edit" : "gateway.routes.form.create");
 
@@ -50,8 +51,15 @@ export function RouteFormWorkspace({ deploymentId, route, applications, clusters
                 <RouteMatchFields state={state} patch={patch} varsInvalid={form.varsInvalid} />
               </div>
               <div hidden={activeSection !== "protection"}>
-                <RouteProtectionFields state={state} patch={patch} scopeOptions={form.scopeOptions}
-                  hasResource={form.hasResource} consumers={form.enabledConsumers} groups={form.enabledGroups} />
+                <RouteProtectionFields
+                  state={state}
+                  patch={patch}
+                  identityMode={identityMode}
+                  scopeOptions={form.scopeOptions}
+                  hasResource={form.hasResource}
+                  consumers={form.enabledConsumers}
+                  groups={form.enabledGroups}
+                />
               </div>
               <div hidden={activeSection !== "traffic"}>
                 <RouteTrafficSplitFields state={state} patch={patch} clusters={clusters} primaryClusters={form.primaryClusters} />

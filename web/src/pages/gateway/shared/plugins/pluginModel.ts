@@ -16,15 +16,20 @@ export {
 
 export type PluginValues = Record<string, PluginObject>;
 
+export type AuthPlane = "cardo" | "native" | "none";
+
 export type PluginContext = {
   position: string;
   apiKey: boolean;
   upstreamScheme: string | null;
+  plane: AuthPlane;
 };
 
 export type AvailabilityReason =
   | { code: "requiresApiKey" }
   | { code: "requiresConsumer" }
+  | { code: "identityCovered" }
+  | { code: "generated" }
   | { code: "upstreamScheme"; scheme: string }
   | { code: "notOffered" };
 
@@ -36,6 +41,9 @@ type DependencyCarrier = {
   requiresConsumer: boolean;
   requiresApiKeyAuth: boolean;
   requiredUpstreamScheme: string | null;
+  authPlane?: string | null;
+  generatedBy?: string | null;
+  requiresCredentialType?: string | null;
 };
 
 export type PluginDependency = DependencyCarrier & { name: string };
@@ -48,13 +56,22 @@ export function supportsConsumerKey(name: string): boolean {
 
 export function availabilityOf(
   plugin: DependencyCarrier,
-  context: Pick<PluginContext, "apiKey" | "upstreamScheme">,
+  context: Pick<PluginContext, "apiKey" | "upstreamScheme" | "plane">,
 ): PluginAvailability {
-  if (plugin.requiresApiKeyAuth && !context.apiKey) {
+  if (plugin.authPlane === "native" && context.plane !== "native") {
+    return { ok: false, reason: { code: "identityCovered" } };
+  }
+
+  if (plugin.generatedBy
+    && (plugin.generatedBy === "traffic-split" || context.plane !== "native")) {
+    return { ok: false, reason: { code: "generated" } };
+  }
+
+  if (plugin.requiresApiKeyAuth && !context.apiKey && context.plane !== "native") {
     return { ok: false, reason: { code: "requiresApiKey" } };
   }
 
-  if (plugin.requiresConsumer && !context.apiKey) {
+  if (plugin.requiresConsumer && !context.apiKey && context.plane !== "native") {
     return { ok: false, reason: { code: "requiresConsumer" } };
   }
 
@@ -78,7 +95,7 @@ export function availabilityOf(
 export function unavailableConfigured(
   value: PluginValues,
   plugins: PluginDependency[],
-  context: Pick<PluginContext, "apiKey" | "upstreamScheme">,
+  context: Pick<PluginContext, "apiKey" | "upstreamScheme" | "plane">,
 ): Record<string, AvailabilityReason> {
   const byName = new Map(plugins.map((plugin) => [plugin.name, plugin]));
   const result: Record<string, AvailabilityReason> = {};

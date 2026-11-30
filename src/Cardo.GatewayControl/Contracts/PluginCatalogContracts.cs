@@ -57,7 +57,10 @@ public sealed record PluginDefinitionResponse(
     bool Trusted = false,
     string? Warning = null,
     string Source = "typed",
-    bool Overridden = false);
+    bool Overridden = false,
+    string? AuthPlane = null,
+    string? GeneratedBy = null,
+    string? RequiresCredentialType = null);
 
 public sealed record PluginCatalogResponse(IReadOnlyList<PluginDefinitionResponse> Plugins);
 
@@ -73,7 +76,8 @@ public sealed record DeploymentPluginCatalogResponse(
     IReadOnlyList<SchemaPluginResponse> SchemaDriven,
     IReadOnlyList<string> StreamPlugins,
     IReadOnlyList<string> Rejected,
-    IReadOnlyList<AuthPluginResponse> IdentityCovered);
+    IReadOnlyList<AuthPluginResponse> IdentityCovered,
+    IReadOnlyList<CredentialTypeResponse> CredentialTypes);
 
 public sealed record SchemaPluginResponse(
     string Name,
@@ -88,8 +92,19 @@ public sealed record SchemaPluginResponse(
     bool Trusted = false,
     string? Warning = null,
     string Source = "detected",
-    bool Overridden = false);
+    bool Overridden = false,
+    string? AuthPlane = null,
+    string? GeneratedBy = null,
+    string? RequiresCredentialType = null);
 
 public sealed record AuthPluginResponse(string Name, string CoveredBy);
+
+/// <summary>原生消费者凭据类型：type 是 APISIX 认证插件名，schema 是该插件的 consumer_schema。</summary>
+public sealed record CredentialTypeResponse(
+    string Type,
+    string DisplayName,
+    string Schema,
+    IReadOnlyList<string> SecretFields,
+    string? IdentityField);
 
 public sealed record PluginSchemaResponse(string Name, string Schema);

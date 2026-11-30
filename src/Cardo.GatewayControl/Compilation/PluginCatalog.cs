@@ -415,7 +415,10 @@ public static class PluginCatalog
         bool trusted = false,
         string? warning = null,
         string source = "typed",
-        bool overridden = false)
+        bool overridden = false,
+        string? authPlane = null,
+        string? generatedBy = null,
+        string? requiresCredentialType = null)
         => new(
             plugin.Name,
             plugin.DisplayName,
@@ -442,7 +445,10 @@ public static class PluginCatalog
             trusted,
             warning,
             source,
-            overridden);
+            overridden,
+            authPlane,
+            generatedBy,
+            requiresCredentialType);
 
     private static PluginDefinition Row(
         string name,

@@ -43,13 +43,13 @@ public sealed class RoutePolicyService(
         ValidateRouteId(routeId);
         await EnsureNotManagedAsync(routeId, cancellationToken);
 
-        var protection = request.Protection?.Trim().ToLowerInvariant() ?? string.Empty;
+        var protection = RouteProtections.Normalize(request.Protection);
 
         if (!RouteProtections.IsHttpRouteValid(protection) || protection == RouteProtections.Session)
         {
             throw BusinessErrorException.Invalid(
                 "invalid_protection",
-                "保护类型只能是 bearer、api_key 或 public。");
+                "保护类型只能是 bearer、api_key、anonymous 或 native。");
         }
 
         var methodScopes = (request.MethodScopes ?? new Dictionary<string, IReadOnlyList<string>>())

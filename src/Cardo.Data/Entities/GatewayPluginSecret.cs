@@ -69,6 +69,9 @@ public sealed class GatewayPluginCatalogEntry
     /// <summary>APISIX 元数据 schema 原文；无 metadata_schema 时为 null。</summary>
     public string? MetadataSchema { get; set; }
 
+    /// <summary>APISIX 消费者凭据 schema 原文；仅支持消费者凭据的插件有值。</summary>
+    public string? ConsumerSchema { get; set; }
+
     /// <summary>探测时 APISIX 条目是否带 metadata_schema；元数据编辑的快速判断。</summary>
     public bool HasMetadataSchema { get; set; }
 

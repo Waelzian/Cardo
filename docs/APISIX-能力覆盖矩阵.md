@@ -77,27 +77,29 @@
 
 ## HTTP 插件（109）
 
+> 2026-11-30 修订：下表认证类插件的“不开放”指 Cardo 平面；`native`/`hybrid` 的 `native` 保护路由可按 ADR-0040 配置，消费者凭据按 APISIX `consumer_schema` 管理。
+
 | 插件 | 类别 | 支持方式 |
 |---|---|---|
-| `key-auth` | 认证与安全 | 系统生成 |
-| `basic-auth` | 认证与安全 | 不开放（身份链路覆盖） |
-| `jwt-auth` | 认证与安全 | 不开放（身份链路覆盖） |
-| `hmac-auth` | 认证与安全 | 不开放（身份链路覆盖） |
-| `jwe-decrypt` | 认证与安全 | 不开放（身份链路覆盖） |
-| `ldap-auth` | 认证与安全 | 不开放（身份链路覆盖） |
-| `ldap-auth-advanced` | 认证与安全 | 不开放（身份链路覆盖） |
-| `wolf-rbac` | 认证与安全 | 不开放（身份链路覆盖） |
-| `multi-auth` | 认证与安全 | 不开放（身份链路覆盖） |
-| `openid-connect` | 认证与安全 | 不开放（身份链路覆盖） |
-| `cas-auth` | 认证与安全 | 不开放（身份链路覆盖） |
-| `saml-auth` | 认证与安全 | 不开放（身份链路覆盖） |
-| `dingtalk-auth` | 认证与安全 | 不开放（身份链路覆盖） |
-| `feishu-auth` | 认证与安全 | 不开放（身份链路覆盖） |
-| `authz-casbin` | 认证与安全 | 不开放（身份链路覆盖） |
-| `authz-casdoor` | 认证与安全 | 不开放（身份链路覆盖） |
-| `authz-keycloak` | 认证与安全 | 不开放（身份链路覆盖） |
+| `key-auth` | 认证与安全 | Cardo 平面系统生成；Native 平面可手配 |
+| `basic-auth` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
+| `jwt-auth` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
+| `hmac-auth` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
+| `jwe-decrypt` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
+| `ldap-auth` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
+| `ldap-auth-advanced` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
+| `wolf-rbac` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
+| `multi-auth` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
+| `openid-connect` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
+| `cas-auth` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
+| `saml-auth` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
+| `dingtalk-auth` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
+| `feishu-auth` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
+| `authz-casbin` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
+| `authz-casdoor` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
+| `authz-keycloak` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
 | `forward-auth` | 认证与安全 | 系统生成 |
-| `opa` | 认证与安全 | 不开放（身份链路覆盖） |
+| `opa` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
 | `attach-consumer-label` | 认证与安全 | schema 驱动 |
 | `cors` | 访问控制与防护 | 类型化 |
 | `ip-restriction` | 访问控制与防护 | 类型化 |
@@ -189,7 +191,7 @@
 | `azure-functions` | 外部函数与代码执行 | 不开放 |
 | `openapi-to-mcp` | 外部函数与代码执行 | 不开放 |
 
-统计：类型化 24（含 `proxy-rewrite` 系统段）、schema 驱动 50（含依赖外部 WAF 的 `chaitin-waf` 与依赖原生 proto 的 `grpc-transcode`）、系统生成 4、不开放（身份链路覆盖）17、不开放 14。
+统计：类型化 24（含 `proxy-rewrite` 系统段）、schema 驱动 50（含依赖外部 WAF 的 `chaitin-waf` 与依赖原生 proto 的 `grpc-transcode`）、系统生成 4、Cardo 平面覆盖 17（Native 平面可配置）、不开放 14。
 
 ### 插件位置与依赖
 

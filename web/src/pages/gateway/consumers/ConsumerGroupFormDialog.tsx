@@ -42,7 +42,7 @@ export function ConsumerGroupFormDialog({
   const { catalog, httpSchemas, loading: pluginsLoading, error: pluginsError, probed } =
     useDeploymentPlugins(deploymentId);
 
-  const context = { position: "consumer_group", apiKey: false, upstreamScheme: null };
+  const context = { position: "consumer_group", apiKey: false, upstreamScheme: null, plane: "none" as const };
   const typed = filterByPosition(catalog?.typed ?? [], "consumer_group");
   const schemaPlugins = filterByPosition(catalog?.schemaDriven ?? [], "consumer_group");
   const unavailable = pluginsLoading || !probed

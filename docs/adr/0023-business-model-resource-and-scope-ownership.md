@@ -10,10 +10,10 @@
 
 - **配置归属**：业务应用、路由、上游集群、目标实例属于一个网关部署；环境只做分组，部署是配置与发布单位（见 [ADR-0022](0022-per-deployment-gateway-config.md)）。
 - **业务应用可选绑定一个业务资源**（从 IdP 已有资源中选择，不自动创建）；应用因此承担授权受众语义，但仍不是 OIDC 客户端，也不是 APISIX service。
-- **路由声明保护类型与必需 Scope**：Scope 必须属于所属应用的资源；`public` 路由不绑定资源、不要求 Scope；M2.5 起新增 `api_key` 保护类型，它不要求 Scope，授权语义由路由绑定的消费者白名单决定（见 [ADR-0028](0028-api-key-consumers.md)）。
+- **路由声明保护类型与必需 Scope**：Scope 必须属于所属应用的资源；`anonymous` 路由不绑定资源、不要求 Scope；M2.5 起新增 `api_key` 保护类型，它不要求 Scope，授权语义由路由绑定的消费者白名单决定（见 [ADR-0028](0028-api-key-consumers.md)）。
 - **方法级 Scope 映射**：一条 `bearer` 路由可以匹配多个方法，`route_policies` 按方法保存各自的必需 Scope（如 `GET → orders:read`、`POST → orders:write`）；`HEAD` 复用 `GET` 映射，未映射的方法一律 403；非空映射必须显式声明 `methods`，不能依赖空 `methods` 的"匹配所有"语义；Scope 为空的 `bearer` 路由（只要求认证）匹配方法不受限。启用 `cors` 的 HTTP 路由在编译期自动补 `OPTIONS`，预检由 cors 插件短路，不进入身份边缘。
 - **编译产物**：仍按路由生成 `gateway.route_policies`，但 `required_scopes` 从空格分隔串改为「方法 → Scope 列表」映射；`api_key` 行只记录保护类型，不带资源与 Scope；L4 路由不写 `route_policies`。
-- **`session` 保护类型第一版不交付**：字段保留但界面不可选；浏览器会话保护（cookie → forward-auth → 登录跳转）列入 M5。M2.5 交付 `bearer`、`public` 与 `api_key`。
+- **`session` 保护类型第一版不交付**：字段保留但界面不可选；浏览器会话保护（cookie → forward-auth → 登录跳转）列入 M5。M2.5 交付 `bearer`、`anonymous` 与 `api_key`。
 
 ## 考虑过的替代方案
 

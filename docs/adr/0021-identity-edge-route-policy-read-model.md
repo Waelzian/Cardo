@@ -10,7 +10,7 @@ ADR-0018 规定 APISIX 对 `bearer` 路由调用 IdentityEdge，并把 `$route_i
 
 新增 `gateway.route_policies` 作为**最小读模型**：
 
-- 列：`route_id`（APISIX 路由 ID）、`protection`（`bearer/session/public/api_key`）、`resource_identifier`、`method_scopes`（HTTP 方法到 Scope 列表的映射）、`enabled`、`updated_at`。
+- 列：`route_id`（APISIX 路由 ID）、`protection`（`bearer/session/anonymous/api_key`）、`resource_identifier`、`method_scopes`（HTTP 方法到 Scope 列表的映射）、`enabled`、`updated_at`。
 - 写入方：`Cardo.GatewayControl`。M1 提供 `/api/control/route-policies/{routeId}` 运维登记接口；M2 的网关编译/发布写入同一张表，M2.5 起该接口只允许非受管路由并强制审计。
 - 读取方：`Cardo.IdentityEdge` 直接只读该表，按 `route_id` 查询并缓存（M2.5 起默认 10 秒且不超过内部 JWT 寿命）；未知、停用、非 `bearer` 或缺少资源标识的路由一律拒绝（fail-closed）。`api_key` 行只记录保护类型，不参与边缘鉴权；L4 路由不写入本表。
 - 该表不是 M2 的业务路由模型；业务应用、路由、上游、编译、发布与对账仍按 M2 设计落地。

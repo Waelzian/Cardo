@@ -73,6 +73,21 @@ public sealed class PluginSchemaStore(CardoDbContext db)
             return [];
         }
     }
+
+    /// <summary>读取某类原生认证插件的消费者凭据 schema；未探测到返回 null。</summary>
+    public async Task<JsonObject?> GetConsumerSchemaAsync(
+        Guid deploymentId,
+        string plugin,
+        CancellationToken cancellationToken)
+    {
+        var json = await db.GatewayPluginCatalogEntries
+            .AsNoTracking()
+            .Where(x => x.DeploymentId == deploymentId && x.Name == plugin)
+            .Select(x => x.ConsumerSchema)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return string.IsNullOrWhiteSpace(json) ? null : ParseSchema(json);
+    }
 }
 
 /// <summary>按子系统分组的插件 schema；保存、编译与观测都按位置或资源类型选择。</summary>

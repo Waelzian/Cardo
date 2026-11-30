@@ -1,7 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { consumersApi, errorMessage } from "@/api";
-import type { ConsumerCredential, CreatedConsumerCredential, GatewayConsumer } from "@/api/types";
+import { useMemo, useState } from "react";
+import { consumersApi, errorMessage, pluginCatalogApi } from "@/api";
+import type {
+  ConsumerCredential,
+  CreatedConsumerCredential,
+  GatewayConsumer,
+} from "@/api/types";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { CopyButton } from "@/components/ui/CopyButton";
@@ -11,6 +15,8 @@ import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
+import { parseSchema } from "../shared/plugins/pluginModel";
+import { SchemaFields } from "../shared/plugins/SchemaFields";
 
 export function CredentialsDialog({ consumer, canWrite, onClose }: {
   consumer: GatewayConsumer;
@@ -20,12 +26,27 @@ export function CredentialsDialog({ consumer, canWrite, onClose }: {
   const { t, lang } = useI18n();
   const { notify } = useToast();
   const queryClient = useQueryClient();
-  const [mode, setMode] = useState<"generate" | "import">("generate");
+  const [type, setType] = useState("key-auth");
   const [name, setName] = useState("");
   const [expiresAt, setExpiresAt] = useState("");
-  const [importedKey, setImportedKey] = useState("");
+  const [config, setConfig] = useState<Record<string, unknown>>({});
   const [created, setCreated] = useState<CreatedConsumerCredential | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<ConsumerCredential | null>(null);
+
+  const catalog = useQuery({
+    queryKey: ["gateway-plugin-catalog", consumer.deploymentId],
+    queryFn: () => pluginCatalogApi.deployment(consumer.deploymentId),
+    staleTime: 120_000,
+  });
+  const credentialTypes = useMemo(
+    () => catalog.data?.credentialTypes ?? [],
+    [catalog.data?.credentialTypes],
+  );
+  const selectedType = credentialTypes.find((item) => item.type === type);
+  const schema = useMemo(
+    () => (selectedType ? parseSchema(selectedType.schema) : null),
+    [selectedType],
+  );
 
   const credentials = useQuery({
     queryKey: ["gateway-consumer-credentials", consumer.id],
@@ -40,15 +61,17 @@ export function CredentialsDialog({ consumer, canWrite, onClose }: {
 
   const create = useMutation({
     mutationFn: () => consumersApi.createCredential(consumer.id, {
+      type,
       name: name.trim() || null,
+      config,
+      key: null,
       expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
-      key: mode === "import" ? importedKey.trim() : null,
     }),
     onSuccess: (result) => {
       setCreated(result);
       setName("");
       setExpiresAt("");
-      setImportedKey("");
+      setConfig({});
       notify("success", t("gateway.consumers.credentialsCreated"));
       invalidate();
     },
@@ -65,9 +88,6 @@ export function CredentialsDialog({ consumer, canWrite, onClose }: {
     onError: (err) => notify("error", errorMessage(err)),
   });
 
-  const imported = importedKey.trim();
-  const importInvalid = mode === "import"
-    && (imported.length < 32 || imported.length > 256 || /\s/.test(imported));
   const expiryInvalid = Boolean(expiresAt) && new Date(expiresAt).getTime() <= Date.now();
 
   return (
@@ -81,8 +101,13 @@ export function CredentialsDialog({ consumer, canWrite, onClose }: {
         {created ? (
           <div className="f-notice" role="status">
             <b>{t("gateway.consumers.plaintextOnce")}</b>
-            <code className="f-code-block">{created.key}</code>
-            <div className="identity-inline-actions"><CopyButton value={created.key} /></div>
+            {Object.entries(created.secrets).map(([field, value]) => (
+              <div key={field} className="identity-inline-actions">
+                <small className="mono">{field}</small>
+                <code className="f-code-block">{value}</code>
+                <CopyButton value={value} />
+              </div>
+            ))}
             <p className="f-field__hint">{t("gateway.consumers.plaintextHint")}</p>
           </div>
         ) : null}
@@ -90,39 +115,54 @@ export function CredentialsDialog({ consumer, canWrite, onClose }: {
         {canWrite ? (
           <>
             <h3 className="f-permission-title">{t("gateway.consumers.createCredential")}</h3>
-            <div className="f-form-grid">
-              <FormField id="gateway-credential-name" label={t("common.name")}>
-                <Input value={name} onChange={(event) => setName(event.target.value)} />
-              </FormField>
-
-              <FormField id="gateway-credential-expires" label={t("common.expires")}
-                error={expiryInvalid ? t("gateway.consumers.expiryFuture") : undefined}>
-                <Input type="datetime-local" value={expiresAt}
-                  onChange={(event) => setExpiresAt(event.target.value)} />
-              </FormField>
-
-              <FormField id="gateway-credential-mode" label={t("gateway.consumers.keyMode")}>
-                <Select value={mode} onChange={(event) => setMode(event.target.value as "generate" | "import")}>
-                  <option value="generate">{t("gateway.consumers.generateKey")}</option>
-                  <option value="import">{t("gateway.consumers.importKey")}</option>
-                </Select>
-              </FormField>
-
-              {mode === "import" ? (
-                <FormField id="gateway-credential-key" label={t("gateway.consumers.importKey")}
-                  hint={t("gateway.consumers.importKeyHint")}>
-                  <Input type="password" autoComplete="new-password" value={importedKey}
-                    onChange={(event) => setImportedKey(event.target.value)} />
+            {catalog.isLoading ? (
+              <Skeleton label={t("common.loading")} lines={3} />
+            ) : credentialTypes.length === 0 ? (
+              <p className="f-field__hint">{t("gateway.consumers.credentialTypeUnavailable")}</p>
+            ) : (
+              <div className="f-form-grid">
+                <FormField id="gateway-credential-type" label={t("gateway.consumers.credentialType")}>
+                  <Select
+                    value={type}
+                    onChange={(event) => {
+                      setType(event.target.value);
+                      setConfig({});
+                    }}
+                  >
+                    {credentialTypes.map((item) => (
+                      <option key={item.type} value={item.type}>{item.type}</option>
+                    ))}
+                  </Select>
                 </FormField>
-              ) : null}
 
-              <div className="f-span-2">
-                <Button variant="primary" onClick={() => create.mutate()} busy={create.isPending}
-                  disabled={importInvalid || expiryInvalid}>
-                  {create.isPending ? t("common.saving") : t("gateway.consumers.createCredential")}
-                </Button>
+                <FormField id="gateway-credential-name" label={t("common.name")}>
+                  <Input value={name} onChange={(event) => setName(event.target.value)} />
+                </FormField>
+
+                <FormField id="gateway-credential-expires" label={t("common.expires")}
+                  error={expiryInvalid ? t("gateway.consumers.expiryFuture") : undefined}>
+                  <Input type="datetime-local" value={expiresAt}
+                    onChange={(event) => setExpiresAt(event.target.value)} />
+                </FormField>
+
+                <div className="f-span-2">
+                  <SchemaFields
+                    plugin={type}
+                    schema={schema}
+                    value={config}
+                    onChange={setConfig}
+                    secretFields={selectedType?.secretFields ?? []}
+                  />
+                </div>
+
+                <div className="f-span-2">
+                  <Button variant="primary" onClick={() => create.mutate()} busy={create.isPending}
+                    disabled={expiryInvalid || !selectedType}>
+                    {create.isPending ? t("common.saving") : t("gateway.consumers.createCredential")}
+                  </Button>
+                </div>
               </div>
-            </div>
+            )}
           </>
         ) : null}
 
@@ -141,7 +181,10 @@ export function CredentialsDialog({ consumer, canWrite, onClose }: {
               return (
                 <li key={credential.id}>
                   <span>
-                    <b className="mono">{credential.keyPrefix}…</b>
+                    <StatusBadge tone="neutral">{credential.type}</StatusBadge>
+                    <b className="mono">
+                      {credential.identifier ?? (credential.secretPrefix ? `${credential.secretPrefix}…` : "—")}
+                    </b>
                     <small>{credential.name ?? t("common.none")}</small>
                   </span>
                   <span className="identity-inline-actions">

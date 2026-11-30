@@ -10,7 +10,7 @@
 
 - **路由增加 `kind=stream`**，编译为 APISIX `stream_route`；与 HTTP 路由共用对象、列表、变更集、发布与对账，字段组与编译目标不同。
 - **字段贴近 APISIX**：`server_addr`（可选）、`server_port`（我们的表单必填，避免省略后命中所有端口）、`remote_addr`（可选）、`sni`/`snis`（TLS 时）、`tls_passthrough`、上游集群、stream 插件。不引入部署级"监听端点"对象。
-- **保护类型只有 `public`**：`bearer`/`api_key` 在保存与编译期直接拒绝。L4 的身份能力只能来自网络层（`ip-restriction`、上游/监听侧 TLS），不能复用 HTTP 身份链路。
+- **保护类型只有 `anonymous`**：`bearer`/`api_key` 在保存与编译期直接拒绝。L4 的身份能力只能来自网络层（`ip-restriction`、上游/监听侧 TLS），不能复用 HTTP 身份链路。
 - **TLS 边界**：APISIX stream 的 TLS 终止证书来自进程级 `apisix.ssl.ssl_cert`，不是 `ssls` 资源；面板只管理 `sni`/`snis` 匹配与 `tls_passthrough`。TLS 终止与客户端证书校验属于部署配置，不在面板能力内。
 - **stream 插件走同一插件目录机制**：只允许该部署已装载的 stream 插件；`mqtt-proxy` 通过 `protocol.name=mqtt` 配置。
 - **发布预检**：`GET /apisix/admin/stream_routes` 返回 400 即判定 stream 模式未启用并阻断；对每个 `server_port` 从控制面板做 TCP 可达性探测，连不上给阻断或警告。

@@ -22,6 +22,7 @@ public static class PluginCompiler
         var position = stream ? PluginPositions.Stream : PluginPositions.Route;
         var schemas = stream ? context.Input.StreamPluginSchemas : context.Input.PluginSchemas;
         var userPlugins = RouteModelJson.ParsePlugins(route.Plugins);
+        var plane = RouteAuthPlanes.Resolve(context.Input.IdentityMode, route.Protection);
         var normalized = PluginValidator.ValidateAndNormalize(
             userPlugins.ToJsonString(),
             new PluginValidationContext(
@@ -29,7 +30,8 @@ public static class PluginCompiler
                 route.Protection == RouteProtections.ApiKey,
                 upstream.Scheme,
                 schemas,
-                context.Input.Policy));
+                context.Input.Policy,
+                plane));
 
         ApplyEncryptFields(
             context,
@@ -118,7 +120,8 @@ public static class PluginCompiler
             foreach (var field in PluginSupport.EncryptFields(
                          pair.Key,
                          schemas.GetValueOrDefault(pair.Key),
-                         context.Input.Policy.EncryptFieldsFor(pair.Key, position)))
+                         context.Input.Policy.EncryptFieldsFor(pair.Key, position),
+                         instance))
             {
                 var stored = context.PluginSecret(ownerKind, ownerId, $"{pair.Key}.{field}");
                 var inline = SecretPaths.Read(instance, field);
@@ -165,7 +168,7 @@ public static class PluginCompiler
 
         names.Add("X-Cardo-Route-Id");
 
-        if (protection == RouteProtections.Public)
+        if (protection == RouteProtections.Anonymous)
         {
             names.Add("Authorization");
         }

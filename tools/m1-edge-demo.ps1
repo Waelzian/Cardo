@@ -98,7 +98,7 @@ $sql = @"
 INSERT INTO gateway.route_policies (route_id, protection, resource_identifier, required_scopes, enabled, updated_at)
 VALUES
     ('cardo-edge-orders', 'bearer', '$Resource', '$Scope', true, now()),
-    ('cardo-edge-public', 'public', NULL, '', true, now()),
+    ('cardo-edge-public', 'anonymous', NULL, '', true, now()),
     ('cardo-edge-session', 'session', NULL, '', true, now())
 ON CONFLICT (route_id) DO UPDATE
 SET protection = EXCLUDED.protection,
@@ -116,7 +116,7 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host ''
 Write-Host '边缘演示资源已就绪：'
 Write-Host '  bearer 路由   GET  http://127.0.0.1:9080/edge/orders/1   （forward-auth，上游返回内部 JWT）'
-Write-Host '  public 路由   GET  http://127.0.0.1:9080/edge/public/x   （移除 Authorization）'
+Write-Host '  匿名路由     GET  http://127.0.0.1:9080/edge/public/x   （移除 Authorization）'
 Write-Host '  session 路由  GET  http://127.0.0.1:9080/edge/session/x  （移除 Authorization）'
 Write-Host ''
 Write-Host '验收要点：'
@@ -124,4 +124,4 @@ Write-Host '  1. 无令牌访问 bearer 路由应返回 401。'
 Write-Host '  2. 用 aud 不匹配或 Scope 不足的令牌访问应返回 401/403。'
 Write-Host "  3. 用 resource=$Resource、scope=$Scope 的 opaque 令牌访问，上游应收到 eyJ... 内部 JWT，tokenKind=jwt。"
 Write-Host '  4. 撤销 opaque 令牌后再次访问应返回 401。'
-Write-Host '  5. public/session 路由的上游 tokenKind 应为 none。'
+Write-Host '  5. anonymous/session 路由的上游 tokenKind 应为 none。'

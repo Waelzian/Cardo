@@ -8,6 +8,21 @@ export const PATH_TYPES = ["exact", "prefix", "regex", "parameterized"];
 export const CONDITION_OPERATORS = ["==", "~=", "~~", "~*", "in", "has", "ipmatch"];
 export const SSL_PROTOCOLS = ["TLSv1.1", "TLSv1.2", "TLSv1.3"];
 
+export type AuthPlane = "cardo" | "native" | "none";
+
+/** 与后端 RouteAuthPlanes 对齐：保护类型决定认证平面（身份模式已在保存期校验兼容性）。 */
+export function routeAuthPlane(protection: string): AuthPlane {
+  if (protection === "native") {
+    return "native";
+  }
+
+  if (protection === "bearer" || protection === "api_key") {
+    return "cardo";
+  }
+
+  return "none";
+}
+
 export type PathRow = { value: string; type: string };
 export type ConditionRow = { subject: string; operator: string; values: string };
 export type SplitTargetRow = { clusterId: string; weight: number };
@@ -188,7 +203,7 @@ export function buildRoutePayload(state: RouteFormState): RoutePayload {
       : null,
     priority: state.priority,
     enableWebsocket: stream ? false : state.enableWebsocket,
-    protection: stream ? "public" : state.protection,
+    protection: stream ? "anonymous" : state.protection,
     upstreamClusterId: state.upstreamClusterId,
     trafficSplit:
       !stream && state.splitRules.length > 0

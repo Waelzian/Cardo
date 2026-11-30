@@ -11,7 +11,7 @@ public sealed class GatewayRoutePolicy
 
     public Guid? DeploymentId { get; set; }
 
-    /// <summary>bearer / api_key / public；session 留待 M5。</summary>
+    /// <summary>bearer / api_key / anonymous；session 留待 M5。</summary>
     public string Protection { get; set; } = string.Empty;
 
     public string? ResourceIdentifier { get; set; }
@@ -28,13 +28,23 @@ public static class RouteProtections
 {
     public const string Bearer = "bearer";
     public const string Session = "session";
-    public const string Public = "public";
+    public const string Anonymous = "anonymous";
     public const string ApiKey = "api_key";
 
     /// <summary>由 APISIX 原生认证插件保护；仅 native/hybrid 模式使用。</summary>
     public const string Native = "native";
 
-    public static bool IsValid(string value) => value is Bearer or Session or Public or ApiKey or Native;
+    /// <summary>旧版本把匿名访问存为 public；入口统一归一化，新写入只使用 anonymous。</summary>
+    private const string LegacyAnonymous = "public";
 
-    public static bool IsHttpRouteValid(string value) => value is Bearer or Public or ApiKey or Native;
+    public static bool IsValid(string value) => value is Bearer or Session or Anonymous or ApiKey or Native;
+
+    public static bool IsHttpRouteValid(string value) => value is Bearer or Anonymous or ApiKey or Native;
+
+    /// <summary>保护类型入口归一化：去空白、转小写，并把旧值 public 映射为 anonymous。</summary>
+    public static string Normalize(string? value)
+    {
+        var normalized = value?.Trim().ToLowerInvariant() ?? string.Empty;
+        return normalized == LegacyAnonymous ? Anonymous : normalized;
+    }
 }

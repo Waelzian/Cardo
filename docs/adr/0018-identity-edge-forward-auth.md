@@ -14,7 +14,7 @@ APISIX 没有官方 Phantom Token 插件；`openid-connect` 只能 introspect �
 
 - 身份服务只在内网/mTLS 暴露，不面向公网；鉴权失败 fail-closed。
 - 身份服务至少双实例，active-active；本地缓存 TTL 不超过内部 JWT 寿命（默认 60 秒）。
-- `public` / `session` 路由不启用 `forward-auth`，按现有语义剥离 Authorization。
+- `anonymous`（旧值 `public`）/ `session` 路由不启用 `forward-auth`，按现有语义剥离 Authorization。
 - 自定义 Lua 插件只作为高 QPS 下的 cache-aside 优化，不作为第一版主链路；`ext-plugin` 只在需要读取请求/响应体时考虑。
 - APISIX 升级必须同步验证 `forward-auth`、`upstream_headers` 与头剥离行为。
 

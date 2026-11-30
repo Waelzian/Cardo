@@ -15,10 +15,10 @@ public sealed class GatewayRouteConfiguration : IEntityTypeConfiguration<Gateway
                 "kind IN ('http', 'stream')");
             table.HasCheckConstraint(
                 "ck_routes_protection",
-                "protection IN ('bearer', 'public', 'api_key')");
+                "protection IN ('bearer', 'anonymous', 'api_key', 'native')");
             table.HasCheckConstraint(
                 "ck_routes_stream_protection",
-                "kind <> 'stream' OR protection = 'public'");
+                "kind <> 'stream' OR protection = 'anonymous'");
         });
 
         entity.HasKey(x => x.Id);

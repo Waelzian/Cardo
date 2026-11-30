@@ -193,6 +193,42 @@ public sealed class ChangesetService(
 
                 item.Remove("expiresAt");
                 item.Remove("revokedAt");
+
+                // 旧 baseline 只有 keyPrefix，没有 type/config/secretPrefix；与当前形状对齐。
+                if (item["type"] is null)
+                {
+                    item["type"] = "key-auth";
+                }
+
+                if (item["config"] is null)
+                {
+                    item["config"] = new JsonObject();
+                }
+
+                if (item["secretPrefix"] is null && item["keyPrefix"] is not null)
+                {
+                    item["secretPrefix"] = item["keyPrefix"]!.DeepClone();
+                }
+
+                item.Remove("keyPrefix");
+
+                if (item["identifier"] is null)
+                {
+                    item.Remove("identifier");
+                }
+            }
+        }
+
+        // 旧 baseline 把匿名访问存为 public；与当前 anonymous 视为同一状态，避免伪变更。
+        if (root["routes"] is JsonArray routes)
+        {
+            foreach (var item in routes.OfType<JsonObject>())
+            {
+                if (RouteProtections.Normalize(item["protection"]?.GetValue<string>())
+                    is { Length: > 0 } protection)
+                {
+                    item["protection"] = protection;
+                }
             }
         }
 

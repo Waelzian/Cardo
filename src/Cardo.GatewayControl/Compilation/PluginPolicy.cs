@@ -44,7 +44,10 @@ public sealed record EffectivePlugin(
     bool Trusted,
     bool Available,
     string Source,
-    string? Warning);
+    string? Warning,
+    string? AuthPlane = null,
+    string? GeneratedBy = null,
+    string? RequiresCredentialType = null);
 
 /// <summary>
 /// 一次编译/保存使用的插件策略快照。Schema 已按“探测 &gt; 类型化 &gt; 插件包”合并，

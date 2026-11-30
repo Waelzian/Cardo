@@ -313,15 +313,17 @@ public sealed class DeploymentRestoreService(
         }
 
         var existingHashes = await db.GatewayConsumerCredentials
-            .Select(x => x.KeyHash)
+            .Select(x => x.IdentityHash)
             .ToListAsync(cancellationToken);
         var hashSet = existingHashes.ToHashSet(StringComparer.Ordinal);
 
         foreach (var credential in credentials)
         {
-            if (Text(credential, "keyHash") is { } hash && hashSet.Contains(hash))
+            var hash = Text(credential, "identityHash") ?? Text(credential, "keyHash");
+
+            if (hash is not null && hashSet.Contains(hash))
             {
-                warnings.Add("存在与其他部署重复的 API 密钥哈希，恢复时将跳过该密钥。");
+                warnings.Add("存在与其他部署重复的凭据身份哈希，恢复时将跳过该凭据。");
             }
         }
 
@@ -452,7 +454,13 @@ public sealed class DeploymentRestoreService(
                 continue;
             }
 
-            var hash = Text(row, "keyHash") ?? string.Empty;
+            var type = Text(row, "type") ?? "key-auth";
+            var hash = Text(row, "identityHash") ?? Text(row, "keyHash");
+
+            if (string.IsNullOrWhiteSpace(hash))
+            {
+                hash = $"legacy:{Guid.NewGuid():N}";
+            }
 
             if (ids.ExistingKeyHashes.Contains(hash))
             {
@@ -461,18 +469,60 @@ public sealed class DeploymentRestoreService(
 
             ids.ExistingKeyHashes.Add(hash);
 
+            var secrets = new List<GatewayConsumerCredentialSecret>();
+
+            if (row["secrets"] is JsonArray secretRows)
+            {
+                foreach (var secretRow in secretRows.OfType<JsonObject>())
+                {
+                    if (Text(secretRow, "fieldPath") is not { } fieldPath
+                        || Text(secretRow, "ciphertext") is not { } ciphertext)
+                    {
+                        continue;
+                    }
+
+                    secrets.Add(new GatewayConsumerCredentialSecret
+                    {
+                        CredentialId = Guid.Empty,
+                        FieldPath = fieldPath,
+                        Ciphertext = ciphertext,
+                        UpdatedAt = now,
+                    });
+                }
+            }
+            else if (Text(row, "keyCiphertext") is { } legacyKey)
+            {
+                secrets.Add(new GatewayConsumerCredentialSecret
+                {
+                    CredentialId = Guid.Empty,
+                    FieldPath = "plugins.key-auth.key",
+                    Ciphertext = legacyKey,
+                    UpdatedAt = now,
+                });
+            }
+
+            var credentialId = Guid.CreateVersion7();
+
+            foreach (var secret in secrets)
+            {
+                secret.CredentialId = credentialId;
+            }
+
             db.GatewayConsumerCredentials.Add(new GatewayConsumerCredential
             {
-                Id = Guid.CreateVersion7(),
+                Id = credentialId,
                 ConsumerId = consumerId,
+                Type = type,
                 Name = Text(row, "name"),
-                KeyCiphertext = Text(row, "keyCiphertext") ?? string.Empty,
-                KeyPrefix = Text(row, "keyPrefix") ?? string.Empty,
-                KeyHash = hash,
+                Identifier = Text(row, "identifier"),
+                SecretPrefix = Text(row, "secretPrefix") ?? Text(row, "keyPrefix") ?? string.Empty,
+                IdentityHash = hash,
+                Config = Raw(row["config"]) ?? "{}",
                 ExpiresAt = DateTime(row, "expiresAt"),
                 CreatedAt = now,
                 UpdatedAt = now,
                 CreatedBy = actorId,
+                Secrets = secrets,
             });
         }
 
@@ -594,6 +644,7 @@ public sealed class DeploymentRestoreService(
             routeMap[oldId] = id;
             var appRef = Text(row, "applicationId");
             var clusterRef = Text(row, "upstreamClusterId");
+            var protection = RouteProtections.Normalize(Text(row, "protection"));
 
             db.GatewayRoutes.Add(new GatewayRoute
             {
@@ -613,7 +664,7 @@ public sealed class DeploymentRestoreService(
                 MethodScopes = Raw(row["methodScopes"]) ?? "{}",
                 Priority = Int(row, "priority") ?? 0,
                 EnableWebsocket = Bool(row, "enableWebsocket"),
-                Protection = Text(row, "protection") ?? RouteProtections.Bearer,
+                Protection = string.IsNullOrWhiteSpace(protection) ? RouteProtections.Bearer : protection,
                 UpstreamClusterId = clusterRef is not null
                                     && clusterMap.TryGetValue(ParseGuid(clusterRef), out var clusterId)
                     ? clusterId

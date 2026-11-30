@@ -11,6 +11,10 @@ export function usePluginReasonText() {
         return t("gateway.plugins.reasonRequiresApiKey");
       case "requiresConsumer":
         return t("gateway.plugins.reasonRequiresConsumer");
+      case "identityCovered":
+        return t("gateway.plugins.reasonIdentityCovered");
+      case "generated":
+        return t("gateway.plugins.reasonGenerated");
       case "upstreamScheme":
         return t("gateway.plugins.reasonUpstreamScheme", { scheme: reason.scheme });
       case "notOffered":

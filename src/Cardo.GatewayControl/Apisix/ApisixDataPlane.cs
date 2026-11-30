@@ -76,6 +76,12 @@ public sealed class ApisixDataPlane(ApisixAdminClient client) : IGatewayDataPlan
         CancellationToken cancellationToken)
         => client.GetPluginSchemasAsync(connection, subsystem, cancellationToken);
 
+    public Task<System.Text.Json.Nodes.JsonObject?> GetConsumerSchemaAsync(
+        ApisixConnection connection,
+        string plugin,
+        CancellationToken cancellationToken)
+        => client.GetConsumerSchemaAsync(connection, plugin, cancellationToken);
+
     public Task<IReadOnlyList<string>> ListPluginsAsync(
         ApisixConnection connection,
         CancellationToken cancellationToken,

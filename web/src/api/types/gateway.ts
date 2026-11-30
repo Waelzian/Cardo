@@ -343,6 +343,9 @@ export interface PluginDefinition {
   warning: string | null;
   source: string;
   overridden: boolean;
+  authPlane?: string | null;
+  generatedBy?: string | null;
+  requiresCredentialType?: string | null;
 }
 
 export interface PluginCatalog {
@@ -363,6 +366,9 @@ export interface SchemaPlugin {
   warning: string | null;
   source: string;
   overridden: boolean;
+  authPlane?: string | null;
+  generatedBy?: string | null;
+  requiresCredentialType?: string | null;
 }
 
 export interface AuthPluginCoverage {
@@ -382,6 +388,7 @@ export interface DeploymentPluginCatalog {
   streamPlugins: string[];
   rejected: string[];
   identityCovered: AuthPluginCoverage[];
+  credentialTypes: CredentialType[];
 }
 
 export interface PluginSchema {
@@ -496,8 +503,11 @@ export interface GatewayConsumer {
 export interface ConsumerCredential {
   id: string;
   consumerId: string;
+  type: string;
   name: string | null;
-  keyPrefix: string;
+  identifier: string | null;
+  secretPrefix: string;
+  config: Record<string, unknown>;
   expiresAt: string | null;
   revokedAt: string | null;
   createdAt: string;
@@ -507,7 +517,15 @@ export interface ConsumerCredential {
 
 export interface CreatedConsumerCredential {
   credential: ConsumerCredential;
-  key: string;
+  secrets: Record<string, string>;
+}
+
+export interface CredentialType {
+  type: string;
+  displayName: string;
+  schema: string;
+  secretFields: string[];
+  identityField: string | null;
 }
 
 export interface GatewayConsumerGroup {

@@ -54,11 +54,11 @@ public static class UpstreamCompiler
             }
             else if (cluster.HashOn == UpstreamHashOns.Consumer)
             {
-                if (route.Protection != RouteProtections.ApiKey)
+                if (route.Protection is not (RouteProtections.ApiKey or RouteProtections.Native))
                 {
                     context.Block(
                         "consumer_hash_requires_api_key",
-                        $"上游 {cluster.Name} 按消费者 hash，但路由 {route.Name} 不是 api_key 保护。",
+                        $"上游 {cluster.Name} 按消费者 hash，但路由 {route.Name} 不是 api_key 或原生认证保护。",
                         "route",
                         routeId,
                         route.Name);

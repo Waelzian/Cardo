@@ -15,7 +15,7 @@ public sealed class CompileContext
         Clusters = input.Clusters.ToDictionary(x => x.Id);
         Certificates = input.Certificates.ToDictionary(x => x.Id);
         CertificatePairs = input.CertificatePairs;
-        CredentialKeys = input.CredentialKeys;
+        CredentialSecrets = input.CredentialSecrets;
         Consumers = input.Consumers.ToDictionary(x => x.Id);
         Groups = input.ConsumerGroups.ToDictionary(x => x.Id);
         CredentialsByConsumer = input.Credentials
@@ -37,7 +37,7 @@ public sealed class CompileContext
 
     public IReadOnlyDictionary<Guid, IReadOnlyList<CertificatePair>> CertificatePairs { get; }
 
-    public IReadOnlyDictionary<Guid, string> CredentialKeys { get; }
+    public IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, string>> CredentialSecrets { get; }
 
     public IReadOnlyDictionary<Guid, GatewayConsumer> Consumers { get; }
 

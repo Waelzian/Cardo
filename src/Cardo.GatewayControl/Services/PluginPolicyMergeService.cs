@@ -25,7 +25,7 @@ public sealed partial class PluginPolicyService
     {
         var name = definition?.Name ?? detected?.Name ?? string.Empty;
 
-        if (name.Length == 0 || IsSystemOnly(name))
+        if (name.Length == 0 || IsSystemOnly(name, identityMode))
         {
             return;
         }
@@ -36,7 +36,8 @@ public sealed partial class PluginPolicyService
             return;
         }
 
-        if (PluginSupport.IsIdentityCovered(name) && GatewayIdentityModes.UsesCardo(identityMode))
+        if (PluginSupport.IsIdentityCovered(name)
+            && identityMode == GatewayIdentityModes.Cardo)
         {
             return;
         }
@@ -73,7 +74,10 @@ public sealed partial class PluginPolicyService
             over?.Trusted ?? false,
             detected is not null || !probed && definition is not null,
             SourceOf(pack, over, definition),
-            WarningFor(name, identityMode, unsafePluginsEnabled, pack, isStream: false));
+            WarningFor(name, identityMode, unsafePluginsEnabled, pack, isStream: false),
+            PluginSupport.IsIdentityCovered(name) ? RouteAuthPlanes.Native : null,
+            AuthPluginPolicy.GeneratedBy(name),
+            AuthPluginPolicy.CredentialTypeFor(name));
 
         if (schema is not null)
         {
@@ -107,6 +111,19 @@ public sealed partial class PluginPolicyService
         {
             result.Remove(PluginPositions.Global);
             result.Remove(PluginPositions.ConsumerGroup);
+        }
+
+        // 认证插件只在路由位置生效：不能挂全局/消费者组/stream，避免绕过 Cardo 或误配。
+        if (PluginSupport.IsIdentityCovered(name) || AuthPluginPolicy.GeneratedBy(name) is not null)
+        {
+            result.Remove(PluginPositions.Global);
+            result.Remove(PluginPositions.ConsumerGroup);
+            result.Remove(PluginPositions.Stream);
+
+            if (!result.Contains(PluginPositions.Route, StringComparer.Ordinal))
+            {
+                result.Add(PluginPositions.Route);
+            }
         }
 
         return result;
@@ -209,6 +226,9 @@ public sealed partial class PluginPolicyService
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
-    private static bool IsSystemOnly(string name)
-        => PluginSupport.IsSystemGenerated(name) && name != "proxy-rewrite";
+    private static bool IsSystemOnly(string name, string identityMode)
+        => name == "traffic-split"
+           || (PluginSupport.IsSystemGenerated(name)
+               && name != "proxy-rewrite"
+               && !GatewayIdentityModes.AllowsNative(identityMode));
 }

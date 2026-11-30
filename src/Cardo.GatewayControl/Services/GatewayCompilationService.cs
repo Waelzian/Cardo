@@ -61,6 +61,7 @@ public sealed class GatewayCompilationService(
             .ToListAsync(cancellationToken);
 
         var credentials = await db.GatewayConsumerCredentials
+            .Include(x => x.Secrets)
             .Where(x => db.GatewayConsumers.Any(c => c.Id == x.ConsumerId && c.DeploymentId == deploymentId))
             .ToListAsync(cancellationToken);
 
@@ -104,20 +105,27 @@ public sealed class GatewayCompilationService(
             certificatePairs[certificate.Id] = pairs;
         }
 
-        var credentialKeys = new Dictionary<Guid, string>();
+        var credentialSecrets = new Dictionary<Guid, IReadOnlyDictionary<string, string>>();
 
         foreach (var credential in credentials)
         {
-            try
+            var values = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            foreach (var secret in credential.Secrets)
             {
-                credentialKeys[credential.Id] = protector.UnprotectCredentialKey(credential.KeyCiphertext);
+                try
+                {
+                    values[secret.FieldPath] = protector.UnprotectCredentialKey(secret.Ciphertext);
+                }
+                catch (CryptographicException)
+                {
+                    throw BusinessErrorException.Conflict(
+                        "credential_key_unreadable",
+                        $"凭据 {credential.Name ?? credential.Id.ToString()} 的密钥字段 {secret.FieldPath} 无法解密；请撤销并重新签发。");
+                }
             }
-            catch (CryptographicException)
-            {
-                throw BusinessErrorException.Conflict(
-                    "credential_key_unreadable",
-                    "存在无法解密的 API Key 凭据；请撤销并重新签发。");
-            }
+
+            credentialSecrets[credential.Id] = values;
         }
 
         var pluginSecrets = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -190,7 +198,7 @@ public sealed class GatewayCompilationService(
             consumers,
             consumerGroups,
             credentials,
-            credentialKeys,
+            credentialSecrets,
             globalPlugins,
             pluginMetadata,
             metadataSchemas,

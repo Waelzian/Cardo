@@ -195,12 +195,6 @@ public static class GatewayObjectCompiler
                     ? [new ResourceDependency(SnapshotResourceKinds.ConsumerGroup, dependencyGroup.ToString())]
                     : []);
 
-            // native 模式不使用 Cardo 生成的 key-auth 凭据；保留消费者供 APISIX 原生认证插件使用。
-            if (!GatewayIdentityModes.UsesCardo(context.Input.IdentityMode))
-            {
-                continue;
-            }
-
             foreach (var credential in context.CredentialsByConsumer.GetValueOrDefault(consumer.Id) ?? [])
             {
                 if (!IsCredentialActive(context, credential))
@@ -208,16 +202,24 @@ public static class GatewayObjectCompiler
                     continue;
                 }
 
-                var key = context.CredentialKeys.GetValueOrDefault(credential.Id);
+                var secretMap = context.CredentialSecrets.GetValueOrDefault(credential.Id)
+                                ?? new Dictionary<string, string>();
+                var pluginConfig = ParseObject(credential.Config);
+                var compiledSecrets = new List<CompiledSecret>();
+                var prefix = $"plugins.{credential.Type}.";
 
-                if (string.IsNullOrEmpty(key))
+                foreach (var (fieldPath, value) in secretMap)
                 {
-                    context.Block(
-                        "credential_key_missing",
-                        $"消费者 {consumer.DisplayName} 的凭据无法解密。",
+                    var relative = fieldPath.StartsWith(prefix, StringComparison.Ordinal)
+                        ? fieldPath[prefix.Length..]
+                        : fieldPath;
+
+                    SecretPaths.Set(pluginConfig, relative, SecretMarker.For(value));
+                    compiledSecrets.Add(new CompiledSecret(
                         SnapshotResourceKinds.Credential,
-                        credential.Id.ToString());
-                    continue;
+                        $"{consumer.Username}/{credential.Id}",
+                        fieldPath,
+                        value));
                 }
 
                 var resourceId = $"{consumer.Username}/{credential.Id}";
@@ -226,7 +228,7 @@ public static class GatewayObjectCompiler
                     ["id"] = credential.Id.ToString(),
                     ["plugins"] = new JsonObject
                     {
-                        ["key-auth"] = new JsonObject { ["key"] = SecretMarker.For(key) },
+                        [credential.Type] = pluginConfig,
                     },
                 };
 
@@ -234,15 +236,21 @@ public static class GatewayObjectCompiler
                     SnapshotResourceKinds.Credential,
                     resourceId,
                     credentialBody,
-                    [
-                        new CompiledSecret(
-                            SnapshotResourceKinds.Credential,
-                            resourceId,
-                            "plugins.key-auth.key",
-                            key),
-                    ],
+                    compiledSecrets,
                     [new ResourceDependency(SnapshotResourceKinds.Consumer, consumer.Username)]);
             }
+        }
+    }
+
+    private static JsonObject ParseObject(string json)
+    {
+        try
+        {
+            return JsonNode.Parse(json) as JsonObject ?? [];
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return [];
         }
     }
 

@@ -31,8 +31,11 @@ public sealed record UpdateConsumerRequest(
 public sealed record ConsumerCredentialResponse(
     Guid Id,
     Guid ConsumerId,
+    string Type,
     string? Name,
-    string KeyPrefix,
+    string? Identifier,
+    string SecretPrefix,
+    JsonObject Config,
     DateTimeOffset? ExpiresAt,
     DateTimeOffset? RevokedAt,
     DateTimeOffset CreatedAt,
@@ -40,13 +43,15 @@ public sealed record ConsumerCredentialResponse(
     string? Version);
 
 public sealed record CreateCredentialRequest(
+    string? Type,
     string? Name,
-    DateTimeOffset? ExpiresAt,
-    string? Key);
+    JsonObject? Config,
+    string? Key,
+    DateTimeOffset? ExpiresAt);
 
 public sealed record CreateCredentialResponse(
     ConsumerCredentialResponse Credential,
-    string Key);
+    JsonObject Secrets);
 
 public sealed record ConsumerGroupResponse(
     Guid Id,

@@ -31,7 +31,7 @@ public static class RouteRules
         }
 
         var name = GatewayValidation.RequiredText(request.Name, 100, "路由名称");
-        var protection = request.Protection?.Trim().ToLowerInvariant() ?? string.Empty;
+        var protection = RouteProtections.Normalize(request.Protection);
         var paths = NormalizePaths(request.Paths);
         var vars = NormalizeConditions(request.Vars, "路由条件");
         var hosts = NormalizeHosts(request.Hosts);
@@ -67,7 +67,8 @@ public static class RouteRules
                 protection == RouteProtections.ApiKey,
                 cluster.Scheme,
                 pluginSchemas.Select(kind == RouteKinds.Stream),
-                policy));
+                policy,
+                RouteAuthPlanes.Resolve(identityMode, protection)));
 
         var sni = request.Sni?.Trim().ToLowerInvariant();
 
@@ -229,7 +230,7 @@ public static class RouteRules
         {
             throw BusinessErrorException.Invalid(
                 "invalid_protection",
-                "HTTP 路由的保护类型只能是 bearer、public、api_key 或 native。");
+                "HTTP 路由的保护类型只能是 bearer、anonymous、api_key 或 native。");
         }
 
         if (protection == RouteProtections.Native && !GatewayIdentityModes.AllowsNative(identityMode))
@@ -362,11 +363,11 @@ public static class RouteRules
                 "APISIX 的 traffic-split 只支持 HTTP，L4 路由不能配置分流规则。");
         }
 
-        if (protection != RouteProtections.Public)
+        if (protection != RouteProtections.Anonymous)
         {
             throw BusinessErrorException.Invalid(
                 "stream_protection",
-                "L4 路由只允许 public 保护类型。");
+                "L4 路由只允许 anonymous（匿名访问）保护类型。");
         }
 
         if (paths.Count > 0 || vars.Count > 0 || hosts.Count > 0 || methods.Count > 0)

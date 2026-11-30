@@ -224,9 +224,11 @@ export interface UpdateConsumerPayload {
 }
 
 export interface CredentialPayload {
+  type: string;
   name: string | null;
+  config: Record<string, unknown> | null;
+  key?: string | null;
   expiresAt: string | null;
-  key: string | null;
 }
 
 export interface ConsumerGroupPayload {

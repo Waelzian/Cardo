@@ -41,6 +41,40 @@ public sealed class PluginCatalogService(
         IReadOnlyList<ApisixPluginSchemaEntry> stream = [];
         string? streamError = null;
 
+        // 认证插件的消费者凭据 schema 用于原生消费者凭据表单与密文字段识别。
+        var credentialPlugins = PluginSupport.IdentityCovered
+            .Select(x => x.Name)
+            .Append("key-auth")
+            .ToHashSet(StringComparer.Ordinal);
+        var enriched = new List<ApisixPluginSchemaEntry>(http.Count);
+
+        foreach (var entry in http)
+        {
+            if (!credentialPlugins.Contains(entry.Name))
+            {
+                enriched.Add(entry);
+                continue;
+            }
+
+            JsonObject? consumerSchema = null;
+
+            try
+            {
+                consumerSchema = await apisix.GetConsumerSchemaAsync(
+                    connection,
+                    entry.Name,
+                    cancellationToken);
+            }
+            catch (ApisixException)
+            {
+                // 单个插件的消费者 schema 探测失败不影响整份目录。
+            }
+
+            enriched.Add(entry with { ConsumerSchema = consumerSchema });
+        }
+
+        http = enriched;
+
         try
         {
             stream = await apisix.GetPluginSchemasAsync(connection, "stream", cancellationToken);
@@ -81,6 +115,7 @@ public sealed class PluginCatalogService(
                 Name = entry.Name,
                 Schema = entry.Schema.ToJsonString(),
                 MetadataSchema = entry.MetadataSchema?.ToJsonString(),
+                ConsumerSchema = entry.ConsumerSchema?.ToJsonString(),
                 HasMetadataSchema = entry.HasMetadataSchema,
                 UpdatedAt = now,
             });
@@ -193,7 +228,10 @@ public sealed class PluginCatalogService(
                 effective.Trusted,
                 effective.Warning,
                 effective.Source,
-                effective.Source == PluginSources.Override));
+                effective.Source == PluginSources.Override,
+                effective.AuthPlane,
+                effective.GeneratedBy,
+                effective.RequiresCredentialType));
         }
 
         var schemaDriven = new List<SchemaPluginResponse>();
@@ -232,7 +270,10 @@ public sealed class PluginCatalogService(
                 effective.Trusted,
                 effective.Warning,
                 effective.Source,
-                effective.Source == PluginSources.Override));
+                effective.Source == PluginSources.Override,
+                effective.AuthPlane,
+                effective.GeneratedBy,
+                effective.RequiresCredentialType));
         }
 
         return new DeploymentPluginCatalogResponse(
@@ -252,11 +293,27 @@ public sealed class PluginCatalogService(
                 .OrderBy(x => x, StringComparer.Ordinal)
                 .ToList(),
             PluginSupport.Rejected,
-            policy.UsesCardo
+            policy.IdentityMode == GatewayIdentityModes.Cardo
                 ? PluginSupport.IdentityCovered
                     .Select(x => new AuthPluginResponse(x.Name, x.CoveredBy))
                     .ToList()
-                : []);
+                : [],
+            entries
+                .Where(x => !x.Name.StartsWith(PluginSchemaStore.StreamPrefix, StringComparison.Ordinal)
+                            && !string.IsNullOrWhiteSpace(x.ConsumerSchema))
+                .Select(x =>
+                {
+                    var schema = PluginSchemaStore.ParseSchema(x.ConsumerSchema!);
+                    return new CredentialTypeResponse(
+                        x.Name,
+                        x.Name,
+                        x.ConsumerSchema!,
+                        PluginSupport.EncryptFields(x.Name, schema),
+                        AuthPluginPolicy.IdentityFieldFor(x.Name));
+                })
+                .Where(x => x.SecretFields.Count > 0)
+                .OrderBy(x => x.Type, StringComparer.Ordinal)
+                .ToList());
     }
 
     public async Task<IReadOnlyList<PluginSchemaResponse>> GetSchemasAsync(
@@ -306,6 +363,8 @@ public sealed class PluginCatalogService(
             builder.Append("http:").Append(entry.Name).Append(':')
                 .Append(ResourceNormalizer.Hash(entry.Schema)).Append(':')
                 .Append(entry.MetadataSchema is null ? "-" : ResourceNormalizer.Hash(entry.MetadataSchema))
+                .Append(':')
+                .Append(entry.ConsumerSchema is null ? "-" : ResourceNormalizer.Hash(entry.ConsumerSchema))
                 .Append('\n');
         }
 

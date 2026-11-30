@@ -68,6 +68,12 @@ public interface IGatewayDataPlane
         string? subsystem,
         CancellationToken cancellationToken);
 
+    /// <summary>读取插件的消费者凭据 schema；不支持消费者凭据时返回 null。</summary>
+    Task<System.Text.Json.Nodes.JsonObject?> GetConsumerSchemaAsync(
+        ApisixConnection connection,
+        string plugin,
+        CancellationToken cancellationToken);
+
     Task<IReadOnlyList<string>> ListPluginsAsync(
         ApisixConnection connection,
         CancellationToken cancellationToken,

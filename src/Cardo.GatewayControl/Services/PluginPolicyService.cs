@@ -103,7 +103,7 @@ public sealed partial class PluginPolicyService(CardoDbContext db)
 
         foreach (var entry in httpEntries.Values)
         {
-            if (typed.ContainsKey(entry.Name) || IsSystemOnly(entry.Name))
+            if (typed.ContainsKey(entry.Name) || IsSystemOnly(entry.Name, identityMode))
             {
                 continue;
             }
@@ -129,9 +129,10 @@ public sealed partial class PluginPolicyService(CardoDbContext db)
                 ? entry.Name[PluginSchemaStore.StreamPrefix.Length..]
                 : entry.Name;
 
-            if (IsSystemOnly(name)
+            if (IsSystemOnly(name, identityMode)
                 || PluginSupport.IsRejected(name, unsafePluginsEnabled)
-                || PluginSupport.IsIdentityCovered(name) && GatewayIdentityModes.UsesCardo(identityMode))
+                || PluginSupport.IsIdentityCovered(name)
+                || AuthPluginPolicy.GeneratedBy(name) is not null)
             {
                 continue;
             }
@@ -160,7 +161,10 @@ public sealed partial class PluginPolicyService(CardoDbContext db)
                 over?.Trusted ?? false,
                 true,
                 SourceOf(pack, over),
-                warning);
+                warning,
+                PluginSupport.IsIdentityCovered(name) ? RouteAuthPlanes.Native : null,
+                AuthPluginPolicy.GeneratedBy(name),
+                AuthPluginPolicy.CredentialTypeFor(name));
 
             streamSchemas[name] = schema;
 
@@ -205,7 +209,10 @@ public sealed partial class PluginPolicyService(CardoDbContext db)
                     over?.Trusted ?? false,
                     false,
                     SourceOf(pack, over),
-                    WarningFor(pack.Name, identityMode, unsafePluginsEnabled, pack, isStream: false));
+                    WarningFor(pack.Name, identityMode, unsafePluginsEnabled, pack, isStream: false),
+                    PluginSupport.IsIdentityCovered(pack.Name) ? RouteAuthPlanes.Native : null,
+                    AuthPluginPolicy.GeneratedBy(pack.Name),
+                    AuthPluginPolicy.CredentialTypeFor(pack.Name));
 
                 httpSchemas[pack.Name] = schema;
             }
@@ -223,7 +230,10 @@ public sealed partial class PluginPolicyService(CardoDbContext db)
                     over?.Trusted ?? false,
                     false,
                     SourceOf(pack, over),
-                    WarningFor(pack.Name, identityMode, unsafePluginsEnabled, pack, isStream: true));
+                    WarningFor(pack.Name, identityMode, unsafePluginsEnabled, pack, isStream: true),
+                    PluginSupport.IsIdentityCovered(pack.Name) ? RouteAuthPlanes.Native : null,
+                    AuthPluginPolicy.GeneratedBy(pack.Name),
+                    AuthPluginPolicy.CredentialTypeFor(pack.Name));
 
                 streamSchemas[pack.Name] = schema;
             }
@@ -253,7 +263,10 @@ public sealed partial class PluginPolicyService(CardoDbContext db)
                 over.Trusted,
                 false,
                 PluginSources.Override,
-                WarningFor(over.PluginName, identityMode, unsafePluginsEnabled, null, isStream: false));
+                WarningFor(over.PluginName, identityMode, unsafePluginsEnabled, null, isStream: false),
+                PluginSupport.IsIdentityCovered(over.PluginName) ? RouteAuthPlanes.Native : null,
+                AuthPluginPolicy.GeneratedBy(over.PluginName),
+                AuthPluginPolicy.CredentialTypeFor(over.PluginName));
 
             if (schema is not null)
             {

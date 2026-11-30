@@ -60,8 +60,8 @@ public sealed class GatewayConsumerGroup
 }
 
 /// <summary>
-/// 消费者的一把 API Key。key 密文存储、只回显前缀，明文只在创建响应出现一次；
-/// 过期与撤销由 credential_sync 系统发布在 60 秒内从数据面移除。
+/// 消费者的一条 APISIX 凭据。type 是认证插件名（key-auth/basic-auth/jwt-auth/hmac-auth 等）；
+/// 非密文字段存 config，密文字段按 field path 存独立表，明文只在创建时返回一次。
 /// </summary>
 public sealed class GatewayConsumerCredential
 {
@@ -69,15 +69,22 @@ public sealed class GatewayConsumerCredential
 
     public Guid ConsumerId { get; set; }
 
+    /// <summary>APISIX 认证插件名，例如 key-auth、basic-auth、jwt-auth、hmac-auth。</summary>
+    public string Type { get; set; } = "key-auth";
+
     public string? Name { get; set; }
 
-    public string KeyCiphertext { get; set; } = string.Empty;
+    /// <summary>非密文身份字段（basic-auth 用户名、jwt-auth key、hmac access_key）；key-auth 为空。</summary>
+    public string? Identifier { get; set; }
 
-    /// <summary>前 8 个字符，用于列表识别。</summary>
-    public string KeyPrefix { get; set; } = string.Empty;
+    /// <summary>首个密钥的前 8 个字符，仅用于列表识别。</summary>
+    public string SecretPrefix { get; set; } = string.Empty;
 
-    /// <summary>SHA-256 十六进制；观测与漂移只比较哈希。</summary>
-    public string KeyHash { get; set; } = string.Empty;
+    /// <summary>身份去重哈希；同一身份不能出现在两条凭据中。</summary>
+    public string IdentityHash { get; set; } = string.Empty;
+
+    /// <summary>非密文字段 JSON；密文字段不写入这里。</summary>
+    public string Config { get; set; } = "{}";
 
     public DateTimeOffset? ExpiresAt { get; set; }
 
@@ -90,6 +97,23 @@ public sealed class GatewayConsumerCredential
     public Guid? CreatedBy { get; set; }
 
     public GatewayConsumer? Consumer { get; set; }
+
+    public ICollection<GatewayConsumerCredentialSecret> Secrets { get; set; } = [];
+}
+
+/// <summary>凭据的单个密文字段，field path 形如 plugins.basic-auth.password。</summary>
+public sealed class GatewayConsumerCredentialSecret
+{
+    public Guid CredentialId { get; set; }
+
+    public string FieldPath { get; set; } = string.Empty;
+
+    /// <summary>Data Protection 密文。</summary>
+    public string Ciphertext { get; set; } = string.Empty;
+
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    public GatewayConsumerCredential? Credential { get; set; }
 }
 
 /// <summary>部署级全局插件单例。每个部署最多一条，编译为 global_rule。</summary>

@@ -54,6 +54,7 @@
 | [0037](0037-full-ui-refactor-and-visual-reset.md) | 全站 UI 重构与视觉方向重置（「聚焦操作」） | accepted；U1–U5 已实施 |
 | [0038](0038-gateway-agent-protocol.md) | 网关代理协议与安装执行器（HTTPS/JSON + mTLS） | accepted |
 | [0039](0039-stream-listener-profile.md) | 四层监听档案与下游客户端 CA | accepted |
+| [0040](0040-auth-planes-and-native-credentials.md) | 认证平面（Cardo/Native/None）与原生消费者凭据 | accepted |
 
 ## 阅读提示
 

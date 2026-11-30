@@ -69,10 +69,12 @@ public static class PluginSupport
         ["limit-count"] = ["redis_password", "sentinel_password"],
         ["forward-auth"] = ["extra_headers.X-Cardo-Edge-Key"],
         // 以下插件在 APISIX schema 里没有声明 encrypt_fields，但字段本身就是凭据；
-        // 手工建原生资源时也要按密钥处理，避免明文进入快照/观测。
+        // 手工建原生资源或消费者凭据时也要按密钥处理，避免明文进入快照/观测。
+        ["key-auth"] = ["key"],
         ["jwt-auth"] = ["secret", "private_key"],
         ["basic-auth"] = ["password"],
         ["hmac-auth"] = ["secret_key"],
+        ["oauth2"] = ["client_secret"],
         ["authz-keycloak"] = ["client_secret"],
         ["openid-connect"] = ["client_secret"],
     };
@@ -81,7 +83,8 @@ public static class PluginSupport
     public static IReadOnlyList<string> EncryptFields(
         string pluginName,
         System.Text.Json.Nodes.JsonObject? schema,
-        IEnumerable<string>? additional = null)
+        IEnumerable<string>? additional = null,
+        System.Text.Json.Nodes.JsonObject? instance = null)
     {
         var fields = new List<string>();
 
@@ -103,8 +106,27 @@ public static class PluginSupport
             fields.AddRange(additional.Where(x => !string.IsNullOrWhiteSpace(x)));
         }
 
+        // 手配 forward-auth 时 extra_headers 常放共享密钥；系统生成的头不按密钥处理。
+        if (instance is not null
+            && pluginName == "forward-auth"
+            && instance["extra_headers"] is System.Text.Json.Nodes.JsonObject extraHeaders)
+        {
+            fields.AddRange(extraHeaders
+                .Select(x => x.Key)
+                .Where(x => !ForwardAuthSystemHeaders.Contains(x))
+                .Select(x => $"extra_headers.{x}"));
+        }
+
         return fields.Distinct(StringComparer.Ordinal).ToList();
     }
+
+    private static readonly HashSet<string> ForwardAuthSystemHeaders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "X-Cardo-Route-Id",
+        "X-Cardo-Method",
+        "X-Cardo-Edge-Key",
+        "X-Request-Id",
+    };
 
     public static bool IsRejected(string name) => Rejected.Contains(name, StringComparer.Ordinal);
 
@@ -188,11 +210,12 @@ public static class PluginSupport
         _ => null,
     };
 
-    /// <summary>按插件名与位置过滤，禁止把插件挂到不工作的位置。</summary>
+    /// <summary>按插件名、位置与认证平面过滤，禁止把插件挂到不工作的位置。</summary>
     public static void EnsurePosition(
         string name,
         string position,
-        PluginPolicySnapshot? policy = null)
+        PluginPolicySnapshot? policy = null,
+        string plane = RouteAuthPlanes.None)
     {
         if (IsRejected(name, policy?.UnsafePluginsEnabled ?? false))
         {
@@ -204,17 +227,11 @@ public static class PluginSupport
             throw InvalidField(name, $"插件 {name} 已被该部署的目录覆盖禁用。");
         }
 
-        // cardo 模式下认证插件由身份链路覆盖；native/hybrid 下允许并给出绕过审计警告。
-        var identityCoveredBlocked = IsIdentityCovered(name) && (policy is null || policy.UsesCardo);
+        var access = AuthPluginPolicy.Decide(name, position, plane);
 
-        if (identityCoveredBlocked)
+        if (!access.Allowed)
         {
-            throw InvalidField(name, $"插件 {name} 由 Cardo 身份链路覆盖，不能单独配置。");
-        }
-
-        if (IsSystemGenerated(name) && position != PluginPositions.Route)
-        {
-            throw InvalidField(name, $"插件 {name} 由系统生成，不能挂在 {position}。");
+            throw InvalidField(name, AuthPluginPolicy.ReasonMessage(name, access));
         }
 
         if (position == PluginPositions.Global

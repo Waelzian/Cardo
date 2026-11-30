@@ -236,6 +236,35 @@ public sealed class ApisixAdminClient(HttpClient httpClient, IOptionsMonitor<Api
         return result;
     }
 
+    /// <summary>读取插件的消费者凭据 schema；插件不支持消费者凭据时返回 null。</summary>
+    public async Task<JsonObject?> GetConsumerSchemaAsync(
+        ApisixConnection connection,
+        string plugin,
+        CancellationToken cancellationToken)
+    {
+        var response = await ExecuteAsync(
+            connection,
+            HttpMethod.Get,
+            $"apisix/admin/plugins/{Uri.EscapeDataString(plugin)}?schema_type=consumer",
+            connection.ViewerKey,
+            null,
+            cancellationToken);
+
+        if (response.StatusCode is < 200 or >= 300 || string.IsNullOrWhiteSpace(response.Body))
+        {
+            return null;
+        }
+
+        if (JsonNode.Parse(response.Body) is not JsonObject root)
+        {
+            return null;
+        }
+
+        return root["consumer_schema"] as JsonObject
+               ?? root["schema"] as JsonObject
+               ?? (root["properties"] is not null ? root : null);
+    }
+
     /// <summary>读取某个消费者的凭据列表；与前缀一致按页循环，避免 >100 条静默丢失。</summary>
     public async Task<IReadOnlyList<ApisixObservedResource>> ListCredentialsAsync(
         ApisixConnection connection,

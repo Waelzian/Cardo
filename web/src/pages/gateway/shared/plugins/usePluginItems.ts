@@ -61,10 +61,10 @@ export function usePluginItems({
       .filter(([name, plugin]) =>
         supportsConsumerKey(name)
         && getPath(plugin, "key") === "consumer_name"
-        && (!context.apiKey
+        && (!(context.apiKey || context.plane === "native")
           || (getPath(plugin, "key_type") !== undefined && getPath(plugin, "key_type") !== "var")))
       .map(([name]) => name),
-    [value, context.apiKey],
+    [value, context.apiKey, context.plane],
   );
 
   const items = useMemo<PluginItem[]>(
@@ -86,6 +86,11 @@ export function usePluginItems({
         note = reasonText((availability as { ok: false; reason: AvailabilityReason }).reason);
       } else if (candidate.definition.warning) {
         note = candidate.definition.warning;
+      } else if (candidate.definition.requiresCredentialType
+        && context.plane === "native") {
+        note = t("gateway.plugins.requiresCredential", {
+          type: candidate.definition.requiresCredentialType,
+        });
       } else if (consumerIssues.includes(name)) {
         note = t("gateway.plugins.consumerKeyInvalid");
       } else if (unavailableReason) {

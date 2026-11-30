@@ -161,12 +161,24 @@ public static class GatewayBaseline
             ["credentials"] = Array(input.Credentials
                 .Where(x => x.RevokedAt is null)
                 .OrderBy(x => x.Id)
-                .Select(x => new JsonObject
+                .Select(x =>
                 {
-                    ["id"] = x.Id.ToString(),
-                    ["consumerId"] = x.ConsumerId.ToString(),
-                    ["name"] = x.Name,
-                    ["keyPrefix"] = x.KeyPrefix,
+                    var item = new JsonObject
+                    {
+                        ["id"] = x.Id.ToString(),
+                        ["consumerId"] = x.ConsumerId.ToString(),
+                        ["type"] = x.Type,
+                        ["name"] = x.Name,
+                        ["secretPrefix"] = x.SecretPrefix,
+                        ["config"] = JsonNode.Parse(x.Config),
+                    };
+
+                    if (x.Identifier is not null)
+                    {
+                        item["identifier"] = x.Identifier;
+                    }
+
+                    return item;
                 })),
             ["globalPlugins"] = input.GlobalPlugins is null
                 ? new JsonArray()

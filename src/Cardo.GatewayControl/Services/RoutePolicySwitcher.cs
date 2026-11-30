@@ -59,7 +59,7 @@ public sealed class RoutePolicySwitcher(CardoDbContext db, IClock clock)
             foreach (var item in node.OfType<JsonObject>())
             {
                 var routeId = item["routeId"]?.GetValue<string>();
-                var protection = item["protection"]?.GetValue<string>();
+                var protection = RouteProtections.Normalize(item["protection"]?.GetValue<string>());
 
                 if (string.IsNullOrWhiteSpace(routeId) || string.IsNullOrWhiteSpace(protection))
                 {

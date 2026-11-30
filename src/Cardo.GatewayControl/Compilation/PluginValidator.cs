@@ -11,7 +11,8 @@ public sealed record PluginValidationContext(
     bool ApiKeyProtection,
     string? UpstreamScheme,
     IReadOnlyDictionary<string, JsonObject> Schemas,
-    PluginPolicySnapshot? Policy = null);
+    PluginPolicySnapshot? Policy = null,
+    string Plane = RouteAuthPlanes.None);
 
 /// <summary>
 /// 插件配置的保存期校验：位置、拒绝清单、类型化字段、schema 驱动插件的基础类型/必填，
@@ -55,12 +56,7 @@ public static class PluginValidator
                 throw Invalid("插件元数据 _meta 不开放配置。");
             }
 
-            PluginSupport.EnsurePosition(name, context.Position, context.Policy);
-
-            if (PluginSupport.IsSystemGenerated(name) && name != "proxy-rewrite")
-            {
-                throw InvalidPlugin(name, $"插件 {name} 由保护类型或系统生成，不能手工配置。");
-            }
+            PluginSupport.EnsurePosition(name, context.Position, context.Policy, context.Plane);
 
             if (pair.Value is not JsonObject instance)
             {
@@ -112,9 +108,11 @@ public static class PluginValidator
                 throw InvalidPlugin(name, "消费者绑定由路由的 api_key 保护类型生成，不能手工配置 consumer-restriction。");
             }
 
-            if (PluginSupport.RequiresApiKeyAuth(name) && !context.ApiKeyProtection)
+            if (PluginSupport.RequiresApiKeyAuth(name)
+                && !context.ApiKeyProtection
+                && !RouteAuthPlanes.IsNative(context.Plane))
             {
-                throw InvalidPlugin(name, $"插件 {name} 依赖消费者身份，只能用于 api_key 路由。");
+                throw InvalidPlugin(name, $"插件 {name} 依赖消费者身份，只能用于 api_key 或原生认证路由。");
             }
 
             var requiredScheme = PluginSupport.RequiredUpstreamScheme(name);
@@ -365,9 +363,9 @@ public static class PluginValidator
             return;
         }
 
-        if (!context.ApiKeyProtection)
+        if (!context.ApiKeyProtection && !RouteAuthPlanes.IsNative(context.Plane))
         {
-            throw InvalidField(pluginName, "key", $"插件 {pluginName} 的 key=consumer_name 只能用于 api_key 路由。");
+            throw InvalidField(pluginName, "key", $"插件 {pluginName} 的 key=consumer_name 只能用于 api_key 或原生认证路由。");
         }
 
         if (TryGetString(leaves, "key_type", out var keyType) && keyType != "var")

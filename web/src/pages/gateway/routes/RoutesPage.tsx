@@ -36,10 +36,28 @@ export function RoutesPage() {
       </div>
     );
   }
-  return <RoutesWorkspace key={scope.depId} deploymentId={scope.depId} environmentId={scope.envId} />;
+  const identityMode =
+    scope.deployments.find((deployment) => deployment.id === scope.depId)?.identityMode ?? "cardo";
+
+  return (
+    <RoutesWorkspace
+      key={scope.depId}
+      deploymentId={scope.depId}
+      environmentId={scope.envId}
+      identityMode={identityMode}
+    />
+  );
 }
 
-function RoutesWorkspace({ deploymentId, environmentId }: { deploymentId: string; environmentId: string | null }) {
+function RoutesWorkspace({
+  deploymentId,
+  environmentId,
+  identityMode,
+}: {
+  deploymentId: string;
+  environmentId: string | null;
+  identityMode: "cardo" | "native" | "hybrid";
+}) {
   const { t } = useI18n();
   const { notify } = useToast();
   const { user } = useSession();
@@ -119,6 +137,7 @@ function RoutesWorkspace({ deploymentId, environmentId }: { deploymentId: string
     [t("gateway.routes.title"), list.data ? total : "—"],
     [t("gateway.routes.summary.pageBearer"), rows.filter((row) => row.protection === "bearer").length],
     [t("gateway.routes.summary.pageApiKey"), rows.filter((row) => row.protection === "api_key").length],
+    [t("gateway.routes.summary.pageNative"), rows.filter((row) => row.protection === "native").length],
     [t("gateway.routes.summary.pageStream"), rows.filter((row) => row.kind === "stream").length],
   ] as const;
 
@@ -131,7 +150,16 @@ function RoutesWorkspace({ deploymentId, environmentId }: { deploymentId: string
     <div className="routes-workspace" ref={pane} tabIndex={-1}>
       {view.kind === "list" ? (
         <>
-          <WorkspaceHeading title={t("gateway.routes.title")} description={t("gateway.routes.subtitle")} actions={<>
+          <WorkspaceHeading
+            title={t("gateway.routes.title")}
+            description={`${t("gateway.routes.subtitle")} · ${t(
+              identityMode === "cardo"
+                ? "gateway.security.modeCardo"
+                : identityMode === "native"
+                  ? "gateway.security.modeNative"
+                  : "gateway.security.modeHybrid",
+            )}`}
+            actions={<>
             <Link className="f-button f-button--quiet" to={changes}>
               {t("gateway.routes.reviewChanges")}<ArrowUpRight size={16} aria-hidden="true" />
             </Link>
@@ -168,8 +196,12 @@ function RoutesWorkspace({ deploymentId, environmentId }: { deploymentId: string
               : <Skeleton label={t("common.loading")} />}
         </>
       ) : (
-        <RouteFormWorkspace deploymentId={deploymentId} route={view.route}
-          applications={applications.data?.items ?? []} clusters={clusters.data?.items ?? []}
+        <RouteFormWorkspace
+          deploymentId={deploymentId}
+          identityMode={identityMode}
+          route={view.route}
+          applications={applications.data?.items ?? []}
+          clusters={clusters.data?.items ?? []}
           onClose={() => move({ kind: "list" })}
           onSaved={(saved) => {
             setSelectedId(saved.id);
@@ -178,7 +210,8 @@ function RoutesWorkspace({ deploymentId, environmentId }: { deploymentId: string
             void client.invalidateQueries({ queryKey: ["gateway-route", saved.id] });
             void client.invalidateQueries({ queryKey: ["gateway-consumers"] });
             void client.invalidateQueries({ queryKey: ["gateway-consumer-groups"] });
-          }} />
+          }}
+        />
       )}
       {confirm && (
         <ConfirmDialog title={t("common.delete")} message={t("gateway.routes.deleteConfirm")} busy={remove.isPending}

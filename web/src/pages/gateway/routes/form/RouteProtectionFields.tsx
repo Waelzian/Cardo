@@ -7,6 +7,7 @@ import "../RoutesWorkspace.css";
 export function RouteProtectionFields({
   state,
   patch,
+  identityMode,
   scopeOptions,
   hasResource,
   consumers,
@@ -14,6 +15,7 @@ export function RouteProtectionFields({
 }: {
   state: RouteFormState;
   patch: (value: Partial<RouteFormState>) => void;
+  identityMode: "cardo" | "native" | "hybrid";
   scopeOptions: string[];
   hasResource: boolean;
   consumers: GatewayConsumer[];
@@ -21,6 +23,13 @@ export function RouteProtectionFields({
 }) {
   const { t } = useI18n();
   const unmapped = unmappedScopeMethods(state);
+  const modeLabel = t(
+    identityMode === "cardo"
+      ? "gateway.security.modeCardo"
+      : identityMode === "native"
+        ? "gateway.security.modeNative"
+        : "gateway.security.modeHybrid",
+  );
 
   const setProtection = (protection: string) => {
     if (protection === "api_key") {
@@ -32,7 +41,7 @@ export function RouteProtectionFields({
       return;
     }
 
-    if (protection === "public") {
+    if (protection === "anonymous" || protection === "native") {
       patch({ protection, methodScopes: {}, bindingMode: "", consumerIds: [], consumerGroupId: "" });
       return;
     }
@@ -61,6 +70,13 @@ export function RouteProtectionFields({
     <>
       <h3 className="routes-form-section">{t("gateway.routes.form.protectionSection")}</h3>
 
+      <div className="f-notice" role="note">
+        <b>
+          {t("gateway.routes.form.identityModeBanner", { mode: modeLabel })}
+        </b>
+        <p className="f-field__hint">{t("gateway.routes.form.identityModeBannerHint")}</p>
+      </div>
+
       <div className="f-form-grid">
         <FormField
           id="gateway-route-protection"
@@ -70,16 +86,29 @@ export function RouteProtectionFields({
               ? t("gateway.routes.form.bearerHint")
               : state.protection === "api_key"
                 ? t("gateway.routes.form.apiKeyHint")
-                : t("gateway.routes.form.publicHint")
+                : state.protection === "native"
+                  ? t("gateway.routes.form.nativeHint")
+                  : t("gateway.routes.form.anonymousHint")
           }
         >
           <Select
             value={state.protection}
             onChange={(event) => setProtection(event.target.value)}
           >
-            <option value="bearer">{t("gateway.routes.form.bearer")}</option>
-            <option value="public">{t("gateway.routes.form.public")}</option>
-            <option value="api_key">{t("gateway.routes.form.apiKey")}</option>
+            {identityMode !== "native" ? (
+              <optgroup label={t("gateway.routes.form.protectionGroupCardo")}>
+                <option value="bearer">{t("gateway.routes.form.bearer")}</option>
+                <option value="api_key">{t("gateway.routes.form.apiKey")}</option>
+              </optgroup>
+            ) : null}
+            <optgroup label={t("gateway.routes.form.protectionGroupNone")}>
+              <option value="anonymous">{t("gateway.routes.form.anonymous")}</option>
+            </optgroup>
+            {identityMode !== "cardo" ? (
+              <optgroup label={t("gateway.routes.form.protectionGroupNative")}>
+                <option value="native">{t("gateway.routes.form.native")}</option>
+              </optgroup>
+            ) : null}
           </Select>
         </FormField>
 

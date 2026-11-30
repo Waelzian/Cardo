@@ -463,11 +463,11 @@ public static class RouteCompiler
     {
         var routeId = route.Id.ToString();
 
-        if (route.Protection != RouteProtections.Public)
+        if (route.Protection != RouteProtections.Anonymous)
         {
             context.Block(
                 "stream_protection",
-                $"L4 路由 {route.Name} 只允许 public 保护类型。",
+                $"L4 路由 {route.Name} 只允许 anonymous（匿名访问）保护类型。",
                 "route",
                 routeId,
                 route.Name);

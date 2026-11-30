@@ -37,8 +37,9 @@ const routeKindKeys: Record<string, MessageKey> = {
 
 const protectionKeys: Record<string, MessageKey> = {
   bearer: "gateway.routes.form.bearer",
-  public: "gateway.routes.form.public",
+  anonymous: "gateway.routes.form.anonymous",
   api_key: "gateway.routes.form.apiKey",
+  native: "gateway.routes.form.native",
 };
 
 const certificateUsageKeys: Record<string, MessageKey> = {

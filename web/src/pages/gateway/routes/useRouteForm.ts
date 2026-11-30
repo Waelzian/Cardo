@@ -19,6 +19,7 @@ import {
   clusterFitsKind,
   conditionRowIncomplete,
   initialRouteForm,
+  routeAuthPlane,
   splitList,
   unmappedScopeMethods,
   type RouteFormState,
@@ -26,12 +27,14 @@ import {
 
 export function useRouteForm({
   deploymentId,
+  identityMode,
   route,
   applications,
   clusters,
   onSaved,
 }: {
   deploymentId: string;
+  identityMode: "cardo" | "native" | "hybrid";
   route: GatewayRoute | null;
   applications: GatewayApplication[];
   clusters: UpstreamCluster[];
@@ -39,12 +42,16 @@ export function useRouteForm({
 }) {
   const { t } = useI18n();
   const { notify } = useToast();
-  const [state, setState] = useState<RouteFormState>(() =>
-    initialRouteForm(route, {
+  const [state, setState] = useState<RouteFormState>(() => {
+    const initial = initialRouteForm(route, {
       applicationId: applications[0]?.id ?? "",
       clusterId: clusters[0]?.id ?? "",
-    }),
-  );
+    });
+
+    return !route && identityMode === "native" && initial.protection === "bearer"
+      ? { ...initial, protection: "native" }
+      : initial;
+  });
   const [error, setError] = useState<unknown>(null);
   const [pluginJsonErrors, setPluginJsonErrors] = useState(false);
   const [pluginServerErrors, setPluginServerErrors] =
@@ -104,6 +111,7 @@ export function useRouteForm({
     position,
     apiKey: state.protection === "api_key",
     upstreamScheme: clusterScheme,
+    plane: routeAuthPlane(state.protection),
   };
   const typedPlugins = filterByPosition(catalog?.typed ?? [], position);
   const schemaPlugins = filterByPosition(catalog?.schemaDriven ?? [], position);

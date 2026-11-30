@@ -32,7 +32,7 @@ export function RouteBasicsFields({
             onChange={(event) =>
               patch(
                 event.target.value === "stream"
-                  ? { kind: "stream", protection: "public" }
+                  ? { kind: "stream", protection: "anonymous" }
                   : { kind: "http" },
               )
             }

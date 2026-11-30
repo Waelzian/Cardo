@@ -78,7 +78,8 @@ public sealed class PluginSecretService(
             var fields = PluginSupport.EncryptFields(
                 pair.Key,
                 schemas.GetValueOrDefault(pair.Key),
-                policy?.EncryptFieldsFor(pair.Key, position));
+                policy?.EncryptFieldsFor(pair.Key, position),
+                instance);
 
             foreach (var field in fields)
             {

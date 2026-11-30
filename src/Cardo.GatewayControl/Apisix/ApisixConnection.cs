@@ -122,11 +122,12 @@ public sealed record ApisixObservedResource(
     JsonNode Value,
     long? ModifiedIndex);
 
-/// <summary>插件目录条目：schema 本体，以及探测到的 metadata_schema。</summary>
+/// <summary>插件目录条目：schema 本体，以及探测到的 metadata_schema / consumer_schema。</summary>
 public sealed record ApisixPluginSchemaEntry(
     string Name,
     JsonObject Schema,
-    JsonObject? MetadataSchema)
+    JsonObject? MetadataSchema,
+    JsonObject? ConsumerSchema = null)
 {
     public bool HasMetadataSchema => MetadataSchema is not null;
 }

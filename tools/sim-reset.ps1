@@ -428,10 +428,10 @@ function New-Route {
 $routeOrdersRead = New-Route -DeploymentId $DeploymentId -Payload @{
     applicationId    = $appOrders.id
     name             = '订单查询'
-    description      = '公开查询订单列表，带窗口限流与请求 ID'
+    description      = '匿名查询订单列表，带窗口限流与请求 ID'
     paths            = @(@{ value = '/api/orders'; type = 'prefix' })
     methods          = @('GET')
-    protection       = 'public'
+    protection       = 'anonymous'
     upstreamClusterId = $clusterOrders.id
     priority         = 20
     plugins          = @{
@@ -480,7 +480,7 @@ $routeOrdersDetail = New-Route -DeploymentId $DeploymentId -Payload @{
     description      = '参数化路径示例：/api/orders/{id}'
     paths            = @(@{ value = '/v2/orders/:id'; type = 'parameterized' })
     methods          = @('GET')
-    protection       = 'public'
+    protection       = 'anonymous'
     upstreamClusterId = $clusterOrders.id
     priority         = 40
 }
@@ -514,7 +514,7 @@ $routeGray = New-Route -DeploymentId $DeploymentId -Payload @{
     description      = '请求头 X-Gray: on 时按 50/50 分流'
     paths            = @(@{ value = '/api/gray'; type = 'prefix' })
     methods          = @('GET')
-    protection       = 'public'
+    protection       = 'anonymous'
     upstreamClusterId = $clusterOrders.id
     priority         = 60
     trafficSplit     = @{
@@ -536,7 +536,7 @@ $routeCors = New-Route -DeploymentId $DeploymentId -Payload @{
     description      = '允许 demo.cardo.local 跨域调用'
     paths            = @(@{ value = '/api/cors'; type = 'prefix' })
     methods          = @('GET')
-    protection       = 'public'
+    protection       = 'anonymous'
     upstreamClusterId = $clusterOpen.id
     priority         = 60
     plugins          = @{
@@ -557,7 +557,7 @@ $routeRateLimit = New-Route -DeploymentId $DeploymentId -Payload @{
     description      = '漏桶限速：每秒 2 个请求，允许突发 2 个'
     paths            = @(@{ value = '/api/rate-limit'; type = 'prefix' })
     methods          = @('GET')
-    protection       = 'public'
+    protection       = 'anonymous'
     upstreamClusterId = $clusterOrders.id
     priority         = 60
     plugins          = @{
@@ -579,7 +579,7 @@ $routeBreaker = New-Route -DeploymentId $DeploymentId -Payload @{
     description      = '故障上游连续失败后触发熔断'
     paths            = @(@{ value = '/api/breaker'; type = 'prefix' })
     methods          = @('GET')
-    protection       = 'public'
+    protection       = 'anonymous'
     upstreamClusterId = $clusterBroken.id
     priority         = 60
     plugins          = @{
@@ -600,7 +600,7 @@ $routeCache = New-Route -DeploymentId $DeploymentId -Payload @{
     description      = 'GET 响应缓存 60 秒'
     paths            = @(@{ value = '/api/cache'; type = 'prefix' })
     methods          = @('GET')
-    protection       = 'public'
+    protection       = 'anonymous'
     upstreamClusterId = $clusterOrders.id
     priority         = 60
     plugins          = @{
@@ -622,7 +622,7 @@ $routeRewrite = New-Route -DeploymentId $DeploymentId -Payload @{
     description      = '只增加响应头，不改状态码与响应体'
     paths            = @(@{ value = '/api/rewrite'; type = 'prefix' })
     methods          = @('GET')
-    protection       = 'public'
+    protection       = 'anonymous'
     upstreamClusterId = $clusterOrders.id
     priority         = 60
     plugins          = @{
@@ -638,7 +638,7 @@ $routeValidate = New-Route -DeploymentId $DeploymentId -Payload @{
     description      = '请求体必须包含至少 2 个字符的 name'
     paths            = @(@{ value = '/api/validate'; type = 'prefix' })
     methods          = @('POST')
-    protection       = 'public'
+    protection       = 'anonymous'
     upstreamClusterId = $clusterOrders.id
     priority         = 60
     plugins          = @{
@@ -659,7 +659,7 @@ $routeIpAllow = New-Route -DeploymentId $DeploymentId -Payload @{
     description      = '只允许本机与容器网段访问'
     paths            = @(@{ value = '/api/ip-allow'; type = 'prefix' })
     methods          = @('GET')
-    protection       = 'public'
+    protection       = 'anonymous'
     upstreamClusterId = $clusterOrders.id
     priority         = 60
     plugins          = @{
@@ -676,7 +676,7 @@ $routeIpDeny = New-Route -DeploymentId $DeploymentId -Payload @{
     description      = '容器网段被拉黑，用于验证 403'
     paths            = @(@{ value = '/api/ip-deny'; type = 'prefix' })
     methods          = @('GET')
-    protection       = 'public'
+    protection       = 'anonymous'
     upstreamClusterId = $clusterOrders.id
     priority         = 60
     plugins          = @{
@@ -693,7 +693,7 @@ $routeCorsConditional = New-Route -DeploymentId $DeploymentId -Payload @{
     description      = '路由要求 X-Demo: on；预检不带该头会 404'
     paths            = @(@{ value = '/api/cors-conditional'; type = 'prefix' })
     methods          = @('GET')
-    protection       = 'public'
+    protection       = 'anonymous'
     upstreamClusterId = $clusterOpen.id
     priority         = 60
     vars             = @(@{ subject = 'header:X-Demo'; operator = '=='; values = @('on') })
@@ -713,7 +713,7 @@ $routeTcp = New-Route -DeploymentId $DeploymentId -Payload @{
     applicationId    = $appOps.id
     name             = 'TCP 回显'
     description      = '四层监听 9100，转发到 tcp-echo:9000'
-    protection       = 'public'
+    protection       = 'anonymous'
     upstreamClusterId = $clusterTcp.id
     serverPort       = 9100
     priority         = 10
