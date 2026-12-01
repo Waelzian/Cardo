@@ -22,19 +22,12 @@ public static class ServerActions
         SyncInventory,
     ];
 
-    /// <summary>默认强制双人审批的高危动作，即使服务器未显式配置。</summary>
-    public static readonly IReadOnlyList<string> DefaultApprovalRequired =
-    [
-        ServiceStop,
-        ContainerStop,
-    ];
-
     public static bool IsValid(string action) => All.Contains(action, StringComparer.Ordinal);
 
     public static bool IsReadOnlyAllowed(string action)
         => string.Equals(action, SyncInventory, StringComparison.Ordinal);
 
+    /// <summary>审批要求完全由服务器自身的 <c>ApprovalActions</c> 配置决定。</summary>
     public static bool RequiresApproval(string action, IReadOnlyCollection<string> configured)
-        => configured.Contains(action, StringComparer.Ordinal)
-           || DefaultApprovalRequired.Contains(action, StringComparer.Ordinal);
+        => configured.Contains(action, StringComparer.Ordinal);
 }

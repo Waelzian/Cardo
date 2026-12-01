@@ -35,6 +35,7 @@ func (r *Runner) controlLoop(ctx context.Context, client agentv1.AgentControlCli
 		uploads:   make(map[string]*uploadState),
 	}
 	defer session.closeAllTerminals()
+	defer session.closeAllUploads()
 
 	session.enqueue(&agentv1.AgentMessage{
 		ServerId: r.cfg.ServerID,

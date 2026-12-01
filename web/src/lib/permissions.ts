@@ -22,6 +22,12 @@ export const PERMISSIONS = {
   gatewayRead: "gateway.read",
   gatewayWrite: "gateway.write",
   gatewayPublish: "gateway.publish",
+  serversRead: "servers.read",
+  serversWrite: "servers.write",
+  serversOperate: "servers.operate",
+  serversTerminal: "servers.terminal",
+  serversFiles: "servers.files",
+  serversApprove: "servers.approve",
 } as const;
 
 export function hasPermission(user: SessionUser | null | undefined, permission: string): boolean {
@@ -60,6 +66,10 @@ export function homePathFor(user: SessionUser | null | undefined): string {
 
   if (hasPermission(user, PERMISSIONS.gatewayRead)) {
     return "/gateway/environments";
+  }
+
+  if (hasPermission(user, PERMISSIONS.serversRead)) {
+    return "/servers";
   }
 
   return "/account/profile";

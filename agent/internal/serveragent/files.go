@@ -21,6 +21,23 @@ type uploadState struct {
 	size   int64
 }
 
+// closeAllUploads 在会话断开时关闭并删除所有未完成的上传临时文件。
+func (s *controlSession) closeAllUploads() {
+	s.uploadsMu.Lock()
+	defer s.uploadsMu.Unlock()
+
+	for id, upload := range s.uploads {
+		if upload == nil {
+			continue
+		}
+
+		temp := upload.file.Name()
+		_ = upload.file.Close()
+		_ = os.Remove(temp)
+		delete(s.uploads, id)
+	}
+}
+
 func (s *controlSession) handleFileList(ctx context.Context, request *agentv1.FileListRequest) {
 	result := &agentv1.FileListResult{RequestId: request.RequestId, Path: request.Path}
 
@@ -253,7 +270,7 @@ func (s *controlSession) applyFileOp(request *agentv1.FileOpRequest) error {
 		return os.MkdirAll(path, 0o755)
 
 	case "rename":
-		source, err := resolveRead(roots, request.Path)
+		source, err := resolveWrite(roots, request.Path)
 		if err != nil {
 			return err
 		}

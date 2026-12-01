@@ -6,6 +6,7 @@ export { settingsApi } from "./settings";
 export { portalApi } from "./portal";
 export { setupApi } from "./setup";
 export { overviewApi } from "./overview";
+export { serversApi, webSocketUrl } from "./servers";
 export {
   environmentsApi,
   deploymentsApi,

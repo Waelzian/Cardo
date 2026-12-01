@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight } from "lucide-react";
-import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { overviewApi, settingsApi } from "@/api";
 import { WorkspaceHeading, WorkspaceSection } from "@/components/layout/FocusWorkspace";
@@ -9,6 +8,7 @@ import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime, formatUptime, shortDatabaseVersion } from "@/lib/format";
 import { hasPermission } from "@/lib/permissions";
+import { MetaItem, OverviewRow, OverviewSkeleton, QuickLink, SummaryItem } from "./OverviewParts";
 import "./OverviewPage.css";
 
 export function OverviewPage() {
@@ -18,6 +18,7 @@ export function OverviewPage() {
   const canUsers = hasPermission(user, "users.read");
   const canClients = hasPermission(user, "clients.read");
   const canGateway = hasPermission(user, "gateway.read");
+  const canServers = hasPermission(user, "servers.read");
 
   const overview = useQuery({
     queryKey: ["overview"],
@@ -33,6 +34,7 @@ export function OverviewPage() {
 
   const identity = overview.data?.identity;
   const gateway = overview.data?.gateway;
+  const servers = overview.data?.servers;
   const total = identity?.users ?? 0;
   const active = identity?.activeUsers ?? 0;
   const activeRatio = total === 0 ? "—" : `${Math.round((active / total) * 100)}%`;
@@ -89,6 +91,25 @@ export function OverviewPage() {
               </div>
             </WorkspaceSection>
 
+            {canServers ? (
+              <WorkspaceSection title={t("nav.servers")} description={t("overview.serversHint")}>
+                <div className="overview-rows">
+                  <OverviewRow label={t("servers.summary.total")} value={servers?.totalServers ?? 0} to="/servers" />
+                  <OverviewRow label={t("servers.summary.online")} value={servers?.onlineServers ?? 0} />
+                  <OverviewRow label={t("servers.summary.offline")} value={servers?.offlineServers ?? 0} />
+                  <OverviewRow
+                    label={t("servers.summary.pendingApprovals")}
+                    value={servers?.pendingApprovals ?? 0}
+                  />
+                </div>
+                <div className="overview-section-foot">
+                  <Link className="f-button f-button--quiet f-button--small" to="/servers">
+                    {t("overview.openServers")}<ArrowUpRight size={16} aria-hidden="true" />
+                  </Link>
+                </div>
+              </WorkspaceSection>
+            ) : null}
+
             {canGateway ? (
               <WorkspaceSection
                 title={t("nav.gateway")}
@@ -143,6 +164,7 @@ export function OverviewPage() {
               <nav className="overview-links" aria-label={t("overview.quickLinks")}>
                 {canGateway ? <QuickLink to="/gateway/environments" label={t("nav.gatewayEnvironments")} /> : null}
                 {canGateway ? <QuickLink to="/gateway/releases" label={t("nav.gatewayReleases")} /> : null}
+                {canServers ? <QuickLink to="/servers" label={t("nav.servers")} /> : null}
                 {canUsers ? <QuickLink to="/identity/users" label={t("nav.users")} /> : null}
                 {hasPermission(user, "groups.read") ? <QuickLink to="/identity/groups" label={t("nav.groups")} /> : null}
                 {hasPermission(user, "roles.read") ? <QuickLink to="/identity/roles" label={t("nav.roles")} /> : null}
@@ -169,83 +191,5 @@ export function OverviewPage() {
         </>
       )}
     </div>
-  );
-}
-
-function SummaryItem({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
-  );
-}
-
-/** Page-shaped loading state: summary strip plus three section stacks. */
-function OverviewSkeleton({ label }: { label: string }) {
-  return (
-    <div className="f-skeleton" role="status">
-      <span className="sr-only">{label}</span>
-      <div aria-hidden="true">
-        <div className="f-skel-summary">
-          {Array.from({ length: 4 }, (_, cell) => (
-            <div className="f-skel-summary__cell" key={cell}>
-              <span className="f-skel-bar" />
-              <span className="f-skel-bar f-skel-bar--soft" />
-            </div>
-          ))}
-        </div>
-        <div className="overview-grid">
-          {Array.from({ length: 3 }, (_, section) => (
-            <div className="overview-skel-section" key={section}>
-              <span className="f-skel-bar overview-skel-section__title" />
-              <div className="f-skel-list">
-                {Array.from({ length: 4 }, (_, row) => (
-                  <div className="f-skel-list__row" key={row}>
-                    <span className="f-skel-bar" />
-                    <span className="f-skel-bar f-skel-bar--soft" />
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function OverviewRow({ label, value, suffix, to }: {
-  label: string;
-  value: number;
-  suffix?: string;
-  to?: string;
-}) {
-  const content = (
-    <>
-      <span>{label}</span>
-      <b>{value}{suffix ? <em>{suffix}</em> : null}</b>
-    </>
-  );
-
-  return to
-    ? <Link className="overview-row" to={to}>{content}</Link>
-    : <div className="overview-row">{content}</div>;
-}
-
-function MetaItem({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
-  );
-}
-
-function QuickLink({ to, label }: { to: string; label: string }) {
-  return (
-    <Link className="overview-chip" to={to}>
-      {label}<ArrowUpRight size={14} aria-hidden="true" />
-    </Link>
   );
 }

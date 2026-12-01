@@ -27,10 +27,18 @@ export interface GatewayOverview {
   items: GatewayDeploymentOverview[];
 }
 
+export interface ServerOverview {
+  totalServers: number;
+  onlineServers: number;
+  offlineServers: number;
+  pendingApprovals: number;
+}
+
 export interface OverviewResponse {
   product: string;
   version: string;
   serverTime: string;
   identity: IdentityOverview;
   gateway: GatewayOverview;
+  servers: ServerOverview;
 }

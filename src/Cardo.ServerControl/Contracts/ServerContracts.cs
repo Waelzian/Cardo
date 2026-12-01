@@ -68,6 +68,12 @@ public sealed record UpdateServerRequest(
     IReadOnlyList<string>? ApprovalActions,
     string Status);
 
+public sealed record ServerAgentCertificateResponse(
+    string Serial,
+    string? PreviousSerial,
+    DateTimeOffset IssuedAt,
+    DateTimeOffset ExpiresAt);
+
 public sealed record ServerEnrollmentTokenResponse(
     string Token,
     DateTimeOffset ExpiresAt,

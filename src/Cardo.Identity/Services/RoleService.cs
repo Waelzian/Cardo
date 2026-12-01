@@ -56,6 +56,12 @@ public sealed class RoleService(CardoDbContext db, AuditEventWriter audit, ICloc
         new(CardoPermissions.GatewayRead, "网关", "查看网关配置", "查看业务应用、路由、上游集群与目标实例。"),
         new(CardoPermissions.GatewayWrite, "网关", "管理网关配置", "新建、修改与删除业务应用、路由、上游集群与目标实例。"),
         new(CardoPermissions.GatewayPublish, "网关", "发布网关配置", "发布或回滚网关配置变更；仅编辑权限的角色无法发布。"),
+        new(CardoPermissions.ServersRead, "服务器", "查看服务器", "查看服务器清单、指标、库存、文件与终端会话记录。"),
+        new(CardoPermissions.ServersWrite, "服务器", "管理服务器", "注册、编辑、删除服务器，管理入网令牌与代理证书。"),
+        new(CardoPermissions.ServersOperate, "服务器", "执行运维命令", "提交白名单内的服务与容器启停/重启命令。"),
+        new(CardoPermissions.ServersTerminal, "服务器", "打开终端", "经 MFA 再认证后打开录制型 Web 终端。"),
+        new(CardoPermissions.ServersFiles, "服务器", "传输文件", "在白名单根目录下浏览、上传、下载与管理文件。"),
+        new(CardoPermissions.ServersApprove, "服务器", "审批运维命令", "批准或驳回其他管理员提交的高危运维命令。"),
     ];
 
     public async Task<IReadOnlyList<RoleInfo>> ListAsync(CancellationToken cancellationToken)

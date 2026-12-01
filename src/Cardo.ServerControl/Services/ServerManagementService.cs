@@ -47,6 +47,28 @@ public sealed class ServerManagementService(
         return ToResponse(row, agent, offlineAfter);
     }
 
+    /// <summary>当前有效的代理客户端证书；尚未入网时返回 <c>null</c>。</summary>
+    public async Task<ServerAgentCertificateResponse?> GetCertificateAsync(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        await GetEntityAsync(id, cancellationToken);
+
+        var row = await db.ServerAgentCertificates
+            .AsNoTracking()
+            .Where(x => x.ServerId == id && x.RevokedAt == null)
+            .OrderByDescending(x => x.IssuedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return row is null
+            ? null
+            : new ServerAgentCertificateResponse(
+                row.Serial,
+                row.PreviousSerial,
+                row.IssuedAt,
+                row.ExpiresAt);
+    }
+
     public async Task<ServerResponse> CreateAsync(
         CreateServerRequest request,
         Actor actor,

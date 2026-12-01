@@ -26,6 +26,8 @@ import { ResourcesPage } from "@/pages/identity/resources/ResourcesPage";
 import { ScopesPage } from "@/pages/identity/scopes/ScopesPage";
 import { SigningKeysPage } from "@/pages/identity/keys/SigningKeysPage";
 import { SettingsPage } from "@/pages/identity/settings/SettingsPage";
+import { ServersPage } from "@/pages/servers/ServersPage";
+import { ServerDetailPage } from "@/pages/servers/ServerDetailPage";
 import { CertificateIssuersPage } from "@/pages/identity/certificate-issuers/CertificateIssuersPage";
 import { AccountLayout } from "@/pages/account/AccountLayout";
 import { ProfilePage } from "@/pages/account/ProfilePage";
@@ -95,6 +97,7 @@ function PanelGate() {
     "signing_keys.read",
     "platform.settings.read",
     "gateway.read",
+    "servers.read",
   ].some((permission) => hasPermission(user, permission));
 
   return allowed ? <AppShell /> : <Navigate to="/account/profile" replace />;
@@ -138,6 +141,22 @@ export default function App() {
               element={
                 <Guard permission="platform.read">
                   <OverviewPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/servers"
+              element={
+                <Guard permission="servers.read">
+                  <ServersPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/servers/:serverId"
+              element={
+                <Guard permission="servers.read">
+                  <ServerDetailPage />
                 </Guard>
               }
             />

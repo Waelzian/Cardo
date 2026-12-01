@@ -7,3 +7,4 @@ export * from "./portal";
 export * from "./setup";
 export * from "./overview";
 export * from "./gateway";
+export * from "./server";

@@ -1,0 +1,167 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { errorMessage, serversApi } from "@/api";
+import type { Server, ServerCommand } from "@/api/types";
+import { WorkspaceSection } from "@/components/layout/FocusWorkspace";
+import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
+import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/Feedback";
+import { FormField, Input, Select } from "@/components/ui/FormControls";
+import { useToast } from "@/components/ui/Toast";
+import { useSession } from "@/hooks/session";
+import { useI18n } from "@/i18n/I18nProvider";
+import { formatDateTime } from "@/lib/format";
+import { hasPermission } from "@/lib/permissions";
+import { CommandStatusBadge, TabError } from "../ServerBits";
+import { SERVER_ACTIONS, actionKey } from "../serverFormat";
+import { useServerCommand } from "../useServerCommand";
+
+export function CommandPanel({ server }: { server: Server }) {
+  const { t, lang } = useI18n();
+  const { user } = useSession();
+  const { notify } = useToast();
+  const queryClient = useQueryClient();
+  const canOperate = hasPermission(user, "servers.operate") && !server.readOnly;
+  const canApprove = hasPermission(user, "servers.approve");
+  const [action, setAction] = useState<string>("service.restart");
+  const [target, setTarget] = useState("");
+  const [reason, setReason] = useState("");
+  const command = useServerCommand(server.id);
+
+  const commands = useQuery({
+    queryKey: ["server-commands", server.id],
+    queryFn: () => serversApi.commands(server.id),
+    refetchInterval: 10_000,
+  });
+
+  const decide = useMutation({
+    mutationFn: (input: { id: string; kind: "approve" | "reject" }) => input.kind === "approve"
+      ? serversApi.approveCommand(server.id, input.id)
+      : serversApi.rejectCommand(server.id, input.id, null),
+    onSuccess: (_result, input) => {
+      notify("success", t(input.kind === "approve" ? "servers.ops.approved" : "servers.ops.rejected"));
+      queryClient.invalidateQueries({ queryKey: ["server-commands", server.id] });
+      queryClient.invalidateQueries({ queryKey: ["overview"] });
+    },
+    onError: (error) => notify("error", errorMessage(error)),
+  });
+
+  if (commands.isError && !commands.data) {
+    return <TabError onRetry={() => { void commands.refetch(); }} />;
+  }
+
+  const items = commands.data?.items ?? [];
+  const pending = items.filter((item) => item.status === "pending_approval");
+
+  const columns: ResourceColumn<ServerCommand>[] = [
+    { key: "time", label: t("servers.ops.requestedAt"), rowHeader: true,
+      cell: (row) => formatDateTime(row.requestedAt, lang) },
+    { key: "action", label: t("servers.ops.action"), cell: (row) => t(actionKey(row.action)) },
+    { key: "target", label: t("servers.ops.target"), cell: (row) => <span className="servers-mono">{row.target}</span> },
+    { key: "status", label: t("servers.ops.status"), cell: (row) => <CommandStatusBadge status={row.status} /> },
+    { key: "requester", label: t("servers.ops.requestedBy"),
+      cell: (row) => row.requestedByName ?? "—" },
+    { key: "result", label: t("servers.ops.output"),
+      cell: (row) => (
+        <span className="servers-mono">
+          {row.error ?? (row.exitCode !== null ? `${t("servers.ops.exitCode")} ${row.exitCode}` : "—")}
+        </span>
+      ) },
+  ];
+
+  return (
+    <>
+      {canOperate ? (
+        <WorkspaceSection title={t("servers.ops.newCommand")}>
+          <div className="f-form-grid">
+            <FormField id="server-command-action" label={t("servers.ops.action")}>
+              <Select value={action} onChange={(event) => setAction(event.target.value)}>
+                {SERVER_ACTIONS.map((item) => (
+                  <option key={item} value={item}>{t(actionKey(item))}</option>
+                ))}
+              </Select>
+            </FormField>
+            <FormField id="server-command-target" label={t("servers.ops.target")}>
+              <Input
+                value={target}
+                placeholder={t("servers.ops.targetPlaceholder")}
+                onChange={(event) => setTarget(event.target.value)}
+              />
+            </FormField>
+            <FormField id="server-command-reason" label={t("servers.ops.reason")} className="f-span-2">
+              <Input
+                value={reason}
+                placeholder={t("servers.ops.reasonPlaceholder")}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            </FormField>
+          </div>
+          <Button
+            variant="primary"
+            busy={command.isPending}
+            disabled={!target.trim() && action !== "host.sync_inventory"}
+            onClick={() => command.mutate({
+              action,
+              target: target.trim() || "host",
+              reason: reason.trim() || null,
+            }, {
+              onSuccess: () => {
+                setTarget("");
+                setReason("");
+              },
+            })}
+          >
+            {t("servers.ops.newCommand")}
+          </Button>
+        </WorkspaceSection>
+      ) : null}
+
+      <WorkspaceSection title={t("servers.ops.pending")}>
+        {pending.length === 0 ? (
+          <EmptyState title={t("servers.ops.noPending")} />
+        ) : (
+          <ul className="servers-pending-list">
+            {pending.map((row) => (
+              <li key={row.id}>
+                <div className="servers-pending-head">
+                  <strong>{t(actionKey(row.action))} · <span className="servers-mono">{row.target}</span></strong>
+                  <CommandStatusBadge status={row.status} />
+                </div>
+                <div className="servers-pending-meta">
+                  {t("servers.ops.requestedBy")}: {row.requestedByName ?? "—"} ·{" "}
+                  {formatDateTime(row.requestedAt, lang)}
+                  {row.reason ? ` · ${row.reason}` : ""}
+                </div>
+                {canApprove ? (
+                  <div className="identity-inline-actions">
+                    <Button size="small" variant="primary" busy={decide.isPending}
+                      onClick={() => decide.mutate({ id: row.id, kind: "approve" })}>
+                      {t("servers.ops.approve")}
+                    </Button>
+                    <Button size="small" variant="danger" busy={decide.isPending}
+                      onClick={() => decide.mutate({ id: row.id, kind: "reject" })}>
+                      {t("servers.ops.reject")}
+                    </Button>
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </WorkspaceSection>
+
+      <WorkspaceSection title={t("servers.ops.history")}>
+        {items.length === 0 ? (
+          <EmptyState title={t("servers.ops.noHistory")} />
+        ) : (
+          <ResourceTable
+            caption={t("servers.ops.history")}
+            rows={items}
+            columns={columns}
+            rowKey={(row) => row.id}
+          />
+        )}
+      </WorkspaceSection>
+    </>
+  );
+}

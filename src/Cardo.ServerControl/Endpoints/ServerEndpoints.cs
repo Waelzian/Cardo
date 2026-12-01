@@ -33,6 +33,7 @@ public static class ServerEndpoints
             .RequireAuthorization(Write)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         servers.MapGet("/{id:guid}/telemetry", TelemetryAsync).RequireAuthorization(Read);
+        servers.MapGet("/{id:guid}/agent/certificate", CertificateAsync).RequireAuthorization(Read);
     }
 
     private static async Task<IResult> ListAsync(
@@ -104,4 +105,10 @@ public static class ServerEndpoints
         ServerTelemetryService telemetry,
         CancellationToken cancellationToken)
         => Results.Ok(await telemetry.GetAsync(id, limit ?? 120, cancellationToken));
+
+    private static async Task<IResult> CertificateAsync(
+        Guid id,
+        ServerManagementService servers,
+        CancellationToken cancellationToken)
+        => Results.Ok(await servers.GetCertificateAsync(id, cancellationToken));
 }

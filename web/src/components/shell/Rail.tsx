@@ -16,6 +16,7 @@ import {
   Server,
   Settings,
   ShieldCheck,
+  Terminal,
   UserRound,
   Users,
   UsersRound,
@@ -37,6 +38,7 @@ type NavItem = {
 
 const overview: NavItem[] = [
   { to: "/overview", labelKey: "nav.overview", icon: LayoutDashboard, permission: "platform.read" },
+  { to: "/servers", labelKey: "nav.servers", icon: Terminal, permission: "servers.read" },
 ];
 
 const gateway: NavItem[] = [
