@@ -139,6 +139,12 @@ public sealed class CardoDbContext(DbContextOptions<CardoDbContext> options) : D
 
     public DbSet<GatewayNativeResourceSecret> GatewayNativeResourceSecrets => Set<GatewayNativeResourceSecret>();
 
+    public DbSet<ServerNode> Servers => Set<ServerNode>();
+
+    public DbSet<ServerEnrollmentToken> ServerEnrollmentTokens => Set<ServerEnrollmentToken>();
+
+    public DbSet<ServerAgentCertificate> ServerAgentCertificates => Set<ServerAgentCertificate>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
         => modelBuilder.ApplyConfigurationsFromAssembly(typeof(CardoDbContext).Assembly);
 }

@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package cardo.agent.v1;
+
+option csharp_namespace = "Cardo.Agent.V1";
+option go_package = "cardo-agent/internal/proto/agentv1;agentv1";
+
+// 面板与服务器代理之间的控制通道。M3-A 只包含遥测上报与证书续期；
+// Session 双向流（命令/终端/文件）在 M3-B 追加。
+service AgentControl {
+  rpc ReportTelemetry (TelemetryReport) returns (TelemetryAck);
+  rpc RenewCertificate (RenewCertificateRequest) returns (RenewCertificateResponse);
+}
+
+message TelemetryReport {
+  string server_id = 1;
+  string agent_version = 2;
+  string os = 3;
+  string arch = 4;
+  string kernel = 5;
+  int32 cpu_cores = 6;
+  int64 memory_total_bytes = 7;
+  repeated string capabilities = 8;
+  int64 uptime_seconds = 9;
+  double cpu_percent = 10;
+  int64 memory_used_bytes = 11;
+  double load_1m = 12;
+  double net_rx_bytes_sec = 13;
+  double net_tx_bytes_sec = 14;
+  repeated DiskUsage disks = 15;
+  string host_instance = 16;
+  string last_error = 17;
+}
+
+message DiskUsage {
+  string mount = 1;
+  string device = 2;
+  int64 total_bytes = 3;
+  int64 used_bytes = 4;
+}
+
+message TelemetryAck {
+  int64 server_time_unix = 1;
+}
+
+message RenewCertificateRequest {
+  string server_id = 1;
+  string csr_pem = 2;
+}
+
+message RenewCertificateResponse {
+  string certificate_pem = 1;
+  string ca_pem = 2;
+  int64 expires_at_unix = 3;
+}

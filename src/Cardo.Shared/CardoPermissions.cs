@@ -32,6 +32,13 @@ public static class CardoPermissions
     public const string GatewayWrite = "gateway.write";
     public const string GatewayPublish = "gateway.publish";
 
+    public const string ServersRead = "servers.read";
+    public const string ServersWrite = "servers.write";
+    public const string ServersOperate = "servers.operate";
+    public const string ServersTerminal = "servers.terminal";
+    public const string ServersFiles = "servers.files";
+    public const string ServersApprove = "servers.approve";
+
     public static readonly IReadOnlyList<string> All =
     [
         PlatformAdmin,
@@ -56,6 +63,12 @@ public static class CardoPermissions
         GatewayRead,
         GatewayWrite,
         GatewayPublish,
+        ServersRead,
+        ServersWrite,
+        ServersOperate,
+        ServersTerminal,
+        ServersFiles,
+        ServersApprove,
     ];
 
     public static readonly IReadOnlyList<string> ReadOnly =
@@ -71,6 +84,7 @@ public static class CardoPermissions
         SigningKeysRead,
         AuditRead,
         GatewayRead,
+        ServersRead,
     ];
 
     public static bool IsKnown(string permission) => All.Contains(permission);

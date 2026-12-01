@@ -1,0 +1,107 @@
+using Cardo.Platform.Security;
+using Cardo.ServerControl.Contracts;
+using Cardo.ServerControl.Infrastructure;
+using Cardo.ServerControl.Services;
+using Cardo.Shared;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace Cardo.ServerControl.Endpoints;
+
+/// <summary>服务器管理面端点；所有写操作写 <c>platform.audit_events</c>。</summary>
+public static class ServerEndpoints
+{
+    private static readonly string Read = PermissionPolicies.For(CardoPermissions.ServersRead);
+    private static readonly string Write = PermissionPolicies.For(CardoPermissions.ServersWrite);
+
+    public static void MapServerEndpoints(this IEndpointRouteBuilder app)
+    {
+        var servers = app.MapGroup("/api/servers");
+
+        servers.MapGet("", ListAsync).RequireAuthorization(Read);
+        servers.MapPost("", CreateAsync).RequireAuthorization(Write);
+        servers.MapGet("/{id:guid}", GetAsync).RequireAuthorization(Read);
+        servers.MapPut("/{id:guid}", UpdateAsync).RequireAuthorization(Write);
+        servers.MapDelete("/{id:guid}", DeleteAsync)
+            .RequireAuthorization(Write)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+        servers.MapPost("/{id:guid}/enrollment-tokens", CreateTokenAsync)
+            .RequireAuthorization(Write)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+        servers.MapPost("/{id:guid}/agent/revoke", RevokeAsync)
+            .RequireAuthorization(Write)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+        servers.MapGet("/{id:guid}/telemetry", TelemetryAsync).RequireAuthorization(Read);
+    }
+
+    private static async Task<IResult> ListAsync(
+        ServerManagementService servers,
+        CancellationToken cancellationToken)
+        => Results.Ok(await servers.ListAsync(cancellationToken));
+
+    private static async Task<IResult> CreateAsync(
+        CreateServerRequest request,
+        HttpContext context,
+        ServerManagementService servers,
+        CancellationToken cancellationToken)
+        => Results.Ok(await servers.CreateAsync(
+            request,
+            ActorContext.From(context),
+            cancellationToken));
+
+    private static async Task<IResult> GetAsync(
+        Guid id,
+        ServerManagementService servers,
+        CancellationToken cancellationToken)
+        => Results.Ok(await servers.GetAsync(id, cancellationToken));
+
+    private static async Task<IResult> UpdateAsync(
+        Guid id,
+        UpdateServerRequest request,
+        HttpContext context,
+        ServerManagementService servers,
+        CancellationToken cancellationToken)
+        => Results.Ok(await servers.UpdateAsync(
+            id,
+            request,
+            ActorContext.From(context),
+            cancellationToken));
+
+    private static async Task<IResult> DeleteAsync(
+        Guid id,
+        HttpContext context,
+        ServerManagementService servers,
+        CancellationToken cancellationToken)
+    {
+        await servers.DeleteAsync(id, ActorContext.From(context), cancellationToken);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> CreateTokenAsync(
+        Guid id,
+        HttpContext context,
+        ServerEnrollmentService enrollment,
+        CancellationToken cancellationToken)
+        => Results.Ok(await enrollment.CreateTokenAsync(
+            id,
+            ActorContext.From(context),
+            cancellationToken));
+
+    private static async Task<IResult> RevokeAsync(
+        Guid id,
+        HttpContext context,
+        ServerEnrollmentService enrollment,
+        CancellationToken cancellationToken)
+    {
+        await enrollment.RevokeAsync(id, ActorContext.From(context), cancellationToken);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> TelemetryAsync(
+        Guid id,
+        int? limit,
+        ServerTelemetryService telemetry,
+        CancellationToken cancellationToken)
+        => Results.Ok(await telemetry.GetAsync(id, limit ?? 120, cancellationToken));
+}

@@ -14,6 +14,14 @@ public static class CardoDefaults
     /// <summary>代理协议端点策略：必须持有有效代理客户端证书。</summary>
     public const string AgentPolicy = "Cardo.AgentPolicy";
 
+    /// <summary>服务器代理 mTLS 认证方案，实现见 ServerControl 的 ServerAgentAuthenticationHandler。</summary>
+    public const string ServerAgentScheme = "Cardo.ServerAgent";
+
+    /// <summary>服务器代理协议端点策略：必须持有有效服务器代理客户端证书。</summary>
+    public const string ServerAgentPolicy = "cardo:server-agent";
+
+    public const string ServerAgentIdClaim = "cardo:server_id";
+
     public const string AgentIdClaim = "cardo:agent_id";
     public const string AgentDeploymentClaim = "cardo:agent_deployment";
 

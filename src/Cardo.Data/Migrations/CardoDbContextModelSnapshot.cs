@@ -4166,6 +4166,195 @@ namespace Cardo.Data.Migrations
                     b.ToTable("role_permissions", "identity");
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.ServerAgentCertificate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<DateTimeOffset>("IssuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("issued_at");
+
+                    b.Property<string>("PreviousSerial")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("previous_serial");
+
+                    b.Property<DateTimeOffset?>("PreviousSerialExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("previous_serial_expires_at");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<string>("Serial")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("serial");
+
+                    b.Property<Guid>("ServerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("server_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_server_agent_certificates");
+
+                    b.HasIndex("Serial")
+                        .HasDatabaseName("ix_server_agent_certificates_serial");
+
+                    b.HasIndex("ServerId")
+                        .HasDatabaseName("ix_server_agent_certificates_server_id");
+
+                    b.ToTable("agent_certificates", "server");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.ServerEnrollmentToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("ServerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("server_id");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("token_hash");
+
+                    b.Property<DateTimeOffset?>("UsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("used_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_server_agent_enrollment_tokens");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_server_agent_enrollment_tokens_expires_at");
+
+                    b.HasIndex("ServerId")
+                        .HasDatabaseName("ix_agent_enrollment_tokens_server_id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_server_agent_enrollment_tokens_token_hash");
+
+                    b.ToTable("agent_enrollment_tokens", "server");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.ServerNode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AllowedRoots")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("allowed_roots");
+
+                    b.Property<string>("ApprovalActions")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("approval_actions");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("DisplayAddress")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("display_address");
+
+                    b.Property<Guid?>("EnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("environment_id");
+
+                    b.Property<string>("Hostname")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("hostname");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<bool>("ReadOnly")
+                        .HasColumnType("boolean")
+                        .HasColumnName("read_only");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Tags")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("tags");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_servers");
+
+                    b.HasIndex("EnvironmentId")
+                        .HasDatabaseName("ix_servers_environment_id");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_servers_name")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_servers_status");
+
+                    b.ToTable("servers", "server", t =>
+                        {
+                            t.HasCheckConstraint("ck_servers_status", "status IN ('active', 'disabled')");
+                        });
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.SnapshotResource", b =>
                 {
                     b.Property<Guid>("SnapshotId")
@@ -5135,6 +5324,41 @@ namespace Cardo.Data.Migrations
                         .HasConstraintName("fk_role_permissions_roles_role_id");
 
                     b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.ServerAgentCertificate", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.ServerNode", "Server")
+                        .WithMany()
+                        .HasForeignKey("ServerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_agent_certificates_servers_server_id");
+
+                    b.Navigation("Server");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.ServerEnrollmentToken", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.ServerNode", "Server")
+                        .WithMany()
+                        .HasForeignKey("ServerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_agent_enrollment_tokens_servers_server_id");
+
+                    b.Navigation("Server");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.ServerNode", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.ControlEnvironment", "Environment")
+                        .WithMany()
+                        .HasForeignKey("EnvironmentId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_servers_control_environments_environment_id");
+
+                    b.Navigation("Environment");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.SnapshotResource", b =>

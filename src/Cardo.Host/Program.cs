@@ -10,6 +10,9 @@ using Cardo.Identity;
 using Cardo.Identity.Security;
 using Cardo.Platform.Security;
 using Cardo.Platform;
+using Cardo.ServerControl;
+using Cardo.ServerControl.Grpc;
+using Cardo.ServerControl.Security;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.AspNetCore.Authentication;
@@ -79,6 +82,8 @@ builder.Services.AddPlatform();
 builder.Services.AddIdentity();
 builder.Services.AddControlPanel();
 builder.Services.AddGatewayControl(builder.Configuration);
+builder.Services.AddServerControl(builder.Configuration);
+builder.Services.AddGrpc();
 builder.Services.AddCardoRateLimiting();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 
@@ -92,6 +97,9 @@ builder.Services
         _ => { })
     .AddScheme<AuthenticationSchemeOptions, AgentCertificateAuthenticationHandler>(
         CardoDefaults.AgentScheme,
+        _ => { })
+    .AddScheme<AuthenticationSchemeOptions, ServerAgentAuthenticationHandler>(
+        CardoDefaults.ServerAgentScheme,
         _ => { });
 
 builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationMiddlewareResultHandler, AuthorizationResultHandler>();
@@ -113,6 +121,10 @@ builder.Services.AddAuthorization(options =>
 
     options.AddPolicy(CardoDefaults.AgentPolicy, policy => policy
         .AddAuthenticationSchemes(CardoDefaults.AgentScheme)
+        .RequireAuthenticatedUser());
+
+    options.AddPolicy(CardoDefaults.ServerAgentPolicy, policy => policy
+        .AddAuthenticationSchemes(CardoDefaults.ServerAgentScheme)
         .RequireAuthenticatedUser());
 
     foreach (var permission in CardoPermissions.All)
@@ -140,8 +152,12 @@ app.UseMiddleware<BusinessErrorMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>();
 app.Use(async (context, next) =>
 {
-    if (context.Request.Path.StartsWithSegments("/agent/v1")
-        && context.Connection.LocalPort != agentPort)
+    var path = context.Request.Path.Value ?? string.Empty;
+    var isAgentPath = context.Request.Path.StartsWithSegments("/agent/v1")
+                      || context.Request.Path.StartsWithSegments("/server-agent/v1")
+                      || path.StartsWith("/cardo.agent.v1.", StringComparison.OrdinalIgnoreCase);
+
+    if (isAgentPath && context.Connection.LocalPort != agentPort)
     {
         context.Response.StatusCode = StatusCodes.Status404NotFound;
         return;
@@ -168,6 +184,8 @@ app.MapCardoHealth();
 app.MapIdentityEndpoints();
 app.MapControlPanelEndpoints();
 app.MapGatewayControlEndpoints();
+app.MapServerControlEndpoints();
+app.MapGrpcService<AgentControlGrpcService>();
 
 // 未匹配的 API 路径返回 JSON 404，避免后续前端静态文件把 /api 请求渲染成页面。
 app.Map("/api/{**rest}", () => Results.Json(

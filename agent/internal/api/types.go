@@ -19,6 +19,22 @@ type EnrollResponse struct {
 	HeartbeatSeconds int    `json:"heartbeatSeconds"`
 }
 
+type ServerEnrollRequest struct {
+	Token        string `json:"token"`
+	Name         string `json:"name"`
+	AgentVersion string `json:"agentVersion"`
+	OS           string `json:"os"`
+	Arch         string `json:"arch"`
+	CsrPem       string `json:"csrPem"`
+}
+
+type ServerEnrollResponse struct {
+	ServerID       string `json:"serverId"`
+	CertificatePem string `json:"certificatePem"`
+	CaPem          string `json:"caPem"`
+	ExpiresAt      string `json:"expiresAt"`
+}
+
 type HeartbeatRequest struct {
 	AgentVersion   string          `json:"agentVersion"`
 	OS             string          `json:"os"`

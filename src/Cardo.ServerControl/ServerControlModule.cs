@@ -1,0 +1,43 @@
+using Cardo.ServerControl.Contracts;
+using Cardo.ServerControl.Endpoints;
+using Cardo.ServerControl.Security;
+using Cardo.ServerControl.Services;
+using Cardo.ServerControl.Stores;
+using Cardo.Shared.Abstractions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Cardo.ServerControl;
+
+/// <summary>
+/// 服务器管理面：服务器清单、入网与证书、gRPC 遥测通道。
+/// 认证方案与 gRPC 映射在 Host 装配，本模块只注册业务服务与端点。
+/// </summary>
+public static class ServerControlModule
+{
+    public static IServiceCollection AddServerControl(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.Configure<ServerOptions>(configuration.GetSection(ServerOptions.SectionName));
+
+        services.AddScoped<ServerAgentRuntimeStore>();
+        services.AddScoped<ServerAgentCertificateService>();
+        services.AddScoped<ServerManagementService>();
+        services.AddScoped<ServerEnrollmentService>();
+        services.AddScoped<ServerTelemetryService>();
+        services.AddScoped<IServerOverviewProvider, ServerOverviewProvider>();
+        services.AddScoped<Grpc.AgentControlGrpcService>();
+
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapServerControlEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapServerEndpoints();
+        app.MapServerAgentEnrollEndpoints();
+        return app;
+    }
+}

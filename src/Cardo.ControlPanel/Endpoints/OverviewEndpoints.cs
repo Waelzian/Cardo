@@ -20,6 +20,7 @@ public static class OverviewEndpoints
     private static async Task<IResult> GetAsync(
         IdentityOverviewService identity,
         IGatewayOverviewProvider gateway,
+        IServerOverviewProvider servers,
         IClock clock,
         CancellationToken cancellationToken)
     {
@@ -32,6 +33,7 @@ public static class OverviewEndpoints
             version,
             clock.UtcNow,
             await identity.GetAsync(cancellationToken),
-            await gateway.GetAsync(cancellationToken)));
+            await gateway.GetAsync(cancellationToken),
+            await servers.GetAsync(cancellationToken)));
     }
 }

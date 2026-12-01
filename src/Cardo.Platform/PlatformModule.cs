@@ -13,6 +13,7 @@ public static class PlatformModule
         services.AddScoped<PlatformSettingsStore>();
         services.AddScoped<IInitializationState, InitializationState>();
         services.AddScoped<AuditEventWriter>();
+        services.AddScoped<AgentCaService>();
         services.AddScoped<DatabaseProbe>();
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
         services.AddSingleton<SmtpSecretProtector>();

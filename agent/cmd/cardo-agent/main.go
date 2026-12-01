@@ -21,6 +21,7 @@ import (
 	"cardo-agent/internal/client"
 	"cardo-agent/internal/config"
 	"cardo-agent/internal/podman"
+	"cardo-agent/internal/serveragent"
 )
 
 func main() {
@@ -50,6 +51,7 @@ func main() {
 
 func usage() {
 	fmt.Println("cardo-agent enroll|run|version")
+	fmt.Println("  enroll --role gateway|server --panel <url> --token <token> [--name <name>]")
 }
 
 func enroll(args []string) error {
@@ -57,14 +59,21 @@ func enroll(args []string) error {
 	panel := flags.String("panel", "", "面板代理地址，例如 https://127.0.0.1:5443")
 	token := flags.String("token", "", "一次性入网 token")
 	name := flags.String("name", "", "代理名称")
+	role := flags.String("role", config.RoleGateway, "代理角色：gateway 或 server")
 	fingerprint := flags.String("server-cert-sha256", "", "面板代理证书 SHA-256 指纹")
 	dataDir := flags.String("data-dir", "", "数据目录")
 	container := flags.String("container", "cardo-apisix", "APISIX 容器名")
 	podmanPath := flags.String("podman", "", "podman 可执行文件路径")
 	_ = flags.Parse(args)
 
-	if *panel == "" || *token == "" || *name == "" {
-		return fmt.Errorf("--panel、--token、--name 必填")
+	if *panel == "" || *token == "" {
+		return fmt.Errorf("--panel、--token 必填")
+	}
+	if *role != config.RoleGateway && *role != config.RoleServer {
+		return fmt.Errorf("--role 只能是 gateway 或 server")
+	}
+	if *role == config.RoleGateway && *name == "" {
+		return fmt.Errorf("网关代理 --name 必填")
 	}
 
 	dir, err := resolveDataDir(*dataDir)
@@ -99,6 +108,56 @@ func enroll(args []string) error {
 		return err
 	}
 
+	certPath := filepath.Join(dir, "client.pem")
+	keyPath := filepath.Join(dir, "client-key.pem")
+
+	if *role == config.RoleServer {
+		var response api.ServerEnrollResponse
+		if err := httpClient.PostJSON(
+			context.Background(),
+			"/server-agent/v1/enroll",
+			api.ServerEnrollRequest{
+				Token:        *token,
+				Name:         *name,
+				AgentVersion: agent.Version,
+				OS:           runtime.GOOS,
+				Arch:         runtime.GOARCH,
+				CsrPem:       string(csrPem),
+			},
+			&response); err != nil {
+			return err
+		}
+
+		caPath := filepath.Join(dir, "ca.pem")
+		if err := os.WriteFile(keyPath, keyPem, 0o600); err != nil {
+			return err
+		}
+		if err := os.WriteFile(certPath, []byte(response.CertificatePem), 0o600); err != nil {
+			return err
+		}
+		if err := os.WriteFile(caPath, []byte(response.CaPem), 0o600); err != nil {
+			return err
+		}
+
+		cfg := &config.Config{
+			PanelURL:         *panel,
+			Role:             config.RoleServer,
+			ServerID:         response.ServerID,
+			Name:             *name,
+			CertPath:         certPath,
+			KeyPath:          keyPath,
+			CAPath:           caPath,
+			ServerCertSHA256: *fingerprint,
+		}
+
+		if err := cfg.Save(config.Path(dir)); err != nil {
+			return err
+		}
+
+		fmt.Printf("入网成功：serverId=%s\n数据目录：%s\n", cfg.ServerID, dir)
+		return nil
+	}
+
 	var response api.EnrollResponse
 	if err := httpClient.PostJSON(context.Background(), "/agent/v1/enroll", api.EnrollRequest{
 		Token:        *token,
@@ -111,8 +170,6 @@ func enroll(args []string) error {
 		return err
 	}
 
-	certPath := filepath.Join(dir, "client.pem")
-	keyPath := filepath.Join(dir, "client-key.pem")
 	if err := os.WriteFile(keyPath, keyPem, 0o600); err != nil {
 		return err
 	}
@@ -122,6 +179,7 @@ func enroll(args []string) error {
 
 	cfg := &config.Config{
 		PanelURL:         *panel,
+		Role:             config.RoleGateway,
 		AgentID:          response.AgentID,
 		DeploymentID:     response.DeploymentID,
 		Name:             *name,
@@ -171,6 +229,13 @@ func run(args []string) error {
 		return err
 	}
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if cfg.IsServer() {
+		return serveragent.New(cfg, dir).Run(ctx)
+	}
+
 	httpClient, err := client.New(cfg.PanelURL, cfg.ServerCertSHA256, cfg.CertPath, cfg.KeyPath)
 	if err != nil {
 		return err
@@ -179,9 +244,6 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	return agent.New(cfg, httpClient, executor).Run(ctx)
 }

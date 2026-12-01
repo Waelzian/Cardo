@@ -18,16 +18,28 @@ type Executor struct {
 	Reload      string `json:"reload,omitempty"`
 }
 
+const (
+	RoleGateway = "gateway"
+	RoleServer  = "server"
+)
+
 type Config struct {
 	PanelURL         string   `json:"panelUrl"`
-	AgentID          string   `json:"agentId"`
-	DeploymentID     string   `json:"deploymentId"`
+	Role             string   `json:"role,omitempty"`
+	AgentID          string   `json:"agentId,omitempty"`
+	ServerID         string   `json:"serverId,omitempty"`
+	DeploymentID     string   `json:"deploymentId,omitempty"`
 	Name             string   `json:"name"`
 	CertPath         string   `json:"certPath"`
 	KeyPath          string   `json:"keyPath"`
+	CAPath           string   `json:"caPath,omitempty"`
 	ServerCertSHA256 string   `json:"serverCertSha256"`
 	HeartbeatSeconds int      `json:"heartbeatSeconds"`
 	Executor         Executor `json:"executor"`
+}
+
+func (c *Config) IsServer() bool {
+	return c.Role == RoleServer
 }
 
 func DefaultDir() (string, error) {
@@ -57,8 +69,14 @@ func Load(path string) (*Config, error) {
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return nil, err
 	}
+	if cfg.Role == "" {
+		cfg.Role = RoleGateway
+	}
 	if cfg.HeartbeatSeconds <= 0 {
 		cfg.HeartbeatSeconds = 15
+	}
+	if cfg.IsServer() {
+		return &cfg, nil
 	}
 	if cfg.Executor.Kind == "" {
 		cfg.Executor.Kind = "podman"

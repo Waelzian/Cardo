@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
-namespace Cardo.GatewayControl.Security;
+namespace Cardo.Platform.Security;
 
 /// <summary>面板代理监听端口的 TLS 证书；由 Host 启动时加载/生成并注册为单例。</summary>
 public sealed class AgentEndpointCertificate
