@@ -18,9 +18,18 @@ body {
   color: var(--f-ink);
   font-family: var(--f-font);
   font-size: var(--f-text-control);
-  line-height: 1.5;
+  font-weight: var(--f-weight-regular);
+  line-height: var(--f-leading-ui);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+/* 中日韩字形自带紧排，负字距在大字号下会让笔画相撞。 */
+:lang(zh),
+:lang(ja),
+:lang(ko) {
+  --f-tracking-heading: 0;
+  --f-tracking-display: 0;
 }
 
 button,
@@ -60,11 +69,19 @@ a {
 }
 
 *::-webkit-scrollbar-thumb {
-  background: var(--f-edge);
   border-radius: 999px;
+  background: var(--f-edge);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--f-muted);
 }
 
 *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-corner {
   background: transparent;
 }
 
@@ -85,13 +102,30 @@ a {
 }
 
 .mono {
-  font-family: ui-monospace, "Geist Mono", "SFMono-Regular", Consolas, monospace;
+  font-family: var(--f-font-mono);
   font-size: var(--f-text-dense);
   letter-spacing: 0;
 }
 
 .muted {
   color: var(--f-muted);
+}
+
+/* 列表与详情之间的切换：整页快照直接交叉淡化，不做位移或缩放。 */
+::view-transition-old(root) {
+  animation: f-vt-out 140ms ease-out both;
+}
+
+::view-transition-new(root) {
+  animation: f-vt-in 190ms var(--f-ease) both;
+}
+
+@keyframes f-vt-out {
+  to { opacity: 0; }
+}
+
+@keyframes f-vt-in {
+  from { opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -102,5 +136,10 @@ a {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
   }
 }

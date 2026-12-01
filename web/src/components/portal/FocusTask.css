@@ -12,9 +12,11 @@
   margin: 0;
   color: var(--f-ink);
   font-size: var(--f-text-task);
-  line-height: 1.15;
-  letter-spacing: -0.035em;
+  font-weight: var(--f-weight-strong);
+  line-height: var(--f-leading-tight);
+  letter-spacing: var(--f-tracking-heading);
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .f-task-heading > p {
@@ -96,8 +98,8 @@
 
 .focus-portal .f-task h1 {
   font-size: clamp(2.375rem, 13vw, 3.625rem);
-  font-weight: 730;
-  letter-spacing: -0.04em;
+  font-weight: var(--f-weight-strong);
+  letter-spacing: var(--f-tracking-display);
   line-height: 1.08;
 }
 
@@ -108,17 +110,17 @@
 .focus-portal .f-task-primary {
   justify-content: space-between;
   min-block-size: 52px;
-  font-weight: 750;
+  font-weight: var(--f-weight-strong);
   text-align: start;
 }
 
 .f-task-primary svg { flex: none; }
 
 .focus-portal .f-task-primary:disabled {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--f-accent) 52%, var(--f-bg));
-  color: var(--f-on-accent);
-  opacity: 1;
+  border-color: var(--f-line);
+  background: var(--f-panel);
+  color: var(--f-muted);
+  opacity: 0.8;
 }
 
 .f-task-register { text-align: center; }
@@ -147,6 +149,7 @@
 
 .f-task-content .f-control { font-size: var(--f-text-body); }
 .f-task-content .f-task-code {
+  font-family: var(--f-font-mono);
   font-size: 1.125rem;
   letter-spacing: 0.33em;
   font-variant-numeric: tabular-nums;
@@ -209,7 +212,7 @@
   border: 1px solid var(--f-edge);
   color: var(--f-accent);
   font-size: var(--f-text-control);
-  font-weight: 700;
+  font-weight: var(--f-weight-strong);
 }
 
 .f-task-record strong { display: block; }

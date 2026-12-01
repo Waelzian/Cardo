@@ -3,7 +3,7 @@ import type { ClientSummary, OidcClientType } from "@/api/types";
 import type { ResourceColumn } from "@/components/layout/ResourceTable";
 import { ResourceTable } from "@/components/layout/ResourceTable";
 import { Button } from "@/components/ui/Button";
-import { EmptyState, Skeleton, StatusBadge } from "@/components/ui/Feedback";
+import { EmptyState, StatusBadge, TableSkeleton } from "@/components/ui/Feedback";
 import { Input, Select } from "@/components/ui/FormControls";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
@@ -31,7 +31,7 @@ export function ClientsTable({ rows, loading, error, onRetry, onSelect, onCreate
   }
 
   if (loading && rows.length === 0) {
-    return <Skeleton label={t("common.loading")} lines={5} />;
+    return <TableSkeleton label={t("common.loading")} columns={5} rows={5} />;
   }
 
   if (rows.length === 0) {

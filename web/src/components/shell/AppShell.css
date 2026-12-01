@@ -73,6 +73,10 @@
   overscroll-behavior: contain;
 }
 
+.shell-content {
+  overscroll-behavior: contain;
+}
+
 .shell-sidebar-foot {
   display: flex;
   align-items: center;
@@ -101,10 +105,13 @@
   border-radius: var(--f-radius);
   background: transparent;
   color: var(--f-ink);
+  transition: background-color var(--f-duration) var(--f-ease),
+    border-color var(--f-duration) var(--f-ease);
 }
 
 .shell-icon-button:hover {
   background: var(--f-panel);
+  border-color: var(--f-muted);
 }
 
 .shell-header {
@@ -186,6 +193,25 @@
   background: rgb(0 0 0 / 55%);
 }
 
+.shell-drawer[open] {
+  animation: shell-drawer-in var(--f-duration-slow) var(--f-ease) both;
+}
+
+.shell-drawer[open]::backdrop {
+  animation: shell-backdrop-in var(--f-duration-slow) ease-out both;
+}
+
+@keyframes shell-drawer-in {
+  from {
+    opacity: 0.5;
+    transform: translateX(-14px);
+  }
+}
+
+@keyframes shell-backdrop-in {
+  from { opacity: 0; }
+}
+
 .shell-drawer .shell-navigation-plane {
   block-size: 100%;
 }
@@ -221,5 +247,12 @@
 
   .shell-toolbar {
     display: contents;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell-drawer[open],
+  .shell-drawer[open]::backdrop {
+    animation: none;
   }
 }

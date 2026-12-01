@@ -3,7 +3,7 @@ import { useState } from "react";
 import { accountApi, errorMessage, fieldError } from "@/api";
 import { WorkspaceSection } from "@/components/layout/FocusWorkspace";
 import { Button } from "@/components/ui/Button";
-import { Skeleton } from "@/components/ui/Feedback";
+import { FormSkeleton } from "@/components/ui/Feedback";
 import { FormField, Input } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useSession } from "@/hooks/session";
@@ -56,7 +56,7 @@ export function ProfilePage() {
   });
 
   if (profile.isLoading) {
-    return <Skeleton label={t("common.loading")} lines={4} />;
+    return <FormSkeleton label={t("common.loading")} fields={4} />;
   }
 
   if (profile.isError || !profile.data) {
@@ -116,7 +116,6 @@ export function ProfilePage() {
             </FormField>
             {data.canChangeEmail ? (
               <Button
-                size="small"
                 busy={changeEmail.isPending}
                 disabled={!email.trim()}
                 onClick={() => changeEmail.mutate()}

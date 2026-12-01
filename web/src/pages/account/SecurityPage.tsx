@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { accountApi, errorMessage } from "@/api";
 import { Button } from "@/components/ui/Button";
-import { Skeleton, StatusBadge } from "@/components/ui/Feedback";
+import { ListSkeleton, StatusBadge } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 import { PasskeyCard } from "./PasskeyCard";
 import { PasswordCard } from "./PasswordCard";
@@ -13,7 +13,7 @@ export function SecurityPage() {
   const security = useQuery({ queryKey: ["account-security"], queryFn: accountApi.security });
 
   if (security.isLoading) {
-    return <Skeleton label={t("common.loading")} lines={4} />;
+    return <ListSkeleton label={t("common.loading")} rows={5} />;
   }
 
   if (security.isError || !security.data) {

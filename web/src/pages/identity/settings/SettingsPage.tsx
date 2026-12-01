@@ -3,7 +3,7 @@ import { useState } from "react";
 import { settingsApi } from "@/api";
 import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
 import { Button } from "@/components/ui/Button";
-import { Skeleton } from "@/components/ui/Feedback";
+import { FormSkeleton } from "@/components/ui/Feedback";
 import { FocusTabs } from "@/components/ui/FocusTabs";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -55,7 +55,7 @@ export function SettingsPage() {
           <LoadError onRetry={() => { void platform.refetch(); }} />
         ) : platform.data ? (
           <PlatformSettingsForm data={platform.data} canWrite={canWrite} />
-        ) : <Skeleton label={t("common.loading")} lines={4} />
+        ) : <FormSkeleton label={t("common.loading")} fields={3} />
       ) : null}
 
       {tab === "security" ? (
@@ -63,7 +63,7 @@ export function SettingsPage() {
           <LoadError onRetry={() => { void security.refetch(); }} />
         ) : security.data ? (
           <SecuritySettingsForm data={security.data} canWrite={canWrite} />
-        ) : <Skeleton label={t("common.loading")} lines={4} />
+        ) : <FormSkeleton label={t("common.loading")} fields={3} />
       ) : null}
 
       {tab === "oidc" ? (
@@ -71,7 +71,7 @@ export function SettingsPage() {
           <LoadError onRetry={() => { void oidc.refetch(); }} />
         ) : oidc.data ? (
           <OidcSettingsForm data={oidc.data} canWrite={canWrite} />
-        ) : <Skeleton label={t("common.loading")} lines={4} />
+        ) : <FormSkeleton label={t("common.loading")} fields={3} />
       ) : null}
 
       {tab === "info" ? <PlatformInfoPanel /> : null}

@@ -6,7 +6,7 @@ import type { ResourceDetail, ScopeInfo } from "@/api/types";
 import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { Skeleton } from "@/components/ui/Feedback";
+import { DetailSkeleton } from "@/components/ui/Feedback";
 import { Input } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useSession } from "@/hooks/session";
@@ -127,7 +127,7 @@ export function ResourcesPage() {
             onDelete={() => setConfirmDelete(detail.data)}
           />
         ) : (
-          <Skeleton label={t("common.loading")} />
+          <DetailSkeleton label={t("common.loading")} />
         )
       ) : (
         <>

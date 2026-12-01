@@ -6,7 +6,7 @@ import type { PluginOverride, PluginPack } from "@/api/types";
 import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { Skeleton } from "@/components/ui/Feedback";
+import { TableSkeleton } from "@/components/ui/Feedback";
 import { FocusTabs } from "@/components/ui/FocusTabs";
 import { useToast } from "@/components/ui/Toast";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
@@ -122,7 +122,7 @@ export function PluginPacksPage() {
       ) : tab === "packs" ? (
         packs.isError && !packs.data ? (
           <LoadError message={errorMessage(packs.error)} onRetry={() => { void packs.refetch(); }} />
-        ) : packs.isLoading ? <Skeleton label={t("common.loading")} lines={4} /> : (
+        ) : packs.isLoading ? <TableSkeleton label={t("common.loading")} columns={6} rows={4} /> : (
           <PluginPacksTable
             rows={packItems}
             canWrite={canWrite}
@@ -136,7 +136,7 @@ export function PluginPacksPage() {
       ) : catalog.isError && !catalog.data ? (
         <LoadError message={errorMessage(catalog.error)} onRetry={() => { void catalog.refetch(); }} />
       ) : catalog.isLoading || overrides.isLoading ? (
-        <Skeleton label={t("common.loading")} lines={4} />
+        <TableSkeleton label={t("common.loading")} columns={4} rows={4} />
       ) : (
         <PluginOverridesTable
           plugins={plugins}

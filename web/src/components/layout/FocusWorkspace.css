@@ -3,16 +3,18 @@
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: end;
-  gap: var(--f-space-4);
-  margin-block: var(--f-space-6) var(--f-space-8);
+  gap: var(--f-space-3) var(--f-space-4);
+  margin-block: var(--f-space-6) var(--f-space-6);
 }
 
 .f-workspace-heading > div { min-inline-size: 0; }
 .f-workspace-heading h1, .f-workspace-section h2 { margin: 0; overflow-wrap: anywhere; }
 .f-workspace-heading h1 {
   font-size: var(--f-text-task);
-  line-height: 1.15;
-  letter-spacing: -0.03em;
+  font-weight: var(--f-weight-strong);
+  line-height: var(--f-leading-tight);
+  letter-spacing: var(--f-tracking-heading);
+  text-wrap: balance;
 }
 
 .f-workspace-heading p, .f-workspace-section > p {
@@ -20,7 +22,9 @@
   max-inline-size: 70ch;
   color: var(--f-muted);
   font-size: var(--f-text-control);
+  line-height: var(--f-leading-prose);
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .f-workspace-actions { display: flex; align-items: center; gap: var(--f-space-2); flex-wrap: wrap; }
@@ -29,7 +33,13 @@
   border-block-start: 1px solid var(--f-line);
 }
 
-.f-workspace-section h2 { font-size: var(--f-text-section); }
+.f-workspace-section h2 {
+  font-size: var(--f-text-section);
+  font-weight: var(--f-weight-strong);
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
 .f-workspace-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -61,27 +71,53 @@
 }
 
 .f-resource-table th, .f-resource-table td {
-  padding: var(--f-space-2) var(--f-space-3);
+  padding: 10px var(--f-space-3);
   border-block-end: 1px solid var(--f-line);
   text-align: start;
 }
 
-.f-resource-table thead { background: var(--f-panel); color: var(--f-muted); }
-.f-resource-table tbody tr { block-size: var(--f-row); }
-.f-resource-table tbody tr:focus-within { background: var(--f-panel); }
-.f-resource-table code { white-space: nowrap; }
-.f-resource-table small { display: block; color: var(--f-muted); font-size: var(--f-text-caption); }
+.f-resource-table :is(th, td):first-child { padding-inline-start: var(--f-space-4); }
+.f-resource-table :is(th, td):last-child { padding-inline-end: var(--f-space-4); }
 
+.f-resource-table thead { background: var(--f-panel); color: var(--f-muted); }
+.f-resource-table thead th {
+  padding-block: var(--f-space-2);
+  font-size: var(--f-text-caption);
+  font-weight: var(--f-weight-strong);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.f-resource-table tbody tr {
+  block-size: var(--f-row);
+  transition: background-color var(--f-duration-fast) var(--f-ease);
+}
+.f-resource-table tbody tr:is(:hover, :focus-within) { background: var(--f-panel); }
+.f-resource-table code {
+  font-family: var(--f-font-mono);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.f-resource-table small { display: block; color: var(--f-muted); font-size: var(--f-text-caption); line-height: 1.4; }
+
+/* 摘要条：1px 发丝网格，换行后也不会出现悬空边框。 */
 .f-summary {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 1px;
   margin: 0 0 var(--f-space-6);
   border-block: 1px solid var(--f-line);
+  background: var(--f-line);
 }
-.f-summary > div { min-inline-size: 0; padding: var(--f-space-3) var(--f-space-4); }
-.f-summary > div + div { border-inline-start: 1px solid var(--f-line); }
+.f-summary > div { min-inline-size: 0; padding: var(--f-space-3) var(--f-space-4); background: var(--f-bg); }
 .f-summary dt { color: var(--f-muted); font-size: var(--f-text-dense); overflow-wrap: anywhere; }
-.f-summary dd { margin: var(--f-space-1) 0 0; font-size: var(--f-text-section); font-variant-numeric: tabular-nums; }
+.f-summary dd {
+  margin: var(--f-space-1) 0 0;
+  font-size: var(--f-text-section);
+  font-weight: var(--f-weight-strong);
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
 
 .f-meta {
   display: grid;
@@ -93,15 +129,27 @@
 .f-meta dd { margin: var(--f-space-1) 0 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .f-meta dd .f-status-badge + .f-status-badge { margin-inline-start: var(--f-space-1); }
 
-.f-load-error { padding-block: var(--f-space-4); }
-.f-load-error h2 { margin: 0 0 var(--f-space-2); font-size: var(--f-text-section); }
-.f-load-error p { margin: 0 0 var(--f-space-3); color: var(--f-muted); overflow-wrap: anywhere; }
+/* 手机宽度下改为“字段｜值”规格表，避免一格一项堆成超长单列。 */
+@media (max-width: 560px) {
+  .f-meta { display: block; }
+  .f-meta > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--f-space-4);
+    padding-block: var(--f-space-3);
+    border-block-end: 1px solid var(--f-line);
+  }
+  .f-meta > div:first-child { border-block-start: 1px solid var(--f-line); }
+  .f-meta dt { flex: none; }
+  .f-meta dd { min-inline-size: 0; margin: 0; text-align: end; }
+}
 
 .f-state-page {
   inline-size: min(100%, 46rem);
   margin-block: var(--f-space-12);
+  margin-inline: auto;
 }
-.f-state-page .f-empty-state { border-block: 1px solid var(--f-line); }
 
 .f-pagination {
   display: flex;
@@ -122,11 +170,31 @@
   border-radius: var(--f-radius);
   background: transparent;
   color: var(--f-ink);
+  transition: background-color var(--f-duration-fast) var(--f-ease),
+    border-color var(--f-duration-fast) var(--f-ease);
 }
-.f-pagination button:enabled:hover { background: var(--f-panel); }
+.f-pagination button:enabled:hover { background: var(--f-panel); border-color: var(--f-muted); }
 .f-pagination button:disabled { border-color: var(--f-line); color: var(--f-muted); opacity: 0.65; cursor: not-allowed; }
 
+@media (pointer: coarse) {
+  .f-pagination button { inline-size: var(--f-control); block-size: var(--f-control); }
+}
+
 @media (max-width: 720px) {
+  .f-workspace-heading { margin-block: var(--f-space-4) var(--f-space-4); }
   .f-workspace-heading h1 { font-size: var(--f-text-task-narrow); }
   .f-workspace-fields { grid-template-columns: minmax(0, 1fr); }
+  /* 奇数格在窄屏占满整行，避免发丝网格的空白格显示成色块。 */
+  .f-summary > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+  /* 窄屏下表格与控件文字保持单行，溢出交给表格区内滚动。 */
+  .f-resource-table :is(th, td),
+  .f-resource-table :is(th, td) small,
+  .f-resource-table :is(th, td) code,
+  .f-record-link,
+  .identity-record-link,
+  .routes-record-link { white-space: nowrap; }
+  .f-summary :is(dt, dd),
+  .f-pagination,
+  .f-button { white-space: nowrap; }
 }

@@ -7,7 +7,7 @@ import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
 import { Pagination } from "@/components/layout/Pagination";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { Skeleton } from "@/components/ui/Feedback";
+import { DetailSkeleton } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useSession } from "@/hooks/session";
@@ -162,7 +162,7 @@ export function ClientsPage() {
             onDelete={() => setConfirmDelete(detail.data)}
           />
         ) : (
-          <Skeleton label={t("common.loading")} />
+          <DetailSkeleton label={t("common.loading")} />
         )
       ) : (
         <>

@@ -86,6 +86,7 @@ export const en: Dictionary = {
   "common.unsaved": "You have unsaved changes.",
 
   "nav.primary": "Primary",
+  "nav.product": "Cardo",
   "nav.skipToContent": "Skip to main content",
   "nav.overview": "Overview",
   "nav.identity": "Identity",
@@ -110,6 +111,8 @@ export const en: Dictionary = {
 
   "top.search": "Search users, email or ID",
   "top.language": "Language",
+  "top.scopeEnv": "Env",
+  "top.scopeDep": "Instance",
   "top.account": "Account",
   "top.profile": "Profile",
   "top.security": "Security",
@@ -323,6 +326,7 @@ export const en: Dictionary = {
   "users.groupAll": "Group: all",
   "users.roleAll": "Role: all",
   "users.results": "results",
+  "users.resultsOne": "result",
   "users.tabs.all": "All",
   "users.summary.users": "Users",
   "users.summary.active": "Active",
@@ -344,6 +348,7 @@ export const en: Dictionary = {
   "users.mfaNo": "Not required",
   "users.roles": "Roles",
   "users.groups": "Groups",
+  "users.groupsEmpty": "No groups yet. Create one to assign it when editing a user.",
   "users.sendInvitation": "Send invitation email",
   "users.invitationCreated": "User created.",
   "users.invitationLink": "Invitation link",

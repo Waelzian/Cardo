@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { deploymentsApi, errorMessage } from "@/api";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
-import { Skeleton } from "@/components/ui/Feedback";
+import { ListSkeleton } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 
 /** 升级检查：实时探测与存档能力档案对比，只读，不落库。 */
@@ -31,7 +31,7 @@ export function UpgradeCheckDialog({
       footer={<Button onClick={onClose}>{t("common.close")}</Button>}
     >
       <div className="f-stack">
-        {check.isLoading ? <Skeleton label={t("common.loading")} lines={3} /> : null}
+        {check.isLoading ? <ListSkeleton label={t("common.loading")} rows={3} /> : null}
         {check.error ? (
           <p className="f-notice f-notice--danger" role="alert">{errorMessage(check.error)}</p>
         ) : null}

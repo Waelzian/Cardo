@@ -84,7 +84,7 @@ export function RouteBasicsFields({
           />
         </FormField>
 
-        <FormField id="gateway-route-enabled" label={t("gateway.routes.form.enabled")}>
+        <FormField id="gateway-route-enabled" className="f-span-2" label={t("gateway.routes.form.enabled")}>
           <Checkbox
             checked={state.enabled}
             onChange={(event) => patch({ enabled: event.target.checked })}

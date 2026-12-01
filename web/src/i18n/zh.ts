@@ -83,6 +83,7 @@ export const zh = {
   "common.unsaved": "有未保存的更改。",
 
   "nav.primary": "主导航",
+  "nav.product": "Cardo",
   "nav.skipToContent": "跳至主要内容",
   "nav.overview": "总览",
   "nav.identity": "身份",
@@ -107,6 +108,8 @@ export const zh = {
 
   "top.search": "搜索用户、邮箱或 ID",
   "top.language": "语言",
+  "top.scopeEnv": "环境",
+  "top.scopeDep": "实例",
   "top.account": "账号",
   "top.profile": "账户资料",
   "top.security": "账户安全",
@@ -320,6 +323,7 @@ export const zh = {
   "users.groupAll": "用户组：全部",
   "users.roleAll": "角色：全部",
   "users.results": "条结果",
+  "users.resultsOne": "条结果",
   "users.tabs.all": "全部",
   "users.summary.users": "用户",
   "users.summary.active": "启用",
@@ -341,6 +345,7 @@ export const zh = {
   "users.mfaNo": "不要求",
   "users.roles": "角色",
   "users.groups": "用户组",
+  "users.groupsEmpty": "还没有用户组；创建后可在用户编辑中分配。",
   "users.sendInvitation": "发送邀请邮件",
   "users.invitationCreated": "用户已创建。",
   "users.invitationLink": "邀请链接",

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { settingsApi } from "@/api";
 import { WorkspaceSection } from "@/components/layout/FocusWorkspace";
 import { Button } from "@/components/ui/Button";
-import { Skeleton } from "@/components/ui/Feedback";
+import { ListSkeleton } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime, formatUptime } from "@/lib/format";
 
@@ -16,7 +16,7 @@ export function PlatformInfoPanel() {
   });
 
   if (info.isLoading) {
-    return <Skeleton label={t("common.loading")} lines={4} />;
+    return <ListSkeleton label={t("common.loading")} rows={4} />;
   }
 
   if (!info.data) {

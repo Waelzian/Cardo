@@ -2,7 +2,7 @@ import { ChevronRight, Plus } from "lucide-react";
 import type { UserSummary } from "@/api/types";
 import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
 import { Button } from "@/components/ui/Button";
-import { EmptyState, Skeleton, StatusBadge } from "@/components/ui/Feedback";
+import { EmptyState, StatusBadge, TableSkeleton } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
 import { UserStatusBadge } from "../shared/IdentityStatus";
@@ -29,7 +29,7 @@ export function UsersTable({ rows, selectedId, onSelect, onCreate, loading, erro
   }
 
   if (loading && rows.length === 0) {
-    return <Skeleton label={t("common.loading")} lines={5} />;
+    return <TableSkeleton label={t("common.loading")} columns={6} rows={5} />;
   }
 
   if (rows.length === 0) {

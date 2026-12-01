@@ -122,7 +122,11 @@ export function UserFormDialog({ user, groups, roles, onClose, onSaved }: Props)
           ))}
         </CheckboxGroup>
 
-        <CheckboxGroup className="f-span-2" legend={t("users.groups")}>
+        <CheckboxGroup
+          className="f-span-2"
+          legend={t("users.groups")}
+          hint={groups.length === 0 ? t("users.groupsEmpty") : undefined}
+        >
           {groups.map((group) => (
             <label className="f-check-option" key={group.id}>
               <Checkbox

@@ -6,7 +6,7 @@ import type { StreamListener } from "@/api/types";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Checkbox, Input, Select } from "@/components/ui/FormControls";
-import { Skeleton, StatusBadge } from "@/components/ui/Feedback";
+import { FormSkeleton, StatusBadge } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
@@ -112,7 +112,7 @@ export function StreamProfileDialog({
         </div>
 
         {profile.isLoading ? (
-          <Skeleton label={t("common.loading")} lines={3} />
+          <FormSkeleton label={t("common.loading")} fields={3} />
         ) : listeners.length === 0 ? (
           <p className="f-field__hint">{t("gateway.pluginPacks.streamAdd")}</p>
         ) : (

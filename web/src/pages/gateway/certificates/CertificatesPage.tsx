@@ -4,7 +4,7 @@ import { certificateIssuersApi, certificatesApi, errorMessage } from "@/api";
 import type { GatewayCertificate } from "@/api/types";
 import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
 import { Button } from "@/components/ui/Button";
-import { Skeleton } from "@/components/ui/Feedback";
+import { DetailSkeleton, SummarySkeleton } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
@@ -136,7 +136,7 @@ export function CertificatesPage() {
     return (
       <div className="identity-workspace">
         <WorkspaceHeading title={t("gateway.certificates.title")} description={t("gateway.certificates.subtitle")} />
-        {scope.loading ? <Skeleton label={t("common.loading")} /> : <GatewayScopeEmpty />}
+        {scope.loading ? <SummarySkeleton label={t("common.loading")} cells={2} /> : <GatewayScopeEmpty />}
       </div>
     );
   }
@@ -180,7 +180,7 @@ export function CertificatesPage() {
             onRenew={() => renew.mutate(detail.data.id)}
             onDelete={() => setConfirm(detail.data)}
           />
-        ) : <Skeleton label={t("common.loading")} />
+        ) : <DetailSkeleton label={t("common.loading")} />
       ) : (
         <CertificatesListView
           canWrite={canWrite}

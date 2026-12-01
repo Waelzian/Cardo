@@ -6,7 +6,7 @@ import type { PluginInstallation } from "@/api/types";
 import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { EmptyState, Skeleton, StatusBadge } from "@/components/ui/Feedback";
+import { EmptyState, StatusBadge, TableSkeleton } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/messages";
@@ -183,7 +183,7 @@ export function PluginInstallationsPanel({ deploymentId, canWrite }: {
       {!enabled ? <p className="f-notice">{t("gateway.pluginPacks.installationsDisabledHint")}</p> : null}
 
       {installations.isLoading ? (
-        <Skeleton label={t("common.loading")} lines={4} />
+        <TableSkeleton label={t("common.loading")} columns={5} rows={4} />
       ) : items.length === 0 ? (
         <EmptyState title={t("gateway.pluginPacks.noInstallations")} description={t("gateway.pluginPacks.noInstallationsHint")} />
       ) : (

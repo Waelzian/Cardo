@@ -5,7 +5,7 @@ import type { DriftItem } from "@/api/types";
 import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { Skeleton } from "@/components/ui/Feedback";
+import { SummarySkeleton, TableSkeleton } from "@/components/ui/Feedback";
 import { FocusTabs } from "@/components/ui/FocusTabs";
 import { useToast } from "@/components/ui/Toast";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
@@ -140,7 +140,7 @@ export function DriftPage() {
     return (
       <div className="identity-workspace">
         <WorkspaceHeading title={t("gateway.drift.title")} description={t("gateway.drift.subtitle")} />
-        {scope.loading ? <Skeleton label={t("common.loading")} /> : <GatewayScopeEmpty />}
+        {scope.loading ? <SummarySkeleton label={t("common.loading")} cells={2} /> : <GatewayScopeEmpty />}
       </div>
     );
   }
@@ -187,7 +187,7 @@ export function DriftPage() {
                 <Button size="small" onClick={() => { void reports.refetch(); }}>{t("common.retry")}</Button>
               </div>
             ) : reports.isLoading ? (
-              <Skeleton label={t("common.loading")} lines={4} />
+              <TableSkeleton label={t("common.loading")} columns={4} rows={4} />
             ) : (
               <DriftTable rows={rows} onSelect={(id) => move({ kind: "detail", id })} />
             )
@@ -198,7 +198,7 @@ export function DriftPage() {
               <Button size="small" onClick={() => { void runs.refetch(); }}>{t("common.retry")}</Button>
             </div>
           ) : runs.isLoading ? (
-            <Skeleton label={t("common.loading")} lines={4} />
+            <TableSkeleton label={t("common.loading")} columns={4} rows={4} />
           ) : (
             <ReconcileRunsTable rows={runs.data?.items ?? []} />
           )}

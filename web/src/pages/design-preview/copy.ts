@@ -85,6 +85,10 @@ const zh = {
   empty: "还没有接入规则",
   emptyDescription: "新建规则后，它会出现在当前部署的列表。",
   loading: "正在加载规则",
+  skeletons: "骨架屏",
+  summaryLoading: "摘要加载",
+  tableLoading: "列表加载",
+  formLoading: "表单加载",
   openConfirmation: "打开确认对话框",
   confirmation: "确认操作",
   confirmExplanation: "这只会关闭预览对话框，不会更改数据。",
@@ -119,7 +123,8 @@ const en: Record<keyof typeof zh, string> = {
   primary: "Primary", secondary: "Secondary", busy: "Saving", disabled: "Unavailable", readOnly: "Read-only path", note: "Additional notes",
   enable: "Enable rule", method: "Mode", optional: "Optional", required: "Required", notifications: "Show notifications", danger: "Failed",
   warning: "Needs attention", success: "Complete", info: "Information", empty: "No access rules yet",
-  emptyDescription: "Rules appear here after they are created in this deployment.", loading: "Loading rules", openConfirmation: "Open confirmation dialog",
+  emptyDescription: "Rules appear here after they are created in this deployment.", loading: "Loading rules",
+  skeletons: "Skeletons", summaryLoading: "Loading summary", tableLoading: "Loading list", formLoading: "Loading form", openConfirmation: "Open confirmation dialog",
   confirmation: "Confirm action", confirmExplanation: "This only closes the preview dialog; no data will change.", confirm: "Confirm", cancel: "Cancel",
 };
 

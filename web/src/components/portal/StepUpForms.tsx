@@ -2,7 +2,7 @@ import { KeyRound, ShieldCheck } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/Button";
 import { FormField, Input } from "@/components/ui/FormControls";
-import { Skeleton } from "@/components/ui/Feedback";
+import { FormSkeleton } from "@/components/ui/Feedback";
 import { OtpSetup } from "@/components/ui/OtpSetup";
 import { useI18n } from "@/i18n/I18nProvider";
 
@@ -117,7 +117,7 @@ export function StepUpEnrollmentForm({
   const { t } = useI18n();
 
   if (!enrollment) {
-    return <Skeleton label={t("common.loading")} lines={3} />;
+    return <FormSkeleton label={t("common.loading")} fields={2} />;
   }
 
   return (

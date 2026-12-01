@@ -5,6 +5,7 @@ import { authApi, ApiError, errorMessage } from "@/api";
 import type { BrowserAccount } from "@/api/types";
 import { FocusPortalShell, FocusSubmit, FocusTask } from "@/components/portal/FocusTask";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { ListSkeleton } from "@/components/ui/Feedback";
 import { Radio } from "@/components/ui/FormControls";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -118,7 +119,7 @@ export function SelectAccountPage() {
       >
         {message ? <p className="f-task-alert" role="alert">{message}</p> : null}
         {accounts.isLoading ? (
-          <p className="f-task-note" role="status">{t("common.loading")}</p>
+          <ListSkeleton label={t("common.loading")} rows={2} />
         ) : list.length === 0 ? (
           !accounts.isError && <p className="f-task-note">{t("accounts.empty")}</p>
         ) : (

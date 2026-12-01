@@ -6,7 +6,7 @@ import { Link } from "react-router-dom";
 import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { EmptyState, Skeleton, StatusBadge } from "@/components/ui/Feedback";
+import { EmptyState, StatusBadge, SummarySkeleton, TableSkeleton } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
 import { useSession } from "@/hooks/session";
@@ -86,7 +86,7 @@ export function NativeResourcesPage() {
     return (
       <div className="identity-workspace">
         <WorkspaceHeading title={t("gateway.nativeResources.title")} description={t("gateway.nativeResources.subtitle")} />
-        {scope.loading ? <Skeleton label={t("common.loading")} /> : <GatewayScopeEmpty />}
+        {scope.loading ? <SummarySkeleton label={t("common.loading")} cells={2} /> : <GatewayScopeEmpty />}
       </div>
     );
   }
@@ -136,7 +136,7 @@ export function NativeResourcesPage() {
               <Button size="small" onClick={() => { void list.refetch(); }}>{t("common.retry")}</Button>
             </div>
           ) : list.isLoading ? (
-            <Skeleton label={t("common.loading")} lines={4} />
+            <TableSkeleton label={t("common.loading")} columns={6} rows={5} />
           ) : !enabled ? (
             <EmptyState
               title={t("gateway.nativeResources.disabledTitle")}

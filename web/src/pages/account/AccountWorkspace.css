@@ -9,9 +9,11 @@
 .account-heading h1 {
   margin: 0;
   font-size: var(--f-text-heading);
-  line-height: 1.15;
-  letter-spacing: -0.03em;
+  font-weight: var(--f-weight-strong);
+  line-height: var(--f-leading-tight);
+  letter-spacing: var(--f-tracking-heading);
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .account-heading p {
@@ -31,7 +33,7 @@
   border-radius: var(--f-radius);
   color: var(--f-accent);
   font-size: var(--f-text-section);
-  font-weight: 700;
+  font-weight: var(--f-weight-strong);
 }
 
 .account-nav {
@@ -50,8 +52,10 @@
   padding: var(--f-space-2) var(--f-space-4);
   border-radius: var(--f-radius) var(--f-radius) 0 0;
   color: var(--f-muted);
-  font-weight: 600;
+  font-weight: var(--f-weight-strong);
   text-decoration: none;
+  transition: background-color var(--f-duration) var(--f-ease),
+    color var(--f-duration) var(--f-ease);
 }
 
 .account-nav a:hover {
@@ -66,7 +70,7 @@
 
 .account-nav__back {
   margin-inline-start: auto;
-  font-weight: 500;
+  font-weight: var(--f-weight-medium);
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -152,6 +156,7 @@
 .account-inline-edit .f-control { inline-size: min(100%, 16rem); }
 
 .account-page .f-task-code {
+  font-family: var(--f-font-mono);
   font-size: 1.125rem;
   letter-spacing: 0.33em;
   font-variant-numeric: tabular-nums;
@@ -160,11 +165,19 @@
 .account-email-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
+  align-items: start;
   gap: var(--f-space-3);
 }
 
 .account-email-row .f-field { flex: 1 1 16rem; }
+.account-email-row > .f-button {
+  flex: none;
+  margin-block-start: calc(1.5em + var(--f-space-2));
+}
+
+@media (max-width: 720px) {
+  .account-email-row > .f-button { margin-block-start: 0; flex: 1 1 100%; }
+}
 
 .account-page .f-resource-table { min-inline-size: 44rem; }
 .account-page .f-resource-table td { overflow-wrap: anywhere; }

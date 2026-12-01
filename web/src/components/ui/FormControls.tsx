@@ -1,6 +1,10 @@
 import { cloneElement } from "react";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
+import { Select } from "./SelectControl";
 import "./FocusControls.css";
+
+export { Select };
+export type { SelectProps } from "./SelectControl";
 
 type FieldElement = "input" | "select" | "textarea";
 type ControlProps<T extends FieldElement> = ComponentPropsWithRef<T> & { invalid?: boolean };
@@ -12,10 +16,6 @@ function controlClass(base: string, className?: string) {
 
 export function Input({ invalid, className, "aria-invalid": ariaInvalid, ...props }: ControlProps<"input">) {
   return <input {...props} className={controlClass("f-control", className)} aria-invalid={invalid || ariaInvalid} />;
-}
-
-export function Select({ invalid, className, "aria-invalid": ariaInvalid, ...props }: ControlProps<"select">) {
-  return <select {...props} className={controlClass("f-control", className)} aria-invalid={invalid || ariaInvalid} />;
 }
 
 export function Textarea({ invalid, className, "aria-invalid": ariaInvalid, ...props }: ControlProps<"textarea">) {

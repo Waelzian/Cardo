@@ -33,7 +33,7 @@
   border-block-end: 1px solid var(--f-line);
 }
 
-.f-plugin-pane-title { font-weight: 700; }
+.f-plugin-pane-title { font-weight: var(--f-weight-strong); }
 .f-plugin-count { color: var(--f-muted); font-size: var(--f-text-dense); font-variant-numeric: tabular-nums; }
 
 .f-plugin-shelf { align-content: start; }
@@ -97,7 +97,7 @@
   background: transparent;
   color: var(--f-muted);
   font-size: var(--f-text-dense);
-  font-weight: 650;
+  font-weight: var(--f-weight-strong);
   text-align: start;
 }
 
@@ -146,11 +146,11 @@
 .f-plugin-grip { margin-block-start: 4px; color: var(--f-muted); }
 
 .f-plugin-shelf-text { display: grid; gap: 1px; min-inline-size: 0; }
-.f-plugin-shelf-title { font-weight: 650; overflow-wrap: anywhere; }
+.f-plugin-shelf-title { font-weight: var(--f-weight-strong); overflow-wrap: anywhere; }
 .f-plugin-shelf-code,
 .f-plugin-code {
   color: var(--f-muted);
-  font-family: ui-monospace, "Geist Mono", "SFMono-Regular", Consolas, monospace;
+  font-family: var(--f-font-mono);
   font-size: var(--f-text-caption);
   overflow-wrap: anywhere;
 }
@@ -193,7 +193,7 @@
   text-align: center;
 }
 
-.f-plugin-stack-empty-title { margin: 0; font-weight: 650; }
+.f-plugin-stack-empty-title { margin: 0; font-weight: var(--f-weight-strong); }
 
 .f-plugin-stack-foot {
   padding: var(--f-space-2) var(--f-space-4);
@@ -240,7 +240,7 @@
 }
 
 .f-plugin-block.is-open .f-plugin-pivot { background: var(--f-accent); }
-.f-plugin-block-title { font-weight: 700; overflow-wrap: anywhere; }
+.f-plugin-block-title { font-weight: var(--f-weight-strong); overflow-wrap: anywhere; }
 
 .f-plugin-summary {
   min-inline-size: 0;
@@ -332,7 +332,7 @@
 
 .f-plugin-subgroup > legend {
   padding-inline: var(--f-space-1);
-  font-weight: 650;
+  font-weight: var(--f-weight-strong);
 }
 
 .f-plugin-subgroup--inline { padding: var(--f-space-2) var(--f-space-3); }
@@ -365,7 +365,7 @@
   gap: var(--f-space-2);
   min-block-size: 32px;
   cursor: pointer;
-  font-weight: 650;
+  font-weight: var(--f-weight-strong);
 }
 
 .f-plugin-advanced-title { color: var(--f-ink); }

@@ -8,13 +8,14 @@ import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
 import { Pagination } from "@/components/layout/Pagination";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { Skeleton } from "@/components/ui/Feedback";
+import { DetailSkeleton, SummarySkeleton, TableSkeleton } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { hasPermission } from "@/lib/permissions";
+import { withViewTransition } from "@/lib/motion";
 import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
 import { RouteFormWorkspace } from "./RouteFormWorkspace";
 import { RouteLeaf } from "./RouteLeaf";
@@ -32,7 +33,7 @@ export function RoutesPage() {
     return (
       <div className="routes-workspace">
         <WorkspaceHeading title={t("gateway.routes.title")} description={t("gateway.routes.subtitle")} />
-        {scope.loading ? <Skeleton label={t("common.loading")} /> : <GatewayScopeEmpty />}
+        {scope.loading ? <SummarySkeleton label={t("common.loading")} cells={2} /> : <GatewayScopeEmpty />}
       </div>
     );
   }
@@ -96,7 +97,7 @@ function RoutesWorkspace({
     const main = pane.current?.closest("main");
     if (view.kind === "list" && next.kind !== "list") listScroll.current = main?.scrollTop ?? 0;
     moveFocus.current = true;
-    setView(next);
+    withViewTransition(() => setView(next));
   }
 
   useLayoutEffect(() => {
@@ -167,7 +168,7 @@ function RoutesWorkspace({
               <Plus size={17} aria-hidden="true" />{t("gateway.routes.new")}
             </Button>}
           </>} />
-          <dl className="routes-summary">
+          <dl className="f-summary">
             {counts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
           </dl>
           <section aria-label={t("gateway.routes.title")} aria-busy={list.isFetching}>
@@ -176,7 +177,7 @@ function RoutesWorkspace({
               applications={applications.data?.items ?? []} kind={kind} onKind={(value) => { setKind(value); setPage(1); }} total={total} />
             {list.isError && rows.length === 0 ? (
               <LoadError title={t("gateway.routes.loadError")} message={errorMessage(list.error)} onRetry={() => { void list.refetch(); }} />
-            ) : list.isLoading && rows.length === 0 ? <Skeleton label={t("common.loading")} /> : (
+            ) : list.isLoading && rows.length === 0 ? <TableSkeleton label={t("common.loading")} columns={5} rows={5} /> : (
               <RoutesTable rows={rows} selectedId={selectedId} onSelect={(id) => {
                 setSelectedId(id); returnTargetId.current = `route-${id}`; move({ kind: "detail", id });
               }} onCreate={canCreate ? create : undefined} />
@@ -193,7 +194,7 @@ function RoutesWorkspace({
             onRetry={() => { void detail.refetch(); }} />
             : detail.data ? <RouteLeaf key={detail.data.id} route={detail.data} canWrite={canWrite}
               onEdit={() => move({ kind: "editor", route: detail.data })} onDelete={() => setConfirm(detail.data)} />
-              : <Skeleton label={t("common.loading")} />}
+              : <DetailSkeleton label={t("common.loading")} />}
         </>
       ) : (
         <RouteFormWorkspace
@@ -224,7 +225,7 @@ function RoutesWorkspace({
 function LoadError({ title, message, onRetry }: { title: string; message: string; onRetry: () => void }) {
   const { t } = useI18n();
   return (
-    <div className="routes-load-error" role="alert">
+    <div className="f-load-error" role="alert">
       <h2>{title}</h2><p>{message}</p><Button size="small" onClick={onRetry}>{t("common.retry")}</Button>
     </div>
   );

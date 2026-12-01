@@ -2,7 +2,7 @@ import { ChevronRight, Plus } from "lucide-react";
 import type { Group } from "@/api/types";
 import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
 import { Button } from "@/components/ui/Button";
-import { EmptyState, Skeleton } from "@/components/ui/Feedback";
+import { EmptyState, TableSkeleton } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
 
@@ -27,7 +27,7 @@ export function GroupsTable({ rows, loading, error, onRetry, onSelect, onCreate 
   }
 
   if (loading) {
-    return <Skeleton label={t("common.loading")} lines={4} />;
+    return <TableSkeleton label={t("common.loading")} columns={3} rows={4} />;
   }
 
   if (rows.length === 0) {

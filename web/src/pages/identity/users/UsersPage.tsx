@@ -4,10 +4,11 @@ import { usersApi } from "@/api";
 import type { UserDetail, UserStatus } from "@/api/types";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { Skeleton } from "@/components/ui/Feedback";
+import { DetailSkeleton } from "@/components/ui/Feedback";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { hasPermission } from "@/lib/permissions";
+import { withViewTransition } from "@/lib/motion";
 import { InvitationDialog } from "./InvitationDialog";
 import { UserDetailView } from "./UserDetailView";
 import { UserFormDialog } from "./UserFormDialog";
@@ -66,7 +67,7 @@ export function UsersPage() {
     const main = pane.current?.closest("main");
     if (view.kind === "list" && next.kind !== "list") listScroll.current = main?.scrollTop ?? 0;
     moveFocus.current = true;
-    setView(next);
+    withViewTransition(() => setView(next));
   }
 
   function openDetail(id: string) {
@@ -128,7 +129,7 @@ export function UsersPage() {
             onDelete={() => setConfirm({ kind: "delete", user: detail.data })}
           />
         ) : (
-          <Skeleton label={t("common.loading")} />
+          <DetailSkeleton label={t("common.loading")} />
         )
       ) : (
         <UsersListView

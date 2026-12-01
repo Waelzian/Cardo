@@ -5,7 +5,6 @@ import { Link } from "react-router-dom";
 import { overviewApi, settingsApi } from "@/api";
 import { WorkspaceHeading, WorkspaceSection } from "@/components/layout/FocusWorkspace";
 import { Button } from "@/components/ui/Button";
-import { Skeleton } from "@/components/ui/Feedback";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime, formatUptime, shortDatabaseVersion } from "@/lib/format";
@@ -51,15 +50,16 @@ export function OverviewPage() {
       />
 
       {overview.isError && !overview.data ? (
-        <div className="overview-error" role="alert">
-          <p>{t("common.loadFailed")}</p>
+        <div className="f-load-error" role="alert">
+          <h2>{t("common.loadFailed")}</h2>
+          <p>{t("overview.subtitle")}</p>
           <Button size="small" onClick={() => { void overview.refetch(); }}>{t("common.retry")}</Button>
         </div>
       ) : overview.isLoading || !overview.data ? (
-        <Skeleton label={t("common.loading")} />
+        <OverviewSkeleton label={t("common.loading")} />
       ) : (
         <>
-          <dl className="overview-summary">
+          <dl className="f-summary">
             <SummaryItem label={t("overview.users")} value={total} />
             <SummaryItem label={t("overview.activeUsers")} value={active} />
             <SummaryItem label={t("overview.groups")} value={identity?.groups ?? 0} />
@@ -177,6 +177,40 @@ function SummaryItem({ label, value }: { label: string; value: ReactNode }) {
     <div>
       <dt>{label}</dt>
       <dd>{value}</dd>
+    </div>
+  );
+}
+
+/** Page-shaped loading state: summary strip plus three section stacks. */
+function OverviewSkeleton({ label }: { label: string }) {
+  return (
+    <div className="f-skeleton" role="status">
+      <span className="sr-only">{label}</span>
+      <div aria-hidden="true">
+        <div className="f-skel-summary">
+          {Array.from({ length: 4 }, (_, cell) => (
+            <div className="f-skel-summary__cell" key={cell}>
+              <span className="f-skel-bar" />
+              <span className="f-skel-bar f-skel-bar--soft" />
+            </div>
+          ))}
+        </div>
+        <div className="overview-grid">
+          {Array.from({ length: 3 }, (_, section) => (
+            <div className="overview-skel-section" key={section}>
+              <span className="f-skel-bar overview-skel-section__title" />
+              <div className="f-skel-list">
+                {Array.from({ length: 4 }, (_, row) => (
+                  <div className="f-skel-list__row" key={row}>
+                    <span className="f-skel-bar" />
+                    <span className="f-skel-bar f-skel-bar--soft" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

@@ -3,7 +3,7 @@ import type { GatewayConsumer, GatewayConsumerGroup } from "@/api/types";
 import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { Skeleton } from "@/components/ui/Feedback";
+import { DetailSkeleton, SummarySkeleton } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
@@ -93,7 +93,7 @@ export function ConsumersPage() {
     return (
       <div className="identity-workspace">
         <WorkspaceHeading title={t("gateway.consumers.title")} description={t("gateway.consumers.subtitle")} />
-        {scope.loading ? <Skeleton label={t("common.loading")} /> : <GatewayScopeEmpty />}
+        {scope.loading ? <SummarySkeleton label={t("common.loading")} cells={2} /> : <GatewayScopeEmpty />}
       </div>
     );
   }
@@ -131,7 +131,7 @@ export function ConsumersPage() {
               onCredentials={() => setCredentialsFor(data.consumerDetail.data!)}
               onDelete={() => setConfirm({ kind: "consumer", consumer: data.consumerDetail.data! })}
             />
-          ) : <Skeleton label={t("common.loading")} />
+          ) : <DetailSkeleton label={t("common.loading")} />
         ) : data.groupDetail.isError ? (
           <div className="f-load-error" role="alert">
             <h2>{t("gateway.consumers.loadError")}</h2>
@@ -146,7 +146,7 @@ export function ConsumersPage() {
             onEdit={() => setGroupForm({ group: data.groupDetail.data! })}
             onDelete={() => setConfirm({ kind: "group", group: data.groupDetail.data! })}
           />
-        ) : <Skeleton label={t("common.loading")} />
+        ) : <DetailSkeleton label={t("common.loading")} />
       ) : (
         <ConsumersListView
           canWrite={canWrite}

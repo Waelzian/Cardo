@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { errorMessage, nativeResourcesApi, resourcePatchesApi } from "@/api";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
-import { Skeleton } from "@/components/ui/Feedback";
+import { FormSkeleton } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import { JsonTextInput } from "./plugins/JsonTextInput";
@@ -115,7 +115,7 @@ export function ResourcePatchDialog({
         <p className="f-field__hint">{t("gateway.patch.protected")}</p>
 
         {loading ? (
-          <Skeleton label={t("gateway.patch.loading")} lines={3} />
+          <FormSkeleton label={t("gateway.patch.loading")} fields={3} />
         ) : !enabled ? (
           <p className="f-notice" role="status">{t("gateway.patch.disabled")}</p>
         ) : (

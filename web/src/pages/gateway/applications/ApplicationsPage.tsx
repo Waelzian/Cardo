@@ -7,7 +7,7 @@ import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
 import { Pagination } from "@/components/layout/Pagination";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { Skeleton } from "@/components/ui/Feedback";
+import { DetailSkeleton, SummarySkeleton } from "@/components/ui/Feedback";
 import { Input } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -32,7 +32,7 @@ export function ApplicationsPage() {
     return (
       <div className="identity-workspace">
         <WorkspaceHeading title={t("gateway.applications.title")} description={t("gateway.applications.subtitle")} />
-        {scope.loading ? <Skeleton label={t("common.loading")} /> : <GatewayScopeEmpty />}
+        {scope.loading ? <SummarySkeleton label={t("common.loading")} cells={2} /> : <GatewayScopeEmpty />}
       </div>
     );
   }
@@ -139,7 +139,7 @@ function ApplicationsWorkspace({ deploymentId }: { deploymentId: string }) {
             onEdit={() => setForm({ application: detail.data })}
             onDelete={() => setConfirm(detail.data)}
           />
-        ) : <Skeleton label={t("common.loading")} />
+        ) : <DetailSkeleton label={t("common.loading")} />
       ) : (
         <>
           <WorkspaceHeading

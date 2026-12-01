@@ -4,7 +4,7 @@ import { accountApi, errorMessage } from "@/api";
 import type { AccountSessionInfo } from "@/api/types";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { Skeleton, StatusBadge } from "@/components/ui/Feedback";
+import { StatusBadge, TableSkeleton } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
@@ -30,7 +30,7 @@ export function SessionsPage() {
   });
 
   if (sessions.isLoading) {
-    return <Skeleton label={t("common.loading")} lines={4} />;
+    return <TableSkeleton label={t("common.loading")} columns={4} rows={4} />;
   }
 
   if (sessions.isError && !sessions.data) {

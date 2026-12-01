@@ -1,6 +1,7 @@
 import { useLocation } from "react-router-dom";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
 import { useI18n } from "@/i18n/I18nProvider";
+import { Select } from "@/components/ui/FormControls";
 import "./TopBar.css";
 
 type ScopeOption = { id: string; name: string };
@@ -52,8 +53,8 @@ export function DeploymentScopeFields({
   return (
     <div className="shell-scope" role="group" aria-label={t("gateway.scope")}>
       <label>
-        <span>{t("gateway.environment")}</span>
-        <select
+        <span>{t("top.scopeEnv")}</span>
+        <Select
           value={envId ?? ""}
           title={environments.find((environment) => environment.id === envId)?.name}
           onChange={(event) => onEnvironmentChange(event.target.value)}
@@ -63,11 +64,11 @@ export function DeploymentScopeFields({
               {environment.name}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <label>
-        <span>{t("gateway.deployment")}</span>
-        <select
+        <span>{t("top.scopeDep")}</span>
+        <Select
           value={depId ?? ""}
           title={deployments.find((deployment) => deployment.id === depId)?.name}
           onChange={(event) => onDeploymentChange(event.target.value)}
@@ -82,7 +83,7 @@ export function DeploymentScopeFields({
               </option>
             ))
           )}
-        </select>
+        </Select>
       </label>
     </div>
   );

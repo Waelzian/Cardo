@@ -2,7 +2,7 @@ import { ChevronRight } from "lucide-react";
 import type { PluginMetadataItem } from "@/api/types";
 import { errorMessage } from "@/api";
 import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
-import { EmptyState, Skeleton, StatusBadge } from "@/components/ui/Feedback";
+import { EmptyState, StatusBadge, TableSkeleton } from "@/components/ui/Feedback";
 import { Input } from "@/components/ui/FormControls";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
@@ -24,7 +24,7 @@ export function PluginMetadataTable({ items, filtered, search, onSearch, loading
   const configured = items.filter((item) => item.values !== null).length;
 
   if (loading) {
-    return <Skeleton label={t("common.loading")} lines={4} />;
+    return <TableSkeleton label={t("common.loading")} columns={4} rows={5} />;
   }
 
   if (error) {

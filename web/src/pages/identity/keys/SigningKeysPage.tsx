@@ -7,7 +7,7 @@ import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
 import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { EmptyState, Skeleton, StatusBadge } from "@/components/ui/Feedback";
+import { EmptyState, StatusBadge, TableSkeleton } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -97,7 +97,7 @@ export function SigningKeysPage() {
           <Button size="small" onClick={() => { void keys.refetch(); }}>{t("common.retry")}</Button>
         </div>
       ) : keys.isLoading ? (
-        <Skeleton label={t("common.loading")} lines={3} />
+        <TableSkeleton label={t("common.loading")} columns={4} rows={4} />
       ) : all.length === 0 ? (
         <EmptyState title={t("keys.empty")} />
       ) : (

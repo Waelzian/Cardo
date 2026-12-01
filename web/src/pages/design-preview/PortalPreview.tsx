@@ -4,7 +4,7 @@ import { BrandLogo } from "@/components/brand/BrandLogo";
 import { FocusTask } from "@/components/portal/FocusTask";
 import { LanguageToggle } from "@/components/shell/LanguageToggle";
 import { Button } from "@/components/ui/Button";
-import { FormField, Input } from "@/components/ui/FormControls";
+import { FormField, Input, Radio } from "@/components/ui/FormControls";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { PreviewCopy } from "./copy";
 
@@ -41,7 +41,13 @@ export function PortalPreview({ copy }: { copy: PreviewCopy }) {
     },
     choose: {
       title: copy.choose, description: copy.portalIntro,
-      content: <div className="preview-account"><strong>demo.employee</strong><span>{copy.organization}</span></div>,
+      content: (
+        <div className="preview-account">
+          <Radio name="preview-account" defaultChecked aria-label={copy.organization} />
+          <span className="preview-account-mark" aria-hidden="true">DE</span>
+          <span className="preview-account-record"><strong>demo.employee</strong><span>{copy.organization}</span></span>
+        </div>
+      ),
       actions: <>{next(copy.useAccount, "consent")}{back(copy.otherAccount, "login")}</>,
     },
     consent: {

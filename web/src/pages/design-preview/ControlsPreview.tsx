@@ -2,7 +2,7 @@ import { useState } from "react";
 import { WorkspaceFields, WorkspaceHeading, WorkspaceSection } from "@/components/layout/FocusWorkspace";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { EmptyState, Skeleton, StatusBadge } from "@/components/ui/Feedback";
+import { EmptyState, FormSkeleton, StatusBadge, SummarySkeleton, TableSkeleton } from "@/components/ui/Feedback";
 import { Checkbox, FormField, Input, Radio, Switch, Textarea } from "@/components/ui/FormControls";
 import type { PreviewCopy } from "./copy";
 
@@ -51,8 +51,21 @@ export function ControlsPreview({ copy }: { copy: PreviewCopy }) {
         </div>
         <div className="preview-control-feedback">
           <EmptyState title={copy.empty} description={copy.emptyDescription} />
-          <Skeleton label={copy.loading} lines={3} />
         </div>
+      </WorkspaceSection>
+      <WorkspaceSection title={copy.skeletons}>
+        <div className="preview-skeleton-grid">
+          <div>
+            <p className="preview-skeleton-label">{copy.summaryLoading}</p>
+            <SummarySkeleton label={copy.summaryLoading} cells={3} />
+          </div>
+          <div>
+            <p className="preview-skeleton-label">{copy.formLoading}</p>
+            <FormSkeleton label={copy.formLoading} fields={2} columns={1} />
+          </div>
+        </div>
+        <p className="preview-skeleton-label">{copy.tableLoading}</p>
+        <TableSkeleton label={copy.tableLoading} columns={4} rows={3} />
       </WorkspaceSection>
       {confirmOpen && <ConfirmDialog title={copy.confirmation} message={copy.confirmExplanation} confirmLabel={copy.confirm}
         onClose={() => setConfirmOpen(false)} onConfirm={() => { setConfirmOpen(false); setConfirmed(true); }} />}

@@ -51,6 +51,7 @@
   --f-success: #9ddaa8;
   --f-info: #acccfb;
   --f-font: "Geist Variable", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif;
+  --f-font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   --f-text-caption: 0.75rem;
   --f-text-dense: 0.8125rem;
   --f-text-control: 0.9375rem;
@@ -59,6 +60,15 @@
   --f-text-heading: 1.625rem;
   --f-text-task: 2.5rem;
   --f-text-task-narrow: 2rem;
+  --f-weight-regular: 400;
+  --f-weight-medium: 500;
+  --f-weight-strong: 600;
+  --f-leading-tight: 1.15;
+  --f-leading-ui: 1.5;
+  --f-leading-prose: 1.6;
+  /* 拉丁文用负字距收紧大标题；中文由 :lang(zh) 覆盖为零。 */
+  --f-tracking-heading: -0.02em;
+  --f-tracking-display: -0.025em;
   --f-space-1: 4px;
   --f-space-2: 8px;
   --f-space-3: 12px;
@@ -70,6 +80,9 @@
   --f-row: 44px;
   --f-radius: 2px;
   --f-radius-panel: 8px;
+  --f-duration-fast: 120ms;
   --f-duration: 180ms;
+  --f-duration-slow: 240ms;
+  --f-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --f-shadow-overlay: 0 16px 40px rgb(0 0 0 / 40%);
 }

@@ -4,7 +4,7 @@ import { accountApi, errorMessage } from "@/api";
 import type { AuthorizedClient } from "@/api/types";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { EmptyState, Skeleton, StatusBadge } from "@/components/ui/Feedback";
+import { EmptyState, ListSkeleton, StatusBadge } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
@@ -37,7 +37,7 @@ export function AuthorizationsPage() {
   });
 
   if (authorizations.isLoading) {
-    return <Skeleton label={t("common.loading")} lines={4} />;
+    return <ListSkeleton label={t("common.loading")} rows={5} />;
   }
 
   if (authorizations.isError && !authorizations.data) {

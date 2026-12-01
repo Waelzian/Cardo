@@ -7,7 +7,7 @@ import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
 import { Pagination } from "@/components/layout/Pagination";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { Skeleton } from "@/components/ui/Feedback";
+import { DetailSkeleton, SummarySkeleton } from "@/components/ui/Feedback";
 import { Input } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -114,7 +114,7 @@ export function UpstreamsPage() {
     return (
       <div className="identity-workspace">
         <WorkspaceHeading title={t("gateway.upstreams.title")} description={t("gateway.upstreams.subtitle")} />
-        {scope.loading ? <Skeleton label={t("common.loading")} /> : <GatewayScopeEmpty />}
+        {scope.loading ? <SummarySkeleton label={t("common.loading")} cells={2} /> : <GatewayScopeEmpty />}
       </div>
     );
   }
@@ -153,7 +153,7 @@ export function UpstreamsPage() {
             onEditDestination={(destination) => setDestinationForm({ destination })}
             onDeleteDestination={(destination) => setConfirm({ kind: "destination", destination })}
           />
-        ) : <Skeleton label={t("common.loading")} />
+        ) : <DetailSkeleton label={t("common.loading")} />
       ) : (
         <>
           <WorkspaceHeading

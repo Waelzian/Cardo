@@ -34,11 +34,17 @@
   font-size: 0.875rem;
   line-height: 1.35;
   text-decoration: none;
-  transition: background-color var(--f-duration) ease-out, color var(--f-duration) ease-out;
+  transition: background-color var(--f-duration) var(--f-ease),
+    border-color var(--f-duration) var(--f-ease),
+    color var(--f-duration) var(--f-ease);
 }
 
 .shell-rail a svg {
   flex: none;
+}
+
+.shell-rail a:focus-visible {
+  outline-offset: -2px;
 }
 
 .shell-rail a:hover {
@@ -50,7 +56,7 @@
   border-inline-start-color: var(--f-accent);
   background: var(--f-panel);
   color: var(--f-accent);
-  font-weight: 600;
+  font-weight: var(--f-weight-strong);
 }
 
 .shell--compact .shell-rail a {

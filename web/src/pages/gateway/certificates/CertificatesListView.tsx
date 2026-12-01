@@ -4,7 +4,7 @@ import type { GatewayCertificate } from "@/api/types";
 import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
 import { Pagination } from "@/components/layout/Pagination";
 import { Button } from "@/components/ui/Button";
-import { Skeleton } from "@/components/ui/Feedback";
+import { TableSkeleton } from "@/components/ui/Feedback";
 import { Input, Select } from "@/components/ui/FormControls";
 import { useI18n } from "@/i18n/I18nProvider";
 import { CertificatesTable } from "./CertificatesTable";
@@ -111,7 +111,7 @@ export function CertificatesListView({
             <Button size="small" onClick={onRetry}>{t("common.retry")}</Button>
           </div>
         ) : loading && rows.length === 0 ? (
-          <Skeleton label={t("common.loading")} lines={4} />
+          <TableSkeleton label={t("common.loading")} columns={6} rows={5} />
         ) : (
           <CertificatesTable rows={rows} onSelect={onSelect} />
         )}

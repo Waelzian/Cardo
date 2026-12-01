@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage, usersApi } from "@/api";
 import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
 import { Button } from "@/components/ui/Button";
-import { EmptyState, Skeleton } from "@/components/ui/Feedback";
+import { EmptyState, TableSkeleton } from "@/components/ui/Feedback";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -72,7 +72,7 @@ export function UserSessionsDialog({ userId, userName, canRevoke, onClose }: Pro
       footer={<Button variant="quiet" onClick={onClose}>{t("common.close")}</Button>}
     >
       {sessions.isLoading ? (
-        <Skeleton label={t("common.loading")} lines={4} />
+        <TableSkeleton label={t("common.loading")} columns={4} rows={4} />
       ) : sessions.isError ? (
         <div className="f-load-error" role="alert">
           <p>{t("common.loadFailed")}</p>

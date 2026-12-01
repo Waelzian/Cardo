@@ -4,7 +4,7 @@ import { deploymentsApi, errorMessage } from "@/api";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/FormControls";
-import { Skeleton } from "@/components/ui/Feedback";
+import { TableSkeleton } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 
@@ -113,7 +113,7 @@ export function ResourceBrowserDialog({
         </div>
 
         {list.isLoading ? (
-          <Skeleton label={t("common.loading")} lines={4} />
+          <TableSkeleton label={t("common.loading")} columns={4} rows={4} />
         ) : list.isError ? (
           <p className="f-notice f-notice--danger" role="alert">{errorMessage(list.error)}</p>
         ) : (
@@ -161,7 +161,7 @@ export function ResourceBrowserDialog({
 
         {selected ? (
           detail.isLoading ? (
-            <Skeleton label={t("common.loading")} lines={3} />
+            <TableSkeleton label={t("common.loading")} columns={3} rows={3} />
           ) : detail.isError ? (
             <p className="f-notice f-notice--danger" role="alert">{errorMessage(detail.error)}</p>
           ) : detail.data ? (

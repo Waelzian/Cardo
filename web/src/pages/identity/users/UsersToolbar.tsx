@@ -27,7 +27,9 @@ export function UsersToolbar({ search, groupId, groups, total, onSearch, onGroup
         <option value="all">{t("users.groupAll")}</option>
         {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
       </Select>
-      <span className="identity-toolbar-count">{total} {t("users.results")}</span>
+      <span className="identity-toolbar-count">
+        {total} {t(total === 1 ? "users.resultsOne" : "users.results")}
+      </span>
       <Button size="small" variant="quiet" onClick={onExport} disabled={total === 0}>
         {t("common.download")}
       </Button>

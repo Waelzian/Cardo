@@ -9,7 +9,7 @@ import type {
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { CopyButton } from "@/components/ui/CopyButton";
-import { Skeleton, StatusBadge } from "@/components/ui/Feedback";
+import { ListSkeleton, StatusBadge } from "@/components/ui/Feedback";
 import { FormField, Input, Select } from "@/components/ui/FormControls";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
@@ -116,7 +116,7 @@ export function CredentialsDialog({ consumer, canWrite, onClose }: {
           <>
             <h3 className="f-permission-title">{t("gateway.consumers.createCredential")}</h3>
             {catalog.isLoading ? (
-              <Skeleton label={t("common.loading")} lines={3} />
+              <ListSkeleton label={t("common.loading")} rows={3} />
             ) : credentialTypes.length === 0 ? (
               <p className="f-field__hint">{t("gateway.consumers.credentialTypeUnavailable")}</p>
             ) : (
@@ -168,7 +168,7 @@ export function CredentialsDialog({ consumer, canWrite, onClose }: {
 
         <h3 className="f-permission-title">{t("gateway.consumers.credentials")}</h3>
         {credentials.isLoading ? (
-          <Skeleton label={t("common.loading")} lines={3} />
+          <ListSkeleton label={t("common.loading")} rows={3} />
         ) : (credentials.data ?? []).length === 0 ? (
           <p>{t("gateway.consumers.credentialsEmpty")}</p>
         ) : (

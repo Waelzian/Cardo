@@ -6,7 +6,7 @@ import { ResourceTable, type ResourceColumn } from "@/components/layout/Resource
 import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { EmptyState, Skeleton, StatusBadge } from "@/components/ui/Feedback";
+import { EmptyState, StatusBadge, TableSkeleton } from "@/components/ui/Feedback";
 import { Input } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useSession } from "@/hooks/session";
@@ -118,7 +118,7 @@ export function ScopesPage() {
           <Button size="small" onClick={() => { void scopes.refetch(); }}>{t("common.retry")}</Button>
         </div>
       ) : scopes.isLoading ? (
-        <Skeleton label={t("common.loading")} lines={4} />
+        <TableSkeleton label={t("common.loading")} columns={4} rows={5} />
       ) : rows.length === 0 ? (
         <EmptyState title={t("scopes.empty")} />
       ) : (

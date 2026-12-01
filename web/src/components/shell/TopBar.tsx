@@ -11,7 +11,7 @@ import { LanguageToggle } from "./LanguageToggle";
 import "./TopBar.css";
 
 const titles: Record<string, { section: MessageKey; page: MessageKey }> = {
-  "/overview": { section: "nav.primary", page: "nav.overview" },
+  "/overview": { section: "nav.product", page: "nav.overview" },
   "/gateway/environments": { section: "nav.gateway", page: "nav.gatewayEnvironments" },
   "/gateway/applications": { section: "nav.gateway", page: "nav.gatewayApplications" },
   "/gateway/routes": { section: "nav.gateway", page: "nav.gatewayRoutes" },
@@ -45,7 +45,7 @@ export function TopBar() {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
-  const crumb = titles[pathname] ?? { section: "nav.primary", page: "nav.overview" };
+  const crumb = titles[pathname] ?? { section: "nav.product", page: "notFound.title" };
   const canSearch = hasPermission(user, "users.read");
   const isGateway = pathname.startsWith("/gateway");
 

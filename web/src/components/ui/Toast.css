@@ -21,10 +21,10 @@
   color: var(--f-ink);
   font-family: var(--f-font);
   font-size: var(--f-text-dense);
-  line-height: 1.5;
+  line-height: var(--f-leading-ui);
   box-shadow: var(--f-shadow-overlay);
   pointer-events: auto;
-  animation: toast-in var(--f-duration) ease-out both;
+  animation: toast-in var(--f-duration-slow) var(--f-ease) both;
 }
 
 @keyframes toast-in {

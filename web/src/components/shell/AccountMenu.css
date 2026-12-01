@@ -15,11 +15,22 @@
   border-radius: var(--f-radius);
   background: transparent;
   color: var(--f-ink);
+  transition: background-color var(--f-duration) var(--f-ease),
+    border-color var(--f-duration) var(--f-ease);
 }
 
 .shell-account-trigger:hover,
 .shell-account-trigger[aria-expanded="true"] {
   background: var(--f-panel);
+  border-color: var(--f-line);
+}
+
+.shell-account-trigger > svg {
+  transition: transform var(--f-duration) var(--f-ease);
+}
+
+.shell-account-trigger[aria-expanded="true"] > svg {
+  transform: rotate(180deg);
 }
 
 .shell-account-avatar {
@@ -55,6 +66,18 @@
   border-radius: var(--f-radius);
   background: var(--f-panel);
   box-shadow: 0 12px 32px rgb(0 0 0 / 32%);
+  animation: shell-account-in var(--f-duration-fast) var(--f-ease) both;
+}
+
+@keyframes shell-account-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell-account-popup { animation: none; }
 }
 
 .shell-account-heading {

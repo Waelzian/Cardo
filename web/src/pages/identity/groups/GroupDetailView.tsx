@@ -2,7 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import type { Group, RoleRef } from "@/api/types";
 import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
 import { Button } from "@/components/ui/Button";
-import { Skeleton } from "@/components/ui/Feedback";
+import { ListSkeleton } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
 
@@ -57,7 +57,7 @@ export function GroupDetailView({ group, roles, rolesLoading, canWrite, onBack, 
       <section className="identity-subsection" aria-labelledby="group-roles">
         <h2 id="group-roles">{t("groups.roleCount")}</h2>
         {rolesLoading ? (
-          <Skeleton label={t("common.loading")} lines={2} />
+          <ListSkeleton label={t("common.loading")} rows={2} />
         ) : roles && roles.length > 0 ? (
           <ul className="identity-list">
             {roles.map((role) => (

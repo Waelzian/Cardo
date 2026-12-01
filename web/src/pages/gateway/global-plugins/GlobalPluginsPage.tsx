@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, errorMessage, globalPluginsApi, pluginMetadataApi } from "@/api";
 import { WorkspaceHeading, WorkspaceSection } from "@/components/layout/FocusWorkspace";
 import { Button } from "@/components/ui/Button";
-import { EmptyState, Skeleton, StatusBadge } from "@/components/ui/Feedback";
+import { EmptyState, ListSkeleton, StatusBadge, SummarySkeleton } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
 import { useSession } from "@/hooks/session";
@@ -137,7 +137,7 @@ export function GlobalPluginsPage() {
           canWrite={canWrite}
         />
       ) : !scope.depId ? (
-        scope.loading ? <Skeleton label={t("common.loading")} /> : <GatewayScopeEmpty />
+        scope.loading ? <SummarySkeleton label={t("common.loading")} cells={2} /> : <GatewayScopeEmpty />
       ) : (
         <>
           <div className="identity-toolbar">
@@ -154,7 +154,7 @@ export function GlobalPluginsPage() {
               <Button size="small" onClick={() => { void global.refetch(); }}>{t("common.retry")}</Button>
             </div>
           ) : !loaded || pluginsLoading ? (
-            <Skeleton label={t("common.loading")} lines={5} />
+            <ListSkeleton label={t("common.loading")} rows={5} />
           ) : canWrite ? (
             <div>
               <PluginEditor

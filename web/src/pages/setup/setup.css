@@ -10,14 +10,19 @@
 .setup-heading h1 {
   margin: 0;
   font-size: var(--f-text-heading);
-  line-height: 1.15;
-  letter-spacing: -0.03em;
+  font-weight: var(--f-weight-strong);
+  line-height: var(--f-leading-tight);
+  letter-spacing: var(--f-tracking-heading);
+  text-wrap: balance;
 }
 
 .setup-heading p {
   margin: var(--f-space-2) 0 0;
+  max-inline-size: 65ch;
   color: var(--f-muted);
   font-size: var(--f-text-control);
+  line-height: var(--f-leading-prose);
+  text-wrap: pretty;
 }
 
 .f-steps {
@@ -36,7 +41,7 @@
   gap: var(--f-space-2);
   color: var(--f-muted);
   font-size: var(--f-text-control);
-  font-weight: 600;
+  font-weight: var(--f-weight-strong);
 }
 
 .f-steps li + li::before {

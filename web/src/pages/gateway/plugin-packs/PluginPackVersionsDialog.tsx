@@ -5,7 +5,7 @@ import { errorMessage, pluginPacksApi } from "@/api";
 import type { PluginPack } from "@/api/types";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
-import { Skeleton } from "@/components/ui/Feedback";
+import { TableSkeleton } from "@/components/ui/Feedback";
 import { useToast } from "@/components/ui/Toast";
 import { useDeploymentScope } from "@/hooks/deploymentScope";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -106,7 +106,7 @@ export function PluginPackVersionsDialog({
         {error ? <p className="f-notice f-notice--danger" role="alert">{error}</p> : null}
 
         {versions.isLoading ? (
-          <Skeleton label={t("common.loading")} lines={3} />
+          <TableSkeleton label={t("common.loading")} columns={4} rows={3} />
         ) : versions.isError ? (
           <p className="f-notice f-notice--danger" role="alert">{errorMessage(versions.error)}</p>
         ) : items.length === 0 ? (

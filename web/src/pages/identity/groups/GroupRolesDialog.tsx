@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { errorMessage, groupsApi, rolesApi } from "@/api";
 import type { Group } from "@/api/types";
 import { Button } from "@/components/ui/Button";
-import { Skeleton } from "@/components/ui/Feedback";
+import { TableSkeleton } from "@/components/ui/Feedback";
 import { Checkbox, CheckboxGroup } from "@/components/ui/FormControls";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
@@ -62,7 +62,7 @@ export function GroupRolesDialog({ group, onClose }: Props) {
       }
     >
       {loading ? (
-        <Skeleton label={t("common.loading")} lines={4} />
+        <TableSkeleton label={t("common.loading")} columns={3} rows={4} />
       ) : (
         <CheckboxGroup legend={t("users.roles")}>
           {(roles.data ?? []).map((role) => (

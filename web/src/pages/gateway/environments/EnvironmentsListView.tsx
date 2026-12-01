@@ -2,7 +2,7 @@ import { Plus } from "lucide-react";
 import type { DeploymentSummary, GatewayEnvironment } from "@/api/types";
 import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
 import { Button } from "@/components/ui/Button";
-import { Skeleton } from "@/components/ui/Feedback";
+import { TableSkeleton } from "@/components/ui/Feedback";
 import { FocusTabs } from "@/components/ui/FocusTabs";
 import { useI18n } from "@/i18n/I18nProvider";
 import { DeploymentsTable } from "./DeploymentsTable";
@@ -69,7 +69,7 @@ export function EnvironmentsListView({
           <p>{t("common.loadFailed")}</p>
         </div>
       ) : loading && environmentCount === 0 ? (
-        <Skeleton label={t("common.loading")} lines={4} />
+        <TableSkeleton label={t("common.loading")} columns={5} rows={5} />
       ) : tab === "environments" ? (
         <EnvironmentsTable rows={environments} onSelect={onOpenEnvironment} />
       ) : (
