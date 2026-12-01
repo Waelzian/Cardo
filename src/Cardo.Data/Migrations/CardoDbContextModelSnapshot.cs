@@ -4216,6 +4216,115 @@ namespace Cardo.Data.Migrations
                     b.ToTable("agent_certificates", "server");
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.ServerCommand", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("action");
+
+                    b.Property<bool>("ApprovalRequired")
+                        .HasColumnType("boolean")
+                        .HasColumnName("approval_required");
+
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("approved_at");
+
+                    b.Property<string>("ApprovedByName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("approved_by_name");
+
+                    b.Property<Guid?>("ApprovedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("approved_by_user_id");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("text")
+                        .HasColumnName("error");
+
+                    b.Property<int?>("ExitCode")
+                        .HasColumnType("integer")
+                        .HasColumnName("exit_code");
+
+                    b.Property<string>("Output")
+                        .HasColumnType("text")
+                        .HasColumnName("output");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<string>("RequestedByName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("requested_by_name");
+
+                    b.Property<Guid?>("RequestedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by_user_id");
+
+                    b.Property<Guid>("ServerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("server_id");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("target");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_server_commands");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_server_commands_status");
+
+                    b.HasIndex("ServerId", "RequestedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_server_commands_server_id_requested_at");
+
+                    b.ToTable("server_commands", "server", t =>
+                        {
+                            t.HasCheckConstraint("ck_server_commands_status", "status IN ('pending_approval', 'queued', 'running', 'succeeded', 'failed', 'rejected')");
+                        });
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.ServerEnrollmentToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4263,6 +4372,84 @@ namespace Cardo.Data.Migrations
                         .HasDatabaseName("ix_server_agent_enrollment_tokens_token_hash");
 
                     b.ToTable("agent_enrollment_tokens", "server");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.ServerFileTransfer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("direction");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("text")
+                        .HasColumnName("error");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("path");
+
+                    b.Property<string>("RequestedByName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("requested_by_name");
+
+                    b.Property<Guid?>("RequestedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by_user_id");
+
+                    b.Property<Guid>("ServerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("server_id");
+
+                    b.Property<string>("Sha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("sha256");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_server_file_transfers");
+
+                    b.HasIndex("ServerId", "StartedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_server_file_transfers_server_id_started_at");
+
+                    b.ToTable("file_transfers", "server", t =>
+                        {
+                            t.HasCheckConstraint("ck_server_file_transfers_direction", "direction IN ('upload', 'download', 'operation')");
+                        });
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.ServerNode", b =>
@@ -4352,6 +4539,89 @@ namespace Cardo.Data.Migrations
                     b.ToTable("servers", "server", t =>
                         {
                             t.HasCheckConstraint("ck_servers_status", "status IN ('active', 'disabled')");
+                        });
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.ServerTerminalSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("BytesRecorded")
+                        .HasColumnType("bigint")
+                        .HasColumnName("bytes_recorded");
+
+                    b.Property<int>("Cols")
+                        .HasColumnType("integer")
+                        .HasColumnName("cols");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<string>("LastError")
+                        .HasColumnType("text")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateTimeOffset>("OpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at");
+
+                    b.Property<string>("OpenedByName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("opened_by_name");
+
+                    b.Property<Guid?>("OpenedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("opened_by_user_id");
+
+                    b.Property<string>("RecordingSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("recording_sha256");
+
+                    b.Property<int>("Rows")
+                        .HasColumnType("integer")
+                        .HasColumnName("rows");
+
+                    b.Property<Guid>("ServerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("server_id");
+
+                    b.Property<string>("Shell")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("shell");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_server_terminal_sessions");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_server_terminal_sessions_status");
+
+                    b.HasIndex("ServerId", "OpenedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_server_terminal_sessions_server_id_opened_at");
+
+                    b.ToTable("terminal_sessions", "server", t =>
+                        {
+                            t.HasCheckConstraint("ck_server_terminal_sessions_status", "status IN ('open', 'closed')");
                         });
                 });
 
@@ -5338,6 +5608,18 @@ namespace Cardo.Data.Migrations
                     b.Navigation("Server");
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.ServerCommand", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.ServerNode", "Server")
+                        .WithMany()
+                        .HasForeignKey("ServerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_server_commands_servers_server_id");
+
+                    b.Navigation("Server");
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.ServerEnrollmentToken", b =>
                 {
                     b.HasOne("Cardo.Data.Entities.ServerNode", "Server")
@@ -5346,6 +5628,18 @@ namespace Cardo.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_agent_enrollment_tokens_servers_server_id");
+
+                    b.Navigation("Server");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.ServerFileTransfer", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.ServerNode", "Server")
+                        .WithMany()
+                        .HasForeignKey("ServerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_file_transfers_servers_server_id");
 
                     b.Navigation("Server");
                 });
@@ -5359,6 +5653,18 @@ namespace Cardo.Data.Migrations
                         .HasConstraintName("fk_servers_control_environments_environment_id");
 
                     b.Navigation("Environment");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.ServerTerminalSession", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.ServerNode", "Server")
+                        .WithMany()
+                        .HasForeignKey("ServerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_terminal_sessions_servers_server_id");
+
+                    b.Navigation("Server");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.SnapshotResource", b =>

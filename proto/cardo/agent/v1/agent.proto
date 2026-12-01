@@ -5,11 +5,12 @@ package cardo.agent.v1;
 option csharp_namespace = "Cardo.Agent.V1";
 option go_package = "cardo-agent/internal/proto/agentv1;agentv1";
 
-// 面板与服务器代理之间的控制通道。M3-A 只包含遥测上报与证书续期；
-// Session 双向流（命令/终端/文件）在 M3-B 追加。
+// 面板与服务器代理之间的控制通道。
+// ReportTelemetry 保持只读观测；Session 双向流承载命令、服务/容器、日志、终端与文件。
 service AgentControl {
   rpc ReportTelemetry (TelemetryReport) returns (TelemetryAck);
   rpc RenewCertificate (RenewCertificateRequest) returns (RenewCertificateResponse);
+  rpc Session (stream AgentMessage) returns (stream ServerMessage);
 }
 
 message TelemetryReport {
@@ -52,4 +53,205 @@ message RenewCertificateResponse {
   string certificate_pem = 1;
   string ca_pem = 2;
   int64 expires_at_unix = 3;
+}
+
+// ---- Session 双向流 ----
+
+message AgentMessage {
+  string server_id = 1;
+  int64 sent_at_unix = 2;
+  oneof payload {
+    SessionHello hello = 10;
+    InventorySnapshot inventory = 11;
+    CommandResult command_result = 12;
+    ContainerLogsChunk container_logs = 13;
+    TerminalOutput terminal_output = 14;
+    TerminalClosed terminal_closed = 15;
+    FileListResult file_list = 16;
+    FileChunk file_chunk = 17;
+    FileOpResult file_op = 18;
+  }
+}
+
+message ServerMessage {
+  oneof payload {
+    SessionAck ack = 1;
+    RefreshInventory refresh_inventory = 2;
+    ExecuteCommand execute_command = 3;
+    FetchContainerLogs fetch_container_logs = 4;
+    TerminalOpen terminal_open = 5;
+    TerminalInput terminal_input = 6;
+    TerminalResize terminal_resize = 7;
+    TerminalClose terminal_close = 8;
+    FileListRequest file_list_request = 9;
+    FileDownloadRequest file_download_request = 10;
+    FileUploadChunk file_upload_chunk = 11;
+    FileOpRequest file_op_request = 12;
+  }
+}
+
+message SessionHello {
+  string agent_version = 1;
+  string os = 2;
+  string arch = 3;
+  repeated string capabilities = 4;
+}
+
+message SessionAck {
+  int64 server_time_unix = 1;
+  bool read_only = 2;
+  repeated string allowed_roots = 3;
+}
+
+message RefreshInventory {
+  string request_id = 1;
+}
+
+message ServiceInfo {
+  string name = 1;
+  string display_name = 2;
+  string status = 3;
+  string description = 4;
+}
+
+message ContainerInfo {
+  string id = 1;
+  string name = 2;
+  string image = 3;
+  string state = 4;
+  string status = 5;
+  string created_at = 6;
+}
+
+message InventorySnapshot {
+  string request_id = 1;
+  int64 collected_at_unix = 2;
+  repeated ServiceInfo services = 3;
+  repeated ContainerInfo containers = 4;
+  string error = 5;
+}
+
+message ExecuteCommand {
+  string command_id = 1;
+  string action = 2;
+  string target = 3;
+  string approval_id = 4;
+  string audit_id = 5;
+}
+
+message CommandResult {
+  string command_id = 1;
+  bool success = 2;
+  string output = 3;
+  string error = 4;
+  int32 exit_code = 5;
+  int64 completed_at_unix = 6;
+}
+
+message FetchContainerLogs {
+  string request_id = 1;
+  string container_id = 2;
+  int32 tail_lines = 3;
+}
+
+message ContainerLogsChunk {
+  string request_id = 1;
+  string container_id = 2;
+  string data = 3;
+  bool eof = 4;
+  string error = 5;
+}
+
+message TerminalOpen {
+  string session_id = 1;
+  string shell = 2;
+  int32 cols = 3;
+  int32 rows = 4;
+}
+
+message TerminalInput {
+  string session_id = 1;
+  bytes data = 2;
+}
+
+message TerminalResize {
+  string session_id = 1;
+  int32 cols = 2;
+  int32 rows = 3;
+}
+
+message TerminalClose {
+  string session_id = 1;
+  string reason = 2;
+}
+
+message TerminalOutput {
+  string session_id = 1;
+  bytes data = 2;
+}
+
+message TerminalClosed {
+  string session_id = 1;
+  int32 exit_code = 2;
+  string reason = 3;
+}
+
+message FileEntry {
+  string name = 1;
+  string path = 2;
+  bool is_directory = 3;
+  int64 size = 4;
+  int64 modified_at_unix = 5;
+  string mode = 6;
+}
+
+message FileListRequest {
+  string request_id = 1;
+  string path = 2;
+}
+
+message FileListResult {
+  string request_id = 1;
+  string path = 2;
+  repeated FileEntry entries = 3;
+  string error = 4;
+}
+
+message FileDownloadRequest {
+  string transfer_id = 1;
+  string path = 2;
+  int32 chunk_size = 3;
+}
+
+message FileChunk {
+  string transfer_id = 1;
+  int32 sequence = 2;
+  bytes data = 3;
+  bool eof = 4;
+  string sha256 = 5;
+  int64 total_bytes = 6;
+  string error = 7;
+}
+
+message FileUploadChunk {
+  string transfer_id = 1;
+  int32 sequence = 2;
+  bytes data = 3;
+  bool eof = 4;
+  string path = 5;
+  string expected_sha256 = 6;
+}
+
+message FileOpRequest {
+  string request_id = 1;
+  string operation = 2;
+  string path = 3;
+  string destination = 4;
+  bool recursive = 5;
+}
+
+message FileOpResult {
+  string request_id = 1;
+  bool success = 2;
+  string error = 3;
 }

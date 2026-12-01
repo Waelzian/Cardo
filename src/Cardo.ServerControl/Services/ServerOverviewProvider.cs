@@ -1,4 +1,5 @@
 using Cardo.Data;
+using Cardo.Data.Entities;
 using Cardo.ServerControl.Stores;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
@@ -7,7 +8,7 @@ using Cardo.ServerControl.Contracts;
 
 namespace Cardo.ServerControl.Services;
 
-/// <summary>全局概览中的服务器摘要：总数、在线数、离线数与待审批数（M3-A 暂无审批表）。</summary>
+/// <summary>全局概览中的服务器摘要：总数、在线数、离线数与待审批数。</summary>
 public sealed class ServerOverviewProvider(
     CardoDbContext db,
     ServerAgentRuntimeStore runtime,
@@ -30,10 +31,13 @@ public sealed class ServerOverviewProvider(
             => agents.TryGetValue(id, out var agent)
                && agent.LastHeartbeatAt >= offlineAfter);
 
+        var pendingApprovals = await db.ServerCommands
+            .CountAsync(x => x.Status == ServerCommandStatuses.PendingApproval, cancellationToken);
+
         return new ServerOverviewSummary(
             ids.Count,
             online,
             ids.Count - online,
-            PendingApprovals: 0);
+            PendingApprovals: pendingApprovals);
     }
 }

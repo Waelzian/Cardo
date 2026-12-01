@@ -1,0 +1,144 @@
+using System.Security.Claims;
+using Cardo.Data;
+using Cardo.Data.Entities;
+using Cardo.Platform.Security;
+using Cardo.ServerControl.Contracts;
+using Cardo.ServerControl.Infrastructure;
+using Cardo.ServerControl.Services;
+using Cardo.Shared;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace Cardo.ServerControl.Endpoints;
+
+/// <summary>Web 终端：ticket 签发、WebSocket 桥接、会话列表与录制回放。</summary>
+public static class ServerTerminalEndpoints
+{
+    private static readonly string Read = PermissionPolicies.For(CardoPermissions.ServersRead);
+    private static readonly string Terminal = PermissionPolicies.For(CardoPermissions.ServersTerminal);
+
+    public static void MapServerTerminalEndpoints(this IEndpointRouteBuilder app)
+    {
+        var servers = app.MapGroup("/api/servers");
+
+        servers.MapPost("/{id:guid}/terminal-sessions", CreateAsync)
+            .RequireAuthorization(Terminal)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+
+        servers.MapGet("/{id:guid}/terminal-sessions", ListAsync).RequireAuthorization(Read);
+
+        servers.MapGet("/{id:guid}/terminal-sessions/{sid:guid}/recording", GetRecordingAsync)
+            .RequireAuthorization(Read);
+
+        servers.MapGet("/{id:guid}/terminal-sessions/{sid:guid}/ws", WebSocketAsync)
+            .RequireAuthorization(Terminal);
+    }
+
+    private static async Task<IResult> CreateAsync(
+        Guid id,
+        CreateTerminalSessionRequest request,
+        HttpContext context,
+        TerminalSessionService terminals,
+        CancellationToken cancellationToken)
+        => Results.Ok(await terminals.CreateAsync(
+            id,
+            request,
+            ActorContext.From(context),
+            cancellationToken));
+
+    private static async Task<IResult> ListAsync(
+        Guid id,
+        TerminalSessionService terminals,
+        CancellationToken cancellationToken)
+        => Results.Ok(await terminals.ListAsync(id, cancellationToken));
+
+    private static async Task<IResult> GetRecordingAsync(
+        Guid id,
+        Guid sid,
+        TerminalSessionService terminals,
+        CancellationToken cancellationToken)
+    {
+        var (_, content) = await terminals.GetRecordingAsync(id, sid, cancellationToken);
+        return Results.File(content, "application/x-asciicast", $"{sid:N}.cast");
+    }
+
+    private static async Task WebSocketAsync(
+        Guid id,
+        Guid sid,
+        string? ticket,
+        HttpContext context,
+        TerminalTicketStore tickets,
+        CardoDbContext db,
+        TerminalSocketBridge bridge,
+        IOptions<ServerRecordingOptions> options)
+    {
+        if (!IsOriginAllowed(context, options.Value))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        var value = tickets.Consume(ticket);
+        if (value is null || value.ServerId != id || value.SessionId != sid)
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (value.UserId is not null
+            && (!Guid.TryParse(userId, out var current) || current != value.UserId))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        if (!context.WebSockets.IsWebSocketRequest)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+
+        var session = await db.ServerTerminalSessions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.Id == sid && x.ServerId == id,
+                context.RequestAborted);
+
+        if (session is null)
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        if (session.Status != ServerTerminalStatuses.Open)
+        {
+            context.Response.StatusCode = StatusCodes.Status409Conflict;
+            return;
+        }
+
+        await bridge.RunAsync(context, session, context.RequestAborted);
+    }
+
+    private static bool IsOriginAllowed(HttpContext context, ServerRecordingOptions options)
+    {
+        var origin = context.Request.Headers.Origin.ToString().TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(origin))
+        {
+            return false;
+        }
+
+        var expected = $"{context.Request.Scheme}://{context.Request.Host}";
+        if (string.Equals(origin, expected, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return options.WebSocketAllowedOrigins
+            .Any(item => !string.IsNullOrWhiteSpace(item)
+                         && string.Equals(origin, item.TrimEnd('/'), StringComparison.OrdinalIgnoreCase));
+    }
+}

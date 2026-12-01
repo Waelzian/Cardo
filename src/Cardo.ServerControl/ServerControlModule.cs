@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Cardo.ServerControl;
 
 /// <summary>
-/// 服务器管理面：服务器清单、入网与证书、gRPC 遥测通道。
+/// 服务器管理面：清单、入网与证书、遥测、会话控制、终端与文件。
 /// 认证方案与 gRPC 映射在 Host 装配，本模块只注册业务服务与端点。
 /// </summary>
 public static class ServerControlModule
@@ -22,14 +22,31 @@ public static class ServerControlModule
         IConfiguration configuration)
     {
         services.Configure<ServerOptions>(configuration.GetSection(ServerOptions.SectionName));
+        services.Configure<ServerRecordingOptions>(
+            configuration.GetSection(ServerRecordingOptions.SectionName));
 
         services.AddScoped<ServerAgentRuntimeStore>();
+        services.AddScoped<ServerInventoryStore>();
         services.AddScoped<ServerAgentCertificateService>();
         services.AddScoped<ServerManagementService>();
         services.AddScoped<ServerEnrollmentService>();
         services.AddScoped<ServerTelemetryService>();
+        services.AddScoped<ServerInventoryService>();
+        services.AddScoped<ServerCommandService>();
+        services.AddScoped<ServerCommandDispatcher>();
+        services.AddScoped<ServerContainerLogService>();
+        services.AddScoped<ServerFileService>();
+        services.AddScoped<ServerFileUploadService>();
+        services.AddScoped<ServerFileDownloadService>();
+        services.AddScoped<TerminalSessionService>();
+        services.AddScoped<AgentSessionDispatcher>();
         services.AddScoped<IServerOverviewProvider, ServerOverviewProvider>();
         services.AddScoped<Grpc.AgentControlGrpcService>();
+
+        services.AddSingleton<ServerAgentSessionHub>();
+        services.AddSingleton<TerminalTicketStore>();
+        services.AddSingleton<TerminalRecordingService>();
+        services.AddSingleton<TerminalSocketBridge>();
 
         return services;
     }
@@ -38,6 +55,9 @@ public static class ServerControlModule
     {
         app.MapServerEndpoints();
         app.MapServerAgentEnrollEndpoints();
+        app.MapServerOpsEndpoints();
+        app.MapServerFileEndpoints();
+        app.MapServerTerminalEndpoints();
         return app;
     }
 }

@@ -1,0 +1,147 @@
+//go:build windows
+
+package serveragent
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"golang.org/x/sys/windows/svc"
+	"golang.org/x/sys/windows/svc/mgr"
+)
+
+func listServices(ctx context.Context) ([]serviceEntry, error) {
+	manager, err := mgr.Connect()
+	if err != nil {
+		return nil, fmt.Errorf("连接服务管理器失败: %w", err)
+	}
+	defer manager.Disconnect()
+
+	names, err := manager.ListServices()
+	if err != nil {
+		return nil, fmt.Errorf("列出服务失败: %w", err)
+	}
+
+	services := make([]serviceEntry, 0, len(names))
+	for _, name := range names {
+		if len(services) >= 300 {
+			break
+		}
+
+		entry := serviceEntry{Name: name, Status: "unknown"}
+		service, err := manager.OpenService(name)
+		if err != nil {
+			services = append(services, entry)
+			continue
+		}
+
+		if config, err := service.Config(); err == nil {
+			entry.DisplayName = config.DisplayName
+			entry.Description = config.Description
+		}
+
+		if status, err := service.Query(); err == nil {
+			entry.Status = stateName(status.State)
+		}
+
+		service.Close()
+		services = append(services, entry)
+	}
+
+	return services, nil
+}
+
+func controlService(ctx context.Context, action, name string) (string, error) {
+	manager, err := mgr.Connect()
+	if err != nil {
+		return "", fmt.Errorf("连接服务管理器失败: %w", err)
+	}
+	defer manager.Disconnect()
+
+	service, err := manager.OpenService(name)
+	if err != nil {
+		return "", fmt.Errorf("打开服务 %s 失败: %w", name, err)
+	}
+	defer service.Close()
+
+	switch action {
+	case "start":
+		if err := service.Start(); err != nil {
+			return "", fmt.Errorf("启动服务失败: %w", err)
+		}
+		return "started", nil
+
+	case "stop":
+		if _, err := service.Control(svc.Stop); err != nil {
+			return "", fmt.Errorf("停止服务失败: %w", err)
+		}
+		return waitState(ctx, service, svc.Stopped, "stopped")
+
+	case "restart":
+		status, err := service.Query()
+		if err != nil {
+			return "", err
+		}
+
+		if status.State != svc.Stopped {
+			if _, err := service.Control(svc.Stop); err != nil {
+				return "", fmt.Errorf("停止服务失败: %w", err)
+			}
+			if _, err := waitState(ctx, service, svc.Stopped, "stopped"); err != nil {
+				return "", err
+			}
+		}
+
+		if err := service.Start(); err != nil {
+			return "", fmt.Errorf("启动服务失败: %w", err)
+		}
+		return "restarted", nil
+
+	default:
+		return "", fmt.Errorf("不支持的服务动作: %s", action)
+	}
+}
+
+func waitState(ctx context.Context, service *mgr.Service, target svc.State, label string) (string, error) {
+	deadline := time.Now().Add(20 * time.Second)
+
+	for time.Now().Before(deadline) {
+		status, err := service.Query()
+		if err != nil {
+			return "", err
+		}
+		if status.State == target {
+			return label, nil
+		}
+
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(300 * time.Millisecond):
+		}
+	}
+
+	return "", fmt.Errorf("等待服务进入 %s 状态超时", label)
+}
+
+func stateName(state svc.State) string {
+	switch state {
+	case svc.Stopped:
+		return "inactive"
+	case svc.StartPending:
+		return "activating"
+	case svc.StopPending:
+		return "deactivating"
+	case svc.Running:
+		return "active"
+	case svc.ContinuePending:
+		return "activating"
+	case svc.PausePending:
+		return "deactivating"
+	case svc.Paused:
+		return "paused"
+	default:
+		return "unknown"
+	}
+}

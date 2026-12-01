@@ -6,15 +6,19 @@ using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Grpc.Core;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Logging;
 
 namespace Cardo.ServerControl.Grpc;
 
-/// <summary>服务器代理控制通道：遥测上报与在线证书续期。</summary>
+/// <summary>服务器代理控制通道：遥测、证书续期与 Session 双向流。</summary>
 [Authorize(Policy = CardoDefaults.ServerAgentPolicy)]
 public sealed class AgentControlGrpcService(
     ServerTelemetryService telemetry,
     ServerAgentCertificateService certificates,
-    IClock clock)
+    ServerAgentSessionHub hub,
+    AgentSessionDispatcher dispatcher,
+    IClock clock,
+    ILogger<AgentControlGrpcService> logger)
     : AgentControl.AgentControlBase
 {
     public override async Task<TelemetryAck> ReportTelemetry(
@@ -46,6 +50,75 @@ public sealed class AgentControlGrpcService(
             CaPem = renewed.CaPem,
             ExpiresAtUnix = renewed.ExpiresAt.ToUnixTimeSeconds(),
         };
+    }
+
+    public override async Task Session(
+        IAsyncStreamReader<AgentMessage> requestStream,
+        IServerStreamWriter<ServerMessage> responseStream,
+        ServerCallContext context)
+    {
+        var serverId = ResolveServerId(context, string.Empty);
+        var connection = hub.Register(serverId);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+
+        var pump = Task.Run(
+            () => PumpOutboundAsync(connection, responseStream, linked),
+            CancellationToken.None);
+
+        try
+        {
+            await foreach (var message in requestStream.ReadAllAsync(linked.Token))
+            {
+                if (message.PayloadCase == AgentMessage.PayloadOneofCase.Inventory
+                    && !string.IsNullOrWhiteSpace(message.ServerId)
+                    && (!Guid.TryParse(message.ServerId, out var claimed) || claimed != serverId))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    await dispatcher.DispatchAsync(connection, message, linked.Token);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogWarning(ex, "处理服务器 {ServerId} 的代理消息失败。", serverId);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is RpcException or OperationCanceledException or IOException)
+        {
+            // 客户端断线或流被取消，统一走 finally 清理。
+        }
+        finally
+        {
+            linked.Cancel();
+            hub.Unregister(connection);
+        }
+
+        await pump;
+    }
+
+    private static async Task PumpOutboundAsync(
+        AgentConnection connection,
+        IServerStreamWriter<ServerMessage> writer,
+        CancellationTokenSource linked)
+    {
+        try
+        {
+            await foreach (var message in connection.Outbound.ReadAllAsync(linked.Token))
+            {
+                await writer.WriteAsync(message, linked.Token);
+            }
+        }
+        catch (Exception ex) when (ex is RpcException or OperationCanceledException or IOException)
+        {
+            // 写端失败时主动取消读取端，避免半开连接。
+        }
+        finally
+        {
+            linked.Cancel();
+        }
     }
 
     private static Guid ResolveServerId(ServerCallContext context, string requestServerId)

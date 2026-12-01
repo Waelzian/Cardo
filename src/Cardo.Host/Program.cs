@@ -173,6 +173,7 @@ if (webRoot is not null)
 }
 
 app.UseRouting();
+app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
 app.UseMiddleware<ApiNoStoreMiddleware>();
 app.UseMiddleware<RequestGuardMiddleware>();
 app.UseCors();

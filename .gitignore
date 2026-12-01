@@ -6,6 +6,9 @@
 # dotenv files
 .env
 
+# 服务器终端 asciicast 录制（运行时产物）
+recordings/
+
 # User-specific files
 *.rsuser
 *.suo

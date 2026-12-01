@@ -21,17 +21,19 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	AgentControl_ReportTelemetry_FullMethodName  = "/cardo.agent.v1.AgentControl/ReportTelemetry"
 	AgentControl_RenewCertificate_FullMethodName = "/cardo.agent.v1.AgentControl/RenewCertificate"
+	AgentControl_Session_FullMethodName          = "/cardo.agent.v1.AgentControl/Session"
 )
 
 // AgentControlClient is the client API for AgentControl service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// 面板与服务器代理之间的控制通道。M3-A 只包含遥测上报与证书续期；
-// Session 双向流（命令/终端/文件）在 M3-B 追加。
+// 面板与服务器代理之间的控制通道。
+// ReportTelemetry 保持只读观测；Session 双向流承载命令、服务/容器、日志、终端与文件。
 type AgentControlClient interface {
 	ReportTelemetry(ctx context.Context, in *TelemetryReport, opts ...grpc.CallOption) (*TelemetryAck, error)
 	RenewCertificate(ctx context.Context, in *RenewCertificateRequest, opts ...grpc.CallOption) (*RenewCertificateResponse, error)
+	Session(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[AgentMessage, ServerMessage], error)
 }
 
 type agentControlClient struct {
@@ -62,15 +64,29 @@ func (c *agentControlClient) RenewCertificate(ctx context.Context, in *RenewCert
 	return out, nil
 }
 
+func (c *agentControlClient) Session(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[AgentMessage, ServerMessage], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &AgentControl_ServiceDesc.Streams[0], AgentControl_Session_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[AgentMessage, ServerMessage]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentControl_SessionClient = grpc.BidiStreamingClient[AgentMessage, ServerMessage]
+
 // AgentControlServer is the server API for AgentControl service.
 // All implementations must embed UnimplementedAgentControlServer
 // for forward compatibility.
 //
-// 面板与服务器代理之间的控制通道。M3-A 只包含遥测上报与证书续期；
-// Session 双向流（命令/终端/文件）在 M3-B 追加。
+// 面板与服务器代理之间的控制通道。
+// ReportTelemetry 保持只读观测；Session 双向流承载命令、服务/容器、日志、终端与文件。
 type AgentControlServer interface {
 	ReportTelemetry(context.Context, *TelemetryReport) (*TelemetryAck, error)
 	RenewCertificate(context.Context, *RenewCertificateRequest) (*RenewCertificateResponse, error)
+	Session(grpc.BidiStreamingServer[AgentMessage, ServerMessage]) error
 	mustEmbedUnimplementedAgentControlServer()
 }
 
@@ -86,6 +102,9 @@ func (UnimplementedAgentControlServer) ReportTelemetry(context.Context, *Telemet
 }
 func (UnimplementedAgentControlServer) RenewCertificate(context.Context, *RenewCertificateRequest) (*RenewCertificateResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RenewCertificate not implemented")
+}
+func (UnimplementedAgentControlServer) Session(grpc.BidiStreamingServer[AgentMessage, ServerMessage]) error {
+	return status.Errorf(codes.Unimplemented, "method Session not implemented")
 }
 func (UnimplementedAgentControlServer) mustEmbedUnimplementedAgentControlServer() {}
 func (UnimplementedAgentControlServer) testEmbeddedByValue()                      {}
@@ -144,6 +163,13 @@ func _AgentControl_RenewCertificate_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentControl_Session_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(AgentControlServer).Session(&grpc.GenericServerStream[AgentMessage, ServerMessage]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentControl_SessionServer = grpc.BidiStreamingServer[AgentMessage, ServerMessage]
+
 // AgentControl_ServiceDesc is the grpc.ServiceDesc for AgentControl service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -160,6 +186,13 @@ var AgentControl_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _AgentControl_RenewCertificate_Handler,
 		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "Session",
+			Handler:       _AgentControl_Session_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
+		},
+	},
 	Metadata: "cardo/agent/v1/agent.proto",
 }

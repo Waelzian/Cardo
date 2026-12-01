@@ -145,6 +145,12 @@ public sealed class CardoDbContext(DbContextOptions<CardoDbContext> options) : D
 
     public DbSet<ServerAgentCertificate> ServerAgentCertificates => Set<ServerAgentCertificate>();
 
+    public DbSet<ServerCommand> ServerCommands => Set<ServerCommand>();
+
+    public DbSet<ServerTerminalSession> ServerTerminalSessions => Set<ServerTerminalSession>();
+
+    public DbSet<ServerFileTransfer> ServerFileTransfers => Set<ServerFileTransfer>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
         => modelBuilder.ApplyConfigurationsFromAssembly(typeof(CardoDbContext).Assembly);
 }
