@@ -62,16 +62,21 @@ public sealed class ServerFileDownloadService(
         await db.SaveChangesAsync(cancellationToken);
 
         var transferId = transfer.Id.ToString("N");
-        var chunkSize = Math.Clamp(options.Value.FileChunkBytes, 16 * 1024, 1024 * 1024);
-        var stream = await hub.OpenStreamAsync(serverId, transferId, new ServerMessage
-        {
-            FileDownloadRequest = new FileDownloadRequest
+        var chunkSize = Math.Clamp(options.Value.FileChunkBytes, 16 * 1024, BulkStream.MaxPayloadBytes);
+        var stream = await hub.OpenBulkStreamAsync(
+            serverId,
+            transferId,
+            BulkStreamTypes.Download,
+            new ServerMessage
             {
-                TransferId = transferId,
-                Path = normalized,
-                ChunkSize = chunkSize,
+                FileDownloadRequest = new FileDownloadRequest
+                {
+                    TransferId = transferId,
+                    Path = normalized,
+                    ChunkSize = chunkSize,
+                },
             },
-        }, cancellationToken);
+            cancellationToken);
 
         var started = false;
         var failure = (string?)null;
@@ -80,42 +85,38 @@ public sealed class ServerFileDownloadService(
         long total = 0;
         var agentSha = (string?)null;
         long agentTotal = -1;
-        long? contentLength = null;
 
         try
         {
-            await foreach (var message in stream.Reader.ReadAllAsync(cancellationToken))
+            await foreach (var chunk in stream.ReadAsync(cancellationToken))
             {
-                if (message.PayloadCase != AgentMessage.PayloadOneofCase.FileChunk)
+                if (chunk.Kind == BulkEventKind.Error)
                 {
-                    continue;
-                }
-
-                var chunk = message.FileChunk;
-                if (!string.IsNullOrWhiteSpace(chunk.Error))
-                {
-                    throw new BusinessErrorException(502, "agent_file_error", chunk.Error);
+                    throw BulkErrorMapper.ToException(chunk.ErrorCode, chunk.ErrorMessage);
                 }
 
                 if (!started)
                 {
-                    contentLength = chunk.FileSize > 0 ? chunk.FileSize : null;
+                    // 首帧或 END 携带文件总长提示，用于提前设置 Content-Length。
+                    var contentLength = chunk.Kind == BulkEventKind.End
+                        ? (long)chunk.TotalBytes
+                        : chunk.TotalBytes > 0 ? (long)chunk.TotalBytes : (long?)null;
                     ApplyHeaders(context.Response, normalized, contentLength);
                     started = true;
                 }
 
-                if (chunk.Data.Length > 0)
+                if (chunk.Kind == BulkEventKind.Data && chunk.Data.Length > 0)
                 {
-                    await context.Response.BodyWriter.WriteAsync(chunk.Data.Memory, cancellationToken);
+                    await context.Response.BodyWriter.WriteAsync(chunk.Data, cancellationToken);
                     await context.Response.BodyWriter.FlushAsync(cancellationToken);
                     hash.AppendData(chunk.Data.Span);
                     total += chunk.Data.Length;
                 }
 
-                if (chunk.Eof)
+                if (chunk.Kind == BulkEventKind.End)
                 {
                     agentSha = chunk.Sha256;
-                    agentTotal = chunk.TotalBytes;
+                    agentTotal = (long)chunk.TotalBytes;
                     break;
                 }
             }

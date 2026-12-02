@@ -53,11 +53,8 @@ public sealed class AgentSessionDispatcher(
                 break;
 
             case AgentMessage.PayloadOneofCase.TerminalClosed:
-                await connection.DeliverToStreamAsync(
-                    message.TerminalClosed.SessionId,
-                    message,
-                    cancellationToken);
-                connection.CompleteStream(message.TerminalClosed.SessionId);
+                // 终端字节走 bulk；关闭通知仍走控制流，投递给对应的 bulk 流读端。
+                connection.Bulk?.DeliverControl(message.TerminalClosed.SessionId, message);
                 break;
 
             case AgentMessage.PayloadOneofCase.TerminalInputDropped:

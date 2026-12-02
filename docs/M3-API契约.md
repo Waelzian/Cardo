@@ -46,6 +46,7 @@
 | `files_disabled` | 403 | 文件能力未开启 |
 | `terminal_disabled` | 403 | 终端能力未开启 |
 | `agent_offline` | 409 | Agent 不在线 |
+| `agent_bulk_unavailable` | 409 | Agent 数据通道未就绪或已断开 |
 | `agent_degraded` | 409 | Agent 连接降级，拒绝写操作 |
 | `file_exists` | 409 | 目标已存在 |
 | `file_conflict` | 409 | 编辑保存时哈希不匹配，`details.expectedSha256/actualSha256` |
@@ -166,7 +167,7 @@
 
 - `GET /api/servers/{id}/files?path=`：`entries[]`（name、path、isDirectory、size、modifiedAt、mode）、`truncated`。
 - `GET /api/servers/{id}/files/download?path=`：流式；响应头 `Content-Length`；SHA-256 以 `X-File-Sha256` trailer 在流结束后返回（支持 trailer 的客户端读取）；失败 `Abort`。
-- `POST /api/servers/{id}/files/upload?path=`：`application/octet-stream`；Header `X-Transfer-Id`；目标存在返回 `409 file_exists`；成功 `201` + `sha256`。
+- `POST /api/servers/{id}/files/upload?path=`：`application/octet-stream`；Header `X-Transfer-Id`；目标存在返回 `409 file_exists`；成功 `201` + `sha256`。M3.0b 起面板与 Agent 之间走 bulk 数据通道，HTTP 契约不变。
 - `POST /api/servers/{id}/files/overwrite?path=`：同上，需 mfa。
 - `POST /api/servers/{id}/files/mkdir`：`{ path }`。
 - `POST /api/servers/{id}/files/rename`：`{ path, newPath }`。

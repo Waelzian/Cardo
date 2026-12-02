@@ -1,5 +1,6 @@
 using System.Net.WebSockets;
 using System.Text.Json;
+using System.Threading.Channels;
 using Cardo.Agent.V1;
 using Cardo.Data;
 using Cardo.Data.Entities;
@@ -41,19 +42,24 @@ public sealed class TerminalSocketBridge(
         using var lease = await limiter.AcquireTerminalAsync(session.ServerId, cancellationToken);
         using var socket = await context.WebSockets.AcceptWebSocketAsync(subProtocol);
 
-        AgentStream stream;
+        BulkStream stream;
         try
         {
-            stream = await hub.OpenStreamAsync(session.ServerId, key, new ServerMessage
-            {
-                TerminalOpen = new TerminalOpen
+            stream = await hub.OpenBulkStreamAsync(
+                session.ServerId,
+                key,
+                BulkStreamTypes.Terminal,
+                new ServerMessage
                 {
-                    SessionId = key,
-                    Shell = session.Shell,
-                    Cols = session.Cols,
-                    Rows = session.Rows,
+                    TerminalOpen = new TerminalOpen
+                    {
+                        SessionId = key,
+                        Shell = session.Shell,
+                        Cols = session.Cols,
+                        Rows = session.Rows,
+                    },
                 },
-            }, cancellationToken);
+                cancellationToken);
         }
         catch (Exception)
         {
@@ -77,7 +83,7 @@ public sealed class TerminalSocketBridge(
         try
         {
             var outputTask = PumpAgentAsync(socket, stream, recording, idle, timeout, linked.Token);
-            var inputTask = PumpClientAsync(socket, session, key, idle, timeout, linked.Token);
+            var inputTask = PumpClientAsync(socket, session, key, stream, idle, timeout, linked.Token);
 
             var completed = await Task.WhenAny(outputTask, inputTask);
             if (completed == outputTask)
@@ -118,7 +124,6 @@ public sealed class TerminalSocketBridge(
 
             await SendCloseQuietlyAsync(session.ServerId, key, exitReason);
             hub.CloseStream(session.ServerId, key, stream);
-            stream.Complete();
 
             var result = await FinishRecordingAsync(recording);
             await PersistAsync(session, result, exitReason, error);
@@ -129,43 +134,72 @@ public sealed class TerminalSocketBridge(
 
     private static async Task PumpAgentAsync(
         WebSocket socket,
-        AgentStream stream,
+        BulkStream stream,
         TerminalRecordingWriter recording,
         CancellationTokenSource idle,
         TimeSpan timeout,
         CancellationToken cancellationToken)
     {
-        await foreach (var message in stream.Reader.ReadAllAsync(cancellationToken))
+        var outputTask = PumpOutputAsync(socket, stream, recording, idle, timeout, cancellationToken);
+        var controlTask = PumpControlAsync(socket, stream.ControlReader, cancellationToken);
+
+        var completed = await Task.WhenAny(outputTask, controlTask);
+        await completed;
+    }
+
+    private static async Task PumpOutputAsync(
+        WebSocket socket,
+        BulkStream stream,
+        TerminalRecordingWriter recording,
+        CancellationTokenSource idle,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        await foreach (var chunk in stream.ReadAsync(cancellationToken))
         {
-            switch (message.PayloadCase)
+            switch (chunk.Kind)
             {
-                case AgentMessage.PayloadOneofCase.TerminalOutput:
-                {
-                    var data = message.TerminalOutput.Data;
-                    if (data.Length == 0)
+                case BulkEventKind.Data:
+                    if (chunk.Data.Length == 0)
                     {
                         continue;
                     }
 
                     // 有输出也算活跃，重置空闲计时，避免 tail -f 之类的会话被误杀。
                     idle.CancelAfter(timeout);
-                    await recording.WriteOutputAsync(data.Memory, cancellationToken);
+                    await recording.WriteOutputAsync(chunk.Data, cancellationToken);
 
                     if (socket.State == WebSocketState.Open)
                     {
                         await socket.SendAsync(
-                            data.Memory,
+                            chunk.Data,
                             WebSocketMessageType.Binary,
                             true,
                             cancellationToken);
                     }
 
                     break;
-                }
 
-                case AgentMessage.PayloadOneofCase.TerminalClosed:
-                    await SendCloseAsync(socket, message.TerminalClosed, cancellationToken);
+                case BulkEventKind.End:
                     return;
+
+                case BulkEventKind.Error:
+                    throw BulkErrorMapper.ToException(chunk.ErrorCode, chunk.ErrorMessage);
+            }
+        }
+    }
+
+    private static async Task PumpControlAsync(
+        WebSocket socket,
+        ChannelReader<AgentMessage> control,
+        CancellationToken cancellationToken)
+    {
+        await foreach (var message in control.ReadAllAsync(cancellationToken))
+        {
+            if (message.PayloadCase == AgentMessage.PayloadOneofCase.TerminalClosed)
+            {
+                await SendCloseAsync(socket, message.TerminalClosed, cancellationToken);
+                return;
             }
         }
     }
@@ -174,6 +208,7 @@ public sealed class TerminalSocketBridge(
         WebSocket socket,
         ServerTerminalSession session,
         string key,
+        BulkStream stream,
         CancellationTokenSource idle,
         TimeSpan timeout,
         CancellationToken cancellationToken)
@@ -189,8 +224,8 @@ public sealed class TerminalSocketBridge(
             idle.CancelAfter(timeout);
 
             var close = frame.Type == WebSocketMessageType.Text
-                ? await HandleTextAsync(hub, session.ServerId, key, frame.Data, cancellationToken)
-                : await HandleBinaryAsync(hub, session.ServerId, key, frame.Data, cancellationToken);
+                ? await HandleTextAsync(hub, session.ServerId, stream, key, frame.Data, cancellationToken)
+                : await HandleBinaryAsync(hub, session.ServerId, stream, key, frame.Data, cancellationToken);
 
             if (close)
             {

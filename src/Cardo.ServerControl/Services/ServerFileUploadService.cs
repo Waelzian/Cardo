@@ -8,7 +8,6 @@ using Cardo.Platform;
 using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Infrastructure;
 using Cardo.Shared.Abstractions;
-using Google.Protobuf;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using static Cardo.ServerControl.Services.ServerFileSupport;
@@ -46,9 +45,8 @@ public sealed class ServerFileUploadService(
         var transfer = await CreateTransferAsync(serverId, normalized, requestedTransferId, actor, cancellationToken);
 
         var transferId = transfer.Id.ToString("N");
-        var chunkSize = Math.Clamp(options.Value.FileChunkBytes, 16 * 1024, 1024 * 1024);
+        var chunkSize = Math.Clamp(options.Value.FileChunkBytes, 16 * 1024, BulkStream.MaxPayloadBytes);
         var maxBytes = Math.Max(options.Value.MaxUploadBytes, chunkSize);
-        var sequence = 0;
         long total = 0;
 
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -56,19 +54,45 @@ public sealed class ServerFileUploadService(
         var responseTimeout = TimeSpan.FromSeconds(
             Math.Clamp(options.Value.TransferPendingTimeoutSeconds, 60, 86400 * 7));
 
+        BulkStream? stream = null;
+        Task<AgentMessage>? responseTask = null;
+        var agentErrorCode = string.Empty;
+
         try
         {
-            // 先登记响应再发送：代理在首块就能拒绝（例如目标已存在），面板应立即停止传输。
-            var responseTask = hub.WaitForResponseAsync(
+            // 先登记响应再发送：代理在元数据阶段就能拒绝（例如目标已存在），面板应立即停止传输。
+            responseTask = hub.WaitForResponseAsync(
                 serverId,
                 transferId,
                 responseTimeout,
+                cancellationToken);
+
+            stream = await hub.OpenBulkStreamAsync(
+                serverId,
+                transferId,
+                BulkStreamTypes.Upload,
+                new ServerMessage
+                {
+                    FileUploadChunk = new FileUploadChunk
+                    {
+                        TransferId = transferId,
+                        Sequence = 0,
+                        Eof = false,
+                        Path = normalized,
+                        Overwrite = overwrite,
+                    },
+                },
                 cancellationToken);
 
             var earlyResponse = false;
 
             while (!earlyResponse)
             {
+                if (stream.Completion.IsFaulted)
+                {
+                    await stream.Completion;
+                }
+
                 var read = await body.ReadAsync(cancellationToken);
                 var buffer = read.Buffer;
                 var consumedOffset = 0L;
@@ -94,6 +118,11 @@ public sealed class ServerFileUploadService(
 
                             if (total > maxBytes)
                             {
+                                await stream.SendErrorAsync(
+                                    "file_too_large",
+                                    "上传文件超过服务器允许的大小。",
+                                    CancellationToken.None);
+
                                 throw new BusinessErrorException(
                                     413,
                                     "file_too_large",
@@ -101,17 +130,7 @@ public sealed class ServerFileUploadService(
                             }
 
                             hash.AppendData(memory.Span.Slice(offset, take));
-
-                            await hub.SendAsync(
-                                serverId,
-                                ChunkMessage(
-                                    transferId,
-                                    sequence++,
-                                    memory.Slice(offset, take),
-                                    normalized,
-                                    overwrite),
-                                cancellationToken);
-
+                            await stream.SendDataAsync(memory.Slice(offset, take), cancellationToken);
                             offset += take;
                         }
 
@@ -140,27 +159,23 @@ public sealed class ServerFileUploadService(
 
             if (earlyResponse)
             {
-                // 代理已提前拒绝；不再发送剩余数据与 EOF。
+                // 代理已提前拒绝；不再发送剩余数据，并通知代理回收该传输。
+                try
+                {
+                    await stream.SendErrorAsync("cancelled", "面板已中止上传。", CancellationToken.None);
+                }
+                catch (Exception)
+                {
+                    // 通道可能已断开，收尾以代理控制流上的结果为准。
+                }
+
                 response = await responseTask;
                 sha256 = string.Empty;
             }
             else
             {
-                var final = new ServerMessage
-                {
-                    FileUploadChunk = new FileUploadChunk
-                    {
-                        TransferId = transferId,
-                        Sequence = sequence,
-                        Eof = true,
-                        Path = normalized,
-                        ExpectedSha256 = sha256,
-                        Overwrite = overwrite,
-                    },
-                };
-
-                await hub.SendAsync(serverId, final, cancellationToken);
-                response = await responseTask;
+                await stream.SendEndAsync(sha256, (ulong)total, cancellationToken);
+                response = await AwaitUploadResultAsync(responseTask, stream);
             }
 
             if (response.PayloadCase != AgentMessage.PayloadOneofCase.FileOp)
@@ -171,6 +186,7 @@ public sealed class ServerFileUploadService(
             transfer.Status = response.FileOp.Success
                 ? ServerFileTransferStatuses.Succeeded
                 : ServerFileTransferStatuses.Failed;
+            agentErrorCode = response.FileOp.ErrorCode;
             transfer.SizeBytes = total;
             transfer.Sha256 = string.IsNullOrEmpty(sha256) ? null : sha256;
             transfer.CompletedAt = clock.UtcNow;
@@ -222,13 +238,48 @@ public sealed class ServerFileUploadService(
                 logger.LogWarning(auditError, "记录上传失败审计时出错。");
             }
 
+            if (stream is not null)
+            {
+                try
+                {
+                    await stream.SendErrorAsync("cancelled", ex.Message, CancellationToken.None);
+                }
+                catch (Exception)
+                {
+                    // 通道已断开；代理会随流关闭回收临时文件。
+                }
+            }
+
+            if (responseTask is { IsCompleted: false })
+            {
+                // 提前失败时仍观察控制流结果，避免超时后出现未观察异常。
+                _ = responseTask.ContinueWith(
+                    task => _ = task.Exception,
+                    CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously
+                    | TaskContinuationOptions.OnlyOnFaulted,
+                    TaskScheduler.Default);
+            }
+
             throw;
         }
+        finally
+        {
+            if (stream is not null)
+            {
+                hub.CloseStream(serverId, transferId, stream);
+            }
+        }
 
-        // 代理已明确拒绝：把“目标已存在”映射为 409，供界面弹出覆盖确认。
+        // 代理已明确拒绝：优先按结构化错误码映射，供界面弹出覆盖确认。
         if (transfer.Status == ServerFileTransferStatuses.Failed)
         {
             var error = transfer.Error ?? "上传失败。";
+
+            if (!string.IsNullOrWhiteSpace(agentErrorCode))
+            {
+                throw BulkErrorMapper.ToException(agentErrorCode, error);
+            }
 
             if (error.Contains("已存在", StringComparison.Ordinal))
             {
@@ -277,24 +328,28 @@ public sealed class ServerFileUploadService(
         return transfer;
     }
 
-    private static ServerMessage ChunkMessage(
-        string transferId,
-        int sequence,
-        ReadOnlyMemory<byte> data,
-        string path,
-        bool overwrite)
-        => new()
+    /// <summary>等待代理最终结果；若 bulk 先失败（断线/取消），以该错误为准。</summary>
+    private static async Task<AgentMessage> AwaitUploadResultAsync(
+        Task<AgentMessage> responseTask,
+        BulkStream stream)
+    {
+        var completed = await Task.WhenAny(responseTask, stream.Completion);
+
+        if (completed == responseTask)
         {
-            FileUploadChunk = new FileUploadChunk
-            {
-                TransferId = transferId,
-                Sequence = sequence,
-                Data = ByteString.CopyFrom(data.Span),
-                Eof = false,
-                Path = path,
-                Overwrite = overwrite,
-            },
-        };
+            return await responseTask;
+        }
+
+        // 数据通道先失败：观察控制流结果任务，避免超时后出现未观察异常。
+        _ = responseTask.ContinueWith(
+            task => _ = task.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously | TaskContinuationOptions.OnlyOnFaulted,
+            TaskScheduler.Default);
+
+        await stream.Completion;
+        return await responseTask;
+    }
 
     private async Task CompleteAsync(
         ServerFileTransfer transfer,

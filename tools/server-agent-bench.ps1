@@ -7,6 +7,8 @@
     [string]$TotpCode = '',
     [string]$PanelUrl = '',
     [string]$Image = 'docker.io/library/alpine:3.20',
+    [int]$TransferMb = 0,
+    [string]$FilesRoot = '/var/lib/cardo-agent/files',
     [switch]$Keep
 )
 
@@ -60,6 +62,119 @@ function Get-Percentile {
     return $sorted[$index]
 }
 
+function New-BenchFile {
+    param([string]$Path, [int]$Megabytes)
+
+    $buffer = [byte[]]::new(1MB)
+    [Random]::new(42).NextBytes($buffer)
+    $stream = [IO.File]::Open($Path, [IO.FileMode]::Create, [IO.FileAccess]::Write)
+
+    try {
+        for ($i = 0; $i -lt $Megabytes; $i++) {
+            $stream.Write($buffer, 0, $buffer.Length)
+        }
+    }
+    finally {
+        $stream.Dispose()
+    }
+}
+
+function Invoke-BenchBulkTransfer {
+    param(
+        $Session,
+        [string]$ServerId,
+        [string]$BaseUrl,
+        [string]$LocalFile,
+        [string]$RemotePath
+    )
+
+    $handler = [System.Net.Http.HttpClientHandler]::new()
+    $handler.CookieContainer = $Session.Cookies
+    $client = [System.Net.Http.HttpClient]::new($handler)
+    $client.Timeout = [TimeSpan]::FromMinutes(30)
+    $escaped = [uri]::EscapeDataString($RemotePath)
+    $latencies = [System.Collections.Generic.List[double]]::new()
+    $content = $null
+
+    try {
+        $content = [System.Net.Http.StreamContent]::new([IO.File]::OpenRead($LocalFile))
+        $content.Headers.ContentType =
+            [System.Net.Http.Headers.MediaTypeHeaderValue]::new('application/octet-stream')
+
+        $request = [System.Net.Http.HttpRequestMessage]::new(
+            [System.Net.Http.HttpMethod]::Post,
+            "$BaseUrl/api/servers/$ServerId/files/upload?path=$escaped")
+        $request.Headers.Add('X-Requested-With', 'cardo-console')
+        $request.Headers.Add('X-Transfer-Id', [guid]::NewGuid().ToString())
+        $request.Content = $content
+
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        $task = $client.SendAsync($request, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead)
+
+        while (-not $task.IsCompleted) {
+            $elapsed = Measure-Command {
+                Invoke-Cardo GET "/api/servers/$ServerId/telemetry?window=10m" $null $Session | Out-Null
+            }
+            $latencies.Add($elapsed.TotalMilliseconds)
+            Start-Sleep -Milliseconds 200
+        }
+
+        $response = $task.GetAwaiter().GetResult()
+        $watch.Stop()
+
+        if (-not $response.IsSuccessStatusCode) {
+            $body = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+            throw "bulk 上传失败：$($response.StatusCode) $body"
+        }
+
+        $uploadMbps = (Get-Item $LocalFile).Length / 1MB / $watch.Elapsed.TotalSeconds
+        $response.Dispose()
+        $request.Dispose()
+
+        $request = [System.Net.Http.HttpRequestMessage]::new(
+            [System.Net.Http.HttpMethod]::Get,
+            "$BaseUrl/api/servers/$ServerId/files/download?path=$escaped")
+        $request.Headers.Add('X-Requested-With', 'cardo-console')
+
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        $task = $client.SendAsync($request)
+
+        while (-not $task.IsCompleted) {
+            $elapsed = Measure-Command {
+                Invoke-Cardo GET "/api/servers/$ServerId/telemetry?window=10m" $null $Session | Out-Null
+            }
+            $latencies.Add($elapsed.TotalMilliseconds)
+            Start-Sleep -Milliseconds 200
+        }
+
+        $response = $task.GetAwaiter().GetResult()
+        $watch.Stop()
+
+        if (-not $response.IsSuccessStatusCode) {
+            $body = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+            throw "bulk 下载失败：$($response.StatusCode) $body"
+        }
+
+        $bytes = $response.Content.Headers.ContentLength
+        if ($null -eq $bytes) { $bytes = (Get-Item $LocalFile).Length }
+        $downloadMbps = $bytes / 1MB / $watch.Elapsed.TotalSeconds
+
+        $response.Dispose()
+        $request.Dispose()
+
+        return [pscustomobject]@{
+            UploadMbps   = $uploadMbps
+            DownloadMbps = $downloadMbps
+            Latencies    = $latencies.ToArray()
+        }
+    }
+    finally {
+        if ($null -ne $content) { $content.Dispose() }
+        $client.Dispose()
+        $handler.Dispose()
+    }
+}
+
 function Wait-Online {
     param($Session, [string[]]$Names, [int]$Seconds)
 
@@ -102,7 +217,7 @@ try {
             environmentId   = $null
             tags            = @('bench')
             readOnly        = $false
-            filesEnabled    = $false
+            filesEnabled    = ($TransferMb -gt 0 -and $i -eq 1)
             terminalEnabled = $false
             approvalActions = @()
         } $session
@@ -134,7 +249,7 @@ try {
 FROM docker.io/library/alpine:3.20
 COPY cardo-agent /usr/local/bin/cardo-agent
 RUN chmod +x /usr/local/bin/cardo-agent
-ENTRYPOINT ["/bin/sh", "-c", "set -e; mkdir -p /var/lib/cardo-agent; if [ ! -f /var/lib/cardo-agent/agent.json ]; then /usr/local/bin/cardo-agent enroll --role server --panel \"$CARDO_PANEL\" --token \"$CARDO_TOKEN\" --name \"$CARDO_NAME\" --server-cert-sha256 \"$CARDO_SHA\" --data-dir /var/lib/cardo-agent; fi; exec /usr/local/bin/cardo-agent run --data-dir /var/lib/cardo-agent"]
+ENTRYPOINT ["/bin/sh", "-c", "set -e; mkdir -p /var/lib/cardo-agent /var/lib/cardo-agent/files; if [ ! -f /var/lib/cardo-agent/agent.json ]; then /usr/local/bin/cardo-agent enroll --role server --panel \"$CARDO_PANEL\" --token \"$CARDO_TOKEN\" --name \"$CARDO_NAME\" --server-cert-sha256 \"$CARDO_SHA\" --data-dir /var/lib/cardo-agent; fi; exec /usr/local/bin/cardo-agent run --data-dir /var/lib/cardo-agent"]
 '@ | Set-Content (Join-Path $workDir 'Containerfile') -Encoding ASCII
 
     $buildTag = "cardo-agent-bench:$prefix"
@@ -155,6 +270,7 @@ ENTRYPOINT ["/bin/sh", "-c", "set -e; mkdir -p /var/lib/cardo-agent; if [ ! -f /
             -e "CARDO_TOKEN=$($item.token)" `
             -e "CARDO_SHA=$($item.sha)" `
             -e "CARDO_NAME=$($item.name)" `
+            -e "CARDO_FILES_ROOTS=$FilesRoot" `
             $buildTag | Out-Null
 
         $containers += $container
@@ -163,6 +279,27 @@ ENTRYPOINT ["/bin/sh", "-c", "set -e; mkdir -p /var/lib/cardo-agent; if [ ! -f /
     $online = Wait-Online $session $tokens.name 180
     Write-Host "  $($online.Count) 台 Agent 已在线，预热 15 秒。"
     Start-Sleep -Seconds 15
+
+    if ($TransferMb -gt 0) {
+        Write-Host "=== 4.5/5 bulk 吞吐与传输期控制面延迟（$TransferMb MB）==="
+        $benchFile = Join-Path $workDir "bulk-$prefix.bin"
+        New-BenchFile -Path $benchFile -Megabytes $TransferMb
+
+        try {
+            $metrics = Invoke-BenchBulkTransfer `
+                -Session $session `
+                -ServerId $tokens[0].id `
+                -BaseUrl $BaseUrl `
+                -LocalFile $benchFile `
+                -RemotePath "$FilesRoot/bulk-$prefix.bin"
+
+            Write-Host "  bulk 上传 / 下载 : $([Math]::Round($metrics.UploadMbps, 1)) MB/s / $([Math]::Round($metrics.DownloadMbps, 1)) MB/s"
+            Write-Host "  传输期控制面 p50 / p99 : $([Math]::Round((Get-Percentile $metrics.Latencies 0.5), 1)) ms / $([Math]::Round((Get-Percentile $metrics.Latencies 0.99), 1)) ms（$($metrics.Latencies.Count) 次）"
+        }
+        finally {
+            Remove-Item $benchFile -Force -ErrorAction SilentlyContinue
+        }
+    }
 
     Write-Host "=== 5/5 采样 $Minutes 分钟 ==="
     $latencies = New-Object System.Collections.Generic.List[double]

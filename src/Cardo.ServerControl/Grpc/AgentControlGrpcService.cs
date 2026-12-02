@@ -12,7 +12,7 @@ namespace Cardo.ServerControl.Grpc;
 
 /// <summary>服务器代理控制通道：遥测、证书续期与 Session 双向流。</summary>
 [Authorize(Policy = CardoDefaults.ServerAgentPolicy)]
-public sealed class AgentControlGrpcService(
+public sealed partial class AgentControlGrpcService(
     ServerTelemetryService telemetry,
     ServerAgentCertificateService certificates,
     ServerAgentSessionHub hub,

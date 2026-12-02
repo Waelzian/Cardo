@@ -3,7 +3,6 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using Cardo.Agent.V1;
-using Google.Protobuf;
 
 namespace Cardo.ServerControl.Services;
 
@@ -21,17 +20,19 @@ internal static class TerminalSocketProtocol
     public static async Task<bool> HandleTextAsync(
         ServerAgentSessionHub hub,
         Guid serverId,
+        BulkStream stream,
         string key,
         ReadOnlyMemory<byte> data,
         CancellationToken cancellationToken)
     {
-        await hub.SendAsync(serverId, InputMessage(key, data), cancellationToken);
+        await stream.SendDataAsync(data, cancellationToken);
         return false;
     }
 
     public static async Task<bool> HandleBinaryAsync(
         ServerAgentSessionHub hub,
         Guid serverId,
+        BulkStream stream,
         string key,
         ReadOnlyMemory<byte> data,
         CancellationToken cancellationToken)
@@ -46,7 +47,7 @@ internal static class TerminalSocketProtocol
 
         if (kind == InputFrame)
         {
-            await hub.SendAsync(serverId, InputMessage(key, payload), cancellationToken);
+            await stream.SendDataAsync(payload, cancellationToken);
             return false;
         }
 
@@ -88,7 +89,7 @@ internal static class TerminalSocketProtocol
                         && value.ValueKind == JsonValueKind.String)
                     {
                         var input = Encoding.UTF8.GetBytes(value.GetString() ?? string.Empty);
-                        await hub.SendAsync(serverId, InputMessage(key, input), cancellationToken);
+                        await stream.SendDataAsync(input, cancellationToken);
                     }
 
                     return false;
@@ -104,16 +105,6 @@ internal static class TerminalSocketProtocol
 
         return false;
     }
-
-    public static ServerMessage InputMessage(string key, ReadOnlyMemory<byte> data)
-        => new()
-        {
-            TerminalInput = new TerminalInput
-            {
-                SessionId = key,
-                Data = ByteString.CopyFrom(data.Span),
-            },
-        };
 
     public static async Task<ReceivedFrame?> ReceiveAsync(
         WebSocket socket,

@@ -22,6 +22,7 @@ const (
 	AgentControl_ReportTelemetry_FullMethodName  = "/cardo.agent.v1.AgentControl/ReportTelemetry"
 	AgentControl_RenewCertificate_FullMethodName = "/cardo.agent.v1.AgentControl/RenewCertificate"
 	AgentControl_Session_FullMethodName          = "/cardo.agent.v1.AgentControl/Session"
+	AgentControl_BulkSession_FullMethodName      = "/cardo.agent.v1.AgentControl/BulkSession"
 )
 
 // AgentControlClient is the client API for AgentControl service.
@@ -34,6 +35,8 @@ type AgentControlClient interface {
 	ReportTelemetry(ctx context.Context, in *TelemetryBatch, opts ...grpc.CallOption) (*TelemetryAck, error)
 	RenewCertificate(ctx context.Context, in *RenewCertificateRequest, opts ...grpc.CallOption) (*RenewCertificateResponse, error)
 	Session(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[AgentMessage, ServerMessage], error)
+	// 数据面通道：承载文件块、终端字节与容器日志，与控制流互不阻塞。
+	BulkSession(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[BulkFrame, BulkFrame], error)
 }
 
 type agentControlClient struct {
@@ -77,6 +80,19 @@ func (c *agentControlClient) Session(ctx context.Context, opts ...grpc.CallOptio
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type AgentControl_SessionClient = grpc.BidiStreamingClient[AgentMessage, ServerMessage]
 
+func (c *agentControlClient) BulkSession(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[BulkFrame, BulkFrame], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &AgentControl_ServiceDesc.Streams[1], AgentControl_BulkSession_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[BulkFrame, BulkFrame]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentControl_BulkSessionClient = grpc.BidiStreamingClient[BulkFrame, BulkFrame]
+
 // AgentControlServer is the server API for AgentControl service.
 // All implementations must embed UnimplementedAgentControlServer
 // for forward compatibility.
@@ -87,6 +103,8 @@ type AgentControlServer interface {
 	ReportTelemetry(context.Context, *TelemetryBatch) (*TelemetryAck, error)
 	RenewCertificate(context.Context, *RenewCertificateRequest) (*RenewCertificateResponse, error)
 	Session(grpc.BidiStreamingServer[AgentMessage, ServerMessage]) error
+	// 数据面通道：承载文件块、终端字节与容器日志，与控制流互不阻塞。
+	BulkSession(grpc.BidiStreamingServer[BulkFrame, BulkFrame]) error
 	mustEmbedUnimplementedAgentControlServer()
 }
 
@@ -105,6 +123,9 @@ func (UnimplementedAgentControlServer) RenewCertificate(context.Context, *RenewC
 }
 func (UnimplementedAgentControlServer) Session(grpc.BidiStreamingServer[AgentMessage, ServerMessage]) error {
 	return status.Errorf(codes.Unimplemented, "method Session not implemented")
+}
+func (UnimplementedAgentControlServer) BulkSession(grpc.BidiStreamingServer[BulkFrame, BulkFrame]) error {
+	return status.Errorf(codes.Unimplemented, "method BulkSession not implemented")
 }
 func (UnimplementedAgentControlServer) mustEmbedUnimplementedAgentControlServer() {}
 func (UnimplementedAgentControlServer) testEmbeddedByValue()                      {}
@@ -170,6 +191,13 @@ func _AgentControl_Session_Handler(srv interface{}, stream grpc.ServerStream) er
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type AgentControl_SessionServer = grpc.BidiStreamingServer[AgentMessage, ServerMessage]
 
+func _AgentControl_BulkSession_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(AgentControlServer).BulkSession(&grpc.GenericServerStream[BulkFrame, BulkFrame]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentControl_BulkSessionServer = grpc.BidiStreamingServer[BulkFrame, BulkFrame]
+
 // AgentControl_ServiceDesc is the grpc.ServiceDesc for AgentControl service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -190,6 +218,12 @@ var AgentControl_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "Session",
 			Handler:       _AgentControl_Session_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
+		},
+		{
+			StreamName:    "BulkSession",
+			Handler:       _AgentControl_BulkSession_Handler,
 			ServerStreams: true,
 			ClientStreams: true,
 		},

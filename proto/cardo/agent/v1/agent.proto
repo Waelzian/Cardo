@@ -11,6 +11,8 @@ service AgentControl {
   rpc ReportTelemetry (TelemetryBatch) returns (TelemetryAck);
   rpc RenewCertificate (RenewCertificateRequest) returns (RenewCertificateResponse);
   rpc Session (stream AgentMessage) returns (stream ServerMessage);
+  // 数据面通道：承载文件块、终端字节与容器日志，与控制流互不阻塞。
+  rpc BulkSession (stream BulkFrame) returns (stream BulkFrame);
 }
 
 // 5s 一批上报；断线时样本进入 60s 环形缓冲，重连后按时间顺序补发。
@@ -330,4 +332,30 @@ message FileOpResult {
   string request_id = 1;
   bool success = 2;
   string error = 3;
+  string error_code = 4;
+}
+
+// ---- Bulk 数据流（M3.0b）----
+// 控制流负责打开/关闭与元数据；本流只承载字节与信用。
+// stream_type: 1=download 2=upload 3=terminal 4=container_logs。
+message BulkFrame {
+  enum Kind {
+    HELLO = 0;  // 建流握手，携带 protocol_version
+    DATA = 1;   // payload ≤256KiB，seq 单调递增
+    CREDIT = 2; // 授予对端在本 stream 可继续发送的字节数
+    END = 3;    // 正常结束；下载/日志携带 sha256 与 total_bytes
+    ERROR = 4;  // 终止单个 stream，不影响其他 stream
+  }
+
+  Kind kind = 1;
+  string stream_id = 2;   // transfer_id / terminal_session_id / log_request_id
+  uint32 stream_type = 3;
+  uint64 seq = 4;
+  uint64 credit_bytes = 5;
+  bytes payload = 6;
+  string sha256 = 7;
+  uint64 total_bytes = 8;
+  string error_code = 9;
+  string error_message = 10;
+  uint32 protocol_version = 11;
 }

@@ -2,6 +2,8 @@ package serveragent
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -32,25 +34,27 @@ func (r *Runner) controlLoop(ctx context.Context, client agentv1.AgentControlCli
 	defer cancel()
 
 	session := &controlSession{
-		cfg:           r.cfg,
-		ctx:           runCtx,
-		outControl:    make(chan *agentv1.AgentMessage, 64),
-		outTerminal:   make(chan *agentv1.AgentMessage, 64),
-		outFile:       make(chan *agentv1.AgentMessage, 32),
-		outLogs:       make(chan *agentv1.AgentMessage, 32),
-		outInventory:  make(chan *agentv1.AgentMessage, 4),
-		stop:          cancel,
-		terminals:     make(map[string]*terminalSession),
-		uploads:       make(map[string]*uploadState),
-		rejected:      make(map[string]string),
-		state:         sessionState{readOnly: true}, // Ack 前一律按只读处理，避免 fail-open。
-		commandCache:  make(map[string]cachedCommand),
-		commandSlots:  make(chan struct{}, commandConcurrency),
-		cancels:       make(map[string]context.CancelFunc),
-		downloadSlots: make(chan struct{}, 2),
-		listSlots:     make(chan struct{}, 4),
-		logSlots:      make(chan struct{}, 2),
-		uploadSlots:   make(chan struct{}, 2),
+		cfg:             r.cfg,
+		ctx:             runCtx,
+		outControl:      make(chan *agentv1.AgentMessage, 64),
+		outTerminal:     make(chan *agentv1.AgentMessage, 64),
+		outFile:         make(chan *agentv1.AgentMessage, 32),
+		outLogs:         make(chan *agentv1.AgentMessage, 32),
+		outInventory:    make(chan *agentv1.AgentMessage, 4),
+		stop:            cancel,
+		terminals:       make(map[string]*terminalSession),
+		uploads:         make(map[string]*uploadState),
+		pendingUploads:  make(map[string][]uploadItem),
+		pendingTerminal: make(map[string][][]byte),
+		rejected:        make(map[string]string),
+		state:           sessionState{readOnly: true}, // Ack 前一律按只读处理，避免 fail-open。
+		commandCache:    make(map[string]cachedCommand),
+		commandSlots:    make(chan struct{}, commandConcurrency),
+		cancels:         make(map[string]context.CancelFunc),
+		downloadSlots:   make(chan struct{}, 2),
+		listSlots:       make(chan struct{}, 4),
+		logSlots:        make(chan struct{}, 2),
+		uploadSlots:     make(chan struct{}, 2),
 	}
 	defer session.closeAllTerminals()
 	defer session.closeAllUploads()
@@ -65,7 +69,7 @@ func (r *Runner) controlLoop(ctx context.Context, client agentv1.AgentControlCli
 			ProtocolVersion: 2,
 			SentAtUnix:      time.Now().Unix(),
 			Capabilities: []string{
-				"telemetry", "certificate-renew", "session-control", "inventory", "terminal", "files",
+				"telemetry", "certificate-renew", "session-control", "inventory", "terminal", "files", "bulk",
 			},
 		}},
 	})
@@ -73,6 +77,7 @@ func (r *Runner) controlLoop(ctx context.Context, client agentv1.AgentControlCli
 	sendErr := make(chan error, 1)
 	go func() { sendErr <- session.sendLoop(stream) }()
 	go session.inventoryLoop()
+	go r.bulkLoop(runCtx, client, session)
 
 	for {
 		message, err := stream.Recv()
@@ -145,6 +150,29 @@ func (s *sessionState) terminalAllowed() bool {
 	return s.terminalEnabled
 }
 
+func (s *controlSession) attachBulk(bulk *bulkSession) {
+	s.bulkMu.Lock()
+	s.bulk = bulk
+	s.bulkMu.Unlock()
+}
+
+func (s *controlSession) detachBulk(bulk *bulkSession) {
+	s.bulkMu.Lock()
+	if s.bulk == bulk {
+		s.bulk = nil
+	}
+	s.bulkMu.Unlock()
+
+	s.abortUploadsWithBulk(bulk)
+	s.closeTerminalsWithBulk(bulk, "bulk_disconnected")
+}
+
+func (s *controlSession) currentBulk() *bulkSession {
+	s.bulkMu.Lock()
+	defer s.bulkMu.Unlock()
+	return s.bulk
+}
+
 // controlSession 持有一次 Session 流的出站队列与终端/上传状态。
 type controlSession struct {
 	cfg  *config.Config
@@ -160,12 +188,20 @@ type controlSession struct {
 
 	state sessionState
 
+	bulkMu sync.Mutex
+	bulk   *bulkSession
+
 	terminalsMu sync.Mutex
 	terminals   map[string]*terminalSession
 
-	uploadsMu sync.Mutex
-	uploads   map[string]*uploadState
-	uploadsWG sync.WaitGroup
+	uploadsMu      sync.Mutex
+	uploads        map[string]*uploadState
+	pendingMut     sync.Mutex
+	pendingUploads map[string][]uploadItem
+	uploadsWG      sync.WaitGroup
+
+	pendingTerminalMu sync.Mutex
+	pendingTerminal   map[string][][]byte
 
 	rejectedMu sync.Mutex
 	rejected   map[string]string
@@ -602,9 +638,15 @@ func (s *controlSession) enqueueCommandResult(result *agentv1.CommandResult) {
 }
 
 func (s *controlSession) sendContainerLogs(ctx context.Context, request *agentv1.FetchContainerLogs) {
+	bulk := s.currentBulk()
+	if bulk == nil {
+		return
+	}
+
+	requestID := request.RequestId
 	reader, err := startContainerLogs(ctx, request.ContainerId, int(request.TailLines))
 	if err != nil {
-		s.enqueueContainerLogs(request.RequestId, request.ContainerId, "", true, err.Error())
+		bulk.writeError(requestID, bulkStreamLogs, agentErrorCode(err), err.Error())
 		return
 	}
 	defer reader.Close()
@@ -612,6 +654,7 @@ func (s *controlSession) sendContainerLogs(ctx context.Context, request *agentv1
 	const chunkSize = 32 * 1024
 	const maxBytes = 1 << 20
 	buffer := make([]byte, chunkSize)
+	hasher := sha256.New()
 	sent := false
 	total := 0
 
@@ -625,36 +668,35 @@ func (s *controlSession) sendContainerLogs(ctx context.Context, request *agentv1
 
 			if read > 0 {
 				total += read
-				s.enqueueContainerLogs(request.RequestId, request.ContainerId, string(buffer[:read]), false, "")
+				hasher.Write(buffer[:read])
+
+				if err := bulk.writeData(
+					ctx,
+					requestID,
+					bulkStreamLogs,
+					buffer[:read],
+					0,
+				); err != nil {
+					bulk.writeError(requestID, bulkStreamLogs, agentErrorCode(err), err.Error())
+					return
+				}
 			}
 
 			if total >= maxBytes {
-				s.enqueueContainerLogs(request.RequestId, request.ContainerId, "", true, "")
+				_ = bulk.writeEnd(requestID, bulkStreamLogs, hex.EncodeToString(hasher.Sum(nil)), uint64(total))
 				return
 			}
 		}
 
 		if readErr != nil {
 			// 非零退出在已有输出时按正常结束处理，仅把错误附在最后一帧。
-			failure := ""
 			if readErr != io.EOF && !sent {
-				failure = readErr.Error()
+				bulk.writeError(requestID, bulkStreamLogs, "internal", readErr.Error())
+				return
 			}
 
-			s.enqueueContainerLogs(request.RequestId, request.ContainerId, "", true, failure)
+			_ = bulk.writeEnd(requestID, bulkStreamLogs, hex.EncodeToString(hasher.Sum(nil)), uint64(total))
 			return
 		}
 	}
-}
-
-func (s *controlSession) enqueueContainerLogs(requestID, containerID, data string, eof bool, failure string) {
-	s.enqueue(&agentv1.AgentMessage{
-		Payload: &agentv1.AgentMessage_ContainerLogs{ContainerLogs: &agentv1.ContainerLogsChunk{
-			RequestId:   requestID,
-			ContainerId: containerID,
-			Data:        data,
-			Eof:         eof,
-			Error:       failure,
-		}},
-	})
 }

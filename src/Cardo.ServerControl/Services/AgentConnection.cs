@@ -50,6 +50,9 @@ public sealed class AgentConnection(Guid serverId, AgentConnectionOptions option
 
     public ServerAgentPeer? Peer { get; set; }
 
+    /// <summary>与该控制连接配对的 bulk 数据通道；未建立时为 <c>null</c>。</summary>
+    public AgentBulkConnection? Bulk { get; set; }
+
     /// <summary>最近一次下发给代理的配置版本；用于增量更新与避免回退。</summary>
     public ulong ConfigVersion { get; set; }
 

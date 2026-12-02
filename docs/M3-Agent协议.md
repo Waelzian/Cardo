@@ -143,14 +143,27 @@ message FileReadResult {
 }
 ```
 
-### 4.5 上传前置条件
+### 4.5 上传元数据与结果
 
-`FileUploadChunk` 首块新增：
+M3.0b 起 `FileUploadChunk` 只作为控制流上的**元数据帧**，不携带数据：
 
 ```proto
-string expected_sha256 = 10; // 非空时，落盘前比对既有文件；不匹配返回 file_conflict
-bool atomic = 11;            // true：临时文件 + 原子替换
+message FileUploadChunk {
+  string transfer_id = 1;
+  int32 sequence = 2;      // 固定 0
+  bytes data = 3;          // 空
+  bool eof = 4;            // false
+  string path = 5;
+  string expected_sha256 = 6; // 预留：在线编辑的既有文件哈希（M3.1）
+  bool overwrite = 7;         // 覆盖写入，始终使用临时文件 + 原子替换
+}
 ```
+
+- 数据与 EOF 走 bulk `stream_type=2`：`DATA` 帧承载字节，`END{sha256,total_bytes}` 表示结束。
+- 代理按 `sequence` 顺序写入临时文件；`END` 时校验总长度与 SHA-256，再原子替换目标文件。
+- 代理通过控制流返回 `FileOpResult`（最终结果），新增 `error_code` 字段；`success=false` 时面板按 code 映射：
+  `file_exists`、`file_conflict`、`read_only`、`files_disabled`、`internal`。
+- 面板中止上传时发送 bulk `ERROR{code="cancelled"}`，代理删除临时文件。
 
 ## 5. 错误码（Agent → 面板）
 
@@ -187,21 +200,33 @@ message BulkFrame {
   uint64 credit_bytes = 5;
   bytes payload = 6;        // DATA 时有效
   string sha256 = 7;        // END 时有效
-  uint64 total_bytes = 8;   // END 时有效
+  uint64 total_bytes = 8;   // END 时有效；下载的首个 DATA 也用作文件总长提示
   string error_code = 9;
   string error_message = 10;
+  uint32 protocol_version = 11; // HELLO 时有效
 }
 ```
 
 - `HELLO`：Agent 建立 bulk 流后发送，携带 `protocol_version`。
-- `DATA`：payload ≤ 256KiB；`seq` 单调递增。
+- `DATA`：payload ≤ 256KiB；`seq` 单调递增；单条消息可被拆成多帧。
 - `CREDIT`：授予对端可发送字节数；窗口按字节，不按帧。
 - `END`：正常结束，下载/日志携带 `sha256` 与 `total_bytes`。
 - `ERROR`：终止单个 stream，不影响其他 stream。
 
+### 6.1a 控制流与 bulk 分工
+
+| 操作 | 控制流 | bulk |
+|---|---|---|
+| 文件下载 | `FileDownloadRequest` | 代理 `DATA` → 面板，`END{sha256,total_bytes}` |
+| 文件上传 | 元数据 `FileUploadChunk`（无数据）、最终 `FileOpResult` | 面板 `DATA` → 代理，`END{sha256,total_bytes}` |
+| 终端 | `TerminalOpen/Resize/Close/TerminalClosed` | 输入与输出双向 `DATA`，`stream_type=3` |
+| 容器日志 | `FetchContainerLogs` | 代理 `DATA` → 面板，`END{sha256,total_bytes}` |
+
+- 面板先登记 bulk 流，再发控制打开消息；两路可能乱序，代理对上传/终端输入先建流并缓存，待元数据到达后按序补投。
+
 ### 6.2 信用
 
-- 初始窗口 1MiB；消费超过 50% 补授至 1MiB。
+- 初始窗口 1MiB；消费端**实际写入/处理**超过 50% 后补授已消费字节数。
 - 生产端不得发送超过剩余信用；违反即 `ERROR{code="credit_exceeded"}` 并断流。
 - 下载/日志/终端输出由面板授予信用；上传/终端输入由 Agent 授予。
 - 单 stream 30s 无信用且无数据 → `timeout`，发送 `ERROR`。

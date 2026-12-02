@@ -45,6 +45,10 @@ cardo-agent run --data-dir /var/lib/cardo-agent
 
 能力开关由控制面板下发：`read_only`、`files_enabled`、`terminal_enabled`。收到 `SessionAck` 前一律按只读处理。在线修改能力通过 `SessionConfigUpdate` 实时生效。
 
+### 控制流与数据通道
+
+M3.0b 起 `Session` 控制流只承载命令、终端打开/关闭、文件元数据与库存；文件块、终端字节、容器日志走独立的 `BulkSession`。数据通道按字节信用窗口流控（初始 1MiB、消费过半补授），断线后独立重连，不影响控制流；两端各自限制并发（下载 2 / 上传 2 / 终端 8 / 日志 2）。
+
 调试时可设置 `CARDO_PPROF_ADDR=127.0.0.1:6060` 开启 pprof；生产默认关闭。
 
 ### 遥测与限制

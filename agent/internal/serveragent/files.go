@@ -74,40 +74,46 @@ func fileListMessage(result *agentv1.FileListResult) *agentv1.AgentMessage {
 }
 
 func (s *controlSession) handleFileDownload(ctx context.Context, request *agentv1.FileDownloadRequest) {
+	bulk := s.currentBulk()
+	if bulk == nil {
+		return
+	}
+
+	transferID := request.TransferId
+
 	if !s.state.filesAllowed() {
-		s.sendFileError(request.TransferId, fmt.Errorf("服务器未开启文件管理能力"))
+		bulk.writeError(transferID, bulkStreamDownload, "files_disabled", "服务器未开启文件管理能力")
 		return
 	}
 
 	path, err := resolveRead(request.Path)
 	if err != nil {
-		s.sendFileError(request.TransferId, err)
+		bulk.writeError(transferID, bulkStreamDownload, agentErrorCode(err), err.Error())
 		return
 	}
 
 	file, err := os.Open(path)
 	if err != nil {
-		s.sendFileError(request.TransferId, err)
+		bulk.writeError(transferID, bulkStreamDownload, "invalid_request", err.Error())
 		return
 	}
 	defer file.Close()
 
 	info, err := file.Stat()
 	if err != nil || info.IsDir() {
-		s.sendFileError(request.TransferId, fmt.Errorf("不是可下载的文件"))
+		bulk.writeError(transferID, bulkStreamDownload, "invalid_request", "不是可下载的文件")
 		return
 	}
 
-	chunkSize := clamp(int(request.ChunkSize), 16*1024, 1024*1024)
+	chunkSize := clamp(int(request.ChunkSize), 16*1024, bulkMaxPayload)
 	buffer := make([]byte, chunkSize)
 	hasher := sha256.New()
-	sequence := int32(0)
 	var total int64
 
 	for {
 		select {
 		case <-ctx.Done():
-			s.sendFileError(request.TransferId, ctx.Err())
+			bulk.writeError(transferID, bulkStreamDownload, agentErrorCode(ctx.Err()), ctx.Err().Error())
 			return
 		default:
 		}
@@ -116,47 +122,34 @@ func (s *controlSession) handleFileDownload(ctx context.Context, request *agentv
 		if read > 0 {
 			hasher.Write(buffer[:read])
 			total += int64(read)
-			s.enqueue(&agentv1.AgentMessage{
-				Payload: &agentv1.AgentMessage_FileChunk{FileChunk: &agentv1.FileChunk{
-					TransferId: request.TransferId,
-					Sequence:   sequence,
-					Data:       append([]byte(nil), buffer[:read]...),
-					TotalBytes: total,
-					FileSize:   info.Size(),
-				}},
-			})
-			sequence++
+
+			// 首帧携带文件总长提示，供面板提前设置 Content-Length。
+			if err := bulk.writeData(
+				ctx,
+				transferID,
+				bulkStreamDownload,
+				buffer[:read],
+				uint64(info.Size()),
+			); err != nil {
+				bulk.writeError(transferID, bulkStreamDownload, agentErrorCode(err), err.Error())
+				return
+			}
 		}
 
 		if readErr == io.EOF {
 			break
 		}
 		if readErr != nil {
-			s.sendFileError(request.TransferId, readErr)
+			bulk.writeError(transferID, bulkStreamDownload, "internal", readErr.Error())
 			return
 		}
 	}
 
-	s.enqueue(&agentv1.AgentMessage{
-		Payload: &agentv1.AgentMessage_FileChunk{FileChunk: &agentv1.FileChunk{
-			TransferId: request.TransferId,
-			Sequence:   sequence,
-			Eof:        true,
-			Sha256:     hex.EncodeToString(hasher.Sum(nil)),
-			TotalBytes: total,
-			FileSize:   info.Size(),
-		}},
-	})
-}
-
-func (s *controlSession) sendFileError(transferID string, err error) {
-	s.enqueue(&agentv1.AgentMessage{
-		Payload: &agentv1.AgentMessage_FileChunk{FileChunk: &agentv1.FileChunk{
-			TransferId: transferID,
-			Eof:        true,
-			Error:      err.Error(),
-		}},
-	})
+	_ = bulk.writeEnd(
+		transferID,
+		bulkStreamDownload,
+		hex.EncodeToString(hasher.Sum(nil)),
+		uint64(total))
 }
 
 func (s *controlSession) handleFileOp(ctx context.Context, request *agentv1.FileOpRequest) {
@@ -165,6 +158,7 @@ func (s *controlSession) handleFileOp(ctx context.Context, request *agentv1.File
 
 	if err != nil {
 		result.Error = err.Error()
+		result.ErrorCode = agentErrorCode(err)
 	} else {
 		result.Success = true
 	}
@@ -182,11 +176,11 @@ func (s *controlSession) applyFileOp(ctx context.Context, request *agentv1.FileO
 	}
 
 	if !s.state.filesAllowed() {
-		return fmt.Errorf("服务器未开启文件管理能力")
+		return &agentError{code: "files_disabled", message: "服务器未开启文件管理能力"}
 	}
 
 	if s.state.isReadOnly() {
-		return fmt.Errorf("服务器处于只读模式，禁止文件操作")
+		return &agentError{code: "read_only", message: "服务器处于只读模式，禁止文件操作"}
 	}
 
 	switch request.Operation {
@@ -207,7 +201,7 @@ func (s *controlSession) applyFileOp(ctx context.Context, request *agentv1.FileO
 			return err
 		}
 		if _, statErr := os.Stat(destination); statErr == nil {
-			return fmt.Errorf("目标路径已存在，未执行重命名")
+			return &agentError{code: "file_exists", message: "目标路径已存在，未执行重命名"}
 		}
 		return os.Rename(source, destination)
 

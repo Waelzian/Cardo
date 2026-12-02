@@ -13,6 +13,7 @@ namespace Cardo.ServerControl.Services;
 public sealed class ServerAgentSessionHub(IOptions<ServerRecordingOptions> options)
 {
     private readonly ConcurrentDictionary<Guid, AgentConnection> _connections = new();
+    private readonly ConcurrentDictionary<Guid, AgentBulkConnection> _bulkConnections = new();
 
     private AgentConnectionOptions ConnectionOptions => new(
         options.Value.AgentOutboundCapacity,
@@ -36,6 +37,8 @@ public sealed class ServerAgentSessionHub(IOptions<ServerRecordingOptions> optio
                 409,
                 "agent_replaced",
                 "服务器代理已建立新连接，旧连接被替换。"));
+
+            RemoveBulk(previous);
         }
 
         _connections[serverId] = connection;
@@ -48,12 +51,132 @@ public sealed class ServerAgentSessionHub(IOptions<ServerRecordingOptions> optio
             && ReferenceEquals(current, connection))
         {
             _connections.TryRemove(connection.ServerId, out _);
+            RemoveBulk(connection);
         }
 
         connection.FailAll(new BusinessErrorException(
             409,
             "agent_disconnected",
             "服务器代理连接已断开。"));
+    }
+
+    /// <summary>注册代理的 bulk 数据通道；控制连接必须仍在线。</summary>
+    public AgentBulkConnection RegisterBulk(Guid serverId, AgentConnection control)
+    {
+        var bulk = new AgentBulkConnection(serverId, options.Value.AgentOutboundCapacity)
+        {
+            Control = control,
+        };
+
+        if (_bulkConnections.TryRemove(serverId, out var previous))
+        {
+            previous.FailAll(new BusinessErrorException(
+                409,
+                "agent_replaced",
+                "服务器代理已建立新的数据通道。"));
+            previous.Abort();
+        }
+
+        _bulkConnections[serverId] = bulk;
+        control.Bulk = bulk;
+        return bulk;
+    }
+
+    public void UnregisterBulk(AgentBulkConnection bulk)
+    {
+        if (_bulkConnections.TryRemove(new KeyValuePair<Guid, AgentBulkConnection>(bulk.ServerId, bulk)))
+        {
+            bulk.FailAll(new BusinessErrorException(
+                409,
+                "agent_bulk_disconnected",
+                "服务器代理数据通道已断开。"));
+        }
+
+        if (bulk.Control is { } control && ReferenceEquals(control.Bulk, bulk))
+        {
+            control.Bulk = null;
+        }
+    }
+
+    public async Task<AgentBulkConnection> RequireBulkAsync(Guid serverId, CancellationToken cancellationToken)
+    {
+        var control = Require(serverId);
+
+        // 旧版代理未声明 bulk 能力时立即失败，避免每次请求都等满超时。
+        if (control.Peer is { } peer
+            && !peer.Capabilities.Contains("bulk", StringComparer.OrdinalIgnoreCase))
+        {
+            throw new BusinessErrorException(
+                409,
+                "agent_bulk_unavailable",
+                "服务器代理版本过低，不支持数据通道。");
+        }
+
+        for (var attempt = 0; attempt < 60; attempt++)
+        {
+            if (_bulkConnections.TryGetValue(serverId, out var bulk) && bulk.IsReady)
+            {
+                return bulk;
+            }
+
+            await Task.Delay(50, cancellationToken);
+        }
+
+        throw new BusinessErrorException(
+            409,
+            "agent_bulk_unavailable",
+            "服务器代理数据通道未就绪。");
+    }
+
+    /// <summary>注册 bulk 流并下发控制流上的打开消息；打开失败时回收流。</summary>
+    public async Task<BulkStream> OpenBulkStreamAsync(
+        Guid serverId,
+        string streamId,
+        uint streamType,
+        ServerMessage openMessage,
+        CancellationToken cancellationToken)
+    {
+        var control = Require(serverId);
+        var bulk = await RequireBulkAsync(serverId, cancellationToken);
+        var stream = bulk.RegisterStream(streamId, streamType);
+
+        try
+        {
+            await control.SendAsync(openMessage, cancellationToken);
+            return stream;
+        }
+        catch
+        {
+            bulk.RemoveStream(streamId, stream);
+            throw;
+        }
+    }
+
+    private void RemoveBulk(AgentConnection control)
+    {
+        if (control.Bulk is { } bulk)
+        {
+            control.Bulk = null;
+
+            if (_bulkConnections.TryRemove(
+                    new KeyValuePair<Guid, AgentBulkConnection>(bulk.ServerId, bulk)))
+            {
+                bulk.FailAll(new BusinessErrorException(
+                    409,
+                    "agent_bulk_disconnected",
+                    "服务器代理控制连接已断开。"));
+                bulk.Abort();
+            }
+        }
+    }
+
+    /// <summary>关闭并回收一条 bulk 流。</summary>
+    public void CloseStream(Guid serverId, string key, BulkStream stream)
+    {
+        if (_bulkConnections.TryGetValue(serverId, out var bulk))
+        {
+            bulk.RemoveStream(key, stream);
+        }
     }
 
     /// <summary>
@@ -69,6 +192,8 @@ public sealed class ServerAgentSessionHub(IOptions<ServerRecordingOptions> optio
         {
             return false;
         }
+
+        RemoveBulk(connection);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(2));
@@ -117,6 +242,7 @@ public sealed class ServerAgentSessionHub(IOptions<ServerRecordingOptions> optio
             return false;
         }
 
+        RemoveBulk(connection);
         connection.FailAll(new BusinessErrorException(409, "agent_disconnected", reason));
 
         try

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	agentv1 "cardo-agent/internal/proto/agentv1"
@@ -15,20 +16,34 @@ import (
 
 const uploadQueueDepth = 32
 
-type uploadState struct {
-	file      *os.File
-	path      string
-	hasher    hash.Hash
-	size      int64
-	overwrite bool
-	queue     chan *agentv1.FileUploadChunk
-	release   func()
+// uploadItem 是写协程的队列元素：数据块或 EOF。
+type uploadItem struct {
+	data   []byte
+	end    bool
+	sha256 string
+	total  uint64
 }
 
-// handleFileUpload 只负责校验、建状态与入队；真正的落盘在每传输一个写协程中完成，
-// 因此单个慢磁盘不会阻塞控制流的接收循环。队列满时阻塞接收循环，形成对面板的背压。
+type uploadState struct {
+	transferID string
+	file       *os.File
+	path       string
+	hasher     hash.Hash
+	size       int64
+	overwrite  bool
+	queue      chan uploadItem
+	done       chan struct{}
+	stopOnce   sync.Once
+	release    func()
+	bulk       *bulkSession
+}
+
+func (u *uploadState) stop() {
+	u.stopOnce.Do(func() { close(u.done) })
+}
+
+// handleFileUpload 只处理控制流上的元数据帧（路径/覆盖），数据与 EOF 走 bulk。
 func (s *controlSession) handleFileUpload(chunk *agentv1.FileUploadChunk) {
-	// 已拒绝的传输不再逐块回错；面板收到首个拒绝后会立即停止发送。
 	if s.isRejected(chunk.TransferId) {
 		if chunk.Eof {
 			s.clearRejected(chunk.TransferId)
@@ -37,12 +52,18 @@ func (s *controlSession) handleFileUpload(chunk *agentv1.FileUploadChunk) {
 	}
 
 	if !s.state.filesAllowed() {
-		s.rejectUpload(chunk.TransferId, "服务器未开启文件管理能力")
+		s.rejectUpload(chunk.TransferId, "files_disabled", "服务器未开启文件管理能力")
 		return
 	}
 
 	if s.state.isReadOnly() {
-		s.rejectUpload(chunk.TransferId, "服务器处于只读模式，禁止文件写入")
+		s.rejectUpload(chunk.TransferId, "read_only", "服务器处于只读模式，禁止文件写入")
+		return
+	}
+
+	bulk := s.currentBulk()
+	if bulk == nil {
+		s.rejectUpload(chunk.TransferId, "bulk_unavailable", "数据通道尚未就绪")
 		return
 	}
 
@@ -52,19 +73,20 @@ func (s *controlSession) handleFileUpload(chunk *agentv1.FileUploadChunk) {
 		select {
 		case s.uploadSlots <- struct{}{}:
 		default:
-			s.rejectUpload(chunk.TransferId, "并发上传已达到代理上限")
+			s.rejectUpload(chunk.TransferId, "quota_exceeded", "并发上传已达到代理上限")
 			return
 		}
 
 		var err error
-		upload, err = s.startUpload(chunk)
+		upload, err = s.startUpload(chunk, bulk)
 		if err != nil {
 			<-s.uploadSlots
-			s.rejectUpload(chunk.TransferId, err.Error())
+			s.rejectUpload(chunk.TransferId, agentErrorCode(err), err.Error())
 			return
 		}
 
 		upload.release = func() { <-s.uploadSlots }
+		bulk.ensureStream(chunk.TransferId, bulkStreamUpload)
 
 		s.uploadsMu.Lock()
 		s.uploads[chunk.TransferId] = upload
@@ -72,17 +94,99 @@ func (s *controlSession) handleFileUpload(chunk *agentv1.FileUploadChunk) {
 
 		s.uploadsWG.Add(1)
 		go s.runUpload(chunk.TransferId, upload)
+
+		// 控制元数据与 bulk 数据分属两条流，先到的数据块在这里补投。
+		for _, pending := range s.takePendingUpload(chunk.TransferId) {
+			s.enqueueUploadItem(upload, pending)
+		}
 	}
 
+	// 兼容旧控制流上传：元数据帧可携带数据或 EOF。
+	if len(chunk.Data) > 0 {
+		s.enqueueUploadItem(upload, uploadItem{data: append([]byte(nil), chunk.Data...)})
+	}
+
+	if chunk.Eof {
+		s.enqueueUploadItem(upload, uploadItem{end: true, sha256: chunk.ExpectedSha256})
+	}
+}
+
+func (s *controlSession) handleUploadBulkData(transferID string, data []byte) {
+	if s.isRejected(transferID) {
+		return
+	}
+
+	upload := s.lookupUpload(transferID)
+	if upload == nil {
+		// 元数据可能仍在控制流队列中；先缓存，待元数据到达后按序补投。
+		s.bufferUploadItem(transferID, uploadItem{data: data})
+		return
+	}
+
+	s.enqueueUploadItem(upload, uploadItem{data: data})
+}
+
+func (s *controlSession) handleUploadBulkEnd(transferID, sha256 string, total uint64) {
+	if s.isRejected(transferID) {
+		s.clearRejected(transferID)
+		return
+	}
+
+	upload := s.lookupUpload(transferID)
+	if upload == nil {
+		s.bufferUploadItem(transferID, uploadItem{end: true, sha256: sha256, total: total})
+		return
+	}
+
+	s.enqueueUploadItem(upload, uploadItem{end: true, sha256: sha256, total: total})
+}
+
+const pendingUploadLimit = 64
+
+func (s *controlSession) bufferUploadItem(transferID string, item uploadItem) {
+	s.pendingMut.Lock()
+	defer s.pendingMut.Unlock()
+
+	items := s.pendingUploads[transferID]
+	if len(items) >= pendingUploadLimit {
+		return
+	}
+
+	s.pendingUploads[transferID] = append(items, item)
+}
+
+func (s *controlSession) takePendingUpload(transferID string) []uploadItem {
+	s.pendingMut.Lock()
+	defer s.pendingMut.Unlock()
+
+	items := s.pendingUploads[transferID]
+	delete(s.pendingUploads, transferID)
+	return items
+}
+
+func (s *controlSession) clearPendingUpload(transferID string) {
+	s.pendingMut.Lock()
+	delete(s.pendingUploads, transferID)
+	s.pendingMut.Unlock()
+}
+
+func (s *controlSession) enqueueUploadItem(upload *uploadState, item uploadItem) {
 	select {
-	case upload.queue <- chunk:
+	case upload.queue <- item:
+	case <-upload.done:
 	case <-s.ctx.Done():
 	}
 }
 
-func (s *controlSession) rejectUpload(transferID string, reason string) {
+func (s *controlSession) rejectUpload(transferID, code, reason string) {
 	s.rememberRejected(transferID, reason)
-	s.sendFileOp(transferID, false, reason)
+	s.clearPendingUpload(transferID)
+
+	if bulk := s.currentBulk(); bulk != nil {
+		bulk.removeStream(transferID)
+	}
+
+	s.sendFileOp(transferID, false, reason, code)
 }
 
 func (s *controlSession) rememberRejected(transferID string, reason string) {
@@ -104,7 +208,7 @@ func (s *controlSession) clearRejected(transferID string) {
 	s.rejectedMu.Unlock()
 }
 
-func (s *controlSession) startUpload(chunk *agentv1.FileUploadChunk) (*uploadState, error) {
+func (s *controlSession) startUpload(chunk *agentv1.FileUploadChunk, bulk *bulkSession) (*uploadState, error) {
 	path, err := resolveWrite(chunk.Path)
 	if err != nil {
 		return nil, err
@@ -112,7 +216,7 @@ func (s *controlSession) startUpload(chunk *agentv1.FileUploadChunk) (*uploadSta
 
 	if !chunk.Overwrite {
 		if _, statErr := os.Stat(path); statErr == nil {
-			return nil, fmt.Errorf("目标文件已存在；如需覆盖请使用覆盖上传")
+			return nil, &agentError{code: "file_exists", message: "目标文件已存在；如需覆盖请使用覆盖上传"}
 		}
 	}
 
@@ -124,11 +228,14 @@ func (s *controlSession) startUpload(chunk *agentv1.FileUploadChunk) (*uploadSta
 	s.recordUploadJournal(file.Name())
 
 	return &uploadState{
-		file:      file,
-		path:      path,
-		hasher:    sha256.New(),
-		overwrite: chunk.Overwrite,
-		queue:     make(chan *agentv1.FileUploadChunk, uploadQueueDepth),
+		transferID: chunk.TransferId,
+		file:       file,
+		path:       path,
+		hasher:     sha256.New(),
+		overwrite:  chunk.Overwrite,
+		queue:      make(chan uploadItem, uploadQueueDepth),
+		done:       make(chan struct{}),
+		bulk:       bulk,
 	}, nil
 }
 
@@ -140,42 +247,38 @@ func (s *controlSession) runUpload(transferID string, upload *uploadState) {
 		case <-s.ctx.Done():
 			s.abortUpload(transferID, upload)
 			return
-		case chunk, ok := <-upload.queue:
-			if !ok {
-				s.abortUpload(transferID, upload)
-				return
-			}
+		case <-upload.done:
+			s.abortUpload(transferID, upload)
+			return
+		case item := <-upload.queue:
 
-			if len(chunk.Data) > 0 {
-				if _, err := upload.file.Write(chunk.Data); err != nil {
+			if len(item.data) > 0 {
+				if _, err := upload.file.Write(item.data); err != nil {
 					s.finishUpload(transferID, upload, err)
 					return
 				}
-				upload.hasher.Write(chunk.Data)
-				upload.size += int64(len(chunk.Data))
+
+				upload.hasher.Write(item.data)
+				upload.size += int64(len(item.data))
+				upload.bulk.grantInbound(transferID, int64(len(item.data)))
 			}
 
-			if !chunk.Eof {
+			if !item.end {
 				continue
 			}
 
-			actual := hex.EncodeToString(upload.hasher.Sum(nil))
-			if chunk.ExpectedSha256 != "" && !strings.EqualFold(chunk.ExpectedSha256, actual) {
-				s.finishUpload(transferID, upload, fmt.Errorf("上传内容 SHA-256 校验失败"))
+			if item.total > 0 && int64(item.total) != upload.size {
+				s.finishUpload(transferID, upload,
+					&agentError{code: "invalid_request", message: fmt.Sprintf(
+						"上传总长度不一致：收到 %d，写入 %d", item.total, upload.size)})
 				return
 			}
 
-			// 覆盖上传的 expected_sha256 表示“原文件必须仍是这个哈希”，用于在线编辑冲突检测。
-			if upload.overwrite && chunk.ExpectedSha256 != "" {
-				existing, err := hashFileSHA256(upload.path)
-				if err != nil {
-					s.finishUpload(transferID, upload, fmt.Errorf("读取原文件失败: %w", err))
-					return
-				}
-				if !strings.EqualFold(existing, chunk.ExpectedSha256) {
-					s.finishUpload(transferID, upload, fmt.Errorf("原文件已被修改，拒绝覆盖"))
-					return
-				}
+			actual := hex.EncodeToString(upload.hasher.Sum(nil))
+			if item.sha256 != "" && !strings.EqualFold(item.sha256, actual) {
+				s.finishUpload(transferID, upload,
+					&agentError{code: "file_conflict", message: "上传内容 SHA-256 校验失败"})
+				return
 			}
 
 			s.finishUpload(transferID, upload, nil)
@@ -185,15 +288,17 @@ func (s *controlSession) runUpload(transferID string, upload *uploadState) {
 }
 
 func (s *controlSession) finishUpload(transferID string, upload *uploadState, failure error) {
+	upload.stop()
+	s.clearPendingUpload(transferID)
 	s.removeUpload(transferID)
+	upload.bulk.removeStream(transferID)
+
 	tempName := upload.file.Name()
 	_ = upload.file.Close()
 
-	if failure == nil {
-		if upload.overwrite {
-			// 同目录 rename 原子替换：Unix 与 Windows 均由 rename 覆盖，禁止先删后改名。
-		} else if _, statErr := os.Stat(upload.path); statErr == nil {
-			failure = fmt.Errorf("目标文件已存在；如需覆盖请使用覆盖上传")
+	if failure == nil && !upload.overwrite {
+		if _, statErr := os.Stat(upload.path); statErr == nil {
+			failure = &agentError{code: "file_exists", message: "目标文件已存在；如需覆盖请使用覆盖上传"}
 		}
 	}
 
@@ -206,18 +311,59 @@ func (s *controlSession) finishUpload(transferID string, upload *uploadState, fa
 	if failure != nil {
 		_ = os.Remove(tempName)
 		s.rememberRejected(transferID, failure.Error())
-		s.sendFileOp(transferID, false, failure.Error())
+		s.sendFileOp(transferID, false, failure.Error(), agentErrorCode(failure))
 		return
 	}
 
-	s.sendFileOp(transferID, true, "")
+	s.sendFileOp(transferID, true, "", "")
+}
+
+func (s *controlSession) abortUploadByID(transferID string) {
+	if upload := s.lookupUpload(transferID); upload != nil {
+		s.abortUpload(transferID, upload)
+		return
+	}
+
+	s.clearPendingUpload(transferID)
 }
 
 func (s *controlSession) abortUpload(transferID string, upload *uploadState) {
+	upload.stop()
+	s.clearPendingUpload(transferID)
 	s.removeUpload(transferID)
+	upload.bulk.removeStream(transferID)
+
 	tempName := upload.file.Name()
 	_ = upload.file.Close()
 	_ = os.Remove(tempName)
+}
+
+func (s *controlSession) abortUploadsWithBulk(bulk *bulkSession) {
+	s.uploadsMu.Lock()
+
+	var aborted []*uploadState
+
+	for id, upload := range s.uploads {
+		if upload.bulk == bulk {
+			delete(s.uploads, id)
+			aborted = append(aborted, upload)
+		}
+	}
+
+	s.uploadsMu.Unlock()
+
+	for _, upload := range aborted {
+		upload.stop()
+		s.clearPendingUpload(upload.transferID)
+
+		if upload.release != nil {
+			upload.release()
+		}
+
+		tempName := upload.file.Name()
+		_ = upload.file.Close()
+		_ = os.Remove(tempName)
+	}
 }
 
 func (s *controlSession) lookupUpload(transferID string) *uploadState {
@@ -237,8 +383,14 @@ func (s *controlSession) removeUpload(transferID string) {
 	}
 }
 
-func (s *controlSession) sendFileOp(transferID string, success bool, failure string) {
-	result := &agentv1.FileOpResult{RequestId: transferID, Success: success, Error: failure}
+func (s *controlSession) sendFileOp(transferID string, success bool, failure string, code string) {
+	result := &agentv1.FileOpResult{
+		RequestId: transferID,
+		Success:   success,
+		Error:     failure,
+		ErrorCode: code,
+	}
+
 	s.enqueue(&agentv1.AgentMessage{
 		Payload: &agentv1.AgentMessage_FileOp{FileOp: result},
 	})
@@ -251,10 +403,14 @@ func (s *controlSession) closeAllUploads() {
 		if upload == nil {
 			continue
 		}
-		close(upload.queue)
+		upload.stop()
 		delete(s.uploads, id)
 	}
 	s.uploadsMu.Unlock()
+
+	s.pendingMut.Lock()
+	clear(s.pendingUploads)
+	s.pendingMut.Unlock()
 
 	s.rejectedMu.Lock()
 	clear(s.rejected)

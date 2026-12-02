@@ -16,7 +16,7 @@ public sealed class ServerContainerLogService(
     ServerAgentSessionHub hub,
     AuditEventWriter audit)
 {
-    private const int MaxTotalChars = 1024 * 1024;
+    private const int MaxTotalBytes = 1024 * 1024;
 
     public async Task<ServerContainerLogsResponse> ReadAsync(
         Guid serverId,
@@ -46,39 +46,45 @@ public sealed class ServerContainerLogService(
         var lines = Math.Clamp(tail ?? 200, 1, 5000);
         var requestId = Guid.NewGuid().ToString("N");
 
-        var stream = await hub.OpenStreamAsync(serverId, requestId, new ServerMessage
-        {
-            FetchContainerLogs = new FetchContainerLogs
+        var stream = await hub.OpenBulkStreamAsync(
+            serverId,
+            requestId,
+            BulkStreamTypes.ContainerLogs,
+            new ServerMessage
             {
-                RequestId = requestId,
-                ContainerId = id,
-                TailLines = lines,
+                FetchContainerLogs = new FetchContainerLogs
+                {
+                    RequestId = requestId,
+                    ContainerId = id,
+                    TailLines = lines,
+                },
             },
-        }, cancellationToken);
+            cancellationToken);
 
-        var text = new StringBuilder();
+        using var buffer = new MemoryStream();
+        long total = 0;
 
         try
         {
-            await foreach (var message in stream.Reader.ReadAllAsync(cancellationToken))
+            await foreach (var chunk in stream.ReadAsync(cancellationToken))
             {
-                if (message.PayloadCase != AgentMessage.PayloadOneofCase.ContainerLogs)
+                if (chunk.Kind == BulkEventKind.Error)
                 {
-                    continue;
+                    throw BulkErrorMapper.ToException(chunk.ErrorCode, chunk.ErrorMessage);
                 }
 
-                var chunk = message.ContainerLogs;
-                if (!string.IsNullOrWhiteSpace(chunk.Error))
+                if (chunk.Kind == BulkEventKind.Data && chunk.Data.Length > 0)
                 {
-                    throw new BusinessErrorException(502, "agent_container_logs_failed", chunk.Error);
+                    var take = (int)Math.Min(chunk.Data.Length, MaxTotalBytes - total);
+
+                    if (take > 0)
+                    {
+                        buffer.Write(chunk.Data.Span[..take]);
+                        total += take;
+                    }
                 }
 
-                if (text.Length < MaxTotalChars)
-                {
-                    text.Append(chunk.Data);
-                }
-
-                if (chunk.Eof)
+                if (chunk.Kind == BulkEventKind.End)
                 {
                     break;
                 }
@@ -88,6 +94,8 @@ public sealed class ServerContainerLogService(
         {
             hub.CloseStream(serverId, requestId, stream);
         }
+
+        var text = Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
 
         await audit.WriteAsync(
             "server.container.logs_read",

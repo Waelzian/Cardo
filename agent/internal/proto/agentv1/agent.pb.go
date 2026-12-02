@@ -21,6 +21,61 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type BulkFrame_Kind int32
+
+const (
+	BulkFrame_HELLO  BulkFrame_Kind = 0 // 建流握手，携带 protocol_version
+	BulkFrame_DATA   BulkFrame_Kind = 1 // payload ≤256KiB，seq 单调递增
+	BulkFrame_CREDIT BulkFrame_Kind = 2 // 授予对端在本 stream 可继续发送的字节数
+	BulkFrame_END    BulkFrame_Kind = 3 // 正常结束；下载/日志携带 sha256 与 total_bytes
+	BulkFrame_ERROR  BulkFrame_Kind = 4 // 终止单个 stream，不影响其他 stream
+)
+
+// Enum value maps for BulkFrame_Kind.
+var (
+	BulkFrame_Kind_name = map[int32]string{
+		0: "HELLO",
+		1: "DATA",
+		2: "CREDIT",
+		3: "END",
+		4: "ERROR",
+	}
+	BulkFrame_Kind_value = map[string]int32{
+		"HELLO":  0,
+		"DATA":   1,
+		"CREDIT": 2,
+		"END":    3,
+		"ERROR":  4,
+	}
+)
+
+func (x BulkFrame_Kind) Enum() *BulkFrame_Kind {
+	p := new(BulkFrame_Kind)
+	*p = x
+	return p
+}
+
+func (x BulkFrame_Kind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (BulkFrame_Kind) Descriptor() protoreflect.EnumDescriptor {
+	return file_cardo_agent_v1_agent_proto_enumTypes[0].Descriptor()
+}
+
+func (BulkFrame_Kind) Type() protoreflect.EnumType {
+	return &file_cardo_agent_v1_agent_proto_enumTypes[0]
+}
+
+func (x BulkFrame_Kind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use BulkFrame_Kind.Descriptor instead.
+func (BulkFrame_Kind) EnumDescriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{39, 0}
+}
+
 // 5s 一批上报；断线时样本进入 60s 环形缓冲，重连后按时间顺序补发。
 type TelemetryBatch struct {
 	state                 protoimpl.MessageState `protogen:"open.v1"`
@@ -3117,6 +3172,7 @@ type FileOpResult struct {
 	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	Success       bool                   `protobuf:"varint,2,opt,name=success,proto3" json:"success,omitempty"`
 	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	ErrorCode     string                 `protobuf:"bytes,4,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3170,6 +3226,140 @@ func (x *FileOpResult) GetError() string {
 		return x.Error
 	}
 	return ""
+}
+
+func (x *FileOpResult) GetErrorCode() string {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return ""
+}
+
+// ---- Bulk 数据流（M3.0b）----
+// 控制流负责打开/关闭与元数据；本流只承载字节与信用。
+// stream_type: 1=download 2=upload 3=terminal 4=container_logs。
+type BulkFrame struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Kind            BulkFrame_Kind         `protobuf:"varint,1,opt,name=kind,proto3,enum=cardo.agent.v1.BulkFrame_Kind" json:"kind,omitempty"`
+	StreamId        string                 `protobuf:"bytes,2,opt,name=stream_id,json=streamId,proto3" json:"stream_id,omitempty"` // transfer_id / terminal_session_id / log_request_id
+	StreamType      uint32                 `protobuf:"varint,3,opt,name=stream_type,json=streamType,proto3" json:"stream_type,omitempty"`
+	Seq             uint64                 `protobuf:"varint,4,opt,name=seq,proto3" json:"seq,omitempty"`
+	CreditBytes     uint64                 `protobuf:"varint,5,opt,name=credit_bytes,json=creditBytes,proto3" json:"credit_bytes,omitempty"`
+	Payload         []byte                 `protobuf:"bytes,6,opt,name=payload,proto3" json:"payload,omitempty"`
+	Sha256          string                 `protobuf:"bytes,7,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	TotalBytes      uint64                 `protobuf:"varint,8,opt,name=total_bytes,json=totalBytes,proto3" json:"total_bytes,omitempty"`
+	ErrorCode       string                 `protobuf:"bytes,9,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
+	ErrorMessage    string                 `protobuf:"bytes,10,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	ProtocolVersion uint32                 `protobuf:"varint,11,opt,name=protocol_version,json=protocolVersion,proto3" json:"protocol_version,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *BulkFrame) Reset() {
+	*x = BulkFrame{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BulkFrame) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BulkFrame) ProtoMessage() {}
+
+func (x *BulkFrame) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BulkFrame.ProtoReflect.Descriptor instead.
+func (*BulkFrame) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *BulkFrame) GetKind() BulkFrame_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return BulkFrame_HELLO
+}
+
+func (x *BulkFrame) GetStreamId() string {
+	if x != nil {
+		return x.StreamId
+	}
+	return ""
+}
+
+func (x *BulkFrame) GetStreamType() uint32 {
+	if x != nil {
+		return x.StreamType
+	}
+	return 0
+}
+
+func (x *BulkFrame) GetSeq() uint64 {
+	if x != nil {
+		return x.Seq
+	}
+	return 0
+}
+
+func (x *BulkFrame) GetCreditBytes() uint64 {
+	if x != nil {
+		return x.CreditBytes
+	}
+	return 0
+}
+
+func (x *BulkFrame) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+func (x *BulkFrame) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *BulkFrame) GetTotalBytes() uint64 {
+	if x != nil {
+		return x.TotalBytes
+	}
+	return 0
+}
+
+func (x *BulkFrame) GetErrorCode() string {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return ""
+}
+
+func (x *BulkFrame) GetErrorMessage() string {
+	if x != nil {
+		return x.ErrorMessage
+	}
+	return ""
+}
+
+func (x *BulkFrame) GetProtocolVersion() uint32 {
+	if x != nil {
+		return x.ProtocolVersion
+	}
+	return 0
 }
 
 var File_cardo_agent_v1_agent_proto protoreflect.FileDescriptor
@@ -3445,16 +3635,42 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\toperation\x18\x02 \x01(\tR\toperation\x12\x12\n" +
 	"\x04path\x18\x03 \x01(\tR\x04path\x12 \n" +
 	"\vdestination\x18\x04 \x01(\tR\vdestination\x12\x1c\n" +
-	"\trecursive\x18\x05 \x01(\bR\trecursive\"]\n" +
+	"\trecursive\x18\x05 \x01(\bR\trecursive\"|\n" +
 	"\fFileOpResult\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x18\n" +
 	"\asuccess\x18\x02 \x01(\bR\asuccess\x12\x14\n" +
-	"\x05error\x18\x03 \x01(\tR\x05error2\x92\x02\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\x12\x1d\n" +
+	"\n" +
+	"error_code\x18\x04 \x01(\tR\terrorCode\"\xb1\x03\n" +
+	"\tBulkFrame\x122\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x1e.cardo.agent.v1.BulkFrame.KindR\x04kind\x12\x1b\n" +
+	"\tstream_id\x18\x02 \x01(\tR\bstreamId\x12\x1f\n" +
+	"\vstream_type\x18\x03 \x01(\rR\n" +
+	"streamType\x12\x10\n" +
+	"\x03seq\x18\x04 \x01(\x04R\x03seq\x12!\n" +
+	"\fcredit_bytes\x18\x05 \x01(\x04R\vcreditBytes\x12\x18\n" +
+	"\apayload\x18\x06 \x01(\fR\apayload\x12\x16\n" +
+	"\x06sha256\x18\a \x01(\tR\x06sha256\x12\x1f\n" +
+	"\vtotal_bytes\x18\b \x01(\x04R\n" +
+	"totalBytes\x12\x1d\n" +
+	"\n" +
+	"error_code\x18\t \x01(\tR\terrorCode\x12#\n" +
+	"\rerror_message\x18\n" +
+	" \x01(\tR\ferrorMessage\x12)\n" +
+	"\x10protocol_version\x18\v \x01(\rR\x0fprotocolVersion\";\n" +
+	"\x04Kind\x12\t\n" +
+	"\x05HELLO\x10\x00\x12\b\n" +
+	"\x04DATA\x10\x01\x12\n" +
+	"\n" +
+	"\x06CREDIT\x10\x02\x12\a\n" +
+	"\x03END\x10\x03\x12\t\n" +
+	"\x05ERROR\x10\x042\xdb\x02\n" +
 	"\fAgentControl\x12O\n" +
 	"\x0fReportTelemetry\x12\x1e.cardo.agent.v1.TelemetryBatch\x1a\x1c.cardo.agent.v1.TelemetryAck\x12e\n" +
 	"\x10RenewCertificate\x12'.cardo.agent.v1.RenewCertificateRequest\x1a(.cardo.agent.v1.RenewCertificateResponse\x12J\n" +
-	"\aSession\x12\x1c.cardo.agent.v1.AgentMessage\x1a\x1d.cardo.agent.v1.ServerMessage(\x010\x01B=Z*cardo-agent/internal/proto/agentv1;agentv1\xaa\x02\x0eCardo.Agent.V1b\x06proto3"
+	"\aSession\x12\x1c.cardo.agent.v1.AgentMessage\x1a\x1d.cardo.agent.v1.ServerMessage(\x010\x01\x12G\n" +
+	"\vBulkSession\x12\x19.cardo.agent.v1.BulkFrame\x1a\x19.cardo.agent.v1.BulkFrame(\x010\x01B=Z*cardo-agent/internal/proto/agentv1;agentv1\xaa\x02\x0eCardo.Agent.V1b\x06proto3"
 
 var (
 	file_cardo_agent_v1_agent_proto_rawDescOnce sync.Once
@@ -3468,95 +3684,101 @@ func file_cardo_agent_v1_agent_proto_rawDescGZIP() []byte {
 	return file_cardo_agent_v1_agent_proto_rawDescData
 }
 
-var file_cardo_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
+var file_cardo_agent_v1_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_cardo_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
 var file_cardo_agent_v1_agent_proto_goTypes = []any{
-	(*TelemetryBatch)(nil),           // 0: cardo.agent.v1.TelemetryBatch
-	(*TelemetrySample)(nil),          // 1: cardo.agent.v1.TelemetrySample
-	(*NetworkCounters)(nil),          // 2: cardo.agent.v1.NetworkCounters
-	(*DiskUsage)(nil),                // 3: cardo.agent.v1.DiskUsage
-	(*TelemetryAck)(nil),             // 4: cardo.agent.v1.TelemetryAck
-	(*RenewCertificateRequest)(nil),  // 5: cardo.agent.v1.RenewCertificateRequest
-	(*RenewCertificateResponse)(nil), // 6: cardo.agent.v1.RenewCertificateResponse
-	(*AgentMessage)(nil),             // 7: cardo.agent.v1.AgentMessage
-	(*ServerMessage)(nil),            // 8: cardo.agent.v1.ServerMessage
-	(*SessionTerminate)(nil),         // 9: cardo.agent.v1.SessionTerminate
-	(*SessionHello)(nil),             // 10: cardo.agent.v1.SessionHello
-	(*SessionAck)(nil),               // 11: cardo.agent.v1.SessionAck
-	(*SessionConfigUpdate)(nil),      // 12: cardo.agent.v1.SessionConfigUpdate
-	(*ConfigApplied)(nil),            // 13: cardo.agent.v1.ConfigApplied
-	(*CancelRequest)(nil),            // 14: cardo.agent.v1.CancelRequest
-	(*AgentError)(nil),               // 15: cardo.agent.v1.AgentError
-	(*RefreshInventory)(nil),         // 16: cardo.agent.v1.RefreshInventory
-	(*ServiceInfo)(nil),              // 17: cardo.agent.v1.ServiceInfo
-	(*ContainerInfo)(nil),            // 18: cardo.agent.v1.ContainerInfo
-	(*InventorySnapshot)(nil),        // 19: cardo.agent.v1.InventorySnapshot
-	(*ExecuteCommand)(nil),           // 20: cardo.agent.v1.ExecuteCommand
-	(*CommandResult)(nil),            // 21: cardo.agent.v1.CommandResult
-	(*FetchContainerLogs)(nil),       // 22: cardo.agent.v1.FetchContainerLogs
-	(*ContainerLogsChunk)(nil),       // 23: cardo.agent.v1.ContainerLogsChunk
-	(*TerminalOpen)(nil),             // 24: cardo.agent.v1.TerminalOpen
-	(*TerminalInput)(nil),            // 25: cardo.agent.v1.TerminalInput
-	(*TerminalResize)(nil),           // 26: cardo.agent.v1.TerminalResize
-	(*TerminalClose)(nil),            // 27: cardo.agent.v1.TerminalClose
-	(*TerminalOutput)(nil),           // 28: cardo.agent.v1.TerminalOutput
-	(*TerminalClosed)(nil),           // 29: cardo.agent.v1.TerminalClosed
-	(*TerminalInputDropped)(nil),     // 30: cardo.agent.v1.TerminalInputDropped
-	(*FileEntry)(nil),                // 31: cardo.agent.v1.FileEntry
-	(*FileListRequest)(nil),          // 32: cardo.agent.v1.FileListRequest
-	(*FileListResult)(nil),           // 33: cardo.agent.v1.FileListResult
-	(*FileDownloadRequest)(nil),      // 34: cardo.agent.v1.FileDownloadRequest
-	(*FileChunk)(nil),                // 35: cardo.agent.v1.FileChunk
-	(*FileUploadChunk)(nil),          // 36: cardo.agent.v1.FileUploadChunk
-	(*FileOpRequest)(nil),            // 37: cardo.agent.v1.FileOpRequest
-	(*FileOpResult)(nil),             // 38: cardo.agent.v1.FileOpResult
-	nil,                              // 39: cardo.agent.v1.TelemetrySample.NetworksEntry
+	(BulkFrame_Kind)(0),              // 0: cardo.agent.v1.BulkFrame.Kind
+	(*TelemetryBatch)(nil),           // 1: cardo.agent.v1.TelemetryBatch
+	(*TelemetrySample)(nil),          // 2: cardo.agent.v1.TelemetrySample
+	(*NetworkCounters)(nil),          // 3: cardo.agent.v1.NetworkCounters
+	(*DiskUsage)(nil),                // 4: cardo.agent.v1.DiskUsage
+	(*TelemetryAck)(nil),             // 5: cardo.agent.v1.TelemetryAck
+	(*RenewCertificateRequest)(nil),  // 6: cardo.agent.v1.RenewCertificateRequest
+	(*RenewCertificateResponse)(nil), // 7: cardo.agent.v1.RenewCertificateResponse
+	(*AgentMessage)(nil),             // 8: cardo.agent.v1.AgentMessage
+	(*ServerMessage)(nil),            // 9: cardo.agent.v1.ServerMessage
+	(*SessionTerminate)(nil),         // 10: cardo.agent.v1.SessionTerminate
+	(*SessionHello)(nil),             // 11: cardo.agent.v1.SessionHello
+	(*SessionAck)(nil),               // 12: cardo.agent.v1.SessionAck
+	(*SessionConfigUpdate)(nil),      // 13: cardo.agent.v1.SessionConfigUpdate
+	(*ConfigApplied)(nil),            // 14: cardo.agent.v1.ConfigApplied
+	(*CancelRequest)(nil),            // 15: cardo.agent.v1.CancelRequest
+	(*AgentError)(nil),               // 16: cardo.agent.v1.AgentError
+	(*RefreshInventory)(nil),         // 17: cardo.agent.v1.RefreshInventory
+	(*ServiceInfo)(nil),              // 18: cardo.agent.v1.ServiceInfo
+	(*ContainerInfo)(nil),            // 19: cardo.agent.v1.ContainerInfo
+	(*InventorySnapshot)(nil),        // 20: cardo.agent.v1.InventorySnapshot
+	(*ExecuteCommand)(nil),           // 21: cardo.agent.v1.ExecuteCommand
+	(*CommandResult)(nil),            // 22: cardo.agent.v1.CommandResult
+	(*FetchContainerLogs)(nil),       // 23: cardo.agent.v1.FetchContainerLogs
+	(*ContainerLogsChunk)(nil),       // 24: cardo.agent.v1.ContainerLogsChunk
+	(*TerminalOpen)(nil),             // 25: cardo.agent.v1.TerminalOpen
+	(*TerminalInput)(nil),            // 26: cardo.agent.v1.TerminalInput
+	(*TerminalResize)(nil),           // 27: cardo.agent.v1.TerminalResize
+	(*TerminalClose)(nil),            // 28: cardo.agent.v1.TerminalClose
+	(*TerminalOutput)(nil),           // 29: cardo.agent.v1.TerminalOutput
+	(*TerminalClosed)(nil),           // 30: cardo.agent.v1.TerminalClosed
+	(*TerminalInputDropped)(nil),     // 31: cardo.agent.v1.TerminalInputDropped
+	(*FileEntry)(nil),                // 32: cardo.agent.v1.FileEntry
+	(*FileListRequest)(nil),          // 33: cardo.agent.v1.FileListRequest
+	(*FileListResult)(nil),           // 34: cardo.agent.v1.FileListResult
+	(*FileDownloadRequest)(nil),      // 35: cardo.agent.v1.FileDownloadRequest
+	(*FileChunk)(nil),                // 36: cardo.agent.v1.FileChunk
+	(*FileUploadChunk)(nil),          // 37: cardo.agent.v1.FileUploadChunk
+	(*FileOpRequest)(nil),            // 38: cardo.agent.v1.FileOpRequest
+	(*FileOpResult)(nil),             // 39: cardo.agent.v1.FileOpResult
+	(*BulkFrame)(nil),                // 40: cardo.agent.v1.BulkFrame
+	nil,                              // 41: cardo.agent.v1.TelemetrySample.NetworksEntry
 }
 var file_cardo_agent_v1_agent_proto_depIdxs = []int32{
-	1,  // 0: cardo.agent.v1.TelemetryBatch.samples:type_name -> cardo.agent.v1.TelemetrySample
-	3,  // 1: cardo.agent.v1.TelemetrySample.disks:type_name -> cardo.agent.v1.DiskUsage
-	39, // 2: cardo.agent.v1.TelemetrySample.networks:type_name -> cardo.agent.v1.TelemetrySample.NetworksEntry
-	10, // 3: cardo.agent.v1.AgentMessage.hello:type_name -> cardo.agent.v1.SessionHello
-	19, // 4: cardo.agent.v1.AgentMessage.inventory:type_name -> cardo.agent.v1.InventorySnapshot
-	21, // 5: cardo.agent.v1.AgentMessage.command_result:type_name -> cardo.agent.v1.CommandResult
-	23, // 6: cardo.agent.v1.AgentMessage.container_logs:type_name -> cardo.agent.v1.ContainerLogsChunk
-	28, // 7: cardo.agent.v1.AgentMessage.terminal_output:type_name -> cardo.agent.v1.TerminalOutput
-	29, // 8: cardo.agent.v1.AgentMessage.terminal_closed:type_name -> cardo.agent.v1.TerminalClosed
-	33, // 9: cardo.agent.v1.AgentMessage.file_list:type_name -> cardo.agent.v1.FileListResult
-	35, // 10: cardo.agent.v1.AgentMessage.file_chunk:type_name -> cardo.agent.v1.FileChunk
-	38, // 11: cardo.agent.v1.AgentMessage.file_op:type_name -> cardo.agent.v1.FileOpResult
-	13, // 12: cardo.agent.v1.AgentMessage.config_applied:type_name -> cardo.agent.v1.ConfigApplied
-	15, // 13: cardo.agent.v1.AgentMessage.agent_error:type_name -> cardo.agent.v1.AgentError
-	30, // 14: cardo.agent.v1.AgentMessage.terminal_input_dropped:type_name -> cardo.agent.v1.TerminalInputDropped
-	11, // 15: cardo.agent.v1.ServerMessage.ack:type_name -> cardo.agent.v1.SessionAck
-	16, // 16: cardo.agent.v1.ServerMessage.refresh_inventory:type_name -> cardo.agent.v1.RefreshInventory
-	20, // 17: cardo.agent.v1.ServerMessage.execute_command:type_name -> cardo.agent.v1.ExecuteCommand
-	22, // 18: cardo.agent.v1.ServerMessage.fetch_container_logs:type_name -> cardo.agent.v1.FetchContainerLogs
-	24, // 19: cardo.agent.v1.ServerMessage.terminal_open:type_name -> cardo.agent.v1.TerminalOpen
-	25, // 20: cardo.agent.v1.ServerMessage.terminal_input:type_name -> cardo.agent.v1.TerminalInput
-	26, // 21: cardo.agent.v1.ServerMessage.terminal_resize:type_name -> cardo.agent.v1.TerminalResize
-	27, // 22: cardo.agent.v1.ServerMessage.terminal_close:type_name -> cardo.agent.v1.TerminalClose
-	32, // 23: cardo.agent.v1.ServerMessage.file_list_request:type_name -> cardo.agent.v1.FileListRequest
-	34, // 24: cardo.agent.v1.ServerMessage.file_download_request:type_name -> cardo.agent.v1.FileDownloadRequest
-	36, // 25: cardo.agent.v1.ServerMessage.file_upload_chunk:type_name -> cardo.agent.v1.FileUploadChunk
-	37, // 26: cardo.agent.v1.ServerMessage.file_op_request:type_name -> cardo.agent.v1.FileOpRequest
-	9,  // 27: cardo.agent.v1.ServerMessage.session_terminate:type_name -> cardo.agent.v1.SessionTerminate
-	12, // 28: cardo.agent.v1.ServerMessage.session_config_update:type_name -> cardo.agent.v1.SessionConfigUpdate
-	14, // 29: cardo.agent.v1.ServerMessage.cancel_request:type_name -> cardo.agent.v1.CancelRequest
-	17, // 30: cardo.agent.v1.InventorySnapshot.services:type_name -> cardo.agent.v1.ServiceInfo
-	18, // 31: cardo.agent.v1.InventorySnapshot.containers:type_name -> cardo.agent.v1.ContainerInfo
-	31, // 32: cardo.agent.v1.FileListResult.entries:type_name -> cardo.agent.v1.FileEntry
-	2,  // 33: cardo.agent.v1.TelemetrySample.NetworksEntry.value:type_name -> cardo.agent.v1.NetworkCounters
-	0,  // 34: cardo.agent.v1.AgentControl.ReportTelemetry:input_type -> cardo.agent.v1.TelemetryBatch
-	5,  // 35: cardo.agent.v1.AgentControl.RenewCertificate:input_type -> cardo.agent.v1.RenewCertificateRequest
-	7,  // 36: cardo.agent.v1.AgentControl.Session:input_type -> cardo.agent.v1.AgentMessage
-	4,  // 37: cardo.agent.v1.AgentControl.ReportTelemetry:output_type -> cardo.agent.v1.TelemetryAck
-	6,  // 38: cardo.agent.v1.AgentControl.RenewCertificate:output_type -> cardo.agent.v1.RenewCertificateResponse
-	8,  // 39: cardo.agent.v1.AgentControl.Session:output_type -> cardo.agent.v1.ServerMessage
-	37, // [37:40] is the sub-list for method output_type
-	34, // [34:37] is the sub-list for method input_type
-	34, // [34:34] is the sub-list for extension type_name
-	34, // [34:34] is the sub-list for extension extendee
-	0,  // [0:34] is the sub-list for field type_name
+	2,  // 0: cardo.agent.v1.TelemetryBatch.samples:type_name -> cardo.agent.v1.TelemetrySample
+	4,  // 1: cardo.agent.v1.TelemetrySample.disks:type_name -> cardo.agent.v1.DiskUsage
+	41, // 2: cardo.agent.v1.TelemetrySample.networks:type_name -> cardo.agent.v1.TelemetrySample.NetworksEntry
+	11, // 3: cardo.agent.v1.AgentMessage.hello:type_name -> cardo.agent.v1.SessionHello
+	20, // 4: cardo.agent.v1.AgentMessage.inventory:type_name -> cardo.agent.v1.InventorySnapshot
+	22, // 5: cardo.agent.v1.AgentMessage.command_result:type_name -> cardo.agent.v1.CommandResult
+	24, // 6: cardo.agent.v1.AgentMessage.container_logs:type_name -> cardo.agent.v1.ContainerLogsChunk
+	29, // 7: cardo.agent.v1.AgentMessage.terminal_output:type_name -> cardo.agent.v1.TerminalOutput
+	30, // 8: cardo.agent.v1.AgentMessage.terminal_closed:type_name -> cardo.agent.v1.TerminalClosed
+	34, // 9: cardo.agent.v1.AgentMessage.file_list:type_name -> cardo.agent.v1.FileListResult
+	36, // 10: cardo.agent.v1.AgentMessage.file_chunk:type_name -> cardo.agent.v1.FileChunk
+	39, // 11: cardo.agent.v1.AgentMessage.file_op:type_name -> cardo.agent.v1.FileOpResult
+	14, // 12: cardo.agent.v1.AgentMessage.config_applied:type_name -> cardo.agent.v1.ConfigApplied
+	16, // 13: cardo.agent.v1.AgentMessage.agent_error:type_name -> cardo.agent.v1.AgentError
+	31, // 14: cardo.agent.v1.AgentMessage.terminal_input_dropped:type_name -> cardo.agent.v1.TerminalInputDropped
+	12, // 15: cardo.agent.v1.ServerMessage.ack:type_name -> cardo.agent.v1.SessionAck
+	17, // 16: cardo.agent.v1.ServerMessage.refresh_inventory:type_name -> cardo.agent.v1.RefreshInventory
+	21, // 17: cardo.agent.v1.ServerMessage.execute_command:type_name -> cardo.agent.v1.ExecuteCommand
+	23, // 18: cardo.agent.v1.ServerMessage.fetch_container_logs:type_name -> cardo.agent.v1.FetchContainerLogs
+	25, // 19: cardo.agent.v1.ServerMessage.terminal_open:type_name -> cardo.agent.v1.TerminalOpen
+	26, // 20: cardo.agent.v1.ServerMessage.terminal_input:type_name -> cardo.agent.v1.TerminalInput
+	27, // 21: cardo.agent.v1.ServerMessage.terminal_resize:type_name -> cardo.agent.v1.TerminalResize
+	28, // 22: cardo.agent.v1.ServerMessage.terminal_close:type_name -> cardo.agent.v1.TerminalClose
+	33, // 23: cardo.agent.v1.ServerMessage.file_list_request:type_name -> cardo.agent.v1.FileListRequest
+	35, // 24: cardo.agent.v1.ServerMessage.file_download_request:type_name -> cardo.agent.v1.FileDownloadRequest
+	37, // 25: cardo.agent.v1.ServerMessage.file_upload_chunk:type_name -> cardo.agent.v1.FileUploadChunk
+	38, // 26: cardo.agent.v1.ServerMessage.file_op_request:type_name -> cardo.agent.v1.FileOpRequest
+	10, // 27: cardo.agent.v1.ServerMessage.session_terminate:type_name -> cardo.agent.v1.SessionTerminate
+	13, // 28: cardo.agent.v1.ServerMessage.session_config_update:type_name -> cardo.agent.v1.SessionConfigUpdate
+	15, // 29: cardo.agent.v1.ServerMessage.cancel_request:type_name -> cardo.agent.v1.CancelRequest
+	18, // 30: cardo.agent.v1.InventorySnapshot.services:type_name -> cardo.agent.v1.ServiceInfo
+	19, // 31: cardo.agent.v1.InventorySnapshot.containers:type_name -> cardo.agent.v1.ContainerInfo
+	32, // 32: cardo.agent.v1.FileListResult.entries:type_name -> cardo.agent.v1.FileEntry
+	0,  // 33: cardo.agent.v1.BulkFrame.kind:type_name -> cardo.agent.v1.BulkFrame.Kind
+	3,  // 34: cardo.agent.v1.TelemetrySample.NetworksEntry.value:type_name -> cardo.agent.v1.NetworkCounters
+	1,  // 35: cardo.agent.v1.AgentControl.ReportTelemetry:input_type -> cardo.agent.v1.TelemetryBatch
+	6,  // 36: cardo.agent.v1.AgentControl.RenewCertificate:input_type -> cardo.agent.v1.RenewCertificateRequest
+	8,  // 37: cardo.agent.v1.AgentControl.Session:input_type -> cardo.agent.v1.AgentMessage
+	40, // 38: cardo.agent.v1.AgentControl.BulkSession:input_type -> cardo.agent.v1.BulkFrame
+	5,  // 39: cardo.agent.v1.AgentControl.ReportTelemetry:output_type -> cardo.agent.v1.TelemetryAck
+	7,  // 40: cardo.agent.v1.AgentControl.RenewCertificate:output_type -> cardo.agent.v1.RenewCertificateResponse
+	9,  // 41: cardo.agent.v1.AgentControl.Session:output_type -> cardo.agent.v1.ServerMessage
+	40, // 42: cardo.agent.v1.AgentControl.BulkSession:output_type -> cardo.agent.v1.BulkFrame
+	39, // [39:43] is the sub-list for method output_type
+	35, // [35:39] is the sub-list for method input_type
+	35, // [35:35] is the sub-list for extension type_name
+	35, // [35:35] is the sub-list for extension extendee
+	0,  // [0:35] is the sub-list for field type_name
 }
 
 func init() { file_cardo_agent_v1_agent_proto_init() }
@@ -3600,13 +3822,14 @@ func file_cardo_agent_v1_agent_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cardo_agent_v1_agent_proto_rawDesc), len(file_cardo_agent_v1_agent_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   40,
+			NumEnums:      1,
+			NumMessages:   41,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_cardo_agent_v1_agent_proto_goTypes,
 		DependencyIndexes: file_cardo_agent_v1_agent_proto_depIdxs,
+		EnumInfos:         file_cardo_agent_v1_agent_proto_enumTypes,
 		MessageInfos:      file_cardo_agent_v1_agent_proto_msgTypes,
 	}.Build()
 	File_cardo_agent_v1_agent_proto = out.File
