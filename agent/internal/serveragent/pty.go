@@ -2,6 +2,8 @@ package serveragent
 
 import (
 	"strings"
+	"sync/atomic"
+	"time"
 
 	agentv1 "cardo-agent/internal/proto/agentv1"
 )
@@ -20,6 +22,8 @@ type terminalProcess interface {
 type terminalSession struct {
 	process terminalProcess
 	input   chan []byte
+	done    chan struct{}
+	dropped atomic.Uint32
 }
 
 const maxTerminalSessions = 8
@@ -46,7 +50,8 @@ func (s *controlSession) openTerminal(request *agentv1.TerminalOpen) {
 		return
 	}
 
-	process, err := startTerminal(resolveShell(request.Shell), int(request.Cols), int(request.Rows))
+	cols, rows := normalizeTerminalSize(int(request.Cols), int(request.Rows))
+	process, err := startTerminal(resolveShell(request.Shell), cols, rows)
 	if err != nil {
 		s.closeTerminalWith(key, -1, err.Error())
 		return
@@ -55,22 +60,54 @@ func (s *controlSession) openTerminal(request *agentv1.TerminalOpen) {
 	session := &terminalSession{
 		process: process,
 		input:   make(chan []byte, 64),
+		done:    make(chan struct{}),
 	}
 
+	// 检查与插入必须同一把锁：并发打开不会超过上限；同 ID 重复打开先关闭旧会话。
 	s.terminalsMu.Lock()
+	if len(s.terminals) >= maxTerminalSessions {
+		s.terminalsMu.Unlock()
+		_ = process.Close()
+		s.closeTerminalWith(key, -1, "终端会话数已达到代理上限。")
+		return
+	}
+
+	previous := s.terminals[key]
 	s.terminals[key] = session
 	s.terminalsMu.Unlock()
 
-	go session.writeLoop(s.ctx.Done())
+	if previous != nil {
+		_ = previous.process.Close()
+	}
+
+	go session.writeLoop(s.ctx.Done(), session.done)
 	go s.pumpTerminal(key, session)
 }
 
-func (t *terminalSession) writeLoop(done <-chan struct{}) {
+func normalizeTerminalSize(cols, rows int) (int, int) {
+	if cols < 20 || cols > 500 {
+		cols = 120
+	}
+
+	if rows < 5 || rows > 200 {
+		rows = 32
+	}
+
+	return cols, rows
+}
+
+func (t *terminalSession) writeLoop(sessionDone <-chan struct{}, done <-chan struct{}) {
 	for {
 		select {
 		case <-done:
 			return
+		case <-sessionDone:
+			return
 		case data := <-t.input:
+			if len(data) == 0 {
+				continue
+			}
+
 			if _, err := t.process.Write(data); err != nil {
 				return
 			}
@@ -79,6 +116,7 @@ func (t *terminalSession) writeLoop(done <-chan struct{}) {
 }
 
 func (s *controlSession) pumpTerminal(key string, session *terminalSession) {
+	defer close(session.done)
 	defer session.process.Close()
 
 	buffer := make([]byte, 32*1024)
@@ -101,10 +139,12 @@ func (s *controlSession) pumpTerminal(key string, session *terminalSession) {
 
 	code, _ := session.process.Wait()
 	s.terminalsMu.Lock()
-	delete(s.terminals, key)
+	if current, ok := s.terminals[key]; ok && current == session {
+		delete(s.terminals, key)
+	}
 	s.terminalsMu.Unlock()
 
-	s.closeTerminalWith(key, int32(code), "会话已结束。")
+	s.closeTerminalWith(key, int32(code), "agent_closed")
 }
 
 func (s *controlSession) closeTerminalWith(key string, code int32, reason string) {
@@ -127,6 +167,17 @@ func (s *controlSession) terminalInput(request *agentv1.TerminalInput) {
 	select {
 	case session.input <- request.Data:
 	default:
+		count := session.dropped.Add(1)
+		if count%100 == 0 {
+			s.tryEnqueue(&agentv1.AgentMessage{
+				Payload: &agentv1.AgentMessage_TerminalInputDropped{
+					TerminalInputDropped: &agentv1.TerminalInputDropped{
+						SessionId: request.SessionId,
+						Count:     count,
+					},
+				},
+			})
+		}
 	}
 }
 
@@ -136,7 +187,8 @@ func (s *controlSession) terminalResize(request *agentv1.TerminalResize) {
 		return
 	}
 
-	_ = session.process.Resize(int(request.Cols), int(request.Rows))
+	cols, rows := normalizeTerminalSize(int(request.Cols), int(request.Rows))
+	_ = session.process.Resize(cols, rows)
 }
 
 func (s *controlSession) closeTerminal(request *agentv1.TerminalClose) {
@@ -165,6 +217,14 @@ func (s *controlSession) closeAllTerminals() {
 
 	for _, session := range sessions {
 		_ = session.process.Close()
+	}
+
+	// 等待读协程退出，避免 closeAll 后仍有 goroutine 泄漏。
+	for _, session := range sessions {
+		select {
+		case <-session.done:
+		case <-time.After(5 * time.Second):
+		}
 	}
 }
 

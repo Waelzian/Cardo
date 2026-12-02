@@ -28,7 +28,8 @@ public sealed record ServerAgentStatusResponse(
     string? HostInstance,
     DateTimeOffset? ConnectedAt,
     DateTimeOffset? LastHeartbeatAt,
-    string? LastError);
+    string? LastError,
+    int ReportIntervalSeconds);
 
 public sealed record ServerResponse(
     Guid Id,
@@ -46,7 +47,15 @@ public sealed record ServerResponse(
     DateTimeOffset UpdatedAt,
     ServerAgentStatusResponse? Agent);
 
-public sealed record ServerListResponse(IReadOnlyList<ServerResponse> Items);
+public sealed record ServerListResponse(IReadOnlyList<ServerResponse> Items, string? NextCursor);
+
+public sealed record ServerListQuery(
+    int? Limit,
+    string? Cursor,
+    string? Status,
+    Guid? EnvironmentId,
+    string? Tag,
+    string? Q);
 
 public sealed record CreateServerRequest(
     string Name,
@@ -54,9 +63,9 @@ public sealed record CreateServerRequest(
     string? DisplayAddress,
     Guid? EnvironmentId,
     IReadOnlyList<string>? Tags,
-    bool ReadOnly,
-    bool FilesEnabled,
-    bool TerminalEnabled,
+    bool? ReadOnly,
+    bool? FilesEnabled,
+    bool? TerminalEnabled,
     IReadOnlyList<string>? ApprovalActions);
 
 public sealed record UpdateServerRequest(
@@ -97,16 +106,38 @@ public sealed record ServerEnrollmentResponse(
     string CaPem,
     DateTimeOffset ExpiresAt);
 
+public sealed record ServerDiskUsageResponse(
+    string Mount,
+    string Device,
+    long TotalBytes,
+    long UsedBytes,
+    double UsedPercent);
+
 public sealed record ServerMetricSampleResponse(
     DateTimeOffset SampledAt,
-    double CpuPercent,
+    double CpuUsedPercent,
     long MemoryUsedBytes,
     long MemoryTotalBytes,
-    double Load1m,
+    long MemoryAvailableBytes,
+    long SwapUsedBytes,
+    double Load1,
+    double Load5,
+    double Load15,
+    IReadOnlyList<ServerDiskUsageResponse> DiskUsedPercent,
+    long DiskIoReadBytes,
+    long DiskIoWriteBytes,
+    long NetworkRxBytes,
+    long NetworkTxBytes,
     double NetRxBytesSec,
     double NetTxBytesSec,
-    string Disks);
+    long UptimeSeconds,
+    int ProcessCount);
 
 public sealed record ServerTelemetryResponse(
     ServerAgentStatusResponse? Agent,
+    string Window,
+    DateTimeOffset From,
+    DateTimeOffset To,
+    int BucketSeconds,
+    ServerMetricSampleResponse? Latest,
     IReadOnlyList<ServerMetricSampleResponse> Samples);

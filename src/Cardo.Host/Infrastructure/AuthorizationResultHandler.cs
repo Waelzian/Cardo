@@ -78,22 +78,49 @@ public sealed class AuthorizationResultHandler(ILogger<AuthorizationResultHandle
             return;
         }
 
-        var payload = new Dictionary<string, object?>
-        {
-            ["code"] = code,
-            ["message"] = message,
-        };
+        context.Response.ContentType = "application/json; charset=utf-8";
 
-        if (extra is not null)
+        object payload;
+
+        if (IsServerApi(context.Request.Path))
         {
-            foreach (var pair in extra)
+            var requestId = context.Items[BusinessErrorMiddleware.RequestIdItemKey] as string;
+
+            payload = new
             {
-                payload[pair.Key] = pair.Value;
+                error = new
+                {
+                    code,
+                    message,
+                    details = extra is { Count: > 0 } ? extra : null,
+                    requestId,
+                },
+            };
+        }
+        else
+        {
+            var legacy = new Dictionary<string, object?>
+            {
+                ["code"] = code,
+                ["message"] = message,
+            };
+
+            if (extra is not null)
+            {
+                foreach (var pair in extra)
+                {
+                    legacy[pair.Key] = pair.Value;
+                }
             }
+
+            payload = legacy;
         }
 
-        context.Response.ContentType = "application/json; charset=utf-8";
         await context.Response.WriteAsync(
             JsonSerializer.Serialize(payload, JsonOptions));
     }
+
+    private static bool IsServerApi(PathString path)
+        => path.StartsWithSegments("/api/servers", StringComparison.OrdinalIgnoreCase)
+           || path.StartsWithSegments("/server-agent", StringComparison.OrdinalIgnoreCase);
 }

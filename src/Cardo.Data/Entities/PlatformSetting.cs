@@ -21,7 +21,13 @@ public sealed class AuditEvent
 
     public string? ActorName { get; set; }
 
+    /// <summary>actor_type：user / agent / system / api_key。</summary>
+    public string ActorType { get; set; } = "user";
+
     public string Action { get; set; } = string.Empty;
+
+    /// <summary>result：success / failure / denied。</summary>
+    public string Result { get; set; } = "success";
 
     public string? TargetType { get; set; }
 
@@ -31,4 +37,12 @@ public sealed class AuditEvent
     public string? Detail { get; set; }
 
     public string? IpAddress { get; set; }
+
+    public string? UserAgent { get; set; }
+
+    public string? RequestId { get; set; }
+
+    public string? BeforeHash { get; set; }
+
+    public string? AfterHash { get; set; }
 }

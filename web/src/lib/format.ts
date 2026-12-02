@@ -18,6 +18,24 @@ export function formatDateTime(value: string | null | undefined, lang: "zh" | "e
   }).format(date);
 }
 
+export function formatClock(value: string | number | null | undefined, lang: "zh" | "en"): string {
+  if (value === null || value === undefined) {
+    return "—";
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
+
+  return new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).format(date);
+}
+
 export function formatDate(value: string | null | undefined, lang: "zh" | "en"): string {
   if (!value) {
     return "—";

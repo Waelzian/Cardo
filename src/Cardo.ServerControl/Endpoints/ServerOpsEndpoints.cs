@@ -13,6 +13,7 @@ namespace Cardo.ServerControl.Endpoints;
 public static class ServerOpsEndpoints
 {
     private static readonly string Read = PermissionPolicies.For(CardoPermissions.ServersRead);
+    private static readonly string Write = PermissionPolicies.For(CardoPermissions.ServersWrite);
     private static readonly string Operate = PermissionPolicies.For(CardoPermissions.ServersOperate);
     private static readonly string Approve = PermissionPolicies.For(CardoPermissions.ServersApprove);
 
@@ -34,6 +35,9 @@ public static class ServerOpsEndpoints
         servers.MapPost("/{id:guid}/commands/{commandId:guid}/reject", RejectCommandAsync)
             .RequireAuthorization(Approve)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+        servers.MapDelete("/{id:guid}/commands/{commandId:guid}", DeleteCommandAsync)
+            .RequireAuthorization(Write)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
     }
 
     private static async Task<IResult> GetInventoryAsync(
@@ -44,30 +48,57 @@ public static class ServerOpsEndpoints
 
     private static async Task<IResult> RefreshInventoryAsync(
         Guid id,
+        HttpContext context,
         ServerInventoryService inventory,
         CancellationToken cancellationToken)
-        => Results.Ok(await inventory.RefreshAsync(id, cancellationToken));
+        => Results.Accepted(value: await inventory.RefreshAsync(
+            id,
+            ActorContext.From(context),
+            cancellationToken));
 
     private static async Task<IResult> GetContainerLogsAsync(
         Guid id,
         string containerId,
         int? tail,
+        HttpContext context,
         ServerContainerLogService logs,
         CancellationToken cancellationToken)
-        => Results.Ok(await logs.ReadAsync(id, containerId, tail, cancellationToken));
+        => Results.Ok(await logs.ReadAsync(
+            id,
+            containerId,
+            tail,
+            ActorContext.From(context),
+            cancellationToken));
 
     private static async Task<IResult> ListCommandsAsync(
         Guid id,
+        int? limit,
+        string? cursor,
+        string? status,
+        DateTimeOffset? since,
+        DateTimeOffset? until,
         ServerCommandService commands,
         CancellationToken cancellationToken)
-        => Results.Ok(await commands.ListAsync(id, cancellationToken));
+        => Results.Ok(await commands.ListAsync(
+            id,
+            limit,
+            cursor,
+            status,
+            since,
+            until,
+            cancellationToken));
 
     private static async Task<IResult> GetCommandAsync(
         Guid id,
         Guid commandId,
+        HttpContext context,
         ServerCommandService commands,
         CancellationToken cancellationToken)
-        => Results.Ok(await commands.GetAsync(id, commandId, cancellationToken));
+        => Results.Ok(await commands.GetAsync(
+            id,
+            commandId,
+            ActorContext.From(context),
+            cancellationToken));
 
     private static async Task<IResult> CreateCommandAsync(
         Guid id,
@@ -108,4 +139,19 @@ public static class ServerOpsEndpoints
             request?.Reason,
             ActorContext.From(context),
             cancellationToken));
+
+    private static async Task<IResult> DeleteCommandAsync(
+        Guid id,
+        Guid commandId,
+        HttpContext context,
+        ServerLedgerCleanupService cleanup,
+        CancellationToken cancellationToken)
+    {
+        await cleanup.DeleteCommandAsync(
+            id,
+            commandId,
+            ActorContext.From(context),
+            cancellationToken);
+        return Results.NoContent();
+    }
 }

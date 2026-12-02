@@ -80,17 +80,9 @@ export async function request<T>(
     return body as T;
   }
 
-  const payload = (body ?? {}) as {
-    code?: string;
-    error?: string;
-    message?: string;
-    title?: string;
-    errors?: Record<string, string[]>;
-    required?: string;
-    windowSeconds?: number;
-  };
+  const parsed = parseErrorBody(body);
 
-  const code = payload.code ?? payload.error ?? "request_failed";
+  const code = parsed.code;
 
   if (response.status === 401 && allowAuthRedirect) {
     onUnauthorized?.(path);
@@ -104,12 +96,8 @@ export async function request<T>(
   ) {
     const verified = await onStepUpRequired({
       error: code,
-      required:
-        payload.required === "mfa" || payload.required === "reauth"
-          ? payload.required
-          : null,
-      windowSeconds:
-        typeof payload.windowSeconds === "number" ? payload.windowSeconds : null,
+      required: parsed.required,
+      windowSeconds: parsed.windowSeconds,
     });
 
     if (verified) {
@@ -120,8 +108,8 @@ export async function request<T>(
   throw new ApiError(
     response.status,
     code,
-    payload.message ?? payload.title ?? fallbackMessage(code, response.status),
-    payload.errors,
+    parsed.message ?? fallbackMessage(code, response.status),
+    parsed.fields,
   );
 }
 
@@ -136,21 +124,73 @@ export async function requestText(
     return response.text();
   }
 
-  const payload = (await parseBody(response)) as {
-    code?: string;
-    error?: string;
-    message?: string;
-    title?: string;
-    errors?: Record<string, string[]>;
-  } | null;
-  const code = payload?.code ?? payload?.error ?? "request_failed";
+  const parsed = parseErrorBody(await parseBody(response));
 
   throw new ApiError(
     response.status,
-    code,
-    payload?.message ?? payload?.title ?? fallbackMessage(code, response.status),
-    payload?.errors,
+    parsed.code,
+    parsed.message ?? fallbackMessage(parsed.code, response.status),
+    parsed.fields,
   );
+}
+
+interface ParsedErrorBody {
+  code: string;
+  message?: string;
+  fields?: Record<string, string[]>;
+  required: "mfa" | "reauth" | null;
+  windowSeconds: number | null;
+}
+
+/**
+ * 兼容两种包络：M3 服务器控制面的 `{ error: { code, message, details, requestId } }`
+ * 与其余模块既有的扁平 `{ code, message, errors }`。
+ */
+export function parseErrorBody(body: unknown): ParsedErrorBody {
+  const payload = (body ?? {}) as Record<string, unknown>;
+  const nested =
+    payload.error && typeof payload.error === "object"
+      ? (payload.error as {
+          code?: unknown;
+          message?: unknown;
+          details?: unknown;
+        })
+      : null;
+
+  const details =
+    nested && nested.details && typeof nested.details === "object"
+      ? (nested.details as Record<string, unknown>)
+      : null;
+
+  const code =
+    (typeof nested?.code === "string" && nested.code)
+    || (typeof payload.error === "string" && payload.error)
+    || (typeof payload.code === "string" && payload.code)
+    || "request_failed";
+
+  const message =
+    (typeof nested?.message === "string" && nested.message)
+    || (typeof payload.message === "string" && payload.message)
+    || (typeof payload.title === "string" && payload.title)
+    || undefined;
+
+  const fields =
+    (details?.fields as Record<string, string[]> | undefined)
+    || (payload.errors as Record<string, string[]> | undefined);
+
+  const requiredValue = details?.required ?? payload.required;
+  const required =
+    requiredValue === "mfa" || requiredValue === "reauth" ? requiredValue : null;
+
+  const windowValue = details?.windowSeconds ?? payload.windowSeconds;
+
+  return {
+    code,
+    message,
+    fields,
+    required,
+    windowSeconds: typeof windowValue === "number" ? windowValue : null,
+  };
 }
 
 async function send(path: string, init: RequestInit): Promise<Response> {

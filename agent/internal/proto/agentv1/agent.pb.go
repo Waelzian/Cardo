@@ -21,43 +21,39 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type TelemetryReport struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ServerId         string                 `protobuf:"bytes,1,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
-	AgentVersion     string                 `protobuf:"bytes,2,opt,name=agent_version,json=agentVersion,proto3" json:"agent_version,omitempty"`
-	Os               string                 `protobuf:"bytes,3,opt,name=os,proto3" json:"os,omitempty"`
-	Arch             string                 `protobuf:"bytes,4,opt,name=arch,proto3" json:"arch,omitempty"`
-	Kernel           string                 `protobuf:"bytes,5,opt,name=kernel,proto3" json:"kernel,omitempty"`
-	CpuCores         int32                  `protobuf:"varint,6,opt,name=cpu_cores,json=cpuCores,proto3" json:"cpu_cores,omitempty"`
-	MemoryTotalBytes int64                  `protobuf:"varint,7,opt,name=memory_total_bytes,json=memoryTotalBytes,proto3" json:"memory_total_bytes,omitempty"`
-	Capabilities     []string               `protobuf:"bytes,8,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
-	UptimeSeconds    int64                  `protobuf:"varint,9,opt,name=uptime_seconds,json=uptimeSeconds,proto3" json:"uptime_seconds,omitempty"`
-	CpuPercent       float64                `protobuf:"fixed64,10,opt,name=cpu_percent,json=cpuPercent,proto3" json:"cpu_percent,omitempty"`
-	MemoryUsedBytes  int64                  `protobuf:"varint,11,opt,name=memory_used_bytes,json=memoryUsedBytes,proto3" json:"memory_used_bytes,omitempty"`
-	Load_1M          float64                `protobuf:"fixed64,12,opt,name=load_1m,json=load1m,proto3" json:"load_1m,omitempty"`
-	NetRxBytesSec    float64                `protobuf:"fixed64,13,opt,name=net_rx_bytes_sec,json=netRxBytesSec,proto3" json:"net_rx_bytes_sec,omitempty"`
-	NetTxBytesSec    float64                `protobuf:"fixed64,14,opt,name=net_tx_bytes_sec,json=netTxBytesSec,proto3" json:"net_tx_bytes_sec,omitempty"`
-	Disks            []*DiskUsage           `protobuf:"bytes,15,rep,name=disks,proto3" json:"disks,omitempty"`
-	HostInstance     string                 `protobuf:"bytes,16,opt,name=host_instance,json=hostInstance,proto3" json:"host_instance,omitempty"`
-	LastError        string                 `protobuf:"bytes,17,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+// 5s 一批上报；断线时样本进入 60s 环形缓冲，重连后按时间顺序补发。
+type TelemetryBatch struct {
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	ServerId              string                 `protobuf:"bytes,1,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
+	AgentVersion          string                 `protobuf:"bytes,2,opt,name=agent_version,json=agentVersion,proto3" json:"agent_version,omitempty"`
+	ReportIntervalSeconds uint32                 `protobuf:"varint,3,opt,name=report_interval_seconds,json=reportIntervalSeconds,proto3" json:"report_interval_seconds,omitempty"`
+	Capabilities          []string               `protobuf:"bytes,4,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
+	LastError             string                 `protobuf:"bytes,5,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
+	Samples               []*TelemetrySample     `protobuf:"bytes,6,rep,name=samples,proto3" json:"samples,omitempty"`
+	Os                    string                 `protobuf:"bytes,7,opt,name=os,proto3" json:"os,omitempty"`
+	Arch                  string                 `protobuf:"bytes,8,opt,name=arch,proto3" json:"arch,omitempty"`
+	Kernel                string                 `protobuf:"bytes,9,opt,name=kernel,proto3" json:"kernel,omitempty"`
+	CpuCores              int32                  `protobuf:"varint,10,opt,name=cpu_cores,json=cpuCores,proto3" json:"cpu_cores,omitempty"`
+	MemoryTotalBytes      int64                  `protobuf:"varint,11,opt,name=memory_total_bytes,json=memoryTotalBytes,proto3" json:"memory_total_bytes,omitempty"`
+	HostInstance          string                 `protobuf:"bytes,12,opt,name=host_instance,json=hostInstance,proto3" json:"host_instance,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
-func (x *TelemetryReport) Reset() {
-	*x = TelemetryReport{}
+func (x *TelemetryBatch) Reset() {
+	*x = TelemetryBatch{}
 	mi := &file_cardo_agent_v1_agent_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *TelemetryReport) String() string {
+func (x *TelemetryBatch) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*TelemetryReport) ProtoMessage() {}
+func (*TelemetryBatch) ProtoMessage() {}
 
-func (x *TelemetryReport) ProtoReflect() protoreflect.Message {
+func (x *TelemetryBatch) ProtoReflect() protoreflect.Message {
 	mi := &file_cardo_agent_v1_agent_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -69,128 +65,310 @@ func (x *TelemetryReport) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TelemetryReport.ProtoReflect.Descriptor instead.
-func (*TelemetryReport) Descriptor() ([]byte, []int) {
+// Deprecated: Use TelemetryBatch.ProtoReflect.Descriptor instead.
+func (*TelemetryBatch) Descriptor() ([]byte, []int) {
 	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *TelemetryReport) GetServerId() string {
+func (x *TelemetryBatch) GetServerId() string {
 	if x != nil {
 		return x.ServerId
 	}
 	return ""
 }
 
-func (x *TelemetryReport) GetAgentVersion() string {
+func (x *TelemetryBatch) GetAgentVersion() string {
 	if x != nil {
 		return x.AgentVersion
 	}
 	return ""
 }
 
-func (x *TelemetryReport) GetOs() string {
+func (x *TelemetryBatch) GetReportIntervalSeconds() uint32 {
 	if x != nil {
-		return x.Os
-	}
-	return ""
-}
-
-func (x *TelemetryReport) GetArch() string {
-	if x != nil {
-		return x.Arch
-	}
-	return ""
-}
-
-func (x *TelemetryReport) GetKernel() string {
-	if x != nil {
-		return x.Kernel
-	}
-	return ""
-}
-
-func (x *TelemetryReport) GetCpuCores() int32 {
-	if x != nil {
-		return x.CpuCores
+		return x.ReportIntervalSeconds
 	}
 	return 0
 }
 
-func (x *TelemetryReport) GetMemoryTotalBytes() int64 {
-	if x != nil {
-		return x.MemoryTotalBytes
-	}
-	return 0
-}
-
-func (x *TelemetryReport) GetCapabilities() []string {
+func (x *TelemetryBatch) GetCapabilities() []string {
 	if x != nil {
 		return x.Capabilities
 	}
 	return nil
 }
 
-func (x *TelemetryReport) GetUptimeSeconds() int64 {
+func (x *TelemetryBatch) GetLastError() string {
 	if x != nil {
-		return x.UptimeSeconds
+		return x.LastError
 	}
-	return 0
+	return ""
 }
 
-func (x *TelemetryReport) GetCpuPercent() float64 {
+func (x *TelemetryBatch) GetSamples() []*TelemetrySample {
 	if x != nil {
-		return x.CpuPercent
-	}
-	return 0
-}
-
-func (x *TelemetryReport) GetMemoryUsedBytes() int64 {
-	if x != nil {
-		return x.MemoryUsedBytes
-	}
-	return 0
-}
-
-func (x *TelemetryReport) GetLoad_1M() float64 {
-	if x != nil {
-		return x.Load_1M
-	}
-	return 0
-}
-
-func (x *TelemetryReport) GetNetRxBytesSec() float64 {
-	if x != nil {
-		return x.NetRxBytesSec
-	}
-	return 0
-}
-
-func (x *TelemetryReport) GetNetTxBytesSec() float64 {
-	if x != nil {
-		return x.NetTxBytesSec
-	}
-	return 0
-}
-
-func (x *TelemetryReport) GetDisks() []*DiskUsage {
-	if x != nil {
-		return x.Disks
+		return x.Samples
 	}
 	return nil
 }
 
-func (x *TelemetryReport) GetHostInstance() string {
+func (x *TelemetryBatch) GetOs() string {
+	if x != nil {
+		return x.Os
+	}
+	return ""
+}
+
+func (x *TelemetryBatch) GetArch() string {
+	if x != nil {
+		return x.Arch
+	}
+	return ""
+}
+
+func (x *TelemetryBatch) GetKernel() string {
+	if x != nil {
+		return x.Kernel
+	}
+	return ""
+}
+
+func (x *TelemetryBatch) GetCpuCores() int32 {
+	if x != nil {
+		return x.CpuCores
+	}
+	return 0
+}
+
+func (x *TelemetryBatch) GetMemoryTotalBytes() int64 {
+	if x != nil {
+		return x.MemoryTotalBytes
+	}
+	return 0
+}
+
+func (x *TelemetryBatch) GetHostInstance() string {
 	if x != nil {
 		return x.HostInstance
 	}
 	return ""
 }
 
-func (x *TelemetryReport) GetLastError() string {
+type TelemetrySample struct {
+	state                protoimpl.MessageState      `protogen:"open.v1"`
+	SampledAtUnixMs      int64                       `protobuf:"varint,1,opt,name=sampled_at_unix_ms,json=sampledAtUnixMs,proto3" json:"sampled_at_unix_ms,omitempty"`
+	CpuUsedPercent       float64                     `protobuf:"fixed64,2,opt,name=cpu_used_percent,json=cpuUsedPercent,proto3" json:"cpu_used_percent,omitempty"`
+	MemoryUsedBytes      uint64                      `protobuf:"varint,3,opt,name=memory_used_bytes,json=memoryUsedBytes,proto3" json:"memory_used_bytes,omitempty"`
+	MemoryAvailableBytes uint64                      `protobuf:"varint,4,opt,name=memory_available_bytes,json=memoryAvailableBytes,proto3" json:"memory_available_bytes,omitempty"`
+	SwapUsedBytes        uint64                      `protobuf:"varint,5,opt,name=swap_used_bytes,json=swapUsedBytes,proto3" json:"swap_used_bytes,omitempty"`
+	Load1                float64                     `protobuf:"fixed64,6,opt,name=load1,proto3" json:"load1,omitempty"`
+	Load5                float64                     `protobuf:"fixed64,7,opt,name=load5,proto3" json:"load5,omitempty"`
+	Load15               float64                     `protobuf:"fixed64,8,opt,name=load15,proto3" json:"load15,omitempty"`
+	Disks                []*DiskUsage                `protobuf:"bytes,9,rep,name=disks,proto3" json:"disks,omitempty"`
+	DiskIoReadBytes      uint64                      `protobuf:"varint,10,opt,name=disk_io_read_bytes,json=diskIoReadBytes,proto3" json:"disk_io_read_bytes,omitempty"`
+	DiskIoWriteBytes     uint64                      `protobuf:"varint,11,opt,name=disk_io_write_bytes,json=diskIoWriteBytes,proto3" json:"disk_io_write_bytes,omitempty"`
+	Networks             map[string]*NetworkCounters `protobuf:"bytes,12,rep,name=networks,proto3" json:"networks,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	UptimeSeconds        uint64                      `protobuf:"varint,13,opt,name=uptime_seconds,json=uptimeSeconds,proto3" json:"uptime_seconds,omitempty"`
+	ProcessCount         uint32                      `protobuf:"varint,14,opt,name=process_count,json=processCount,proto3" json:"process_count,omitempty"`
+	// 网络速率（字节/秒），由代理按相邻采样计算，供图表直接使用。
+	NetRxBytesSec float64 `protobuf:"fixed64,15,opt,name=net_rx_bytes_sec,json=netRxBytesSec,proto3" json:"net_rx_bytes_sec,omitempty"`
+	NetTxBytesSec float64 `protobuf:"fixed64,16,opt,name=net_tx_bytes_sec,json=netTxBytesSec,proto3" json:"net_tx_bytes_sec,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TelemetrySample) Reset() {
+	*x = TelemetrySample{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TelemetrySample) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TelemetrySample) ProtoMessage() {}
+
+func (x *TelemetrySample) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[1]
 	if x != nil {
-		return x.LastError
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
 	}
-	return ""
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TelemetrySample.ProtoReflect.Descriptor instead.
+func (*TelemetrySample) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *TelemetrySample) GetSampledAtUnixMs() int64 {
+	if x != nil {
+		return x.SampledAtUnixMs
+	}
+	return 0
+}
+
+func (x *TelemetrySample) GetCpuUsedPercent() float64 {
+	if x != nil {
+		return x.CpuUsedPercent
+	}
+	return 0
+}
+
+func (x *TelemetrySample) GetMemoryUsedBytes() uint64 {
+	if x != nil {
+		return x.MemoryUsedBytes
+	}
+	return 0
+}
+
+func (x *TelemetrySample) GetMemoryAvailableBytes() uint64 {
+	if x != nil {
+		return x.MemoryAvailableBytes
+	}
+	return 0
+}
+
+func (x *TelemetrySample) GetSwapUsedBytes() uint64 {
+	if x != nil {
+		return x.SwapUsedBytes
+	}
+	return 0
+}
+
+func (x *TelemetrySample) GetLoad1() float64 {
+	if x != nil {
+		return x.Load1
+	}
+	return 0
+}
+
+func (x *TelemetrySample) GetLoad5() float64 {
+	if x != nil {
+		return x.Load5
+	}
+	return 0
+}
+
+func (x *TelemetrySample) GetLoad15() float64 {
+	if x != nil {
+		return x.Load15
+	}
+	return 0
+}
+
+func (x *TelemetrySample) GetDisks() []*DiskUsage {
+	if x != nil {
+		return x.Disks
+	}
+	return nil
+}
+
+func (x *TelemetrySample) GetDiskIoReadBytes() uint64 {
+	if x != nil {
+		return x.DiskIoReadBytes
+	}
+	return 0
+}
+
+func (x *TelemetrySample) GetDiskIoWriteBytes() uint64 {
+	if x != nil {
+		return x.DiskIoWriteBytes
+	}
+	return 0
+}
+
+func (x *TelemetrySample) GetNetworks() map[string]*NetworkCounters {
+	if x != nil {
+		return x.Networks
+	}
+	return nil
+}
+
+func (x *TelemetrySample) GetUptimeSeconds() uint64 {
+	if x != nil {
+		return x.UptimeSeconds
+	}
+	return 0
+}
+
+func (x *TelemetrySample) GetProcessCount() uint32 {
+	if x != nil {
+		return x.ProcessCount
+	}
+	return 0
+}
+
+func (x *TelemetrySample) GetNetRxBytesSec() float64 {
+	if x != nil {
+		return x.NetRxBytesSec
+	}
+	return 0
+}
+
+func (x *TelemetrySample) GetNetTxBytesSec() float64 {
+	if x != nil {
+		return x.NetTxBytesSec
+	}
+	return 0
+}
+
+type NetworkCounters struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RxBytes       uint64                 `protobuf:"varint,1,opt,name=rx_bytes,json=rxBytes,proto3" json:"rx_bytes,omitempty"`
+	TxBytes       uint64                 `protobuf:"varint,2,opt,name=tx_bytes,json=txBytes,proto3" json:"tx_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NetworkCounters) Reset() {
+	*x = NetworkCounters{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NetworkCounters) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NetworkCounters) ProtoMessage() {}
+
+func (x *NetworkCounters) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NetworkCounters.ProtoReflect.Descriptor instead.
+func (*NetworkCounters) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *NetworkCounters) GetRxBytes() uint64 {
+	if x != nil {
+		return x.RxBytes
+	}
+	return 0
+}
+
+func (x *NetworkCounters) GetTxBytes() uint64 {
+	if x != nil {
+		return x.TxBytes
+	}
+	return 0
 }
 
 type DiskUsage struct {
@@ -205,7 +383,7 @@ type DiskUsage struct {
 
 func (x *DiskUsage) Reset() {
 	*x = DiskUsage{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[1]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -217,7 +395,7 @@ func (x *DiskUsage) String() string {
 func (*DiskUsage) ProtoMessage() {}
 
 func (x *DiskUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[1]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -230,7 +408,7 @@ func (x *DiskUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskUsage.ProtoReflect.Descriptor instead.
 func (*DiskUsage) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{1}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *DiskUsage) GetMount() string {
@@ -270,7 +448,7 @@ type TelemetryAck struct {
 
 func (x *TelemetryAck) Reset() {
 	*x = TelemetryAck{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[2]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -282,7 +460,7 @@ func (x *TelemetryAck) String() string {
 func (*TelemetryAck) ProtoMessage() {}
 
 func (x *TelemetryAck) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[2]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -295,7 +473,7 @@ func (x *TelemetryAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TelemetryAck.ProtoReflect.Descriptor instead.
 func (*TelemetryAck) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{2}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *TelemetryAck) GetServerTimeUnix() int64 {
@@ -315,7 +493,7 @@ type RenewCertificateRequest struct {
 
 func (x *RenewCertificateRequest) Reset() {
 	*x = RenewCertificateRequest{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[3]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -327,7 +505,7 @@ func (x *RenewCertificateRequest) String() string {
 func (*RenewCertificateRequest) ProtoMessage() {}
 
 func (x *RenewCertificateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[3]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -340,7 +518,7 @@ func (x *RenewCertificateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewCertificateRequest.ProtoReflect.Descriptor instead.
 func (*RenewCertificateRequest) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{3}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *RenewCertificateRequest) GetServerId() string {
@@ -368,7 +546,7 @@ type RenewCertificateResponse struct {
 
 func (x *RenewCertificateResponse) Reset() {
 	*x = RenewCertificateResponse{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[4]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -380,7 +558,7 @@ func (x *RenewCertificateResponse) String() string {
 func (*RenewCertificateResponse) ProtoMessage() {}
 
 func (x *RenewCertificateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[4]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -393,7 +571,7 @@ func (x *RenewCertificateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewCertificateResponse.ProtoReflect.Descriptor instead.
 func (*RenewCertificateResponse) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{4}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *RenewCertificateResponse) GetCertificatePem() string {
@@ -432,6 +610,9 @@ type AgentMessage struct {
 	//	*AgentMessage_FileList
 	//	*AgentMessage_FileChunk
 	//	*AgentMessage_FileOp
+	//	*AgentMessage_ConfigApplied
+	//	*AgentMessage_AgentError
+	//	*AgentMessage_TerminalInputDropped
 	Payload       isAgentMessage_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -439,7 +620,7 @@ type AgentMessage struct {
 
 func (x *AgentMessage) Reset() {
 	*x = AgentMessage{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[5]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -451,7 +632,7 @@ func (x *AgentMessage) String() string {
 func (*AgentMessage) ProtoMessage() {}
 
 func (x *AgentMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[5]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -464,7 +645,7 @@ func (x *AgentMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentMessage.ProtoReflect.Descriptor instead.
 func (*AgentMessage) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{5}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *AgentMessage) GetServerId() string {
@@ -569,6 +750,33 @@ func (x *AgentMessage) GetFileOp() *FileOpResult {
 	return nil
 }
 
+func (x *AgentMessage) GetConfigApplied() *ConfigApplied {
+	if x != nil {
+		if x, ok := x.Payload.(*AgentMessage_ConfigApplied); ok {
+			return x.ConfigApplied
+		}
+	}
+	return nil
+}
+
+func (x *AgentMessage) GetAgentError() *AgentError {
+	if x != nil {
+		if x, ok := x.Payload.(*AgentMessage_AgentError); ok {
+			return x.AgentError
+		}
+	}
+	return nil
+}
+
+func (x *AgentMessage) GetTerminalInputDropped() *TerminalInputDropped {
+	if x != nil {
+		if x, ok := x.Payload.(*AgentMessage_TerminalInputDropped); ok {
+			return x.TerminalInputDropped
+		}
+	}
+	return nil
+}
+
 type isAgentMessage_Payload interface {
 	isAgentMessage_Payload()
 }
@@ -609,6 +817,18 @@ type AgentMessage_FileOp struct {
 	FileOp *FileOpResult `protobuf:"bytes,18,opt,name=file_op,json=fileOp,proto3,oneof"`
 }
 
+type AgentMessage_ConfigApplied struct {
+	ConfigApplied *ConfigApplied `protobuf:"bytes,19,opt,name=config_applied,json=configApplied,proto3,oneof"`
+}
+
+type AgentMessage_AgentError struct {
+	AgentError *AgentError `protobuf:"bytes,20,opt,name=agent_error,json=agentError,proto3,oneof"`
+}
+
+type AgentMessage_TerminalInputDropped struct {
+	TerminalInputDropped *TerminalInputDropped `protobuf:"bytes,21,opt,name=terminal_input_dropped,json=terminalInputDropped,proto3,oneof"`
+}
+
 func (*AgentMessage_Hello) isAgentMessage_Payload() {}
 
 func (*AgentMessage_Inventory) isAgentMessage_Payload() {}
@@ -627,6 +847,12 @@ func (*AgentMessage_FileChunk) isAgentMessage_Payload() {}
 
 func (*AgentMessage_FileOp) isAgentMessage_Payload() {}
 
+func (*AgentMessage_ConfigApplied) isAgentMessage_Payload() {}
+
+func (*AgentMessage_AgentError) isAgentMessage_Payload() {}
+
+func (*AgentMessage_TerminalInputDropped) isAgentMessage_Payload() {}
+
 type ServerMessage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Payload:
@@ -643,6 +869,9 @@ type ServerMessage struct {
 	//	*ServerMessage_FileDownloadRequest
 	//	*ServerMessage_FileUploadChunk
 	//	*ServerMessage_FileOpRequest
+	//	*ServerMessage_SessionTerminate
+	//	*ServerMessage_SessionConfigUpdate
+	//	*ServerMessage_CancelRequest
 	Payload       isServerMessage_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -650,7 +879,7 @@ type ServerMessage struct {
 
 func (x *ServerMessage) Reset() {
 	*x = ServerMessage{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[6]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -662,7 +891,7 @@ func (x *ServerMessage) String() string {
 func (*ServerMessage) ProtoMessage() {}
 
 func (x *ServerMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[6]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -675,7 +904,7 @@ func (x *ServerMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerMessage.ProtoReflect.Descriptor instead.
 func (*ServerMessage) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{6}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ServerMessage) GetPayload() isServerMessage_Payload {
@@ -793,6 +1022,33 @@ func (x *ServerMessage) GetFileOpRequest() *FileOpRequest {
 	return nil
 }
 
+func (x *ServerMessage) GetSessionTerminate() *SessionTerminate {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_SessionTerminate); ok {
+			return x.SessionTerminate
+		}
+	}
+	return nil
+}
+
+func (x *ServerMessage) GetSessionConfigUpdate() *SessionConfigUpdate {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_SessionConfigUpdate); ok {
+			return x.SessionConfigUpdate
+		}
+	}
+	return nil
+}
+
+func (x *ServerMessage) GetCancelRequest() *CancelRequest {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_CancelRequest); ok {
+			return x.CancelRequest
+		}
+	}
+	return nil
+}
+
 type isServerMessage_Payload interface {
 	isServerMessage_Payload()
 }
@@ -845,6 +1101,18 @@ type ServerMessage_FileOpRequest struct {
 	FileOpRequest *FileOpRequest `protobuf:"bytes,12,opt,name=file_op_request,json=fileOpRequest,proto3,oneof"`
 }
 
+type ServerMessage_SessionTerminate struct {
+	SessionTerminate *SessionTerminate `protobuf:"bytes,13,opt,name=session_terminate,json=sessionTerminate,proto3,oneof"`
+}
+
+type ServerMessage_SessionConfigUpdate struct {
+	SessionConfigUpdate *SessionConfigUpdate `protobuf:"bytes,14,opt,name=session_config_update,json=sessionConfigUpdate,proto3,oneof"`
+}
+
+type ServerMessage_CancelRequest struct {
+	CancelRequest *CancelRequest `protobuf:"bytes,15,opt,name=cancel_request,json=cancelRequest,proto3,oneof"`
+}
+
 func (*ServerMessage_Ack) isServerMessage_Payload() {}
 
 func (*ServerMessage_RefreshInventory) isServerMessage_Payload() {}
@@ -869,19 +1137,72 @@ func (*ServerMessage_FileUploadChunk) isServerMessage_Payload() {}
 
 func (*ServerMessage_FileOpRequest) isServerMessage_Payload() {}
 
-type SessionHello struct {
+func (*ServerMessage_SessionTerminate) isServerMessage_Payload() {}
+
+func (*ServerMessage_SessionConfigUpdate) isServerMessage_Payload() {}
+
+func (*ServerMessage_CancelRequest) isServerMessage_Payload() {}
+
+// 面板要求代理立即下线（服务器删除或证书吊销）；代理应停止会话与遥测并退出。
+type SessionTerminate struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	AgentVersion  string                 `protobuf:"bytes,1,opt,name=agent_version,json=agentVersion,proto3" json:"agent_version,omitempty"`
-	Os            string                 `protobuf:"bytes,2,opt,name=os,proto3" json:"os,omitempty"`
-	Arch          string                 `protobuf:"bytes,3,opt,name=arch,proto3" json:"arch,omitempty"`
-	Capabilities  []string               `protobuf:"bytes,4,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
+	Reason        string                 `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
+func (x *SessionTerminate) Reset() {
+	*x = SessionTerminate{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SessionTerminate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SessionTerminate) ProtoMessage() {}
+
+func (x *SessionTerminate) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SessionTerminate.ProtoReflect.Descriptor instead.
+func (*SessionTerminate) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *SessionTerminate) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type SessionHello struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	AgentVersion    string                 `protobuf:"bytes,1,opt,name=agent_version,json=agentVersion,proto3" json:"agent_version,omitempty"`
+	Os              string                 `protobuf:"bytes,2,opt,name=os,proto3" json:"os,omitempty"`
+	Arch            string                 `protobuf:"bytes,3,opt,name=arch,proto3" json:"arch,omitempty"`
+	Capabilities    []string               `protobuf:"bytes,4,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
+	ProtocolVersion int32                  `protobuf:"varint,5,opt,name=protocol_version,json=protocolVersion,proto3" json:"protocol_version,omitempty"`
+	SentAtUnix      int64                  `protobuf:"varint,6,opt,name=sent_at_unix,json=sentAtUnix,proto3" json:"sent_at_unix,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
 func (x *SessionHello) Reset() {
 	*x = SessionHello{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[7]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -893,7 +1214,7 @@ func (x *SessionHello) String() string {
 func (*SessionHello) ProtoMessage() {}
 
 func (x *SessionHello) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[7]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -906,7 +1227,7 @@ func (x *SessionHello) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionHello.ProtoReflect.Descriptor instead.
 func (*SessionHello) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{7}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *SessionHello) GetAgentVersion() string {
@@ -937,19 +1258,34 @@ func (x *SessionHello) GetCapabilities() []string {
 	return nil
 }
 
+func (x *SessionHello) GetProtocolVersion() int32 {
+	if x != nil {
+		return x.ProtocolVersion
+	}
+	return 0
+}
+
+func (x *SessionHello) GetSentAtUnix() int64 {
+	if x != nil {
+		return x.SentAtUnix
+	}
+	return 0
+}
+
 type SessionAck struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	ServerTimeUnix  int64                  `protobuf:"varint,1,opt,name=server_time_unix,json=serverTimeUnix,proto3" json:"server_time_unix,omitempty"`
 	ReadOnly        bool                   `protobuf:"varint,2,opt,name=read_only,json=readOnly,proto3" json:"read_only,omitempty"`
 	FilesEnabled    bool                   `protobuf:"varint,4,opt,name=files_enabled,json=filesEnabled,proto3" json:"files_enabled,omitempty"`
 	TerminalEnabled bool                   `protobuf:"varint,5,opt,name=terminal_enabled,json=terminalEnabled,proto3" json:"terminal_enabled,omitempty"`
+	ConfigVersion   uint64                 `protobuf:"varint,6,opt,name=config_version,json=configVersion,proto3" json:"config_version,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
 func (x *SessionAck) Reset() {
 	*x = SessionAck{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[8]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -961,7 +1297,7 @@ func (x *SessionAck) String() string {
 func (*SessionAck) ProtoMessage() {}
 
 func (x *SessionAck) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[8]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -974,7 +1310,7 @@ func (x *SessionAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionAck.ProtoReflect.Descriptor instead.
 func (*SessionAck) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{8}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SessionAck) GetServerTimeUnix() int64 {
@@ -1005,6 +1341,248 @@ func (x *SessionAck) GetTerminalEnabled() bool {
 	return false
 }
 
+func (x *SessionAck) GetConfigVersion() uint64 {
+	if x != nil {
+		return x.ConfigVersion
+	}
+	return 0
+}
+
+// 能力/只读变更的增量下发；版本单调递增，代理忽略旧版本。
+type SessionConfigUpdate struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	ReadOnly        bool                   `protobuf:"varint,1,opt,name=read_only,json=readOnly,proto3" json:"read_only,omitempty"`
+	FilesEnabled    bool                   `protobuf:"varint,2,opt,name=files_enabled,json=filesEnabled,proto3" json:"files_enabled,omitempty"`
+	TerminalEnabled bool                   `protobuf:"varint,3,opt,name=terminal_enabled,json=terminalEnabled,proto3" json:"terminal_enabled,omitempty"`
+	ConfigVersion   uint64                 `protobuf:"varint,4,opt,name=config_version,json=configVersion,proto3" json:"config_version,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *SessionConfigUpdate) Reset() {
+	*x = SessionConfigUpdate{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SessionConfigUpdate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SessionConfigUpdate) ProtoMessage() {}
+
+func (x *SessionConfigUpdate) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SessionConfigUpdate.ProtoReflect.Descriptor instead.
+func (*SessionConfigUpdate) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *SessionConfigUpdate) GetReadOnly() bool {
+	if x != nil {
+		return x.ReadOnly
+	}
+	return false
+}
+
+func (x *SessionConfigUpdate) GetFilesEnabled() bool {
+	if x != nil {
+		return x.FilesEnabled
+	}
+	return false
+}
+
+func (x *SessionConfigUpdate) GetTerminalEnabled() bool {
+	if x != nil {
+		return x.TerminalEnabled
+	}
+	return false
+}
+
+func (x *SessionConfigUpdate) GetConfigVersion() uint64 {
+	if x != nil {
+		return x.ConfigVersion
+	}
+	return 0
+}
+
+type ConfigApplied struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ConfigVersion uint64                 `protobuf:"varint,1,opt,name=config_version,json=configVersion,proto3" json:"config_version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConfigApplied) Reset() {
+	*x = ConfigApplied{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConfigApplied) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConfigApplied) ProtoMessage() {}
+
+func (x *ConfigApplied) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConfigApplied.ProtoReflect.Descriptor instead.
+func (*ConfigApplied) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *ConfigApplied) GetConfigVersion() uint64 {
+	if x != nil {
+		return x.ConfigVersion
+	}
+	return 0
+}
+
+// 取消 request_id 对应的长操作；reason: timeout | user_cancelled | shutdown。
+type CancelRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelRequest) Reset() {
+	*x = CancelRequest{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelRequest) ProtoMessage() {}
+
+func (x *CancelRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelRequest.ProtoReflect.Descriptor instead.
+func (*CancelRequest) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *CancelRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *CancelRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+// 结构化错误；面板按 code 映射，不匹配中文文案。
+type AgentError struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Code          string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
+	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	RequestId     string                 `protobuf:"bytes,3,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Retryable     bool                   `protobuf:"varint,4,opt,name=retryable,proto3" json:"retryable,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AgentError) Reset() {
+	*x = AgentError{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentError) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentError) ProtoMessage() {}
+
+func (x *AgentError) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentError.ProtoReflect.Descriptor instead.
+func (*AgentError) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *AgentError) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *AgentError) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *AgentError) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *AgentError) GetRetryable() bool {
+	if x != nil {
+		return x.Retryable
+	}
+	return false
+}
+
 type RefreshInventory struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -1014,7 +1592,7 @@ type RefreshInventory struct {
 
 func (x *RefreshInventory) Reset() {
 	*x = RefreshInventory{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[9]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1026,7 +1604,7 @@ func (x *RefreshInventory) String() string {
 func (*RefreshInventory) ProtoMessage() {}
 
 func (x *RefreshInventory) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[9]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1039,7 +1617,7 @@ func (x *RefreshInventory) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefreshInventory.ProtoReflect.Descriptor instead.
 func (*RefreshInventory) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{9}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RefreshInventory) GetRequestId() string {
@@ -1061,7 +1639,7 @@ type ServiceInfo struct {
 
 func (x *ServiceInfo) Reset() {
 	*x = ServiceInfo{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[10]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1073,7 +1651,7 @@ func (x *ServiceInfo) String() string {
 func (*ServiceInfo) ProtoMessage() {}
 
 func (x *ServiceInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[10]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1086,7 +1664,7 @@ func (x *ServiceInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceInfo.ProtoReflect.Descriptor instead.
 func (*ServiceInfo) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{10}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ServiceInfo) GetName() string {
@@ -1131,7 +1709,7 @@ type ContainerInfo struct {
 
 func (x *ContainerInfo) Reset() {
 	*x = ContainerInfo{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[11]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1143,7 +1721,7 @@ func (x *ContainerInfo) String() string {
 func (*ContainerInfo) ProtoMessage() {}
 
 func (x *ContainerInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[11]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1156,7 +1734,7 @@ func (x *ContainerInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerInfo.ProtoReflect.Descriptor instead.
 func (*ContainerInfo) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{11}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ContainerInfo) GetId() string {
@@ -1208,13 +1786,14 @@ type InventorySnapshot struct {
 	Services        []*ServiceInfo         `protobuf:"bytes,3,rep,name=services,proto3" json:"services,omitempty"`
 	Containers      []*ContainerInfo       `protobuf:"bytes,4,rep,name=containers,proto3" json:"containers,omitempty"`
 	Error           string                 `protobuf:"bytes,5,opt,name=error,proto3" json:"error,omitempty"`
+	Truncated       bool                   `protobuf:"varint,6,opt,name=truncated,proto3" json:"truncated,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
 func (x *InventorySnapshot) Reset() {
 	*x = InventorySnapshot{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[12]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1226,7 +1805,7 @@ func (x *InventorySnapshot) String() string {
 func (*InventorySnapshot) ProtoMessage() {}
 
 func (x *InventorySnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[12]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1239,7 +1818,7 @@ func (x *InventorySnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InventorySnapshot.ProtoReflect.Descriptor instead.
 func (*InventorySnapshot) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{12}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *InventorySnapshot) GetRequestId() string {
@@ -1277,6 +1856,13 @@ func (x *InventorySnapshot) GetError() string {
 	return ""
 }
 
+func (x *InventorySnapshot) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
 type ExecuteCommand struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	CommandId     string                 `protobuf:"bytes,1,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
@@ -1290,7 +1876,7 @@ type ExecuteCommand struct {
 
 func (x *ExecuteCommand) Reset() {
 	*x = ExecuteCommand{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[13]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1302,7 +1888,7 @@ func (x *ExecuteCommand) String() string {
 func (*ExecuteCommand) ProtoMessage() {}
 
 func (x *ExecuteCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[13]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1315,7 +1901,7 @@ func (x *ExecuteCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecuteCommand.ProtoReflect.Descriptor instead.
 func (*ExecuteCommand) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{13}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ExecuteCommand) GetCommandId() string {
@@ -1361,13 +1947,15 @@ type CommandResult struct {
 	Error           string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
 	ExitCode        int32                  `protobuf:"varint,5,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
 	CompletedAtUnix int64                  `protobuf:"varint,6,opt,name=completed_at_unix,json=completedAtUnix,proto3" json:"completed_at_unix,omitempty"`
+	Truncated       bool                   `protobuf:"varint,7,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	ErrorCode       string                 `protobuf:"bytes,8,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
 func (x *CommandResult) Reset() {
 	*x = CommandResult{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[14]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1379,7 +1967,7 @@ func (x *CommandResult) String() string {
 func (*CommandResult) ProtoMessage() {}
 
 func (x *CommandResult) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[14]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1392,7 +1980,7 @@ func (x *CommandResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommandResult.ProtoReflect.Descriptor instead.
 func (*CommandResult) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{14}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *CommandResult) GetCommandId() string {
@@ -1437,6 +2025,20 @@ func (x *CommandResult) GetCompletedAtUnix() int64 {
 	return 0
 }
 
+func (x *CommandResult) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+func (x *CommandResult) GetErrorCode() string {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return ""
+}
+
 type FetchContainerLogs struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -1448,7 +2050,7 @@ type FetchContainerLogs struct {
 
 func (x *FetchContainerLogs) Reset() {
 	*x = FetchContainerLogs{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[15]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1460,7 +2062,7 @@ func (x *FetchContainerLogs) String() string {
 func (*FetchContainerLogs) ProtoMessage() {}
 
 func (x *FetchContainerLogs) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[15]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1473,7 +2075,7 @@ func (x *FetchContainerLogs) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FetchContainerLogs.ProtoReflect.Descriptor instead.
 func (*FetchContainerLogs) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{15}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *FetchContainerLogs) GetRequestId() string {
@@ -1510,7 +2112,7 @@ type ContainerLogsChunk struct {
 
 func (x *ContainerLogsChunk) Reset() {
 	*x = ContainerLogsChunk{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[16]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1522,7 +2124,7 @@ func (x *ContainerLogsChunk) String() string {
 func (*ContainerLogsChunk) ProtoMessage() {}
 
 func (x *ContainerLogsChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[16]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1535,7 +2137,7 @@ func (x *ContainerLogsChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerLogsChunk.ProtoReflect.Descriptor instead.
 func (*ContainerLogsChunk) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{16}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ContainerLogsChunk) GetRequestId() string {
@@ -1585,7 +2187,7 @@ type TerminalOpen struct {
 
 func (x *TerminalOpen) Reset() {
 	*x = TerminalOpen{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[17]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1597,7 +2199,7 @@ func (x *TerminalOpen) String() string {
 func (*TerminalOpen) ProtoMessage() {}
 
 func (x *TerminalOpen) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[17]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1610,7 +2212,7 @@ func (x *TerminalOpen) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalOpen.ProtoReflect.Descriptor instead.
 func (*TerminalOpen) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{17}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *TerminalOpen) GetSessionId() string {
@@ -1651,7 +2253,7 @@ type TerminalInput struct {
 
 func (x *TerminalInput) Reset() {
 	*x = TerminalInput{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[18]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1663,7 +2265,7 @@ func (x *TerminalInput) String() string {
 func (*TerminalInput) ProtoMessage() {}
 
 func (x *TerminalInput) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[18]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1676,7 +2278,7 @@ func (x *TerminalInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalInput.ProtoReflect.Descriptor instead.
 func (*TerminalInput) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{18}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *TerminalInput) GetSessionId() string {
@@ -1704,7 +2306,7 @@ type TerminalResize struct {
 
 func (x *TerminalResize) Reset() {
 	*x = TerminalResize{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[19]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1716,7 +2318,7 @@ func (x *TerminalResize) String() string {
 func (*TerminalResize) ProtoMessage() {}
 
 func (x *TerminalResize) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[19]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1729,7 +2331,7 @@ func (x *TerminalResize) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalResize.ProtoReflect.Descriptor instead.
 func (*TerminalResize) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{19}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *TerminalResize) GetSessionId() string {
@@ -1763,7 +2365,7 @@ type TerminalClose struct {
 
 func (x *TerminalClose) Reset() {
 	*x = TerminalClose{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[20]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1775,7 +2377,7 @@ func (x *TerminalClose) String() string {
 func (*TerminalClose) ProtoMessage() {}
 
 func (x *TerminalClose) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[20]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1788,7 +2390,7 @@ func (x *TerminalClose) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalClose.ProtoReflect.Descriptor instead.
 func (*TerminalClose) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{20}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *TerminalClose) GetSessionId() string {
@@ -1815,7 +2417,7 @@ type TerminalOutput struct {
 
 func (x *TerminalOutput) Reset() {
 	*x = TerminalOutput{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[21]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1827,7 +2429,7 @@ func (x *TerminalOutput) String() string {
 func (*TerminalOutput) ProtoMessage() {}
 
 func (x *TerminalOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[21]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1840,7 +2442,7 @@ func (x *TerminalOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalOutput.ProtoReflect.Descriptor instead.
 func (*TerminalOutput) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{21}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *TerminalOutput) GetSessionId() string {
@@ -1868,7 +2470,7 @@ type TerminalClosed struct {
 
 func (x *TerminalClosed) Reset() {
 	*x = TerminalClosed{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[22]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1880,7 +2482,7 @@ func (x *TerminalClosed) String() string {
 func (*TerminalClosed) ProtoMessage() {}
 
 func (x *TerminalClosed) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[22]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1893,7 +2495,7 @@ func (x *TerminalClosed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalClosed.ProtoReflect.Descriptor instead.
 func (*TerminalClosed) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{22}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *TerminalClosed) GetSessionId() string {
@@ -1917,6 +2519,59 @@ func (x *TerminalClosed) GetReason() string {
 	return ""
 }
 
+// 终端输入因背压丢弃；面板据此提示或降低输入频率。
+type TerminalInputDropped struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Count         uint32                 `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TerminalInputDropped) Reset() {
+	*x = TerminalInputDropped{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalInputDropped) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalInputDropped) ProtoMessage() {}
+
+func (x *TerminalInputDropped) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalInputDropped.ProtoReflect.Descriptor instead.
+func (*TerminalInputDropped) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *TerminalInputDropped) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *TerminalInputDropped) GetCount() uint32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
 type FileEntry struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Name           string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -1931,7 +2586,7 @@ type FileEntry struct {
 
 func (x *FileEntry) Reset() {
 	*x = FileEntry{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[23]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1943,7 +2598,7 @@ func (x *FileEntry) String() string {
 func (*FileEntry) ProtoMessage() {}
 
 func (x *FileEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[23]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1956,7 +2611,7 @@ func (x *FileEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileEntry.ProtoReflect.Descriptor instead.
 func (*FileEntry) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{23}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *FileEntry) GetName() string {
@@ -2011,7 +2666,7 @@ type FileListRequest struct {
 
 func (x *FileListRequest) Reset() {
 	*x = FileListRequest{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[24]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2023,7 +2678,7 @@ func (x *FileListRequest) String() string {
 func (*FileListRequest) ProtoMessage() {}
 
 func (x *FileListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[24]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2036,7 +2691,7 @@ func (x *FileListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileListRequest.ProtoReflect.Descriptor instead.
 func (*FileListRequest) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{24}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *FileListRequest) GetRequestId() string {
@@ -2066,7 +2721,7 @@ type FileListResult struct {
 
 func (x *FileListResult) Reset() {
 	*x = FileListResult{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[25]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2078,7 +2733,7 @@ func (x *FileListResult) String() string {
 func (*FileListResult) ProtoMessage() {}
 
 func (x *FileListResult) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[25]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2091,7 +2746,7 @@ func (x *FileListResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileListResult.ProtoReflect.Descriptor instead.
 func (*FileListResult) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{25}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *FileListResult) GetRequestId() string {
@@ -2140,7 +2795,7 @@ type FileDownloadRequest struct {
 
 func (x *FileDownloadRequest) Reset() {
 	*x = FileDownloadRequest{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[26]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2152,7 +2807,7 @@ func (x *FileDownloadRequest) String() string {
 func (*FileDownloadRequest) ProtoMessage() {}
 
 func (x *FileDownloadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[26]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2165,7 +2820,7 @@ func (x *FileDownloadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileDownloadRequest.ProtoReflect.Descriptor instead.
 func (*FileDownloadRequest) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{26}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *FileDownloadRequest) GetTransferId() string {
@@ -2205,7 +2860,7 @@ type FileChunk struct {
 
 func (x *FileChunk) Reset() {
 	*x = FileChunk{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[27]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2217,7 +2872,7 @@ func (x *FileChunk) String() string {
 func (*FileChunk) ProtoMessage() {}
 
 func (x *FileChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[27]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2230,7 +2885,7 @@ func (x *FileChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileChunk.ProtoReflect.Descriptor instead.
 func (*FileChunk) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{27}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *FileChunk) GetTransferId() string {
@@ -2304,7 +2959,7 @@ type FileUploadChunk struct {
 
 func (x *FileUploadChunk) Reset() {
 	*x = FileUploadChunk{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[28]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2316,7 +2971,7 @@ func (x *FileUploadChunk) String() string {
 func (*FileUploadChunk) ProtoMessage() {}
 
 func (x *FileUploadChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[28]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2329,7 +2984,7 @@ func (x *FileUploadChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileUploadChunk.ProtoReflect.Descriptor instead.
 func (*FileUploadChunk) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{28}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *FileUploadChunk) GetTransferId() string {
@@ -2394,7 +3049,7 @@ type FileOpRequest struct {
 
 func (x *FileOpRequest) Reset() {
 	*x = FileOpRequest{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[29]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2406,7 +3061,7 @@ func (x *FileOpRequest) String() string {
 func (*FileOpRequest) ProtoMessage() {}
 
 func (x *FileOpRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[29]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2419,7 +3074,7 @@ func (x *FileOpRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileOpRequest.ProtoReflect.Descriptor instead.
 func (*FileOpRequest) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{29}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *FileOpRequest) GetRequestId() string {
@@ -2468,7 +3123,7 @@ type FileOpResult struct {
 
 func (x *FileOpResult) Reset() {
 	*x = FileOpResult{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[30]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2480,7 +3135,7 @@ func (x *FileOpResult) String() string {
 func (*FileOpResult) ProtoMessage() {}
 
 func (x *FileOpResult) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[30]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2493,7 +3148,7 @@ func (x *FileOpResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileOpResult.ProtoReflect.Descriptor instead.
 func (*FileOpResult) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{30}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *FileOpResult) GetRequestId() string {
@@ -2521,28 +3176,46 @@ var File_cardo_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x1acardo/agent/v1/agent.proto\x12\x0ecardo.agent.v1\"\xd2\x04\n" +
-	"\x0fTelemetryReport\x12\x1b\n" +
+	"\x1acardo/agent/v1/agent.proto\x12\x0ecardo.agent.v1\"\xb4\x03\n" +
+	"\x0eTelemetryBatch\x12\x1b\n" +
 	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12#\n" +
-	"\ragent_version\x18\x02 \x01(\tR\fagentVersion\x12\x0e\n" +
-	"\x02os\x18\x03 \x01(\tR\x02os\x12\x12\n" +
-	"\x04arch\x18\x04 \x01(\tR\x04arch\x12\x16\n" +
-	"\x06kernel\x18\x05 \x01(\tR\x06kernel\x12\x1b\n" +
-	"\tcpu_cores\x18\x06 \x01(\x05R\bcpuCores\x12,\n" +
-	"\x12memory_total_bytes\x18\a \x01(\x03R\x10memoryTotalBytes\x12\"\n" +
-	"\fcapabilities\x18\b \x03(\tR\fcapabilities\x12%\n" +
-	"\x0euptime_seconds\x18\t \x01(\x03R\ruptimeSeconds\x12\x1f\n" +
-	"\vcpu_percent\x18\n" +
-	" \x01(\x01R\n" +
-	"cpuPercent\x12*\n" +
-	"\x11memory_used_bytes\x18\v \x01(\x03R\x0fmemoryUsedBytes\x12\x17\n" +
-	"\aload_1m\x18\f \x01(\x01R\x06load1m\x12'\n" +
-	"\x10net_rx_bytes_sec\x18\r \x01(\x01R\rnetRxBytesSec\x12'\n" +
-	"\x10net_tx_bytes_sec\x18\x0e \x01(\x01R\rnetTxBytesSec\x12/\n" +
-	"\x05disks\x18\x0f \x03(\v2\x19.cardo.agent.v1.DiskUsageR\x05disks\x12#\n" +
-	"\rhost_instance\x18\x10 \x01(\tR\fhostInstance\x12\x1d\n" +
+	"\ragent_version\x18\x02 \x01(\tR\fagentVersion\x126\n" +
+	"\x17report_interval_seconds\x18\x03 \x01(\rR\x15reportIntervalSeconds\x12\"\n" +
+	"\fcapabilities\x18\x04 \x03(\tR\fcapabilities\x12\x1d\n" +
 	"\n" +
-	"last_error\x18\x11 \x01(\tR\tlastError\"y\n" +
+	"last_error\x18\x05 \x01(\tR\tlastError\x129\n" +
+	"\asamples\x18\x06 \x03(\v2\x1f.cardo.agent.v1.TelemetrySampleR\asamples\x12\x0e\n" +
+	"\x02os\x18\a \x01(\tR\x02os\x12\x12\n" +
+	"\x04arch\x18\b \x01(\tR\x04arch\x12\x16\n" +
+	"\x06kernel\x18\t \x01(\tR\x06kernel\x12\x1b\n" +
+	"\tcpu_cores\x18\n" +
+	" \x01(\x05R\bcpuCores\x12,\n" +
+	"\x12memory_total_bytes\x18\v \x01(\x03R\x10memoryTotalBytes\x12#\n" +
+	"\rhost_instance\x18\f \x01(\tR\fhostInstance\"\x8a\x06\n" +
+	"\x0fTelemetrySample\x12+\n" +
+	"\x12sampled_at_unix_ms\x18\x01 \x01(\x03R\x0fsampledAtUnixMs\x12(\n" +
+	"\x10cpu_used_percent\x18\x02 \x01(\x01R\x0ecpuUsedPercent\x12*\n" +
+	"\x11memory_used_bytes\x18\x03 \x01(\x04R\x0fmemoryUsedBytes\x124\n" +
+	"\x16memory_available_bytes\x18\x04 \x01(\x04R\x14memoryAvailableBytes\x12&\n" +
+	"\x0fswap_used_bytes\x18\x05 \x01(\x04R\rswapUsedBytes\x12\x14\n" +
+	"\x05load1\x18\x06 \x01(\x01R\x05load1\x12\x14\n" +
+	"\x05load5\x18\a \x01(\x01R\x05load5\x12\x16\n" +
+	"\x06load15\x18\b \x01(\x01R\x06load15\x12/\n" +
+	"\x05disks\x18\t \x03(\v2\x19.cardo.agent.v1.DiskUsageR\x05disks\x12+\n" +
+	"\x12disk_io_read_bytes\x18\n" +
+	" \x01(\x04R\x0fdiskIoReadBytes\x12-\n" +
+	"\x13disk_io_write_bytes\x18\v \x01(\x04R\x10diskIoWriteBytes\x12I\n" +
+	"\bnetworks\x18\f \x03(\v2-.cardo.agent.v1.TelemetrySample.NetworksEntryR\bnetworks\x12%\n" +
+	"\x0euptime_seconds\x18\r \x01(\x04R\ruptimeSeconds\x12#\n" +
+	"\rprocess_count\x18\x0e \x01(\rR\fprocessCount\x12'\n" +
+	"\x10net_rx_bytes_sec\x18\x0f \x01(\x01R\rnetRxBytesSec\x12'\n" +
+	"\x10net_tx_bytes_sec\x18\x10 \x01(\x01R\rnetTxBytesSec\x1a\\\n" +
+	"\rNetworksEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x125\n" +
+	"\x05value\x18\x02 \x01(\v2\x1f.cardo.agent.v1.NetworkCountersR\x05value:\x028\x01\"G\n" +
+	"\x0fNetworkCounters\x12\x19\n" +
+	"\brx_bytes\x18\x01 \x01(\x04R\arxBytes\x12\x19\n" +
+	"\btx_bytes\x18\x02 \x01(\x04R\atxBytes\"y\n" +
 	"\tDiskUsage\x12\x14\n" +
 	"\x05mount\x18\x01 \x01(\tR\x05mount\x12\x16\n" +
 	"\x06device\x18\x02 \x01(\tR\x06device\x12\x1f\n" +
@@ -2558,7 +3231,7 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\x18RenewCertificateResponse\x12'\n" +
 	"\x0fcertificate_pem\x18\x01 \x01(\tR\x0ecertificatePem\x12\x15\n" +
 	"\x06ca_pem\x18\x02 \x01(\tR\x05caPem\x12&\n" +
-	"\x0fexpires_at_unix\x18\x03 \x01(\x03R\rexpiresAtUnix\"\xb0\x05\n" +
+	"\x0fexpires_at_unix\x18\x03 \x01(\x03R\rexpiresAtUnix\"\x95\a\n" +
 	"\fAgentMessage\x12\x1b\n" +
 	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12 \n" +
 	"\fsent_at_unix\x18\x02 \x01(\x03R\n" +
@@ -2573,8 +3246,12 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\tfile_list\x18\x10 \x01(\v2\x1e.cardo.agent.v1.FileListResultH\x00R\bfileList\x12:\n" +
 	"\n" +
 	"file_chunk\x18\x11 \x01(\v2\x19.cardo.agent.v1.FileChunkH\x00R\tfileChunk\x127\n" +
-	"\afile_op\x18\x12 \x01(\v2\x1c.cardo.agent.v1.FileOpResultH\x00R\x06fileOpB\t\n" +
-	"\apayload\"\xa0\a\n" +
+	"\afile_op\x18\x12 \x01(\v2\x1c.cardo.agent.v1.FileOpResultH\x00R\x06fileOp\x12F\n" +
+	"\x0econfig_applied\x18\x13 \x01(\v2\x1d.cardo.agent.v1.ConfigAppliedH\x00R\rconfigApplied\x12=\n" +
+	"\vagent_error\x18\x14 \x01(\v2\x1a.cardo.agent.v1.AgentErrorH\x00R\n" +
+	"agentError\x12\\\n" +
+	"\x16terminal_input_dropped\x18\x15 \x01(\v2$.cardo.agent.v1.TerminalInputDroppedH\x00R\x14terminalInputDroppedB\t\n" +
+	"\apayload\"\x94\t\n" +
 	"\rServerMessage\x12.\n" +
 	"\x03ack\x18\x01 \x01(\v2\x1a.cardo.agent.v1.SessionAckH\x00R\x03ack\x12O\n" +
 	"\x11refresh_inventory\x18\x02 \x01(\v2 .cardo.agent.v1.RefreshInventoryH\x00R\x10refreshInventory\x12I\n" +
@@ -2588,19 +3265,46 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\x15file_download_request\x18\n" +
 	" \x01(\v2#.cardo.agent.v1.FileDownloadRequestH\x00R\x13fileDownloadRequest\x12M\n" +
 	"\x11file_upload_chunk\x18\v \x01(\v2\x1f.cardo.agent.v1.FileUploadChunkH\x00R\x0ffileUploadChunk\x12G\n" +
-	"\x0ffile_op_request\x18\f \x01(\v2\x1d.cardo.agent.v1.FileOpRequestH\x00R\rfileOpRequestB\t\n" +
-	"\apayload\"{\n" +
+	"\x0ffile_op_request\x18\f \x01(\v2\x1d.cardo.agent.v1.FileOpRequestH\x00R\rfileOpRequest\x12O\n" +
+	"\x11session_terminate\x18\r \x01(\v2 .cardo.agent.v1.SessionTerminateH\x00R\x10sessionTerminate\x12Y\n" +
+	"\x15session_config_update\x18\x0e \x01(\v2#.cardo.agent.v1.SessionConfigUpdateH\x00R\x13sessionConfigUpdate\x12F\n" +
+	"\x0ecancel_request\x18\x0f \x01(\v2\x1d.cardo.agent.v1.CancelRequestH\x00R\rcancelRequestB\t\n" +
+	"\apayload\"*\n" +
+	"\x10SessionTerminate\x12\x16\n" +
+	"\x06reason\x18\x01 \x01(\tR\x06reason\"\xc8\x01\n" +
 	"\fSessionHello\x12#\n" +
 	"\ragent_version\x18\x01 \x01(\tR\fagentVersion\x12\x0e\n" +
 	"\x02os\x18\x02 \x01(\tR\x02os\x12\x12\n" +
 	"\x04arch\x18\x03 \x01(\tR\x04arch\x12\"\n" +
-	"\fcapabilities\x18\x04 \x03(\tR\fcapabilities\"\xb8\x01\n" +
+	"\fcapabilities\x18\x04 \x03(\tR\fcapabilities\x12)\n" +
+	"\x10protocol_version\x18\x05 \x01(\x05R\x0fprotocolVersion\x12 \n" +
+	"\fsent_at_unix\x18\x06 \x01(\x03R\n" +
+	"sentAtUnix\"\xdf\x01\n" +
 	"\n" +
 	"SessionAck\x12(\n" +
 	"\x10server_time_unix\x18\x01 \x01(\x03R\x0eserverTimeUnix\x12\x1b\n" +
 	"\tread_only\x18\x02 \x01(\bR\breadOnly\x12#\n" +
 	"\rfiles_enabled\x18\x04 \x01(\bR\ffilesEnabled\x12)\n" +
-	"\x10terminal_enabled\x18\x05 \x01(\bR\x0fterminalEnabledJ\x04\b\x03\x10\x04R\rallowed_roots\"1\n" +
+	"\x10terminal_enabled\x18\x05 \x01(\bR\x0fterminalEnabled\x12%\n" +
+	"\x0econfig_version\x18\x06 \x01(\x04R\rconfigVersionJ\x04\b\x03\x10\x04R\rallowed_roots\"\xa9\x01\n" +
+	"\x13SessionConfigUpdate\x12\x1b\n" +
+	"\tread_only\x18\x01 \x01(\bR\breadOnly\x12#\n" +
+	"\rfiles_enabled\x18\x02 \x01(\bR\ffilesEnabled\x12)\n" +
+	"\x10terminal_enabled\x18\x03 \x01(\bR\x0fterminalEnabled\x12%\n" +
+	"\x0econfig_version\x18\x04 \x01(\x04R\rconfigVersion\"6\n" +
+	"\rConfigApplied\x12%\n" +
+	"\x0econfig_version\x18\x01 \x01(\x04R\rconfigVersion\"F\n" +
+	"\rCancelRequest\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"w\n" +
+	"\n" +
+	"AgentError\x12\x12\n" +
+	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x03 \x01(\tR\trequestId\x12\x1c\n" +
+	"\tretryable\x18\x04 \x01(\bR\tretryable\"1\n" +
 	"\x10RefreshInventory\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\"~\n" +
@@ -2616,7 +3320,7 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\x05state\x18\x04 \x01(\tR\x05state\x12\x16\n" +
 	"\x06status\x18\x05 \x01(\tR\x06status\x12\x1d\n" +
 	"\n" +
-	"created_at\x18\x06 \x01(\tR\tcreatedAt\"\xec\x01\n" +
+	"created_at\x18\x06 \x01(\tR\tcreatedAt\"\x8a\x02\n" +
 	"\x11InventorySnapshot\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12*\n" +
@@ -2625,7 +3329,8 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"containers\x18\x04 \x03(\v2\x1d.cardo.agent.v1.ContainerInfoR\n" +
 	"containers\x12\x14\n" +
-	"\x05error\x18\x05 \x01(\tR\x05error\"\x9b\x01\n" +
+	"\x05error\x18\x05 \x01(\tR\x05error\x12\x1c\n" +
+	"\ttruncated\x18\x06 \x01(\bR\ttruncated\"\x9b\x01\n" +
 	"\x0eExecuteCommand\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x12\x16\n" +
@@ -2633,7 +3338,7 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\x06target\x18\x03 \x01(\tR\x06target\x12\x1f\n" +
 	"\vapproval_id\x18\x04 \x01(\tR\n" +
 	"approvalId\x12\x19\n" +
-	"\baudit_id\x18\x05 \x01(\tR\aauditId\"\xbf\x01\n" +
+	"\baudit_id\x18\x05 \x01(\tR\aauditId\"\xfc\x01\n" +
 	"\rCommandResult\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x12\x18\n" +
@@ -2641,7 +3346,10 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\x06output\x18\x03 \x01(\tR\x06output\x12\x14\n" +
 	"\x05error\x18\x04 \x01(\tR\x05error\x12\x1b\n" +
 	"\texit_code\x18\x05 \x01(\x05R\bexitCode\x12*\n" +
-	"\x11completed_at_unix\x18\x06 \x01(\x03R\x0fcompletedAtUnix\"u\n" +
+	"\x11completed_at_unix\x18\x06 \x01(\x03R\x0fcompletedAtUnix\x12\x1c\n" +
+	"\ttruncated\x18\a \x01(\bR\ttruncated\x12\x1d\n" +
+	"\n" +
+	"error_code\x18\b \x01(\tR\terrorCode\"u\n" +
 	"\x12FetchContainerLogs\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12!\n" +
@@ -2682,7 +3390,11 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1b\n" +
 	"\texit_code\x18\x02 \x01(\x05R\bexitCode\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason\"\xa8\x01\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\"K\n" +
+	"\x14TerminalInputDropped\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\rR\x05count\"\xa8\x01\n" +
 	"\tFileEntry\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12!\n" +
@@ -2738,9 +3450,9 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x18\n" +
 	"\asuccess\x18\x02 \x01(\bR\asuccess\x12\x14\n" +
-	"\x05error\x18\x03 \x01(\tR\x05error2\x93\x02\n" +
-	"\fAgentControl\x12P\n" +
-	"\x0fReportTelemetry\x12\x1f.cardo.agent.v1.TelemetryReport\x1a\x1c.cardo.agent.v1.TelemetryAck\x12e\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error2\x92\x02\n" +
+	"\fAgentControl\x12O\n" +
+	"\x0fReportTelemetry\x12\x1e.cardo.agent.v1.TelemetryBatch\x1a\x1c.cardo.agent.v1.TelemetryAck\x12e\n" +
 	"\x10RenewCertificate\x12'.cardo.agent.v1.RenewCertificateRequest\x1a(.cardo.agent.v1.RenewCertificateResponse\x12J\n" +
 	"\aSession\x12\x1c.cardo.agent.v1.AgentMessage\x1a\x1d.cardo.agent.v1.ServerMessage(\x010\x01B=Z*cardo-agent/internal/proto/agentv1;agentv1\xaa\x02\x0eCardo.Agent.V1b\x06proto3"
 
@@ -2756,77 +3468,95 @@ func file_cardo_agent_v1_agent_proto_rawDescGZIP() []byte {
 	return file_cardo_agent_v1_agent_proto_rawDescData
 }
 
-var file_cardo_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
+var file_cardo_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
 var file_cardo_agent_v1_agent_proto_goTypes = []any{
-	(*TelemetryReport)(nil),          // 0: cardo.agent.v1.TelemetryReport
-	(*DiskUsage)(nil),                // 1: cardo.agent.v1.DiskUsage
-	(*TelemetryAck)(nil),             // 2: cardo.agent.v1.TelemetryAck
-	(*RenewCertificateRequest)(nil),  // 3: cardo.agent.v1.RenewCertificateRequest
-	(*RenewCertificateResponse)(nil), // 4: cardo.agent.v1.RenewCertificateResponse
-	(*AgentMessage)(nil),             // 5: cardo.agent.v1.AgentMessage
-	(*ServerMessage)(nil),            // 6: cardo.agent.v1.ServerMessage
-	(*SessionHello)(nil),             // 7: cardo.agent.v1.SessionHello
-	(*SessionAck)(nil),               // 8: cardo.agent.v1.SessionAck
-	(*RefreshInventory)(nil),         // 9: cardo.agent.v1.RefreshInventory
-	(*ServiceInfo)(nil),              // 10: cardo.agent.v1.ServiceInfo
-	(*ContainerInfo)(nil),            // 11: cardo.agent.v1.ContainerInfo
-	(*InventorySnapshot)(nil),        // 12: cardo.agent.v1.InventorySnapshot
-	(*ExecuteCommand)(nil),           // 13: cardo.agent.v1.ExecuteCommand
-	(*CommandResult)(nil),            // 14: cardo.agent.v1.CommandResult
-	(*FetchContainerLogs)(nil),       // 15: cardo.agent.v1.FetchContainerLogs
-	(*ContainerLogsChunk)(nil),       // 16: cardo.agent.v1.ContainerLogsChunk
-	(*TerminalOpen)(nil),             // 17: cardo.agent.v1.TerminalOpen
-	(*TerminalInput)(nil),            // 18: cardo.agent.v1.TerminalInput
-	(*TerminalResize)(nil),           // 19: cardo.agent.v1.TerminalResize
-	(*TerminalClose)(nil),            // 20: cardo.agent.v1.TerminalClose
-	(*TerminalOutput)(nil),           // 21: cardo.agent.v1.TerminalOutput
-	(*TerminalClosed)(nil),           // 22: cardo.agent.v1.TerminalClosed
-	(*FileEntry)(nil),                // 23: cardo.agent.v1.FileEntry
-	(*FileListRequest)(nil),          // 24: cardo.agent.v1.FileListRequest
-	(*FileListResult)(nil),           // 25: cardo.agent.v1.FileListResult
-	(*FileDownloadRequest)(nil),      // 26: cardo.agent.v1.FileDownloadRequest
-	(*FileChunk)(nil),                // 27: cardo.agent.v1.FileChunk
-	(*FileUploadChunk)(nil),          // 28: cardo.agent.v1.FileUploadChunk
-	(*FileOpRequest)(nil),            // 29: cardo.agent.v1.FileOpRequest
-	(*FileOpResult)(nil),             // 30: cardo.agent.v1.FileOpResult
+	(*TelemetryBatch)(nil),           // 0: cardo.agent.v1.TelemetryBatch
+	(*TelemetrySample)(nil),          // 1: cardo.agent.v1.TelemetrySample
+	(*NetworkCounters)(nil),          // 2: cardo.agent.v1.NetworkCounters
+	(*DiskUsage)(nil),                // 3: cardo.agent.v1.DiskUsage
+	(*TelemetryAck)(nil),             // 4: cardo.agent.v1.TelemetryAck
+	(*RenewCertificateRequest)(nil),  // 5: cardo.agent.v1.RenewCertificateRequest
+	(*RenewCertificateResponse)(nil), // 6: cardo.agent.v1.RenewCertificateResponse
+	(*AgentMessage)(nil),             // 7: cardo.agent.v1.AgentMessage
+	(*ServerMessage)(nil),            // 8: cardo.agent.v1.ServerMessage
+	(*SessionTerminate)(nil),         // 9: cardo.agent.v1.SessionTerminate
+	(*SessionHello)(nil),             // 10: cardo.agent.v1.SessionHello
+	(*SessionAck)(nil),               // 11: cardo.agent.v1.SessionAck
+	(*SessionConfigUpdate)(nil),      // 12: cardo.agent.v1.SessionConfigUpdate
+	(*ConfigApplied)(nil),            // 13: cardo.agent.v1.ConfigApplied
+	(*CancelRequest)(nil),            // 14: cardo.agent.v1.CancelRequest
+	(*AgentError)(nil),               // 15: cardo.agent.v1.AgentError
+	(*RefreshInventory)(nil),         // 16: cardo.agent.v1.RefreshInventory
+	(*ServiceInfo)(nil),              // 17: cardo.agent.v1.ServiceInfo
+	(*ContainerInfo)(nil),            // 18: cardo.agent.v1.ContainerInfo
+	(*InventorySnapshot)(nil),        // 19: cardo.agent.v1.InventorySnapshot
+	(*ExecuteCommand)(nil),           // 20: cardo.agent.v1.ExecuteCommand
+	(*CommandResult)(nil),            // 21: cardo.agent.v1.CommandResult
+	(*FetchContainerLogs)(nil),       // 22: cardo.agent.v1.FetchContainerLogs
+	(*ContainerLogsChunk)(nil),       // 23: cardo.agent.v1.ContainerLogsChunk
+	(*TerminalOpen)(nil),             // 24: cardo.agent.v1.TerminalOpen
+	(*TerminalInput)(nil),            // 25: cardo.agent.v1.TerminalInput
+	(*TerminalResize)(nil),           // 26: cardo.agent.v1.TerminalResize
+	(*TerminalClose)(nil),            // 27: cardo.agent.v1.TerminalClose
+	(*TerminalOutput)(nil),           // 28: cardo.agent.v1.TerminalOutput
+	(*TerminalClosed)(nil),           // 29: cardo.agent.v1.TerminalClosed
+	(*TerminalInputDropped)(nil),     // 30: cardo.agent.v1.TerminalInputDropped
+	(*FileEntry)(nil),                // 31: cardo.agent.v1.FileEntry
+	(*FileListRequest)(nil),          // 32: cardo.agent.v1.FileListRequest
+	(*FileListResult)(nil),           // 33: cardo.agent.v1.FileListResult
+	(*FileDownloadRequest)(nil),      // 34: cardo.agent.v1.FileDownloadRequest
+	(*FileChunk)(nil),                // 35: cardo.agent.v1.FileChunk
+	(*FileUploadChunk)(nil),          // 36: cardo.agent.v1.FileUploadChunk
+	(*FileOpRequest)(nil),            // 37: cardo.agent.v1.FileOpRequest
+	(*FileOpResult)(nil),             // 38: cardo.agent.v1.FileOpResult
+	nil,                              // 39: cardo.agent.v1.TelemetrySample.NetworksEntry
 }
 var file_cardo_agent_v1_agent_proto_depIdxs = []int32{
-	1,  // 0: cardo.agent.v1.TelemetryReport.disks:type_name -> cardo.agent.v1.DiskUsage
-	7,  // 1: cardo.agent.v1.AgentMessage.hello:type_name -> cardo.agent.v1.SessionHello
-	12, // 2: cardo.agent.v1.AgentMessage.inventory:type_name -> cardo.agent.v1.InventorySnapshot
-	14, // 3: cardo.agent.v1.AgentMessage.command_result:type_name -> cardo.agent.v1.CommandResult
-	16, // 4: cardo.agent.v1.AgentMessage.container_logs:type_name -> cardo.agent.v1.ContainerLogsChunk
-	21, // 5: cardo.agent.v1.AgentMessage.terminal_output:type_name -> cardo.agent.v1.TerminalOutput
-	22, // 6: cardo.agent.v1.AgentMessage.terminal_closed:type_name -> cardo.agent.v1.TerminalClosed
-	25, // 7: cardo.agent.v1.AgentMessage.file_list:type_name -> cardo.agent.v1.FileListResult
-	27, // 8: cardo.agent.v1.AgentMessage.file_chunk:type_name -> cardo.agent.v1.FileChunk
-	30, // 9: cardo.agent.v1.AgentMessage.file_op:type_name -> cardo.agent.v1.FileOpResult
-	8,  // 10: cardo.agent.v1.ServerMessage.ack:type_name -> cardo.agent.v1.SessionAck
-	9,  // 11: cardo.agent.v1.ServerMessage.refresh_inventory:type_name -> cardo.agent.v1.RefreshInventory
-	13, // 12: cardo.agent.v1.ServerMessage.execute_command:type_name -> cardo.agent.v1.ExecuteCommand
-	15, // 13: cardo.agent.v1.ServerMessage.fetch_container_logs:type_name -> cardo.agent.v1.FetchContainerLogs
-	17, // 14: cardo.agent.v1.ServerMessage.terminal_open:type_name -> cardo.agent.v1.TerminalOpen
-	18, // 15: cardo.agent.v1.ServerMessage.terminal_input:type_name -> cardo.agent.v1.TerminalInput
-	19, // 16: cardo.agent.v1.ServerMessage.terminal_resize:type_name -> cardo.agent.v1.TerminalResize
-	20, // 17: cardo.agent.v1.ServerMessage.terminal_close:type_name -> cardo.agent.v1.TerminalClose
-	24, // 18: cardo.agent.v1.ServerMessage.file_list_request:type_name -> cardo.agent.v1.FileListRequest
-	26, // 19: cardo.agent.v1.ServerMessage.file_download_request:type_name -> cardo.agent.v1.FileDownloadRequest
-	28, // 20: cardo.agent.v1.ServerMessage.file_upload_chunk:type_name -> cardo.agent.v1.FileUploadChunk
-	29, // 21: cardo.agent.v1.ServerMessage.file_op_request:type_name -> cardo.agent.v1.FileOpRequest
-	10, // 22: cardo.agent.v1.InventorySnapshot.services:type_name -> cardo.agent.v1.ServiceInfo
-	11, // 23: cardo.agent.v1.InventorySnapshot.containers:type_name -> cardo.agent.v1.ContainerInfo
-	23, // 24: cardo.agent.v1.FileListResult.entries:type_name -> cardo.agent.v1.FileEntry
-	0,  // 25: cardo.agent.v1.AgentControl.ReportTelemetry:input_type -> cardo.agent.v1.TelemetryReport
-	3,  // 26: cardo.agent.v1.AgentControl.RenewCertificate:input_type -> cardo.agent.v1.RenewCertificateRequest
-	5,  // 27: cardo.agent.v1.AgentControl.Session:input_type -> cardo.agent.v1.AgentMessage
-	2,  // 28: cardo.agent.v1.AgentControl.ReportTelemetry:output_type -> cardo.agent.v1.TelemetryAck
-	4,  // 29: cardo.agent.v1.AgentControl.RenewCertificate:output_type -> cardo.agent.v1.RenewCertificateResponse
-	6,  // 30: cardo.agent.v1.AgentControl.Session:output_type -> cardo.agent.v1.ServerMessage
-	28, // [28:31] is the sub-list for method output_type
-	25, // [25:28] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	1,  // 0: cardo.agent.v1.TelemetryBatch.samples:type_name -> cardo.agent.v1.TelemetrySample
+	3,  // 1: cardo.agent.v1.TelemetrySample.disks:type_name -> cardo.agent.v1.DiskUsage
+	39, // 2: cardo.agent.v1.TelemetrySample.networks:type_name -> cardo.agent.v1.TelemetrySample.NetworksEntry
+	10, // 3: cardo.agent.v1.AgentMessage.hello:type_name -> cardo.agent.v1.SessionHello
+	19, // 4: cardo.agent.v1.AgentMessage.inventory:type_name -> cardo.agent.v1.InventorySnapshot
+	21, // 5: cardo.agent.v1.AgentMessage.command_result:type_name -> cardo.agent.v1.CommandResult
+	23, // 6: cardo.agent.v1.AgentMessage.container_logs:type_name -> cardo.agent.v1.ContainerLogsChunk
+	28, // 7: cardo.agent.v1.AgentMessage.terminal_output:type_name -> cardo.agent.v1.TerminalOutput
+	29, // 8: cardo.agent.v1.AgentMessage.terminal_closed:type_name -> cardo.agent.v1.TerminalClosed
+	33, // 9: cardo.agent.v1.AgentMessage.file_list:type_name -> cardo.agent.v1.FileListResult
+	35, // 10: cardo.agent.v1.AgentMessage.file_chunk:type_name -> cardo.agent.v1.FileChunk
+	38, // 11: cardo.agent.v1.AgentMessage.file_op:type_name -> cardo.agent.v1.FileOpResult
+	13, // 12: cardo.agent.v1.AgentMessage.config_applied:type_name -> cardo.agent.v1.ConfigApplied
+	15, // 13: cardo.agent.v1.AgentMessage.agent_error:type_name -> cardo.agent.v1.AgentError
+	30, // 14: cardo.agent.v1.AgentMessage.terminal_input_dropped:type_name -> cardo.agent.v1.TerminalInputDropped
+	11, // 15: cardo.agent.v1.ServerMessage.ack:type_name -> cardo.agent.v1.SessionAck
+	16, // 16: cardo.agent.v1.ServerMessage.refresh_inventory:type_name -> cardo.agent.v1.RefreshInventory
+	20, // 17: cardo.agent.v1.ServerMessage.execute_command:type_name -> cardo.agent.v1.ExecuteCommand
+	22, // 18: cardo.agent.v1.ServerMessage.fetch_container_logs:type_name -> cardo.agent.v1.FetchContainerLogs
+	24, // 19: cardo.agent.v1.ServerMessage.terminal_open:type_name -> cardo.agent.v1.TerminalOpen
+	25, // 20: cardo.agent.v1.ServerMessage.terminal_input:type_name -> cardo.agent.v1.TerminalInput
+	26, // 21: cardo.agent.v1.ServerMessage.terminal_resize:type_name -> cardo.agent.v1.TerminalResize
+	27, // 22: cardo.agent.v1.ServerMessage.terminal_close:type_name -> cardo.agent.v1.TerminalClose
+	32, // 23: cardo.agent.v1.ServerMessage.file_list_request:type_name -> cardo.agent.v1.FileListRequest
+	34, // 24: cardo.agent.v1.ServerMessage.file_download_request:type_name -> cardo.agent.v1.FileDownloadRequest
+	36, // 25: cardo.agent.v1.ServerMessage.file_upload_chunk:type_name -> cardo.agent.v1.FileUploadChunk
+	37, // 26: cardo.agent.v1.ServerMessage.file_op_request:type_name -> cardo.agent.v1.FileOpRequest
+	9,  // 27: cardo.agent.v1.ServerMessage.session_terminate:type_name -> cardo.agent.v1.SessionTerminate
+	12, // 28: cardo.agent.v1.ServerMessage.session_config_update:type_name -> cardo.agent.v1.SessionConfigUpdate
+	14, // 29: cardo.agent.v1.ServerMessage.cancel_request:type_name -> cardo.agent.v1.CancelRequest
+	17, // 30: cardo.agent.v1.InventorySnapshot.services:type_name -> cardo.agent.v1.ServiceInfo
+	18, // 31: cardo.agent.v1.InventorySnapshot.containers:type_name -> cardo.agent.v1.ContainerInfo
+	31, // 32: cardo.agent.v1.FileListResult.entries:type_name -> cardo.agent.v1.FileEntry
+	2,  // 33: cardo.agent.v1.TelemetrySample.NetworksEntry.value:type_name -> cardo.agent.v1.NetworkCounters
+	0,  // 34: cardo.agent.v1.AgentControl.ReportTelemetry:input_type -> cardo.agent.v1.TelemetryBatch
+	5,  // 35: cardo.agent.v1.AgentControl.RenewCertificate:input_type -> cardo.agent.v1.RenewCertificateRequest
+	7,  // 36: cardo.agent.v1.AgentControl.Session:input_type -> cardo.agent.v1.AgentMessage
+	4,  // 37: cardo.agent.v1.AgentControl.ReportTelemetry:output_type -> cardo.agent.v1.TelemetryAck
+	6,  // 38: cardo.agent.v1.AgentControl.RenewCertificate:output_type -> cardo.agent.v1.RenewCertificateResponse
+	8,  // 39: cardo.agent.v1.AgentControl.Session:output_type -> cardo.agent.v1.ServerMessage
+	37, // [37:40] is the sub-list for method output_type
+	34, // [34:37] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_cardo_agent_v1_agent_proto_init() }
@@ -2834,7 +3564,7 @@ func file_cardo_agent_v1_agent_proto_init() {
 	if File_cardo_agent_v1_agent_proto != nil {
 		return
 	}
-	file_cardo_agent_v1_agent_proto_msgTypes[5].OneofWrappers = []any{
+	file_cardo_agent_v1_agent_proto_msgTypes[7].OneofWrappers = []any{
 		(*AgentMessage_Hello)(nil),
 		(*AgentMessage_Inventory)(nil),
 		(*AgentMessage_CommandResult)(nil),
@@ -2844,8 +3574,11 @@ func file_cardo_agent_v1_agent_proto_init() {
 		(*AgentMessage_FileList)(nil),
 		(*AgentMessage_FileChunk)(nil),
 		(*AgentMessage_FileOp)(nil),
+		(*AgentMessage_ConfigApplied)(nil),
+		(*AgentMessage_AgentError)(nil),
+		(*AgentMessage_TerminalInputDropped)(nil),
 	}
-	file_cardo_agent_v1_agent_proto_msgTypes[6].OneofWrappers = []any{
+	file_cardo_agent_v1_agent_proto_msgTypes[8].OneofWrappers = []any{
 		(*ServerMessage_Ack)(nil),
 		(*ServerMessage_RefreshInventory)(nil),
 		(*ServerMessage_ExecuteCommand)(nil),
@@ -2858,6 +3591,9 @@ func file_cardo_agent_v1_agent_proto_init() {
 		(*ServerMessage_FileDownloadRequest)(nil),
 		(*ServerMessage_FileUploadChunk)(nil),
 		(*ServerMessage_FileOpRequest)(nil),
+		(*ServerMessage_SessionTerminate)(nil),
+		(*ServerMessage_SessionConfigUpdate)(nil),
+		(*ServerMessage_CancelRequest)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -2865,7 +3601,7 @@ func file_cardo_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cardo_agent_v1_agent_proto_rawDesc), len(file_cardo_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   31,
+			NumMessages:   40,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

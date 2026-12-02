@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Cardo.Agent.V1;
 using Cardo.Data;
+using Cardo.Platform;
 using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Infrastructure;
 using Cardo.ServerControl.Stores;
@@ -13,7 +14,8 @@ namespace Cardo.ServerControl.Services;
 public sealed class ServerInventoryService(
     CardoDbContext db,
     ServerAgentSessionHub hub,
-    ServerInventoryStore store)
+    ServerInventoryStore store,
+    AuditEventWriter audit)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -24,8 +26,9 @@ public sealed class ServerInventoryService(
         return ToResponse(serverId, snapshot);
     }
 
-    public async Task<ServerInventoryResponse> RefreshAsync(
+    public async Task<ServerInventoryRefreshResponse> RefreshAsync(
         Guid serverId,
+        Actor actor,
         CancellationToken cancellationToken)
     {
         await EnsureServerAsync(serverId, cancellationToken);
@@ -36,21 +39,23 @@ public sealed class ServerInventoryService(
         }
 
         var requestId = Guid.NewGuid().ToString("N");
-        var message = new ServerMessage
+
+        await hub.SendAsync(serverId, new ServerMessage
         {
             RefreshInventory = new RefreshInventory { RequestId = requestId },
-        };
+        }, cancellationToken);
 
-        var response = await hub.RequestAsync(serverId, requestId, message, cancellationToken);
+        await audit.WriteAsync(
+            "server.inventory.refreshed",
+            actor.Id,
+            actor.Name,
+            "server",
+            serverId.ToString(),
+            JsonSerializer.Serialize(new { requestId }),
+            actor.IpAddress,
+            cancellationToken);
 
-        if (response.PayloadCase != AgentMessage.PayloadOneofCase.Inventory)
-        {
-            throw new BusinessErrorException(502, "agent_response_invalid", "代理返回了非预期的库存快照。");
-        }
-
-        await SaveAsync(serverId, response.Inventory, cancellationToken);
-        var snapshot = await store.GetAsync(serverId, cancellationToken);
-        return ToResponse(serverId, snapshot);
+        return new ServerInventoryRefreshResponse(requestId);
     }
 
     public async Task SaveAsync(
@@ -82,6 +87,7 @@ public sealed class ServerInventoryService(
             JsonSerializer.Serialize(services, JsonOptions),
             JsonSerializer.Serialize(containers, JsonOptions),
             string.IsNullOrWhiteSpace(inventory.Error) ? null : inventory.Error,
+            inventory.Truncated,
             cancellationToken);
     }
 
@@ -103,7 +109,7 @@ public sealed class ServerInventoryService(
     {
         if (snapshot is null)
         {
-            return new ServerInventoryResponse(serverId, hub.IsOnline(serverId), null, [], [], null);
+            return new ServerInventoryResponse(serverId, hub.IsOnline(serverId), null, [], [], null, false);
         }
 
         return new ServerInventoryResponse(
@@ -112,7 +118,8 @@ public sealed class ServerInventoryService(
             ServerTime.ToOffset(snapshot.CollectedAt),
             Deserialize<ServerServiceInfo>(snapshot.Services),
             Deserialize<ServerContainerInfo>(snapshot.Containers),
-            snapshot.Error);
+            snapshot.Error,
+            snapshot.Truncated);
     }
 
     private static IReadOnlyList<T> Deserialize<T>(string json)

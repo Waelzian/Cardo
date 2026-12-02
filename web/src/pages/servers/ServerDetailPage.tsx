@@ -1,12 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { serversApi } from "@/api";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { errorMessage, serversApi } from "@/api";
 import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { DetailSkeleton } from "@/components/ui/Feedback";
 import { FocusTabs, type FocusTabItem } from "@/components/ui/FocusTabs";
+import { useToast } from "@/components/ui/Toast";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { hasPermission } from "@/lib/permissions";
@@ -28,9 +30,13 @@ export function ServerDetailPage() {
   const { t } = useI18n();
   const { serverId } = useParams<{ serverId: string }>();
   const { user } = useSession();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { notify } = useToast();
   const [tab, setTab] = useState<ServerTab>("telemetry");
   const [form, setForm] = useState(false);
   const [enroll, setEnroll] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const canWrite = hasPermission(user, "servers.write");
 
   const detail = useQuery({
@@ -38,6 +44,19 @@ export function ServerDetailPage() {
     queryFn: () => serversApi.get(serverId!),
     enabled: Boolean(serverId),
     refetchInterval: 20_000,
+  });
+
+  const remove = useMutation({
+    mutationFn: () => serversApi.remove(serverId!),
+    onSuccess: () => {
+      notify("success", t("servers.deleted"));
+      setConfirmDelete(false);
+      queryClient.removeQueries({ queryKey: ["server", serverId] });
+      queryClient.invalidateQueries({ queryKey: ["servers-list"] });
+      queryClient.invalidateQueries({ queryKey: ["overview"] });
+      navigate("/servers", { replace: true });
+    },
+    onError: (error) => notify("error", errorMessage(error)),
   });
 
   if (!serverId) {
@@ -94,6 +113,9 @@ export function ServerDetailPage() {
             <Button size="small" variant="primary" onClick={() => setEnroll(true)}>
               {t("servers.enroll.create")}
             </Button>
+            <Button size="small" variant="danger" onClick={() => setConfirmDelete(true)}>
+              {t("common.delete")}
+            </Button>
           </>
         ) : null}
       />
@@ -119,6 +141,16 @@ export function ServerDetailPage() {
       ) : null}
 
       {enroll ? <ServerEnrollDialog server={server} onClose={() => setEnroll(false)} /> : null}
+
+      {confirmDelete ? (
+        <ConfirmDialog
+          title={t("servers.deleteTitle")}
+          message={t("servers.deleteConfirm")}
+          busy={remove.isPending}
+          onConfirm={() => remove.mutate()}
+          onClose={() => setConfirmDelete(false)}
+        />
+      ) : null}
     </div>
   );
 }

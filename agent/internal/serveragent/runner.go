@@ -11,11 +11,14 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"log"
 	"net/url"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"cardo-agent/internal/config"
@@ -26,15 +29,19 @@ import (
 )
 
 const (
-	reportInterval = 10 * time.Second
 	renewThreshold = 7 * 24 * time.Hour
 	minBackoff     = time.Second
 	maxBackoff     = 30 * time.Second
 )
 
 type Runner struct {
-	cfg     *config.Config
-	dataDir string
+	cfg        *config.Config
+	dataDir    string
+	terminated atomic.Bool
+
+	telemetry          sampleBuffer
+	telemetryMu        sync.Mutex
+	telemetryLastError string
 }
 
 func New(cfg *config.Config, dataDir string) *Runner {
@@ -51,6 +58,10 @@ func (r *Runner) Run(ctx context.Context) error {
 		started := time.Now()
 		err := r.session(ctx)
 
+		if r.terminated.Load() || errors.Is(err, errTerminated) {
+			log.Printf("面板已注销本服务器代理，代理停止运行。")
+			return nil
+		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -101,41 +112,11 @@ func (r *Runner) session(ctx context.Context) error {
 
 	err = <-results
 	cancel()
-	return err
-}
 
-// telemetryLoop 保持只读观测通道；续期成功时返回 nil，让外层重新握手。
-func (r *Runner) telemetryLoop(ctx context.Context, client agentv1.AgentControlClient) error {
-	specs := collectSpecs()
-	sampler := &sampler{}
-	ticker := time.NewTicker(reportInterval)
-	defer ticker.Stop()
-
-	for {
-		report := buildReport(r.cfg.ServerID, specs, sampler)
-
-		rpcCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
-		_, err := client.ReportTelemetry(rpcCtx, report)
-		cancel()
-
-		if err != nil {
-			return fmt.Errorf("上报遥测失败: %w", err)
-		}
-
-		renewed, err := r.maybeRenew(ctx, client)
-		if err != nil {
-			log.Printf("证书续期失败: %v", err)
-		} else if renewed {
-			// 新证书已落盘，关闭连接让下一轮用新证书重新握手。
-			return nil
-		}
-
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-ticker.C:
-		}
+	if r.terminated.Load() {
+		return errTerminated
 	}
+	return err
 }
 
 func (r *Runner) credentials() (credentials.TransportCredentials, error) {

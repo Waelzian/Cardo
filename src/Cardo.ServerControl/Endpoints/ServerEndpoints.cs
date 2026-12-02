@@ -33,13 +33,22 @@ public static class ServerEndpoints
             .RequireAuthorization(Write)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         servers.MapGet("/{id:guid}/telemetry", TelemetryAsync).RequireAuthorization(Read);
+        servers.MapGet("/{id:guid}/telemetry/live", TelemetryLiveAsync).RequireAuthorization(Read);
         servers.MapGet("/{id:guid}/agent/certificate", CertificateAsync).RequireAuthorization(Read);
     }
 
     private static async Task<IResult> ListAsync(
+        int? limit,
+        string? cursor,
+        string? status,
+        Guid? environmentId,
+        string? tag,
+        string? q,
         ServerManagementService servers,
         CancellationToken cancellationToken)
-        => Results.Ok(await servers.ListAsync(cancellationToken));
+        => Results.Ok(await servers.ListAsync(
+            new ServerListQuery(limit, cursor, status, environmentId, tag, q),
+            cancellationToken));
 
     private static async Task<IResult> CreateAsync(
         CreateServerRequest request,
@@ -101,14 +110,23 @@ public static class ServerEndpoints
 
     private static async Task<IResult> TelemetryAsync(
         Guid id,
-        int? limit,
+        string? window,
         ServerTelemetryService telemetry,
         CancellationToken cancellationToken)
-        => Results.Ok(await telemetry.GetAsync(id, limit ?? 120, cancellationToken));
+        => Results.Ok(await telemetry.GetAsync(id, window, cancellationToken));
+
+    private static IResult TelemetryLiveAsync(
+        Guid id,
+        ServerTelemetryService telemetry)
+        => Results.Ok(telemetry.GetLive(id));
 
     private static async Task<IResult> CertificateAsync(
         Guid id,
+        HttpContext context,
         ServerManagementService servers,
         CancellationToken cancellationToken)
-        => Results.Ok(await servers.GetCertificateAsync(id, cancellationToken));
+        => Results.Ok(await servers.GetCertificateAsync(
+            id,
+            ActorContext.From(context),
+            cancellationToken));
 }

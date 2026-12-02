@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -37,7 +38,7 @@ func collectInventory(ctx context.Context) *agentv1.InventorySnapshot {
 	snapshot := &agentv1.InventorySnapshot{CollectedAtUnix: time.Now().Unix()}
 	var problems []string
 
-	services, err := listServices(ctx)
+	services, servicesTruncated, err := listServices(ctx)
 	if err != nil {
 		problems = append(problems, "服务列表: "+err.Error())
 	}
@@ -50,7 +51,7 @@ func collectInventory(ctx context.Context) *agentv1.InventorySnapshot {
 		})
 	}
 
-	containers, err := listContainers(ctx)
+	containers, containersTruncated, err := listContainers(ctx)
 	if err != nil {
 		problems = append(problems, "容器列表: "+err.Error())
 	}
@@ -65,6 +66,7 @@ func collectInventory(ctx context.Context) *agentv1.InventorySnapshot {
 		})
 	}
 
+	snapshot.Truncated = servicesTruncated || containersTruncated
 	snapshot.Error = strings.Join(problems, "; ")
 	return snapshot
 }
@@ -80,10 +82,14 @@ func containerCLI() (string, error) {
 	return "", fmt.Errorf("未找到 podman 或 docker")
 }
 
-func listContainers(ctx context.Context) ([]containerEntry, error) {
+func listContainers(ctx context.Context) ([]containerEntry, bool, error) {
+	if runtime.GOOS == "windows" {
+		return nil, false, fmt.Errorf("not_supported: Windows 不支持容器管理")
+	}
+
 	cli, err := containerCLI()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	cmd := exec.CommandContext(ctx, cli, "ps", "-a", "--format", "json")
@@ -92,27 +98,46 @@ func listContainers(ctx context.Context) ([]containerEntry, error) {
 
 	output, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("%s ps 失败: %v %s", cli, err, strings.TrimSpace(stderr.String()))
+		return nil, false, fmt.Errorf("%s ps 失败: %v %s", cli, err, strings.TrimSpace(stderr.String()))
 	}
 
 	records, err := parseContainerRecords(output)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
-	result := make([]containerEntry, 0, len(records))
+	truncated := len(records) > 300
+	result := make([]containerEntry, 0, min(len(records), 300))
 	for _, record := range records {
+		if len(result) >= 300 {
+			break
+		}
+
+		state := normalizeContainerState(pick(record, "State"))
 		result = append(result, containerEntry{
 			ID:        pick(record, "Id", "ID"),
 			Name:      normalizeName(record["Names"]),
 			Image:     pick(record, "Image"),
-			State:     pick(record, "State"),
+			State:     state,
 			Status:    pick(record, "Status"),
 			CreatedAt: pick(record, "CreatedAt", "Created"),
 		})
 	}
 
-	return result, nil
+	return result, truncated, nil
+}
+
+func normalizeContainerState(state string) string {
+	switch strings.ToLower(strings.TrimSpace(state)) {
+	case "running":
+		return "running"
+	case "exited", "stopped", "dead":
+		return "stopped"
+	case "failed":
+		return "failed"
+	default:
+		return "unknown"
+	}
 }
 
 // parseContainerRecords 同时兼容 podman 的 JSON 数组与 docker 的逐行 JSON。

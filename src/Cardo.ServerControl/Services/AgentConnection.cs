@@ -50,6 +50,12 @@ public sealed class AgentConnection(Guid serverId, AgentConnectionOptions option
 
     public ServerAgentPeer? Peer { get; set; }
 
+    /// <summary>最近一次下发给代理的配置版本；用于增量更新与避免回退。</summary>
+    public ulong ConfigVersion { get; set; }
+
+    /// <summary>关闭底层 gRPC 流的兜底回调；由 <c>Session</c> 设置。</summary>
+    public Action? RequestAbort { get; set; }
+
     public ChannelReader<ServerMessage> Outbound => _outbound.Reader;
 
     public async ValueTask SendAsync(ServerMessage message, CancellationToken cancellationToken)

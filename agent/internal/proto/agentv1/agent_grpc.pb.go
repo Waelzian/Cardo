@@ -31,7 +31,7 @@ const (
 // 面板与服务器代理之间的控制通道。
 // ReportTelemetry 保持只读观测；Session 双向流承载命令、服务/容器、日志、终端与文件。
 type AgentControlClient interface {
-	ReportTelemetry(ctx context.Context, in *TelemetryReport, opts ...grpc.CallOption) (*TelemetryAck, error)
+	ReportTelemetry(ctx context.Context, in *TelemetryBatch, opts ...grpc.CallOption) (*TelemetryAck, error)
 	RenewCertificate(ctx context.Context, in *RenewCertificateRequest, opts ...grpc.CallOption) (*RenewCertificateResponse, error)
 	Session(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[AgentMessage, ServerMessage], error)
 }
@@ -44,7 +44,7 @@ func NewAgentControlClient(cc grpc.ClientConnInterface) AgentControlClient {
 	return &agentControlClient{cc}
 }
 
-func (c *agentControlClient) ReportTelemetry(ctx context.Context, in *TelemetryReport, opts ...grpc.CallOption) (*TelemetryAck, error) {
+func (c *agentControlClient) ReportTelemetry(ctx context.Context, in *TelemetryBatch, opts ...grpc.CallOption) (*TelemetryAck, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(TelemetryAck)
 	err := c.cc.Invoke(ctx, AgentControl_ReportTelemetry_FullMethodName, in, out, cOpts...)
@@ -84,7 +84,7 @@ type AgentControl_SessionClient = grpc.BidiStreamingClient[AgentMessage, ServerM
 // 面板与服务器代理之间的控制通道。
 // ReportTelemetry 保持只读观测；Session 双向流承载命令、服务/容器、日志、终端与文件。
 type AgentControlServer interface {
-	ReportTelemetry(context.Context, *TelemetryReport) (*TelemetryAck, error)
+	ReportTelemetry(context.Context, *TelemetryBatch) (*TelemetryAck, error)
 	RenewCertificate(context.Context, *RenewCertificateRequest) (*RenewCertificateResponse, error)
 	Session(grpc.BidiStreamingServer[AgentMessage, ServerMessage]) error
 	mustEmbedUnimplementedAgentControlServer()
@@ -97,7 +97,7 @@ type AgentControlServer interface {
 // pointer dereference when methods are called.
 type UnimplementedAgentControlServer struct{}
 
-func (UnimplementedAgentControlServer) ReportTelemetry(context.Context, *TelemetryReport) (*TelemetryAck, error) {
+func (UnimplementedAgentControlServer) ReportTelemetry(context.Context, *TelemetryBatch) (*TelemetryAck, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ReportTelemetry not implemented")
 }
 func (UnimplementedAgentControlServer) RenewCertificate(context.Context, *RenewCertificateRequest) (*RenewCertificateResponse, error) {
@@ -128,7 +128,7 @@ func RegisterAgentControlServer(s grpc.ServiceRegistrar, srv AgentControlServer)
 }
 
 func _AgentControl_ReportTelemetry_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(TelemetryReport)
+	in := new(TelemetryBatch)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
@@ -140,7 +140,7 @@ func _AgentControl_ReportTelemetry_Handler(srv interface{}, ctx context.Context,
 		FullMethod: AgentControl_ReportTelemetry_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AgentControlServer).ReportTelemetry(ctx, req.(*TelemetryReport))
+		return srv.(AgentControlServer).ReportTelemetry(ctx, req.(*TelemetryBatch))
 	}
 	return interceptor(ctx, in, info, handler)
 }

@@ -11,6 +11,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
+	_ "net/http/pprof"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -222,6 +224,18 @@ func enroll(args []string) error {
 }
 
 func run(args []string) error {
+	// Windows 服务由 SCM 启动时没有控制台信号，交给服务处理器管理生命周期。
+	if handled, err := maybeRunService(args); handled {
+		return err
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	return runWithContext(ctx, args)
+}
+
+func runWithContext(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("run", flag.ExitOnError)
 	dataDir := flags.String("data-dir", "", "数据目录")
 	configFile := flags.String("config", "", "配置文件路径")
@@ -241,10 +255,20 @@ func run(args []string) error {
 		return err
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	// 仅在显式设置地址时开启 pprof，生产默认关闭。
+	if addr := os.Getenv("CARDO_PPROF_ADDR"); addr != "" {
+		go func() {
+			if err := http.ListenAndServe(addr, nil); err != nil {
+				fmt.Fprintf(os.Stderr, "pprof 监听失败: %v\n", err)
+			}
+		}()
+	}
 
 	if cfg.IsServer() {
+		if err := serveragent.SetAllowedRoots(cfg.FilesRoots); err != nil {
+			return err
+		}
+
 		return serveragent.New(cfg, dir).Run(ctx)
 	}
 

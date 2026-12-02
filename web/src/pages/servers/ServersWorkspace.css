@@ -24,17 +24,6 @@
 }
 .servers-toolbar-spacer { flex: 1 1 auto; }
 
-.servers-subhead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--f-space-2);
-  margin-block: var(--f-space-6) var(--f-space-3);
-}
-.servers-subhead h3 { margin: 0; font-size: var(--f-text-section); }
-.servers-subhead p { margin: 0; color: var(--f-muted); font-size: var(--f-text-dense); }
-
 .servers-mono {
   font-family: var(--f-font-mono);
   font-size: var(--f-text-dense);
@@ -64,36 +53,6 @@
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
-
-.servers-meter {
-  display: grid;
-  gap: var(--f-space-1);
-  min-inline-size: 8rem;
-}
-.servers-meter__track {
-  block-size: 6px;
-  border-radius: var(--f-radius-xs);
-  background: var(--f-line);
-  overflow: hidden;
-}
-.servers-meter__fill {
-  display: block;
-  block-size: 100%;
-  background: var(--f-accent);
-}
-.servers-meter__fill--warn { background: var(--f-warning); }
-.servers-meter__fill--danger { background: var(--f-danger); }
-.servers-meter__label {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--f-space-2);
-  color: var(--f-muted);
-  font-size: var(--f-text-caption);
-  font-variant-numeric: tabular-nums;
-}
-
-.servers-disk-list { display: grid; gap: var(--f-space-3); margin: 0; padding: 0; list-style: none; }
-.servers-disk-list li { display: grid; gap: var(--f-space-1); }
 
 .servers-log-pre {
   margin: 0;

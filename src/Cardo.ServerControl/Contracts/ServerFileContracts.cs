@@ -34,4 +34,5 @@ public sealed record ServerFileTransferResponse(
     string? Error);
 
 public sealed record ServerFileTransferListResponse(
-    IReadOnlyList<ServerFileTransferResponse> Items);
+    IReadOnlyList<ServerFileTransferResponse> Items,
+    string? NextCursor);

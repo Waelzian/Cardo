@@ -56,6 +56,15 @@
 | [0039](0039-stream-listener-profile.md) | 四层监听档案与下游客户端 CA | accepted |
 | [0040](0040-auth-planes-and-native-credentials.md) | 认证平面（Cardo/Native/None）与原生消费者凭据 | accepted |
 
+## M3 服务器与 MFA
+
+| ADR | 决策 | 状态 |
+|---|---|---|
+| [0041](0041-m3-server-control-unified-contract.md) | M3 服务器控制面统一契约、8 项规范与里程碑拆分 | accepted |
+| [0042](0042-agent-bulk-transport-and-flow-control.md) | Agent bulk 传输、二进制分帧与信用流控 | accepted |
+| [0043](0043-mfa-policy-matrix-and-token-recheck.md) | MFA 策略矩阵、令牌路径复核与自锁防护 | accepted |
+| [0044](0044-windows-server-agent.md) | Windows 服务器 Agent 正式支持 | accepted |
+
 ## 阅读提示
 
 - 只看当前结论：读上表中状态为 accepted 且未被修订的最近 ADR，再读[控制面板-方案](../控制面板-方案.md)与[网关解耦与插件管理方案](../网关解耦与插件管理方案.md)。

@@ -1,4 +1,4 @@
-import { ApiError, queryString, request, requestStepUp, requestText } from "./http";
+import { ApiError, parseErrorBody, queryString, request, requestStepUp, requestText } from "./http";
 import type {
   Server,
   ServerAgentCertificate,
@@ -11,6 +11,7 @@ import type {
   ServerFileTransfer,
   ServerInventory,
   ServerListResponse,
+  ServerMetricSample,
   ServerPayload,
   ServerTelemetry,
   TerminalSession,
@@ -24,16 +25,28 @@ function serverPath(id: string, suffix = ""): string {
   return `/api/servers/${id}${suffix}`;
 }
 
+export interface ServerListParams extends Record<string, string | number | boolean | null | undefined> {
+  limit?: number;
+  cursor?: string;
+  status?: string;
+  environmentId?: string;
+  tag?: string;
+  q?: string;
+}
+
 export const serversApi = {
-  list: () => request<ServerListResponse>("/api/servers"),
+  list: (params: ServerListParams = {}) =>
+    request<ServerListResponse>(`/api/servers${queryString(params)}`),
   get: (id: string) => request<Server>(serverPath(id)),
   create: (payload: ServerPayload) =>
     request<Server>("/api/servers", { method: "POST", body: JSON.stringify(payload) }),
   update: (id: string, payload: UpdateServerPayload) =>
     request<Server>(serverPath(id), { method: "PUT", body: JSON.stringify(payload) }),
   remove: (id: string) => request<void>(serverPath(id), { method: "DELETE" }),
-  telemetry: (id: string, limit = 120) =>
-    request<ServerTelemetry>(serverPath(id, `/telemetry${queryString({ limit })}`)),
+  telemetry: (id: string, window = "10m") =>
+    request<ServerTelemetry>(serverPath(id, `/telemetry${queryString({ window })}`)),
+  telemetryLive: (id: string) =>
+    request<ServerMetricSample[]>(serverPath(id, "/telemetry/live")),
   certificate: (id: string) =>
     request<ServerAgentCertificate | null>(serverPath(id, "/agent/certificate")),
   createEnrollmentToken: (id: string) =>
@@ -51,8 +64,12 @@ export const serversApi = {
         serverPath(id, `${overwrite ? "/files/overwrite" : "/files/upload"}${queryString({ path })}`),
         file,
       ),
-    transfers: (id: string, limit = 100) =>
-      request<{ items: ServerFileTransfer[] }>(serverPath(id, `/transfers${queryString({ limit })}`)),
+    transfers: (id: string, limit = 100, cursor?: string) =>
+      request<{ items: ServerFileTransfer[]; nextCursor: string | null }>(
+        serverPath(id, `/transfers${queryString({ limit, cursor })}`),
+      ),
+    deleteTransfer: (id: string, transferId: string) =>
+      request<void>(serverPath(id, `/transfers/${transferId}`), { method: "DELETE" }),
     mkdir: (id: string, path: string) =>
       request<ServerFileOpResult>(serverPath(id, "/files/mkdir"), {
         method: "POST",
@@ -72,14 +89,16 @@ export const serversApi = {
 
   inventory: (id: string) => request<ServerInventory>(serverPath(id, "/inventory")),
   refreshInventory: (id: string) =>
-    request<ServerInventory>(serverPath(id, "/inventory/refresh"), { method: "POST" }),
+    request<{ requestId: string }>(serverPath(id, "/inventory/refresh"), { method: "POST" }),
   containerLogs: (id: string, containerId: string, tail = 200) =>
     request<ServerContainerLogs>(
       serverPath(id, `/containers/${encodeURIComponent(containerId)}/logs${queryString({ tail })}`),
     ),
 
-  commands: (id: string) =>
-    request<{ items: ServerCommandSummary[] }>(serverPath(id, "/commands")),
+  commands: (id: string, limit = 50, cursor?: string) =>
+    request<{ items: ServerCommandSummary[]; nextCursor: string | null }>(
+      serverPath(id, `/commands${queryString({ limit, cursor })}`),
+    ),
   command: (id: string, commandId: string) =>
     request<ServerCommand>(serverPath(id, `/commands/${commandId}`)),
   createCommand: (id: string, action: string, target: string, reason: string | null) =>
@@ -95,9 +114,13 @@ export const serversApi = {
       method: "POST",
       body: JSON.stringify({ reason }),
     }),
+  deleteCommand: (id: string, commandId: string) =>
+    request<void>(serverPath(id, `/commands/${commandId}`), { method: "DELETE" }),
 
-  terminalSessions: (id: string) =>
-    request<{ items: TerminalSession[] }>(serverPath(id, "/terminal-sessions")),
+  terminalSessions: (id: string, limit = 50, cursor?: string) =>
+    request<{ items: TerminalSession[]; nextCursor: string | null }>(
+      serverPath(id, `/terminal-sessions${queryString({ limit, cursor })}`),
+    ),
   createTerminalSession: (id: string, cols: number, rows: number) =>
     request<TerminalTicket>(serverPath(id, "/terminal-sessions"), {
       method: "POST",
@@ -107,6 +130,8 @@ export const serversApi = {
     requestText(serverPath(id, `/terminal-sessions/${sessionId}/recording`)),
   recordingUrl: (id: string, sessionId: string) =>
     serverPath(id, `/terminal-sessions/${sessionId}/recording`),
+  deleteTerminalSession: (id: string, sessionId: string) =>
+    request<void>(serverPath(id, `/terminal-sessions/${sessionId}`), { method: "DELETE" }),
 };
 
 function createIdempotencyKey(): string {
@@ -137,10 +162,11 @@ async function uploadFile(url: string, file: File): Promise<ServerFileTransfer> 
 
     // 覆盖上传要求二次验证：完成 step-up 后重试一次原始请求。
     if (response.status === 403 && attempt === 0) {
+      const parsed = parseErrorBody(body);
       const verified = await requestStepUp({
-        error: typeof body?.code === "string" ? body.code : undefined,
-        required: typeof body?.required === "string" ? body.required : undefined,
-        windowSeconds: typeof body?.windowSeconds === "number" ? body.windowSeconds : undefined,
+        error: parsed.code,
+        required: parsed.required ?? undefined,
+        windowSeconds: parsed.windowSeconds ?? undefined,
       });
 
       if (verified) {
@@ -148,9 +174,9 @@ async function uploadFile(url: string, file: File): Promise<ServerFileTransfer> 
       }
     }
 
-    const code = String(body?.code ?? body?.error ?? "request_failed");
-    const message = String(body?.message ?? body?.title ?? `上传失败（${response.status}）。`);
-    throw new ApiError(response.status, code, message);
+    const parsed = parseErrorBody(body);
+    const message = parsed.message ?? `上传失败（${response.status}）。`;
+    throw new ApiError(response.status, parsed.code, message, parsed.fields);
   }
 }
 

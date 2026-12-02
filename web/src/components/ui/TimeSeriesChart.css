@@ -1,0 +1,152 @@
+.f-chart {
+  position: relative;
+  inline-size: 100%;
+  min-inline-size: 0;
+  border-radius: var(--f-radius);
+  cursor: crosshair;
+}
+
+.f-chart:focus-visible {
+  outline: 2px solid var(--f-accent);
+  outline-offset: 2px;
+}
+
+.f-chart svg {
+  display: block;
+  overflow: visible;
+}
+
+.f-chart__grid {
+  stroke: var(--f-line);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.f-chart__tick {
+  fill: var(--f-muted);
+  font-family: var(--f-font);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.f-chart__line {
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.f-chart__series--accent .f-chart__line,
+.f-chart__dot--accent {
+  stroke: var(--f-accent);
+}
+
+.f-chart__series--ink .f-chart__line,
+.f-chart__dot--ink {
+  stroke: var(--f-ink);
+}
+
+.f-chart__series--muted .f-chart__line,
+.f-chart__dot--muted {
+  stroke: var(--f-muted);
+}
+
+.f-chart__line--dashed {
+  stroke-dasharray: 4 4;
+}
+
+.f-chart__area {
+  fill: var(--f-accent);
+  opacity: 0.12;
+  stroke: none;
+}
+
+.f-chart__series--ink .f-chart__area {
+  fill: var(--f-ink);
+  opacity: 0.08;
+}
+
+.f-chart__series--muted .f-chart__area {
+  fill: var(--f-muted);
+  opacity: 0.08;
+}
+
+.f-chart__cursor {
+  stroke: var(--f-edge);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.f-chart__dot {
+  fill: var(--f-bg);
+  stroke-width: 2;
+}
+
+.f-chart__ref {
+  stroke: var(--f-edge);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+}
+
+.f-chart__ref-label {
+  fill: var(--f-muted);
+  font-family: var(--f-font);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.f-chart__tip {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 0;
+  display: grid;
+  gap: 3px;
+  min-inline-size: 9.5rem;
+  padding: 8px 10px;
+  border: 1px solid var(--f-edge);
+  border-radius: var(--f-radius);
+  background: var(--f-panel);
+  color: var(--f-ink);
+  box-shadow: var(--f-shadow-overlay);
+  font-size: var(--f-text-caption);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.f-chart__tip-time {
+  color: var(--f-muted);
+}
+
+.f-chart__tip-row {
+  display: grid;
+  grid-template-columns: 10px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.f-chart__tip-row b {
+  font-weight: var(--f-weight-medium);
+}
+
+.f-chart__swatch {
+  --swatch: var(--f-accent);
+  display: inline-block;
+  inline-size: 10px;
+  block-size: 2px;
+  background: var(--swatch);
+}
+
+.f-chart__swatch--ink {
+  --swatch: var(--f-ink);
+}
+
+.f-chart__swatch--muted {
+  --swatch: var(--f-muted);
+}
+
+.f-chart__swatch--dash {
+  background: repeating-linear-gradient(90deg, var(--swatch) 0 3px, transparent 3px 6px);
+}

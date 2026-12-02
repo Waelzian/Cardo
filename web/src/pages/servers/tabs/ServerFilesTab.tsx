@@ -13,6 +13,7 @@ import { hasPermission } from "@/lib/permissions";
 import { TabError } from "../ServerBits";
 import { ServerFilesTable } from "../ServerFilesTable";
 import { FilePromptDialog } from "../files/FilePromptDialog";
+import { TransferHistoryPanel } from "../files/TransferHistoryPanel";
 import { breadcrumbs, defaultBrowsePath, isRootPath, joinPath, parentPath } from "../files/pathUtils";
 import { formatBytes } from "../serverFormat";
 
@@ -105,11 +106,21 @@ export function ServerFilesTab({ server }: { server: Server }) {
   }
 
   if (!server.filesEnabled) {
-    return <EmptyState title={t("servers.files.disabled")} description={t("servers.files.disabledHint")} />;
+    return (
+      <>
+        <EmptyState title={t("servers.files.disabled")} description={t("servers.files.disabledHint")} />
+        <TransferHistoryPanel server={server} />
+      </>
+    );
   }
 
   if (files.isError && !files.data) {
-    return <TabError onRetry={() => { void files.refetch(); }} />;
+    return (
+      <>
+        <TabError onRetry={() => { void files.refetch(); }} />
+        <TransferHistoryPanel server={server} />
+      </>
+    );
   }
 
   const rows = files.data?.entries ?? [];
@@ -198,6 +209,8 @@ export function ServerFilesTab({ server }: { server: Server }) {
           <span>{formatBytes(transfer.sizeBytes)}</span>
         </div>
       ) : null}
+
+      <TransferHistoryPanel server={server} />
 
       {prompt ? (
         <FilePromptDialog

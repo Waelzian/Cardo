@@ -8,29 +8,50 @@ option go_package = "cardo-agent/internal/proto/agentv1;agentv1";
 // 面板与服务器代理之间的控制通道。
 // ReportTelemetry 保持只读观测；Session 双向流承载命令、服务/容器、日志、终端与文件。
 service AgentControl {
-  rpc ReportTelemetry (TelemetryReport) returns (TelemetryAck);
+  rpc ReportTelemetry (TelemetryBatch) returns (TelemetryAck);
   rpc RenewCertificate (RenewCertificateRequest) returns (RenewCertificateResponse);
   rpc Session (stream AgentMessage) returns (stream ServerMessage);
 }
 
-message TelemetryReport {
+// 5s 一批上报；断线时样本进入 60s 环形缓冲，重连后按时间顺序补发。
+message TelemetryBatch {
   string server_id = 1;
   string agent_version = 2;
-  string os = 3;
-  string arch = 4;
-  string kernel = 5;
-  int32 cpu_cores = 6;
-  int64 memory_total_bytes = 7;
-  repeated string capabilities = 8;
-  int64 uptime_seconds = 9;
-  double cpu_percent = 10;
-  int64 memory_used_bytes = 11;
-  double load_1m = 12;
-  double net_rx_bytes_sec = 13;
-  double net_tx_bytes_sec = 14;
-  repeated DiskUsage disks = 15;
-  string host_instance = 16;
-  string last_error = 17;
+  uint32 report_interval_seconds = 3;
+  repeated string capabilities = 4;
+  string last_error = 5;
+  repeated TelemetrySample samples = 6;
+  string os = 7;
+  string arch = 8;
+  string kernel = 9;
+  int32 cpu_cores = 10;
+  int64 memory_total_bytes = 11;
+  string host_instance = 12;
+}
+
+message TelemetrySample {
+  int64 sampled_at_unix_ms = 1;
+  double cpu_used_percent = 2;
+  uint64 memory_used_bytes = 3;
+  uint64 memory_available_bytes = 4;
+  uint64 swap_used_bytes = 5;
+  double load1 = 6;
+  double load5 = 7;
+  double load15 = 8;
+  repeated DiskUsage disks = 9;
+  uint64 disk_io_read_bytes = 10;
+  uint64 disk_io_write_bytes = 11;
+  map<string, NetworkCounters> networks = 12;
+  uint64 uptime_seconds = 13;
+  uint32 process_count = 14;
+  // 网络速率（字节/秒），由代理按相邻采样计算，供图表直接使用。
+  double net_rx_bytes_sec = 15;
+  double net_tx_bytes_sec = 16;
+}
+
+message NetworkCounters {
+  uint64 rx_bytes = 1;
+  uint64 tx_bytes = 2;
 }
 
 message DiskUsage {
@@ -70,6 +91,9 @@ message AgentMessage {
     FileListResult file_list = 16;
     FileChunk file_chunk = 17;
     FileOpResult file_op = 18;
+    ConfigApplied config_applied = 19;
+    AgentError agent_error = 20;
+    TerminalInputDropped terminal_input_dropped = 21;
   }
 }
 
@@ -87,7 +111,15 @@ message ServerMessage {
     FileDownloadRequest file_download_request = 10;
     FileUploadChunk file_upload_chunk = 11;
     FileOpRequest file_op_request = 12;
+    SessionTerminate session_terminate = 13;
+    SessionConfigUpdate session_config_update = 14;
+    CancelRequest cancel_request = 15;
   }
+}
+
+// 面板要求代理立即下线（服务器删除或证书吊销）；代理应停止会话与遥测并退出。
+message SessionTerminate {
+  string reason = 1;
 }
 
 message SessionHello {
@@ -95,6 +127,8 @@ message SessionHello {
   string os = 2;
   string arch = 3;
   repeated string capabilities = 4;
+  int32 protocol_version = 5;
+  int64 sent_at_unix = 6;
 }
 
 message SessionAck {
@@ -104,6 +138,33 @@ message SessionAck {
   reserved "allowed_roots";
   bool files_enabled = 4;
   bool terminal_enabled = 5;
+  uint64 config_version = 6;
+}
+
+// 能力/只读变更的增量下发；版本单调递增，代理忽略旧版本。
+message SessionConfigUpdate {
+  bool read_only = 1;
+  bool files_enabled = 2;
+  bool terminal_enabled = 3;
+  uint64 config_version = 4;
+}
+
+message ConfigApplied {
+  uint64 config_version = 1;
+}
+
+// 取消 request_id 对应的长操作；reason: timeout | user_cancelled | shutdown。
+message CancelRequest {
+  string request_id = 1;
+  string reason = 2;
+}
+
+// 结构化错误；面板按 code 映射，不匹配中文文案。
+message AgentError {
+  string code = 1;
+  string message = 2;
+  string request_id = 3;
+  bool retryable = 4;
 }
 
 message RefreshInventory {
@@ -132,6 +193,7 @@ message InventorySnapshot {
   repeated ServiceInfo services = 3;
   repeated ContainerInfo containers = 4;
   string error = 5;
+  bool truncated = 6;
 }
 
 message ExecuteCommand {
@@ -149,6 +211,8 @@ message CommandResult {
   string error = 4;
   int32 exit_code = 5;
   int64 completed_at_unix = 6;
+  bool truncated = 7;
+  string error_code = 8;
 }
 
 message FetchContainerLogs {
@@ -197,6 +261,12 @@ message TerminalClosed {
   string session_id = 1;
   int32 exit_code = 2;
   string reason = 3;
+}
+
+// 终端输入因背压丢弃；面板据此提示或降低输入频率。
+message TerminalInputDropped {
+  string session_id = 1;
+  uint32 count = 2;
 }
 
 message FileEntry {

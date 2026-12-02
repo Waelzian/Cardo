@@ -36,9 +36,12 @@ export function ServerInventoryTab({ server }: { server: Server }) {
 
   const refresh = useMutation({
     mutationFn: () => serversApi.refreshInventory(server.id),
-    onSuccess: (data) => {
-      queryClient.setQueryData(["server-inventory", server.id], data);
+    onSuccess: () => {
       notify("success", t("servers.inventory.refreshed"));
+      // 刷新接口返回 202，代理随后上报；稍后拉取最新快照。
+      window.setTimeout(() => {
+        void queryClient.invalidateQueries({ queryKey: ["server-inventory", server.id] });
+      }, 1500);
     },
     onError: (error) => notify("error", errorMessage(error)),
   });

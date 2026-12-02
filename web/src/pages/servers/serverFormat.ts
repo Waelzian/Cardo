@@ -31,36 +31,13 @@ export function formatPercent(value: number | null | undefined): string {
   return `${Math.round(Math.max(0, Math.min(100, value)))}%`;
 }
 
-export function parseDisks(json: string | null | undefined): ServerDiskUsage[] {
-  if (!json) {
-    return [];
-  }
-
-  try {
-    const parsed: unknown = JSON.parse(json);
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-
-    return parsed.filter((item): item is ServerDiskUsage => {
-      if (typeof item !== "object" || item === null) {
-        return false;
-      }
-
-      const disk = item as Partial<ServerDiskUsage>;
-      return typeof disk.mount === "string" && typeof disk.totalBytes === "number";
-    });
-  } catch {
-    return [];
-  }
-}
-
 export function diskPercent(disk: ServerDiskUsage): number {
   return disk.totalBytes <= 0 ? 0 : (disk.usedBytes / disk.totalBytes) * 100;
 }
 
 export function isOnline(server: Server | null | undefined): boolean {
-  return server?.agent?.status === "online";
+  const status = server?.agent?.status;
+  return status === "online" || status === "degraded";
 }
 
 /** 推荐初始审批动作：停止类动作默认需要双人审批。 */
@@ -115,6 +92,39 @@ export function commandStatusTone(status: string): "neutral" | "success" | "warn
       return "warning";
     case "failed":
     case "rejected":
+      return "danger";
+    default:
+      return "neutral";
+  }
+}
+
+const TRANSFER_DIRECTION_KEYS: Record<string, MessageKey> = {
+  upload: "servers.files.direction.upload",
+  download: "servers.files.direction.download",
+  operation: "servers.files.direction.operation",
+};
+
+export function transferDirectionKey(direction: string): MessageKey {
+  return TRANSFER_DIRECTION_KEYS[direction] ?? "servers.files.direction.operation";
+}
+
+const TRANSFER_STATUS_KEYS: Record<string, MessageKey> = {
+  pending: "servers.files.transferStatus.pending",
+  succeeded: "servers.files.transferStatus.succeeded",
+  failed: "servers.files.transferStatus.failed",
+};
+
+export function transferStatusKey(status: string): MessageKey {
+  return TRANSFER_STATUS_KEYS[status] ?? "servers.files.transferStatus.pending";
+}
+
+export function transferStatusTone(status: string): "neutral" | "success" | "warning" | "danger" | "info" {
+  switch (status) {
+    case "succeeded":
+      return "success";
+    case "pending":
+      return "info";
+    case "failed":
       return "danger";
     default:
       return "neutral";

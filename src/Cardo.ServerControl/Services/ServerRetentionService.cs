@@ -53,6 +53,10 @@ public sealed class ServerRetentionService(
 
         var commandCutoff = now.AddDays(-Math.Max(1, options.Value.CommandDays));
         var transferCutoff = now.AddDays(-Math.Max(1, options.Value.TransferDays));
+        var terminalCutoff = now.AddDays(-Math.Max(1, options.Value.TerminalDays));
+        var rawCutoff = now.UtcDateTime.AddDays(-Math.Max(1, options.Value.RawSampleDays));
+        var rollupCutoff = now.UtcDateTime.AddDays(-Math.Max(1, options.Value.RollupDays));
+        var deletedCutoff = now.AddDays(-7);
 
         var tokens = await db.ServerEnrollmentTokens
             .CountAsync(x => x.ExpiresAt < now || x.UsedAt != null, cancellationToken);
@@ -64,7 +68,7 @@ public sealed class ServerRetentionService(
             .CountAsync(x => x.StartedAt < transferCutoff, cancellationToken);
 
         var terminals = await db.ServerTerminalSessions
-            .Where(x => x.OpenedAt < transferCutoff)
+            .Where(x => x.OpenedAt < terminalCutoff)
             .Select(x => new { x.ServerId, x.Id })
             .ToListAsync(cancellationToken);
 
@@ -99,8 +103,43 @@ public sealed class ServerRetentionService(
         }
 
         await db.ServerTerminalSessions
-            .Where(x => x.OpenedAt < transferCutoff)
+            .Where(x => x.OpenedAt < terminalCutoff)
             .ExecuteDeleteAsync(cancellationToken);
+
+        await DropPartitionsAsync(db, "server_metric_samples", rawCutoff, cancellationToken);
+        await DropPartitionsAsync(db, "server_metric_rollups", rollupCutoff, cancellationToken);
+
+        var auditCutoff = now.AddDays(-Math.Max(1, options.Value.AuditDays));
+        await db.AuditEvents
+            .Where(x => x.OccurredAt < auditCutoff)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        // 软删服务器保留 7 天后清理指标样本与证书；运行态与库存快照可立即清理。
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            DELETE FROM server.server_metric_samples samples
+            WHERE EXISTS (
+                SELECT 1 FROM server.servers servers
+                WHERE servers.id = samples.server_id
+                  AND servers.deleted_at IS NOT NULL
+                  AND servers.deleted_at < @cutoff
+            )
+            """,
+            new[] { new Npgsql.NpgsqlParameter("cutoff", deletedCutoff) },
+            cancellationToken);
+
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            DELETE FROM server.agent_certificates certificates
+            WHERE EXISTS (
+                SELECT 1 FROM server.servers servers
+                WHERE servers.id = certificates.server_id
+                  AND servers.deleted_at IS NOT NULL
+                  AND servers.deleted_at < @cutoff
+            )
+            """,
+            new[] { new Npgsql.NpgsqlParameter("cutoff", deletedCutoff) },
+            cancellationToken);
 
         await db.Database.ExecuteSqlRawAsync(
             """
@@ -121,5 +160,26 @@ public sealed class ServerRetentionService(
             )
             """,
             cancellationToken);
+    }
+
+    /// <summary>按分区名日期删除过期分区；分区名固定为 parent_pYYYYMMDD。</summary>
+    private static Task DropPartitionsAsync(
+        CardoDbContext db,
+        string parent,
+        DateTime cutoff,
+        CancellationToken cancellationToken)
+    {
+        var boundary = cutoff.ToString("yyyyMMdd");
+        var sql =
+            "DO $$ DECLARE part text; BEGIN " +
+            "FOR part IN SELECT child.relname FROM pg_class child " +
+            "JOIN pg_inherits inheritance ON inheritance.inhrelid = child.oid " +
+            "JOIN pg_class parent_class ON parent_class.oid = inheritance.inhparent " +
+            "JOIN pg_namespace namespace ON namespace.oid = parent_class.relnamespace " +
+            "WHERE namespace.nspname = 'server' AND parent_class.relname = '" + parent + "' " +
+            "LOOP IF part < '" + parent + "_p" + boundary + "' THEN " +
+            "EXECUTE format('DROP TABLE IF EXISTS server.%I', part); END IF; END LOOP; END $$;";
+
+        return db.Database.ExecuteSqlRawAsync(sql, cancellationToken);
     }
 }

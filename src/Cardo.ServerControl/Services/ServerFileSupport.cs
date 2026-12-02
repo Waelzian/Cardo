@@ -28,7 +28,7 @@ internal static class ServerFileSupport
 
         if (server.Status != ServerStatuses.Active)
         {
-            throw BusinessErrorException.Invalid("server_disabled", "服务器已停用，禁止文件操作。");
+            throw new BusinessErrorException(409, "server_disabled", "服务器已停用，禁止文件操作。");
         }
     }
 
@@ -36,7 +36,7 @@ internal static class ServerFileSupport
     {
         if (server.ReadOnly)
         {
-            throw BusinessErrorException.Invalid("server_read_only", "服务器处于只读模式，禁止文件写操作。");
+            throw new BusinessErrorException(409, "server_read_only", "服务器处于只读模式，禁止文件写操作。");
         }
 
         EnsureFilesEnabled(server);

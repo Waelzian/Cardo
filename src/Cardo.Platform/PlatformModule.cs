@@ -10,6 +10,7 @@ public static class PlatformModule
     public static IServiceCollection AddPlatform(this IServiceCollection services)
     {
         services.AddMemoryCache();
+        services.AddHttpContextAccessor();
         services.AddScoped<PlatformSettingsStore>();
         services.AddScoped<IInitializationState, InitializationState>();
         services.AddScoped<AuditEventWriter>();

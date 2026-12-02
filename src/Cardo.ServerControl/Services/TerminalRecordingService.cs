@@ -247,4 +247,30 @@ public sealed class TerminalRecordingService(IOptions<ServerRecordingOptions> op
             // 文件可能已被清理任务删除。
         }
     }
+
+    /// <summary>手动清理使用：文件不存在视为成功，占用或权限不足返回失败。</summary>
+    public bool TryDelete(Guid serverId, Guid sessionId)
+    {
+        try
+        {
+            File.Delete(GetPath(serverId, sessionId));
+            return true;
+        }
+        catch (FileNotFoundException)
+        {
+            return true;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 }

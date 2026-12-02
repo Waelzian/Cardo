@@ -1,23 +1,43 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { serversApi } from "@/api";
+import { errorMessage, serversApi } from "@/api";
 import type { Server, TerminalSession } from "@/api/types";
 import { WorkspaceSection } from "@/components/layout/FocusWorkspace";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState, StatusBadge } from "@/components/ui/Feedback";
+import { useToast } from "@/components/ui/Toast";
+import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
+import { hasPermission } from "@/lib/permissions";
 import { formatBytes } from "../serverFormat";
 import { TabError } from "../ServerBits";
 import { CastPlayerDialog } from "./CastPlayerDialog";
 
 export function ReplayPanel({ server }: { server: Server }) {
   const { t, lang } = useI18n();
+  const { user } = useSession();
+  const { notify } = useToast();
+  const queryClient = useQueryClient();
+  const canCleanup = hasPermission(user, "servers.write");
   const [playing, setPlaying] = useState<TerminalSession | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<TerminalSession | null>(null);
 
   const sessions = useQuery({
     queryKey: ["server-sessions", server.id],
     queryFn: () => serversApi.terminalSessions(server.id),
     refetchInterval: 15_000,
+  });
+
+  const remove = useMutation({
+    mutationFn: (sessionId: string) => serversApi.deleteTerminalSession(server.id, sessionId),
+    onSuccess: () => {
+      notify("success", t("servers.ops.sessionDeleted"));
+      setPendingDelete(null);
+      setPlaying(null);
+      queryClient.invalidateQueries({ queryKey: ["server-sessions", server.id] });
+    },
+    onError: (error) => notify("error", errorMessage(error)),
   });
 
   if (sessions.isError && !sessions.data) {
@@ -53,11 +73,18 @@ export function ReplayPanel({ server }: { server: Server }) {
                     }` : ""}
                   </small>
                 </div>
-                {session.status === "closed" && session.bytesRecorded > 0 ? (
-                  <Button size="small" variant="secondary" onClick={() => setPlaying(session)}>
-                    {t("servers.ops.play")}
-                  </Button>
-                ) : null}
+                <div className="identity-inline-actions">
+                  {session.status === "closed" && session.bytesRecorded > 0 ? (
+                    <Button size="small" variant="secondary" onClick={() => setPlaying(session)}>
+                      {t("servers.ops.play")}
+                    </Button>
+                  ) : null}
+                  {canCleanup && session.status === "closed" ? (
+                    <Button size="small" variant="danger" onClick={() => setPendingDelete(session)}>
+                      {t("common.delete")}
+                    </Button>
+                  ) : null}
+                </div>
               </li>
             ))}
           </ul>
@@ -66,6 +93,16 @@ export function ReplayPanel({ server }: { server: Server }) {
 
       {playing ? (
         <CastPlayerDialog serverId={server.id} session={playing} onClose={() => setPlaying(null)} />
+      ) : null}
+
+      {pendingDelete ? (
+        <ConfirmDialog
+          title={t("servers.ops.deleteSessionTitle")}
+          message={t("servers.ops.deleteSessionConfirm")}
+          busy={remove.isPending}
+          onConfirm={() => remove.mutate(pendingDelete.id)}
+          onClose={() => setPendingDelete(null)}
+        />
       ) : null}
     </>
   );

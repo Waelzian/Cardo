@@ -1,7 +1,10 @@
 using System.Text;
+using System.Text.Json;
 using Cardo.Agent.V1;
 using Cardo.Data;
+using Cardo.Platform;
 using Cardo.ServerControl.Contracts;
+using Cardo.ServerControl.Infrastructure;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,7 +13,8 @@ namespace Cardo.ServerControl.Services;
 /// <summary>容器尾部日志：从代理流式读取并聚合成有上限的文本。</summary>
 public sealed class ServerContainerLogService(
     CardoDbContext db,
-    ServerAgentSessionHub hub)
+    ServerAgentSessionHub hub,
+    AuditEventWriter audit)
 {
     private const int MaxTotalChars = 1024 * 1024;
 
@@ -18,6 +22,7 @@ public sealed class ServerContainerLogService(
         Guid serverId,
         string containerId,
         int? tail,
+        Actor actor,
         CancellationToken cancellationToken)
     {
         var exists = await db.Servers.AnyAsync(
@@ -83,6 +88,16 @@ public sealed class ServerContainerLogService(
         {
             hub.CloseStream(serverId, requestId, stream);
         }
+
+        await audit.WriteAsync(
+            "server.container.logs_read",
+            actor.Id,
+            actor.Name,
+            "server",
+            serverId.ToString(),
+            JsonSerializer.Serialize(new { containerId = id, lines, bytes = text.Length }),
+            actor.IpAddress,
+            cancellationToken);
 
         return new ServerContainerLogsResponse(id, lines, text.ToString());
     }

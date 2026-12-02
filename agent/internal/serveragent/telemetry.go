@@ -1,199 +1,219 @@
 package serveragent
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"net/url"
-	"os"
-	"path/filepath"
+	"context"
+	"log"
 	"runtime"
-	"strings"
+	"sync"
 	"time"
 
 	"cardo-agent/internal/agent"
 	agentv1 "cardo-agent/internal/proto/agentv1"
 
 	"github.com/shirou/gopsutil/v4/cpu"
-	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/shirou/gopsutil/v4/host"
-	"github.com/shirou/gopsutil/v4/load"
 	"github.com/shirou/gopsutil/v4/mem"
-	gnet "github.com/shirou/gopsutil/v4/net"
 )
 
-func collectSpecs() *agentv1.TelemetryReport {
-	report := &agentv1.TelemetryReport{
-		AgentVersion:     agent.Version,
-		Os:               runtime.GOOS,
-		Arch:             runtime.GOARCH,
-		Capabilities:     []string{"telemetry", "certificate-renew", "session-control", "inventory", "terminal", "files"},
-		HostInstance:     "",
-		MemoryTotalBytes: 0,
+const (
+	telemetryBatchInterval = 5 * time.Second
+	telemetryBufferSize    = 60
+	telemetryDiskInterval  = 15 * time.Second
+	telemetryDiskWindows   = 30 * time.Second
+)
+
+// sampleBuffer 保存最近 60 秒的 1s 样本；跨重连保留，发送成功后再移除。
+type sampleBuffer struct {
+	mu    sync.Mutex
+	items []*agentv1.TelemetrySample
+}
+
+func (b *sampleBuffer) add(sample *agentv1.TelemetrySample) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if len(b.items) >= telemetryBufferSize {
+		b.items = b.items[1:]
+	}
+
+	b.items = append(b.items, sample)
+}
+
+func (b *sampleBuffer) snapshot() []*agentv1.TelemetrySample {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return append([]*agentv1.TelemetrySample(nil), b.items...)
+}
+
+func (b *sampleBuffer) drop(count int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if count >= len(b.items) {
+		b.items = nil
+		return
+	}
+
+	b.items = b.items[count:]
+}
+
+type hostSpecs struct {
+	agentVersion     string
+	os               string
+	arch             string
+	kernel           string
+	cpuCores         int32
+	memoryTotalBytes int64
+	hostInstance     string
+	capabilities     []string
+}
+
+func collectSpecs() hostSpecs {
+	specs := hostSpecs{
+		agentVersion: agent.Version,
+		os:           runtime.GOOS,
+		arch:         runtime.GOARCH,
+		capabilities: []string{
+			"telemetry", "certificate-renew", "session-control", "inventory", "terminal", "files",
+		},
 	}
 
 	if info, err := host.Info(); err == nil {
-		report.Kernel = info.KernelVersion
-		report.HostInstance = info.HostID
-		if report.HostInstance == "" {
-			report.HostInstance = info.Hostname
+		specs.kernel = info.KernelVersion
+		specs.hostInstance = info.HostID
+		if specs.hostInstance == "" {
+			specs.hostInstance = info.Hostname
 		}
 	}
 
 	if cores, err := cpu.Counts(true); err == nil {
-		report.CpuCores = int32(cores)
+		specs.cpuCores = int32(cores)
 	}
 
 	if memory, err := mem.VirtualMemory(); err == nil {
-		report.MemoryTotalBytes = int64(memory.Total)
+		specs.memoryTotalBytes = int64(memory.Total)
 	}
 
-	return report
+	return specs
 }
 
-func buildReport(serverID string, specs *agentv1.TelemetryReport, sampler *sampler) *agentv1.TelemetryReport {
-	report := &agentv1.TelemetryReport{
-		ServerId:         serverID,
-		AgentVersion:     specs.AgentVersion,
-		Os:               specs.Os,
-		Arch:             specs.Arch,
-		Kernel:           specs.Kernel,
-		CpuCores:         specs.CpuCores,
-		MemoryTotalBytes: specs.MemoryTotalBytes,
-		Capabilities:     specs.Capabilities,
-		HostInstance:     specs.HostInstance,
+// telemetryLoop 分频采集并按 5s 批量上报。上报失败只记录 last_error，不拆 Session；
+// 证书续期成功时返回 nil，让外层用新证书重新握手。
+func (r *Runner) telemetryLoop(ctx context.Context, client agentv1.AgentControlClient) error {
+	specs := collectSpecs()
+	sampler := &sampler{}
+	primeTelemetry(sampler)
+
+	diskInterval := telemetryDiskInterval
+	if runtime.GOOS == "windows" {
+		diskInterval = telemetryDiskWindows
 	}
 
-	if uptime, err := host.Uptime(); err == nil {
-		report.UptimeSeconds = int64(uptime)
+	disks, diskIO := collectDiskSnapshot()
+
+	// 对齐到整秒，便于控制面按 15s 边界落库。
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(time.Until(time.Now().Truncate(time.Second).Add(time.Second))):
 	}
 
-	if percent, err := cpu.Percent(0, false); err == nil && len(percent) > 0 {
-		report.CpuPercent = percent[0]
-	}
+	sampleTicker := time.NewTicker(time.Second)
+	defer sampleTicker.Stop()
 
-	if memory, err := mem.VirtualMemory(); err == nil {
-		report.MemoryUsedBytes = int64(memory.Used)
-		report.MemoryTotalBytes = int64(memory.Total)
-	}
+	batchTicker := time.NewTicker(telemetryBatchInterval)
+	defer batchTicker.Stop()
 
-	if average, err := load.Avg(); err == nil {
-		report.Load_1M = average.Load1
-	}
+	diskTicker := time.NewTicker(diskInterval)
+	defer diskTicker.Stop()
 
-	report.NetRxBytesSec, report.NetTxBytesSec = sampler.rates()
-	report.Disks = collectDisks()
-	return report
-}
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
 
-type sampler struct {
-	lastRx uint64
-	lastTx uint64
-	lastAt time.Time
-}
-
-func (s *sampler) rates() (float64, float64) {
-	counters, err := gnet.IOCounters(false)
-	now := time.Now()
-
-	var rx, tx uint64
-	if err == nil && len(counters) > 0 {
-		rx = counters[0].BytesRecv
-		tx = counters[0].BytesSent
-	}
-
-	var rxRate, txRate float64
-	if !s.lastAt.IsZero() {
-		seconds := now.Sub(s.lastAt).Seconds()
-		if seconds > 0 {
-			if rx >= s.lastRx {
-				rxRate = float64(rx-s.lastRx) / seconds
+		case <-sampleTicker.C:
+			sample, err := collectSample(sampler, disks, diskIO)
+			if err != nil {
+				r.setTelemetryError(err)
+				continue
 			}
-			if tx >= s.lastTx {
-				txRate = float64(tx-s.lastTx) / seconds
+
+			r.telemetry.add(sample)
+
+		case <-diskTicker.C:
+			nextDisks, nextIO := collectDiskSnapshot()
+			disks, diskIO = nextDisks, nextIO
+
+		case <-batchTicker.C:
+			samples := r.telemetry.snapshot()
+			if len(samples) == 0 {
+				continue
+			}
+
+			batch := buildBatch(r.cfg.ServerID, specs, samples, r.telemetryError())
+			rpcCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+			_, err := client.ReportTelemetry(rpcCtx, batch)
+			cancel()
+
+			if err != nil {
+				r.setTelemetryError(err)
+				continue
+			}
+
+			r.telemetry.drop(len(samples))
+			r.clearTelemetryError()
+
+			renewed, err := r.maybeRenew(ctx, client)
+			if err != nil {
+				log.Printf("证书续期失败: %v", err)
+			} else if renewed {
+				return nil
 			}
 		}
 	}
-
-	s.lastRx, s.lastTx, s.lastAt = rx, tx, now
-	return rxRate, txRate
 }
 
-func collectDisks() []*agentv1.DiskUsage {
-	partitions, err := disk.Partitions(false)
-	if err != nil {
-		return nil
+func buildBatch(
+	serverID string,
+	specs hostSpecs,
+	samples []*agentv1.TelemetrySample,
+	lastError string,
+) *agentv1.TelemetryBatch {
+	return &agentv1.TelemetryBatch{
+		ServerId:              serverID,
+		AgentVersion:          specs.agentVersion,
+		Os:                    specs.os,
+		Arch:                  specs.arch,
+		Kernel:                specs.kernel,
+		CpuCores:              specs.cpuCores,
+		MemoryTotalBytes:      specs.memoryTotalBytes,
+		Capabilities:          specs.capabilities,
+		HostInstance:          specs.hostInstance,
+		ReportIntervalSeconds: uint32(telemetryBatchInterval / time.Second),
+		LastError:             lastError,
+		Samples:               samples,
 	}
-
-	usages := make([]*agentv1.DiskUsage, 0, len(partitions))
-	for _, partition := range partitions {
-		usage, err := disk.Usage(partition.Mountpoint)
-		if err != nil {
-			continue
-		}
-
-		usages = append(usages, &agentv1.DiskUsage{
-			Mount:      partition.Mountpoint,
-			Device:     partition.Device,
-			TotalBytes: int64(usage.Total),
-			UsedBytes:  int64(usage.Used),
-		})
-
-		if len(usages) >= 16 {
-			break
-		}
-	}
-
-	return usages
 }
 
-func grpcTarget(panelURL string) (string, error) {
-	parsed, err := url.Parse(panelURL)
-	if err != nil || parsed.Host == "" {
-		return "", fmt.Errorf("面板地址不合法: %s", panelURL)
-	}
+func (r *Runner) setTelemetryError(err error) {
+	r.telemetryMu.Lock()
+	defer r.telemetryMu.Unlock()
 
-	return parsed.Host, nil
+	r.telemetryLastError = err.Error()
 }
 
-func writeFileAtomic(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
+func (r *Runner) clearTelemetryError() {
+	r.telemetryMu.Lock()
+	defer r.telemetryMu.Unlock()
 
-	temp, err := os.CreateTemp(dir, ".tmp-*")
-	if err != nil {
-		return err
-	}
-	tempName := temp.Name()
-
-	if _, err := temp.Write(data); err != nil {
-		temp.Close()
-		os.Remove(tempName)
-		return err
-	}
-	if err := temp.Close(); err != nil {
-		os.Remove(tempName)
-		return err
-	}
-	if err := os.Chmod(tempName, 0o600); err != nil {
-		os.Remove(tempName)
-		return err
-	}
-
-	return os.Rename(tempName, path)
+	r.telemetryLastError = ""
 }
 
-func normalizeFingerprint(value string) ([]byte, error) {
-	cleaned := strings.ToLower(strings.TrimSpace(value))
-	cleaned = strings.ReplaceAll(cleaned, ":", "")
-	cleaned = strings.ReplaceAll(cleaned, " ", "")
+func (r *Runner) telemetryError() string {
+	r.telemetryMu.Lock()
+	defer r.telemetryMu.Unlock()
 
-	decoded, err := hex.DecodeString(cleaned)
-	if err != nil || len(decoded) != sha256.Size {
-		return nil, fmt.Errorf("服务器证书指纹必须是 SHA-256 hex")
-	}
-
-	return decoded, nil
+	return r.telemetryLastError
 }

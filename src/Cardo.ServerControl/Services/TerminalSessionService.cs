@@ -33,7 +33,7 @@ public sealed class TerminalSessionService(
 
         if (server.Status != ServerStatuses.Active)
         {
-            throw BusinessErrorException.Invalid("server_disabled", "服务器已停用，禁止打开终端。");
+            throw new BusinessErrorException(409, "server_disabled", "服务器已停用，禁止打开终端。");
         }
 
         if (!server.TerminalEnabled)
@@ -43,7 +43,7 @@ public sealed class TerminalSessionService(
 
         if (server.ReadOnly)
         {
-            throw BusinessErrorException.Invalid("server_read_only", "服务器处于只读模式，禁止打开终端。");
+            throw new BusinessErrorException(409, "server_read_only", "服务器处于只读模式，禁止打开终端。");
         }
 
         if (!hub.IsOnline(serverId))
@@ -60,7 +60,7 @@ public sealed class TerminalSessionService(
         {
             throw new BusinessErrorException(
                 429,
-                "server_capacity_exceeded",
+                "quota_exceeded",
                 $"服务器并发终端会话已达到上限（{limit}）。");
         }
 
@@ -105,18 +105,39 @@ public sealed class TerminalSessionService(
 
     public async Task<TerminalSessionListResponse> ListAsync(
         Guid serverId,
+        int? limit,
+        string? cursor,
         CancellationToken cancellationToken)
     {
         await EnsureServerAsync(serverId, cancellationToken);
 
-        var rows = await db.ServerTerminalSessions
-            .AsNoTracking()
+        var take = ServerPaging.Normalize(limit);
+        var position = ServerCursor.ParseOrThrow(cursor);
+
+        IQueryable<ServerTerminalSession> query = position is { } p
+            ? db.ServerTerminalSessions
+                .FromSqlInterpolated($"""
+                    SELECT * FROM server.terminal_sessions
+                    WHERE server_id = {serverId} AND (opened_at, id) < ({p.Timestamp}, {p.Id})
+                    """)
+                .AsNoTracking()
+            : db.ServerTerminalSessions.AsNoTracking();
+
+        var rows = await query
             .Where(x => x.ServerId == serverId)
             .OrderByDescending(x => x.OpenedAt)
-            .Take(100)
+            .ThenByDescending(x => x.Id)
+            .Take(take + 1)
             .ToListAsync(cancellationToken);
 
-        return new TerminalSessionListResponse(rows.Select(ToResponse).ToList());
+        var nextCursor = ServerPaging.NextCursor(rows, take, x => x.OpenedAt, x => x.Id);
+
+        if (rows.Count > take)
+        {
+            rows.RemoveAt(take);
+        }
+
+        return new TerminalSessionListResponse(rows.Select(ToResponse).ToList(), nextCursor);
     }
 
     public async Task<(ServerTerminalSession Session, FileInfo File)> GetRecordingAsync(

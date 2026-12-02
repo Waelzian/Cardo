@@ -192,6 +192,8 @@ if (Test-ContainerExists $containerName) {
     -e "CARDO_TOKEN=$Token" `
     -e "CARDO_SHA=$sha" `
     -e "CARDO_NAME=$ServerName" `
+    -e "CARDO_FILES_ROOTS=/srv/cardo-demo" `
+    -e "CARDO_REPORT_INTERVAL=$($env:CARDO_REPORT_INTERVAL)" `
     $Image `
     /bin/sh -c 'set -e; mkdir -p /srv/cardo-demo; chmod +x /usr/local/bin/cardo-agent; if [ ! -f /var/lib/cardo-agent/agent.json ]; then /usr/local/bin/cardo-agent enroll --role server --panel "$CARDO_PANEL" --token "$CARDO_TOKEN" --name "$CARDO_NAME" --server-cert-sha256 "$CARDO_SHA" --data-dir /var/lib/cardo-agent; fi; exec /usr/local/bin/cardo-agent run --data-dir /var/lib/cardo-agent' | Out-Null
 

@@ -20,15 +20,53 @@ public sealed class ServerCommandService(
 {
     public async Task<ServerCommandListResponse> ListAsync(
         Guid serverId,
+        int? limit,
+        string? cursor,
+        string? status,
+        DateTimeOffset? since,
+        DateTimeOffset? until,
         CancellationToken cancellationToken)
     {
         await EnsureServerAsync(serverId, cancellationToken);
 
-        var rows = await db.ServerCommands
-            .AsNoTracking()
-            .Where(x => x.ServerId == serverId)
+        var take = ServerPaging.Normalize(limit);
+        var position = ServerCursor.ParseOrThrow(cursor);
+
+        IQueryable<ServerCommand> query = position is { } p
+            ? db.ServerCommands
+                .FromSqlInterpolated($"""
+                    SELECT * FROM server.server_commands
+                    WHERE server_id = {serverId} AND (requested_at, id) < ({p.Timestamp}, {p.Id})
+                    """)
+                .AsNoTracking()
+            : db.ServerCommands.AsNoTracking();
+
+        query = query.Where(x => x.ServerId == serverId);
+
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            if (!ServerCommandStatuses.IsValid(status))
+            {
+                throw BusinessErrorException.Invalid("validation_failed", "命令状态过滤值不合法。");
+            }
+
+            query = query.Where(x => x.Status == status);
+        }
+
+        if (since is { } from)
+        {
+            query = query.Where(x => x.RequestedAt >= from);
+        }
+
+        if (until is { } to)
+        {
+            query = query.Where(x => x.RequestedAt <= to);
+        }
+
+        var rows = await query
             .OrderByDescending(x => x.RequestedAt)
-            .Take(100)
+            .ThenByDescending(x => x.Id)
+            .Take(take + 1)
             .Select(x => new ServerCommandSummaryResponse(
                 x.Id,
                 x.ServerId,
@@ -48,15 +86,34 @@ public sealed class ServerCommandService(
                 x.Reason))
             .ToListAsync(cancellationToken);
 
-        return new ServerCommandListResponse(rows);
+        var nextCursor = ServerPaging.NextCursor(rows, take, x => x.RequestedAt, x => x.Id);
+
+        if (rows.Count > take)
+        {
+            rows.RemoveAt(take);
+        }
+
+        return new ServerCommandListResponse(rows, nextCursor);
     }
 
     public async Task<ServerCommandResponse> GetAsync(
         Guid serverId,
         Guid commandId,
+        Actor actor,
         CancellationToken cancellationToken)
     {
         var command = await GetCommandAsync(serverId, commandId, cancellationToken);
+
+        await audit.WriteAsync(
+            "server.command.read",
+            actor.Id,
+            actor.Name,
+            "server",
+            serverId.ToString(),
+            JsonSerializer.Serialize(new { commandId, command.Action, command.Status }),
+            actor.IpAddress,
+            cancellationToken);
+
         return ToResponse(command);
     }
 
@@ -68,19 +125,30 @@ public sealed class ServerCommandService(
         CancellationToken cancellationToken)
     {
         var normalizedKey = NormalizeIdempotencyKey(idempotencyKey);
+        var requestedAction = (request.Action ?? string.Empty).Trim();
+        var requestedTarget = NormalizeTarget(requestedAction, request.Target);
+        var requestedReason = Trim(request.Reason, 500);
 
-        if (normalizedKey is not null)
+        var existing = await db.ServerCommands
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.ServerId == serverId && x.IdempotencyKey == normalizedKey,
+                cancellationToken);
+
+        if (existing is not null)
         {
-            var existing = await db.ServerCommands
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.ServerId == serverId && x.IdempotencyKey == normalizedKey,
-                    cancellationToken);
+            var sameRequest = string.Equals(existing.Action, requestedAction, StringComparison.Ordinal)
+                              && string.Equals(existing.Target, requestedTarget, StringComparison.Ordinal)
+                              && string.Equals(existing.Reason ?? string.Empty, requestedReason ?? string.Empty, StringComparison.Ordinal);
 
-            if (existing is not null)
+            if (!sameRequest)
             {
-                return ToResponse(existing);
+                throw BusinessErrorException.Conflict(
+                    "idempotency_conflict",
+                    "同一 Idempotency-Key 已用于不同的请求内容。");
             }
+
+            return ToResponse(existing);
         }
 
         var server = await GetServerAsync(serverId, cancellationToken);
@@ -88,12 +156,12 @@ public sealed class ServerCommandService(
 
         if (server.Status != ServerStatuses.Active)
         {
-            throw BusinessErrorException.Invalid("server_disabled", "服务器已停用，禁止执行控制动作。");
+            throw BusinessErrorException.Conflict("server_disabled", "服务器已停用，禁止执行控制动作。");
         }
 
         if (!ServerActions.IsReadOnlyAllowed(action) && server.ReadOnly)
         {
-            throw BusinessErrorException.Invalid("server_read_only", "服务器处于只读模式，禁止执行控制动作。");
+            throw BusinessErrorException.Conflict("server_read_only", "服务器处于只读模式，禁止执行控制动作。");
         }
 
         var approvalRequired = ServerActions.RequiresApproval(action, ReadList(server.ApprovalActions));
@@ -104,9 +172,7 @@ public sealed class ServerCommandService(
             Id = Guid.CreateVersion7(),
             ServerId = serverId,
             Action = action,
-            Target = action == ServerActions.SyncInventory && string.IsNullOrWhiteSpace(request.Target)
-                ? "host"
-                : RequireTarget(request.Target),
+            Target = requestedTarget,
             Status = approvalRequired
                 ? ServerCommandStatuses.PendingApproval
                 : ServerCommandStatuses.Queued,
@@ -114,7 +180,7 @@ public sealed class ServerCommandService(
             RequestedByUserId = actor.Id,
             RequestedByName = Trim(actor.Name, 128),
             RequestedAt = now,
-            Reason = Trim(request.Reason, 500),
+            Reason = requestedReason,
             IdempotencyKey = normalizedKey,
             UpdatedAt = now,
         };
@@ -138,13 +204,13 @@ public sealed class ServerCommandService(
 
             await transaction.CommitAsync(cancellationToken);
         }
-        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, out _) && normalizedKey is not null)
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, out _))
         {
-            var existing = await db.ServerCommands
+            var stored = await db.ServerCommands
                 .AsNoTracking()
                 .FirstAsync(x => x.ServerId == serverId && x.IdempotencyKey == normalizedKey, cancellationToken);
 
-            return ToResponse(existing);
+            return ToResponse(stored);
         }
 
         if (!approvalRequired)
@@ -166,17 +232,25 @@ public sealed class ServerCommandService(
 
         if (command.Status != ServerCommandStatuses.PendingApproval)
         {
-            throw BusinessErrorException.Conflict("command_not_pending", "命令不在待审批状态。");
+            throw BusinessErrorException.Conflict("invalid_transition", "命令不在待审批状态。");
         }
 
         if (actor.Id is null || actor.Id == command.RequestedByUserId)
         {
-            throw BusinessErrorException.Invalid("approval_self_forbidden", "申请人不能批准自己的命令。");
+            throw BusinessErrorException.Forbidden(
+                "forbidden",
+                "申请人不能批准自己的命令。",
+                new Dictionary<string, object?> { ["reason"] = "self_approval" });
+        }
+
+        if (server.Status != ServerStatuses.Active)
+        {
+            throw BusinessErrorException.Conflict("server_disabled", "服务器已停用，禁止执行控制动作。");
         }
 
         if (server.ReadOnly && !ServerActions.IsReadOnlyAllowed(command.Action))
         {
-            throw BusinessErrorException.Invalid("server_read_only", "服务器处于只读模式，禁止执行控制动作。");
+            throw BusinessErrorException.Conflict("server_read_only", "服务器处于只读模式，禁止执行控制动作。");
         }
 
         var now = clock.UtcNow;
@@ -220,7 +294,15 @@ public sealed class ServerCommandService(
 
         if (command.Status != ServerCommandStatuses.PendingApproval)
         {
-            throw BusinessErrorException.Conflict("command_not_pending", "命令不在待审批状态。");
+            throw BusinessErrorException.Conflict("invalid_transition", "命令不在待审批状态。");
+        }
+
+        if (actor.Id is null || actor.Id == command.RequestedByUserId)
+        {
+            throw BusinessErrorException.Forbidden(
+                "forbidden",
+                "申请人不能驳回自己的命令。",
+                new Dictionary<string, object?> { ["reason"] = "self_approval" });
         }
 
         var now = clock.UtcNow;
@@ -306,7 +388,8 @@ public sealed class ServerCommandService(
                 command.ServerId.ToString(),
                 JsonSerializer.Serialize(new { command.Id, command.Action, command.Status, command.ExitCode }),
                 null,
-                cancellationToken);
+                cancellationToken,
+                actorType: "agent");
 
             await transaction.CommitAsync(cancellationToken);
         }
@@ -340,17 +423,30 @@ public sealed class ServerCommandService(
 
         if (key.Length == 0)
         {
-            return null;
+            throw BusinessErrorException.InvalidField(
+                "validation_failed",
+                "Idempotency-Key",
+                "创建命令必须提供 Idempotency-Key。");
         }
 
         if (key.Length > 64)
         {
             throw BusinessErrorException.InvalidField(
-                "idempotency_key_invalid",
+                "validation_failed",
                 "Idempotency-Key",
                 "幂等键长度不能超过 64 个字符。");
         }
 
         return key;
+    }
+
+    private static string NormalizeTarget(string action, string? target)
+    {
+        var value = (target ?? string.Empty).Trim();
+
+        return string.Equals(action, ServerActions.SyncInventory, StringComparison.Ordinal)
+               && value.Length == 0
+            ? "host"
+            : RequireTarget(value);
     }
 }

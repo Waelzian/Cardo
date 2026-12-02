@@ -35,6 +35,7 @@ public static class ServerControlModule
         services.AddScoped<ServerTelemetryService>();
         services.AddScoped<ServerInventoryService>();
         services.AddScoped<ServerCommandService>();
+        services.AddScoped<ServerLedgerCleanupService>();
         services.AddScoped<ServerCommandDispatcher>();
         services.AddScoped<ServerContainerLogService>();
         services.AddScoped<ServerFileService>();
@@ -47,6 +48,7 @@ public static class ServerControlModule
 
         services.AddSingleton<ServerAgentSessionHub>();
         services.AddSingleton<ServerConcurrencyLimiter>();
+        services.AddSingleton<ServerLiveTelemetryBuffer>();
         services.AddSingleton<TerminalTicketStore>();
         services.AddSingleton<TerminalRecordingService>();
         services.AddSingleton<TerminalSocketBridge>();
@@ -54,6 +56,8 @@ public static class ServerControlModule
         services.AddHostedService<ServerOpsReconciliationService>();
         services.AddHostedService<ServerCommandPumpService>();
         services.AddHostedService<ServerRetentionService>();
+        services.AddHostedService<ServerMetricRollupService>();
+        services.AddHostedService<ServerMetricPartitionService>();
 
         return services;
     }

@@ -1,28 +1,37 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { serversApi } from "@/api";
-import type { Server, ServerMetricSample } from "@/api/types";
+import type { Server } from "@/api/types";
 import { WorkspaceSection } from "@/components/layout/FocusWorkspace";
-import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
-import { EmptyState } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
-import { TabError, UsageMeter } from "../ServerBits";
+import { TabError } from "../ServerBits";
+import { formatBytes, isOnline } from "../serverFormat";
+import { TelemetryCharts } from "../TelemetryCharts";
 import {
-  diskPercent,
-  formatBytes,
-  formatPercent,
-  formatRate,
-  isOnline,
-  parseDisks,
-} from "../serverFormat";
+  readTelemetryWindow,
+  writeTelemetryWindow,
+  type TelemetryWindowKey,
+} from "../telemetryWindow";
 
 export function ServerTelemetryTab({ server }: { server: Server }) {
   const { t, lang } = useI18n();
   const online = isOnline(server);
+  const [windowKey, setWindowKey] = useState<TelemetryWindowKey>(readTelemetryWindow);
   const telemetry = useQuery({
-    queryKey: ["server-telemetry", server.id],
-    queryFn: () => serversApi.telemetry(server.id, 60),
-    refetchInterval: online ? 10_000 : false,
+    queryKey: ["server-telemetry", server.id, windowKey],
+    queryFn: () => serversApi.telemetry(server.id, windowKey),
+    // 离线时放慢但仍轮询，代理重连后无需等服务器详情刷新。
+    refetchInterval: online ? 10_000 : 30_000,
+  });
+
+  // 10 分钟窗口优先使用控制面 1s 内存序列；历史窗口仍读 15s/1min 落库数据。
+  const liveEnabled = online && windowKey === "10m";
+  const live = useQuery({
+    queryKey: ["server-telemetry-live", server.id],
+    queryFn: () => serversApi.telemetryLive(server.id),
+    enabled: liveEnabled,
+    refetchInterval: liveEnabled ? 2_000 : false,
   });
 
   if (telemetry.isError && !telemetry.data) {
@@ -30,25 +39,22 @@ export function ServerTelemetryTab({ server }: { server: Server }) {
   }
 
   const agent = telemetry.data?.agent ?? server.agent;
-  const samples = telemetry.data?.samples ?? [];
-  const latest = samples[0];
-  const disks = parseDisks(latest?.disks);
-  const memoryPercent = latest && latest.memoryTotalBytes > 0
-    ? (latest.memoryUsedBytes / latest.memoryTotalBytes) * 100
-    : 0;
-
-  const columns: ResourceColumn<ServerMetricSample>[] = [
-    { key: "time", label: t("servers.telemetry.sampledAt"), rowHeader: true,
-      cell: (sample) => formatDateTime(sample.sampledAt, lang) },
-    { key: "cpu", label: t("servers.telemetry.cpu"), cell: (sample) => formatPercent(sample.cpuPercent) },
-    { key: "memory", label: t("servers.telemetry.memoryUsed"),
-      cell: (sample) => `${formatPercent(sample.memoryTotalBytes > 0
-        ? (sample.memoryUsedBytes / sample.memoryTotalBytes) * 100
-        : 0)} · ${formatBytes(sample.memoryUsedBytes)}` },
-    { key: "load", label: t("servers.telemetry.load"), cell: (sample) => sample.load1m.toFixed(2) },
-    { key: "rx", label: t("servers.telemetry.netRx"), cell: (sample) => formatRate(sample.netRxBytesSec) },
-    { key: "tx", label: t("servers.telemetry.netTx"), cell: (sample) => formatRate(sample.netTxBytesSec) },
-  ];
+  const liveSamples = live.data ?? [];
+  const data = liveEnabled && agent && liveSamples.length > 0
+    ? {
+        agent: { ...agent, reportIntervalSeconds: 1 },
+        window: "10m",
+        from: liveSamples[0].sampledAt,
+        to: new Date().toISOString(),
+        bucketSeconds: 1,
+        latest: liveSamples[liveSamples.length - 1],
+        samples: liveSamples,
+      }
+    : telemetry.data;
+  const changeWindow = (next: TelemetryWindowKey) => {
+    setWindowKey(next);
+    writeTelemetryWindow(next);
+  };
 
   return (
     <>
@@ -56,7 +62,8 @@ export function ServerTelemetryTab({ server }: { server: Server }) {
 
       <WorkspaceSection title={t("servers.telemetry.specs")}>
         <dl className="servers-spec-grid">
-          <Spec label={t("servers.telemetry.hostname")} value={agent?.hostInstance ?? server.hostname ?? "—"} />
+          <Spec label={t("servers.telemetry.hostname")} value={server.hostname ?? "—"} />
+          <Spec label={t("servers.telemetry.instance")} value={agent?.hostInstance ?? "—"} />
           <Spec label={t("servers.telemetry.os")} value={agent ? `${agent.os ?? "—"} · ${agent.arch ?? "—"}` : "—"} />
           <Spec label={t("servers.telemetry.kernel")} value={agent?.kernel ?? "—"} />
           <Spec label={t("servers.telemetry.cores")} value={agent?.cpuCores ?? "—"} />
@@ -71,62 +78,12 @@ export function ServerTelemetryTab({ server }: { server: Server }) {
       </WorkspaceSection>
 
       <WorkspaceSection title={t("servers.telemetry.title")}>
-        {latest ? (
-          <div className="servers-spec-grid">
-            <UsageMeter percent={latest.cpuPercent} label={t("servers.telemetry.cpu")} />
-            <UsageMeter
-              percent={memoryPercent}
-              label={t("servers.telemetry.memoryUsed")}
-              detail={`${formatBytes(latest.memoryUsedBytes)} / ${formatBytes(latest.memoryTotalBytes)}`}
-            />
-            <div>
-              <span className="f-field__label">{t("servers.telemetry.load")}</span>
-              <p className="servers-mono">{latest.load1m.toFixed(2)}</p>
-            </div>
-            <div>
-              <span className="f-field__label">{t("servers.telemetry.netRx")}</span>
-              <p className="servers-mono">{formatRate(latest.netRxBytesSec)}</p>
-            </div>
-            <div>
-              <span className="f-field__label">{t("servers.telemetry.netTx")}</span>
-              <p className="servers-mono">{formatRate(latest.netTxBytesSec)}</p>
-            </div>
-          </div>
-        ) : (
-          <EmptyState title={t("servers.telemetry.noSamples")} />
-        )}
-
-        {disks.length > 0 ? (
-          <>
-            <div className="servers-subhead">
-              <h3>{t("servers.telemetry.disks")}</h3>
-            </div>
-            <ul className="servers-disk-list">
-              {disks.map((disk) => (
-                <li key={`${disk.device}:${disk.mount}`}>
-                  <UsageMeter
-                    percent={diskPercent(disk)}
-                    label={disk.mount}
-                    detail={`${formatBytes(disk.usedBytes)} / ${formatBytes(disk.totalBytes)}`}
-                  />
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : null}
-      </WorkspaceSection>
-
-      <WorkspaceSection title={t("servers.telemetry.samples")}>
-        {samples.length === 0 ? (
-          <EmptyState title={t("servers.telemetry.noSamples")} />
-        ) : (
-          <ResourceTable
-            caption={t("servers.telemetry.samples")}
-            rows={samples.slice(0, 30)}
-            columns={columns}
-            rowKey={(sample) => sample.sampledAt}
-          />
-        )}
+        <TelemetryCharts
+          data={data}
+          cores={agent?.cpuCores}
+          windowKey={windowKey}
+          onWindowChange={changeWindow}
+        />
       </WorkspaceSection>
     </>
   );

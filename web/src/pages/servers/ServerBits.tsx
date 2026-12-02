@@ -3,13 +3,23 @@ import type { Server } from "@/api/types";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
-import { commandStatusKey, commandStatusTone, isOnline } from "./serverFormat";
+import {
+  commandStatusKey,
+  commandStatusTone,
+  isOnline,
+  transferStatusKey,
+  transferStatusTone,
+} from "./serverFormat";
 
 export function AgentStatusBadge({ server }: { server: Server }) {
   const { t } = useI18n();
 
   if (!server.agent) {
     return <StatusBadge tone="neutral">{t("servers.status.unknown")}</StatusBadge>;
+  }
+
+  if (server.agent.status === "degraded") {
+    return <StatusBadge tone="warning">{t("servers.status.degraded")}</StatusBadge>;
   }
 
   return isOnline(server)
@@ -33,6 +43,14 @@ export function CommandStatusBadge({ status }: { status: string }) {
   );
 }
 
+export function TransferStatusBadge({ status }: { status: string }) {
+  const { t } = useI18n();
+
+  return (
+    <StatusBadge tone={transferStatusTone(status)}>{t(transferStatusKey(status))}</StatusBadge>
+  );
+}
+
 export function TabToolbar({ children }: { children: ReactNode }) {
   return <div className="servers-toolbar">{children}</div>;
 }
@@ -50,36 +68,4 @@ export function TabError({ onRetry }: { onRetry: () => void }) {
 
 export function Mono({ children }: { children: ReactNode }) {
   return <code className="servers-mono">{children}</code>;
-}
-
-export function UsageMeter({ percent, label, detail }: {
-  percent: number;
-  label: string;
-  detail?: string;
-}) {
-  const value = Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0));
-  const tone = value >= 90
-    ? " servers-meter__fill--danger"
-    : value >= 75
-      ? " servers-meter__fill--warn"
-      : "";
-
-  return (
-    <div
-      className="servers-meter"
-      role="meter"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(value)}
-      aria-label={label}
-    >
-      <div className="servers-meter__track">
-        <span className={`servers-meter__fill${tone}`} style={{ inlineSize: `${value}%` }} />
-      </div>
-      <div className="servers-meter__label">
-        <span>{label}</span>
-        <span>{detail ?? `${Math.round(value)}%`}</span>
-      </div>
-    </div>
-  );
 }

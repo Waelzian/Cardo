@@ -22,7 +22,7 @@ public sealed class AgentControlGrpcService(
     : AgentControl.AgentControlBase
 {
     public override async Task<TelemetryAck> ReportTelemetry(
-        TelemetryReport request,
+        TelemetryBatch request,
         ServerCallContext context)
     {
         var serverId = ResolveServerId(context, request.ServerId);
@@ -60,6 +60,7 @@ public sealed class AgentControlGrpcService(
         var serverId = ResolveServerId(context, string.Empty);
         var connection = hub.Register(serverId);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+        connection.RequestAbort = linked.Cancel;
 
         var pump = Task.Run(
             () => PumpOutboundAsync(connection, responseStream, linked),
@@ -92,6 +93,7 @@ public sealed class AgentControlGrpcService(
         }
         finally
         {
+            connection.RequestAbort = null;
             linked.Cancel();
             hub.Unregister(connection);
         }

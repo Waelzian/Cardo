@@ -48,6 +48,13 @@ builder.Services.AddDbContext<CardoDbContext>((serviceProvider, options) =>
 
 builder.Services.AddSingleton<IClock, Cardo.Shared.Abstractions.SystemClock>();
 
+// 审计需要 request id 与 User-Agent；请求 ID 由 BusinessErrorMiddleware 写入 Items。
+builder.Services.AddHttpContextAccessor();
+
+// 统一 UTC RFC3339 毫秒（Z）输出，避免 DateTimeOffset 序列化成 +00:00。
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new UtcDateTimeOffsetConverter()));
+
 // TOTP 密钥与 OIDC 签名私钥依赖 Data Protection；密钥环移出源码树，非 Development 必须证书保护。
 builder.Services.AddCardoDataProtection(
     builder.Configuration,

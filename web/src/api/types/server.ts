@@ -12,6 +12,7 @@ export interface ServerAgentStatus {
   connectedAt: string | null;
   lastHeartbeatAt: string | null;
   lastError: string | null;
+  reportIntervalSeconds: number;
 }
 
 export interface Server {
@@ -33,6 +34,7 @@ export interface Server {
 
 export interface ServerListResponse {
   items: Server[];
+  nextCursor: string | null;
 }
 
 export interface ServerPayload {
@@ -53,14 +55,24 @@ export interface UpdateServerPayload extends ServerPayload {
 
 export interface ServerMetricSample {
   sampledAt: string;
-  cpuPercent: number;
+  cpuUsedPercent: number;
   memoryUsedBytes: number;
   memoryTotalBytes: number;
-  load1m: number;
+  memoryAvailableBytes: number;
+  swapUsedBytes: number;
+  load1: number;
+  load5: number;
+  load15: number;
+  diskUsedPercent: ServerDiskUsage[];
+  diskIoReadBytes: number;
+  diskIoWriteBytes: number;
+  networkRxBytes: number;
+  networkTxBytes: number;
+  /** 由相邻采样派生的速率，供图表直接使用。 */
   netRxBytesSec: number;
   netTxBytesSec: number;
-  /** JSON 数组字符串：`[{ mount, device, totalBytes, usedBytes }]`。 */
-  disks: string;
+  uptimeSeconds: number;
+  processCount: number;
 }
 
 export interface ServerDiskUsage {
@@ -68,10 +80,16 @@ export interface ServerDiskUsage {
   device: string;
   totalBytes: number;
   usedBytes: number;
+  usedPercent: number;
 }
 
 export interface ServerTelemetry {
   agent: ServerAgentStatus | null;
+  window: string;
+  from: string;
+  to: string;
+  bucketSeconds: number;
+  latest: ServerMetricSample | null;
   samples: ServerMetricSample[];
 }
 
@@ -147,6 +165,7 @@ export interface ServerInventory {
   services: ServerServiceInfo[];
   containers: ServerContainerInfo[];
   error: string | null;
+  truncated: boolean;
 }
 
 export interface ServerCommandSummary {

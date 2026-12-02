@@ -33,6 +33,7 @@ public sealed class ServerFileUploadService(
         string? path,
         PipeReader body,
         bool overwrite,
+        Guid? requestedTransferId,
         Actor actor,
         CancellationToken cancellationToken)
     {
@@ -42,7 +43,7 @@ public sealed class ServerFileUploadService(
         var normalized = ServerPathPolicy.RequireWritablePath(path);
 
         using var lease = await limiter.AcquireTransferAsync(serverId, cancellationToken);
-        var transfer = await CreateTransferAsync(serverId, normalized, actor, cancellationToken);
+        var transfer = await CreateTransferAsync(serverId, normalized, requestedTransferId, actor, cancellationToken);
 
         var transferId = transfer.Id.ToString("N");
         var chunkSize = Math.Clamp(options.Value.FileChunkBytes, 16 * 1024, 1024 * 1024);
@@ -245,12 +246,13 @@ public sealed class ServerFileUploadService(
     private async Task<ServerFileTransfer> CreateTransferAsync(
         Guid serverId,
         string path,
+        Guid? transferId,
         Actor actor,
         CancellationToken cancellationToken)
     {
         var transfer = new ServerFileTransfer
         {
-            Id = Guid.CreateVersion7(),
+            Id = transferId ?? Guid.CreateVersion7(),
             ServerId = serverId,
             Direction = ServerFileTransferDirections.Upload,
             Path = path,
@@ -261,7 +263,17 @@ public sealed class ServerFileUploadService(
         };
 
         db.ServerFileTransfers.Add(transfer);
-        await db.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException ex)
+            when (transferId is not null && Cardo.Data.DbErrors.IsUniqueViolation(ex, out _))
+        {
+            throw new BusinessErrorException(409, "transfer_in_progress", "同一传输仍在进行中。");
+        }
+
         return transfer;
     }
 

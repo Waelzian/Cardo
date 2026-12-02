@@ -18,6 +18,7 @@ public sealed class ServerEnrollmentService(
     CardoDbContext db,
     ServerAgentCertificateService certificates,
     ServerAgentRuntimeStore runtime,
+    ServerAgentSessionHub hub,
     IOptions<ServerOptions> options,
     AuditEventWriter audit,
     IClock clock)
@@ -188,6 +189,7 @@ public sealed class ServerEnrollmentService(
             await transaction.CommitAsync(cancellationToken);
         }
 
+        await hub.TerminateAsync(id, "certificate_revoked", cancellationToken);
         await runtime.MarkOfflineAsync(id, "certificate revoked", cancellationToken);
     }
 

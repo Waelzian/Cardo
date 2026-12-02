@@ -18,7 +18,9 @@ public sealed record TerminalSessionResponse(
     string? LastError,
     string? CloseReason);
 
-public sealed record TerminalSessionListResponse(IReadOnlyList<TerminalSessionResponse> Items);
+public sealed record TerminalSessionListResponse(
+    IReadOnlyList<TerminalSessionResponse> Items,
+    string? NextCursor);
 
 public sealed record TerminalTicketResponse(
     Guid SessionId,

@@ -32,7 +32,7 @@ export function ServersPage() {
 
   const list = useQuery({
     queryKey: ["servers-list"],
-    queryFn: serversApi.list,
+    queryFn: () => serversApi.list(),
     refetchInterval: 20_000,
   });
 

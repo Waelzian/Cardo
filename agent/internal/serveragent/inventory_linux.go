@@ -10,37 +10,52 @@ import (
 	"github.com/coreos/go-systemd/v22/dbus"
 )
 
-func listServices(ctx context.Context) ([]serviceEntry, error) {
+func listServices(ctx context.Context) ([]serviceEntry, bool, error) {
 	conn, err := dbus.NewSystemConnectionContext(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("连接 systemd 失败: %w", err)
+		return nil, false, fmt.Errorf("连接 systemd 失败: %w", err)
 	}
 	defer conn.Close()
 
 	units, err := conn.ListUnitsContext(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("读取 systemd 单元失败: %w", err)
+		return nil, false, fmt.Errorf("读取 systemd 单元失败: %w", err)
 	}
 
 	services := make([]serviceEntry, 0, len(units))
+	truncated := false
 	for _, unit := range units {
 		if !strings.HasSuffix(unit.Name, ".service") {
 			continue
 		}
 
+		if len(services) >= 500 {
+			truncated = true
+			break
+		}
+
 		services = append(services, serviceEntry{
 			Name:        unit.Name,
 			DisplayName: unit.Description,
-			Status:      unit.ActiveState,
+			Status:      normalizeSystemdState(unit.ActiveState),
 			Description: unit.SubState,
 		})
-
-		if len(services) >= 500 {
-			break
-		}
 	}
 
-	return services, nil
+	return services, truncated, nil
+}
+
+func normalizeSystemdState(state string) string {
+	switch state {
+	case "active":
+		return "running"
+	case "inactive":
+		return "stopped"
+	case "failed":
+		return "failed"
+	default:
+		return "unknown"
+	}
 }
 
 func controlService(ctx context.Context, action, name string) (string, error) {

@@ -22,6 +22,7 @@ type uploadState struct {
 	size      int64
 	overwrite bool
 	queue     chan *agentv1.FileUploadChunk
+	release   func()
 }
 
 // handleFileUpload 只负责校验、建状态与入队；真正的落盘在每传输一个写协程中完成，
@@ -47,12 +48,23 @@ func (s *controlSession) handleFileUpload(chunk *agentv1.FileUploadChunk) {
 
 	upload := s.lookupUpload(chunk.TransferId)
 	if upload == nil {
+		// 每服务器并发上传 2；超出时直接拒绝首块，避免阻塞控制流。
+		select {
+		case s.uploadSlots <- struct{}{}:
+		default:
+			s.rejectUpload(chunk.TransferId, "并发上传已达到代理上限")
+			return
+		}
+
 		var err error
 		upload, err = s.startUpload(chunk)
 		if err != nil {
+			<-s.uploadSlots
 			s.rejectUpload(chunk.TransferId, err.Error())
 			return
 		}
+
+		upload.release = func() { <-s.uploadSlots }
 
 		s.uploadsMu.Lock()
 		s.uploads[chunk.TransferId] = upload
@@ -153,6 +165,19 @@ func (s *controlSession) runUpload(transferID string, upload *uploadState) {
 				return
 			}
 
+			// 覆盖上传的 expected_sha256 表示“原文件必须仍是这个哈希”，用于在线编辑冲突检测。
+			if upload.overwrite && chunk.ExpectedSha256 != "" {
+				existing, err := hashFileSHA256(upload.path)
+				if err != nil {
+					s.finishUpload(transferID, upload, fmt.Errorf("读取原文件失败: %w", err))
+					return
+				}
+				if !strings.EqualFold(existing, chunk.ExpectedSha256) {
+					s.finishUpload(transferID, upload, fmt.Errorf("原文件已被修改，拒绝覆盖"))
+					return
+				}
+			}
+
 			s.finishUpload(transferID, upload, nil)
 			return
 		}
@@ -166,7 +191,7 @@ func (s *controlSession) finishUpload(transferID string, upload *uploadState, fa
 
 	if failure == nil {
 		if upload.overwrite {
-			_ = os.Remove(upload.path)
+			// 同目录 rename 原子替换：Unix 与 Windows 均由 rename 覆盖，禁止先删后改名。
 		} else if _, statErr := os.Stat(upload.path); statErr == nil {
 			failure = fmt.Errorf("目标文件已存在；如需覆盖请使用覆盖上传")
 		}
@@ -203,8 +228,13 @@ func (s *controlSession) lookupUpload(transferID string) *uploadState {
 
 func (s *controlSession) removeUpload(transferID string) {
 	s.uploadsMu.Lock()
+	upload := s.uploads[transferID]
 	delete(s.uploads, transferID)
 	s.uploadsMu.Unlock()
+
+	if upload != nil && upload.release != nil {
+		upload.release()
+	}
 }
 
 func (s *controlSession) sendFileOp(transferID string, success bool, failure string) {

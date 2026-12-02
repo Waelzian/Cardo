@@ -27,6 +27,11 @@ public sealed class ServerAgentSessionHub(IOptions<ServerRecordingOptions> optio
 
         if (_connections.TryRemove(serverId, out var previous))
         {
+            previous.TrySend(new ServerMessage
+            {
+                SessionTerminate = new SessionTerminate { Reason = "replaced" },
+            });
+
             previous.FailAll(new BusinessErrorException(
                 409,
                 "agent_replaced",
@@ -49,6 +54,81 @@ public sealed class ServerAgentSessionHub(IOptions<ServerRecordingOptions> optio
             409,
             "agent_disconnected",
             "服务器代理连接已断开。"));
+    }
+
+    /// <summary>
+    /// 要求代理立即下线：发送终止消息、失败挂起请求并关闭连接。
+    /// 代理未连接时返回 <c>false</c>，调用方无需额外处理。
+    /// </summary>
+    public async Task<bool> TerminateAsync(
+        Guid serverId,
+        string reason,
+        CancellationToken cancellationToken)
+    {
+        if (!_connections.TryRemove(serverId, out var connection))
+        {
+            return false;
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(2));
+
+        try
+        {
+            await connection.SendAsync(
+                new ServerMessage
+                {
+                    SessionTerminate = new SessionTerminate { Reason = reason },
+                },
+                timeout.Token);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or BusinessErrorException)
+        {
+            // 队列已满或连接已关闭：仍然关闭连接；证书已吊销，代理无法重连。
+        }
+
+        connection.FailAll(new BusinessErrorException(409, "agent_terminated", reason));
+
+        // 出站泵正常会在排空队列后取消读取；若写入阻塞，延时兜底强制取消。
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
+            try
+            {
+                connection.RequestAbort?.Invoke();
+            }
+            catch (ObjectDisposedException)
+            {
+                // 会话已自然结束并释放取消源。
+            }
+        }, CancellationToken.None);
+
+        return true;
+    }
+
+    /// <summary>
+    /// 立即断开在线会话但不发送 <c>SessionTerminate</c>，让代理按退避重连。
+    /// 用于服务器停用：证书保留，重新启用后代理可自动恢复。
+    /// </summary>
+    public bool Disconnect(Guid serverId, string reason)
+    {
+        if (!_connections.TryRemove(serverId, out var connection))
+        {
+            return false;
+        }
+
+        connection.FailAll(new BusinessErrorException(409, "agent_disconnected", reason));
+
+        try
+        {
+            connection.RequestAbort?.Invoke();
+        }
+        catch (ObjectDisposedException)
+        {
+            // 会话已自然结束并释放取消源。
+        }
+
+        return true;
     }
 
     public AgentConnection Require(Guid serverId)
@@ -123,6 +203,12 @@ public sealed class ServerAgentSessionHub(IOptions<ServerRecordingOptions> optio
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            // 超时后通知代理终止长操作；代理按 request_id 取消并回 cancelled。
+            connection.TrySend(new ServerMessage
+            {
+                CancelRequest = new CancelRequest { RequestId = key, Reason = "timeout" },
+            });
+
             throw new BusinessErrorException(504, "agent_timeout", "等待服务器代理响应超时。");
         }
         finally

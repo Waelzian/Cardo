@@ -39,6 +39,11 @@ public sealed class ServerFileDownloadService(
 
         var normalized = ServerPathPolicy.Normalize(path);
 
+        if (context.Response.SupportsTrailers())
+        {
+            context.Response.DeclareTrailer("X-File-Sha256");
+        }
+
         using var lease = await limiter.AcquireTransferAsync(serverId, cancellationToken);
 
         var transfer = new ServerFileTransfer
@@ -135,6 +140,12 @@ public sealed class ServerFileDownloadService(
             transfer.Error = failure;
 
             await CompleteAsync(transfer, verified, actor, normalized, total, computed, failure);
+
+            // 流式响应无法在开头知道哈希；支持 trailer 的客户端可在结束后读取。
+            if (context.Response.SupportsTrailers())
+            {
+                context.Response.AppendTrailer("X-File-Sha256", computed);
+            }
 
             if (!verified && started)
             {

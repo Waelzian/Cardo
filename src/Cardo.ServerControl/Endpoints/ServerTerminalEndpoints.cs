@@ -18,7 +18,7 @@ namespace Cardo.ServerControl.Endpoints;
 public static class ServerTerminalEndpoints
 {
     private const string TicketProtocolPrefix = "cardo-ticket.";
-    private static readonly string Read = PermissionPolicies.For(CardoPermissions.ServersRead);
+    private static readonly string Write = PermissionPolicies.For(CardoPermissions.ServersWrite);
     private static readonly string Terminal = PermissionPolicies.For(CardoPermissions.ServersTerminal);
 
     public static void MapServerTerminalEndpoints(this IEndpointRouteBuilder app)
@@ -29,13 +29,17 @@ public static class ServerTerminalEndpoints
             .RequireAuthorization(Terminal)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
 
-        servers.MapGet("/{id:guid}/terminal-sessions", ListAsync).RequireAuthorization(Read);
+        servers.MapGet("/{id:guid}/terminal-sessions", ListAsync).RequireAuthorization(Terminal);
 
         servers.MapGet("/{id:guid}/terminal-sessions/{sid:guid}/recording", GetRecordingAsync)
-            .RequireAuthorization(Read);
+            .RequireAuthorization(Terminal);
 
         servers.MapGet("/{id:guid}/terminal-sessions/{sid:guid}/ws", WebSocketAsync)
             .RequireAuthorization(Terminal);
+
+        servers.MapDelete("/{id:guid}/terminal-sessions/{sid:guid}", DeleteSessionAsync)
+            .RequireAuthorization(Write)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
     }
 
     private static async Task<IResult> CreateAsync(
@@ -52,9 +56,26 @@ public static class ServerTerminalEndpoints
 
     private static async Task<IResult> ListAsync(
         Guid id,
+        int? limit,
+        string? cursor,
         TerminalSessionService terminals,
         CancellationToken cancellationToken)
-        => Results.Ok(await terminals.ListAsync(id, cancellationToken));
+        => Results.Ok(await terminals.ListAsync(id, limit, cursor, cancellationToken));
+
+    private static async Task<IResult> DeleteSessionAsync(
+        Guid id,
+        Guid sid,
+        HttpContext context,
+        ServerLedgerCleanupService cleanup,
+        CancellationToken cancellationToken)
+    {
+        await cleanup.DeleteTerminalSessionAsync(
+            id,
+            sid,
+            ActorContext.From(context),
+            cancellationToken);
+        return Results.NoContent();
+    }
 
     private static async Task<IResult> GetRecordingAsync(
         Guid id,

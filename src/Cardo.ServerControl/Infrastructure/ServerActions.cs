@@ -30,10 +30,7 @@ public static class ServerActions
     /// <summary>未显式配置时与前端推荐值一致的默认审批动作。</summary>
     public static readonly IReadOnlyList<string> DefaultApprovals = [ServiceStop, ContainerStop];
 
-    /// <summary>审批要求由服务器自身的 <c>ApprovalActions</c> 决定；留空按推荐默认值处理。</summary>
+    /// <summary>审批要求完全由服务器自身的 <c>ApprovalActions</c> 决定；空数组表示全部免审批。</summary>
     public static bool RequiresApproval(string action, IReadOnlyCollection<string> configured)
-    {
-        var effective = configured.Count > 0 ? configured : DefaultApprovals;
-        return effective.Contains(action, StringComparer.Ordinal);
-    }
+        => configured.Contains(action, StringComparer.Ordinal);
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"runtime"
 	"strings"
 	"sync"
@@ -17,6 +18,9 @@ import (
 
 const inventoryInterval = 30 * time.Second
 
+// errTerminated 表示面板已要求代理下线；外层应停止重连。
+var errTerminated = errors.New("agent terminated by panel")
+
 // controlLoop 建立并维持 Session 双向流；任一端断开都返回，由外层按退避重连。
 func (r *Runner) controlLoop(ctx context.Context, client agentv1.AgentControlClient) error {
 	stream, err := client.Session(ctx)
@@ -28,25 +32,40 @@ func (r *Runner) controlLoop(ctx context.Context, client agentv1.AgentControlCli
 	defer cancel()
 
 	session := &controlSession{
-		cfg:       r.cfg,
-		ctx:       runCtx,
-		out:       make(chan *agentv1.AgentMessage, 256),
-		stop:      cancel,
-		terminals: make(map[string]*terminalSession),
-		uploads:   make(map[string]*uploadState),
-		rejected:  make(map[string]string),
+		cfg:           r.cfg,
+		ctx:           runCtx,
+		outControl:    make(chan *agentv1.AgentMessage, 64),
+		outTerminal:   make(chan *agentv1.AgentMessage, 64),
+		outFile:       make(chan *agentv1.AgentMessage, 32),
+		outLogs:       make(chan *agentv1.AgentMessage, 32),
+		outInventory:  make(chan *agentv1.AgentMessage, 4),
+		stop:          cancel,
+		terminals:     make(map[string]*terminalSession),
+		uploads:       make(map[string]*uploadState),
+		rejected:      make(map[string]string),
+		state:         sessionState{readOnly: true}, // Ack 前一律按只读处理，避免 fail-open。
+		commandCache:  make(map[string]cachedCommand),
+		commandSlots:  make(chan struct{}, commandConcurrency),
+		cancels:       make(map[string]context.CancelFunc),
+		downloadSlots: make(chan struct{}, 2),
+		listSlots:     make(chan struct{}, 4),
+		logSlots:      make(chan struct{}, 2),
+		uploadSlots:   make(chan struct{}, 2),
 	}
 	defer session.closeAllTerminals()
 	defer session.closeAllUploads()
 
 	session.enqueue(&agentv1.AgentMessage{
-		ServerId: r.cfg.ServerID,
+		ServerId:   r.cfg.ServerID,
+		SentAtUnix: time.Now().Unix(),
 		Payload: &agentv1.AgentMessage_Hello{Hello: &agentv1.SessionHello{
-			AgentVersion: agent.Version,
-			Os:           runtime.GOOS,
-			Arch:         runtime.GOARCH,
+			AgentVersion:    agent.Version,
+			Os:              runtime.GOOS,
+			Arch:            runtime.GOARCH,
+			ProtocolVersion: 2,
+			SentAtUnix:      time.Now().Unix(),
 			Capabilities: []string{
-				"session-control", "inventory", "terminal", "files",
+				"telemetry", "certificate-renew", "session-control", "inventory", "terminal", "files",
 			},
 		}},
 	})
@@ -75,7 +94,11 @@ func (r *Runner) controlLoop(ctx context.Context, client agentv1.AgentControlCli
 			return fmt.Errorf("会话流中断: %w", err)
 		}
 
-		session.dispatch(message)
+		if session.dispatch(message) {
+			r.terminated.Store(true)
+			cancel()
+			return errTerminated
+		}
 	}
 }
 
@@ -84,15 +107,24 @@ type sessionState struct {
 	readOnly        bool
 	filesEnabled    bool
 	terminalEnabled bool
+	configVersion   uint64
 }
 
-func (s *sessionState) set(readOnly, filesEnabled, terminalEnabled bool) {
+func (s *sessionState) set(readOnly, filesEnabled, terminalEnabled bool, configVersion uint64) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	if configVersion > 0 && configVersion <= s.configVersion {
+		return false
+	}
 
 	s.readOnly = readOnly
 	s.filesEnabled = filesEnabled
 	s.terminalEnabled = terminalEnabled
+	if configVersion > s.configVersion {
+		s.configVersion = configVersion
+	}
+	return true
 }
 
 func (s *sessionState) isReadOnly() bool {
@@ -117,8 +149,14 @@ func (s *sessionState) terminalAllowed() bool {
 type controlSession struct {
 	cfg  *config.Config
 	ctx  context.Context
-	out  chan *agentv1.AgentMessage
 	stop context.CancelFunc
+
+	// 出站按类别隔离：控制消息优先，文件/日志/库存满载不阻塞命令与心跳。
+	outControl   chan *agentv1.AgentMessage
+	outTerminal  chan *agentv1.AgentMessage
+	outFile      chan *agentv1.AgentMessage
+	outLogs      chan *agentv1.AgentMessage
+	outInventory chan *agentv1.AgentMessage
 
 	state sessionState
 
@@ -131,27 +169,114 @@ type controlSession struct {
 
 	rejectedMu sync.Mutex
 	rejected   map[string]string
+
+	inventoryMu      sync.Mutex
+	inventoryRunning bool
+	inventoryWaiters []string
+
+	commandMu    sync.Mutex
+	commandCache map[string]cachedCommand
+	commandSlots chan struct{}
+
+	cancelMu sync.Mutex
+	cancels  map[string]context.CancelFunc
+
+	downloadSlots chan struct{}
+	listSlots     chan struct{}
+	logSlots      chan struct{}
+	uploadSlots   chan struct{}
+}
+
+type cachedCommand struct {
+	result *agentv1.CommandResult
+	at     time.Time
 }
 
 func (s *controlSession) enqueue(message *agentv1.AgentMessage) {
+	channel := s.outboundChannel(message)
+
 	select {
-	case s.out <- message:
+	case channel <- message:
 	case <-s.ctx.Done():
+	}
+}
+
+// tryEnqueue 用于背压反馈：队列满时直接丢弃，不能反过来阻塞接收循环。
+func (s *controlSession) tryEnqueue(message *agentv1.AgentMessage) {
+	channel := s.outboundChannel(message)
+
+	select {
+	case channel <- message:
+	case <-s.ctx.Done():
+	default:
+	}
+}
+
+func (s *controlSession) outboundChannel(message *agentv1.AgentMessage) chan *agentv1.AgentMessage {
+	switch message.Payload.(type) {
+	case *agentv1.AgentMessage_Inventory:
+		return s.outInventory
+	case *agentv1.AgentMessage_TerminalOutput,
+		*agentv1.AgentMessage_TerminalClosed,
+		*agentv1.AgentMessage_TerminalInputDropped:
+		return s.outTerminal
+	case *agentv1.AgentMessage_FileChunk:
+		return s.outFile
+	case *agentv1.AgentMessage_ContainerLogs:
+		return s.outLogs
+	default:
+		return s.outControl
 	}
 }
 
 func (s *controlSession) sendLoop(stream agentv1.AgentControl_SessionClient) error {
 	for {
+		// 控制消息优先发送：文件/日志洪峰不能拖慢命令结果与关闭通知。
 		select {
 		case <-s.ctx.Done():
 			return s.ctx.Err()
-		case message := <-s.out:
-			if err := stream.Send(message); err != nil {
-				s.stop()
+		case message := <-s.outControl:
+			if err := s.send(stream, message); err != nil {
+				return err
+			}
+			continue
+		default:
+		}
+
+		select {
+		case <-s.ctx.Done():
+			return s.ctx.Err()
+		case message := <-s.outControl:
+			if err := s.send(stream, message); err != nil {
+				return err
+			}
+		case message := <-s.outTerminal:
+			if err := s.send(stream, message); err != nil {
+				return err
+			}
+		case message := <-s.outFile:
+			if err := s.send(stream, message); err != nil {
+				return err
+			}
+		case message := <-s.outLogs:
+			if err := s.send(stream, message); err != nil {
+				return err
+			}
+		case message := <-s.outInventory:
+			if err := s.send(stream, message); err != nil {
 				return err
 			}
 		}
 	}
+}
+
+func (s *controlSession) send(stream agentv1.AgentControl_SessionClient, message *agentv1.AgentMessage) error {
+	if err := stream.Send(message); err != nil {
+		s.stop()
+		return err
+	}
+
+	return nil
 }
 
 func (s *controlSession) inventoryLoop() {
@@ -171,19 +296,60 @@ func (s *controlSession) inventoryLoop() {
 }
 
 func (s *controlSession) pushInventory(requestID string) {
-	snapshot := collectInventory(s.ctx)
+	// singleflight：刷新请求与 30s 定时器共用同一次采集，等待者复用结果。
+	s.inventoryMu.Lock()
+	if s.inventoryRunning {
+		if requestID != "" {
+			s.inventoryWaiters = append(s.inventoryWaiters, requestID)
+		}
+		s.inventoryMu.Unlock()
+		return
+	}
+	s.inventoryRunning = true
+	s.inventoryMu.Unlock()
+
+	ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
+	snapshot := collectInventory(ctx)
+	cancel()
 	snapshot.RequestId = requestID
 
 	s.enqueue(&agentv1.AgentMessage{
 		ServerId: s.cfg.ServerID,
 		Payload:  &agentv1.AgentMessage_Inventory{Inventory: snapshot},
 	})
+
+	s.inventoryMu.Lock()
+	waiters := s.inventoryWaiters
+	s.inventoryWaiters = nil
+	s.inventoryRunning = false
+	s.inventoryMu.Unlock()
+
+	for _, waiter := range waiters {
+		copy := *snapshot
+		copy.RequestId = waiter
+		s.enqueue(&agentv1.AgentMessage{
+			ServerId: s.cfg.ServerID,
+			Payload:  &agentv1.AgentMessage_Inventory{Inventory: &copy},
+		})
+	}
 }
 
-func (s *controlSession) dispatch(message *agentv1.ServerMessage) {
+// dispatch 返回 true 表示面板要求代理终止，调用方应停止会话与重连。
+func (s *controlSession) dispatch(message *agentv1.ServerMessage) bool {
 	switch payload := message.Payload.(type) {
 	case *agentv1.ServerMessage_Ack:
-		s.state.set(payload.Ack.ReadOnly, payload.Ack.FilesEnabled, payload.Ack.TerminalEnabled)
+		s.state.set(payload.Ack.ReadOnly, payload.Ack.FilesEnabled, payload.Ack.TerminalEnabled, payload.Ack.ConfigVersion)
+
+	case *agentv1.ServerMessage_SessionConfigUpdate:
+		update := payload.SessionConfigUpdate
+		if s.state.set(update.ReadOnly, update.FilesEnabled, update.TerminalEnabled, update.ConfigVersion) {
+			s.enqueue(&agentv1.AgentMessage{
+				ServerId: s.cfg.ServerID,
+				Payload: &agentv1.AgentMessage_ConfigApplied{ConfigApplied: &agentv1.ConfigApplied{
+					ConfigVersion: update.ConfigVersion,
+				}},
+			})
+		}
 
 	case *agentv1.ServerMessage_RefreshInventory:
 		requestID := payload.RefreshInventory.RequestId
@@ -193,7 +359,19 @@ func (s *controlSession) dispatch(message *agentv1.ServerMessage) {
 		go s.executeCommand(payload.ExecuteCommand)
 
 	case *agentv1.ServerMessage_FetchContainerLogs:
-		go s.sendContainerLogs(payload.FetchContainerLogs)
+		requestID := payload.FetchContainerLogs.RequestId
+		go func() {
+			ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
+			defer cancel()
+			if !acquireSlot(ctx, s.logSlots) {
+				return
+			}
+			defer func() { <-s.logSlots }()
+
+			s.trackCancel(requestID, cancel)
+			defer s.untrackCancel(requestID)
+			s.sendContainerLogs(ctx, payload.FetchContainerLogs)
+		}()
 
 	case *agentv1.ServerMessage_TerminalOpen:
 		go s.openTerminal(payload.TerminalOpen)
@@ -208,20 +386,125 @@ func (s *controlSession) dispatch(message *agentv1.ServerMessage) {
 		s.closeTerminal(payload.TerminalClose)
 
 	case *agentv1.ServerMessage_FileListRequest:
-		go s.handleFileList(s.ctx, payload.FileListRequest)
+		requestID := payload.FileListRequest.RequestId
+		go func() {
+			ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+			defer cancel()
+			if !acquireSlot(ctx, s.listSlots) {
+				return
+			}
+			defer func() { <-s.listSlots }()
+
+			s.trackCancel(requestID, cancel)
+			defer s.untrackCancel(requestID)
+			s.handleFileList(ctx, payload.FileListRequest)
+		}()
 
 	case *agentv1.ServerMessage_FileDownloadRequest:
-		go s.handleFileDownload(payload.FileDownloadRequest)
+		transferID := payload.FileDownloadRequest.TransferId
+		go func() {
+			ctx, cancel := context.WithTimeout(s.ctx, 300*time.Second)
+			defer cancel()
+			if !acquireSlot(ctx, s.downloadSlots) {
+				return
+			}
+			defer func() { <-s.downloadSlots }()
+
+			s.trackCancel(transferID, cancel)
+			defer s.untrackCancel(transferID)
+			s.handleFileDownload(ctx, payload.FileDownloadRequest)
+		}()
 
 	case *agentv1.ServerMessage_FileUploadChunk:
 		s.handleFileUpload(payload.FileUploadChunk)
 
 	case *agentv1.ServerMessage_FileOpRequest:
-		go s.handleFileOp(payload.FileOpRequest)
+		timeout := 300 * time.Second
+		if payload.FileOpRequest.Recursive {
+			timeout = 600 * time.Second
+		}
+
+		go func() {
+			ctx, cancel := context.WithTimeout(s.ctx, timeout)
+			defer cancel()
+			requestID := payload.FileOpRequest.RequestId
+			s.trackCancel(requestID, cancel)
+			defer s.untrackCancel(requestID)
+			s.handleFileOp(ctx, payload.FileOpRequest)
+		}()
+
+	case *agentv1.ServerMessage_CancelRequest:
+		s.cancelOperation(payload.CancelRequest.RequestId)
+
+	case *agentv1.ServerMessage_SessionTerminate:
+		log.Printf("面板已注销本服务器代理：%s", payload.SessionTerminate.Reason)
+		return true
+	}
+
+	return false
+}
+
+func (s *controlSession) trackCancel(requestID string, cancel context.CancelFunc) {
+	if requestID == "" {
+		return
+	}
+
+	s.cancelMu.Lock()
+	s.cancels[requestID] = cancel
+	s.cancelMu.Unlock()
+}
+
+func (s *controlSession) untrackCancel(requestID string) {
+	if requestID == "" {
+		return
+	}
+
+	s.cancelMu.Lock()
+	delete(s.cancels, requestID)
+	s.cancelMu.Unlock()
+}
+
+func (s *controlSession) cancelOperation(requestID string) {
+	s.cancelMu.Lock()
+	cancel, ok := s.cancels[requestID]
+	s.cancelMu.Unlock()
+
+	if ok {
+		cancel()
 	}
 }
 
+func acquireSlot(ctx context.Context, slots chan struct{}) bool {
+	select {
+	case slots <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+const (
+	commandTimeout     = 60 * time.Second
+	commandCacheTTL    = 10 * time.Minute
+	maxCommandOutput   = 1 << 20
+	commandConcurrency = 2
+)
+
 func (s *controlSession) executeCommand(command *agentv1.ExecuteCommand) {
+	if cached := s.cachedCommand(command.CommandId); cached != nil {
+		cached.ErrorCode = "command_duplicate"
+		s.enqueueCommandResult(cached)
+		return
+	}
+
+	// 同一代理最多并发执行 2 个命令，避免控制动作互相争抢。
+	select {
+	case s.commandSlots <- struct{}{}:
+		defer func() { <-s.commandSlots }()
+	case <-s.ctx.Done():
+		return
+	}
+
 	result := &agentv1.CommandResult{
 		CommandId:       command.CommandId,
 		CompletedAtUnix: time.Now().Unix(),
@@ -230,17 +513,21 @@ func (s *controlSession) executeCommand(command *agentv1.ExecuteCommand) {
 	action, operation, valid := parseAction(command.Action)
 	if !valid {
 		result.Error = "动作不在白名单内"
-		s.enqueueCommandResult(result)
+		result.ErrorCode = "command_unknown"
+		result.ExitCode = 1
+		s.finishCommand(result)
 		return
 	}
 
 	if action != actionSyncInventory && s.state.isReadOnly() {
 		result.Error = "服务器处于只读模式，禁止执行控制动作"
-		s.enqueueCommandResult(result)
+		result.ErrorCode = "read_only"
+		result.ExitCode = 1
+		s.finishCommand(result)
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(s.ctx, 60*time.Second)
+	ctx, cancel := context.WithTimeout(s.ctx, commandTimeout)
 	defer cancel()
 
 	var output string
@@ -261,14 +548,51 @@ func (s *controlSession) executeCommand(command *agentv1.ExecuteCommand) {
 		err = fmt.Errorf("不支持的动作: %s", action)
 	}
 
+	if len(output) > maxCommandOutput {
+		output = output[:maxCommandOutput]
+		result.Truncated = true
+	}
+
 	result.Output = output
 	if err != nil {
 		result.Error = err.Error()
+		result.ExitCode = 1
+		result.ErrorCode = "internal"
+		if ctx.Err() == context.DeadlineExceeded {
+			result.ErrorCode = "timeout"
+		}
 	} else {
 		result.Success = true
+		result.ExitCode = 0
 	}
 
+	s.finishCommand(result)
+}
+
+func (s *controlSession) finishCommand(result *agentv1.CommandResult) {
+	s.commandMu.Lock()
+	s.commandCache[result.CommandId] = cachedCommand{result: result, at: time.Now()}
+	for id, cached := range s.commandCache {
+		if time.Since(cached.at) > commandCacheTTL {
+			delete(s.commandCache, id)
+		}
+	}
+	s.commandMu.Unlock()
+
 	s.enqueueCommandResult(result)
+}
+
+func (s *controlSession) cachedCommand(commandID string) *agentv1.CommandResult {
+	s.commandMu.Lock()
+	defer s.commandMu.Unlock()
+
+	cached, ok := s.commandCache[commandID]
+	if !ok || time.Since(cached.at) > commandCacheTTL {
+		return nil
+	}
+
+	copy := *cached.result
+	return &copy
 }
 
 func (s *controlSession) enqueueCommandResult(result *agentv1.CommandResult) {
@@ -277,8 +601,8 @@ func (s *controlSession) enqueueCommandResult(result *agentv1.CommandResult) {
 	})
 }
 
-func (s *controlSession) sendContainerLogs(request *agentv1.FetchContainerLogs) {
-	reader, err := startContainerLogs(s.ctx, request.ContainerId, int(request.TailLines))
+func (s *controlSession) sendContainerLogs(ctx context.Context, request *agentv1.FetchContainerLogs) {
+	reader, err := startContainerLogs(ctx, request.ContainerId, int(request.TailLines))
 	if err != nil {
 		s.enqueueContainerLogs(request.RequestId, request.ContainerId, "", true, err.Error())
 		return
@@ -286,14 +610,28 @@ func (s *controlSession) sendContainerLogs(request *agentv1.FetchContainerLogs) 
 	defer reader.Close()
 
 	const chunkSize = 32 * 1024
+	const maxBytes = 1 << 20
 	buffer := make([]byte, chunkSize)
 	sent := false
+	total := 0
 
 	for {
 		read, readErr := reader.Read(buffer)
 		if read > 0 {
 			sent = true
-			s.enqueueContainerLogs(request.RequestId, request.ContainerId, string(buffer[:read]), false, "")
+			if total+read > maxBytes {
+				read = maxBytes - total
+			}
+
+			if read > 0 {
+				total += read
+				s.enqueueContainerLogs(request.RequestId, request.ContainerId, string(buffer[:read]), false, "")
+			}
+
+			if total >= maxBytes {
+				s.enqueueContainerLogs(request.RequestId, request.ContainerId, "", true, "")
+				return
+			}
 		}
 
 		if readErr != nil {

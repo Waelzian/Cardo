@@ -62,14 +62,26 @@ public sealed class ServerRetentionOptions
     /// <summary>命令台账保留天数。</summary>
     public int CommandDays { get; set; } = 180;
 
-    /// <summary>文件传输与终端会话台账保留天数。</summary>
-    public int TransferDays { get; set; } = 90;
+    /// <summary>文件传输台账保留天数。</summary>
+    public int TransferDays { get; set; } = 180;
+
+    /// <summary>终端会话与录制文件保留天数。</summary>
+    public int TerminalDays { get; set; } = 90;
+
+    /// <summary>15s 原始遥测保留天数。</summary>
+    public int RawSampleDays { get; set; } = 7;
+
+    /// <summary>1min 聚合遥测保留天数。</summary>
+    public int RollupDays { get; set; } = 90;
+
+    /// <summary>审计事件保留天数。</summary>
+    public int AuditDays { get; set; } = 365;
 
     /// <summary>清理任务间隔（分钟）。</summary>
     public int IntervalMinutes { get; set; } = 60;
 
-    /// <summary>只记录待删除数量而不真正删除；验收后再切为 false。</summary>
-    public bool DryRun { get; set; } = true;
+    /// <summary>只记录待删除数量而不真正删除；默认执行，演示环境可显式开启。</summary>
+    public bool DryRun { get; set; }
 }
 
 public sealed record ServerServiceInfo(
@@ -92,7 +104,11 @@ public sealed record ServerInventoryResponse(
     DateTimeOffset? CollectedAt,
     IReadOnlyList<ServerServiceInfo> Services,
     IReadOnlyList<ServerContainerInfo> Containers,
-    string? Error);
+    string? Error,
+    bool Truncated);
+
+/// <summary>手动刷新只返回请求 ID，结果由代理随后上报并通过库存接口读取。</summary>
+public sealed record ServerInventoryRefreshResponse(string RequestId);
 
 public sealed record CreateServerCommandRequest(string Action, string Target, string? Reason);
 
@@ -137,6 +153,8 @@ public sealed record ServerCommandResponse(
     string? Error,
     string? Reason);
 
-public sealed record ServerCommandListResponse(IReadOnlyList<ServerCommandSummaryResponse> Items);
+public sealed record ServerCommandListResponse(
+    IReadOnlyList<ServerCommandSummaryResponse> Items,
+    string? NextCursor);
 
 public sealed record ServerContainerLogsResponse(string ContainerId, int TailLines, string Text);

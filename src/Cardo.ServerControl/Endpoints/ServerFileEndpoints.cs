@@ -15,6 +15,7 @@ namespace Cardo.ServerControl.Endpoints;
 public static class ServerFileEndpoints
 {
     private static readonly string Files = PermissionPolicies.For(CardoPermissions.ServersFiles);
+    private static readonly string Write = PermissionPolicies.For(CardoPermissions.ServersWrite);
 
     public static void MapServerFileEndpoints(this IEndpointRouteBuilder app)
     {
@@ -31,6 +32,9 @@ public static class ServerFileEndpoints
         servers.MapPost("/{id:guid}/files/rename", RenameAsync).RequireAuthorization(Files);
         servers.MapPost("/{id:guid}/files/delete", DeleteAsync)
             .RequireAuthorization(Files)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+        servers.MapDelete("/{id:guid}/transfers/{transferId:guid}", DeleteTransferAsync)
+            .RequireAuthorization(Write)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
     }
 
@@ -49,9 +53,35 @@ public static class ServerFileEndpoints
     private static async Task<IResult> ListTransfersAsync(
         Guid id,
         int? limit,
+        string? cursor,
+        string? status,
+        DateTimeOffset? since,
+        DateTimeOffset? until,
         ServerFileService files,
         CancellationToken cancellationToken)
-        => Results.Ok(await files.ListTransfersAsync(id, limit, cancellationToken));
+        => Results.Ok(await files.ListTransfersAsync(
+            id,
+            limit,
+            cursor,
+            status,
+            since,
+            until,
+            cancellationToken));
+
+    private static async Task<IResult> DeleteTransferAsync(
+        Guid id,
+        Guid transferId,
+        HttpContext context,
+        ServerLedgerCleanupService cleanup,
+        CancellationToken cancellationToken)
+    {
+        await cleanup.DeleteTransferAsync(
+            id,
+            transferId,
+            ActorContext.From(context),
+            cancellationToken);
+        return Results.NoContent();
+    }
 
     private static async Task DownloadAsync(
         Guid id,
@@ -101,20 +131,39 @@ public static class ServerFileEndpoints
             feature.MaxRequestBodySize = limit;
         }
 
-        if (context.Request.ContentLength is { } length && length > limit)
+        Guid? transferId = null;
+        var rawTransferId = context.Request.Headers["X-Transfer-Id"].ToString().Trim();
+        if (rawTransferId.Length > 0)
         {
-            return Results.Json(
-                new { code = "file_too_large", message = "上传文件超过服务器允许的大小。" },
-                statusCode: StatusCodes.Status413PayloadTooLarge);
+            if (!Guid.TryParse(rawTransferId, out var parsed))
+            {
+                throw new Cardo.Shared.Abstractions.BusinessErrorException(
+                    400,
+                    "validation_failed",
+                    "X-Transfer-Id 必须是 UUID。");
+            }
+
+            transferId = parsed;
         }
 
-        return Results.Ok(await uploads.UploadAsync(
-            id,
-            path,
-            context.Request.BodyReader,
-            overwrite,
-            ActorContext.From(context),
-            cancellationToken));
+        if (context.Request.ContentLength is { } length && length > limit)
+        {
+            throw new Cardo.Shared.Abstractions.BusinessErrorException(
+                413,
+                "file_too_large",
+                "上传文件超过服务器允许的大小。");
+        }
+
+        return Results.Json(
+            await uploads.UploadAsync(
+                id,
+                path,
+                context.Request.BodyReader,
+                overwrite,
+                transferId,
+                ActorContext.From(context),
+                cancellationToken),
+            statusCode: StatusCodes.Status201Created);
     }
 
     private static async Task<IResult> MkdirAsync(

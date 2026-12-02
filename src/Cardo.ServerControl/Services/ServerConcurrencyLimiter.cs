@@ -42,7 +42,7 @@ public sealed class ServerConcurrencyLimiter(IOptions<ServerRecordingOptions> op
         {
             throw new BusinessErrorException(
                 429,
-                "server_capacity_exceeded",
+                "quota_exceeded",
                 $"服务器并发 {kind} 已达到上限（{Math.Max(1, limit)}）。");
         }
 

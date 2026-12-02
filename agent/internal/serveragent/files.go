@@ -73,7 +73,7 @@ func fileListMessage(result *agentv1.FileListResult) *agentv1.AgentMessage {
 	return &agentv1.AgentMessage{Payload: &agentv1.AgentMessage_FileList{FileList: result}}
 }
 
-func (s *controlSession) handleFileDownload(request *agentv1.FileDownloadRequest) {
+func (s *controlSession) handleFileDownload(ctx context.Context, request *agentv1.FileDownloadRequest) {
 	if !s.state.filesAllowed() {
 		s.sendFileError(request.TransferId, fmt.Errorf("服务器未开启文件管理能力"))
 		return
@@ -105,6 +105,13 @@ func (s *controlSession) handleFileDownload(request *agentv1.FileDownloadRequest
 	var total int64
 
 	for {
+		select {
+		case <-ctx.Done():
+			s.sendFileError(request.TransferId, ctx.Err())
+			return
+		default:
+		}
+
 		read, readErr := file.Read(buffer)
 		if read > 0 {
 			hasher.Write(buffer[:read])
@@ -152,9 +159,9 @@ func (s *controlSession) sendFileError(transferID string, err error) {
 	})
 }
 
-func (s *controlSession) handleFileOp(request *agentv1.FileOpRequest) {
+func (s *controlSession) handleFileOp(ctx context.Context, request *agentv1.FileOpRequest) {
 	result := &agentv1.FileOpResult{RequestId: request.RequestId}
-	err := s.applyFileOp(request)
+	err := s.applyFileOp(ctx, request)
 
 	if err != nil {
 		result.Error = err.Error()
@@ -167,7 +174,13 @@ func (s *controlSession) handleFileOp(request *agentv1.FileOpRequest) {
 	})
 }
 
-func (s *controlSession) applyFileOp(request *agentv1.FileOpRequest) error {
+func (s *controlSession) applyFileOp(ctx context.Context, request *agentv1.FileOpRequest) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	default:
+	}
+
 	if !s.state.filesAllowed() {
 		return fmt.Errorf("服务器未开启文件管理能力")
 	}

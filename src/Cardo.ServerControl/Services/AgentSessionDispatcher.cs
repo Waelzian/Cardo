@@ -60,6 +60,13 @@ public sealed class AgentSessionDispatcher(
                 connection.CompleteStream(message.TerminalClosed.SessionId);
                 break;
 
+            case AgentMessage.PayloadOneofCase.TerminalInputDropped:
+                logger.LogDebug(
+                    "终端 {SessionId} 因背压丢弃输入 {Count} 次。",
+                    message.TerminalInputDropped.SessionId,
+                    message.TerminalInputDropped.Count);
+                break;
+
             case AgentMessage.PayloadOneofCase.FileList:
                 connection.CompletePending(message.FileList.RequestId, message);
                 break;
@@ -79,6 +86,25 @@ public sealed class AgentSessionDispatcher(
             case AgentMessage.PayloadOneofCase.FileOp:
                 connection.CompletePending(message.FileOp.RequestId, message);
                 break;
+
+            case AgentMessage.PayloadOneofCase.ConfigApplied:
+                if (message.ConfigApplied.ConfigVersion >= connection.ConfigVersion)
+                {
+                    connection.ConfigVersion = message.ConfigApplied.ConfigVersion;
+                }
+
+                break;
+
+            case AgentMessage.PayloadOneofCase.AgentError:
+                logger.LogWarning(
+                    "代理上报错误 {Code}（{RequestId}）：{Message}",
+                    message.AgentError.Code,
+                    message.AgentError.RequestId,
+                    message.AgentError.Message);
+                connection.CompletePending(
+                    message.AgentError.RequestId,
+                    message);
+                break;
         }
     }
 
@@ -87,6 +113,16 @@ public sealed class AgentSessionDispatcher(
         SessionHello hello,
         CancellationToken cancellationToken)
     {
+        if (hello.ProtocolVersion < 2)
+        {
+            await connection.SendAsync(new ServerMessage
+            {
+                SessionTerminate = new SessionTerminate { Reason = "unsupported_version" },
+            }, cancellationToken);
+            connection.RequestAbort?.Invoke();
+            return;
+        }
+
         connection.Peer = new ServerAgentPeer(
             hello.AgentVersion,
             hello.Os,
@@ -96,6 +132,7 @@ public sealed class AgentSessionDispatcher(
         var readOnly = true;
         var filesEnabled = false;
         var terminalEnabled = false;
+        var configVersion = 1UL;
 
         try
         {
@@ -110,12 +147,15 @@ public sealed class AgentSessionDispatcher(
                 readOnly = server.ReadOnly || server.Status != Data.Entities.ServerStatuses.Active;
                 filesEnabled = server.FilesEnabled;
                 terminalEnabled = server.TerminalEnabled;
+                configVersion = Math.Max(1, (ulong)server.UpdatedAt.ToUnixTimeMilliseconds());
             }
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "读取服务器 {ServerId} 会话配置失败，按只读下发。", connection.ServerId);
         }
+
+        connection.ConfigVersion = configVersion;
 
         await connection.SendAsync(new ServerMessage
         {
@@ -125,6 +165,7 @@ public sealed class AgentSessionDispatcher(
                 ReadOnly = readOnly,
                 FilesEnabled = filesEnabled,
                 TerminalEnabled = terminalEnabled,
+                ConfigVersion = configVersion,
             },
         }, cancellationToken);
 

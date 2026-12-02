@@ -5,6 +5,7 @@ import type { Server, ServerCommandSummary } from "@/api/types";
 import { WorkspaceSection } from "@/components/layout/FocusWorkspace";
 import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/Feedback";
 import { FormField, Input, Select } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
@@ -24,10 +25,12 @@ export function CommandPanel({ server }: { server: Server }) {
   const queryClient = useQueryClient();
   const canOperate = hasPermission(user, "servers.operate") && !server.readOnly;
   const canApprove = hasPermission(user, "servers.approve");
+  const canCleanup = hasPermission(user, "servers.write");
   const [action, setAction] = useState<string>("service.restart");
   const [target, setTarget] = useState("");
   const [reason, setReason] = useState("");
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ServerCommandSummary | null>(null);
   const command = useServerCommand(server.id);
 
   const commands = useQuery({
@@ -42,6 +45,18 @@ export function CommandPanel({ server }: { server: Server }) {
       : serversApi.rejectCommand(server.id, input.id, null),
     onSuccess: (_result, input) => {
       notify("success", t(input.kind === "approve" ? "servers.ops.approved" : "servers.ops.rejected"));
+      queryClient.invalidateQueries({ queryKey: ["server-commands", server.id] });
+      queryClient.invalidateQueries({ queryKey: ["overview"] });
+    },
+    onError: (error) => notify("error", errorMessage(error)),
+  });
+
+  const remove = useMutation({
+    mutationFn: (commandId: string) => serversApi.deleteCommand(server.id, commandId),
+    onSuccess: () => {
+      notify("success", t("servers.ops.commandDeleted"));
+      setPendingDelete(null);
+      setDetailId(null);
       queryClient.invalidateQueries({ queryKey: ["server-commands", server.id] });
       queryClient.invalidateQueries({ queryKey: ["overview"] });
     },
@@ -69,11 +84,18 @@ export function CommandPanel({ server }: { server: Server }) {
           {row.reason ?? (row.exitCode !== null ? `${t("servers.ops.exitCode")} ${row.exitCode}` : "—")}
         </span>
       ) },
-    { key: "detail", label: t("servers.ops.detail"),
+    { key: "actions", label: t("servers.actions"),
       cell: (row) => (
-        <Button size="small" variant="quiet" onClick={() => setDetailId(row.id)}>
-          {t("servers.ops.viewDetail")}
-        </Button>
+        <div className="identity-inline-actions">
+          <Button size="small" variant="quiet" onClick={() => setDetailId(row.id)}>
+            {t("servers.ops.viewDetail")}
+          </Button>
+          {canCleanup && isTerminalStatus(row.status) ? (
+            <Button size="small" variant="danger" onClick={() => setPendingDelete(row)}>
+              {t("common.delete")}
+            </Button>
+          ) : null}
+        </div>
       ) },
   ];
 
@@ -178,6 +200,20 @@ export function CommandPanel({ server }: { server: Server }) {
           onClose={() => setDetailId(null)}
         />
       ) : null}
+
+      {pendingDelete ? (
+        <ConfirmDialog
+          title={t("servers.ops.deleteCommandTitle")}
+          message={`${t("servers.ops.deleteCommandConfirm")} ${t(actionKey(pendingDelete.action))} · ${pendingDelete.target}`}
+          busy={remove.isPending}
+          onConfirm={() => remove.mutate(pendingDelete.id)}
+          onClose={() => setPendingDelete(null)}
+        />
+      ) : null}
     </>
   );
+}
+
+function isTerminalStatus(status: string): boolean {
+  return status === "succeeded" || status === "failed" || status === "rejected";
 }

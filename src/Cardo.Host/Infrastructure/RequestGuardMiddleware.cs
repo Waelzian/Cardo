@@ -84,6 +84,22 @@ public sealed class RequestGuardMiddleware(RequestDelegate next)
     {
         context.Response.StatusCode = statusCode;
         context.Response.ContentType = "application/json; charset=utf-8";
-        await context.Response.WriteAsync(JsonSerializer.Serialize(new { code, message }, JsonOptions));
+
+        object payload = context.Request.Path.StartsWithSegments(
+            "/api/servers",
+            StringComparison.OrdinalIgnoreCase)
+            ? new
+            {
+                error = new
+                {
+                    code,
+                    message,
+                    details = (object?)null,
+                    requestId = context.Items[BusinessErrorMiddleware.RequestIdItemKey] as string,
+                },
+            }
+            : new { code, message };
+
+        await context.Response.WriteAsync(JsonSerializer.Serialize(payload, JsonOptions));
     }
 }

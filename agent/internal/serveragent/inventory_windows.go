@@ -14,44 +14,47 @@ import (
 
 // 服务枚举要逐个打开最多 300 个句柄；缓存 2 分钟，明显减少重复枚举。
 var servicesCache struct {
-	mu       sync.Mutex
-	at       time.Time
-	services []serviceEntry
-	err      error
+	mu        sync.Mutex
+	at        time.Time
+	services  []serviceEntry
+	truncated bool
+	err       error
 }
 
-func listServices(ctx context.Context) ([]serviceEntry, error) {
+func listServices(ctx context.Context) ([]serviceEntry, bool, error) {
 	servicesCache.mu.Lock()
 	defer servicesCache.mu.Unlock()
 
 	if !servicesCache.at.IsZero() && time.Since(servicesCache.at) < 2*time.Minute {
-		return servicesCache.services, servicesCache.err
+		return servicesCache.services, servicesCache.truncated, servicesCache.err
 	}
 
-	services, err := refreshServices(ctx)
+	services, truncated, err := refreshServices(ctx)
 	if err == nil {
 		servicesCache.at = time.Now()
 		servicesCache.services = services
+		servicesCache.truncated = truncated
 		servicesCache.err = nil
 	} else {
 		servicesCache.err = err
 	}
 
-	return services, err
+	return services, truncated, err
 }
 
-func refreshServices(ctx context.Context) ([]serviceEntry, error) {
+func refreshServices(ctx context.Context) ([]serviceEntry, bool, error) {
 	manager, err := mgr.Connect()
 	if err != nil {
-		return nil, fmt.Errorf("连接服务管理器失败: %w", err)
+		return nil, false, fmt.Errorf("连接服务管理器失败: %w", err)
 	}
 	defer manager.Disconnect()
 
 	names, err := manager.ListServices()
 	if err != nil {
-		return nil, fmt.Errorf("列出服务失败: %w", err)
+		return nil, false, fmt.Errorf("列出服务失败: %w", err)
 	}
 
+	truncated := len(names) > 300
 	services := make([]serviceEntry, 0, len(names))
 	for _, name := range names {
 		if len(services) >= 300 {
@@ -78,10 +81,14 @@ func refreshServices(ctx context.Context) ([]serviceEntry, error) {
 		services = append(services, entry)
 	}
 
-	return services, nil
+	return services, truncated, nil
 }
 
 func controlService(ctx context.Context, action, name string) (string, error) {
+	if err := validateServiceName(name); err != nil {
+		return "", err
+	}
+
 	manager, err := mgr.Connect()
 	if err != nil {
 		return "", fmt.Errorf("连接服务管理器失败: %w", err)
@@ -154,22 +161,33 @@ func waitState(ctx context.Context, service *mgr.Service, target svc.State, labe
 	return "", fmt.Errorf("等待服务进入 %s 状态超时", label)
 }
 
+func validateServiceName(name string) error {
+	if name == "" || len(name) > 255 {
+		return fmt.Errorf("非法的服务名")
+	}
+
+	for _, char := range name {
+		switch {
+		case char >= 'a' && char <= 'z':
+		case char >= 'A' && char <= 'Z':
+		case char >= '0' && char <= '9':
+		case char == '.', char == '_', char == '-', char == '$':
+		default:
+			return fmt.Errorf("服务名包含非法字符")
+		}
+	}
+
+	return nil
+}
+
 func stateName(state svc.State) string {
 	switch state {
-	case svc.Stopped:
-		return "inactive"
-	case svc.StartPending:
-		return "activating"
-	case svc.StopPending:
-		return "deactivating"
 	case svc.Running:
-		return "active"
-	case svc.ContinuePending:
-		return "activating"
-	case svc.PausePending:
-		return "deactivating"
+		return "running"
+	case svc.Stopped:
+		return "stopped"
 	case svc.Paused:
-		return "paused"
+		return "stopped"
 	default:
 		return "unknown"
 	}
