@@ -18,7 +18,6 @@ public sealed class ServerNodeConfiguration : IEntityTypeConfiguration<ServerNod
         entity.Property(x => x.Hostname).HasMaxLength(255);
         entity.Property(x => x.DisplayAddress).HasMaxLength(255);
         entity.Property(x => x.Tags).HasColumnType("jsonb").IsRequired();
-        entity.Property(x => x.AllowedRoots).HasColumnType("jsonb").IsRequired();
         entity.Property(x => x.ApprovalActions).HasColumnType("jsonb").IsRequired();
         entity.Property(x => x.Status).HasMaxLength(20).IsRequired();
 
@@ -73,6 +72,9 @@ public sealed class ServerAgentCertificateConfiguration
             .HasDatabaseName("ix_server_agent_certificates_serial");
         entity.HasIndex(x => x.ServerId)
             .HasDatabaseName("ix_server_agent_certificates_server_id");
+        entity.HasIndex(x => x.PreviousSerial)
+            .HasDatabaseName("ix_server_agent_certificates_previous_serial")
+            .HasFilter("previous_serial IS NOT NULL");
 
         entity.HasOne(x => x.Server)
             .WithMany()

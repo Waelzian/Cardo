@@ -41,7 +41,7 @@ public sealed class ServerContainerLogService(
         var lines = Math.Clamp(tail ?? 200, 1, 5000);
         var requestId = Guid.NewGuid().ToString("N");
 
-        var stream = hub.OpenStream(serverId, requestId, new ServerMessage
+        var stream = await hub.OpenStreamAsync(serverId, requestId, new ServerMessage
         {
             FetchContainerLogs = new FetchContainerLogs
             {
@@ -49,7 +49,7 @@ public sealed class ServerContainerLogService(
                 ContainerId = id,
                 TailLines = lines,
             },
-        });
+        }, cancellationToken);
 
         var text = new StringBuilder();
 

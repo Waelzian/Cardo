@@ -30,11 +30,14 @@ public sealed class AgentSessionDispatcher(
 
             case AgentMessage.PayloadOneofCase.CommandResult:
                 connection.CompletePending(message.CommandResult.CommandId, message);
-                await HandleCommandResultAsync(message.CommandResult, cancellationToken);
+                await HandleCommandResultAsync(connection.ServerId, message.CommandResult, cancellationToken);
                 break;
 
             case AgentMessage.PayloadOneofCase.ContainerLogs:
-                connection.DeliverToStream(message.ContainerLogs.RequestId, message);
+                await connection.DeliverToStreamAsync(
+                    message.ContainerLogs.RequestId,
+                    message,
+                    cancellationToken);
                 if (message.ContainerLogs.Eof)
                 {
                     connection.CompleteStream(message.ContainerLogs.RequestId);
@@ -43,11 +46,17 @@ public sealed class AgentSessionDispatcher(
                 break;
 
             case AgentMessage.PayloadOneofCase.TerminalOutput:
-                connection.DeliverToStream(message.TerminalOutput.SessionId, message);
+                await connection.DeliverToStreamAsync(
+                    message.TerminalOutput.SessionId,
+                    message,
+                    cancellationToken);
                 break;
 
             case AgentMessage.PayloadOneofCase.TerminalClosed:
-                connection.DeliverToStream(message.TerminalClosed.SessionId, message);
+                await connection.DeliverToStreamAsync(
+                    message.TerminalClosed.SessionId,
+                    message,
+                    cancellationToken);
                 connection.CompleteStream(message.TerminalClosed.SessionId);
                 break;
 
@@ -56,7 +65,10 @@ public sealed class AgentSessionDispatcher(
                 break;
 
             case AgentMessage.PayloadOneofCase.FileChunk:
-                connection.DeliverToStream(message.FileChunk.TransferId, message);
+                await connection.DeliverToStreamAsync(
+                    message.FileChunk.TransferId,
+                    message,
+                    cancellationToken);
                 if (message.FileChunk.Eof || !string.IsNullOrWhiteSpace(message.FileChunk.Error))
                 {
                     connection.CompleteStream(message.FileChunk.TransferId);
@@ -82,7 +94,8 @@ public sealed class AgentSessionDispatcher(
             hello.Capabilities.ToList());
 
         var readOnly = true;
-        IReadOnlyList<string> roots = [];
+        var filesEnabled = false;
+        var terminalEnabled = false;
 
         try
         {
@@ -95,7 +108,8 @@ public sealed class AgentSessionDispatcher(
             if (server is not null)
             {
                 readOnly = server.ReadOnly || server.Status != Data.Entities.ServerStatuses.Active;
-                roots = ServerCommandSupport.ReadList(server.AllowedRoots);
+                filesEnabled = server.FilesEnabled;
+                terminalEnabled = server.TerminalEnabled;
             }
         }
         catch (Exception ex)
@@ -103,15 +117,16 @@ public sealed class AgentSessionDispatcher(
             logger.LogWarning(ex, "读取服务器 {ServerId} 会话配置失败，按只读下发。", connection.ServerId);
         }
 
-        connection.Send(new ServerMessage
+        await connection.SendAsync(new ServerMessage
         {
             Ack = new SessionAck
             {
                 ServerTimeUnix = clock.UtcNow.ToUnixTimeSeconds(),
                 ReadOnly = readOnly,
-                AllowedRoots = { roots },
+                FilesEnabled = filesEnabled,
+                TerminalEnabled = terminalEnabled,
             },
-        });
+        }, cancellationToken);
 
         await using var commandScope = scopeFactory.CreateAsyncScope();
         var commands = commandScope.ServiceProvider.GetRequiredService<ServerCommandService>();
@@ -140,13 +155,16 @@ public sealed class AgentSessionDispatcher(
         }
     }
 
-    private async Task HandleCommandResultAsync(CommandResult result, CancellationToken cancellationToken)
+    private async Task HandleCommandResultAsync(
+        Guid serverId,
+        CommandResult result,
+        CancellationToken cancellationToken)
     {
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var commands = scope.ServiceProvider.GetRequiredService<ServerCommandService>();
-            await commands.HandleResultAsync(result, cancellationToken);
+            await commands.HandleResultAsync(serverId, result, cancellationToken);
         }
         catch (Exception ex)
         {

@@ -22,7 +22,8 @@ export interface Server {
   environmentId: string | null;
   tags: string[];
   readOnly: boolean;
-  allowedRoots: string[];
+  filesEnabled: boolean;
+  terminalEnabled: boolean;
   approvalActions: string[];
   status: ServerStatus;
   createdAt: string;
@@ -41,7 +42,8 @@ export interface ServerPayload {
   environmentId: string | null;
   tags: string[];
   readOnly: boolean;
-  allowedRoots: string[];
+  filesEnabled: boolean;
+  terminalEnabled: boolean;
   approvalActions: string[];
 }
 
@@ -100,6 +102,7 @@ export interface ServerFileList {
   serverId: string;
   path: string;
   entries: ServerFileEntry[];
+  truncated: boolean;
 }
 
 export interface ServerFileOpResult {
@@ -146,7 +149,7 @@ export interface ServerInventory {
   error: string | null;
 }
 
-export interface ServerCommand {
+export interface ServerCommandSummary {
   id: string;
   serverId: string;
   action: string;
@@ -162,9 +165,12 @@ export interface ServerCommand {
   startedAt: string | null;
   completedAt: string | null;
   exitCode: number | null;
+  reason: string | null;
+}
+
+export interface ServerCommand extends ServerCommandSummary {
   output: string | null;
   error: string | null;
-  reason: string | null;
 }
 
 export interface ServerContainerLogs {
@@ -187,6 +193,7 @@ export interface TerminalSession {
   bytesRecorded: number;
   recordingSha256: string | null;
   lastError: string | null;
+  closeReason: string | null;
 }
 
 export interface TerminalTicket {

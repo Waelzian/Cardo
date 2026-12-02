@@ -3,34 +3,61 @@ using Cardo.Shared.Abstractions;
 namespace Cardo.ServerControl.Infrastructure;
 
 /// <summary>
-/// 服务器文件路径策略。面板可能运行在与目标服务器不同的操作系统上，
-/// 因此只做跨平台的字符串规范化，最终逃逸判定由代理用 <c>filepath.EvalSymlinks</c> 兜底。
+/// 服务器文件路径策略。面板只做跨平台规范化与长度/形态校验；
+/// 是否允许访问由服务器能力开关决定，最终的符号链接逃逸判定由代理用
+/// <c>filepath.EvalSymlinks</c> 兜底。Windows 尾随空格/点等 Win32 解析差异在面板与代理双端拒绝。
 /// </summary>
 public static class ServerPathPolicy
 {
+    public const int MaxPathLength = 1024;
+
     public static string Normalize(string? path)
     {
         var value = (path ?? string.Empty).Trim();
+
         if (value.Length == 0 || value == "/" || value == ".")
         {
             return "/";
         }
 
+        if (value.Length > MaxPathLength)
+        {
+            throw BusinessErrorException.InvalidField(
+                "file_path_too_long",
+                "path",
+                $"路径长度不能超过 {MaxPathLength} 个字符。");
+        }
+
         var unified = value.Replace('\\', '/');
         var segments = unified.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        if (segments.Any(segment => segment is "." or ".."))
+
+        // 盘符前缀（C:）单独保留，其余段按逐段规则校验。
+        var drivePrefix = string.Empty;
+        var start = 1;
+
+        if (segments.Length > 0 && IsDrive(segments[0]))
         {
-            throw BusinessErrorException.Invalid(
-                "file_path_invalid",
-                "路径不允许包含相对目录片段。");
+            drivePrefix = segments[0].ToUpperInvariant();
+            start = 1;
+        }
+
+        for (var index = start; index < segments.Length; index++)
+        {
+            ValidateSegment(segments[index]);
+        }
+
+        if (drivePrefix.Length > 0)
+        {
+            var tail = segments[start..];
+            return tail.Length == 0 ? drivePrefix : drivePrefix + "/" + string.Join('/', tail);
         }
 
         var prefix = unified.StartsWith('/') ? "/" : string.Empty;
         return prefix + string.Join('/', segments);
     }
 
-    /// <summary>写操作路径必须非空，且不能是文件系统根或白名单根目录本身。</summary>
-    public static string RequireWritablePath(string? path, IReadOnlyList<string> roots)
+    /// <summary>写操作路径必须非空，且不能是文件系统根或盘符根。</summary>
+    public static string RequireWritablePath(string? path)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -42,69 +69,72 @@ public static class ServerPathPolicy
 
         var normalized = Normalize(path);
 
-        if (normalized == "/")
+        if (IsRoot(normalized))
         {
             throw BusinessErrorException.Invalid("file_path_invalid", "不允许对根目录执行写操作。");
         }
 
-        foreach (var root in roots)
-        {
-            if (Normalize(root) == normalized)
-            {
-                throw BusinessErrorException.Invalid(
-                    "file_path_invalid",
-                    "不允许对白名单根目录本身执行写操作。");
-            }
-        }
-
-        EnsureWritable(normalized, roots);
         return normalized;
     }
 
-    /// <summary>根目录为空时只允许读取；写操作必须配置白名单根目录。</summary>
-    public static void EnsureWritable(string path, IReadOnlyList<string> roots)
+    public static bool IsRoot(string normalized)
+        => normalized == "/" || (normalized.Length == 2 && IsDrive(normalized));
+
+    private static bool IsDrive(string segment)
+        => segment.Length == 2 && char.IsAsciiLetter(segment[0]) && segment[1] == ':';
+
+    /// <summary>
+    /// 拒绝 Win32 会重新解释的写法：尾随空格/点、段内冒号、保留设备名。
+    /// 这些在 Linux 上虽然合法，但路径会同时下发给代理，统一拒绝换来可预测的行为。
+    /// </summary>
+    private static void ValidateSegment(string segment)
     {
-        if (roots.Count == 0)
+        if (segment is "." or "..")
         {
             throw BusinessErrorException.Invalid(
-                "file_roots_not_configured",
-                "服务器未配置允许的根目录，禁止文件写操作。");
+                "file_path_invalid",
+                "路径不允许包含相对目录片段。");
         }
 
-        EnsureWithinRoots(path, roots);
+        if (segment.Length == 0)
+        {
+            return;
+        }
+
+        if (segment[^1] is ' ' or '.')
+        {
+            throw BusinessErrorException.Invalid(
+                "file_path_invalid",
+                "路径段不允许以空格或点结尾。");
+        }
+
+        if (segment.Contains(':'))
+        {
+            throw BusinessErrorException.Invalid(
+                "file_path_invalid",
+                "路径段不允许包含冒号。");
+        }
+
+        if (IsReservedDeviceName(segment))
+        {
+            throw BusinessErrorException.Invalid(
+                "file_path_invalid",
+                "路径不允许使用 Windows 保留设备名。");
+        }
     }
 
-    /// <summary>配置了根目录时读取同样受限；未配置时允许只读浏览。</summary>
-    public static void EnsureReadable(string path, IReadOnlyList<string> roots)
+    private static bool IsReservedDeviceName(string segment)
     {
-        if (roots.Count > 0)
+        var dot = segment.IndexOf('.');
+        var name = (dot >= 0 ? segment[..dot] : segment).TrimEnd(' ').ToUpperInvariant();
+
+        return name switch
         {
-            EnsureWithinRoots(path, roots);
-        }
-    }
-
-    public static void EnsureWithinRoots(string path, IReadOnlyList<string> roots)
-    {
-        var normalized = Normalize(path);
-
-        foreach (var root in roots)
-        {
-            var normalizedRoot = Normalize(root);
-            if (normalizedRoot == "/")
-            {
-                return;
-            }
-
-            var rootWithSlash = normalizedRoot.TrimEnd('/') + "/";
-            if (normalized == normalizedRoot
-                || normalized.StartsWith(rootWithSlash, StringComparison.Ordinal))
-            {
-                return;
-            }
-        }
-
-        throw BusinessErrorException.Invalid(
-            "file_path_outside_roots",
-            "路径不在服务器允许的根目录内。");
+            "CON" or "PRN" or "AUX" or "NUL" => true,
+            _ => name.Length == 4
+                 && (name.StartsWith("COM", StringComparison.Ordinal)
+                     || name.StartsWith("LPT", StringComparison.Ordinal))
+                 && char.IsAsciiDigit(name[3]),
+        };
     }
 }

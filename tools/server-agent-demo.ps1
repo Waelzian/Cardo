@@ -63,65 +63,71 @@ if ((Test-ContainerExists $containerName) -and -not $Recreate) {
     exit 0
 }
 
-Write-Host '=== 1/4 登录面板并准备服务器记录 ==='
-$session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
-. (Join-Path $PSScriptRoot 'lib\DevSession.ps1')
-Connect-CardoSession -Session $session -BaseUrl $BaseUrl -UserName $UserName -Password $Password | Out-Null
-
-function Invoke-Cardo {
-    param([string]$Method, [string]$Path, $Body)
-
-    $params = @{
-        Uri         = "$BaseUrl$Path"
-        Method      = $Method
-        WebSession  = $session
-        Headers     = @{ 'X-Requested-With' = 'cardo-console' }
-        ContentType = 'application/json'
-    }
-
-    if ($null -ne $Body) {
-        $params.Body = ($Body | ConvertTo-Json -Depth 8)
-    }
-
-    return Invoke-RestMethod @params
-}
-
-$servers = Invoke-Cardo GET '/api/servers'
-$server = $servers.items | Where-Object { $_.name -eq $ServerName } | Select-Object -First 1
-
-if (-not $server) {
-    $server = Invoke-Cardo POST '/api/servers' @{
-        name            = $ServerName
-        hostname        = $ServerName
-        displayAddress  = '127.0.0.1'
-        environmentId   = $null
-        tags            = @('demo', 'server')
-        readOnly        = $false
-        allowedRoots    = @('/srv/cardo-demo')
-        approvalActions = @('service.stop', 'container.stop')
-    }
-    Write-Host "已注册服务器 $ServerName（$($server.id)）"
+$sha = $ServerCertSha256
+if ($Token -and $sha) {
+    Write-Host '=== 1/4 使用传入的入网凭据（跳过面板登录） ==='
 }
 else {
-    Write-Host "复用服务器 $ServerName（$($server.id)）"
-}
+    Write-Host '=== 1/4 登录面板并准备服务器记录 ==='
+    $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+    . (Join-Path $PSScriptRoot 'lib\DevSession.ps1')
+    Connect-CardoSession -Session $session -BaseUrl $BaseUrl -UserName $UserName -Password $Password | Out-Null
 
-$sha = $ServerCertSha256
-if (-not $Token) {
-    Write-Host '签发一次性入网 token（需要 MFA 再认证）...'
-    try {
-        $issued = Invoke-Cardo POST "/api/servers/$($server.id)/enrollment-tokens"
-        $Token = $issued.token
-        if (-not $sha) {
-            $sha = $issued.serverCertificateSha256
+    function Invoke-Cardo {
+        param([string]$Method, [string]$Path, $Body)
+
+        $params = @{
+            Uri         = "$BaseUrl$Path"
+            Method      = $Method
+            WebSession  = $session
+            Headers     = @{ 'X-Requested-With' = 'cardo-console' }
+            ContentType = 'application/json'
         }
+
+        if ($null -ne $Body) {
+            $params.Body = ($Body | ConvertTo-Json -Depth 8)
+        }
+
+        return Invoke-RestMethod @params
     }
-    catch {
-        throw @"
+
+    $servers = Invoke-Cardo GET '/api/servers'
+    $server = $servers.items | Where-Object { $_.name -eq $ServerName } | Select-Object -First 1
+
+    if (-not $server) {
+        $server = Invoke-Cardo POST '/api/servers' @{
+            name            = $ServerName
+            hostname        = $ServerName
+            displayAddress  = '127.0.0.1'
+            environmentId   = $null
+            tags            = @('demo', 'server')
+            readOnly        = $false
+            filesEnabled    = $true
+            terminalEnabled = $true
+            approvalActions = @('service.stop', 'container.stop')
+        }
+        Write-Host "已注册服务器 $ServerName（$($server.id)）"
+    }
+    else {
+        Write-Host "复用服务器 $ServerName（$($server.id)）"
+    }
+
+    if (-not $Token) {
+        Write-Host '签发一次性入网 token（需要 MFA 再认证）...'
+        try {
+            $issued = Invoke-Cardo POST "/api/servers/$($server.id)/enrollment-tokens"
+            $Token = $issued.token
+            if (-not $sha) {
+                $sha = $issued.serverCertificateSha256
+            }
+        }
+        catch {
+            throw @"
 签发入网 token 失败：$($_.Exception.Message)
 该端点需要 MFA 再认证。请在面板 /servers 页面生成入网命令，然后重试：
   tools/server-agent-demo.ps1 -Token <token> -ServerCertSha256 <sha256>
 "@
+        }
     }
 }
 
@@ -168,8 +174,12 @@ finally {
 Write-Host "已生成 $linuxBinary"
 
 Write-Host '=== 3/4 创建受管演示容器 ==='
-& $podman volume create $agentVolume 2>$null | Out-Null
-& $podman volume create $dataVolume 2>$null | Out-Null
+# 卷已存在时 podman 会写 stderr；在 Stop 模式下会被当作终止错误，这里临时降级。
+$previousErrorAction = $ErrorActionPreference
+$ErrorActionPreference = 'SilentlyContinue'
+& $podman volume create $agentVolume | Out-Null
+& $podman volume create $dataVolume | Out-Null
+$ErrorActionPreference = $previousErrorAction
 if (Test-ContainerExists $containerName) {
     & $podman rm -f $containerName | Out-Null
 }
@@ -183,7 +193,7 @@ if (Test-ContainerExists $containerName) {
     -e "CARDO_SHA=$sha" `
     -e "CARDO_NAME=$ServerName" `
     $Image `
-    /bin/sh -c 'set -e; mkdir -p /srv/cardo-demo; if [ ! -f /var/lib/cardo-agent/agent.json ]; then /usr/local/bin/cardo-agent enroll --role server --panel "$CARDO_PANEL" --token "$CARDO_TOKEN" --name "$CARDO_NAME" --server-cert-sha256 "$CARDO_SHA" --data-dir /var/lib/cardo-agent; fi; exec /usr/local/bin/cardo-agent run --data-dir /var/lib/cardo-agent' | Out-Null
+    /bin/sh -c 'set -e; mkdir -p /srv/cardo-demo; chmod +x /usr/local/bin/cardo-agent; if [ ! -f /var/lib/cardo-agent/agent.json ]; then /usr/local/bin/cardo-agent enroll --role server --panel "$CARDO_PANEL" --token "$CARDO_TOKEN" --name "$CARDO_NAME" --server-cert-sha256 "$CARDO_SHA" --data-dir /var/lib/cardo-agent; fi; exec /usr/local/bin/cardo-agent run --data-dir /var/lib/cardo-agent' | Out-Null
 
 & $podman cp $linuxBinary "${containerName}:/usr/local/bin/cardo-agent"
 & $podman start $containerName | Out-Null

@@ -74,6 +74,12 @@ public sealed class ServerAgentCertificateService(
             return null;
         }
 
+        // 序列号之外再复核 SAN 归属，防止同 CA 签发的其他身份证书冒用记录。
+        if (!MatchesSubjectAlternativeName(certificate, record.ServerId))
+        {
+            return null;
+        }
+
         return await db.Servers.FirstOrDefaultAsync(
             x => x.Id == record.ServerId
                  && x.DeletedAt == null
@@ -134,6 +140,14 @@ public sealed class ServerAgentCertificateService(
             cancellationToken);
 
         return (signed.CertificatePem, await GetCaPemAsync(cancellationToken), signed.ExpiresAt);
+    }
+
+    private static bool MatchesSubjectAlternativeName(X509Certificate2 certificate, Guid serverId)
+    {
+        var expected = $"cardo:server-agent:{serverId}";
+        var actual = certificate.GetNameInfo(X509NameType.UrlName, false);
+
+        return string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task RevokeAsync(Guid serverId, CancellationToken cancellationToken)

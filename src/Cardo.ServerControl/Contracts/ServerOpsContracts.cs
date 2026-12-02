@@ -25,6 +25,51 @@ public sealed class ServerRecordingOptions
 
     /// <summary>WebSocket Origin 允许列表；同源总是允许。</summary>
     public string[] WebSocketAllowedOrigins { get; set; } = [];
+
+    /// <summary>单个代理连接的出站消息队列长度。</summary>
+    public int AgentOutboundCapacity { get; set; } = 64;
+
+    /// <summary>单个流式订阅的消息队列长度。</summary>
+    public int AgentStreamCapacity { get; set; } = 32;
+
+    /// <summary>流式消费者写入阻塞超过该秒数即中断该流。</summary>
+    public int AgentStreamStallSeconds { get; set; } = 10;
+
+    /// <summary>单次终端录制的字节上限；超限后停止录制并标记 truncated。</summary>
+    public long MaxRecordingBytes { get; set; } = 64L * 1024 * 1024;
+
+    /// <summary>每服务器并发终端会话上限。</summary>
+    public int MaxTerminalSessionsPerServer { get; set; } = 3;
+
+    /// <summary>每服务器并发上传/下载上限。</summary>
+    public int MaxConcurrentTransfersPerServer { get; set; } = 4;
+
+    /// <summary>命令 running 状态的最长存活时间（秒），超时由对账任务收敛。</summary>
+    public int CommandRunningTimeoutSeconds { get; set; } = 300;
+
+    /// <summary>传输 pending 状态的最长存活时间（秒）。</summary>
+    public int TransferPendingTimeoutSeconds { get; set; } = 1800;
+
+    /// <summary>文件浏览是否写审计。</summary>
+    public bool AuditFileBrowsing { get; set; } = true;
+}
+
+/// <summary>台账保留策略，绑定 <c>Server:Retention</c> 配置节。</summary>
+public sealed class ServerRetentionOptions
+{
+    public const string SectionName = "Server:Retention";
+
+    /// <summary>命令台账保留天数。</summary>
+    public int CommandDays { get; set; } = 180;
+
+    /// <summary>文件传输与终端会话台账保留天数。</summary>
+    public int TransferDays { get; set; } = 90;
+
+    /// <summary>清理任务间隔（分钟）。</summary>
+    public int IntervalMinutes { get; set; } = 60;
+
+    /// <summary>只记录待删除数量而不真正删除；验收后再切为 false。</summary>
+    public bool DryRun { get; set; } = true;
 }
 
 public sealed record ServerServiceInfo(
@@ -53,6 +98,25 @@ public sealed record CreateServerCommandRequest(string Action, string Target, st
 
 public sealed record ServerCommandDecisionRequest(string? Reason);
 
+/// <summary>命令列表项；不返回 Output/Error，避免轮询载荷放大。</summary>
+public sealed record ServerCommandSummaryResponse(
+    Guid Id,
+    Guid ServerId,
+    string Action,
+    string Target,
+    string Status,
+    bool ApprovalRequired,
+    Guid? RequestedByUserId,
+    string? RequestedByName,
+    DateTimeOffset RequestedAt,
+    Guid? ApprovedByUserId,
+    string? ApprovedByName,
+    DateTimeOffset? ApprovedAt,
+    DateTimeOffset? StartedAt,
+    DateTimeOffset? CompletedAt,
+    int? ExitCode,
+    string? Reason);
+
 public sealed record ServerCommandResponse(
     Guid Id,
     Guid ServerId,
@@ -73,6 +137,6 @@ public sealed record ServerCommandResponse(
     string? Error,
     string? Reason);
 
-public sealed record ServerCommandListResponse(IReadOnlyList<ServerCommandResponse> Items);
+public sealed record ServerCommandListResponse(IReadOnlyList<ServerCommandSummaryResponse> Items);
 
 public sealed record ServerContainerLogsResponse(string ContainerId, int TailLines, string Text);

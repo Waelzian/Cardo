@@ -11,10 +11,7 @@ namespace Cardo.ServerControl.Services;
 /// <summary>全局概览中的服务器摘要：总数、在线数、离线数与待审批数。</summary>
 public sealed class ServerOverviewProvider(
     CardoDbContext db,
-    ServerAgentRuntimeStore runtime,
-    IOptions<ServerOptions> options,
-    IClock clock)
-    : IServerOverviewProvider
+    ServerAgentRuntimeStore runtime) : IServerOverviewProvider
 {
     public async Task<ServerOverviewSummary> GetAsync(CancellationToken cancellationToken)
     {
@@ -25,11 +22,9 @@ public sealed class ServerOverviewProvider(
             .ToListAsync(cancellationToken);
 
         var agents = await runtime.GetManyAsync(ids, cancellationToken);
-        var offlineAfter = clock.UtcNow.AddSeconds(-options.Value.OfflineAfterSeconds);
 
         var online = ids.Count(id
-            => agents.TryGetValue(id, out var agent)
-               && agent.LastHeartbeatAt >= offlineAfter);
+            => agents.TryGetValue(id, out var agent) && agent.IsOnline);
 
         var pendingApprovals = await db.ServerCommands
             .CountAsync(x => x.Status == ServerCommandStatuses.PendingApproval, cancellationToken);

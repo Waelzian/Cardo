@@ -17,6 +17,7 @@ namespace Cardo.ServerControl.Endpoints;
 /// <summary>Web 终端：ticket 签发、WebSocket 桥接、会话列表与录制回放。</summary>
 public static class ServerTerminalEndpoints
 {
+    private const string TicketProtocolPrefix = "cardo-ticket.";
     private static readonly string Read = PermissionPolicies.For(CardoPermissions.ServersRead);
     private static readonly string Terminal = PermissionPolicies.For(CardoPermissions.ServersTerminal);
 
@@ -58,11 +59,22 @@ public static class ServerTerminalEndpoints
     private static async Task<IResult> GetRecordingAsync(
         Guid id,
         Guid sid,
+        HttpContext context,
         TerminalSessionService terminals,
         CancellationToken cancellationToken)
     {
-        var (_, content) = await terminals.GetRecordingAsync(id, sid, cancellationToken);
-        return Results.File(content, "application/x-asciicast", $"{sid:N}.cast");
+        var (_, file) = await terminals.GetRecordingAsync(
+            id,
+            sid,
+            ActorContext.From(context),
+            cancellationToken);
+
+        return Results.File(
+            file.FullName,
+            "application/x-asciicast",
+            $"{sid:N}.cast",
+            enableRangeProcessing: true,
+            lastModified: file.LastWriteTimeUtc);
     }
 
     private static async Task WebSocketAsync(
@@ -81,7 +93,11 @@ public static class ServerTerminalEndpoints
             return;
         }
 
-        var value = tickets.Consume(ticket);
+        // 浏览器 WebSocket 不能自定义 header，ticket 走子协议避免进入访问日志。
+        var protocol = context.WebSockets.WebSocketRequestedProtocols
+            .FirstOrDefault(item => item.StartsWith(TicketProtocolPrefix, StringComparison.Ordinal));
+
+        var value = tickets.Consume(ticket ?? protocol?[TicketProtocolPrefix.Length..]);
         if (value is null || value.ServerId != id || value.SessionId != sid)
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -120,7 +136,7 @@ public static class ServerTerminalEndpoints
             return;
         }
 
-        await bridge.RunAsync(context, session, context.RequestAborted);
+        await bridge.RunAsync(context, session, protocol, context.RequestAborted);
     }
 
     private static bool IsOriginAllowed(HttpContext context, ServerRecordingOptions options)

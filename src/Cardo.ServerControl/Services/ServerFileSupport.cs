@@ -18,20 +18,17 @@ internal static class ServerFileSupport
                cancellationToken)
            ?? throw BusinessErrorException.NotFound("服务器");
 
-    public static IReadOnlyList<string> ReadRoots(ServerNode server)
+    /// <summary>文件能力必须显式开启；未开启时面板与代理都拒绝访问。</summary>
+    public static void EnsureFilesEnabled(ServerNode server)
     {
-        if (string.IsNullOrWhiteSpace(server.AllowedRoots))
+        if (!server.FilesEnabled)
         {
-            return [];
+            throw new BusinessErrorException(403, "files_disabled", "服务器未开启文件管理能力。");
         }
 
-        try
+        if (server.Status != ServerStatuses.Active)
         {
-            return JsonSerializer.Deserialize<string[]>(server.AllowedRoots) ?? [];
-        }
-        catch (JsonException)
-        {
-            return [];
+            throw BusinessErrorException.Invalid("server_disabled", "服务器已停用，禁止文件操作。");
         }
     }
 
@@ -42,10 +39,7 @@ internal static class ServerFileSupport
             throw BusinessErrorException.Invalid("server_read_only", "服务器处于只读模式，禁止文件写操作。");
         }
 
-        if (server.Status != ServerStatuses.Active)
-        {
-            throw BusinessErrorException.Invalid("server_disabled", "服务器已停用，禁止文件操作。");
-        }
+        EnsureFilesEnabled(server);
     }
 
     public static string Hex(byte[] value) => Convert.ToHexString(value).ToLowerInvariant();

@@ -24,6 +24,9 @@ public sealed class AgentCaService(
 
     private readonly IDataProtector _protector = dataProtection.CreateProtector(ProtectorPurpose);
 
+    // 进程内串行化首次建 CA；多实例并发由唯一键兜底。
+    private static readonly SemaphoreSlim CaLock = new(1, 1);
+
     public async Task<GatewayAgentCa> EnsureCaAsync(CancellationToken cancellationToken)
     {
         var ca = await db.GatewayAgentCas.FirstOrDefaultAsync(
@@ -35,35 +38,66 @@ public sealed class AgentCaService(
             return ca;
         }
 
-        var now = clock.UtcNow;
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var request = new CertificateRequest(
-            "CN=Cardo Gateway Agent CA",
-            key,
-            HashAlgorithmName.SHA256);
+        await CaLock.WaitAsync(cancellationToken);
 
-        request.CertificateExtensions.Add(
-            new X509BasicConstraintsExtension(true, false, 0, true));
-        request.CertificateExtensions.Add(
-            new X509KeyUsageExtension(
-                X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign,
-                true));
-        request.CertificateExtensions.Add(
-            new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
-
-        using var certificate = request.CreateSelfSigned(now.AddDays(-1), now.AddYears(10));
-
-        ca = new GatewayAgentCa
+        try
         {
-            Id = GatewayAgentCa.SingletonId,
-            CertificatePem = certificate.ExportCertificatePem(),
-            PrivateKeyCiphertext = _protector.Protect(key.ExportPkcs8PrivateKeyPem()),
-            CreatedAt = now,
-        };
+            ca = await db.GatewayAgentCas.FirstOrDefaultAsync(
+                x => x.Id == GatewayAgentCa.SingletonId,
+                cancellationToken);
 
-        db.GatewayAgentCas.Add(ca);
-        await db.SaveChangesAsync(cancellationToken);
-        return ca;
+            if (ca is not null)
+            {
+                return ca;
+            }
+
+            var now = clock.UtcNow;
+            using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var request = new CertificateRequest(
+                "CN=Cardo Gateway Agent CA",
+                key,
+                HashAlgorithmName.SHA256);
+
+            request.CertificateExtensions.Add(
+                new X509BasicConstraintsExtension(true, false, 0, true));
+            request.CertificateExtensions.Add(
+                new X509KeyUsageExtension(
+                    X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign,
+                    true));
+            request.CertificateExtensions.Add(
+                new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
+
+            using var certificate = request.CreateSelfSigned(now.AddDays(-1), now.AddYears(10));
+
+            ca = new GatewayAgentCa
+            {
+                Id = GatewayAgentCa.SingletonId,
+                CertificatePem = certificate.ExportCertificatePem(),
+                PrivateKeyCiphertext = _protector.Protect(key.ExportPkcs8PrivateKeyPem()),
+                CreatedAt = now,
+            };
+
+            db.GatewayAgentCas.Add(ca);
+
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                return ca;
+            }
+            catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, out _))
+            {
+                // 另一个实例已抢先创建：丢弃本地实体并重读。
+                db.Entry(ca).State = EntityState.Detached;
+
+                return await db.GatewayAgentCas
+                    .AsNoTracking()
+                    .FirstAsync(x => x.Id == GatewayAgentCa.SingletonId, cancellationToken);
+            }
+        }
+        finally
+        {
+            CaLock.Release();
+        }
     }
 
     /// <summary>用共享 CA 签发客户端证书；SAN 由调用方按身份类型传入。</summary>

@@ -48,17 +48,22 @@ public sealed class ServerEnrollmentService(
             CreatedAt = now,
         });
 
-        await db.SaveChangesAsync(cancellationToken);
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await db.SaveChangesAsync(cancellationToken);
 
-        await audit.WriteAsync(
-            "server.enrollment_token_created",
-            actor.Id,
-            actor.Name,
-            "server",
-            server.Id.ToString(),
-            JsonSerializer.Serialize(new { expiresAt }),
-            actor.IpAddress,
-            cancellationToken);
+            await audit.WriteAsync(
+                "server.enrollment_token_created",
+                actor.Id,
+                actor.Name,
+                "server",
+                server.Id.ToString(),
+                JsonSerializer.Serialize(new { expiresAt }),
+                actor.IpAddress,
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+        }
 
         return new ServerEnrollmentTokenResponse(
             token,
@@ -81,8 +86,33 @@ public sealed class ServerEnrollmentService(
         var hash = AgentCaService.HashToken(token);
         var now = clock.UtcNow;
 
+        // 先校验服务器状态，再消费 token；服务器已禁用时不能把 token 白白烧掉。
+        var candidate = await db.ServerEnrollmentTokens
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.TokenHash == hash, cancellationToken);
+
+        if (candidate is null || candidate.UsedAt is not null || candidate.ExpiresAt <= now)
+        {
+            throw BusinessErrorException.Invalid(
+                "server_enrollment_invalid",
+                "入网 token 无效、已使用或已过期。");
+        }
+
+        var server = await db.Servers
+                         .AsNoTracking()
+                         .FirstOrDefaultAsync(
+                             x => x.Id == candidate.ServerId
+                                  && x.DeletedAt == null
+                                  && x.Status == ServerStatuses.Active,
+                             cancellationToken)
+                     ?? throw BusinessErrorException.Invalid(
+                         "server_enrollment_invalid",
+                         "服务器不存在或已禁用。");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
         var consumed = await db.ServerEnrollmentTokens
-            .Where(x => x.TokenHash == hash && x.UsedAt == null && x.ExpiresAt > now)
+            .Where(x => x.Id == candidate.Id && x.UsedAt == null && x.ExpiresAt > now)
             .ExecuteUpdateAsync(
                 setters => setters.SetProperty(x => x.UsedAt, now),
                 cancellationToken);
@@ -93,20 +123,6 @@ public sealed class ServerEnrollmentService(
                 "server_enrollment_invalid",
                 "入网 token 无效、已使用或已过期。");
         }
-
-        var row = await db.ServerEnrollmentTokens
-                      .AsNoTracking()
-                      .FirstAsync(x => x.TokenHash == hash, cancellationToken);
-
-        var server = await db.Servers
-                         .FirstOrDefaultAsync(
-                             x => x.Id == row.ServerId
-                                  && x.DeletedAt == null
-                                  && x.Status == ServerStatuses.Active,
-                             cancellationToken)
-                     ?? throw BusinessErrorException.Invalid(
-                         "server_enrollment_invalid",
-                         "服务器不存在或已禁用。");
 
         var signed = await certificates.SignAsync(server.Id, request.CsrPem, cancellationToken);
 
@@ -119,11 +135,16 @@ public sealed class ServerEnrollmentService(
             ExpiresAt = signed.ExpiresAt,
         });
 
+        // token 一次性使用，成功消费后直接删除，避免过期行堆积。
+        await db.ServerEnrollmentTokens
+            .Where(x => x.Id == candidate.Id)
+            .ExecuteDeleteAsync(cancellationToken);
+
         await db.SaveChangesAsync(cancellationToken);
 
         await audit.WriteAsync(
             "server.agent.enrolled",
-            row.CreatedByUserId,
+            candidate.CreatedByUserId,
             "server-agent",
             "server",
             server.Id.ToString(),
@@ -137,6 +158,8 @@ public sealed class ServerEnrollmentService(
             null,
             cancellationToken);
 
+        await transaction.CommitAsync(cancellationToken);
+
         return new ServerEnrollmentResponse(
             server.Id,
             signed.CertificatePem,
@@ -147,18 +170,25 @@ public sealed class ServerEnrollmentService(
     public async Task RevokeAsync(Guid id, Actor actor, CancellationToken cancellationToken)
     {
         var server = await GetEntityAsync(id, cancellationToken);
-        await certificates.RevokeAsync(id, cancellationToken);
-        await runtime.MarkOfflineAsync(id, "certificate revoked", cancellationToken);
 
-        await audit.WriteAsync(
-            "server.agent.revoked",
-            actor.Id,
-            actor.Name,
-            "server",
-            server.Id.ToString(),
-            JsonSerializer.Serialize(new { server.Name }),
-            actor.IpAddress,
-            cancellationToken);
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await certificates.RevokeAsync(id, cancellationToken);
+
+            await audit.WriteAsync(
+                "server.agent.revoked",
+                actor.Id,
+                actor.Name,
+                "server",
+                server.Id.ToString(),
+                JsonSerializer.Serialize(new { server.Name }),
+                actor.IpAddress,
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        await runtime.MarkOfflineAsync(id, "certificate revoked", cancellationToken);
     }
 
     private async Task<ServerNode> GetEntityAsync(Guid id, CancellationToken cancellationToken)

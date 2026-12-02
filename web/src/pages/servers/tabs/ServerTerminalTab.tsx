@@ -12,7 +12,7 @@ import { hasPermission } from "@/lib/permissions";
 import { isOnline } from "../serverFormat";
 import { TerminalView } from "../TerminalView";
 
-type Active = { url: string; sessionId: string };
+type Active = { url: string; ticket: string; sessionId: string };
 
 export function ServerTerminalTab({ server }: { server: Server }) {
   const { t } = useI18n();
@@ -25,7 +25,11 @@ export function ServerTerminalTab({ server }: { server: Server }) {
   const start = useMutation({
     mutationFn: () => serversApi.createTerminalSession(server.id, 120, 32),
     onSuccess: (ticket) => {
-      setActive({ url: webSocketUrl(ticket.webSocketUrl), sessionId: ticket.sessionId });
+      setActive({
+        url: webSocketUrl(ticket.webSocketUrl),
+        ticket: ticket.ticket,
+        sessionId: ticket.sessionId,
+      });
       queryClient.invalidateQueries({ queryKey: ["server-sessions", server.id] });
     },
     onError: (error) => notify("error", errorMessage(error)),
@@ -39,6 +43,10 @@ export function ServerTerminalTab({ server }: { server: Server }) {
 
   if (!canTerminal) {
     return <EmptyState title={t("servers.terminal.noPermission")} />;
+  }
+
+  if (!server.terminalEnabled) {
+    return <EmptyState title={t("servers.terminal.disabled")} description={t("servers.terminal.disabledHint")} />;
   }
 
   if (server.readOnly) {
@@ -60,7 +68,7 @@ export function ServerTerminalTab({ server }: { server: Server }) {
             {t("servers.terminal.disconnect")}
           </Button>
         </div>
-        <TerminalView key={active.sessionId} url={active.url} onClose={handleClosed} />
+        <TerminalView key={active.sessionId} url={active.url} ticket={active.ticket} onClose={handleClosed} />
       </div>
     );
   }

@@ -4207,6 +4207,10 @@ namespace Cardo.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_server_agent_certificates");
 
+                    b.HasIndex("PreviousSerial")
+                        .HasDatabaseName("ix_server_agent_certificates_previous_serial")
+                        .HasFilter("previous_serial IS NOT NULL");
+
                     b.HasIndex("Serial")
                         .HasDatabaseName("ix_server_agent_certificates_serial");
 
@@ -4257,6 +4261,11 @@ namespace Cardo.Data.Migrations
                     b.Property<int?>("ExitCode")
                         .HasColumnType("integer")
                         .HasColumnName("exit_code");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("idempotency_key");
 
                     b.Property<string>("Output")
                         .HasColumnType("text")
@@ -4314,6 +4323,11 @@ namespace Cardo.Data.Migrations
 
                     b.HasIndex("Status")
                         .HasDatabaseName("ix_server_commands_status");
+
+                    b.HasIndex("ServerId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_server_commands_server_id_idempotency_key")
+                        .HasFilter("idempotency_key IS NOT NULL");
 
                     b.HasIndex("ServerId", "RequestedAt")
                         .IsDescending(false, true)
@@ -4449,6 +4463,8 @@ namespace Cardo.Data.Migrations
                     b.ToTable("file_transfers", "server", t =>
                         {
                             t.HasCheckConstraint("ck_server_file_transfers_direction", "direction IN ('upload', 'download', 'operation')");
+
+                            t.HasCheckConstraint("ck_server_file_transfers_status", "status IN ('pending', 'succeeded', 'failed')");
                         });
                 });
 
@@ -4458,11 +4474,6 @@ namespace Cardo.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
-
-                    b.Property<string>("AllowedRoots")
-                        .IsRequired()
-                        .HasColumnType("jsonb")
-                        .HasColumnName("allowed_roots");
 
                     b.Property<string>("ApprovalActions")
                         .IsRequired()
@@ -4485,6 +4496,10 @@ namespace Cardo.Data.Migrations
                     b.Property<Guid?>("EnvironmentId")
                         .HasColumnType("uuid")
                         .HasColumnName("environment_id");
+
+                    b.Property<bool>("FilesEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("files_enabled");
 
                     b.Property<string>("Hostname")
                         .HasMaxLength(255)
@@ -4511,6 +4526,10 @@ namespace Cardo.Data.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("tags");
+
+                    b.Property<bool>("TerminalEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("terminal_enabled");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -4552,6 +4571,11 @@ namespace Cardo.Data.Migrations
                     b.Property<long>("BytesRecorded")
                         .HasColumnType("bigint")
                         .HasColumnName("bytes_recorded");
+
+                    b.Property<string>("CloseReason")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("close_reason");
 
                     b.Property<int>("Cols")
                         .HasColumnType("integer")

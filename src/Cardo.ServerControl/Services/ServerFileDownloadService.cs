@@ -14,10 +14,14 @@ using static Cardo.ServerControl.Services.ServerFileSupport;
 
 namespace Cardo.ServerControl.Services;
 
-/// <summary>流式分块下载：边转发边校验代理返回的 SHA-256 与总长度。</summary>
+/// <summary>
+/// 流式分块下载：每块直接写入响应的 <see cref="PipeWriter"/>，形成端到端背压；
+/// 首块携带文件总长并设置 <c>Content-Length</c>，校验失败时中断连接而不是返回 200 + 截断内容。
+/// </summary>
 public sealed class ServerFileDownloadService(
     CardoDbContext db,
     ServerAgentSessionHub hub,
+    ServerConcurrencyLimiter limiter,
     AuditEventWriter audit,
     IClock clock,
     IOptions<ServerRecordingOptions> options,
@@ -31,8 +35,11 @@ public sealed class ServerFileDownloadService(
         CancellationToken cancellationToken)
     {
         var server = await RequireServerAsync(db, serverId, cancellationToken);
+        EnsureFilesEnabled(server);
+
         var normalized = ServerPathPolicy.Normalize(path);
-        ServerPathPolicy.EnsureReadable(normalized, ReadRoots(server));
+
+        using var lease = await limiter.AcquireTransferAsync(serverId, cancellationToken);
 
         var transfer = new ServerFileTransfer
         {
@@ -51,7 +58,7 @@ public sealed class ServerFileDownloadService(
 
         var transferId = transfer.Id.ToString("N");
         var chunkSize = Math.Clamp(options.Value.FileChunkBytes, 16 * 1024, 1024 * 1024);
-        var stream = hub.OpenStream(serverId, transferId, new ServerMessage
+        var stream = await hub.OpenStreamAsync(serverId, transferId, new ServerMessage
         {
             FileDownloadRequest = new FileDownloadRequest
             {
@@ -59,7 +66,7 @@ public sealed class ServerFileDownloadService(
                 Path = normalized,
                 ChunkSize = chunkSize,
             },
-        });
+        }, cancellationToken);
 
         var started = false;
         var failure = (string?)null;
@@ -68,6 +75,7 @@ public sealed class ServerFileDownloadService(
         long total = 0;
         var agentSha = (string?)null;
         long agentTotal = -1;
+        long? contentLength = null;
 
         try
         {
@@ -84,27 +92,23 @@ public sealed class ServerFileDownloadService(
                     throw new BusinessErrorException(502, "agent_file_error", chunk.Error);
                 }
 
+                if (!started)
+                {
+                    contentLength = chunk.FileSize > 0 ? chunk.FileSize : null;
+                    ApplyHeaders(context.Response, normalized, contentLength);
+                    started = true;
+                }
+
                 if (chunk.Data.Length > 0)
                 {
-                    if (!started)
-                    {
-                        ApplyHeaders(context.Response, normalized);
-                        started = true;
-                    }
-
-                    await context.Response.Body.WriteAsync(chunk.Data.Memory, cancellationToken);
+                    await context.Response.BodyWriter.WriteAsync(chunk.Data.Memory, cancellationToken);
+                    await context.Response.BodyWriter.FlushAsync(cancellationToken);
                     hash.AppendData(chunk.Data.Span);
                     total += chunk.Data.Length;
                 }
 
                 if (chunk.Eof)
                 {
-                    if (!started)
-                    {
-                        ApplyHeaders(context.Response, normalized);
-                        started = true;
-                    }
-
                     agentSha = chunk.Sha256;
                     agentTotal = chunk.TotalBytes;
                     break;
@@ -129,17 +133,14 @@ public sealed class ServerFileDownloadService(
                 : ServerFileTransferStatuses.Failed;
             transfer.CompletedAt = clock.UtcNow;
             transfer.Error = failure;
-            await db.SaveChangesAsync(CancellationToken.None);
 
-            await audit.WriteAsync(
-                verified ? "server.file.download" : "server.file.download_failed",
-                actor.Id,
-                actor.Name,
-                "server",
-                serverId.ToString(),
-                JsonSerializer.Serialize(new { transfer.Id, normalized, total, computed, failure }),
-                actor.IpAddress,
-                CancellationToken.None);
+            await CompleteAsync(transfer, verified, actor, normalized, total, computed, failure);
+
+            if (!verified && started)
+            {
+                logger.LogWarning("下载 {Path} 校验失败，已中断响应。", normalized);
+                context.Abort();
+            }
         }
         catch (Exception ex)
         {
@@ -157,6 +158,23 @@ public sealed class ServerFileDownloadService(
                 logger.LogWarning(saveError, "记录下载失败状态时出错。");
             }
 
+            try
+            {
+                await audit.WriteAsync(
+                    "server.file.download_failed",
+                    actor.Id,
+                    actor.Name,
+                    "server",
+                    serverId.ToString(),
+                    JsonSerializer.Serialize(new { transfer.Id, path = normalized, total, error = ex.Message }),
+                    actor.IpAddress,
+                    CancellationToken.None);
+            }
+            catch (Exception auditError)
+            {
+                logger.LogWarning(auditError, "记录下载失败审计时出错。");
+            }
+
             if (started)
             {
                 logger.LogWarning(ex, "下载 {Path} 中断，已终止响应。", normalized);
@@ -172,12 +190,44 @@ public sealed class ServerFileDownloadService(
         }
     }
 
-    private static void ApplyHeaders(HttpResponse response, string path)
+    private async Task CompleteAsync(
+        ServerFileTransfer transfer,
+        bool verified,
+        Actor actor,
+        string path,
+        long total,
+        string sha256,
+        string? failure,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+
+        await audit.WriteAsync(
+            verified ? "server.file.download" : "server.file.download_failed",
+            actor.Id,
+            actor.Name,
+            "server",
+            transfer.ServerId.ToString(),
+            JsonSerializer.Serialize(new { transfer.Id, path, total, sha256, failure }),
+            actor.IpAddress,
+            cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static void ApplyHeaders(HttpResponse response, string path, long? contentLength)
     {
         var name = FileName(path);
         var ascii = new string(name.Select(c => c is >= (char)32 and < (char)127 && c != '"' ? c : '_').ToArray());
 
         response.ContentType = "application/octet-stream";
+
+        if (contentLength is { } length)
+        {
+            response.ContentLength = length;
+        }
+
         response.Headers.ContentDisposition =
             $"attachment; filename=\"{ascii}\"; filename*=UTF-8''{Uri.EscapeDataString(name)}";
     }

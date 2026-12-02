@@ -30,8 +30,11 @@ public sealed class ServerNode
     /// <summary>只读服务器禁止执行变更类操作。</summary>
     public bool ReadOnly { get; set; }
 
-    /// <summary>允许访问的根目录 JSON 数组，供 M3-B 文件能力使用。</summary>
-    public string AllowedRoots { get; set; } = "[]";
+    /// <summary>是否启用文件管理能力；关闭时面板与代理都拒绝文件访问。</summary>
+    public bool FilesEnabled { get; set; }
+
+    /// <summary>是否启用终端能力；关闭时面板与代理都拒绝打开终端。</summary>
+    public bool TerminalEnabled { get; set; }
 
     /// <summary>需要审批的动作 JSON 数组，供 M3-B 命令审批使用。</summary>
     public string ApprovalActions { get; set; } = "[]";

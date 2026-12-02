@@ -10,10 +10,12 @@ import (
 	"encoding/pem"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 
 	"cardo-agent/internal/agent"
@@ -51,13 +53,15 @@ func main() {
 
 func usage() {
 	fmt.Println("cardo-agent enroll|run|version")
-	fmt.Println("  enroll --role gateway|server --panel <url> --token <token> [--name <name>]")
+	fmt.Println("  enroll --role gateway|server --panel <url> [--token <token>|--token-stdin] [--name <name>]")
+	fmt.Println("  也可用环境变量 CARDO_ENROLL_TOKEN 提供 token，避免出现在进程列表与 shell 历史中。")
 }
 
 func enroll(args []string) error {
 	flags := flag.NewFlagSet("enroll", flag.ExitOnError)
 	panel := flags.String("panel", "", "面板代理地址，例如 https://127.0.0.1:5443")
-	token := flags.String("token", "", "一次性入网 token")
+	token := flags.String("token", os.Getenv("CARDO_ENROLL_TOKEN"), "一次性入网 token（也可用 CARDO_ENROLL_TOKEN）")
+	tokenStdin := flags.Bool("token-stdin", false, "从标准输入读取一次性入网 token")
 	name := flags.String("name", "", "代理名称")
 	role := flags.String("role", config.RoleGateway, "代理角色：gateway 或 server")
 	fingerprint := flags.String("server-cert-sha256", "", "面板代理证书 SHA-256 指纹")
@@ -66,8 +70,16 @@ func enroll(args []string) error {
 	podmanPath := flags.String("podman", "", "podman 可执行文件路径")
 	_ = flags.Parse(args)
 
+	if *tokenStdin {
+		payload, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			return fmt.Errorf("读取标准输入失败: %w", err)
+		}
+		*token = strings.TrimSpace(string(payload))
+	}
+
 	if *panel == "" || *token == "" {
-		return fmt.Errorf("--panel、--token 必填")
+		return fmt.Errorf("--panel 与 token（--token / --token-stdin / CARDO_ENROLL_TOKEN）必填")
 	}
 	if *role != config.RoleGateway && *role != config.RoleServer {
 		return fmt.Errorf("--role 只能是 gateway 或 server")

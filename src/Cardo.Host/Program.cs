@@ -371,18 +371,32 @@ static async Task ApplyMigrationsAsync(WebApplication app)
 
     try
     {
-        await db.Database.MigrateAsync();
-        logger.LogInformation("数据库迁移检查完成。");
+        // 多实例同时启动时用咨询锁串行化迁移，避免并发 CREATE TABLE 互相冲突。
+        await db.Database.OpenConnectionAsync();
+
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_lock(hashtext('cardo.schema.migrations'))");
+
+            try
+            {
+                await db.Database.MigrateAsync();
+                logger.LogInformation("数据库迁移检查完成。");
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_unlock(hashtext('cardo.schema.migrations'))");
+            }
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
     }
     catch (Exception ex)
     {
-        if (app.Environment.IsDevelopment())
-        {
-            logger.LogWarning(ex, "数据库迁移失败，开发环境以未初始化状态启动。");
-            return;
-        }
-
-        logger.LogCritical(ex, "数据库迁移失败，非开发环境拒绝带病启动。");
+        // 迁移失败一律显式告警并拒绝带病启动，避免端点全部 500 的“假启动”。
+        logger.LogCritical(ex, "数据库迁移失败。");
         throw;
     }
 }

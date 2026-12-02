@@ -100,7 +100,10 @@ message SessionHello {
 message SessionAck {
   int64 server_time_unix = 1;
   bool read_only = 2;
-  repeated string allowed_roots = 3;
+  reserved 3;
+  reserved "allowed_roots";
+  bool files_enabled = 4;
+  bool terminal_enabled = 5;
 }
 
 message RefreshInventory {
@@ -215,6 +218,7 @@ message FileListResult {
   string path = 2;
   repeated FileEntry entries = 3;
   string error = 4;
+  bool truncated = 5;
 }
 
 message FileDownloadRequest {
@@ -231,6 +235,7 @@ message FileChunk {
   string sha256 = 5;
   int64 total_bytes = 6;
   string error = 7;
+  int64 file_size = 8;
 }
 
 message FileUploadChunk {
@@ -240,6 +245,7 @@ message FileUploadChunk {
   bool eof = 4;
   string path = 5;
   string expected_sha256 = 6;
+  bool overwrite = 7;
 }
 
 message FileOpRequest {

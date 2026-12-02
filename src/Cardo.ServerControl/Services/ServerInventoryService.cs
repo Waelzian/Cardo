@@ -2,6 +2,7 @@ using System.Text.Json;
 using Cardo.Agent.V1;
 using Cardo.Data;
 using Cardo.ServerControl.Contracts;
+using Cardo.ServerControl.Infrastructure;
 using Cardo.ServerControl.Stores;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
@@ -108,7 +109,7 @@ public sealed class ServerInventoryService(
         return new ServerInventoryResponse(
             serverId,
             hub.IsOnline(serverId),
-            snapshot.CollectedAt,
+            ServerTime.ToOffset(snapshot.CollectedAt),
             Deserialize<ServerServiceInfo>(snapshot.Services),
             Deserialize<ServerContainerInfo>(snapshot.Containers),
             snapshot.Error);

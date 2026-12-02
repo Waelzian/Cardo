@@ -18,8 +18,6 @@ public sealed class ServerCommandService(
     AuditEventWriter audit,
     IClock clock)
 {
-    private const int MaxOutputLength = 16384;
-
     public async Task<ServerCommandListResponse> ListAsync(
         Guid serverId,
         CancellationToken cancellationToken)
@@ -31,17 +29,60 @@ public sealed class ServerCommandService(
             .Where(x => x.ServerId == serverId)
             .OrderByDescending(x => x.RequestedAt)
             .Take(100)
+            .Select(x => new ServerCommandSummaryResponse(
+                x.Id,
+                x.ServerId,
+                x.Action,
+                x.Target,
+                x.Status,
+                x.ApprovalRequired,
+                x.RequestedByUserId,
+                x.RequestedByName,
+                x.RequestedAt,
+                x.ApprovedByUserId,
+                x.ApprovedByName,
+                x.ApprovedAt,
+                x.StartedAt,
+                x.CompletedAt,
+                x.ExitCode,
+                x.Reason))
             .ToListAsync(cancellationToken);
 
-        return new ServerCommandListResponse(rows.Select(ToResponse).ToList());
+        return new ServerCommandListResponse(rows);
+    }
+
+    public async Task<ServerCommandResponse> GetAsync(
+        Guid serverId,
+        Guid commandId,
+        CancellationToken cancellationToken)
+    {
+        var command = await GetCommandAsync(serverId, commandId, cancellationToken);
+        return ToResponse(command);
     }
 
     public async Task<ServerCommandResponse> CreateAsync(
         Guid serverId,
         CreateServerCommandRequest request,
+        string? idempotencyKey,
         Actor actor,
         CancellationToken cancellationToken)
     {
+        var normalizedKey = NormalizeIdempotencyKey(idempotencyKey);
+
+        if (normalizedKey is not null)
+        {
+            var existing = await db.ServerCommands
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    x => x.ServerId == serverId && x.IdempotencyKey == normalizedKey,
+                    cancellationToken);
+
+            if (existing is not null)
+            {
+                return ToResponse(existing);
+            }
+        }
+
         var server = await GetServerAsync(serverId, cancellationToken);
         var action = ValidateAction(request.Action);
 
@@ -74,21 +115,37 @@ public sealed class ServerCommandService(
             RequestedByName = Trim(actor.Name, 128),
             RequestedAt = now,
             Reason = Trim(request.Reason, 500),
+            IdempotencyKey = normalizedKey,
             UpdatedAt = now,
         };
 
         db.ServerCommands.Add(command);
-        await db.SaveChangesAsync(cancellationToken);
 
-        await audit.WriteAsync(
-            "server.command.requested",
-            actor.Id,
-            actor.Name,
-            "server",
-            serverId.ToString(),
-            JsonSerializer.Serialize(new { command.Id, command.Action, command.Target, approvalRequired }),
-            actor.IpAddress,
-            cancellationToken);
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+
+            await audit.WriteAsync(
+                "server.command.requested",
+                actor.Id,
+                actor.Name,
+                "server",
+                serverId.ToString(),
+                JsonSerializer.Serialize(new { command.Id, command.Action, command.Target, approvalRequired }),
+                actor.IpAddress,
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, out _) && normalizedKey is not null)
+        {
+            var existing = await db.ServerCommands
+                .AsNoTracking()
+                .FirstAsync(x => x.ServerId == serverId && x.IdempotencyKey == normalizedKey, cancellationToken);
+
+            return ToResponse(existing);
+        }
 
         if (!approvalRequired)
         {
@@ -129,17 +186,23 @@ public sealed class ServerCommandService(
         command.ApprovedAt = now;
         command.UpdatedAt = now;
         command.Reason = null;
-        await db.SaveChangesAsync(cancellationToken);
 
-        await audit.WriteAsync(
-            "server.command.approved",
-            actor.Id,
-            actor.Name,
-            "server",
-            serverId.ToString(),
-            JsonSerializer.Serialize(new { command.Id, command.Action, command.Target }),
-            actor.IpAddress,
-            cancellationToken);
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await db.SaveChangesAsync(cancellationToken);
+
+            await audit.WriteAsync(
+                "server.command.approved",
+                actor.Id,
+                actor.Name,
+                "server",
+                serverId.ToString(),
+                JsonSerializer.Serialize(new { command.Id, command.Action, command.Target }),
+                actor.IpAddress,
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+        }
 
         await dispatcher.DispatchAsync(command, cancellationToken);
 
@@ -167,17 +230,23 @@ public sealed class ServerCommandService(
         command.ApprovedAt = now;
         command.Reason = Trim(reason, 500) ?? "审批被拒绝。";
         command.UpdatedAt = now;
-        await db.SaveChangesAsync(cancellationToken);
 
-        await audit.WriteAsync(
-            "server.command.rejected",
-            actor.Id,
-            actor.Name,
-            "server",
-            serverId.ToString(),
-            JsonSerializer.Serialize(new { command.Id, command.Action, command.Target, command.Reason }),
-            actor.IpAddress,
-            cancellationToken);
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await db.SaveChangesAsync(cancellationToken);
+
+            await audit.WriteAsync(
+                "server.command.rejected",
+                actor.Id,
+                actor.Name,
+                "server",
+                serverId.ToString(),
+                JsonSerializer.Serialize(new { command.Id, command.Action, command.Target, command.Reason }),
+                actor.IpAddress,
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+        }
 
         return ToResponse(command);
     }
@@ -186,15 +255,21 @@ public sealed class ServerCommandService(
     public Task DispatchQueuedAsync(Guid serverId, CancellationToken cancellationToken)
         => dispatcher.DispatchQueuedAsync(serverId, cancellationToken);
 
-    public async Task HandleResultAsync(CommandResult result, CancellationToken cancellationToken)
+    public async Task HandleResultAsync(
+        Guid serverId,
+        CommandResult result,
+        CancellationToken cancellationToken)
     {
         if (!Guid.TryParse(result.CommandId, out var commandId))
         {
             return;
         }
 
+        // 结果必须绑定上报连接与 running 状态；否则拒绝改写，避免伪造或重放终态。
         var command = await db.ServerCommands.FirstOrDefaultAsync(
-            x => x.Id == commandId,
+            x => x.Id == commandId
+                 && x.ServerId == serverId
+                 && x.Status == ServerCommandStatuses.Running,
             cancellationToken);
 
         if (command is null)
@@ -202,9 +277,12 @@ public sealed class ServerCommandService(
             return;
         }
 
-        var completedAt = result.CompletedAtUnix > 0
+        var now = clock.UtcNow;
+        var lower = command.StartedAt ?? command.RequestedAt;
+        var reported = result.CompletedAtUnix > 0
             ? DateTimeOffset.FromUnixTimeSeconds(result.CompletedAtUnix)
-            : clock.UtcNow;
+            : now;
+        var completedAt = reported < lower ? lower : reported > now ? now : reported;
 
         command.Status = result.Success
             ? ServerCommandStatuses.Succeeded
@@ -213,18 +291,29 @@ public sealed class ServerCommandService(
         command.Output = Trim(result.Output, MaxOutputLength);
         command.Error = Trim(result.Error, MaxOutputLength);
         command.CompletedAt = completedAt;
-        command.UpdatedAt = clock.UtcNow;
-        await db.SaveChangesAsync(cancellationToken);
+        command.UpdatedAt = now;
 
-        await audit.WriteAsync(
-            "server.command.completed",
-            command.ApprovedByUserId ?? command.RequestedByUserId,
-            command.ApprovedByName ?? command.RequestedByName,
-            "server",
-            command.ServerId.ToString(),
-            JsonSerializer.Serialize(new { command.Id, command.Action, command.Status, command.ExitCode }),
-            null,
-            cancellationToken);
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+
+            await audit.WriteAsync(
+                "server.command.completed",
+                command.ApprovedByUserId ?? command.RequestedByUserId,
+                command.ApprovedByName ?? command.RequestedByName,
+                "server",
+                command.ServerId.ToString(),
+                JsonSerializer.Serialize(new { command.Id, command.Action, command.Status, command.ExitCode }),
+                null,
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // 对账或人工操作已先一步收敛该命令，保留既有终态。
+        }
     }
 
     private async Task<ServerNode> GetServerAsync(Guid serverId, CancellationToken cancellationToken)
@@ -244,4 +333,24 @@ public sealed class ServerCommandService(
                x => x.Id == commandId && x.ServerId == serverId,
                cancellationToken)
            ?? throw BusinessErrorException.NotFound("命令");
+
+    private static string? NormalizeIdempotencyKey(string? value)
+    {
+        var key = (value ?? string.Empty).Trim();
+
+        if (key.Length == 0)
+        {
+            return null;
+        }
+
+        if (key.Length > 64)
+        {
+            throw BusinessErrorException.InvalidField(
+                "idempotency_key_invalid",
+                "Idempotency-Key",
+                "幂等键长度不能超过 64 个字符。");
+        }
+
+        return key;
+    }
 }

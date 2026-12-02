@@ -11,7 +11,8 @@ public sealed record ServerFileEntryResponse(
 public sealed record ServerFileListResponse(
     Guid ServerId,
     string Path,
-    IReadOnlyList<ServerFileEntryResponse> Entries);
+    IReadOnlyList<ServerFileEntryResponse> Entries,
+    bool Truncated);
 
 public sealed record ServerFileOpRequest(
     string Path,
@@ -31,3 +32,6 @@ public sealed record ServerFileTransferResponse(
     DateTimeOffset StartedAt,
     DateTimeOffset? CompletedAt,
     string? Error);
+
+public sealed record ServerFileTransferListResponse(
+    IReadOnlyList<ServerFileTransferResponse> Items);

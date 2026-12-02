@@ -26,6 +26,7 @@ public static class ServerOpsEndpoints
             .RequireAuthorization(Read);
 
         servers.MapGet("/{id:guid}/commands", ListCommandsAsync).RequireAuthorization(Read);
+        servers.MapGet("/{id:guid}/commands/{commandId:guid}", GetCommandAsync).RequireAuthorization(Read);
         servers.MapPost("/{id:guid}/commands", CreateCommandAsync).RequireAuthorization(Operate);
         servers.MapPost("/{id:guid}/commands/{commandId:guid}/approve", ApproveCommandAsync)
             .RequireAuthorization(Approve)
@@ -61,6 +62,13 @@ public static class ServerOpsEndpoints
         CancellationToken cancellationToken)
         => Results.Ok(await commands.ListAsync(id, cancellationToken));
 
+    private static async Task<IResult> GetCommandAsync(
+        Guid id,
+        Guid commandId,
+        ServerCommandService commands,
+        CancellationToken cancellationToken)
+        => Results.Ok(await commands.GetAsync(id, commandId, cancellationToken));
+
     private static async Task<IResult> CreateCommandAsync(
         Guid id,
         CreateServerCommandRequest request,
@@ -70,6 +78,7 @@ public static class ServerOpsEndpoints
         => Results.Ok(await commands.CreateAsync(
             id,
             request,
+            context.Request.Headers["Idempotency-Key"].ToString(),
             ActorContext.From(context),
             cancellationToken));
 

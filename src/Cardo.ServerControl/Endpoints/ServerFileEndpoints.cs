@@ -21,8 +21,12 @@ public static class ServerFileEndpoints
         var servers = app.MapGroup("/api/servers");
 
         servers.MapGet("/{id:guid}/files", ListAsync).RequireAuthorization(Files);
+        servers.MapGet("/{id:guid}/transfers", ListTransfersAsync).RequireAuthorization(Files);
         servers.MapGet("/{id:guid}/files/download", DownloadAsync).RequireAuthorization(Files);
         servers.MapPost("/{id:guid}/files/upload", UploadAsync).RequireAuthorization(Files);
+        servers.MapPost("/{id:guid}/files/overwrite", OverwriteAsync)
+            .RequireAuthorization(Files)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         servers.MapPost("/{id:guid}/files/mkdir", MkdirAsync).RequireAuthorization(Files);
         servers.MapPost("/{id:guid}/files/rename", RenameAsync).RequireAuthorization(Files);
         servers.MapPost("/{id:guid}/files/delete", DeleteAsync)
@@ -33,9 +37,21 @@ public static class ServerFileEndpoints
     private static async Task<IResult> ListAsync(
         Guid id,
         string? path,
+        HttpContext context,
         ServerFileService files,
         CancellationToken cancellationToken)
-        => Results.Ok(await files.ListAsync(id, path, cancellationToken));
+        => Results.Ok(await files.ListAsync(
+            id,
+            path,
+            ActorContext.From(context),
+            cancellationToken));
+
+    private static async Task<IResult> ListTransfersAsync(
+        Guid id,
+        int? limit,
+        ServerFileService files,
+        CancellationToken cancellationToken)
+        => Results.Ok(await files.ListTransfersAsync(id, limit, cancellationToken));
 
     private static async Task DownloadAsync(
         Guid id,
@@ -50,9 +66,28 @@ public static class ServerFileEndpoints
             ActorContext.From(context),
             cancellationToken);
 
-    private static async Task<IResult> UploadAsync(
+    private static Task<IResult> UploadAsync(
         Guid id,
         string? path,
+        HttpContext context,
+        ServerFileUploadService uploads,
+        IOptions<ServerRecordingOptions> options,
+        CancellationToken cancellationToken)
+        => UploadCoreAsync(id, path, overwrite: false, context, uploads, options, cancellationToken);
+
+    private static Task<IResult> OverwriteAsync(
+        Guid id,
+        string? path,
+        HttpContext context,
+        ServerFileUploadService uploads,
+        IOptions<ServerRecordingOptions> options,
+        CancellationToken cancellationToken)
+        => UploadCoreAsync(id, path, overwrite: true, context, uploads, options, cancellationToken);
+
+    private static async Task<IResult> UploadCoreAsync(
+        Guid id,
+        string? path,
+        bool overwrite,
         HttpContext context,
         ServerFileUploadService uploads,
         IOptions<ServerRecordingOptions> options,
@@ -76,7 +111,8 @@ public static class ServerFileEndpoints
         return Results.Ok(await uploads.UploadAsync(
             id,
             path,
-            context.Request.Body,
+            context.Request.BodyReader,
+            overwrite,
             ActorContext.From(context),
             cancellationToken));
     }

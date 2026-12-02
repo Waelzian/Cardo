@@ -38,7 +38,8 @@ public sealed record ServerResponse(
     Guid? EnvironmentId,
     IReadOnlyList<string> Tags,
     bool ReadOnly,
-    IReadOnlyList<string> AllowedRoots,
+    bool FilesEnabled,
+    bool TerminalEnabled,
     IReadOnlyList<string> ApprovalActions,
     string Status,
     DateTimeOffset CreatedAt,
@@ -54,7 +55,8 @@ public sealed record CreateServerRequest(
     Guid? EnvironmentId,
     IReadOnlyList<string>? Tags,
     bool ReadOnly,
-    IReadOnlyList<string>? AllowedRoots,
+    bool FilesEnabled,
+    bool TerminalEnabled,
     IReadOnlyList<string>? ApprovalActions);
 
 public sealed record UpdateServerRequest(
@@ -64,7 +66,8 @@ public sealed record UpdateServerRequest(
     Guid? EnvironmentId,
     IReadOnlyList<string>? Tags,
     bool ReadOnly,
-    IReadOnlyList<string>? AllowedRoots,
+    bool FilesEnabled,
+    bool TerminalEnabled,
     IReadOnlyList<string>? ApprovalActions,
     string Status);
 

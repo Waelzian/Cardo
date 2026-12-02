@@ -10,18 +10,22 @@ import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
 
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, "'\\''")}'`;
+}
+
 function enrollCommand(server: Server, token: ServerEnrollmentToken): string {
   const name = server.hostname || server.name;
   const parts = [
+    `CARDO_ENROLL_TOKEN=${shellQuote(token.token)}`,
     "cardo-agent enroll",
     "--role server",
-    `--panel ${token.panelUrl}`,
-    `--token ${token.token}`,
-    `--name "${name.replace(/"/g, "")}"`,
+    `--panel ${shellQuote(token.panelUrl)}`,
+    `--name ${shellQuote(name)}`,
   ];
 
   if (token.serverCertificateSha256) {
-    parts.push(`--server-cert-sha256 ${token.serverCertificateSha256}`);
+    parts.push(`--server-cert-sha256 ${shellQuote(token.serverCertificateSha256)}`);
   }
 
   return parts.join(" ");

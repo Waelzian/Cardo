@@ -15,7 +15,8 @@ public sealed record TerminalSessionResponse(
     DateTimeOffset? EndedAt,
     long BytesRecorded,
     string? RecordingSha256,
-    string? LastError);
+    string? LastError,
+    string? CloseReason);
 
 public sealed record TerminalSessionListResponse(IReadOnlyList<TerminalSessionResponse> Items);
 

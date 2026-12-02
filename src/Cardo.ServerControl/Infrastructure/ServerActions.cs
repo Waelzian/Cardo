@@ -27,7 +27,13 @@ public static class ServerActions
     public static bool IsReadOnlyAllowed(string action)
         => string.Equals(action, SyncInventory, StringComparison.Ordinal);
 
-    /// <summary>审批要求完全由服务器自身的 <c>ApprovalActions</c> 配置决定。</summary>
+    /// <summary>未显式配置时与前端推荐值一致的默认审批动作。</summary>
+    public static readonly IReadOnlyList<string> DefaultApprovals = [ServiceStop, ContainerStop];
+
+    /// <summary>审批要求由服务器自身的 <c>ApprovalActions</c> 决定；留空按推荐默认值处理。</summary>
     public static bool RequiresApproval(string action, IReadOnlyCollection<string> configured)
-        => configured.Contains(action, StringComparer.Ordinal);
+    {
+        var effective = configured.Count > 0 ? configured : DefaultApprovals;
+        return effective.Contains(action, StringComparer.Ordinal);
+    }
 }

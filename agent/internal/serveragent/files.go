@@ -5,43 +5,32 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"hash"
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 
 	agentv1 "cardo-agent/internal/proto/agentv1"
 )
 
-type uploadState struct {
-	file   *os.File
-	path   string
-	hasher hash.Hash
-	size   int64
-}
-
-// closeAllUploads 在会话断开时关闭并删除所有未完成的上传临时文件。
-func (s *controlSession) closeAllUploads() {
-	s.uploadsMu.Lock()
-	defer s.uploadsMu.Unlock()
-
-	for id, upload := range s.uploads {
-		if upload == nil {
-			continue
-		}
-
-		temp := upload.file.Name()
-		_ = upload.file.Close()
-		_ = os.Remove(temp)
-		delete(s.uploads, id)
-	}
-}
+const maxListEntries = 1000
 
 func (s *controlSession) handleFileList(ctx context.Context, request *agentv1.FileListRequest) {
 	result := &agentv1.FileListResult{RequestId: request.RequestId, Path: request.Path}
 
-	dir, err := resolveRead(s.state.allowedRoots(), request.Path)
+	if !s.state.filesAllowed() {
+		result.Error = "服务器未开启文件管理能力"
+		s.enqueue(fileListMessage(result))
+		return
+	}
+
+	if isVirtualRoot(request.Path) {
+		result.Path = "/"
+		result.Entries = virtualRootEntries()
+		s.enqueue(fileListMessage(result))
+		return
+	}
+
+	dir, err := resolveRead(request.Path)
 	if err != nil {
 		result.Error = err.Error()
 		s.enqueue(fileListMessage(result))
@@ -53,6 +42,11 @@ func (s *controlSession) handleFileList(ctx context.Context, request *agentv1.Fi
 		result.Error = err.Error()
 		s.enqueue(fileListMessage(result))
 		return
+	}
+
+	if len(entries) > maxListEntries {
+		entries = entries[:maxListEntries]
+		result.Truncated = true
 	}
 
 	result.Path = dir
@@ -80,7 +74,12 @@ func fileListMessage(result *agentv1.FileListResult) *agentv1.AgentMessage {
 }
 
 func (s *controlSession) handleFileDownload(request *agentv1.FileDownloadRequest) {
-	path, err := resolveRead(s.state.allowedRoots(), request.Path)
+	if !s.state.filesAllowed() {
+		s.sendFileError(request.TransferId, fmt.Errorf("服务器未开启文件管理能力"))
+		return
+	}
+
+	path, err := resolveRead(request.Path)
 	if err != nil {
 		s.sendFileError(request.TransferId, err)
 		return
@@ -116,6 +115,7 @@ func (s *controlSession) handleFileDownload(request *agentv1.FileDownloadRequest
 					Sequence:   sequence,
 					Data:       append([]byte(nil), buffer[:read]...),
 					TotalBytes: total,
+					FileSize:   info.Size(),
 				}},
 			})
 			sequence++
@@ -137,6 +137,7 @@ func (s *controlSession) handleFileDownload(request *agentv1.FileDownloadRequest
 			Eof:        true,
 			Sha256:     hex.EncodeToString(hasher.Sum(nil)),
 			TotalBytes: total,
+			FileSize:   info.Size(),
 		}},
 	})
 }
@@ -148,94 +149,6 @@ func (s *controlSession) sendFileError(transferID string, err error) {
 			Eof:        true,
 			Error:      err.Error(),
 		}},
-	})
-}
-
-// handleFileUpload 串行执行，保持分块顺序；temp 文件与目标位于同一目录以便原子重命名。
-func (s *controlSession) handleFileUpload(chunk *agentv1.FileUploadChunk) {
-	s.uploadsMu.Lock()
-	upload, exists := s.uploads[chunk.TransferId]
-	s.uploadsMu.Unlock()
-
-	if !exists {
-		if s.state.isReadOnly() {
-			s.finishUpload(chunk.TransferId, nil, "", fmt.Errorf("服务器处于只读模式，禁止文件写入"))
-			return
-		}
-
-		path, err := resolveWrite(s.state.allowedRoots(), chunk.Path)
-		if err != nil {
-			s.finishUpload(chunk.TransferId, nil, "", err)
-			return
-		}
-
-		file, err := os.CreateTemp(filepath.Dir(path), ".cardo-upload-*")
-		if err != nil {
-			s.finishUpload(chunk.TransferId, nil, path, err)
-			return
-		}
-
-		upload = &uploadState{file: file, path: path, hasher: sha256.New()}
-		s.uploadsMu.Lock()
-		s.uploads[chunk.TransferId] = upload
-		s.uploadsMu.Unlock()
-	}
-
-	if len(chunk.Data) > 0 {
-		if _, err := upload.file.Write(chunk.Data); err != nil {
-			s.finishUpload(chunk.TransferId, upload, upload.path, err)
-			return
-		}
-		upload.hasher.Write(chunk.Data)
-		upload.size += int64(len(chunk.Data))
-	}
-
-	if !chunk.Eof {
-		return
-	}
-
-	actual := hex.EncodeToString(upload.hasher.Sum(nil))
-	if chunk.ExpectedSha256 != "" && !strings.EqualFold(chunk.ExpectedSha256, actual) {
-		s.finishUpload(chunk.TransferId, upload, upload.path,
-			fmt.Errorf("上传内容 SHA-256 校验失败"))
-		return
-	}
-
-	s.finishUpload(chunk.TransferId, upload, upload.path, nil)
-}
-
-func (s *controlSession) finishUpload(transferID string, upload *uploadState, path string, failure error) {
-	s.uploadsMu.Lock()
-	if upload != nil {
-		delete(s.uploads, transferID)
-	}
-	s.uploadsMu.Unlock()
-
-	tempName := ""
-	result := &agentv1.FileOpResult{RequestId: transferID}
-
-	if upload != nil {
-		tempName = upload.file.Name()
-		upload.file.Close()
-	}
-
-	if failure == nil {
-		if err := os.Rename(tempName, path); err != nil {
-			failure = err
-		}
-	}
-
-	if failure != nil {
-		if tempName != "" {
-			os.Remove(tempName)
-		}
-		result.Error = failure.Error()
-	} else {
-		result.Success = true
-	}
-
-	s.enqueue(&agentv1.AgentMessage{
-		Payload: &agentv1.AgentMessage_FileOp{FileOp: result},
 	})
 }
 
@@ -255,33 +168,38 @@ func (s *controlSession) handleFileOp(request *agentv1.FileOpRequest) {
 }
 
 func (s *controlSession) applyFileOp(request *agentv1.FileOpRequest) error {
+	if !s.state.filesAllowed() {
+		return fmt.Errorf("服务器未开启文件管理能力")
+	}
+
 	if s.state.isReadOnly() {
 		return fmt.Errorf("服务器处于只读模式，禁止文件操作")
 	}
 
-	roots := s.state.allowedRoots()
-
 	switch request.Operation {
 	case "mkdir":
-		path, err := resolveWrite(roots, request.Path)
+		path, err := resolveWrite(request.Path)
 		if err != nil {
 			return err
 		}
 		return os.MkdirAll(path, 0o755)
 
 	case "rename":
-		source, err := resolveWrite(roots, request.Path)
+		source, err := resolveWrite(request.Path)
 		if err != nil {
 			return err
 		}
-		destination, err := resolveWrite(roots, request.Destination)
+		destination, err := resolveWrite(request.Destination)
 		if err != nil {
 			return err
+		}
+		if _, statErr := os.Stat(destination); statErr == nil {
+			return fmt.Errorf("目标路径已存在，未执行重命名")
 		}
 		return os.Rename(source, destination)
 
 	case "delete":
-		path, err := resolveWrite(roots, request.Path)
+		path, err := resolveWrite(request.Path)
 		if err != nil {
 			return err
 		}

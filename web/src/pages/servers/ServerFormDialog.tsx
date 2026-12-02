@@ -10,7 +10,6 @@ import {
   Input,
   Select,
   Switch,
-  Textarea,
 } from "@/components/ui/FormControls";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
@@ -22,7 +21,6 @@ import {
   SERVER_ACTIONS,
   actionKey,
   splitCommas,
-  splitLines,
 } from "./serverFormat";
 
 type FormState = {
@@ -32,7 +30,8 @@ type FormState = {
   environmentId: string;
   tags: string;
   readOnly: boolean;
-  roots: string;
+  filesEnabled: boolean;
+  terminalEnabled: boolean;
   approvals: string[];
   status: ServerStatus;
 };
@@ -45,7 +44,8 @@ function initialState(server: Server | null): FormState {
     environmentId: server?.environmentId ?? "",
     tags: server?.tags.join(", ") ?? "",
     readOnly: server?.readOnly ?? false,
-    roots: server?.allowedRoots.join("\n") ?? "",
+    filesEnabled: server?.filesEnabled ?? false,
+    terminalEnabled: server?.terminalEnabled ?? false,
     approvals: server?.approvalActions ?? [...RECOMMENDED_APPROVALS],
     status: server?.status ?? "active",
   };
@@ -81,7 +81,8 @@ export function ServerFormDialog({ server, onClose, onSaved }: {
         environmentId: state.environmentId || null,
         tags: splitCommas(state.tags),
         readOnly: state.readOnly,
-        allowedRoots: splitLines(state.roots),
+        filesEnabled: state.filesEnabled,
+        terminalEnabled: state.terminalEnabled,
         approvalActions: state.approvals,
       };
 
@@ -175,15 +176,24 @@ export function ServerFormDialog({ server, onClose, onSaved }: {
         </FormField>
 
         <FormField
-          id="server-roots"
-          label={t("servers.form.roots")}
-          hint={t("servers.form.rootsHint")}
-          className="f-span-2"
+          id="server-files-enabled"
+          label={t("servers.form.filesEnabled")}
+          hint={t("servers.form.filesEnabledHint")}
         >
-          <Textarea
-            rows={4}
-            value={state.roots}
-            onChange={(event) => patch({ roots: event.target.value })}
+          <Switch
+            checked={state.filesEnabled}
+            onChange={(event) => patch({ filesEnabled: event.target.checked })}
+          />
+        </FormField>
+
+        <FormField
+          id="server-terminal-enabled"
+          label={t("servers.form.terminalEnabled")}
+          hint={t("servers.form.terminalEnabledHint")}
+        >
+          <Switch
+            checked={state.terminalEnabled}
+            onChange={(event) => patch({ terminalEnabled: event.target.checked })}
           />
         </FormField>
 

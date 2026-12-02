@@ -17,7 +17,6 @@ public sealed class ServerManagementService(
     CardoDbContext db,
     ServerAgentRuntimeStore runtime,
     ServerAgentCertificateService certificates,
-    IOptions<ServerOptions> options,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -33,18 +32,15 @@ public sealed class ServerManagementService(
             rows.Select(x => x.Id).ToArray(),
             cancellationToken);
 
-        var offlineAfter = clock.UtcNow.AddSeconds(-options.Value.OfflineAfterSeconds);
-
         return new ServerListResponse(
-            rows.Select(x => ToResponse(x, agents.GetValueOrDefault(x.Id), offlineAfter)).ToList());
+            rows.Select(x => ToResponse(x, agents.GetValueOrDefault(x.Id))).ToList());
     }
 
     public async Task<ServerResponse> GetAsync(Guid id, CancellationToken cancellationToken)
     {
         var row = await GetEntityAsync(id, cancellationToken);
         var agent = await runtime.GetAsync(id, cancellationToken);
-        var offlineAfter = clock.UtcNow.AddSeconds(-options.Value.OfflineAfterSeconds);
-        return ToResponse(row, agent, offlineAfter);
+        return ToResponse(row, agent);
     }
 
     /// <summary>当前有效的代理客户端证书；尚未入网时返回 <c>null</c>。</summary>
@@ -88,27 +84,39 @@ public sealed class ServerManagementService(
             EnvironmentId = request.EnvironmentId,
             Tags = ToJson(request.Tags),
             ReadOnly = request.ReadOnly,
-            AllowedRoots = ToJson(request.AllowedRoots),
-            ApprovalActions = ToJson(request.ApprovalActions),
+            FilesEnabled = request.FilesEnabled,
+            TerminalEnabled = request.TerminalEnabled,
+            ApprovalActions = ToJson(DefaultApprovals(request.ApprovalActions)),
             Status = ServerStatuses.Active,
             CreatedAt = now,
             UpdatedAt = now,
         };
 
         db.Servers.Add(server);
-        await db.SaveChangesAsync(cancellationToken);
 
-        await audit.WriteAsync(
-            "server.created",
-            actor.Id,
-            actor.Name,
-            "server",
-            server.Id.ToString(),
-            JsonSerializer.Serialize(new { server.Name }),
-            actor.IpAddress,
-            cancellationToken);
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
 
-        return ToResponse(server, null, now.AddSeconds(-options.Value.OfflineAfterSeconds));
+            await audit.WriteAsync(
+                "server.created",
+                actor.Id,
+                actor.Name,
+                "server",
+                server.Id.ToString(),
+                JsonSerializer.Serialize(new { server.Name }),
+                actor.IpAddress,
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, out _))
+        {
+            throw BusinessErrorException.Conflict("server_name_conflict", $"服务器名称 {name} 已存在。");
+        }
+
+        return ToResponse(server, null);
     }
 
     public async Task<ServerResponse> UpdateAsync(
@@ -133,25 +141,36 @@ public sealed class ServerManagementService(
         server.EnvironmentId = request.EnvironmentId;
         server.Tags = ToJson(request.Tags);
         server.ReadOnly = request.ReadOnly;
-        server.AllowedRoots = ToJson(request.AllowedRoots);
-        server.ApprovalActions = ToJson(request.ApprovalActions);
+        server.FilesEnabled = request.FilesEnabled;
+        server.TerminalEnabled = request.TerminalEnabled;
+        server.ApprovalActions = ToJson(DefaultApprovals(request.ApprovalActions));
         server.Status = request.Status;
         server.UpdatedAt = clock.UtcNow;
 
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
 
-        await audit.WriteAsync(
-            "server.updated",
-            actor.Id,
-            actor.Name,
-            "server",
-            server.Id.ToString(),
-            JsonSerializer.Serialize(new { server.Name, server.Status }),
-            actor.IpAddress,
-            cancellationToken);
+            await audit.WriteAsync(
+                "server.updated",
+                actor.Id,
+                actor.Name,
+                "server",
+                server.Id.ToString(),
+                JsonSerializer.Serialize(new { server.Name, server.Status }),
+                actor.IpAddress,
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, out _))
+        {
+            throw BusinessErrorException.Conflict("server_name_conflict", $"服务器名称 {name} 已存在。");
+        }
 
         var agent = await runtime.GetAsync(id, cancellationToken);
-        return ToResponse(server, agent, clock.UtcNow.AddSeconds(-options.Value.OfflineAfterSeconds));
+        return ToResponse(server, agent);
     }
 
     public async Task DeleteAsync(Guid id, Actor actor, CancellationToken cancellationToken)
@@ -161,19 +180,26 @@ public sealed class ServerManagementService(
 
         server.DeletedAt = now;
         server.UpdatedAt = now;
-        await db.SaveChangesAsync(cancellationToken);
+
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await db.SaveChangesAsync(cancellationToken);
+
+            await audit.WriteAsync(
+                "server.deleted",
+                actor.Id,
+                actor.Name,
+                "server",
+                server.Id.ToString(),
+                JsonSerializer.Serialize(new { server.Name }),
+                actor.IpAddress,
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+
         await certificates.RevokeAsync(id, cancellationToken);
         await runtime.MarkOfflineAsync(id, "server deleted", cancellationToken);
-
-        await audit.WriteAsync(
-            "server.deleted",
-            actor.Id,
-            actor.Name,
-            "server",
-            server.Id.ToString(),
-            JsonSerializer.Serialize(new { server.Name }),
-            actor.IpAddress,
-            cancellationToken);
     }
 
     private async Task<ServerNode> GetEntityAsync(Guid id, CancellationToken cancellationToken)
@@ -218,15 +244,12 @@ public sealed class ServerManagementService(
 
     private static ServerResponse ToResponse(
         ServerNode server,
-        ServerAgentSnapshot? agent,
-        DateTimeOffset offlineAfter)
+        ServerAgentSnapshot? agent)
     {
-        var online = agent?.LastHeartbeatAt is { } heartbeat && heartbeat >= offlineAfter;
-
         var status = agent is null
             ? null
             : new ServerAgentStatusResponse(
-                online ? "online" : "offline",
+                agent.IsOnline ? "online" : "offline",
                 agent.AgentVersion,
                 agent.Os,
                 agent.Arch,
@@ -234,8 +257,8 @@ public sealed class ServerManagementService(
                 agent.CpuCores,
                 agent.MemoryTotalBytes,
                 agent.HostInstance,
-                agent.ConnectedAt,
-                agent.LastHeartbeatAt,
+                ServerTime.ToOffset(agent.ConnectedAt),
+                ServerTime.ToOffset(agent.LastHeartbeatAt),
                 agent.LastError);
 
         return new ServerResponse(
@@ -246,7 +269,8 @@ public sealed class ServerManagementService(
             server.EnvironmentId,
             FromJson(server.Tags),
             server.ReadOnly,
-            FromJson(server.AllowedRoots),
+            server.FilesEnabled,
+            server.TerminalEnabled,
             FromJson(server.ApprovalActions),
             server.Status,
             server.CreatedAt,
@@ -279,6 +303,10 @@ public sealed class ServerManagementService(
         var trimmed = value.Trim();
         return trimmed.Length <= maxLength ? trimmed : trimmed[..maxLength];
     }
+
+    /// <summary>未显式配置审批动作时与前端推荐值对齐，避免“默认全放行”。</summary>
+    private static IReadOnlyList<string> DefaultApprovals(IReadOnlyList<string>? values)
+        => values is { Count: > 0 } ? values : ServerActions.DefaultApprovals;
 
     private static string ToJson(IReadOnlyList<string>? values)
         => JsonSerializer.Serialize(values ?? []);

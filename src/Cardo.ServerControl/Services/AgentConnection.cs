@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Cardo.Agent.V1;
+using Cardo.Shared.Abstractions;
 
 namespace Cardo.ServerControl.Services;
 
@@ -11,35 +12,33 @@ public sealed record ServerAgentPeer(
     string Arch,
     IReadOnlyList<string> Capabilities);
 
-/// <summary>代理侧流式响应的读取端；异常通过 <see cref="Reader"/> 完成时抛出。</summary>
-public sealed class AgentStream
+/// <summary>代理连接的有界队列参数。</summary>
+public sealed record AgentConnectionOptions(
+    int OutboundCapacity,
+    int StreamCapacity,
+    TimeSpan StreamStallTimeout)
 {
-    private readonly Channel<AgentMessage> _channel =
-        Channel.CreateUnbounded<AgentMessage>(new UnboundedChannelOptions { SingleReader = true });
-
-    public ChannelReader<AgentMessage> Reader => _channel.Reader;
-
-    public Exception? Error { get; private set; }
-
-    public bool TryWrite(AgentMessage message) => _channel.Writer.TryWrite(message);
-
-    public void Complete() => _channel.Writer.TryComplete();
-
-    public void Fail(Exception error)
-    {
-        Error = error;
-        _channel.Writer.TryComplete(error);
-    }
+    public static AgentConnectionOptions Default { get; } = new(
+        64,
+        32,
+        TimeSpan.FromSeconds(10));
 }
 
 /// <summary>
-/// 单个在线代理的会话连接：出站队列、请求-响应关联表与流式订阅表。
-/// 读写都在进程内完成，不落库。
+/// 单个在线代理的会话连接：有界出站队列、请求-响应关联表与流式订阅表。
+/// 读写都在进程内完成，不落库。出站队列使用 <see cref="BoundedChannelFullMode.Wait"/>，
+/// 代理变慢时由调用方的 <see cref="SendAsync"/> 自然形成背压。
 /// </summary>
-public sealed class AgentConnection(Guid serverId)
+public sealed class AgentConnection(Guid serverId, AgentConnectionOptions options)
 {
     private readonly Channel<ServerMessage> _outbound =
-        Channel.CreateUnbounded<ServerMessage>(new UnboundedChannelOptions { SingleReader = true });
+        Channel.CreateBounded<ServerMessage>(new BoundedChannelOptions(Math.Max(1, options.OutboundCapacity))
+        {
+            SingleReader = true,
+            SingleWriter = false,
+            FullMode = BoundedChannelFullMode.Wait,
+            AllowSynchronousContinuations = false,
+        });
 
     private readonly ConcurrentDictionary<string, TaskCompletionSource<AgentMessage>> _pending =
         new(StringComparer.Ordinal);
@@ -53,13 +52,31 @@ public sealed class AgentConnection(Guid serverId)
 
     public ChannelReader<ServerMessage> Outbound => _outbound.Reader;
 
-    public bool Send(ServerMessage message) => _outbound.Writer.TryWrite(message);
+    public async ValueTask SendAsync(ServerMessage message, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _outbound.Writer.WriteAsync(message, cancellationToken);
+        }
+        catch (ChannelClosedException)
+        {
+            throw new BusinessErrorException(409, "agent_offline", "服务器代理连接已断开。");
+        }
+    }
+
+    /// <summary>仅在收尾阶段使用：不等待、不抛错，避免取消路径上再次阻塞。</summary>
+    public bool TrySend(ServerMessage message) => _outbound.Writer.TryWrite(message);
 
     public TaskCompletionSource<AgentMessage> RegisterPending(string key)
     {
         var source = new TaskCompletionSource<AgentMessage>(
             TaskCreationOptions.RunContinuationsAsynchronously);
-        _pending[key] = source;
+
+        if (!_pending.TryAdd(key, source))
+        {
+            throw new BusinessErrorException(409, "agent_request_conflict", "同一请求已在进行中。");
+        }
+
         return source;
     }
 
@@ -70,16 +87,25 @@ public sealed class AgentConnection(Guid serverId)
 
     public AgentStream RegisterStream(string key)
     {
-        var stream = new AgentStream();
-        _streams[key] = stream;
+        var stream = new AgentStream(options.StreamCapacity, options.StreamStallTimeout);
+
+        if (!_streams.TryAdd(key, stream))
+        {
+            throw new BusinessErrorException(409, "agent_stream_conflict", "同一流式请求已在进行中。");
+        }
+
         return stream;
     }
 
     public void RemoveStream(string key, AgentStream stream)
         => _streams.TryRemove(new KeyValuePair<string, AgentStream>(key, stream));
 
-    public bool DeliverToStream(string key, AgentMessage message)
-        => _streams.TryGetValue(key, out var stream) && stream.TryWrite(message);
+    public async ValueTask<bool> DeliverToStreamAsync(
+        string key,
+        AgentMessage message,
+        CancellationToken cancellationToken)
+        => _streams.TryGetValue(key, out var stream)
+           && await stream.WriteAsync(message, cancellationToken);
 
     public void CompleteStream(string key)
     {

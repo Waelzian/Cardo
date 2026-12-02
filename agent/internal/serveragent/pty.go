@@ -15,11 +15,34 @@ type terminalProcess interface {
 	Wait() (int, error)
 }
 
+// terminalSession 为每个终端提供独立的有界输入队列与单写协程，
+// 避免 PTY 缓冲写满时阻塞整条控制流的接收循环。
+type terminalSession struct {
+	process terminalProcess
+	input   chan []byte
+}
+
+const maxTerminalSessions = 8
+
 func (s *controlSession) openTerminal(request *agentv1.TerminalOpen) {
 	key := request.SessionId
 
 	if s.state.isReadOnly() {
 		s.closeTerminalWith(key, -1, "服务器处于只读模式，禁止打开终端。")
+		return
+	}
+
+	if !s.state.terminalAllowed() {
+		s.closeTerminalWith(key, -1, "服务器未开启终端能力。")
+		return
+	}
+
+	s.terminalsMu.Lock()
+	active := len(s.terminals)
+	s.terminalsMu.Unlock()
+
+	if active >= maxTerminalSessions {
+		s.closeTerminalWith(key, -1, "终端会话数已达到代理上限。")
 		return
 	}
 
@@ -29,20 +52,39 @@ func (s *controlSession) openTerminal(request *agentv1.TerminalOpen) {
 		return
 	}
 
+	session := &terminalSession{
+		process: process,
+		input:   make(chan []byte, 64),
+	}
+
 	s.terminalsMu.Lock()
-	s.terminals[key] = process
+	s.terminals[key] = session
 	s.terminalsMu.Unlock()
 
-	go s.pumpTerminal(key, process)
+	go session.writeLoop(s.ctx.Done())
+	go s.pumpTerminal(key, session)
 }
 
-func (s *controlSession) pumpTerminal(key string, process terminalProcess) {
-	defer process.Close()
+func (t *terminalSession) writeLoop(done <-chan struct{}) {
+	for {
+		select {
+		case <-done:
+			return
+		case data := <-t.input:
+			if _, err := t.process.Write(data); err != nil {
+				return
+			}
+		}
+	}
+}
+
+func (s *controlSession) pumpTerminal(key string, session *terminalSession) {
+	defer session.process.Close()
 
 	buffer := make([]byte, 32*1024)
 
 	for {
-		read, err := process.Read(buffer)
+		read, err := session.process.Read(buffer)
 		if read > 0 {
 			s.enqueue(&agentv1.AgentMessage{
 				Payload: &agentv1.AgentMessage_TerminalOutput{TerminalOutput: &agentv1.TerminalOutput{
@@ -57,7 +99,7 @@ func (s *controlSession) pumpTerminal(key string, process terminalProcess) {
 		}
 	}
 
-	code, _ := process.Wait()
+	code, _ := session.process.Wait()
 	s.terminalsMu.Lock()
 	delete(s.terminals, key)
 	s.terminalsMu.Unlock()
@@ -76,33 +118,37 @@ func (s *controlSession) closeTerminalWith(key string, code int32, reason string
 }
 
 func (s *controlSession) terminalInput(request *agentv1.TerminalInput) {
-	process := s.lookupTerminal(request.SessionId)
-	if process == nil {
+	session := s.lookupTerminal(request.SessionId)
+	if session == nil {
 		return
 	}
 
-	_, _ = process.Write(request.Data)
+	// 交互输入的时效性高于完整性：队列满时丢弃，而不是阻塞控制流。
+	select {
+	case session.input <- request.Data:
+	default:
+	}
 }
 
 func (s *controlSession) terminalResize(request *agentv1.TerminalResize) {
-	process := s.lookupTerminal(request.SessionId)
-	if process == nil {
+	session := s.lookupTerminal(request.SessionId)
+	if session == nil {
 		return
 	}
 
-	_ = process.Resize(int(request.Cols), int(request.Rows))
+	_ = session.process.Resize(int(request.Cols), int(request.Rows))
 }
 
 func (s *controlSession) closeTerminal(request *agentv1.TerminalClose) {
-	process := s.lookupTerminal(request.SessionId)
-	if process == nil {
+	session := s.lookupTerminal(request.SessionId)
+	if session == nil {
 		return
 	}
 
-	_ = process.Close()
+	_ = session.process.Close()
 }
 
-func (s *controlSession) lookupTerminal(key string) terminalProcess {
+func (s *controlSession) lookupTerminal(key string) *terminalSession {
 	s.terminalsMu.Lock()
 	defer s.terminalsMu.Unlock()
 	return s.terminals[key]
@@ -110,15 +156,15 @@ func (s *controlSession) lookupTerminal(key string) terminalProcess {
 
 func (s *controlSession) closeAllTerminals() {
 	s.terminalsMu.Lock()
-	processes := make([]terminalProcess, 0, len(s.terminals))
-	for key, process := range s.terminals {
-		processes = append(processes, process)
+	sessions := make([]*terminalSession, 0, len(s.terminals))
+	for key, session := range s.terminals {
+		sessions = append(sessions, session)
 		delete(s.terminals, key)
 	}
 	s.terminalsMu.Unlock()
 
-	for _, process := range processes {
-		_ = process.Close()
+	for _, session := range sessions {
+		_ = session.process.Close()
 	}
 }
 

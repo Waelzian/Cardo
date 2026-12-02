@@ -2,6 +2,7 @@ using System.Text.Json;
 using Cardo.Agent.V1;
 using Cardo.Data;
 using Cardo.ServerControl.Contracts;
+using Cardo.ServerControl.Infrastructure;
 using Cardo.ServerControl.Stores;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
@@ -12,9 +13,7 @@ namespace Cardo.ServerControl.Services;
 /// <summary>服务器代理遥测：写入运行态表，并供管理面读取最新规格与采样序列。</summary>
 public sealed class ServerTelemetryService(
     CardoDbContext db,
-    ServerAgentRuntimeStore runtime,
-    IOptions<ServerOptions> options,
-    IClock clock)
+    ServerAgentRuntimeStore runtime)
 {
     public async Task ReportAsync(
         Guid serverId,
@@ -42,16 +41,19 @@ public sealed class ServerTelemetryService(
             }));
 
         var metrics = new ServerMetricReport(
-            report.CpuPercent,
+            Finite(report.CpuPercent),
             report.MemoryUsedBytes,
             report.MemoryTotalBytes,
-            report.Load1M,
-            report.NetRxBytesSec,
-            report.NetTxBytesSec,
+            Finite(report.Load1M),
+            Finite(report.NetRxBytesSec),
+            Finite(report.NetTxBytesSec),
             disks);
 
         await runtime.ReportAsync(serverId, agent, metrics, cancellationToken);
     }
+
+    /// <summary>NaN/Infinity 能写入 double precision，但序列化会失败；入站统一归零。</summary>
+    private static double Finite(double value) => double.IsFinite(value) ? value : 0;
 
     public async Task<ServerTelemetryResponse> GetAsync(
         Guid serverId,
@@ -69,12 +71,11 @@ public sealed class ServerTelemetryService(
 
         var agent = await runtime.GetAsync(serverId, cancellationToken);
         var samples = await runtime.GetRecentSamplesAsync(serverId, limit, cancellationToken);
-        var offlineAfter = clock.UtcNow.AddSeconds(-options.Value.OfflineAfterSeconds);
 
         var status = agent is null
             ? null
             : new ServerAgentStatusResponse(
-                agent.LastHeartbeatAt >= offlineAfter ? "online" : "offline",
+                agent.IsOnline ? "online" : "offline",
                 agent.AgentVersion,
                 agent.Os,
                 agent.Arch,
@@ -82,14 +83,14 @@ public sealed class ServerTelemetryService(
                 agent.CpuCores,
                 agent.MemoryTotalBytes,
                 agent.HostInstance,
-                agent.ConnectedAt,
-                agent.LastHeartbeatAt,
+                ServerTime.ToOffset(agent.ConnectedAt),
+                ServerTime.ToOffset(agent.LastHeartbeatAt),
                 agent.LastError);
 
         return new ServerTelemetryResponse(
             status,
             samples.Select(x => new ServerMetricSampleResponse(
-                x.SampledAt,
+                ServerTime.ToOffset(x.SampledAt),
                 x.CpuPercent,
                 x.MemoryUsedBytes,
                 x.MemoryTotalBytes,

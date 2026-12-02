@@ -938,12 +938,13 @@ func (x *SessionHello) GetCapabilities() []string {
 }
 
 type SessionAck struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	ServerTimeUnix int64                  `protobuf:"varint,1,opt,name=server_time_unix,json=serverTimeUnix,proto3" json:"server_time_unix,omitempty"`
-	ReadOnly       bool                   `protobuf:"varint,2,opt,name=read_only,json=readOnly,proto3" json:"read_only,omitempty"`
-	AllowedRoots   []string               `protobuf:"bytes,3,rep,name=allowed_roots,json=allowedRoots,proto3" json:"allowed_roots,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	ServerTimeUnix  int64                  `protobuf:"varint,1,opt,name=server_time_unix,json=serverTimeUnix,proto3" json:"server_time_unix,omitempty"`
+	ReadOnly        bool                   `protobuf:"varint,2,opt,name=read_only,json=readOnly,proto3" json:"read_only,omitempty"`
+	FilesEnabled    bool                   `protobuf:"varint,4,opt,name=files_enabled,json=filesEnabled,proto3" json:"files_enabled,omitempty"`
+	TerminalEnabled bool                   `protobuf:"varint,5,opt,name=terminal_enabled,json=terminalEnabled,proto3" json:"terminal_enabled,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *SessionAck) Reset() {
@@ -990,11 +991,18 @@ func (x *SessionAck) GetReadOnly() bool {
 	return false
 }
 
-func (x *SessionAck) GetAllowedRoots() []string {
+func (x *SessionAck) GetFilesEnabled() bool {
 	if x != nil {
-		return x.AllowedRoots
+		return x.FilesEnabled
 	}
-	return nil
+	return false
+}
+
+func (x *SessionAck) GetTerminalEnabled() bool {
+	if x != nil {
+		return x.TerminalEnabled
+	}
+	return false
 }
 
 type RefreshInventory struct {
@@ -2051,6 +2059,7 @@ type FileListResult struct {
 	Path          string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
 	Entries       []*FileEntry           `protobuf:"bytes,3,rep,name=entries,proto3" json:"entries,omitempty"`
 	Error         string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
+	Truncated     bool                   `protobuf:"varint,5,opt,name=truncated,proto3" json:"truncated,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2111,6 +2120,13 @@ func (x *FileListResult) GetError() string {
 		return x.Error
 	}
 	return ""
+}
+
+func (x *FileListResult) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
 }
 
 type FileDownloadRequest struct {
@@ -2182,6 +2198,7 @@ type FileChunk struct {
 	Sha256        string                 `protobuf:"bytes,5,opt,name=sha256,proto3" json:"sha256,omitempty"`
 	TotalBytes    int64                  `protobuf:"varint,6,opt,name=total_bytes,json=totalBytes,proto3" json:"total_bytes,omitempty"`
 	Error         string                 `protobuf:"bytes,7,opt,name=error,proto3" json:"error,omitempty"`
+	FileSize      int64                  `protobuf:"varint,8,opt,name=file_size,json=fileSize,proto3" json:"file_size,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2265,6 +2282,13 @@ func (x *FileChunk) GetError() string {
 	return ""
 }
 
+func (x *FileChunk) GetFileSize() int64 {
+	if x != nil {
+		return x.FileSize
+	}
+	return 0
+}
+
 type FileUploadChunk struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	TransferId     string                 `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
@@ -2273,6 +2297,7 @@ type FileUploadChunk struct {
 	Eof            bool                   `protobuf:"varint,4,opt,name=eof,proto3" json:"eof,omitempty"`
 	Path           string                 `protobuf:"bytes,5,opt,name=path,proto3" json:"path,omitempty"`
 	ExpectedSha256 string                 `protobuf:"bytes,6,opt,name=expected_sha256,json=expectedSha256,proto3" json:"expected_sha256,omitempty"`
+	Overwrite      bool                   `protobuf:"varint,7,opt,name=overwrite,proto3" json:"overwrite,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -2347,6 +2372,13 @@ func (x *FileUploadChunk) GetExpectedSha256() string {
 		return x.ExpectedSha256
 	}
 	return ""
+}
+
+func (x *FileUploadChunk) GetOverwrite() bool {
+	if x != nil {
+		return x.Overwrite
+	}
+	return false
 }
 
 type FileOpRequest struct {
@@ -2562,12 +2594,13 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\ragent_version\x18\x01 \x01(\tR\fagentVersion\x12\x0e\n" +
 	"\x02os\x18\x02 \x01(\tR\x02os\x12\x12\n" +
 	"\x04arch\x18\x03 \x01(\tR\x04arch\x12\"\n" +
-	"\fcapabilities\x18\x04 \x03(\tR\fcapabilities\"x\n" +
+	"\fcapabilities\x18\x04 \x03(\tR\fcapabilities\"\xb8\x01\n" +
 	"\n" +
 	"SessionAck\x12(\n" +
 	"\x10server_time_unix\x18\x01 \x01(\x03R\x0eserverTimeUnix\x12\x1b\n" +
 	"\tread_only\x18\x02 \x01(\bR\breadOnly\x12#\n" +
-	"\rallowed_roots\x18\x03 \x03(\tR\fallowedRoots\"1\n" +
+	"\rfiles_enabled\x18\x04 \x01(\bR\ffilesEnabled\x12)\n" +
+	"\x10terminal_enabled\x18\x05 \x01(\bR\x0fterminalEnabledJ\x04\b\x03\x10\x04R\rallowed_roots\"1\n" +
 	"\x10RefreshInventory\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\"~\n" +
@@ -2660,19 +2693,20 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\x0fFileListRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x12\n" +
-	"\x04path\x18\x02 \x01(\tR\x04path\"\x8e\x01\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\"\xac\x01\n" +
 	"\x0eFileListResult\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x123\n" +
 	"\aentries\x18\x03 \x03(\v2\x19.cardo.agent.v1.FileEntryR\aentries\x12\x14\n" +
-	"\x05error\x18\x04 \x01(\tR\x05error\"i\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\x12\x1c\n" +
+	"\ttruncated\x18\x05 \x01(\bR\ttruncated\"i\n" +
 	"\x13FileDownloadRequest\x12\x1f\n" +
 	"\vtransfer_id\x18\x01 \x01(\tR\n" +
 	"transferId\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x1d\n" +
 	"\n" +
-	"chunk_size\x18\x03 \x01(\x05R\tchunkSize\"\xbd\x01\n" +
+	"chunk_size\x18\x03 \x01(\x05R\tchunkSize\"\xda\x01\n" +
 	"\tFileChunk\x12\x1f\n" +
 	"\vtransfer_id\x18\x01 \x01(\tR\n" +
 	"transferId\x12\x1a\n" +
@@ -2682,7 +2716,8 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\x06sha256\x18\x05 \x01(\tR\x06sha256\x12\x1f\n" +
 	"\vtotal_bytes\x18\x06 \x01(\x03R\n" +
 	"totalBytes\x12\x14\n" +
-	"\x05error\x18\a \x01(\tR\x05error\"\xb1\x01\n" +
+	"\x05error\x18\a \x01(\tR\x05error\x12\x1b\n" +
+	"\tfile_size\x18\b \x01(\x03R\bfileSize\"\xcf\x01\n" +
 	"\x0fFileUploadChunk\x12\x1f\n" +
 	"\vtransfer_id\x18\x01 \x01(\tR\n" +
 	"transferId\x12\x1a\n" +
@@ -2690,7 +2725,8 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\x04data\x18\x03 \x01(\fR\x04data\x12\x10\n" +
 	"\x03eof\x18\x04 \x01(\bR\x03eof\x12\x12\n" +
 	"\x04path\x18\x05 \x01(\tR\x04path\x12'\n" +
-	"\x0fexpected_sha256\x18\x06 \x01(\tR\x0eexpectedSha256\"\xa0\x01\n" +
+	"\x0fexpected_sha256\x18\x06 \x01(\tR\x0eexpectedSha256\x12\x1c\n" +
+	"\toverwrite\x18\a \x01(\bR\toverwrite\"\xa0\x01\n" +
 	"\rFileOpRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1c\n" +

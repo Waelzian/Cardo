@@ -34,6 +34,32 @@ export function setStepUpHandler(handler: StepUpHandler | null) {
   onStepUpRequired = handler;
 }
 
+/** 供绕过 request() 的流式端点（如文件上传）复用二次验证流程。 */
+export async function requestStepUp(payload: {
+  error?: string;
+  required?: string;
+  windowSeconds?: number;
+}): Promise<boolean> {
+  if (!onStepUpRequired) {
+    return false;
+  }
+
+  const code = payload.error;
+  if (code !== "reauth_required" && code !== "mfa_enrollment_required") {
+    return false;
+  }
+
+  return onStepUpRequired({
+    error: code,
+    required:
+      payload.required === "mfa" || payload.required === "reauth"
+        ? payload.required
+        : null,
+    windowSeconds:
+      typeof payload.windowSeconds === "number" ? payload.windowSeconds : null,
+  });
+}
+
 export interface RequestOptions {
   /** Sensitive endpoints retry once after a successful step-up. */
   allowStepUp?: boolean;

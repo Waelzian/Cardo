@@ -1,30 +1,35 @@
 using System.Text.Json;
 using Cardo.Agent.V1;
 using Cardo.Data;
+using Cardo.Data.Entities;
 using Cardo.Platform;
 using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Infrastructure;
 using Cardo.Shared.Abstractions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using static Cardo.ServerControl.Services.ServerFileSupport;
 
 namespace Cardo.ServerControl.Services;
 
-/// <summary>文件浏览与目录操作：服务端路径策略 + 代理端符号链接逃逸兜底。</summary>
+/// <summary>文件浏览与目录操作：能力开关 + 路径策略 + 代理端符号链接逃逸兜底。</summary>
 public sealed class ServerFileService(
     CardoDbContext db,
     ServerAgentSessionHub hub,
     AuditEventWriter audit,
+    IOptions<ServerRecordingOptions> options,
     IClock clock)
 {
     public async Task<ServerFileListResponse> ListAsync(
         Guid serverId,
         string? path,
+        Actor actor,
         CancellationToken cancellationToken)
     {
         var server = await RequireServerAsync(db, serverId, cancellationToken);
-        var normalized = ServerPathPolicy.Normalize(path);
-        ServerPathPolicy.EnsureReadable(normalized, ReadRoots(server));
+        EnsureFilesEnabled(server);
 
+        var normalized = ServerPathPolicy.Normalize(path);
         var requestId = Guid.NewGuid().ToString("N");
         var message = new ServerMessage
         {
@@ -43,6 +48,19 @@ public sealed class ServerFileService(
             throw new BusinessErrorException(502, "agent_file_error", result.Error);
         }
 
+        if (options.Value.AuditFileBrowsing)
+        {
+            await audit.WriteAsync(
+                "server.file.list",
+                actor.Id,
+                actor.Name,
+                "server",
+                serverId.ToString(),
+                JsonSerializer.Serialize(new { path = result.Path, entries = result.Entries.Count }),
+                actor.IpAddress,
+                cancellationToken);
+        }
+
         return new ServerFileListResponse(
             serverId,
             result.Path,
@@ -54,7 +72,25 @@ public sealed class ServerFileService(
                 entry.ModifiedAtUnix > 0
                     ? DateTimeOffset.FromUnixTimeSeconds(entry.ModifiedAtUnix)
                     : null,
-                entry.Mode)).ToList());
+                entry.Mode)).ToList(),
+            result.Truncated);
+    }
+
+    public async Task<ServerFileTransferListResponse> ListTransfersAsync(
+        Guid serverId,
+        int? limit,
+        CancellationToken cancellationToken)
+    {
+        await RequireServerAsync(db, serverId, cancellationToken);
+
+        var rows = await db.ServerFileTransfers
+            .AsNoTracking()
+            .Where(x => x.ServerId == serverId)
+            .OrderByDescending(x => x.StartedAt)
+            .Take(Math.Clamp(limit ?? 100, 1, 500))
+            .ToListAsync(cancellationToken);
+
+        return new ServerFileTransferListResponse(rows.Select(ToResponse).ToList());
     }
 
     public async Task<ServerFileOpResponse> MkdirAsync(
@@ -66,8 +102,7 @@ public sealed class ServerFileService(
         var server = await RequireServerAsync(db, serverId, cancellationToken);
         EnsureNotReadOnly(server);
 
-        var roots = ReadRoots(server);
-        var path = ServerPathPolicy.RequireWritablePath(request.Path, roots);
+        var path = ServerPathPolicy.RequireWritablePath(request.Path);
 
         return await ExecuteOpAsync(serverId, "mkdir", path, null, false, "server.file.mkdir", actor, cancellationToken);
     }
@@ -81,9 +116,8 @@ public sealed class ServerFileService(
         var server = await RequireServerAsync(db, serverId, cancellationToken);
         EnsureNotReadOnly(server);
 
-        var roots = ReadRoots(server);
-        var path = ServerPathPolicy.RequireWritablePath(request.Path, roots);
-        var destination = ServerPathPolicy.RequireWritablePath(request.Destination, roots);
+        var path = ServerPathPolicy.RequireWritablePath(request.Path);
+        var destination = ServerPathPolicy.RequireWritablePath(request.Destination);
 
         return await ExecuteOpAsync(
             serverId,
@@ -105,7 +139,7 @@ public sealed class ServerFileService(
         var server = await RequireServerAsync(db, serverId, cancellationToken);
         EnsureNotReadOnly(server);
 
-        var path = ServerPathPolicy.RequireWritablePath(request.Path, ReadRoots(server));
+        var path = ServerPathPolicy.RequireWritablePath(request.Path);
 
         return await ExecuteOpAsync(
             serverId,
@@ -129,6 +163,23 @@ public sealed class ServerFileService(
         CancellationToken cancellationToken)
     {
         var requestId = Guid.NewGuid().ToString("N");
+
+        // 先记账再执行：代理操作不可回滚，台账必须在副作用之前落库。
+        var entity = new ServerFileTransfer
+        {
+            Id = Guid.Parse(requestId),
+            ServerId = serverId,
+            Direction = ServerFileTransferDirections.Operation,
+            Path = path,
+            Status = ServerFileTransferStatuses.Pending,
+            RequestedByUserId = actor.Id,
+            RequestedByName = ServerCommandSupport.Trim(actor.Name, 128),
+            StartedAt = clock.UtcNow,
+        };
+
+        db.ServerFileTransfers.Add(entity);
+        await db.SaveChangesAsync(cancellationToken);
+
         var message = new ServerMessage
         {
             FileOpRequest = new FileOpRequest
@@ -148,25 +199,15 @@ public sealed class ServerFileService(
         }
 
         var result = response.FileOp;
-        var entity = new Cardo.Data.Entities.ServerFileTransfer
-        {
-            Id = Guid.Parse(requestId),
-            ServerId = serverId,
-            Direction = Cardo.Data.Entities.ServerFileTransferDirections.Operation,
-            Path = path,
-            Status = result.Success
-                ? Cardo.Data.Entities.ServerFileTransferStatuses.Succeeded
-                : Cardo.Data.Entities.ServerFileTransferStatuses.Failed,
-            RequestedByUserId = actor.Id,
-            RequestedByName = ServerCommandSupport.Trim(actor.Name, 128),
-            StartedAt = clock.UtcNow,
-            CompletedAt = clock.UtcNow,
-            Error = string.IsNullOrWhiteSpace(result.Error) ? null : result.Error,
-        };
+        entity.Status = result.Success
+            ? ServerFileTransferStatuses.Succeeded
+            : ServerFileTransferStatuses.Failed;
+        entity.CompletedAt = clock.UtcNow;
+        entity.Error = string.IsNullOrWhiteSpace(result.Error) ? null : result.Error;
 
-        // 目录操作仍记入传输账本，便于统一审计；文件传输表按方向登记。
-        db.ServerFileTransfers.Add(entity);
-        await db.SaveChangesAsync(cancellationToken);
+        // 代理已执行，台账与审计用 None 写入，避免客户端断线导致状态丢失。
+        await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
+        await db.SaveChangesAsync(CancellationToken.None);
 
         await audit.WriteAsync(
             auditAction,
@@ -176,8 +217,22 @@ public sealed class ServerFileService(
             serverId.ToString(),
             JsonSerializer.Serialize(new { path, destination, result.Success, result.Error }),
             actor.IpAddress,
-            cancellationToken);
+            CancellationToken.None);
 
-        return new ServerFileOpResponse(result.Success, path, string.IsNullOrWhiteSpace(result.Error) ? null : result.Error);
+        await transaction.CommitAsync(CancellationToken.None);
+
+        if (!result.Success)
+        {
+            var error = string.IsNullOrWhiteSpace(result.Error) ? "文件操作失败。" : result.Error;
+
+            if (operation == "rename" && error.Contains("已存在", StringComparison.Ordinal))
+            {
+                throw BusinessErrorException.Conflict("file_exists", "目标路径已存在，未执行重命名。");
+            }
+
+            throw new BusinessErrorException(502, "agent_file_error", error);
+        }
+
+        return new ServerFileOpResponse(true, path, null);
     }
 }

@@ -29,7 +29,7 @@ function Invoke-Cardo {
         Uri         = "$BaseUrl$Path"
         Method      = $Method
         WebSession  = $session
-        Headers     = @{ 'X-Requested-With' = 'cardo-web' }
+        Headers     = @{ 'X-Requested-With' = 'cardo-console' }
         ContentType = 'application/json'
     }
 

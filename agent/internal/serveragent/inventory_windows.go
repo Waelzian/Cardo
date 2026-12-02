@@ -5,13 +5,42 @@ package serveragent
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 )
 
+// 服务枚举要逐个打开最多 300 个句柄；缓存 2 分钟，明显减少重复枚举。
+var servicesCache struct {
+	mu       sync.Mutex
+	at       time.Time
+	services []serviceEntry
+	err      error
+}
+
 func listServices(ctx context.Context) ([]serviceEntry, error) {
+	servicesCache.mu.Lock()
+	defer servicesCache.mu.Unlock()
+
+	if !servicesCache.at.IsZero() && time.Since(servicesCache.at) < 2*time.Minute {
+		return servicesCache.services, servicesCache.err
+	}
+
+	services, err := refreshServices(ctx)
+	if err == nil {
+		servicesCache.at = time.Now()
+		servicesCache.services = services
+		servicesCache.err = nil
+	} else {
+		servicesCache.err = err
+	}
+
+	return services, err
+}
+
+func refreshServices(ctx context.Context) ([]serviceEntry, error) {
 	manager, err := mgr.Connect()
 	if err != nil {
 		return nil, fmt.Errorf("连接服务管理器失败: %w", err)

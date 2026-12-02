@@ -24,6 +24,8 @@ public static class ServerControlModule
         services.Configure<ServerOptions>(configuration.GetSection(ServerOptions.SectionName));
         services.Configure<ServerRecordingOptions>(
             configuration.GetSection(ServerRecordingOptions.SectionName));
+        services.Configure<ServerRetentionOptions>(
+            configuration.GetSection(ServerRetentionOptions.SectionName));
 
         services.AddScoped<ServerAgentRuntimeStore>();
         services.AddScoped<ServerInventoryStore>();
@@ -44,9 +46,14 @@ public static class ServerControlModule
         services.AddScoped<Grpc.AgentControlGrpcService>();
 
         services.AddSingleton<ServerAgentSessionHub>();
+        services.AddSingleton<ServerConcurrencyLimiter>();
         services.AddSingleton<TerminalTicketStore>();
         services.AddSingleton<TerminalRecordingService>();
         services.AddSingleton<TerminalSocketBridge>();
+
+        services.AddHostedService<ServerOpsReconciliationService>();
+        services.AddHostedService<ServerCommandPumpService>();
+        services.AddHostedService<ServerRetentionService>();
 
         return services;
     }

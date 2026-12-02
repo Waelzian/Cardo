@@ -82,6 +82,9 @@ public sealed class ServerCommand
     /// <summary>审批拒绝、只读拦截或代理离线等附加说明。</summary>
     public string? Reason { get; set; }
 
+    /// <summary>客户端幂等键；同服务器内唯一，用于安全重试。</summary>
+    public string? IdempotencyKey { get; set; }
+
     public DateTimeOffset UpdatedAt { get; set; }
 
     public ServerNode? Server { get; set; }
@@ -116,6 +119,9 @@ public sealed class ServerTerminalSession
     public string? RecordingSha256 { get; set; }
 
     public string? LastError { get; set; }
+
+    /// <summary>会话结束原因：client_closed / agent_closed / idle_timeout / socket_closed。</summary>
+    public string? CloseReason { get; set; }
 
     public ServerNode? Server { get; set; }
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -169,7 +170,8 @@ func pick(record map[string]any, keys ...string) string {
 	return ""
 }
 
-func containerLogs(ctx context.Context, id string, tail int) ([]byte, error) {
+// startContainerLogs 以流式方式启动容器日志读取；调用方边读边发，避免整段日志入内存。
+func startContainerLogs(ctx context.Context, id string, tail int) (io.ReadCloser, error) {
 	if err := validateTarget(id); err != nil {
 		return nil, err
 	}
@@ -181,19 +183,22 @@ func containerLogs(ctx context.Context, id string, tail int) ([]byte, error) {
 
 	tail = clamp(tail, 1, 5000)
 	cmd := exec.CommandContext(ctx, cli, "logs", "--tail", strconv.Itoa(tail), id)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	output, err := cmd.Output()
 
-	// podman/docker logs 常把正常日志写到 stderr；有输出就不视为失败。
-	if len(output) == 0 && stderr.Len() > 0 {
-		output = stderr.Bytes()
-	}
-	if err != nil && len(output) == 0 {
-		return nil, fmt.Errorf("读取容器日志失败: %v %s", err, strings.TrimSpace(stderr.String()))
+	reader, writer := io.Pipe()
+	cmd.Stdout = writer
+	cmd.Stderr = writer
+
+	if err := cmd.Start(); err != nil {
+		_ = writer.Close()
+		return nil, fmt.Errorf("读取容器日志失败: %w", err)
 	}
 
-	return output, nil
+	go func() {
+		// podman/docker logs 常把正常日志写到 stderr；非零退出在已有输出时不算失败。
+		_ = writer.CloseWithError(cmd.Wait())
+	}()
+
+	return reader, nil
 }
 
 func containerAction(ctx context.Context, action, id string) (string, error) {

@@ -1,29 +1,110 @@
-import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
-import { errorMessage, serversApi } from "@/api";
+import { useEffect, useState } from "react";
+import { serversApi } from "@/api";
 import type { TerminalSession } from "@/api/types";
 import { Button } from "@/components/ui/Button";
 import { FormSkeleton } from "@/components/ui/Feedback";
 import { Modal } from "@/components/ui/Modal";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
-import { CastPlayer, parseCast } from "./CastPlayer";
+import { applyCastLine, CastPlayer, type CastDocument } from "./CastPlayer";
 
+type StreamState = CastDocument & { complete: boolean; loading: boolean; error: string | null };
+
+const INITIAL: StreamState = {
+  width: 120,
+  height: 32,
+  events: [],
+  duration: 0,
+  complete: false,
+  loading: true,
+  error: null,
+};
+
+/** 录制回放：fetch 流式读取，边下边解析，避免整文件入内存。 */
 export function CastPlayerDialog({ serverId, session, onClose }: {
   serverId: string;
   session: TerminalSession;
   onClose: () => void;
 }) {
   const { t, lang } = useI18n();
-  const recording = useQuery({
-    queryKey: ["server-recording", serverId, session.id],
-    queryFn: () => serversApi.recordingText(serverId, session.id),
-  });
+  const [state, setState] = useState<StreamState>(INITIAL);
 
-  const document = useMemo(
-    () => (recording.data ? parseCast(recording.data) : null),
-    [recording.data],
-  );
+  useEffect(() => {
+    const controller = new AbortController();
+    const document: CastDocument = { width: 120, height: 32, events: [], duration: 0 };
+    let lastPush = 0;
+
+    const publish = (complete: boolean, error: string | null) => {
+      setState({
+        width: document.width,
+        height: document.height,
+        events: [...document.events],
+        duration: document.duration,
+        complete,
+        loading: false,
+        error,
+      });
+    };
+
+    void (async () => {
+      try {
+        const response = await fetch(serversApi.recordingUrl(serverId, session.id), {
+          credentials: "same-origin",
+          headers: { "X-Requested-With": "cardo-console" },
+          signal: controller.signal,
+        });
+
+        if (!response.ok || !response.body) {
+          throw new Error(`${response.status} ${response.statusText}`.trim());
+        }
+
+        const reader = response.body
+          .pipeThrough(new TextDecoderStream())
+          .getReader();
+
+        let buffer = "";
+
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) {
+            break;
+          }
+
+          buffer += value;
+          let index = buffer.indexOf("\n");
+
+          while (index >= 0) {
+            const line = buffer.slice(0, index).trim();
+            buffer = buffer.slice(index + 1);
+            if (line) {
+              applyCastLine(line, document);
+            }
+            index = buffer.indexOf("\n");
+          }
+
+          const now = performance.now();
+          if (now - lastPush > 120) {
+            lastPush = now;
+            publish(false, null);
+          }
+        }
+
+        if (buffer.trim()) {
+          applyCastLine(buffer.trim(), document);
+        }
+
+        publish(true, null);
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        publish(false, error instanceof Error ? error.message : String(error));
+      }
+    })();
+
+    return () => controller.abort();
+  }, [serverId, session.id]);
 
   return (
     <Modal
@@ -33,18 +114,24 @@ export function CastPlayerDialog({ serverId, session, onClose }: {
       onClose={onClose}
       footer={<Button variant="quiet" onClick={onClose}>{t("common.close")}</Button>}
     >
-      {recording.isLoading ? <FormSkeleton label={t("servers.ops.recordingLoading")} fields={2} columns={1} />
-        : recording.isError ? (
-          <div className="f-load-error" role="alert">
-            <h2>{t("servers.ops.recordingFailed")}</h2>
-            <p>{t("servers.ops.noRecording")}</p>
-            <p className="servers-mono">{errorMessage(recording.error)}</p>
-          </div>
-        ) : !document || document.events.length === 0 ? (
-          <p className="servers-note">{t("servers.ops.noRecording")}</p>
-        ) : (
-          <CastPlayer document={document} />
-        )}
+      {state.loading && state.events.length === 0 ? (
+        <FormSkeleton label={t("servers.ops.recordingLoading")} fields={2} columns={1} />
+      ) : state.error ? (
+        <div className="f-load-error" role="alert">
+          <h2>{t("servers.ops.recordingFailed")}</h2>
+          <p>{t("servers.ops.noRecording")}</p>
+          <p className="servers-mono">{state.error}</p>
+        </div>
+      ) : state.events.length === 0 ? (
+        <p className="servers-note">{t("servers.ops.noRecording")}</p>
+      ) : (
+        <CastPlayer
+          width={state.width}
+          height={state.height}
+          events={state.events}
+          complete={state.complete}
+        />
+      )}
     </Modal>
   );
 }

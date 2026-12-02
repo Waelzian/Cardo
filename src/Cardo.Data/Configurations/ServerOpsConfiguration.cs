@@ -19,11 +19,16 @@ public sealed class ServerCommandConfiguration : IEntityTypeConfiguration<Server
         entity.Property(x => x.Status).HasMaxLength(20).IsRequired();
         entity.Property(x => x.RequestedByName).HasMaxLength(128);
         entity.Property(x => x.ApprovedByName).HasMaxLength(128);
+        entity.Property(x => x.IdempotencyKey).HasMaxLength(64);
 
         entity.HasIndex(x => new { x.ServerId, x.RequestedAt })
             .HasDatabaseName("ix_server_commands_server_id_requested_at")
             .IsDescending(false, true);
         entity.HasIndex(x => x.Status).HasDatabaseName("ix_server_commands_status");
+        entity.HasIndex(x => new { x.ServerId, x.IdempotencyKey })
+            .HasDatabaseName("ix_server_commands_server_id_idempotency_key")
+            .IsUnique()
+            .HasFilter("idempotency_key IS NOT NULL");
 
         entity.HasOne(x => x.Server)
             .WithMany()
@@ -49,6 +54,7 @@ public sealed class ServerTerminalSessionConfiguration
         entity.Property(x => x.Status).HasMaxLength(20).IsRequired();
         entity.Property(x => x.OpenedByName).HasMaxLength(128);
         entity.Property(x => x.RecordingSha256).HasMaxLength(64);
+        entity.Property(x => x.CloseReason).HasMaxLength(32);
 
         entity.HasIndex(x => new { x.ServerId, x.OpenedAt })
             .HasDatabaseName("ix_server_terminal_sessions_server_id_opened_at")
@@ -70,9 +76,14 @@ public sealed class ServerFileTransferConfiguration
     public void Configure(EntityTypeBuilder<ServerFileTransfer> entity)
     {
         entity.ToTable("file_transfers", "server", table =>
+        {
             table.HasCheckConstraint(
                 "ck_server_file_transfers_direction",
-                "direction IN ('upload', 'download', 'operation')"));
+                "direction IN ('upload', 'download', 'operation')");
+            table.HasCheckConstraint(
+                "ck_server_file_transfers_status",
+                "status IN ('pending', 'succeeded', 'failed')");
+        });
 
         entity.HasKey(x => x.Id).HasName("pk_server_file_transfers");
         entity.Property(x => x.Direction).HasMaxLength(10).IsRequired();

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { errorMessage, serversApi } from "@/api";
-import type { Server, ServerCommand } from "@/api/types";
+import type { Server, ServerCommandSummary } from "@/api/types";
 import { WorkspaceSection } from "@/components/layout/FocusWorkspace";
 import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
 import { Button } from "@/components/ui/Button";
@@ -15,6 +15,7 @@ import { hasPermission } from "@/lib/permissions";
 import { CommandStatusBadge, TabError } from "../ServerBits";
 import { SERVER_ACTIONS, actionKey } from "../serverFormat";
 import { useServerCommand } from "../useServerCommand";
+import { CommandDetailDialog } from "./CommandDetailDialog";
 
 export function CommandPanel({ server }: { server: Server }) {
   const { t, lang } = useI18n();
@@ -26,6 +27,7 @@ export function CommandPanel({ server }: { server: Server }) {
   const [action, setAction] = useState<string>("service.restart");
   const [target, setTarget] = useState("");
   const [reason, setReason] = useState("");
+  const [detailId, setDetailId] = useState<string | null>(null);
   const command = useServerCommand(server.id);
 
   const commands = useQuery({
@@ -53,7 +55,7 @@ export function CommandPanel({ server }: { server: Server }) {
   const items = commands.data?.items ?? [];
   const pending = items.filter((item) => item.status === "pending_approval");
 
-  const columns: ResourceColumn<ServerCommand>[] = [
+  const columns: ResourceColumn<ServerCommandSummary>[] = [
     { key: "time", label: t("servers.ops.requestedAt"), rowHeader: true,
       cell: (row) => formatDateTime(row.requestedAt, lang) },
     { key: "action", label: t("servers.ops.action"), cell: (row) => t(actionKey(row.action)) },
@@ -64,8 +66,14 @@ export function CommandPanel({ server }: { server: Server }) {
     { key: "result", label: t("servers.ops.output"),
       cell: (row) => (
         <span className="servers-mono">
-          {row.error ?? (row.exitCode !== null ? `${t("servers.ops.exitCode")} ${row.exitCode}` : "—")}
+          {row.reason ?? (row.exitCode !== null ? `${t("servers.ops.exitCode")} ${row.exitCode}` : "—")}
         </span>
+      ) },
+    { key: "detail", label: t("servers.ops.detail"),
+      cell: (row) => (
+        <Button size="small" variant="quiet" onClick={() => setDetailId(row.id)}>
+          {t("servers.ops.viewDetail")}
+        </Button>
       ) },
   ];
 
@@ -162,6 +170,14 @@ export function CommandPanel({ server }: { server: Server }) {
           />
         )}
       </WorkspaceSection>
+
+      {detailId ? (
+        <CommandDetailDialog
+          serverId={server.id}
+          commandId={detailId}
+          onClose={() => setDetailId(null)}
+        />
+      ) : null}
     </>
   );
 }

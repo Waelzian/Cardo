@@ -2,36 +2,51 @@ package serveragent
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 )
 
-// resolveRead 在配置了白名单根目录时限制读取；未配置时允许任意绝对路径只读浏览。
-func resolveRead(roots []string, path string) (string, error) {
-	return resolve(roots, path, false)
+// resolveRead 规范化绝对路径并解析符号链接；是否允许访问由能力开关在调用方判定。
+func resolveRead(path string) (string, error) {
+	return resolve(path)
 }
 
-// resolveWrite 要求必须配置根目录，并确保目标（含符号链接解析后）不越出根目录。
-func resolveWrite(roots []string, path string) (string, error) {
-	if len(roots) == 0 {
-		return "", fmt.Errorf("服务器未配置允许的根目录，禁止文件写操作")
+// resolveWrite 在读写共用的规范化之上，额外拒绝文件系统根与盘符根。
+func resolveWrite(path string) (string, error) {
+	clean, err := resolve(path)
+	if err != nil {
+		return "", err
 	}
 
-	return resolve(roots, path, true)
+	if filepath.Dir(clean) == clean {
+		return "", fmt.Errorf("禁止对根目录本身执行写操作")
+	}
+
+	if filepath.Base(clean) == "." || filepath.Base(clean) == string(filepath.Separator) {
+		return "", fmt.Errorf("禁止对根目录本身执行写操作")
+	}
+
+	return clean, nil
 }
 
-func resolve(roots []string, path string, requireRoot bool) (string, error) {
+func resolve(path string) (string, error) {
 	if path == "" || strings.ContainsRune(path, 0) {
 		return "", fmt.Errorf("路径不合法")
 	}
+
+	path = normalizePlatformPath(path)
 	if !filepath.IsAbs(path) {
 		return "", fmt.Errorf("路径必须是绝对路径")
 	}
 
+	// Win32 会在 API 层剥离段尾空格与点；必须在 Clean 前后各校验一次。
+	if err := validatePlatformPath(path); err != nil {
+		return "", err
+	}
+
 	clean := filepath.Clean(path)
-	if requireRoot && (filepath.Dir(clean) == clean || matchesRoot(roots, clean)) {
-		return "", fmt.Errorf("禁止对根目录本身执行写操作")
+	if err := validatePlatformPath(clean); err != nil {
+		return "", err
 	}
 
 	resolved, err := resolveLoose(clean)
@@ -39,29 +54,12 @@ func resolve(roots []string, path string, requireRoot bool) (string, error) {
 		return "", fmt.Errorf("解析路径失败: %w", err)
 	}
 
-	if len(roots) == 0 {
-		if requireRoot {
-			return "", fmt.Errorf("服务器未配置允许的根目录")
-		}
-		return resolved, nil
+	// 符号链接解析后再校验一次，避免链接目标落入 Win32 会重新解释的形态。
+	if err := validatePlatformPath(resolved); err != nil {
+		return "", err
 	}
 
-	for _, root := range roots {
-		if strings.TrimSpace(root) == "" {
-			continue
-		}
-
-		resolvedRoot := filepath.Clean(root)
-		if evaluated, err := filepath.EvalSymlinks(resolvedRoot); err == nil {
-			resolvedRoot = evaluated
-		}
-
-		if isWithin(resolvedRoot, resolved) {
-			return resolved, nil
-		}
-	}
-
-	return "", fmt.Errorf("路径不在允许的根目录内")
+	return resolved, nil
 }
 
 // resolveLoose 解析已存在部分的符号链接，并把尚不存在的尾部原样拼回。
@@ -88,37 +86,7 @@ func resolveLoose(path string) (string, error) {
 	}
 }
 
-func isWithin(root, target string) bool {
-	relative, err := filepath.Rel(root, target)
-	if err != nil {
-		return false
-	}
-
-	if relative == "." || relative == "" {
-		return true
-	}
-
-	separator := string(os.PathSeparator)
-	return relative != ".." &&
-		!strings.HasPrefix(relative, ".."+separator) &&
-		!filepath.IsAbs(relative)
-}
-
-func matchesRoot(roots []string, path string) bool {
-	for _, root := range roots {
-		if strings.TrimSpace(root) == "" {
-			continue
-		}
-
-		candidate := filepath.Clean(root)
-		if candidate == path {
-			return true
-		}
-
-		if evaluated, err := filepath.EvalSymlinks(candidate); err == nil && evaluated == path {
-			return true
-		}
-	}
-
-	return false
+// isVirtualRoot 判断是否为平台虚拟根：Windows 的 "/" 映射为盘符列表，Unix 不是虚拟根。
+func isVirtualRoot(path string) bool {
+	return isVirtualRootPlatform(path)
 }

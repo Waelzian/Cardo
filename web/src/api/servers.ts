@@ -1,8 +1,9 @@
-import { ApiError, queryString, request, requestText } from "./http";
+import { ApiError, queryString, request, requestStepUp, requestText } from "./http";
 import type {
   Server,
   ServerAgentCertificate,
   ServerCommand,
+  ServerCommandSummary,
   ServerContainerLogs,
   ServerEnrollmentToken,
   ServerFileList,
@@ -45,8 +46,13 @@ export const serversApi = {
       request<ServerFileList>(serverPath(id, `/files${queryString({ path })}`)),
     downloadUrl: (id: string, path: string) =>
       serverPath(id, `/files/download${queryString({ path })}`),
-    upload: (id: string, path: string, file: File) =>
-      uploadFile(serverPath(id, `/files/upload${queryString({ path })}`), file),
+    upload: (id: string, path: string, file: File, overwrite = false) =>
+      uploadFile(
+        serverPath(id, `${overwrite ? "/files/overwrite" : "/files/upload"}${queryString({ path })}`),
+        file,
+      ),
+    transfers: (id: string, limit = 100) =>
+      request<{ items: ServerFileTransfer[] }>(serverPath(id, `/transfers${queryString({ limit })}`)),
     mkdir: (id: string, path: string) =>
       request<ServerFileOpResult>(serverPath(id, "/files/mkdir"), {
         method: "POST",
@@ -73,10 +79,13 @@ export const serversApi = {
     ),
 
   commands: (id: string) =>
-    request<{ items: ServerCommand[] }>(serverPath(id, "/commands")),
+    request<{ items: ServerCommandSummary[] }>(serverPath(id, "/commands")),
+  command: (id: string, commandId: string) =>
+    request<ServerCommand>(serverPath(id, `/commands/${commandId}`)),
   createCommand: (id: string, action: string, target: string, reason: string | null) =>
     request<ServerCommand>(serverPath(id, "/commands"), {
       method: "POST",
+      headers: { "Idempotency-Key": createIdempotencyKey() },
       body: JSON.stringify({ action, target, reason }),
     }),
   approveCommand: (id: string, commandId: string) =>
@@ -96,13 +105,58 @@ export const serversApi = {
     }),
   recordingText: (id: string, sessionId: string) =>
     requestText(serverPath(id, `/terminal-sessions/${sessionId}/recording`)),
+  recordingUrl: (id: string, sessionId: string) =>
+    serverPath(id, `/terminal-sessions/${sessionId}/recording`),
 };
+
+function createIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
 
 /** 上传端点接原始文件流，需绕过 JSON 客户端以保留进度语义并避免 20s 超时。 */
 async function uploadFile(url: string, file: File): Promise<ServerFileTransfer> {
-  let response: Response;
+  for (let attempt = 0; ; attempt += 1) {
+    const response = await sendUpload(url, file);
+    const text = await response.text();
+    let body: Record<string, unknown> | null = null;
+    if (text) {
+      try {
+        body = JSON.parse(text) as Record<string, unknown>;
+      } catch {
+        body = null;
+      }
+    }
+
+    if (response.ok) {
+      return body as unknown as ServerFileTransfer;
+    }
+
+    // 覆盖上传要求二次验证：完成 step-up 后重试一次原始请求。
+    if (response.status === 403 && attempt === 0) {
+      const verified = await requestStepUp({
+        error: typeof body?.code === "string" ? body.code : undefined,
+        required: typeof body?.required === "string" ? body.required : undefined,
+        windowSeconds: typeof body?.windowSeconds === "number" ? body.windowSeconds : undefined,
+      });
+
+      if (verified) {
+        continue;
+      }
+    }
+
+    const code = String(body?.code ?? body?.error ?? "request_failed");
+    const message = String(body?.message ?? body?.title ?? `上传失败（${response.status}）。`);
+    throw new ApiError(response.status, code, message);
+  }
+}
+
+async function sendUpload(url: string, file: File): Promise<Response> {
   try {
-    response = await fetch(url, {
+    return await fetch(url, {
       method: "POST",
       credentials: "same-origin",
       headers: {
@@ -114,24 +168,6 @@ async function uploadFile(url: string, file: File): Promise<ServerFileTransfer> 
   } catch {
     throw new ApiError(0, "network_error", "无法连接服务器，请检查网络。");
   }
-
-  const text = await response.text();
-  let body: Record<string, unknown> | null = null;
-  if (text) {
-    try {
-      body = JSON.parse(text) as Record<string, unknown>;
-    } catch {
-      body = null;
-    }
-  }
-
-  if (response.ok) {
-    return body as unknown as ServerFileTransfer;
-  }
-
-  const code = String(body?.code ?? body?.error ?? "request_failed");
-  const message = String(body?.message ?? body?.title ?? `上传失败（${response.status}）。`);
-  throw new ApiError(response.status, code, message);
 }
 
 /** 相对 WS 路径按当前页面协议转成 ws/wss 绝对地址。 */

@@ -22,7 +22,7 @@ function Connect-CardoSession {
         -Uri "$BaseUrl/api/auth/login" `
         -Method Post `
         -WebSession $Session `
-        -Headers @{ 'X-Requested-With' = 'cardo-web' } `
+        -Headers @{ 'X-Requested-With' = 'cardo-console' } `
         -ContentType 'application/json; charset=utf-8' `
         -Body $body
 

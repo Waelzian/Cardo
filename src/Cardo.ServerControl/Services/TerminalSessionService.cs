@@ -6,16 +6,18 @@ using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Infrastructure;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Cardo.ServerControl.Services;
 
-/// <summary>Web 终端会话：只读/在线校验、ticket 签发、列表与录制读取。</summary>
+/// <summary>Web 终端会话：只读/在线/能力校验、ticket 签发、列表与录制读取。</summary>
 public sealed class TerminalSessionService(
     CardoDbContext db,
     ServerAgentSessionHub hub,
     TerminalTicketStore tickets,
     TerminalRecordingService recordings,
     AuditEventWriter audit,
+    IOptions<ServerRecordingOptions> options,
     IClock clock)
 {
     public async Task<TerminalTicketResponse> CreateAsync(
@@ -34,6 +36,11 @@ public sealed class TerminalSessionService(
             throw BusinessErrorException.Invalid("server_disabled", "服务器已停用，禁止打开终端。");
         }
 
+        if (!server.TerminalEnabled)
+        {
+            throw new BusinessErrorException(403, "terminal_disabled", "服务器未开启终端能力。");
+        }
+
         if (server.ReadOnly)
         {
             throw BusinessErrorException.Invalid("server_read_only", "服务器处于只读模式，禁止打开终端。");
@@ -42,6 +49,19 @@ public sealed class TerminalSessionService(
         if (!hub.IsOnline(serverId))
         {
             throw new BusinessErrorException(409, "agent_offline", "服务器代理不在线。");
+        }
+
+        var limit = Math.Max(1, options.Value.MaxTerminalSessionsPerServer);
+        var open = await db.ServerTerminalSessions.CountAsync(
+            x => x.ServerId == serverId && x.Status == ServerTerminalStatuses.Open,
+            cancellationToken);
+
+        if (open >= limit)
+        {
+            throw new BusinessErrorException(
+                429,
+                "server_capacity_exceeded",
+                $"服务器并发终端会话已达到上限（{limit}）。");
         }
 
         var now = clock.UtcNow;
@@ -59,21 +79,27 @@ public sealed class TerminalSessionService(
         };
 
         db.ServerTerminalSessions.Add(session);
-        await db.SaveChangesAsync(cancellationToken);
+
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await db.SaveChangesAsync(cancellationToken);
+
+            await audit.WriteAsync(
+                "server.terminal.open",
+                actor.Id,
+                actor.Name,
+                "server",
+                serverId.ToString(),
+                JsonSerializer.Serialize(new { session.Id, session.Shell, session.Cols, session.Rows }),
+                actor.IpAddress,
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+        }
 
         var (ticket, value) = tickets.Issue(serverId, session.Id, actor.Id, actor.Name);
 
-        await audit.WriteAsync(
-            "server.terminal.open",
-            actor.Id,
-            actor.Name,
-            "server",
-            serverId.ToString(),
-            JsonSerializer.Serialize(new { session.Id, session.Shell, session.Cols, session.Rows }),
-            actor.IpAddress,
-            cancellationToken);
-
-        var url = $"/api/servers/{serverId}/terminal-sessions/{session.Id}/ws?ticket={ticket}";
+        var url = $"/api/servers/{serverId}/terminal-sessions/{session.Id}/ws";
         return new TerminalTicketResponse(session.Id, url, ticket, value.ExpiresAt);
     }
 
@@ -93,9 +119,10 @@ public sealed class TerminalSessionService(
         return new TerminalSessionListResponse(rows.Select(ToResponse).ToList());
     }
 
-    public async Task<(ServerTerminalSession Session, byte[] Content)> GetRecordingAsync(
+    public async Task<(ServerTerminalSession Session, FileInfo File)> GetRecordingAsync(
         Guid serverId,
         Guid sessionId,
+        Actor actor,
         CancellationToken cancellationToken)
     {
         var session = await db.ServerTerminalSessions
@@ -105,10 +132,20 @@ public sealed class TerminalSessionService(
                               cancellationToken)
                       ?? throw BusinessErrorException.NotFound("终端会话");
 
-        var content = await recordings.ReadAsync(serverId, sessionId, cancellationToken)
-                      ?? throw BusinessErrorException.NotFound("终端录制");
+        var file = recordings.GetFile(serverId, sessionId)
+                   ?? throw BusinessErrorException.NotFound("终端录制");
 
-        return (session, content);
+        await audit.WriteAsync(
+            "server.terminal.replay",
+            actor.Id,
+            actor.Name,
+            "server",
+            serverId.ToString(),
+            JsonSerializer.Serialize(new { session.Id, file.Length }),
+            actor.IpAddress,
+            cancellationToken);
+
+        return (session, file);
     }
 
     private async Task EnsureServerAsync(Guid serverId, CancellationToken cancellationToken)
@@ -143,5 +180,6 @@ public sealed class TerminalSessionService(
             session.EndedAt,
             session.BytesRecorded,
             session.RecordingSha256,
-            session.LastError);
+            session.LastError,
+            session.CloseReason);
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"runtime"
 	"strings"
 	"sync"
@@ -31,8 +32,9 @@ func (r *Runner) controlLoop(ctx context.Context, client agentv1.AgentControlCli
 		ctx:       runCtx,
 		out:       make(chan *agentv1.AgentMessage, 256),
 		stop:      cancel,
-		terminals: make(map[string]terminalProcess),
+		terminals: make(map[string]*terminalSession),
 		uploads:   make(map[string]*uploadState),
+		rejected:  make(map[string]string),
 	}
 	defer session.closeAllTerminals()
 	defer session.closeAllUploads()
@@ -78,17 +80,19 @@ func (r *Runner) controlLoop(ctx context.Context, client agentv1.AgentControlCli
 }
 
 type sessionState struct {
-	mu       sync.RWMutex
-	readOnly bool
-	roots    []string
+	mu              sync.RWMutex
+	readOnly        bool
+	filesEnabled    bool
+	terminalEnabled bool
 }
 
-func (s *sessionState) set(readOnly bool, roots []string) {
+func (s *sessionState) set(readOnly, filesEnabled, terminalEnabled bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.readOnly = readOnly
-	s.roots = append([]string(nil), roots...)
+	s.filesEnabled = filesEnabled
+	s.terminalEnabled = terminalEnabled
 }
 
 func (s *sessionState) isReadOnly() bool {
@@ -97,10 +101,16 @@ func (s *sessionState) isReadOnly() bool {
 	return s.readOnly
 }
 
-func (s *sessionState) allowedRoots() []string {
+func (s *sessionState) filesAllowed() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return append([]string(nil), s.roots...)
+	return s.filesEnabled
+}
+
+func (s *sessionState) terminalAllowed() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.terminalEnabled
 }
 
 // controlSession 持有一次 Session 流的出站队列与终端/上传状态。
@@ -113,10 +123,14 @@ type controlSession struct {
 	state sessionState
 
 	terminalsMu sync.Mutex
-	terminals   map[string]terminalProcess
+	terminals   map[string]*terminalSession
 
 	uploadsMu sync.Mutex
 	uploads   map[string]*uploadState
+	uploadsWG sync.WaitGroup
+
+	rejectedMu sync.Mutex
+	rejected   map[string]string
 }
 
 func (s *controlSession) enqueue(message *agentv1.AgentMessage) {
@@ -169,7 +183,7 @@ func (s *controlSession) pushInventory(requestID string) {
 func (s *controlSession) dispatch(message *agentv1.ServerMessage) {
 	switch payload := message.Payload.(type) {
 	case *agentv1.ServerMessage_Ack:
-		s.state.set(payload.Ack.ReadOnly, payload.Ack.AllowedRoots)
+		s.state.set(payload.Ack.ReadOnly, payload.Ack.FilesEnabled, payload.Ack.TerminalEnabled)
 
 	case *agentv1.ServerMessage_RefreshInventory:
 		requestID := payload.RefreshInventory.RequestId
@@ -264,24 +278,34 @@ func (s *controlSession) enqueueCommandResult(result *agentv1.CommandResult) {
 }
 
 func (s *controlSession) sendContainerLogs(request *agentv1.FetchContainerLogs) {
-	data, err := containerLogs(s.ctx, request.ContainerId, int(request.TailLines))
+	reader, err := startContainerLogs(s.ctx, request.ContainerId, int(request.TailLines))
 	if err != nil {
 		s.enqueueContainerLogs(request.RequestId, request.ContainerId, "", true, err.Error())
 		return
 	}
+	defer reader.Close()
 
 	const chunkSize = 32 * 1024
-	for offset := 0; offset < len(data); offset += chunkSize {
-		end := offset + chunkSize
-		if end > len(data) {
-			end = len(data)
+	buffer := make([]byte, chunkSize)
+	sent := false
+
+	for {
+		read, readErr := reader.Read(buffer)
+		if read > 0 {
+			sent = true
+			s.enqueueContainerLogs(request.RequestId, request.ContainerId, string(buffer[:read]), false, "")
 		}
 
-		s.enqueueContainerLogs(request.RequestId, request.ContainerId, string(data[offset:end]), end >= len(data), "")
-	}
+		if readErr != nil {
+			// 非零退出在已有输出时按正常结束处理，仅把错误附在最后一帧。
+			failure := ""
+			if readErr != io.EOF && !sent {
+				failure = readErr.Error()
+			}
 
-	if len(data) == 0 {
-		s.enqueueContainerLogs(request.RequestId, request.ContainerId, "", true, "")
+			s.enqueueContainerLogs(request.RequestId, request.ContainerId, "", true, failure)
+			return
+		}
 	}
 }
 

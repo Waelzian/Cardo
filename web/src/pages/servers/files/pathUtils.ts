@@ -4,20 +4,40 @@ export function joinPath(base: string, name: string): string {
   return `${root}/${trimmed}`;
 }
 
+/** Windows 盘符虚拟根：`C:` 与 `C:/`。 */
+export function isDrivePath(path: string): boolean {
+  return /^[A-Za-z]:(\/|$)/.test(path);
+}
+
+export function isRootPath(path: string): boolean {
+  return !path || path === "/" || /^[A-Za-z]:\/?$/.test(path);
+}
+
 export function parentPath(path: string): string {
   if (!path || path === "/") {
     return "/";
   }
 
   const clean = path.replace(/\/+$/g, "");
+
+  if (/^[A-Za-z]:$/.test(clean)) {
+    return "/";
+  }
+
   const index = clean.lastIndexOf("/");
   return index <= 0 ? "/" : clean.slice(0, index);
 }
 
 export function breadcrumbs(path: string): { label: string; path: string }[] {
   const parts = path.split("/").filter(Boolean);
+  const drive = parts.length > 0 && /^[A-Za-z]:$/.test(parts[0]);
   const items = [{ label: "/", path: "/" }];
-  let current = "";
+  let current = drive ? parts[0] : "";
+
+  if (drive) {
+    items.push({ label: parts[0], path: parts[0] });
+    parts.shift();
+  }
 
   for (const part of parts) {
     current += `/${part}`;
@@ -27,6 +47,6 @@ export function breadcrumbs(path: string): { label: string; path: string }[] {
   return items;
 }
 
-export function defaultBrowsePath(roots: string[]): string {
-  return roots[0] ?? "/";
+export function defaultBrowsePath(): string {
+  return "/";
 }

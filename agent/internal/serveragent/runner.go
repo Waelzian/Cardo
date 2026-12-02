@@ -43,6 +43,8 @@ func New(cfg *config.Config, dataDir string) *Runner {
 
 // Run 保持 gRPC 长连接，断线按 1s→30s 指数退避重连。
 func (r *Runner) Run(ctx context.Context) error {
+	sweepUploadJournal(r.dataDir)
+
 	backoff := minBackoff
 
 	for {

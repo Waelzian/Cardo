@@ -8,39 +8,48 @@ import { useI18n } from "@/i18n/I18nProvider";
 export type CastEvent = { time: number; data: string };
 export type CastDocument = { width: number; height: number; events: CastEvent[]; duration: number };
 
-export function parseCast(text: string): CastDocument {
-  const lines = text.split(/\r?\n/).filter(Boolean);
-  let width = 120;
-  let height = 32;
-  const events: CastEvent[] = [];
+/** 解析单行 asciicast v2；头部更新尺寸，`o` 事件追加输出。 */
+export function applyCastLine(line: string, document: CastDocument): boolean {
+  let parsed: unknown;
 
-  for (const line of lines) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(line);
-    } catch {
-      continue;
+  try {
+    parsed = JSON.parse(line);
+  } catch {
+    return false;
+  }
+
+  if (Array.isArray(parsed)) {
+    const [time, kind, data] = parsed;
+    if (typeof time === "number" && kind === "o" && typeof data === "string") {
+      document.events.push({ time, data });
+      document.duration = time;
+      return true;
     }
+    return false;
+  }
 
-    if (Array.isArray(parsed)) {
-      const [time, kind, data] = parsed;
-      if (typeof time === "number" && kind === "o" && typeof data === "string") {
-        events.push({ time, data });
-      }
-      continue;
-    }
-
-    if (parsed && typeof parsed === "object") {
-      const header = parsed as { version?: number; width?: number; height?: number };
-      if (typeof header.version === "number") {
-        width = header.width ?? width;
-        height = header.height ?? height;
-      }
+  if (parsed && typeof parsed === "object") {
+    const header = parsed as { version?: number; width?: number; height?: number };
+    if (typeof header.version === "number") {
+      document.width = header.width ?? document.width;
+      document.height = header.height ?? document.height;
+      return true;
     }
   }
 
-  const duration = events.length > 0 ? events[events.length - 1].time : 0;
-  return { width, height, events, duration };
+  return false;
+}
+
+export function parseCast(text: string): CastDocument {
+  const document: CastDocument = { width: 120, height: 32, events: [], duration: 0 };
+
+  for (const line of text.split(/\r?\n/)) {
+    if (line.trim()) {
+      applyCastLine(line, document);
+    }
+  }
+
+  return document;
 }
 
 const THEME = {
@@ -57,7 +66,16 @@ function clock(seconds: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
 }
 
-export function CastPlayer({ document }: { document: CastDocument }) {
+/**
+ * 流式回放：录制边下载边解析，事件数组持续增长。
+ * `complete=false` 时播放到当前末尾会等待新数据，而不是判定播放结束。
+ */
+export function CastPlayer({ width, height, events, complete }: {
+  width: number;
+  height: number;
+  events: CastEvent[];
+  complete: boolean;
+}) {
   const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
@@ -67,10 +85,17 @@ export function CastPlayer({ document }: { document: CastDocument }) {
   const lastTickRef = useRef(0);
   const speedRef = useRef(1);
   const finishedRef = useRef(false);
+  const eventsRef = useRef(events);
+  const completeRef = useRef(complete);
+  const durationRef = useRef(0);
 
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [current, setCurrent] = useState(0);
+
+  eventsRef.current = events;
+  completeRef.current = complete;
+  durationRef.current = events.length > 0 ? events[events.length - 1].time : 0;
 
   useEffect(() => {
     speedRef.current = speed;
@@ -83,8 +108,8 @@ export function CastPlayer({ document }: { document: CastDocument }) {
     }
 
     const term = new Terminal({
-      cols: document.width,
-      rows: document.height,
+      cols: width,
+      rows: height,
       disableStdin: true,
       cursorBlink: false,
       fontSize: 13,
@@ -117,7 +142,7 @@ export function CastPlayer({ document }: { document: CastDocument }) {
       term.dispose();
       terminalRef.current = null;
     };
-  }, [document]);
+  }, [width, height]);
 
   function flushTo(limit: number): void {
     const term = terminalRef.current;
@@ -125,9 +150,10 @@ export function CastPlayer({ document }: { document: CastDocument }) {
       return;
     }
 
+    const list = eventsRef.current;
     let buffer = "";
-    while (indexRef.current < document.events.length) {
-      const event = document.events[indexRef.current];
+    while (indexRef.current < list.length) {
+      const event = list[indexRef.current];
       if (event.time > limit) {
         break;
       }
@@ -165,16 +191,25 @@ export function CastPlayer({ document }: { document: CastDocument }) {
     timeRef.current += delta * speedRef.current;
     flushTo(timeRef.current);
 
-    if (timeRef.current >= document.duration && indexRef.current >= document.events.length) {
-      timeRef.current = document.duration;
-      setCurrent(document.duration);
+    const duration = durationRef.current;
+
+    if (timeRef.current >= duration && indexRef.current >= eventsRef.current.length) {
+      if (!completeRef.current) {
+        // 仍在下载：停在当前末尾，等待新事件。
+        setCurrent(duration);
+        frameRef.current = window.requestAnimationFrame(tick);
+        return;
+      }
+
+      timeRef.current = duration;
+      setCurrent(duration);
       setPlaying(false);
       finishedRef.current = true;
       lastTickRef.current = 0;
       return;
     }
 
-    setCurrent(Math.min(timeRef.current, document.duration));
+    setCurrent(Math.min(timeRef.current, duration));
     frameRef.current = window.requestAnimationFrame(tick);
   }
 
@@ -186,7 +221,7 @@ export function CastPlayer({ document }: { document: CastDocument }) {
       return;
     }
 
-    if (finishedRef.current || timeRef.current >= document.duration) {
+    if (finishedRef.current) {
       seek(0);
     }
 
@@ -194,6 +229,8 @@ export function CastPlayer({ document }: { document: CastDocument }) {
     setPlaying(true);
     frameRef.current = window.requestAnimationFrame(tick);
   }
+
+  const duration = durationRef.current;
 
   return (
     <div className="servers-terminal-shell">
@@ -205,13 +242,13 @@ export function CastPlayer({ document }: { document: CastDocument }) {
         <input
           type="range"
           min={0}
-          max={Math.max(document.duration, 0.1)}
+          max={Math.max(duration, 0.1)}
           step={0.1}
-          value={Math.min(current, document.duration)}
+          value={Math.min(current, duration)}
           aria-label={t("servers.ops.progress")}
           onChange={(event) => seek(Number(event.target.value))}
         />
-        <span className="servers-cast-time">{clock(current)} / {clock(document.duration)}</span>
+        <span className="servers-cast-time">{clock(current)} / {clock(duration)}</span>
         <span className="servers-cast-time">
           {[1, 2, 4].map((value) => (
             <Button

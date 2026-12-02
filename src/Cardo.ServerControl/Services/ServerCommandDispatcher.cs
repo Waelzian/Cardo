@@ -16,17 +16,45 @@ public sealed class ServerCommandDispatcher(
     AuditEventWriter audit,
     IClock clock)
 {
+    private const int BatchSize = 20;
+
+    /// <summary>重连补发：循环取到空，避免超过单批长度的命令永久排队。</summary>
     public async Task DispatchQueuedAsync(Guid serverId, CancellationToken cancellationToken)
     {
-        var commands = await db.ServerCommands
-            .Where(x => x.ServerId == serverId && x.Status == ServerCommandStatuses.Queued)
-            .OrderBy(x => x.RequestedAt)
-            .Take(20)
-            .ToListAsync(cancellationToken);
+        var server = await db.Servers
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == serverId && x.DeletedAt == null, cancellationToken);
 
-        foreach (var command in commands)
+        if (server is null)
         {
-            await DispatchAsync(command, cancellationToken);
+            return;
+        }
+
+        while (true)
+        {
+            var commands = await db.ServerCommands
+                .Where(x => x.ServerId == serverId && x.Status == ServerCommandStatuses.Queued)
+                .OrderBy(x => x.RequestedAt)
+                .Take(BatchSize)
+                .ToListAsync(cancellationToken);
+
+            if (commands.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var command in commands)
+            {
+                if (!await DispatchAsync(command, server, cancellationToken))
+                {
+                    return;
+                }
+            }
+
+            if (commands.Count < BatchSize)
+            {
+                return;
+            }
         }
     }
 
@@ -36,17 +64,25 @@ public sealed class ServerCommandDispatcher(
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == command.ServerId && x.DeletedAt == null, cancellationToken);
 
+        await DispatchAsync(command, server, cancellationToken);
+    }
+
+    private async Task<bool> DispatchAsync(
+        ServerCommand command,
+        ServerNode? server,
+        CancellationToken cancellationToken)
+    {
         if (server is null)
         {
             await FailAsync(command, "服务器已删除，命令取消。", cancellationToken);
-            return;
+            return false;
         }
 
         if (!ServerActions.IsReadOnlyAllowed(command.Action)
             && (server.ReadOnly || server.Status != ServerStatuses.Active))
         {
             await FailAsync(command, "服务器已切换为只读或停用，命令取消。", cancellationToken);
-            return;
+            return false;
         }
 
         if (!hub.IsOnline(command.ServerId))
@@ -55,7 +91,7 @@ public sealed class ServerCommandDispatcher(
             command.Reason = "代理离线，命令已排队等待重连。";
             command.UpdatedAt = clock.UtcNow;
             await db.SaveChangesAsync(cancellationToken);
-            return;
+            return false;
         }
 
         var key = command.Id.ToString("N");
@@ -71,13 +107,51 @@ public sealed class ServerCommandDispatcher(
             },
         };
 
-        command.Status = ServerCommandStatuses.Running;
-        command.StartedAt = clock.UtcNow;
-        command.UpdatedAt = clock.UtcNow;
-        command.Reason = null;
-        await db.SaveChangesAsync(cancellationToken);
+        var now = clock.UtcNow;
 
-        hub.Send(command.ServerId, message);
+        // 条件更新抢占 queued → running：创建接口与后台补发可能同时到达，只有一个能拿到执行权。
+        var claimed = await db.ServerCommands
+            .Where(x => x.Id == command.Id && x.Status == ServerCommandStatuses.Queued)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.Status, ServerCommandStatuses.Running)
+                    .SetProperty(x => x.StartedAt, now)
+                    .SetProperty(x => x.UpdatedAt, now)
+                    .SetProperty(x => x.Reason, (string?)null),
+                cancellationToken);
+
+        if (claimed == 0)
+        {
+            db.Entry(command).State = EntityState.Detached;
+            return false;
+        }
+
+        // 受跟踪实体已被底层更新跳过，避免后续 SaveChanges 覆盖状态。
+        command.Status = ServerCommandStatuses.Running;
+        command.StartedAt = now;
+        command.UpdatedAt = now;
+        command.Reason = null;
+        db.Entry(command).State = EntityState.Detached;
+
+        try
+        {
+            await hub.SendAsync(command.ServerId, message, cancellationToken);
+            return true;
+        }
+        catch (BusinessErrorException)
+        {
+            // 连接在保存状态后断开：条件回退到 queued，等下一次重连补发，避免永久停在 running。
+            await db.ServerCommands
+                .Where(x => x.Id == command.Id && x.Status == ServerCommandStatuses.Running)
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(x => x.Status, ServerCommandStatuses.Queued)
+                        .SetProperty(x => x.Reason, "下发时连接已断开，等待重连补发。")
+                        .SetProperty(x => x.UpdatedAt, clock.UtcNow),
+                    CancellationToken.None);
+
+            return false;
+        }
     }
 
     private async Task FailAsync(ServerCommand command, string reason, CancellationToken cancellationToken)
@@ -86,6 +160,8 @@ public sealed class ServerCommandDispatcher(
         command.Reason = reason;
         command.CompletedAt = clock.UtcNow;
         command.UpdatedAt = clock.UtcNow;
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
         await audit.WriteAsync(
@@ -97,5 +173,7 @@ public sealed class ServerCommandDispatcher(
             JsonSerializer.Serialize(new { command.Id, command.Action, command.Status, reason }),
             null,
             cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
     }
 }

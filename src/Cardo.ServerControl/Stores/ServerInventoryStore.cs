@@ -5,11 +5,11 @@ namespace Cardo.ServerControl.Stores;
 
 public sealed record ServerInventorySnapshotRow(
     Guid ServerId,
-    DateTimeOffset CollectedAt,
+    DateTime CollectedAt,
     string Services,
     string Containers,
     string? Error,
-    DateTimeOffset UpdatedAt);
+    DateTime UpdatedAt);
 
 /// <summary>
 /// 服务/容器最新快照（<c>server.server_inventory_snapshots</c>）。
@@ -45,10 +45,10 @@ public sealed class ServerInventoryStore(NpgsqlDataSource dataSource)
         CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await Dapper.SqlMapper.ExecuteAsync(
-            connection,
+        await connection.ExecuteAsync(new CommandDefinition(
             UpsertSql,
-            new { serverId, collectedAt, services = servicesJson, containers = containersJson, error });
+            new { serverId, collectedAt, services = servicesJson, containers = containersJson, error },
+            cancellationToken: cancellationToken));
     }
 
     public async Task<ServerInventorySnapshotRow?> GetAsync(
@@ -56,9 +56,9 @@ public sealed class ServerInventoryStore(NpgsqlDataSource dataSource)
         CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        return await Dapper.SqlMapper.QuerySingleOrDefaultAsync<ServerInventorySnapshotRow>(
-            connection,
+        return await connection.QuerySingleOrDefaultAsync<ServerInventorySnapshotRow>(new CommandDefinition(
             SelectSql,
-            new { serverId });
+            new { serverId },
+            cancellationToken: cancellationToken));
     }
 }

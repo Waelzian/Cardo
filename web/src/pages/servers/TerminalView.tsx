@@ -13,10 +13,11 @@ const THEME = {
 
 /**
  * 只负责挂载 xterm 与 WebSocket 桥接；会话录制由服务端完成。
- * 文本帧发送键盘输入，`resize` 时发送 `{"type":"resize"}` 控制帧。
+ * 二进制帧首字节区分控制（0x01）与输入（0x00），文本帧仅承载服务端控制消息。
  */
-export function TerminalView({ url, onClose }: {
+export function TerminalView({ url, ticket, onClose }: {
   url: string;
+  ticket: string;
   onClose: () => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -43,17 +44,29 @@ export function TerminalView({ url, onClose }: {
     term.loadAddon(fit);
     term.open(host);
 
-    const socket = new WebSocket(url);
+    const socket = new WebSocket(url, [`cardo-ticket.${ticket}`]);
     socket.binaryType = "arraybuffer";
     const decoder = new TextDecoder("utf-8");
+    const encoder = new TextEncoder();
     let disposed = false;
 
-    const sendSize = () => {
+    const sendFrame = (kind: number, payload: Uint8Array): void => {
       if (socket.readyState !== WebSocket.OPEN) {
         return;
       }
 
-      socket.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
+      const frame = new Uint8Array(payload.length + 1);
+      frame[0] = kind;
+      frame.set(payload, 1);
+      socket.send(frame);
+    };
+
+    const sendSize = () => {
+      sendFrame(1, encoder.encode(JSON.stringify({
+        type: "resize",
+        cols: term.cols,
+        rows: term.rows,
+      })));
     };
 
     const refit = () => {
@@ -107,9 +120,7 @@ export function TerminalView({ url, onClose }: {
     socket.addEventListener("error", ended);
 
     const input = term.onData((data) => {
-      if (socket.readyState === WebSocket.OPEN) {
-        socket.send(data);
-      }
+      sendFrame(0, encoder.encode(data));
     });
 
     const observer = new ResizeObserver(() => {
