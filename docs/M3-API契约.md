@@ -170,9 +170,9 @@
 - `POST /api/servers/{id}/files/upload?path=`：`application/octet-stream`；Header `X-Transfer-Id`；目标存在返回 `409 file_exists`；成功 `201` + `sha256`。M3.0b 起面板与 Agent 之间走 bulk 数据通道，HTTP 契约不变。
 - `POST /api/servers/{id}/files/overwrite?path=`：同上，需 mfa。
 - `POST /api/servers/{id}/files/mkdir`：`{ path }`。
-- `POST /api/servers/{id}/files/rename`：`{ path, newPath }`。
+- `POST /api/servers/{id}/files/rename`：`{ path, destination }`。
 - `POST /api/servers/{id}/files/delete`：`{ path, recursive }`；递归需 mfa。
-- `GET /api/servers/{id}/transfers?limit=&cursor=`：`id`、`direction`、`path`、`status`、`bytes`、`sha256`、`startedAt`、`finishedAt`、`error`。
+- `GET /api/servers/{id}/transfers?limit=&cursor=`：`id`、`direction`、`path`、`status`、`sizeBytes`、`sha256`、`startedAt`、`completedAt`、`error`。
 - `DELETE /api/servers/{id}/transfers/{tid}`：仅终态。
 
 ### 8.1 在线文件编辑（M3.1，协议先定）
