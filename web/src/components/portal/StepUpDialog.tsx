@@ -79,6 +79,8 @@ export function StepUpDialog({ requirement, onResolved }: Props) {
       await accountApi.stepUp({ method: "pwd", password: currentPassword });
     } else if (stepUpMethod === "otp") {
       await accountApi.stepUp({ method: "otp", code: oneTimeCode.trim() });
+    } else if (stepUpMethod === "recovery") {
+      await accountApi.stepUp({ method: "recovery", code: oneTimeCode.trim() });
     } else {
       const begin = await accountApi.beginStepUpPasskey();
       const assertion = await getPasskeyAssertion(begin.options);
@@ -209,7 +211,9 @@ export function StepUpDialog({ requirement, onResolved }: Props) {
                   ? !reauthPassword
                   : reauthMethod === "otp"
                     ? reauthCode.trim().length < 6
-                    : false)
+                    : reauthMethod === "recovery"
+                      ? reauthCode.replace(/[\s-]/g, "").length < 10
+                      : false)
               }
             >
               {busy ? t("stepUp.verifying") : t("stepUp.reauthContinue")}
@@ -224,7 +228,9 @@ export function StepUpDialog({ requirement, onResolved }: Props) {
                   ? !password
                   : method === "otp"
                     ? code.trim().length < 6
-                    : false)
+                    : method === "recovery"
+                      ? code.replace(/[\s-]/g, "").length < 10
+                      : false)
               }
             >
               {busy ? t("stepUp.verifying") : t("stepUp.continue")}

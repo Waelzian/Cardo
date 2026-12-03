@@ -166,6 +166,10 @@ public sealed class UserService(CardoDbContext db, Argon2PasswordHasher hasher, 
     public Task<bool> HasPasskeyAsync(Guid userId, CancellationToken cancellationToken)
         => db.Passkeys.AnyAsync(x => x.UserId == userId, cancellationToken);
 
+    /// <summary>只统计可作为 MFA 因子的 Passkey；UV=Preferred 的存量凭据不计入。</summary>
+    public Task<bool> HasMfaEligiblePasskeyAsync(Guid userId, CancellationToken cancellationToken)
+        => db.Passkeys.AnyAsync(x => x.UserId == userId && x.MfaEligible, cancellationToken);
+
     public Task<Credential?> FindTotpCredentialAsync(Guid userId, CancellationToken cancellationToken)
         => db.Credentials.FirstOrDefaultAsync(
             x => x.UserId == userId && x.Type == CredentialTypes.Totp,

@@ -169,6 +169,11 @@ public sealed class BusinessErrorMiddleware(RequestDelegate next, ILogger<Busine
                 legacy["errors"] = errors;
             }
 
+            if (details is { Count: > 0 })
+            {
+                legacy["details"] = details;
+            }
+
             payload = legacy;
         }
 

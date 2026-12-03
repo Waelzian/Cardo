@@ -1,48 +1,37 @@
-using Cardo.Data;
 using Cardo.Platform;
 using Cardo.Shared.Abstractions;
-using Microsoft.EntityFrameworkCore;
 
 namespace Cardo.Identity.Services;
 
 /// <summary>
-/// 用户级 MFA 要求与全局 MFA 能力的一致性校验。
-/// 避免出现“要求 MFA 但没有任何可用因子”的配置矛盾。
+/// 用户级 MFA 要求的规范化与平台能力校验。
+/// 只允许 null 或 true；false 在非 disabled 策略下拒绝，disabled 下等价 null。
 /// </summary>
-public sealed class MfaRequirementGuard(PlatformSettingsStore settings, CardoDbContext db)
+public sealed class MfaRequirementGuard(PlatformSettingsStore settings)
 {
-    public async Task EnsureAssignableAsync(bool? mfaRequired, CancellationToken cancellationToken)
+    public async Task<bool?> NormalizeAsync(bool? mfaRequired, CancellationToken cancellationToken)
     {
-        if (mfaRequired != true)
-        {
-            return;
-        }
-
         var mfa = (await settings.GetAsync(cancellationToken)).Security.Mfa;
 
-        if (!mfa.TotpEnabled && !mfa.PasskeyEnabled)
+        if (mfaRequired == false)
+        {
+            if (mfa.Policy != MfaPolicies.Disabled)
+            {
+                throw BusinessErrorException.Invalid(
+                    "mfa_required_invalid",
+                    "用户级 MFA 要求只能设为跟随策略或强制，不能显式关闭。");
+            }
+
+            return null;
+        }
+
+        if (mfaRequired == true && !MfaPolicy.CanSatisfyByEnrollment(mfa))
         {
             throw BusinessErrorException.Invalid(
                 "mfa_unavailable",
-                "平台未启用任何 MFA 方式，不能要求该用户使用 MFA。");
-        }
-    }
-
-    public async Task EnsureFactorsRemainUsableAsync(
-        bool totpEnabled,
-        bool passkeyEnabled,
-        CancellationToken cancellationToken)
-    {
-        if (totpEnabled || passkeyEnabled)
-        {
-            return;
+                "平台当前没有可用的多因素认证绑定方式，不能要求该用户使用 MFA。");
         }
 
-        if (await db.Users.AnyAsync(x => x.MfaRequired == true, cancellationToken))
-        {
-            throw BusinessErrorException.Invalid(
-                "mfa_required_by_users",
-                "仍有用户被要求使用多因素认证，不能同时关闭验证器与通行密钥。");
-        }
+        return mfaRequired;
     }
 }

@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { StatusBadge } from "@/components/ui/Feedback";
 import { FormField, Input } from "@/components/ui/FormControls";
 import { OtpSetup } from "@/components/ui/OtpSetup";
+import { RecoveryCodesPanel } from "@/components/ui/RecoveryCodes";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import "./AccountWorkspace.css";
@@ -19,8 +20,9 @@ type Props = {
 export function TotpCard({ security, onChanged }: Props) {
   const { t } = useI18n();
   const { notify } = useToast();
-  const bound = security.mfaMethods.includes("totp");
+  const bound = security.totpBound;
   const [enrollment, setEnrollment] = useState<{ secret: string; otpAuthUri: string } | null>(null);
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -36,10 +38,11 @@ export function TotpCard({ security, onChanged }: Props) {
 
   const confirm = useMutation({
     mutationFn: () => accountApi.confirmTotp(code.trim()),
-    onSuccess: () => {
+    onSuccess: (result) => {
       notify("success", t("account.totpBoundSuccess"));
       setEnrollment(null);
       setCode("");
+      setRecoveryCodes(result.recoveryCodes.length > 0 ? result.recoveryCodes : null);
       onChanged();
     },
     onError: (err) => setError(errorMessage(err)),
@@ -49,8 +52,8 @@ export function TotpCard({ security, onChanged }: Props) {
     mutationFn: () => accountApi.removeTotp(),
     onSuccess: () => {
       notify("success", t("account.totpRemoved"));
-      setConfirmRemove(false);
-      onChanged();
+      // 删除因子会撤销当前会话，强制重新登录。
+      window.location.assign("/login?reauth=1");
     },
     onError: (err) => {
       setConfirmRemove(false);
@@ -66,11 +69,24 @@ export function TotpCard({ security, onChanged }: Props) {
           <p>{t("account.mfaSubtitle")}</p>
         </div>
         <StatusBadge tone={bound ? "success" : "neutral"}>
-          {bound ? t("account.totpBound") : t("account.totpNotBound")}
+          {bound
+            ? t(security.totpEnabled ? "account.totpBound" : "account.totpDisabledBound")
+            : t("account.totpNotBound")}
         </StatusBadge>
       </header>
 
       <div className="account-section-body">
+        {recoveryCodes ? (
+          <div className="f-stack">
+            <RecoveryCodesPanel codes={recoveryCodes} hint={t("account.recoveryCodesOnce")} />
+            <div className="account-actions">
+              <Button size="small" onClick={() => setRecoveryCodes(null)}>
+                {t("recoveryCodes.saved")}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
         {bound ? (
           <div className="account-actions">
             <span className="account-inline-status">{t("account.mfaRequired")}</span>

@@ -29,7 +29,6 @@ public static class IdentityModule
         services.AddSingleton<SigningKeyProtector>();
         services.AddSingleton<LogoutConfirmToken>();
         services.AddSingleton<SessionStore>();
-        services.AddSingleton<LoginChallengeStore>();
         services.AddSingleton<PendingTotpStore>();
         services.AddSingleton<PasskeyCeremonyStore>();
         services.AddSingleton<AccountJarCookie>();
@@ -47,6 +46,8 @@ public static class IdentityModule
         services.AddScoped<UserDetailBuilder>();
         services.AddScoped<UserQueryService>();
         services.AddScoped<MfaRequirementGuard>();
+        services.AddScoped<MfaSessionGuard>();
+        services.AddScoped<MfaImpactService>();
         services.AddScoped<SessionViewBuilder>();
         services.AddScoped<IdentityOverviewService>();
 
@@ -56,12 +57,20 @@ public static class IdentityModule
         services.AddScoped<OneTimeTokenStore>();
         services.AddScoped<LoginService>();
         services.AddScoped<LoginMfaService>();
+        services.AddScoped<LoginEnrollmentService>();
+        services.AddScoped<LoginChallengeSupport>();
+        services.AddScoped<LoginChallengeStore>();
+        services.AddScoped<MfaAttemptService>();
+        services.AddScoped<RecoveryCodeService>();
         services.AddScoped<AccountProfileService>();
         services.AddScoped<AccountPasswordService>();
         services.AddScoped<AccountAuthorizationService>();
         services.AddScoped<TotpService>();
         services.AddScoped<Fido2ServerFactory>();
+        services.AddScoped<PasskeyAssertionVerifier>();
+        services.AddScoped<PasskeyRegistrationService>();
         services.AddScoped<PasskeyService>();
+        services.AddScoped<PasskeyMfaService>();
         services.AddScoped<StepUpService>();
         services.AddScoped<InvitationService>();
         services.AddScoped<RegistrationService>();

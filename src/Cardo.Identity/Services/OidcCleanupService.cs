@@ -59,6 +59,7 @@ public sealed class OidcCleanupService(
         var deviceCodes = provider.GetRequiredService<DeviceCodeStore>();
         var sessions = provider.GetRequiredService<SessionStore>();
         var signingKeys = provider.GetRequiredService<SigningKeyService>();
+        var loginChallenges = provider.GetRequiredService<LoginChallengeStore>();
 
         var now = clock.UtcNow;
 
@@ -68,15 +69,17 @@ public sealed class OidcCleanupService(
         var refreshCount = await refresh.PurgeExpiredAsync(now.AddDays(-30), cancellationToken);
         var deviceCount = await deviceCodes.PurgeExpiredAsync(now.AddDays(-1), cancellationToken);
         var sessionCount = await sessions.PurgeExpiredAsync(now.AddDays(-7), cancellationToken);
+        var challengeCount = await loginChallenges.PurgeExpiredAsync(cancellationToken);
         await signingKeys.PurgeAsync(cancellationToken);
 
         logger.LogInformation(
-            "OIDC 清理完成：requests={Requests}, codes={Codes}, access={Access}, refresh={Refresh}, devices={Devices}, sessions={Sessions}。",
+            "OIDC 清理完成：requests={Requests}, codes={Codes}, access={Access}, refresh={Refresh}, devices={Devices}, sessions={Sessions}, challenges={Challenges}。",
             requestCount,
             codeCount,
             accessCount,
             refreshCount,
             deviceCount,
-            sessionCount);
+            sessionCount,
+            challengeCount);
     }
 }

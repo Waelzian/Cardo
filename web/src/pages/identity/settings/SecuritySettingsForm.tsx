@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { errorMessage, fieldError, settingsApi } from "@/api";
+import { ApiError, errorMessage, fieldError, settingsApi } from "@/api";
 import type { SecuritySettings } from "@/api/types";
 import { WorkspaceSection } from "@/components/layout/FocusWorkspace";
 import { Button } from "@/components/ui/Button";
@@ -32,12 +32,27 @@ export function SecuritySettingsForm({ data, canWrite }: Props) {
     },
     onError: (err) => {
       setError(err);
-      notify("error", errorMessage(err));
+      notify("error", lockoutMessage(err) ?? errorMessage(err));
     },
   });
 
   function update<K extends keyof SecuritySettings>(key: K, value: SecuritySettings[K]) {
     setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  function lockoutMessage(err: unknown): string | null {
+    if (!(err instanceof ApiError) || err.code !== "mfa_lockout_risk") {
+      return null;
+    }
+
+    const users = Array.isArray(err.details?.affectedUsers)
+      ? err.details.affectedUsers.filter((value): value is string => typeof value === "string")
+      : [];
+
+    return t("settings.mfaLockoutRisk", {
+      count: users.length,
+      users: users.join("、"),
+    });
   }
 
   const num = (key: keyof SecuritySettings, label: MessageKey, min = 1) => (
@@ -143,7 +158,7 @@ export function SecuritySettingsForm({ data, canWrite }: Props) {
         </div>
       </WorkspaceSection>
 
-      {error ? <p className="f-form-error" role="alert">{errorMessage(error)}</p> : null}
+      {error ? <p className="f-form-error" role="alert">{lockoutMessage(error) ?? errorMessage(error)}</p> : null}
 
       {canWrite ? (
         <div className="f-workspace-footer">

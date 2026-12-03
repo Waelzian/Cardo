@@ -4,6 +4,7 @@ using Cardo.Identity.Security;
 using Cardo.Identity.Stores;
 using Cardo.Platform;
 using Cardo.Shared.Abstractions;
+using Microsoft.EntityFrameworkCore;
 
 namespace Cardo.Identity.Services;
 
@@ -18,6 +19,7 @@ public sealed class TotpService(
     TotpAuthenticator authenticator,
     TotpSecretProtector protector,
     PendingTotpStore pending,
+    RecoveryCodeService recoveryCodes,
     PlatformSettingsStore settingsStore,
     SessionRevocationService sessionRevocations,
     AuditEventWriter audit,
@@ -47,7 +49,7 @@ public sealed class TotpService(
             authenticator.BuildOtpAuthUri(snapshot.PlatformName, user.UserName, secret));
     }
 
-    public async Task ConfirmEnrollmentAsync(
+    public async Task<IReadOnlyList<string>> ConfirmEnrollmentAsync(
         User user,
         string scope,
         string code,
@@ -96,26 +98,40 @@ public sealed class TotpService(
             null,
             null,
             cancellationToken);
+
+        // 首次绑定任一因子时强制生成恢复码，明文只返回这一次。
+        return await recoveryCodes.EnsureGeneratedAsync(user, cancellationToken);
     }
 
     public async Task RemoveAsync(
         User user,
         Guid actorId,
         string? actorName,
-        Guid? currentSid,
         CancellationToken cancellationToken)
     {
         var credential = await users.FindTotpCredentialAsync(user.Id, cancellationToken)
                          ?? throw BusinessErrorException.NotFound("TOTP 绑定");
 
+        var otherMfaPasskeys = await db.Passkeys.CountAsync(
+            x => x.UserId == user.Id && x.MfaEligible,
+            cancellationToken);
+        var totpEnabled = (await settingsStore.GetAsync(cancellationToken)).Security.Mfa.TotpEnabled;
+
+        if (totpEnabled && otherMfaPasskeys == 0)
+        {
+            throw BusinessErrorException.Conflict(
+                "last_factor",
+                "这是最后一个多因素认证方式，请先绑定新的因子。");
+        }
+
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         db.Credentials.Remove(credential);
         await db.SaveChangesAsync(cancellationToken);
 
-        // 账号被盗后移除被污染的因子时，其他设备上的会话必须同时失效。
+        // 删除因子后当前会话也不再满足 MFA：连同派生令牌一起撤销，强制重新登录。
         await sessionRevocations.RevokeAllExceptAsync(
             user.Id,
-            currentSid,
+            null,
             cancellationToken,
             transaction.AsNpgsql());
 
@@ -127,7 +143,7 @@ public sealed class TotpService(
             actorName,
             "user",
             user.Id.ToString(),
-            null,
+            """{"currentSessionRevoked":true}""",
             null,
             cancellationToken);
     }

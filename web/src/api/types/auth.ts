@@ -18,6 +18,7 @@ export interface LoginResponse {
   challengeId: string | null;
   allowedMethods: string[] | null;
   user: SessionUser | null;
+  recoveryCodes: string[] | null;
 }
 
 export interface LogoutResponse {

@@ -9,17 +9,17 @@ using Npgsql;
 
 namespace Cardo.Identity.Services;
 
-public sealed record SessionReconcileOutcome(int ExpiredSessions, int MfaRevokedUsers);
+public sealed record SessionReconcileOutcome(int ExpiredSessions, int MfaRevokedSessions);
 
 /// <summary>
 /// 安全设置变更后的存量会话回溯：收紧绝对寿命、撤销已过期会话，
-/// MFA 策略/因子变化时撤销无法满足新策略的用户的全部会话。
-/// 会话行与派生令牌在同一事务内撤销。
+/// MFA 策略/因子变化时逐会话复核 AMR，撤销不再满足要求的会话与派生令牌。
 /// </summary>
 public sealed class SessionSecurityReconciler(
     CardoDbContext db,
     NpgsqlDataSource dataSource,
     UserService users,
+    SessionStore sessions,
     SessionRevocationService revocations,
     IClock clock)
 {
@@ -37,39 +37,43 @@ public sealed class SessionSecurityReconciler(
                          || before.Mfa.PasskeyEnabled != after.Mfa.PasskeyEnabled
                          || before.Mfa.PasskeySatisfiesMfa != after.Mfa.PasskeySatisfiesMfa;
 
-        var revokedUsers = 0;
+        var revokedSessions = 0;
 
         if (mfaChanged)
         {
-            var candidates = await db.Users
+            var activeUsers = await db.Users
                 .AsNoTracking()
                 .Where(x => x.Status == UserStatuses.Active)
                 .ToListAsync(cancellationToken);
 
-            foreach (var user in candidates)
+            foreach (var user in activeUsers)
             {
-                if (!MfaPolicy.IsRequired(user, after))
+                var availability = MfaPolicy.CheckAvailability(
+                    after.Mfa.TotpEnabled && await users.HasTotpAsync(user.Id, cancellationToken),
+                    after.Mfa.PasskeyEnabled
+                    && await users.HasMfaEligiblePasskeyAsync(user.Id, cancellationToken),
+                    after.Mfa);
+
+                if (!MfaPolicy.EffectiveRequired(user, after.Mfa, availability))
                 {
                     continue;
                 }
 
-                var hasTotp = after.Mfa.TotpEnabled
-                              && await users.HasTotpAsync(user.Id, cancellationToken);
-                var hasPasskey = after.Mfa.PasskeyEnabled
-                                 && await users.HasPasskeyAsync(user.Id, cancellationToken);
-                var satisfies = hasTotp || (hasPasskey && after.Mfa.PasskeySatisfiesMfa);
-
-                if (satisfies)
+                var activeSessions = await sessions.ListActiveAsync(user.Id, cancellationToken);
+                foreach (var session in activeSessions)
                 {
-                    continue;
-                }
+                    if (MfaPolicy.SatisfiesSession(session.Amr, after.Mfa))
+                    {
+                        continue;
+                    }
 
-                await revocations.RevokeAllExceptAsync(user.Id, null, cancellationToken);
-                revokedUsers++;
+                    await revocations.RevokeBySidAsync(session.Sid, user.Id, cancellationToken);
+                    revokedSessions++;
+                }
             }
         }
 
-        return new SessionReconcileOutcome(expired, revokedUsers);
+        return new SessionReconcileOutcome(expired, revokedSessions);
     }
 
     private async Task<int> ClampAbsoluteLifetimeAsync(

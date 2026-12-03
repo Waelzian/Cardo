@@ -12,6 +12,7 @@ public enum LoginStatus
     EmailNotVerified,
     MfaRequired,
     MfaEnrollmentRequired,
+    MfaLocked,
     MfaUnavailable,
 }
 
@@ -22,16 +23,45 @@ public sealed record LoginOutcome(
     Guid? ChallengeId = null,
     string? SessionId = null,
     DateTimeOffset? SessionExpiresAt = null,
-    IReadOnlyList<string>? AllowedMethods = null)
+    IReadOnlyList<string>? AllowedMethods = null,
+    string? ChallengeToken = null,
+    IReadOnlyList<string>? RecoveryCodes = null)
 {
-    public static LoginOutcome Success(User user, string sessionId, DateTimeOffset expiresAt)
-        => new(LoginStatus.Success, user, SessionId: sessionId, SessionExpiresAt: expiresAt);
+    public static LoginOutcome Success(
+        User user,
+        string sessionId,
+        DateTimeOffset expiresAt,
+        IReadOnlyList<string>? recoveryCodes = null)
+        => new(
+            LoginStatus.Success,
+            user,
+            SessionId: sessionId,
+            SessionExpiresAt: expiresAt,
+            RecoveryCodes: recoveryCodes);
 
-    public static LoginOutcome Mfa(User user, Guid challengeId, IReadOnlyList<string> methods)
-        => new(LoginStatus.MfaRequired, user, challengeId, AllowedMethods: methods);
+    public static LoginOutcome Mfa(
+        User user,
+        Guid challengeId,
+        string challengeToken,
+        IReadOnlyList<string> methods)
+        => new(
+            LoginStatus.MfaRequired,
+            user,
+            challengeId,
+            AllowedMethods: methods,
+            ChallengeToken: challengeToken);
 
-    public static LoginOutcome Enrollment(User user, Guid challengeId)
-        => new(LoginStatus.MfaEnrollmentRequired, user, challengeId);
+    public static LoginOutcome Enrollment(
+        User user,
+        Guid challengeId,
+        string challengeToken,
+        IReadOnlyList<string> methods)
+        => new(
+            LoginStatus.MfaEnrollmentRequired,
+            user,
+            challengeId,
+            AllowedMethods: methods,
+            ChallengeToken: challengeToken);
 
     public static LoginOutcome Failure(LoginStatus status, User? user = null)
         => new(status, user);
@@ -42,14 +72,3 @@ public enum LoginChallengePurpose
     MfaVerify,
     MfaEnrollment,
 }
-
-/// <summary>登录中间态：密码已通过、MFA 未完成。有效期为创建后的绝对五分钟。</summary>
-public sealed record LoginChallenge(
-    Guid Id,
-    Guid UserId,
-    LoginChallengePurpose Purpose,
-    string AuthMethod,
-    IReadOnlyList<string> Amr,
-    string? Ip,
-    DateTimeOffset CreatedAt,
-    DateTimeOffset ExpiresAt);

@@ -5,6 +5,7 @@ import { ListSkeleton, StatusBadge } from "@/components/ui/Feedback";
 import { useI18n } from "@/i18n/I18nProvider";
 import { PasskeyCard } from "./PasskeyCard";
 import { PasswordCard } from "./PasswordCard";
+import { RecoveryCodesCard } from "./RecoveryCodesCard";
 import { TotpCard } from "./TotpCard";
 import "./AccountWorkspace.css";
 
@@ -67,6 +68,9 @@ export function SecurityPage() {
       <PasswordCard />
       <TotpCard security={data} onChanged={refresh} />
       <PasskeyCard security={data} onChanged={refresh} />
+      {data.mfaMethods.length > 0 || data.recoveryCodesRemaining > 0 ? (
+        <RecoveryCodesCard security={data} onChanged={refresh} />
+      ) : null}
     </>
   );
 }

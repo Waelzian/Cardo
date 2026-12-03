@@ -14,7 +14,7 @@ namespace Cardo.Identity.Services;
 public sealed class SettingsAdminService(
     PlatformSettingsStore store,
     AuditEventWriter audit,
-    MfaRequirementGuard mfaGuard,
+    MfaImpactService mfaImpact,
     IEmailSender emailSender,
     DatabaseProbe probe,
     UserService users,
@@ -114,12 +114,25 @@ public sealed class SettingsAdminService(
         string? ip,
         CancellationToken cancellationToken)
     {
-        await mfaGuard.EnsureFactorsRemainUsableAsync(
-            request.MfaTotpEnabled,
-            request.MfaPasskeyEnabled,
+        var before = (await store.GetAsync(cancellationToken)).Security;
+
+        var proposed = new MfaSettings
+        {
+            Policy = request.MfaPolicy,
+            PasskeySatisfiesMfa = request.MfaPasskeySatisfies,
+            TotpEnabled = request.MfaTotpEnabled,
+            PasskeyEnabled = request.MfaPasskeyEnabled,
+        };
+
+        await mfaImpact.EnsureSafeAsync(
+            before.Mfa,
+            proposed,
+            targetUserId: null,
+            actorId,
+            actorName,
+            ip,
             cancellationToken);
 
-        var before = (await store.GetAsync(cancellationToken)).Security;
         var values = new Dictionary<string, string?>
         {
             [PlatformSettingKeys.SelfRegistrationEnabled] = Bool(request.SelfRegistrationEnabled),
@@ -154,7 +167,7 @@ public sealed class SettingsAdminService(
             System.Text.Json.JsonSerializer.Serialize(new
             {
                 expired_sessions = reconciled.ExpiredSessions,
-                mfa_revoked_users = reconciled.MfaRevokedUsers,
+                mfa_revoked_sessions = reconciled.MfaRevokedSessions,
             }),
             ip,
             cancellationToken);

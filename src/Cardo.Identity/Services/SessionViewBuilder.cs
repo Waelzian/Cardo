@@ -17,7 +17,7 @@ public sealed class SessionViewBuilder(
 
         var availability = MfaPolicy.CheckAvailability(
             await users.HasTotpAsync(user.Id, cancellationToken),
-            await users.HasPasskeyAsync(user.Id, cancellationToken),
+            await users.HasMfaEligiblePasskeyAsync(user.Id, cancellationToken),
             security.Mfa);
 
         return new SessionUserView(
@@ -29,7 +29,7 @@ public sealed class SessionViewBuilder(
             snapshot.Permissions,
             snapshot.IsPlatformAdmin,
             user.Status,
-            MfaPolicy.AllowedMethods(availability),
-            MfaPolicy.IsRequired(user, security));
+            MfaPolicy.FactorMethods(availability),
+            MfaPolicy.EffectiveRequired(user, security.Mfa, availability));
     }
 }

@@ -29,9 +29,9 @@ public static class SettingsValidation
 
         if (request.MfaPolicy == MfaPolicies.Required
             && !request.MfaTotpEnabled
-            && !request.MfaPasskeyEnabled)
+            && !(request.MfaPasskeyEnabled && request.MfaPasskeySatisfies))
         {
-            errors["mfaPolicy"] = ["要求 MFA 时必须至少启用一种认证方式。"];
+            errors["mfaPolicy"] = ["要求 MFA 时至少需要一种能真正满足 MFA 的认证方式。"];
         }
 
         if (request.LockoutMaxAttempts is < 3 or > 100)

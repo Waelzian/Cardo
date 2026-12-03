@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { StatusBadge } from "@/components/ui/Feedback";
 import { FormField, Input } from "@/components/ui/FormControls";
+import { RecoveryCodesPanel } from "@/components/ui/RecoveryCodes";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
@@ -21,6 +22,7 @@ export function PasskeyCard({ security, onChanged }: Props) {
   const { t, lang } = useI18n();
   const { notify } = useToast();
   const [name, setName] = useState("");
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<PasskeyInfo | null>(null);
@@ -31,8 +33,8 @@ export function PasskeyCard({ security, onChanged }: Props) {
     mutationFn: (id: string) => accountApi.deletePasskey(id),
     onSuccess: () => {
       notify("success", t("account.passkeyRemoved"));
-      setRemoveTarget(null);
-      onChanged();
+      // 删除因子会撤销当前会话，强制重新登录。
+      window.location.assign("/login?reauth=1");
     },
     onError: (err) => notify("error", errorMessage(err)),
   });
@@ -54,8 +56,9 @@ export function PasskeyCard({ security, onChanged }: Props) {
     try {
       const begin = await accountApi.beginPasskey(name.trim() || null);
       const attestation = await createPasskey(begin.options);
-      await accountApi.completePasskey(begin.ceremonyId, attestation, name.trim() || null);
+      const result = await accountApi.completePasskey(begin.ceremonyId, attestation, name.trim() || null);
       notify("success", t("account.passkeyCreated"));
+      setRecoveryCodes(result.recoveryCodes.length > 0 ? result.recoveryCodes : null);
       setName("");
       onChanged();
     } catch (err) {
@@ -80,6 +83,17 @@ export function PasskeyCard({ security, onChanged }: Props) {
       </header>
 
       <div className="account-section-body">
+        {recoveryCodes ? (
+          <div className="f-stack">
+            <RecoveryCodesPanel codes={recoveryCodes} hint={t("account.recoveryCodesOnce")} />
+            <div className="account-actions">
+              <Button size="small" onClick={() => setRecoveryCodes(null)}>
+                {t("recoveryCodes.saved")}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
         {security.passkeys.length === 0 ? (
           <p className="f-muted">{t("account.noPasskeys")}</p>
         ) : (
@@ -115,6 +129,7 @@ export function PasskeyCard({ security, onChanged }: Props) {
                         {passkey.lastUsedAt
                           ? ` · ${t("common.lastUsed")} ${formatDateTime(passkey.lastUsedAt, lang)}`
                           : ""}
+                        {` · ${passkey.mfaEligible ? t("account.passkeyMfaEligible") : t("account.passkeyLoginOnly")}`}
                       </small>
                     </div>
                     <div className="account-list__actions">

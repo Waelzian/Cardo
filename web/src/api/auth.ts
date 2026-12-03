@@ -48,6 +48,27 @@ export const authApi = {
       { allowAuthRedirect: false, allowStepUp: false },
     ),
 
+  verifyRecovery: (challengeId: string, code: string) =>
+    request<LoginResponse>(
+      "/api/auth/mfa/recovery/verify",
+      { method: "POST", body: JSON.stringify({ challengeId, code }) },
+      { allowAuthRedirect: false, allowStepUp: false },
+    ),
+
+  mfaPasskeyBegin: (challengeId: string) =>
+    request<PasskeyOptionsResponse>(
+      "/api/auth/mfa/passkey/begin",
+      { method: "POST", body: JSON.stringify({ challengeId }) },
+      { allowAuthRedirect: false, allowStepUp: false },
+    ),
+
+  mfaPasskeyComplete: (challengeId: string, ceremonyId: string, assertion: unknown) =>
+    request<LoginResponse>(
+      "/api/auth/mfa/passkey/complete",
+      { method: "POST", body: JSON.stringify({ challengeId, ceremonyId, assertion }) },
+      { allowAuthRedirect: false, allowStepUp: false },
+    ),
+
   beginLoginTotpEnrollment: (challengeId: string) =>
     request<TotpEnrollBegin>(
       "/api/auth/mfa/enroll/totp/begin",
@@ -59,6 +80,25 @@ export const authApi = {
     request<LoginResponse>(
       "/api/auth/mfa/enroll/totp/complete",
       { method: "POST", body: JSON.stringify({ challengeId, code }) },
+      { allowAuthRedirect: false, allowStepUp: false },
+    ),
+
+  beginLoginPasskeyEnrollment: (challengeId: string, name: string | null) =>
+    request<PasskeyOptionsResponse>(
+      "/api/auth/mfa/enroll/passkey/begin",
+      { method: "POST", body: JSON.stringify({ challengeId, name }) },
+      { allowAuthRedirect: false, allowStepUp: false },
+    ),
+
+  completeLoginPasskeyEnrollment: (
+    challengeId: string,
+    ceremonyId: string,
+    attestation: unknown,
+    name: string | null,
+  ) =>
+    request<LoginResponse>(
+      "/api/auth/mfa/enroll/passkey/complete",
+      { method: "POST", body: JSON.stringify({ challengeId, ceremonyId, attestation, name }) },
       { allowAuthRedirect: false, allowStepUp: false },
     ),
 

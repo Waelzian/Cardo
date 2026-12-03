@@ -22,6 +22,9 @@ public sealed class AuthorizationCodeGrantHandler(
     InternalTokenService internalTokens,
     TokenGrantTransaction grantTransaction,
     PlatformSettingsStore settingsStore,
+    UserService users,
+    MfaSessionGuard mfaGuard,
+    AuditEventWriter audit,
     IClock clock)
 {
     public async Task<TokenResponse> HandleAsync(
@@ -146,6 +149,41 @@ public sealed class AuthorizationCodeGrantHandler(
                 grant.ActiveTransaction);
             await grant.CommitAsync(cancellationToken);
             throw;
+        }
+
+        // 签发前按当前策略复核会话 AMR；不满足则同时撤销会话与令牌族。
+        var session = await sessions.FindActiveAsync(
+            redemption.Record.Sid,
+            grant.ActiveTransaction,
+            cancellationToken);
+        var user = await users.FindByIdAsync(redemption.Record.UserId, cancellationToken);
+
+        if (session is null
+            || user is null
+            || user.Status != UserStatuses.Active
+            || !await mfaGuard.IsSatisfiedAsync(user, session.Amr, cancellationToken))
+        {
+            await revocations.RevokeByFamilyAsync(
+                redemption.Record.FamilyId,
+                cancellationToken,
+                grant.ActiveTransaction);
+            await revocations.RevokeBySessionAsync(
+                redemption.Record.Sid,
+                cancellationToken,
+                grant.ActiveTransaction);
+            await grant.CommitAsync(cancellationToken);
+
+            await audit.WriteAsync(
+                "auth.mfa.token_rejected",
+                redemption.Record.UserId,
+                user?.UserName,
+                "session",
+                redemption.Record.Sid.ToString(),
+                $$"""{"grant":"authorization_code","clientId":"{{redemption.Record.ClientId}}"}""",
+                null,
+                cancellationToken);
+
+            throw new OidcTokenException("invalid_grant", "会话不再满足当前的多因素认证要求。");
         }
 
         var issued = await issuer.IssueForAuthorizationCodeAsync(

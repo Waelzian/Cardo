@@ -5,12 +5,16 @@ import type {
   AccountSessionInfo,
   AuthorizedClient,
   ChangePasswordResult,
+  PasskeyCreateResult,
   PasskeyInfo,
   PasskeyOptionsResponse,
+  RecoveryCodesResult,
+  RecoveryCodesStatus,
   StepUpMethods,
   StepUpRequest,
   StepUpResult,
   TotpBegin,
+  TotpConfirmResult,
 } from "./types";
 
 export const accountApi = {
@@ -62,7 +66,7 @@ export const accountApi = {
   beginTotp: () => request<TotpBegin>("/api/account/mfa/totp/begin", { method: "POST" }),
 
   confirmTotp: (code: string, options: RequestOptions = {}) =>
-    request<{ message: string }>(
+    request<TotpConfirmResult>(
       "/api/account/mfa/totp/confirm",
       {
         method: "POST",
@@ -73,6 +77,14 @@ export const accountApi = {
 
   removeTotp: () => request<void>("/api/account/mfa/totp", { method: "DELETE" }),
 
+  recoveryCodes: () =>
+    request<RecoveryCodesStatus>("/api/account/mfa/recovery-codes"),
+
+  regenerateRecoveryCodes: () =>
+    request<RecoveryCodesResult>("/api/account/mfa/recovery-codes/regenerate", {
+      method: "POST",
+    }),
+
   passkeys: () => request<PasskeyInfo[]>("/api/account/passkeys"),
 
   beginPasskey: (name: string | null) =>
@@ -82,7 +94,7 @@ export const accountApi = {
     }),
 
   completePasskey: (ceremonyId: string, attestation: unknown, name: string | null) =>
-    request<PasskeyInfo>("/api/account/passkeys/complete", {
+    request<PasskeyCreateResult>("/api/account/passkeys/complete", {
       method: "POST",
       body: JSON.stringify({ ceremonyId, attestation, name }),
     }),

@@ -15,6 +15,10 @@ public sealed class CardoDbContext(DbContextOptions<CardoDbContext> options) : D
 
     public DbSet<Passkey> Passkeys => Set<Passkey>();
 
+    public DbSet<MfaRecoveryCode> MfaRecoveryCodes => Set<MfaRecoveryCode>();
+
+    public DbSet<LoginChallenge> LoginChallenges => Set<LoginChallenge>();
+
     public DbSet<UserGroup> UserGroups => Set<UserGroup>();
 
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();

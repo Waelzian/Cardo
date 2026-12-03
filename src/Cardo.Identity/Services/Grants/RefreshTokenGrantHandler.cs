@@ -22,6 +22,9 @@ public sealed class RefreshTokenGrantHandler(
     InternalTokenService internalTokens,
     TokenGrantTransaction grantTransaction,
     PlatformSettingsStore settingsStore,
+    UserService users,
+    MfaSessionGuard mfaGuard,
+    AuditEventWriter audit,
     IClock clock)
 {
     private static readonly TimeSpan ReuseGrace = TimeSpan.FromSeconds(10);
@@ -125,6 +128,41 @@ public sealed class RefreshTokenGrantHandler(
                 grant.ActiveTransaction);
             await grant.CommitAsync(cancellationToken);
             throw;
+        }
+
+        // 策略收紧或因子变更后，旧 refresh token 不能继续换取满足 MFA 的令牌。
+        var session = await sessions.FindNotRevokedAsync(
+            existing.Sid,
+            grant.ActiveTransaction,
+            cancellationToken);
+        var user = await users.FindByIdAsync(existing.UserId, cancellationToken);
+
+        if (session is null
+            || user is null
+            || user.Status != UserStatuses.Active
+            || !await mfaGuard.IsSatisfiedAsync(user, session.Amr, cancellationToken))
+        {
+            await revocations.RevokeByFamilyAsync(
+                existing.FamilyId,
+                cancellationToken,
+                grant.ActiveTransaction);
+            await revocations.RevokeBySessionAsync(
+                existing.Sid,
+                cancellationToken,
+                grant.ActiveTransaction);
+            await grant.CommitAsync(cancellationToken);
+
+            await audit.WriteAsync(
+                "auth.mfa.token_rejected",
+                existing.UserId,
+                user?.UserName,
+                "session",
+                existing.Sid.ToString(),
+                $$"""{"grant":"refresh_token","clientId":"{{existing.ClientId}}"}""",
+                null,
+                cancellationToken);
+
+            throw new OidcTokenException("invalid_grant", "会话不再满足当前的多因素认证要求。");
         }
 
         var newPlaintext = OidcTokenGenerator.NewRefreshToken();

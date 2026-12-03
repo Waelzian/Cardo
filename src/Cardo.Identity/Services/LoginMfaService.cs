@@ -1,126 +1,160 @@
+using System.Text.Json;
 using Cardo.Data.Entities;
 using Cardo.Identity.Models;
 using Cardo.Identity.Stores;
-using Cardo.Platform;
 using Cardo.Shared.Abstractions;
 
 namespace Cardo.Identity.Services;
 
-/// <summary>
-/// 登录期间的 MFA 步骤：验证码校验与强制绑定，成功后统一由 LoginService 发会话。
-/// </summary>
+/// <summary>登录期间的 MFA 验证：TOTP、恢复码与 Passkey 第二因素。</summary>
 public sealed class LoginMfaService(
-    LoginChallengeStore challenges,
+    LoginChallengeSupport support,
     UserService users,
     TotpService totp,
-    LoginService login,
-    AuditEventWriter audit)
+    RecoveryCodeService recoveryCodes,
+    MfaAttemptService attempts,
+    PasskeyMfaService passkeys,
+    LoginService login)
 {
     public async Task<LoginOutcome> VerifyTotpAsync(
         Guid challengeId,
+        string? challengeToken,
         string code,
         string? ip,
         string? userAgent,
         CancellationToken cancellationToken)
     {
-        var challenge = challenges.Get(challengeId)
-                        ?? throw BusinessErrorException.Invalid("challenge_expired", "登录已超时，请重新登录。");
+        var (challenge, user) = await support.LoadAsync(
+            challengeId,
+            challengeToken,
+            LoginChallengePurpose.MfaVerify,
+            ip,
+            cancellationToken);
 
-        if (challenge.Purpose != LoginChallengePurpose.MfaVerify)
-        {
-            throw BusinessErrorException.Invalid("challenge_invalid", "当前登录状态不允许该操作。");
-        }
-
-        if (!LoginChallengeStore.MatchesSource(challenge, ip))
-        {
-            throw BusinessErrorException.Invalid("challenge_invalid", "登录来源已变化，请重新登录。");
-        }
-
-        var user = await users.FindByIdAsync(challenge.UserId, cancellationToken)
-                   ?? throw BusinessErrorException.Invalid("challenge_expired", "登录已超时，请重新登录。");
-
-        if (user.Status != UserStatuses.Active)
-        {
-            challenges.Remove(challengeId);
-            throw BusinessErrorException.Invalid("account_disabled", "账号当前不可用。");
-        }
+        await attempts.EnsureNotLockedAsync(user, ip, cancellationToken);
 
         var credential = await users.FindTotpCredentialAsync(user.Id, cancellationToken)
                          ?? throw BusinessErrorException.Invalid("challenge_invalid", "该账号未绑定 TOTP。");
 
         if (!await totp.VerifyAsync(credential, code, cancellationToken))
         {
-            await audit.WriteAsync(
-                "auth.mfa.failed",
-                user.Id,
-                user.UserName,
-                "user",
-                user.Id.ToString(),
-                """{"method":"totp"}""",
+            await support.FailAsync(
+                challenge,
+                user,
+                AuthenticationMethodReferences.Totp,
+                "invalid_code",
+                "验证码不正确。",
                 ip,
                 cancellationToken);
-
-            throw BusinessErrorException.Invalid("invalid_code", "验证码不正确。");
         }
 
-        challenges.Remove(challengeId);
-
-        var amr = challenge.Amr.Append(AuthenticationMethodReferences.Totp).ToList();
-        return await login.CompleteAsync(user, challenge.AuthMethod, amr, ip, userAgent, cancellationToken);
+        await support.CompleteAsync(challenge, user, AuthenticationMethodReferences.Totp, ip, cancellationToken);
+        return await login.CompleteAsync(
+            user,
+            challenge.AuthMethod,
+            challenge.Amr.Append(AuthenticationMethodReferences.Totp).ToList(),
+            ip,
+            userAgent,
+            cancellationToken);
     }
 
-    /// <summary>登录时强制绑定：返回密钥与 otpauth 链接，用户扫码确认后完成登录。</summary>
-    public async Task<TotpBeginResult> BeginEnrollmentAsync(Guid challengeId, CancellationToken cancellationToken)
-    {
-        var challenge = challenges.Get(challengeId)
-                        ?? throw BusinessErrorException.Invalid("challenge_expired", "登录已超时，请重新登录。");
-
-        if (challenge.Purpose != LoginChallengePurpose.MfaEnrollment)
-        {
-            throw BusinessErrorException.Invalid("challenge_invalid", "当前登录状态不允许该操作。");
-        }
-
-        var user = await users.FindByIdAsync(challenge.UserId, cancellationToken)
-                   ?? throw BusinessErrorException.Invalid("challenge_expired", "登录已超时，请重新登录。");
-
-        return await totp.BeginEnrollmentAsync(user, Scope(challengeId), cancellationToken);
-    }
-
-    public async Task<LoginOutcome> CompleteEnrollmentAsync(
+    public async Task<LoginOutcome> VerifyRecoveryAsync(
         Guid challengeId,
+        string? challengeToken,
         string code,
         string? ip,
         string? userAgent,
         CancellationToken cancellationToken)
     {
-        var challenge = challenges.Get(challengeId)
-                        ?? throw BusinessErrorException.Invalid("challenge_expired", "登录已超时，请重新登录。");
+        var (challenge, user) = await support.LoadAsync(
+            challengeId,
+            challengeToken,
+            LoginChallengePurpose.MfaVerify,
+            ip,
+            cancellationToken);
 
-        if (challenge.Purpose != LoginChallengePurpose.MfaEnrollment)
+        await attempts.EnsureNotLockedAsync(user, ip, cancellationToken);
+
+        if (!await recoveryCodes.VerifyAndConsumeAsync(user, code, ip, cancellationToken))
         {
-            throw BusinessErrorException.Invalid("challenge_invalid", "当前登录状态不允许该操作。");
+            await support.FailAsync(
+                challenge,
+                user,
+                AuthenticationMethodReferences.Recovery,
+                "invalid_code",
+                "恢复码不正确。",
+                ip,
+                cancellationToken);
         }
 
-        if (!LoginChallengeStore.MatchesSource(challenge, ip))
-        {
-            throw BusinessErrorException.Invalid("challenge_invalid", "登录来源已变化，请重新登录。");
-        }
-
-        var user = await users.FindByIdAsync(challenge.UserId, cancellationToken)
-                   ?? throw BusinessErrorException.Invalid("challenge_expired", "登录已超时，请重新登录。");
-
-        if (user.Status != UserStatuses.Active)
-        {
-            challenges.Remove(challengeId);
-            throw BusinessErrorException.Invalid("account_disabled", "账号当前不可用。");
-        }
-
-        await totp.ConfirmEnrollmentAsync(user, Scope(challengeId), code, cancellationToken);
-        challenges.Remove(challengeId);
-
-        var amr = challenge.Amr.Append(AuthenticationMethodReferences.Totp).ToList();
-        return await login.CompleteAsync(user, challenge.AuthMethod, amr, ip, userAgent, cancellationToken);
+        await support.CompleteAsync(challenge, user, AuthenticationMethodReferences.Recovery, ip, cancellationToken);
+        return await login.CompleteAsync(
+            user,
+            challenge.AuthMethod,
+            challenge.Amr.Append(AuthenticationMethodReferences.Recovery).ToList(),
+            ip,
+            userAgent,
+            cancellationToken);
     }
 
-    private static string Scope(Guid challengeId) => $"login:{challengeId:D}";
+    public async Task<PasskeyLoginOptions> BeginPasskeyAsync(
+        Guid challengeId,
+        string? challengeToken,
+        string? ip,
+        CancellationToken cancellationToken)
+    {
+        var (_, user) = await support.LoadAsync(
+            challengeId,
+            challengeToken,
+            LoginChallengePurpose.MfaVerify,
+            ip,
+            cancellationToken);
+
+        await attempts.EnsureNotLockedAsync(user, ip, cancellationToken);
+        return await passkeys.BeginVerificationAsync(user, challengeId, cancellationToken);
+    }
+
+    public async Task<LoginOutcome> CompletePasskeyAsync(
+        Guid challengeId,
+        string? challengeToken,
+        string ceremonyId,
+        JsonElement assertion,
+        string? ip,
+        string? userAgent,
+        CancellationToken cancellationToken)
+    {
+        var (challenge, user) = await support.LoadAsync(
+            challengeId,
+            challengeToken,
+            LoginChallengePurpose.MfaVerify,
+            ip,
+            cancellationToken);
+
+        await attempts.EnsureNotLockedAsync(user, ip, cancellationToken);
+
+        try
+        {
+            await passkeys.CompleteVerificationAsync(user, challengeId, ceremonyId, assertion, cancellationToken);
+        }
+        catch (BusinessErrorException ex) when (ex.Code is "passkey_rejected" or "passkey_not_found")
+        {
+            await support.FailAsync(
+                challenge,
+                user,
+                AuthenticationMethodReferences.Passkey,
+                ex.Code,
+                ex.Message,
+                ip,
+                cancellationToken);
+        }
+
+        await support.CompleteAsync(challenge, user, AuthenticationMethodReferences.Passkey, ip, cancellationToken);
+        return await login.CompleteAsync(
+            user,
+            challenge.AuthMethod,
+            challenge.Amr.Append(AuthenticationMethodReferences.Passkey).ToList(),
+            ip,
+            userAgent,
+            cancellationToken);
+    }
 }

@@ -10,7 +10,7 @@ namespace Cardo.Identity.Services;
 
 /// <summary>
 /// 密码登录编排：凭据校验 → 账号状态 → 锁定判定 → MFA 判定 → 发会话。
-/// 只处理密码路径；MFA 与 Passkey 的后续步骤在 MfaService / PasskeyService 中完成。
+/// 只处理密码路径；MFA 与 Passkey 的后续步骤在 LoginMfaService / PasskeyService 中完成。
 /// </summary>
 public sealed class LoginService(
     UserService users,
@@ -18,6 +18,8 @@ public sealed class LoginService(
     PlatformSettingsStore settingsStore,
     SessionIssuer sessionIssuer,
     LoginChallengeStore challenges,
+    RecoveryCodeService recoveryCodes,
+    MfaAttemptService mfaAttempts,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -110,16 +112,17 @@ public sealed class LoginService(
         string? userAgent,
         CancellationToken cancellationToken,
         string authMethod = SessionAuthMethods.Password,
-        IReadOnlyList<string>? amr = null)
+        IReadOnlyList<string>? amr = null,
+        IReadOnlyList<string>? enrollmentRecoveryCodes = null)
     {
         amr ??= [AuthenticationMethodReferences.Password];
 
         var availability = MfaPolicy.CheckAvailability(
             await users.HasTotpAsync(user.Id, cancellationToken),
-            await users.HasPasskeyAsync(user.Id, cancellationToken),
+            await users.HasMfaEligiblePasskeyAsync(user.Id, cancellationToken),
             security.Mfa);
 
-        var mfaRequired = MfaPolicy.IsRequired(user, security);
+        var mfaRequired = MfaPolicy.EffectiveRequired(user, security.Mfa, availability);
 
         var passkeySatisfiedMfa = string.Equals(authMethod, SessionAuthMethods.Passkey, StringComparison.Ordinal)
                                   && availability.HasPasskey
@@ -128,33 +131,58 @@ public sealed class LoginService(
         if (mfaRequired && passkeySatisfiedMfa)
         {
             // Passkey 断言已经满足本次多因素要求，不能再要求 TOTP。
-            return await CompleteAsync(user, authMethod, amr, ip, userAgent, cancellationToken);
+            return await CompleteAsync(user, authMethod, amr, ip, userAgent, cancellationToken, enrollmentRecoveryCodes);
         }
 
         if (mfaRequired && MfaPolicy.Satisfies(availability))
         {
-            var challenge = challenges.Create(
+            try
+            {
+                await mfaAttempts.EnsureNotLockedAsync(user, ip, cancellationToken);
+            }
+            catch (BusinessErrorException ex) when (ex.Code == "mfa_locked")
+            {
+                return LoginOutcome.Failure(LoginStatus.MfaLocked, user);
+            }
+
+            var hasRecovery = await recoveryCodes.HasAvailableAsync(user.Id, cancellationToken);
+            var ticket = await challenges.CreateAsync(
                 user.Id,
                 LoginChallengePurpose.MfaVerify,
                 authMethod,
                 amr,
-                ip);
+                ip,
+                cancellationToken);
 
-            return LoginOutcome.Mfa(user, challenge.Id, MfaPolicy.AllowedMethods(availability));
+            return LoginOutcome.Mfa(
+                user,
+                ticket.ChallengeId,
+                ticket.CookieToken,
+                MfaPolicy.VerifyMethods(availability, hasRecovery));
         }
 
-        var canEnroll = security.Mfa.TotpEnabled || security.Mfa.PasskeyEnabled;
-
-        if (mfaRequired && canEnroll)
+        if (mfaRequired && MfaPolicy.CanSatisfyByEnrollment(security.Mfa))
         {
-            var challenge = challenges.Create(
+            var ticket = await challenges.CreateAsync(
                 user.Id,
                 LoginChallengePurpose.MfaEnrollment,
                 authMethod,
                 amr,
-                ip);
+                ip,
+                cancellationToken);
 
-            return LoginOutcome.Enrollment(user, challenge.Id);
+            var methods = new List<string>(2);
+            if (security.Mfa.TotpEnabled)
+            {
+                methods.Add("totp");
+            }
+
+            if (security.Mfa.PasskeyEnabled && security.Mfa.PasskeySatisfiesMfa)
+            {
+                methods.Add("passkey");
+            }
+
+            return LoginOutcome.Enrollment(user, ticket.ChallengeId, ticket.CookieToken, methods);
         }
 
         if (mfaRequired)
@@ -164,7 +192,7 @@ public sealed class LoginService(
             return LoginOutcome.Failure(LoginStatus.MfaUnavailable, user);
         }
 
-        return await CompleteAsync(user, authMethod, amr, ip, userAgent, cancellationToken);
+        return await CompleteAsync(user, authMethod, amr, ip, userAgent, cancellationToken, enrollmentRecoveryCodes);
     }
 
     public async Task<LoginOutcome> CompleteAsync(
@@ -173,14 +201,17 @@ public sealed class LoginService(
         IReadOnlyList<string> amr,
         string? ip,
         string? userAgent,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyList<string>? enrollmentRecoveryCodes = null)
     {
+        await mfaAttempts.ResetAsync(user, cancellationToken);
+
         var session = await sessionIssuer.IssueAsync(user, authMethod, amr, ip, userAgent, cancellationToken);
         await users.RecordLoginAsync(user, cancellationToken);
 
         await AuditAsync("auth.login.succeeded", user.Id, user.UserName, authMethod, ip, cancellationToken);
 
-        return LoginOutcome.Success(user, session.Sid.ToString(), session.ExpiresAt);
+        return LoginOutcome.Success(user, session.Sid.ToString(), session.ExpiresAt, enrollmentRecoveryCodes);
     }
 
     private Task AuditAsync(

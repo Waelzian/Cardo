@@ -31,7 +31,13 @@ internal static class AccountContractMapper
             refreshable);
 
     public static PasskeyResponse ToResponse(Passkey passkey)
-        => new(passkey.Id, passkey.Name, passkey.IsDiscoverable, passkey.CreatedAt, passkey.LastUsedAt);
+        => new(
+            passkey.Id,
+            passkey.Name,
+            passkey.IsDiscoverable,
+            passkey.MfaEligible,
+            passkey.CreatedAt,
+            passkey.LastUsedAt);
 
     public static AuthorizationClientResponse ToResponse(AccountAuthorizationSummary summary)
         => new(

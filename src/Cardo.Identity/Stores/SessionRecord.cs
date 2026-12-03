@@ -36,7 +36,9 @@ public static class StepUpMethods
 
     public const string Passkey = AuthenticationMethodReferences.Passkey;
 
-    public static bool IsValid(string method) => method is Password or Totp or Passkey;
+    public const string Recovery = AuthenticationMethodReferences.Recovery;
+
+    public static bool IsValid(string method) => method is Password or Totp or Passkey or Recovery;
 }
 
 public static class AuthenticationMethodReferences
@@ -46,4 +48,7 @@ public static class AuthenticationMethodReferences
     public const string Totp = "otp";
 
     public const string Passkey = "fido";
+
+    /// <summary>使用一次性恢复码完成第二因素。</summary>
+    public const string Recovery = "recovery";
 }

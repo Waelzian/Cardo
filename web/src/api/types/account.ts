@@ -33,6 +33,7 @@ export interface PasskeyInfo {
   id: string;
   name: string;
   isDiscoverable: boolean;
+  mfaEligible: boolean;
   createdAt: string;
   lastUsedAt: string | null;
 }
@@ -44,6 +45,8 @@ export interface AccountSecurity {
   totpEnabled: boolean;
   passkeyEnabled: boolean;
   passkeySatisfiesMfa: boolean;
+  totpBound: boolean;
+  recoveryCodesRemaining: number;
   passkeys: PasskeyInfo[];
   sessions: AccountSessionInfo[];
 }
@@ -73,9 +76,10 @@ export interface StepUpMethods {
   password: boolean;
   totp: boolean;
   passkey: boolean;
+  recovery: boolean;
 }
 
-export type StepUpMethod = "pwd" | "otp" | "fido";
+export type StepUpMethod = "pwd" | "otp" | "fido" | "recovery";
 
 export interface StepUpRequest {
   method: StepUpMethod;
@@ -94,4 +98,21 @@ export interface StepUpResult {
 export interface TotpBegin {
   secret: string;
   otpAuthUri: string;
+}
+
+export interface TotpConfirmResult {
+  recoveryCodes: string[];
+}
+
+export interface PasskeyCreateResult {
+  passkey: PasskeyInfo;
+  recoveryCodes: string[];
+}
+
+export interface RecoveryCodesStatus {
+  remaining: number;
+}
+
+export interface RecoveryCodesResult {
+  codes: string[];
 }

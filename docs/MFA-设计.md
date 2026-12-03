@@ -1,6 +1,6 @@
 # MFA 设计（MFA-1 / MFA-2）
 
-> 状态：已确认（2026-12-02）。本文是 Cardo 多因素认证范围、策略矩阵、缺陷修复与验收的唯一权威。
+> 状态：已确认（2026-12-02）；MFA-1 已实施（2026-12-03，见 §14），待验收。本文是 Cardo 多因素认证范围、策略矩阵、缺陷修复与验收的唯一权威。
 > 关联：[M3-设计](M3-设计.md)、[OIDC安全边界](OIDC安全边界.md)、[ADR-0004](adr/0004-session-lifetime-and-step-up.md)、[ADR-0043](adr/0043-mfa-policy-matrix-and-token-recheck.md)。
 
 ## 1. 范围
@@ -271,3 +271,57 @@ policy == optional            → 用户有可用因子则要求；否则不要�
 | Passkey UV 不支持 | 不允许注册为 MFA 因子 |
 | CLI `--force` 关 TOTP | 成功，审计可见受影响用户 |
 | 唯一管理员重置自己 | 允许但需 CLI；重置后强制重绑 |
+
+## 14. MFA-1 实施记录（2026-12-03）
+
+> 状态：已实施，待项目负责人按 §13 逐格验收。本节只记录落地位置与运行方式，不改变前文契约。
+
+### 14.1 数据与判定
+
+- 迁移 `Mfa1RecoveryAndAttempts`：
+  - `identity.mfa_recovery_codes`（Argon2id 哈希、`used_at`、用户级联删除）。
+  - `identity.users.mfa_failed_count`、`mfa_locked_until`。
+  - `identity.passkeys.mfa_eligible`，存量 Passkey 回填 `false`。
+  - `identity.login_challenges`：登录挑战落库，含 `attempts` 与 challenge cookie 令牌哈希，过期由 `OidcCleanupService` 清理。
+- 判定集中在 `MfaPolicy`：`EffectiveRequired`（disabled / required / optional + 已绑定即验证 / 用户级 true）、`SatisfiesSession`（otp / fido / recovery）。
+- `MfaRequirementGuard` 只接受用户级 `null` 或 `true`；消费 `MfaImpactService` 对设置、重置与因子变更做影响分析，拒绝 `409 mfa_lockout_risk` 并返回受影响用户。
+
+### 14.2 登录与因子
+
+- 新增接口：
+  - `POST /api/auth/mfa/passkey/begin|complete`（Passkey 第二因素）。
+  - `POST /api/auth/mfa/recovery/verify`（恢复码）。
+  - `POST /api/auth/mfa/enroll/passkey/begin|complete`（登录期 Passkey 绑定）。
+  - `GET /api/account/mfa/recovery-codes`、`POST /api/account/mfa/recovery-codes/regenerate`。
+- 登录响应新增 `recoveryCodes`（首次绑定一次性展示）与 `allowedMethods` 绑定方式；挑战使用 HttpOnly `cardo.mfa-challenge` cookie 绑定浏览器。
+- 挑战失败 5 次销毁；账号级 MFA 失败 5 次锁定 15 分钟；密码锁定与 MFA 锁定分离。
+- WebAuthn 注册、登录、step-up 全部改为 `UserVerificationRequirement.Required`；只有 UV=required 的新注册才 `mfa_eligible=true`。
+- 删除最后一个因子返回 `409 last_factor`；删除因子撤销当前会话与派生令牌，强制重新登录。
+- 管理员重置会清除全部因子与恢复码，并在非 `disabled` 策略下把用户级 `MfaRequired` 置为 `true`，确保下次登录强制重绑。
+
+### 14.3 令牌路径与会话
+
+- `MfaSessionGuard` 接入 `RefreshTokenGrantHandler` 与 `AuthorizationCodeGrantHandler`：按当前策略复核会话 AMR，不满足返回 `invalid_grant` 并撤销会话与令牌族。
+- 平台 MFA 设置变更后 `SessionSecurityReconciler` 逐会话复核并撤销不满足会话；用户 `MfaRequired` 变更撤销该用户全部会话与令牌。
+- 会话认证层遇到 `mfa_required` 时同时撤销数据库会话，不再只清 Cookie。
+
+### 14.4 CLI break-glass
+
+```powershell
+dotnet run --project tools/Cardo.Cli -- admin reset-mfa --user <登录名>
+dotnet run --project tools/Cardo.Cli -- admin unlock --user <登录名>
+dotnet run --project tools/Cardo.Cli -- security mfa --disable totp --force --reason "<原因>"
+dotnet run --project tools/Cardo.Cli -- security mfa --enable totp --reason "<原因>"
+```
+
+- 连接串取 `--connection` 或环境变量 `ConnectionStrings__Default`。
+- 仅控制面主机可执行；重置/解锁写 `user.mfa.reset`、`user.unlocked`，强制关闭因子写 `security.mfa.forced` 并记录原因与受影响用户。
+- 存量 Passkey 迁移后为 `mfa_eligible=false`，需用户重新注册才能计入 MFA；这是 UV=required 的预期代价。
+
+### 14.5 验收要点
+
+1. 应用迁移后，用两个账号覆盖 §13 矩阵；重点确认 `optional` 已绑定即验证、Passkey 第二因素、恢复码一次性、删除因子立即登出。
+2. 管理员连续输错 MFA 5 次，确认 15 分钟内密码正确也返回 `mfa_locked`，重启面板后仍锁定。
+3. 收紧策略（如 required / 关闭 TOTP）时确认 `mfa_lockout_risk` 返回受影响用户；用 CLI `--force` 越过并检查审计。
+4. 登录并完成一次绑定后确认恢复码只出现一次；重新生成后旧恢复码立即失效。
+5. 删除最后一个因子被拒绝；删除非最后因子后当前会话立即失效。

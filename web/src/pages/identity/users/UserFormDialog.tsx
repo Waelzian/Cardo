@@ -27,7 +27,7 @@ export function UserFormDialog({ user, groups, roles, onClose, onSaved }: Props)
   const [roleIds, setRoleIds] = useState<string[]>(user?.roles.map((role) => role.id) ?? []);
   const [groupIds, setGroupIds] = useState<string[]>(user?.groups.map((group) => group.id) ?? []);
   const [mfaRequired, setMfaRequired] = useState(
-    user?.mfaRequired === null || user?.mfaRequired === undefined ? "inherit" : String(user.mfaRequired),
+    user?.mfaRequired === true ? "true" : "inherit",
   );
   const [sendInvitation, setSendInvitation] = useState(true);
   const [error, setError] = useState<unknown>(null);
@@ -106,7 +106,6 @@ export function UserFormDialog({ user, groups, roles, onClose, onSaved }: Props)
           <Select value={mfaRequired} onChange={(event) => setMfaRequired(event.target.value)}>
             <option value="inherit">{t("users.mfaInherit")}</option>
             <option value="true">{t("users.mfaYes")}</option>
-            <option value="false">{t("users.mfaNo")}</option>
           </Select>
         </FormField>
 

@@ -1,6 +1,7 @@
 using Cardo.Data.Entities;
 using Cardo.Identity.Contracts;
 using Cardo.Identity.Models;
+using Cardo.Identity.Security;
 using Cardo.Identity.Services;
 using Microsoft.AspNetCore.Http;
 
@@ -22,6 +23,7 @@ internal static class LoginResultMapper
                                          && outcome.SessionId is not null
                                          && outcome.SessionExpiresAt is not null:
                 var sid = Guid.Parse(outcome.SessionId);
+                MfaChallengeCookie.Clear(httpContext);
                 await rotation.CommitLoginAsync(
                     httpContext,
                     sid,
@@ -33,9 +35,11 @@ internal static class LoginResultMapper
                     "ok",
                     null,
                     null,
-                    await views.BuildAsync(outcome.User, cancellationToken)));
+                    await views.BuildAsync(outcome.User, cancellationToken),
+                    outcome.RecoveryCodes));
 
             case LoginStatus.MfaRequired when outcome.ChallengeId is not null:
+                WriteChallengeCookie(httpContext, outcome);
                 return Results.Ok(new LoginResponse(
                     "mfa_required",
                     outcome.ChallengeId,
@@ -43,10 +47,11 @@ internal static class LoginResultMapper
                     null));
 
             case LoginStatus.MfaEnrollmentRequired when outcome.ChallengeId is not null:
+                WriteChallengeCookie(httpContext, outcome);
                 return Results.Ok(new LoginResponse(
                     "mfa_enrollment_required",
                     outcome.ChallengeId,
-                    null,
+                    outcome.AllowedMethods,
                     null));
 
             case LoginStatus.LockedOut:
@@ -61,6 +66,12 @@ internal static class LoginResultMapper
             case LoginStatus.EmailNotVerified:
                 return Error(StatusCodes.Status403Forbidden, "email_not_verified", "邮箱尚未验证，请先完成邮箱验证。");
 
+            case LoginStatus.MfaLocked:
+                return Error(
+                    StatusCodes.Status403Forbidden,
+                    "mfa_locked",
+                    "多因素认证失败次数过多，请稍后再试。");
+
             case LoginStatus.MfaUnavailable:
                 return Error(
                     StatusCodes.Status403Forbidden,
@@ -74,4 +85,12 @@ internal static class LoginResultMapper
 
     public static IResult Error(int statusCode, string code, string message)
         => Results.Json(new ApiError(code, message), statusCode: statusCode);
+
+    private static void WriteChallengeCookie(HttpContext httpContext, LoginOutcome outcome)
+    {
+        if (outcome.ChallengeId is { } challengeId && !string.IsNullOrWhiteSpace(outcome.ChallengeToken))
+        {
+            MfaChallengeCookie.Write(httpContext, challengeId, outcome.ChallengeToken);
+        }
+    }
 }

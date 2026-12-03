@@ -6,7 +6,7 @@ import { FormSkeleton } from "@/components/ui/Feedback";
 import { OtpSetup } from "@/components/ui/OtpSetup";
 import { useI18n } from "@/i18n/I18nProvider";
 
-export type StepUpMethod = "pwd" | "otp" | "fido";
+export type StepUpMethod = "pwd" | "otp" | "fido" | "recovery";
 
 /** 弹窗内的主输入框：挂载即聚焦，覆盖验证方式切换与 TOTP 绑定表单延迟出现的情况。 */
 function useAutoFocus<T extends HTMLElement>() {
@@ -73,7 +73,9 @@ export function StepUpVerifyForm({
                   ? t("stepUp.password")
                   : option === "otp"
                     ? t("stepUp.totp")
-                    : t("stepUp.passkey")}
+                    : option === "fido"
+                      ? t("stepUp.passkey")
+                      : t("stepUp.recovery")}
               </Button>
             ))}
           </div>
@@ -94,6 +96,19 @@ export function StepUpVerifyForm({
       ) : null}
 
       {method === "otp" ? <CodeField value={code} onChange={onCode} label={t("stepUp.code")} /> : null}
+
+      {method === "recovery" ? (
+        <FormField id="stepup-recovery" label={t("stepUp.recoveryCode")}>
+          <Input
+            className="f-task-code"
+            value={code}
+            onChange={(event) => onCode(event.target.value.toUpperCase().slice(0, 14))}
+            autoComplete="one-time-code"
+            maxLength={14}
+            data-autofocus
+          />
+        </FormField>
+      ) : null}
 
       {method === "fido" ? (
         <p className="f-notice">

@@ -8,6 +8,7 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly fieldErrors?: Record<string, string[]>,
+    readonly details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = "ApiError";
@@ -110,6 +111,7 @@ export async function request<T>(
     code,
     parsed.message ?? fallbackMessage(code, response.status),
     parsed.fields,
+    parsed.details,
   );
 }
 
@@ -131,6 +133,7 @@ export async function requestText(
     parsed.code,
     parsed.message ?? fallbackMessage(parsed.code, response.status),
     parsed.fields,
+    parsed.details,
   );
 }
 
@@ -138,6 +141,7 @@ interface ParsedErrorBody {
   code: string;
   message?: string;
   fields?: Record<string, string[]>;
+  details?: Record<string, unknown>;
   required: "mfa" | "reauth" | null;
   windowSeconds: number | null;
 }
@@ -160,7 +164,9 @@ export function parseErrorBody(body: unknown): ParsedErrorBody {
   const details =
     nested && nested.details && typeof nested.details === "object"
       ? (nested.details as Record<string, unknown>)
-      : null;
+      : payload.details && typeof payload.details === "object"
+        ? (payload.details as Record<string, unknown>)
+        : null;
 
   const code =
     (typeof nested?.code === "string" && nested.code)
@@ -188,6 +194,7 @@ export function parseErrorBody(body: unknown): ParsedErrorBody {
     code,
     message,
     fields,
+    details: details ?? undefined,
     required,
     windowSeconds: typeof windowValue === "number" ? windowValue : null,
   };

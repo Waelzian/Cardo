@@ -31,6 +31,10 @@ public static class AccountCredentialEndpoints
         group.MapDelete("/mfa/totp", RemoveTotpAsync)
             .RequireSensitiveOperation(SensitiveOperationLevels.Reauth, platformOnly: false);
 
+        group.MapGet("/mfa/recovery-codes", GetRecoveryCodesAsync);
+        group.MapPost("/mfa/recovery-codes/regenerate", RegenerateRecoveryCodesAsync)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Reauth, platformOnly: false);
+
         group.MapGet("/passkeys", GetPasskeysAsync);
         group.MapPost("/passkeys/begin", BeginPasskeyAsync);
         group.MapPost("/passkeys/complete", CompletePasskeyAsync)
@@ -53,7 +57,11 @@ public static class AccountCredentialEndpoints
         }
 
         var methods = await stepUp.GetMethodsAsync(user, cancellationToken);
-        return Results.Ok(new StepUpMethodsResponse(methods.Password, methods.Totp, methods.Passkey));
+        return Results.Ok(new StepUpMethodsResponse(
+            methods.Password,
+            methods.Totp,
+            methods.Passkey,
+            methods.Recovery));
     }
 
     private static async Task<IResult> BeginStepUpPasskeyAsync(
@@ -138,8 +146,22 @@ public static class AccountCredentialEndpoints
                     cancellationToken);
                 break;
 
+            case StoreStepUpMethods.Recovery:
+                if (string.IsNullOrWhiteSpace(request.Code))
+                {
+                    return Validation("code", "请输入恢复码。");
+                }
+
+                result = await stepUp.VerifyRecoveryAsync(
+                    session,
+                    user,
+                    request.Code,
+                    httpContext.GetClientIp(),
+                    cancellationToken);
+                break;
+
             default:
-                return Validation("method", "请选择密码、验证器或通行密钥。");
+                return Validation("method", "请选择密码、验证器、通行密钥或恢复码。");
         }
 
         return Results.Ok(new StepUpResponse(result.ElevatedAt, result.Method, result.WindowSeconds));
@@ -183,7 +205,7 @@ public static class AccountCredentialEndpoints
             return Results.Unauthorized();
         }
 
-        await totp.ConfirmEnrollmentAsync(user, Scope(user.Id), request.Code, cancellationToken);
+        var codes = await totp.ConfirmEnrollmentAsync(user, Scope(user.Id), request.Code, cancellationToken);
 
         // 绑定用的验证码就是一次有效的 otp 认证，直接提升会话。
         await stepUp.CompleteEnrollmentAsync(
@@ -192,7 +214,7 @@ public static class AccountCredentialEndpoints
             httpContext.GetClientIp(),
             cancellationToken);
 
-        return Results.Ok(new { message = "TOTP 已绑定。" });
+        return Results.Ok(new TotpConfirmResponse(codes));
     }
 
     private static async Task<IResult> RemoveTotpAsync(
@@ -211,9 +233,44 @@ public static class AccountCredentialEndpoints
             user,
             user.Id,
             user.UserName,
-            principal.GetSessionId(),
             cancellationToken);
         return Results.NoContent();
+    }
+
+    private static async Task<IResult> GetRecoveryCodesAsync(
+        ClaimsPrincipal principal,
+        RecoveryCodeService recoveryCodes,
+        CancellationToken cancellationToken)
+    {
+        var userId = principal.GetUserId();
+        if (userId is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var remaining = await recoveryCodes.CountAvailableAsync(userId.Value, cancellationToken);
+        return Results.Ok(new RecoveryCodesStatusResponse(remaining));
+    }
+
+    private static async Task<IResult> RegenerateRecoveryCodesAsync(
+        ClaimsPrincipal principal,
+        UserService users,
+        RecoveryCodeService recoveryCodes,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        var user = await AccountUser.LoadActiveAsync(principal, users, cancellationToken);
+        if (user is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var codes = await recoveryCodes.RegenerateAsync(
+            user,
+            httpContext.GetClientIp(),
+            cancellationToken);
+
+        return Results.Ok(new RecoveryCodesResponse(codes));
     }
 
     private static async Task<IResult> GetPasskeysAsync(
@@ -235,7 +292,7 @@ public static class AccountCredentialEndpoints
         PasskeyRegisterBeginRequest request,
         ClaimsPrincipal principal,
         UserService users,
-        PasskeyService passkeys,
+        PasskeyRegistrationService registrations,
         CancellationToken cancellationToken)
     {
         var user = await AccountUser.LoadActiveAsync(principal, users, cancellationToken);
@@ -244,7 +301,13 @@ public static class AccountCredentialEndpoints
             return Results.Unauthorized();
         }
 
-        var options = await passkeys.BeginRegistrationAsync(user, request.Name, cancellationToken);
+        var options = await registrations.BeginAsync(
+            user,
+            PasskeyCeremonyPurpose.Register,
+            null,
+            request.Name,
+            cancellationToken);
+
         return Results.Ok(new PasskeyRegisterBeginResponse(
             options.CeremonyId,
             PasskeyEndpoints.ParseOptions(options.OptionsJson)));
@@ -254,7 +317,7 @@ public static class AccountCredentialEndpoints
         PasskeyRegisterCompleteRequest request,
         ClaimsPrincipal principal,
         UserService users,
-        PasskeyService passkeys,
+        PasskeyRegistrationService registrations,
         CancellationToken cancellationToken)
     {
         var user = await AccountUser.LoadActiveAsync(principal, users, cancellationToken);
@@ -263,14 +326,18 @@ public static class AccountCredentialEndpoints
             return Results.Unauthorized();
         }
 
-        var passkey = await passkeys.CompleteRegistrationAsync(
+        var result = await registrations.CompleteAsync(
             user,
+            PasskeyCeremonyPurpose.Register,
+            null,
             request.CeremonyId,
             request.Attestation,
             request.Name,
             cancellationToken);
 
-        return Results.Ok(AccountContractMapper.ToResponse(passkey));
+        return Results.Ok(new PasskeyRegisterCompleteResponse(
+            AccountContractMapper.ToResponse(result.Passkey),
+            result.RecoveryCodes));
     }
 
     private static async Task<IResult> RenamePasskeyAsync(
@@ -304,7 +371,7 @@ public static class AccountCredentialEndpoints
             return Results.Unauthorized();
         }
 
-        await passkeys.RemoveAsync(user, id, principal.GetSessionId(), cancellationToken);
+        await passkeys.RemoveAsync(user, id, cancellationToken);
         return Results.NoContent();
     }
 

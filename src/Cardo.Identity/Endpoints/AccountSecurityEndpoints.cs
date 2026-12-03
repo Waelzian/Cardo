@@ -29,6 +29,7 @@ public static class AccountSecurityEndpoints
         UserService users,
         PlatformSettingsStore settingsStore,
         PasskeyService passkeys,
+        RecoveryCodeService recoveryCodes,
         SessionStore sessions,
         CancellationToken cancellationToken)
     {
@@ -39,22 +40,26 @@ public static class AccountSecurityEndpoints
         }
 
         var security = (await settingsStore.GetAsync(cancellationToken)).Security;
+        var hasTotp = await users.HasTotpAsync(user.Id, cancellationToken);
         var availability = MfaPolicy.CheckAvailability(
-            await users.HasTotpAsync(user.Id, cancellationToken),
-            await users.HasPasskeyAsync(user.Id, cancellationToken),
+            hasTotp,
+            await users.HasMfaEligiblePasskeyAsync(user.Id, cancellationToken),
             security.Mfa);
 
         var passkeyRows = await passkeys.ListAsync(user.Id, cancellationToken);
         var sessionRows = await sessions.ListVisibleAsync(user.Id, cancellationToken);
         var currentSid = principal.GetSessionId();
+        var remainingCodes = await recoveryCodes.CountAvailableAsync(user.Id, cancellationToken);
 
         return Results.Ok(new AccountSecurityResponse(
-            MfaPolicy.AllowedMethods(availability),
-            MfaPolicy.IsRequired(user, security),
+            MfaPolicy.FactorMethods(availability),
+            MfaPolicy.EffectiveRequired(user, security.Mfa, availability),
             security.Mfa.Policy,
             security.Mfa.TotpEnabled,
             security.Mfa.PasskeyEnabled,
             security.Mfa.PasskeySatisfiesMfa,
+            hasTotp,
+            remainingCodes,
             passkeyRows.Select(AccountContractMapper.ToResponse).ToList(),
             sessionRows
                 .Select(x => AccountContractMapper.ToResponse(x.Session, currentSid, x.Refreshable))

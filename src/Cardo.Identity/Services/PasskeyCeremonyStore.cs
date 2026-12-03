@@ -8,6 +8,8 @@ public enum PasskeyCeremonyPurpose
     Register,
     Login,
     StepUp,
+    MfaVerify,
+    MfaEnrollment,
 }
 
 public sealed record PasskeyCeremony(
@@ -16,7 +18,8 @@ public sealed record PasskeyCeremony(
     Guid? UserId,
     string OptionsJson,
     string? SuggestedName,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    Guid? ChallengeId = null);
 
 /// <summary>WebAuthn 挑战的中间态，5 分钟有效且一次性使用。</summary>
 public sealed class PasskeyCeremonyStore(IMemoryCache cache, IClock clock)
@@ -27,10 +30,15 @@ public sealed class PasskeyCeremonyStore(IMemoryCache cache, IClock clock)
         PasskeyCeremonyPurpose purpose,
         Guid? userId,
         string optionsJson,
-        string? suggestedName)
+        string? suggestedName,
+        Guid? challengeId = null)
     {
         var id = Guid.NewGuid().ToString("N");
-        cache.Set(Key(id), new PasskeyCeremony(id, purpose, userId, optionsJson, suggestedName, clock.UtcNow), Ttl);
+        cache.Set(
+            Key(id),
+            new PasskeyCeremony(id, purpose, userId, optionsJson, suggestedName, clock.UtcNow, challengeId),
+            Ttl);
+
         return id;
     }
 

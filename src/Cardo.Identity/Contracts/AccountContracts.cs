@@ -43,6 +43,7 @@ public sealed record PasskeyResponse(
     Guid Id,
     string Name,
     bool IsDiscoverable,
+    bool MfaEligible,
     DateTimeOffset CreatedAt,
     DateTimeOffset? LastUsedAt);
 
@@ -53,6 +54,8 @@ public sealed record AccountSecurityResponse(
     bool TotpEnabled,
     bool PasskeyEnabled,
     bool PasskeySatisfiesMfa,
+    bool TotpBound,
+    int RecoveryCodesRemaining,
     IReadOnlyList<PasskeyResponse> Passkeys,
     IReadOnlyList<SessionResponse> Sessions);
 
@@ -75,7 +78,7 @@ public sealed record AuthorizedScopeResponse(
     bool Revocable,
     DateTimeOffset GrantedAt);
 
-public sealed record StepUpMethodsResponse(bool Password, bool Totp, bool Passkey);
+public sealed record StepUpMethodsResponse(bool Password, bool Totp, bool Passkey, bool Recovery);
 
 public sealed record StepUpRequest(
     string Method,
@@ -92,10 +95,18 @@ public sealed record TotpBeginResponse(string Secret, string OtpAuthUri);
 
 public sealed record TotpCodeRequest(string Code);
 
+public sealed record TotpConfirmResponse(IReadOnlyList<string> RecoveryCodes);
+
 public sealed record PasskeyRegisterBeginRequest(string? Name);
 
 public sealed record PasskeyRegisterBeginResponse(string CeremonyId, JsonElement Options);
 
 public sealed record PasskeyRegisterCompleteRequest(string CeremonyId, JsonElement Attestation, string? Name);
 
+public sealed record PasskeyRegisterCompleteResponse(PasskeyResponse Passkey, IReadOnlyList<string> RecoveryCodes);
+
 public sealed record PasskeyUpdateRequest(string Name);
+
+public sealed record RecoveryCodesStatusResponse(int Remaining);
+
+public sealed record RecoveryCodesResponse(IReadOnlyList<string> Codes);

@@ -70,12 +70,15 @@ public sealed class SensitiveOperationAuthorizationHandler(
         var withinWindow = now - recentAt <= window;
 
         // mfa 要求第二因素；reauth 只要求窗口内有过任一因素的验证。
-        // reauth 接受 otp，避免 TOTP 登录的会话和仅有 TOTP 的账号无法执行账户安全操作。
+        // 恢复码与 TOTP、Passkey 一样视为有效的第二因素。
         var strongEnough = metadata.Level == SensitiveOperationLevels.Mfa
-            ? method is AuthenticationMethodReferences.Totp or AuthenticationMethodReferences.Passkey
+            ? method is AuthenticationMethodReferences.Totp
+                or AuthenticationMethodReferences.Passkey
+                or AuthenticationMethodReferences.Recovery
             : method is AuthenticationMethodReferences.Password
                 or AuthenticationMethodReferences.Totp
-                or AuthenticationMethodReferences.Passkey;
+                or AuthenticationMethodReferences.Passkey
+                or AuthenticationMethodReferences.Recovery;
 
         if (withinWindow && strongEnough)
         {
@@ -97,7 +100,7 @@ public sealed class SensitiveOperationAuthorizationHandler(
         }
 
         var hasFactors = await users.HasTotpAsync(userId.Value, httpContext.RequestAborted)
-                         || await users.HasPasskeyAsync(userId.Value, httpContext.RequestAborted);
+                         || await users.HasMfaEligiblePasskeyAsync(userId.Value, httpContext.RequestAborted);
 
         var reason = metadata.Level == SensitiveOperationLevels.Mfa && !hasFactors
             ? "mfa_enrollment_required"
@@ -182,6 +185,11 @@ public sealed class SensitiveOperationAuthorizationHandler(
         if (amr.Contains(AuthenticationMethodReferences.Totp))
         {
             return AuthenticationMethodReferences.Totp;
+        }
+
+        if (amr.Contains(AuthenticationMethodReferences.Recovery))
+        {
+            return AuthenticationMethodReferences.Recovery;
         }
 
         return AuthenticationMethodReferences.Password;

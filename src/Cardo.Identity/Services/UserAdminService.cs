@@ -22,8 +22,10 @@ public sealed class UserAdminService(
     UserDetailBuilder detailBuilder,
     InvitationService invitations,
     MfaRequirementGuard mfaGuard,
+    MfaImpactService mfaImpact,
     SessionStore sessions,
     TokenRevocationStore revocations,
+    PlatformSettingsStore settingsStore,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -33,7 +35,7 @@ public sealed class UserAdminService(
         string? actorName,
         CancellationToken cancellationToken)
     {
-        await mfaGuard.EnsureAssignableAsync(input.MfaRequired, cancellationToken);
+        var mfaRequired = await mfaGuard.NormalizeAsync(input.MfaRequired, cancellationToken);
 
         if (await users.UserNameExistsAsync(input.UserName, cancellationToken))
         {
@@ -55,7 +57,7 @@ public sealed class UserAdminService(
             password: null,
             cancellationToken);
 
-        user.MfaRequired = input.MfaRequired;
+        user.MfaRequired = mfaRequired;
         user.UpdatedAt = clock.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
 
@@ -98,7 +100,7 @@ public sealed class UserAdminService(
         var user = await db.Users.FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
                    ?? throw BusinessErrorException.NotFound("用户");
 
-        await mfaGuard.EnsureAssignableAsync(input.MfaRequired, cancellationToken);
+        var mfaRequired = await mfaGuard.NormalizeAsync(input.MfaRequired, cancellationToken);
 
         var email = string.IsNullOrWhiteSpace(input.Email) ? null : input.Email.Trim();
         var emailChanged = !string.Equals(email, user.Email, StringComparison.OrdinalIgnoreCase);
@@ -120,7 +122,9 @@ public sealed class UserAdminService(
         }
 
         user.DisplayName = string.IsNullOrWhiteSpace(input.DisplayName) ? user.UserName : input.DisplayName.Trim();
-        user.MfaRequired = input.MfaRequired;
+
+        var mfaRequiredChanged = user.MfaRequired != mfaRequired;
+        user.MfaRequired = mfaRequired;
 
         var now = clock.UtcNow;
         if (emailChanged)
@@ -162,6 +166,16 @@ public sealed class UserAdminService(
 
         await groups.SetUserGroupsAsync(user.Id, input.GroupIds, cancellationToken);
         await roles.SetUserRolesAsync(user.Id, input.RoleIds, actorId, actorName, cancellationToken);
+
+        if (mfaRequiredChanged)
+        {
+            // 用户级 MFA 要求变化后，旧会话与令牌不再代表新的安全要求。
+            await sessions.RevokeAllAsync(user.Id, null, cancellationToken, CurrentTransaction(transaction));
+            await revocations.RevokeByUserAsync(
+                user.Id,
+                cancellationToken,
+                CurrentTransaction(transaction));
+        }
 
         await transaction.CommitAsync(cancellationToken);
 
@@ -289,7 +303,7 @@ public sealed class UserAdminService(
             cancellationToken);
     }
 
-    /// <summary>重置 MFA：清除 TOTP 与全部 Passkey，并撤销该用户所有会话。</summary>
+    /// <summary>重置 MFA：清除 TOTP、全部 Passkey 与恢复码，并撤销该用户所有会话。</summary>
     public async Task<UserDetail> ResetMfaAsync(
         Guid id,
         Guid actorId,
@@ -298,6 +312,15 @@ public sealed class UserAdminService(
     {
         var user = await db.Users.FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
                    ?? throw BusinessErrorException.NotFound("用户");
+
+        var settings = (await settingsStore.GetAsync(cancellationToken)).Security.Mfa;
+        await mfaImpact.EnsureResetSafeAsync(
+            user,
+            settings,
+            actorId,
+            actorName,
+            ip: null,
+            cancellationToken);
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
@@ -308,6 +331,17 @@ public sealed class UserAdminService(
 
         var passkeys = await db.Passkeys.Where(x => x.UserId == id).ToListAsync(cancellationToken);
         db.Passkeys.RemoveRange(passkeys);
+
+        var codes = await db.MfaRecoveryCodes.Where(x => x.UserId == id).ToListAsync(cancellationToken);
+        db.MfaRecoveryCodes.RemoveRange(codes);
+
+        user.MfaFailedCount = 0;
+        user.MfaLockedUntil = null;
+        if (settings.Policy != MfaPolicies.Disabled)
+        {
+            // 重置后强制用户重新绑定，不能因为 optional 无因子而直接放行。
+            user.MfaRequired = true;
+        }
 
         user.UpdatedAt = clock.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
@@ -325,7 +359,7 @@ public sealed class UserAdminService(
             actorName,
             "user",
             user.Id.ToString(),
-            $$"""{"totpRemoved":{{totp.Count}},"passkeysRemoved":{{passkeys.Count}}}""",
+            $$"""{"totpRemoved":{{totp.Count}},"passkeysRemoved":{{passkeys.Count}},"recoveryCodesRemoved":{{codes.Count}}}""",
             null,
             cancellationToken);
 

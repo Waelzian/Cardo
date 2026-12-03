@@ -28,6 +28,12 @@ public sealed class Passkey
     /// <summary>是否为可发现凭据（resident key），决定能否无用户名登录。</summary>
     public bool IsDiscoverable { get; set; }
 
+    /// <summary>
+    /// 是否可作为 MFA 因子。只有以 UV=required 注册的凭据才计入；
+    /// 存量 Preferred 凭据保留可用但需重新注册才能满足 MFA。
+    /// </summary>
+    public bool MfaEligible { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset? LastUsedAt { get; set; }

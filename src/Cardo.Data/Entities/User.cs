@@ -39,6 +39,12 @@ public sealed class User
 
     public DateTimeOffset? LockedUntil { get; set; }
 
+    /// <summary>最近窗口内连续 MFA 失败次数，成功后清零。</summary>
+    public int MfaFailedCount { get; set; }
+
+    /// <summary>MFA 锁定截止时间；锁定期间即使密码正确也拒绝登录。</summary>
+    public DateTimeOffset? MfaLockedUntil { get; set; }
+
     public DateTimeOffset? EmailVerifiedAt { get; set; }
 
     public DateTimeOffset? ActivatedAt { get; set; }

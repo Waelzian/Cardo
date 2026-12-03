@@ -10,7 +10,8 @@ public sealed record LoginResponse(
     string Status,
     Guid? ChallengeId,
     IReadOnlyList<string>? AllowedMethods,
-    SessionUserView? User);
+    SessionUserView? User,
+    IReadOnlyList<string>? RecoveryCodes = null);
 
 public sealed record SessionUserView(
     Guid Id,

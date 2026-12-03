@@ -8,7 +8,7 @@ using Cardo.Shared.Abstractions;
 
 namespace Cardo.Identity.Services;
 
-public sealed record StepUpMethods(bool Password, bool Totp, bool Passkey);
+public sealed record StepUpMethods(bool Password, bool Totp, bool Passkey, bool Recovery);
 
 public sealed record StepUpResult(DateTimeOffset ElevatedAt, string Method, int WindowSeconds);
 
@@ -20,6 +20,8 @@ public sealed class StepUpService(
     UserService users,
     TotpService totp,
     PasskeyService passkeys,
+    RecoveryCodeService recoveryCodes,
+    MfaAttemptService attempts,
     SessionStore sessions,
     PlatformSettingsStore settingsStore,
     AuditEventWriter audit,
@@ -32,7 +34,9 @@ public sealed class StepUpService(
         return new StepUpMethods(
             Password: await users.HasPasswordAsync(user.Id, cancellationToken),
             Totp: security.Mfa.TotpEnabled && await users.HasTotpAsync(user.Id, cancellationToken),
-            Passkey: security.Mfa.PasskeyEnabled && await users.HasPasskeyAsync(user.Id, cancellationToken));
+            Passkey: security.Mfa.PasskeyEnabled
+                     && await users.HasMfaEligiblePasskeyAsync(user.Id, cancellationToken),
+            Recovery: await recoveryCodes.HasAvailableAsync(user.Id, cancellationToken));
     }
 
     public async Task<StepUpResult> VerifyPasswordAsync(
@@ -65,6 +69,8 @@ public sealed class StepUpService(
         string? ip,
         CancellationToken cancellationToken)
     {
+        await attempts.EnsureNotLockedAsync(user, ip, cancellationToken);
+
         var security = (await settingsStore.GetAsync(cancellationToken)).Security;
         if (!security.Mfa.TotpEnabled)
         {
@@ -81,11 +87,29 @@ public sealed class StepUpService(
 
         if (!await totp.VerifyAsync(credential, code, cancellationToken))
         {
-            await WriteFailureAsync(user, session, StepUpMethodValues.Totp, "invalid_code", ip, cancellationToken);
+            await FailMfaAsync(user, session, StepUpMethodValues.Totp, "invalid_code", ip, cancellationToken);
             throw BusinessErrorException.Invalid("invalid_code", "验证码不正确。");
         }
 
         return await CompleteAsync(user, session, StepUpMethodValues.Totp, ip, cancellationToken);
+    }
+
+    public async Task<StepUpResult> VerifyRecoveryAsync(
+        SessionRecord session,
+        User user,
+        string code,
+        string? ip,
+        CancellationToken cancellationToken)
+    {
+        await attempts.EnsureNotLockedAsync(user, ip, cancellationToken);
+
+        if (!await recoveryCodes.VerifyAndConsumeAsync(user, code, ip, cancellationToken))
+        {
+            await FailMfaAsync(user, session, StepUpMethodValues.Recovery, "invalid_code", ip, cancellationToken);
+            throw BusinessErrorException.Invalid("invalid_code", "恢复码不正确。");
+        }
+
+        return await CompleteAsync(user, session, StepUpMethodValues.Recovery, ip, cancellationToken);
     }
 
     public async Task<StepUpResult> VerifyPasskeyAsync(
@@ -96,13 +120,23 @@ public sealed class StepUpService(
         string? ip,
         CancellationToken cancellationToken)
     {
+        await attempts.EnsureNotLockedAsync(user, ip, cancellationToken);
+
         try
         {
             await passkeys.CompleteStepUpAsync(user, ceremonyId, assertion, cancellationToken);
         }
         catch (BusinessErrorException ex)
         {
-            await WriteFailureAsync(user, session, StepUpMethodValues.Passkey, ex.Code, ip, cancellationToken);
+            if (ex.Code is "passkey_rejected" or "passkey_not_found")
+            {
+                await FailMfaAsync(user, session, StepUpMethodValues.Passkey, ex.Code, ip, cancellationToken);
+            }
+            else
+            {
+                await WriteFailureAsync(user, session, StepUpMethodValues.Passkey, ex.Code, ip, cancellationToken);
+            }
+
             throw;
         }
 
@@ -133,6 +167,8 @@ public sealed class StepUpService(
             throw BusinessErrorException.Invalid("session_invalid", "会话已失效，请重新登录。");
         }
 
+        await attempts.ResetAsync(user, cancellationToken);
+
         var window = (await settingsStore.GetAsync(cancellationToken)).Security.Session.StepUpWindow;
 
         await audit.WriteAsync(
@@ -146,6 +182,27 @@ public sealed class StepUpService(
             cancellationToken);
 
         return new StepUpResult(now, method, (int)Math.Round(window.TotalSeconds));
+    }
+
+    /// <summary>MFA 因子失败同时累加账号级计数；达到阈值后返回 403 mfa_locked。</summary>
+    private async Task FailMfaAsync(
+        User user,
+        SessionRecord session,
+        string method,
+        string reason,
+        string? ip,
+        CancellationToken cancellationToken)
+    {
+        var locked = await attempts.RegisterFailureAsync(user, method, ip, cancellationToken);
+        await WriteFailureAsync(user, session, method, reason, ip, cancellationToken);
+
+        if (locked)
+        {
+            throw BusinessErrorException.Forbidden(
+                "mfa_locked",
+                "多因素认证失败次数过多，请稍后再试。",
+                new Dictionary<string, object?> { ["lockedUntil"] = user.MfaLockedUntil });
+        }
     }
 
     private Task WriteFailureAsync(
@@ -165,7 +222,7 @@ public sealed class StepUpService(
             ip,
             cancellationToken);
 
-    /// <summary>账户 API 入参使用 pwd / otp / fido，与身份声明保持一致。</summary>
+    /// <summary>账户 API 入参使用 pwd / otp / fido / recovery，与身份声明保持一致。</summary>
     private static class StepUpMethodValues
     {
         public const string Password = AuthenticationMethodReferences.Password;
@@ -173,5 +230,7 @@ public sealed class StepUpService(
         public const string Totp = AuthenticationMethodReferences.Totp;
 
         public const string Passkey = AuthenticationMethodReferences.Passkey;
+
+        public const string Recovery = AuthenticationMethodReferences.Recovery;
     }
 }

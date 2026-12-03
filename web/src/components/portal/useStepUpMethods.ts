@@ -37,6 +37,10 @@ export function useStepUpMethods(required: Requirement, enabled: boolean) {
       list.push("fido");
     }
 
+    if (query.data.recovery) {
+      list.push("recovery");
+    }
+
     return list;
   }, [query.data, required]);
 
@@ -56,6 +60,10 @@ export function useStepUpMethods(required: Requirement, enabled: boolean) {
 
     if (query.data.passkey && isPasskeySupported()) {
       list.push("fido");
+    }
+
+    if (query.data.recovery) {
+      list.push("recovery");
     }
 
     return list;

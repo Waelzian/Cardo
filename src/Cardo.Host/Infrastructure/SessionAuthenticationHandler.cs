@@ -87,10 +87,32 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
         var snapshot = await settings.GetAsync(cancellationToken);
         var permissionSnapshot = await permissions.GetAsync(user.Id, cancellationToken);
 
-        if (MfaPolicy.IsRequired(user, snapshot.Security)
-            && !SatisfiesMfa(session, snapshot.Security.Mfa))
+        var availability = MfaPolicy.CheckAvailability(
+            await db.Credentials.AnyAsync(
+                x => x.UserId == user.Id && x.Type == CredentialTypes.Totp,
+                cancellationToken),
+            await db.Passkeys.AnyAsync(
+                x => x.UserId == user.Id && x.MfaEligible,
+                cancellationToken),
+            snapshot.Security.Mfa);
+
+        if (MfaPolicy.EffectiveRequired(user, snapshot.Security.Mfa, availability)
+            && !MfaPolicy.SatisfiesSession(session.Amr, snapshot.Security.Mfa))
         {
+            // 策略收紧或因子变更后，不再满足要求的会话必须同步落库撤销，不能只清 Cookie。
+            await sessionRevocations.RevokeBySidAsync(session.Sid, session.UserId, cancellationToken);
             ClearInvalidSession(session.Sid);
+
+            await audit.WriteAsync(
+                "session.mfa_revoked",
+                user.Id,
+                user.UserName,
+                "session",
+                session.Handle.ToString(),
+                """{"reason":"mfa_required"}""",
+                Context.Connection.RemoteIpAddress?.ToString(),
+                cancellationToken);
+
             return AuthenticateResult.Fail("mfa_required");
         }
 
@@ -225,17 +247,6 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
         SessionCookie.Write(Context, session.Sid, expiresAt);
         jar.Refresh(Context, session.Sid, expiresAt);
         return true;
-    }
-
-    private static bool SatisfiesMfa(SessionRecord session, MfaSettings mfa)
-    {
-        var hasTotp = mfa.TotpEnabled
-                      && session.Amr.Contains(AuthenticationMethodReferences.Totp, StringComparer.Ordinal);
-        var hasPasskey = mfa.PasskeyEnabled
-                         && mfa.PasskeySatisfiesMfa
-                         && session.Amr.Contains(AuthenticationMethodReferences.Passkey, StringComparer.Ordinal);
-
-        return hasTotp || hasPasskey;
     }
 
     private void ClearInvalidSession(Guid sid)
