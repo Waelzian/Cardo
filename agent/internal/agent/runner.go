@@ -16,7 +16,7 @@ import (
 	"cardo-agent/internal/podman"
 )
 
-const Version = "0.1.0"
+var Version = "0.1.0"
 
 type Runner struct {
 	cfg      *config.Config

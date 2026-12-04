@@ -7,10 +7,11 @@ import type { Server } from "@/api/types";
 import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
 import { Button } from "@/components/ui/Button";
 import { SummarySkeleton, TableSkeleton } from "@/components/ui/Feedback";
-import { Input } from "@/components/ui/FormControls";
+import { Checkbox, Input, Select } from "@/components/ui/FormControls";
 import { useSession } from "@/hooks/session";
 import { useI18n } from "@/i18n/I18nProvider";
 import { hasPermission } from "@/lib/permissions";
+import { BatchCommandDialog } from "./BatchCommandDialog";
 import { ServerEnrollDialog } from "./ServerEnrollDialog";
 import { ServerFormDialog } from "./ServerFormDialog";
 import { ServersTable } from "./ServersTable";
@@ -24,16 +25,27 @@ export function ServersPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const canWrite = hasPermission(user, "servers.write");
+  const canBatch = hasPermission(user, "servers.operate");
   const canOverview = hasPermission(user, "platform.read");
 
   const [search, setSearch] = useState("");
+  const [tag, setTag] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [batchOpen, setBatchOpen] = useState(false);
   const [form, setForm] = useState<{ server: Server | null } | null>(null);
   const [enroll, setEnroll] = useState<{ server: Server } | null>(null);
 
   const list = useQuery({
-    queryKey: ["servers-list"],
-    queryFn: () => serversApi.list(),
+    queryKey: ["servers-list", tag],
+    queryFn: () => serversApi.list({ tag: tag || undefined, limit: 100 }),
     refetchInterval: 20_000,
+  });
+
+  // 标签下拉需要完整集合；与服务器列表解耦并缓存，避免页面筛选改变可选标签。
+  const tagSource = useQuery({
+    queryKey: ["servers-tags"],
+    queryFn: () => serversApi.listAll(),
+    staleTime: 5 * 60_000,
   });
 
   const overview = useQuery({
@@ -46,6 +58,7 @@ export function ServersPage() {
   const rows = useMemo(() => {
     const items = list.data?.items ?? [];
     const needle = search.trim().toLowerCase();
+
     if (!needle) {
       return items;
     }
@@ -58,12 +71,24 @@ export function ServersPage() {
     ].some((value) => value.toLowerCase().includes(needle)));
   }, [list.data, search]);
 
+  const tags = useMemo(() => {
+    const all = new Set<string>();
+    for (const server of tagSource.data ?? []) {
+      for (const value of server.tags) {
+        all.add(value);
+      }
+    }
+
+    return [...all].sort((left, right) => left.localeCompare(right));
+  }, [tagSource.data]);
+
   const total = list.data?.items.length ?? 0;
   const online = (list.data?.items ?? []).filter(isOnline).length;
   const pending = canOverview ? overview.data?.servers.pendingApprovals ?? 0 : null;
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["servers-list"] });
+    queryClient.invalidateQueries({ queryKey: ["servers-tags"] });
     queryClient.invalidateQueries({ queryKey: ["overview"] });
   };
 
@@ -104,9 +129,58 @@ export function ServersPage() {
           aria-label={t("servers.search")}
           onChange={(event) => setSearch(event.target.value)}
         />
+        <Select
+          value={tag}
+          aria-label={t("servers.batch.tagFilter")}
+          onChange={(event) => setTag(event.target.value)}
+        >
+          <option value="">{t("servers.batch.allTags")}</option>
+          {tags.map((value) => <option key={value} value={value}>{value}</option>)}
+        </Select>
+        {canBatch ? (
+          <label className="f-check-option">
+            <Checkbox
+              checked={rows.length > 0 && rows.every((server) => selected.has(server.id))}
+              onChange={(event) => {
+                setSelected((current) => {
+                  const next = new Set(current);
+                  for (const server of rows) {
+                    if (event.target.checked) {
+                      next.add(server.id);
+                    } else {
+                      next.delete(server.id);
+                    }
+                  }
+
+                  return next;
+                });
+              }}
+            />
+            <span>{t("servers.batch.selectAll")}</span>
+          </label>
+        ) : null}
         <span className="identity-toolbar-count">
-          {rows.length} {t("servers.searchCount")}
+          {t("servers.batch.selectedCount", { count: selected.size })} · {rows.length} {t("servers.searchCount")}
         </span>
+        <Button size="small" variant="quiet" onClick={() => navigate("/servers/tasks")}>
+          {t("servers.batch.tasks")}
+        </Button>
+        <Button size="small" variant="quiet" onClick={() => navigate("/servers/alerts")}>
+          {t("alert.title")}
+        </Button>
+        <Button size="small" variant="quiet" onClick={() => navigate("/servers/agent-updates")}>
+          {t("servers.updates.title")}
+        </Button>
+        {canBatch ? (
+          <Button
+            size="small"
+            variant="primary"
+            disabled={selected.size === 0 && !tag}
+            onClick={() => setBatchOpen(true)}
+          >
+            {t("servers.batch.open")}
+          </Button>
+        ) : null}
       </div>
 
       <section aria-label={t("servers.title")} aria-busy={list.isFetching}>
@@ -122,6 +196,13 @@ export function ServersPage() {
           <ServersTable
             rows={rows}
             canWrite={canWrite}
+            canBatch={canBatch}
+            selected={selected}
+            onToggle={(id) => setSelected((current) => {
+              const next = new Set(current);
+              next.has(id) ? next.delete(id) : next.add(id);
+              return next;
+            })}
             onOpen={(id) => navigate(`/servers/${id}`)}
             onEdit={(server) => setForm({ server })}
             onEnroll={(server) => setEnroll({ server })}
@@ -146,6 +227,19 @@ export function ServersPage() {
 
       {enroll ? (
         <ServerEnrollDialog server={enroll.server} onClose={() => setEnroll(null)} />
+      ) : null}
+
+      {batchOpen ? (
+        <BatchCommandDialog
+          serverIds={[...selected]}
+          tag={tag || null}
+          onClose={() => setBatchOpen(false)}
+          onCreated={(taskId) => {
+            setBatchOpen(false);
+            setSelected(new Set());
+            navigate(`/servers/tasks/${taskId}`);
+          }}
+        />
       ) : null}
     </div>
   );

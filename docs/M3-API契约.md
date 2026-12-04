@@ -34,6 +34,11 @@
 | `validation_failed` | 400 | 字段校验失败，`details.fields` 列出字段 |
 | `invalid_cursor` | 400 | 游标非法或已过期 |
 | `invalid_transition` | 409 | 状态机非法迁移 |
+| `no_targets` | 400 | 批量/更新目标筛选为空 |
+| `too_many_targets` | 400 | 批量目标超过 500 台 |
+| `invalid_target` | 400 | 目标选择方式不合法（三选一） |
+| `release_exists` | 409 | 同版本/平台/架构发行包已存在 |
+| `release_in_use` | 409 | 发行包已被更新任务引用，不能删除 |
 | `conflict` | 409 | 并发冲突（`xmin`/唯一约束），可重试 |
 | `idempotency_conflict` | 409 | 同一 `Idempotency-Key` 请求体不同 |
 | `not_found` | 404 | 资源不存在或已删除 |
@@ -59,6 +64,7 @@
 | `internal_error` | 500 | 未分类错误 |
 
 前端只判 `code`，不匹配文案；`message` 仅用于兜底展示。
+字段级校验使用 `invalid_*`（如 `invalid_name`、`invalid_metric`、`invalid_webhook`、`invalid_scope`、`invalid_target`、`invalid_expected_sha256`），`details.fields` 给出字段与原因。
 
 ## 4. 权限与审计矩阵
 
@@ -96,6 +102,17 @@
 | `GET /{id}/terminal-sessions/{sid}/recording` | `servers.terminal` | — | `server.terminal.replay` |
 | `GET /{id}/terminal-sessions/{sid}/ws` | `servers.terminal` + ticket | — | `server.terminal.open` |
 | `DELETE /{id}/terminal-sessions/{sid}` | `servers.write` | mfa | `server.terminal.session_deleted` |
+| `POST /api/servers/tasks` | `servers.operate` | — | `server.task.created` |
+| `GET /api/servers/tasks`、`/{tid}` | `servers.read` | — | — |
+| `POST /api/servers/tasks/{tid}/approve\|reject` | `servers.approve` | mfa | `server.task.approved` / `server.task.rejected` |
+| `GET /api/servers/alert-rules`、`alert-events` | `servers.read` | — | — |
+| `POST/PUT/DELETE /api/servers/alert-rules` | `servers.write` | — | `server.alert_rule.created/updated/deleted` |
+| `GET /api/servers/agent-releases`、`agent-update-jobs` | `servers.read` | — | — |
+| `POST /api/servers/agent-releases` | `servers.write` | mfa | `server.agent_release.created` |
+| `DELETE /api/servers/agent-releases/{id}` | `servers.write` | — | `server.agent_release.deleted` |
+| `POST /api/servers/agent-update-jobs`、`/{id}/resume` | `servers.write` | mfa | `server.agent_update_job.created` / `resumed` |
+| `GET /api/servers/{id}/files/content` | `servers.files` | — | `server.file.read` |
+| `PUT /api/servers/{id}/files/content` | `servers.files` | mfa | `server.file.edit` |
 
 - `servers.read` 只看到终端会话计数/最近时间等元数据，不能列出或下载 `.cast`。
 - `PUT /api/servers/{id}` 修改 `read_only/files_enabled/terminal_enabled` 时实时下发 `SessionConfigUpdate`；审计记录变更前后值。
@@ -120,7 +137,7 @@
   "readOnly": true,
   "filesEnabled": false,
   "terminalEnabled": false,
-  "agent": { "online": true, "degraded": false, "version": "1.4.0", "lastHeartbeatAt": "..." },
+  "agent": { "online": true, "degraded": false, "version": "1.4.0", "lastHeartbeatAt": "...", "filesRoots": ["/srv/app"] },
   "createdAt": "...",
   "updatedAt": "..."
 }
@@ -145,7 +162,7 @@
 
 - `GET /api/servers/{id}/telemetry?window=10m|30m|1h|6h|24h`
   - 响应 `{ window, resolution: "15s"|"1m", samples: [...] }`。
-  - `samples[]`：`sampledAt`、`cpuUsedPercent`、`memoryUsedBytes`、`memoryAvailableBytes`、`swapUsedBytes`、`load1/5/15`、`diskUsedPercent`（挂载点数组，含 `mount/device/totalBytes/usedBytes/usedPercent`）、`diskIoReadBytes/WriteBytes`、`networkRxBytes/TxBytes`（累计计数）、`uptimeSeconds`、`processCount`；另返回派生速率 `netRxBytesSec/netTxBytesSec` 供图表直接使用。
+  - `samples[]`：`sampledAt`、`cpuUsedPercent`、`memoryUsedBytes`、`memoryAvailableBytes`、`swapUsedBytes`、`load1/5/15`、`diskUsedPercent`（挂载点数组，含 `mount/device/totalBytes/usedBytes/usedPercent`）、`diskIoReadBytes/WriteBytes`、`networkRxBytes/TxBytes`（累计计数）、`uptimeSeconds`、`processCount`；另返回派生速率 `netRxBytesSec/netTxBytesSec` 供图表直接使用（按累计计数器与样点间隔推导，15s/1min 为区间平均）。
 - 实时 1s 序列：`GET /api/servers/{id}/telemetry/live`（M3.0a 新增）
   - 返回最近 15 分钟 1s 样本（仅被查看服务器保留）；无数据时返回 `[]`。
 - `GET /api/servers/{id}/inventory`：`services[]`、`containers[]`、`collectedAt`、`truncated`。
@@ -163,9 +180,39 @@
 - `POST /{cid}/approve`、`POST /{cid}/reject`：仅 `pending_approval`；禁止自批（`403 forbidden`，`details.reason=self_approval`）。
 - `DELETE /{cid}`：仅终态。
 
+### 7.1 批量任务（M3.1）
+
+- `POST /api/servers/tasks`：Header `Idempotency-Key` 必填；Body `{ action, target, reason, selector: { serverIds?, tag?, environmentId? } }`，三选一。
+- 每台目标服务器生成一条子命令；任务内最多 5 条 `running`，单台失败只影响该项；目标上限 500 台（标签/环境同理），超出返回 `400 too_many_targets`。
+- 批量审批在一个事务内完成；槽位释放后由终态回写与 15s 后台泵补发，不依赖单次请求。
+- `GET /api/servers/tasks?limit=&cursor=`：任务头与计数（`total/pendingApproval/queued/running/succeeded/failed/rejected`），`status` 为 `pending_approval` / `running` / `succeeded` / `failed` / `rejected` / `partial`。
+- `GET /api/servers/tasks/{id}`：任务头与逐台 `items[]`（serverId、serverName、commandId、status、exitCode、reason）。
+- `POST /api/servers/tasks/{id}/approve|reject`：批量处理 `pending_approval` 子命令，需 `servers.approve` + mfa；禁止申请人自批。
+- 审计：`server.task.created/approved/rejected`；子命令仍记 `server.command.*`。
+
+## 7.2 指标告警（M3.1）
+
+- `GET /api/servers/alert-rules`：规则列表。
+- `POST /api/servers/alert-rules`、`PUT /{id}`、`DELETE /{id}`：需 `servers.write`；作用范围为 `all` / `server` / `tag`。
+- `GET /api/servers/alert-events?state=&limit=&cursor=`：事件游标分页，`state` 为 `firing` / `resolved`。
+- 事件字段：`ruleName`、`serverName`、`metric`、`comparator`、`threshold`、`observedValue`、`state`、`startedAt`、`resolvedAt`、`lastNotifiedAt`、`notifyError`。
+- 评估每 30 秒读取 1 分钟 rollup；同一规则/服务器只保留一个未恢复事件；持续时长要求**连续采样桶**，缺桶或数据超过 10 分钟未更新时收敛为 `resolved`（原因 `data_unavailable`）。
+- 告警指标只收录瞬时值/速率（CPU、内存、负载、网络速率、磁盘使用率、进程数）；累计计数器（`disk.io_*`、`uptime.seconds`）不参与阈值告警。
+- 通知：邮件复用平台 SMTP；webhook POST `alert.fired` / `alert.resolved`，拒绝环回与链路本地目标。
+
+## 7.3 Agent 自更新（M3.1）
+
+- `GET /api/servers/agent-releases`：发行包列表；`POST` 使用 `multipart/form-data`（version/platform/arch/file，需 mfa，单包 ≤200MiB），`DELETE /{id}`。
+- `POST /api/servers/agent-update-jobs`：`{ releaseId, scopeMode: all|tag|servers, scopeValue?, serverIds? }`，需 mfa；任务自动分三阶段。
+- `GET /api/servers/agent-update-jobs?limit=&cursor=`、`GET /{id}`：任务与逐台状态（`pending/running/succeeded/failed/skipped`）。
+- `POST /api/servers/agent-update-jobs/{id}/resume`：仅 `paused`；当前批次失败目标重置为 pending 并重新开始等待窗口，需 mfa。
+- 平台/架构不匹配、或代理已经是目标版本的目标记为 `skipped`/`succeeded`（附说明），不计入失败、不暂停灰度；等待代理上线的超时从**当前批次开始时间**起算。
+- `GET /server-agent/updates/{releaseId}?token=`：代理匿名下载，令牌 30 分钟；发行包由面板 ECDSA P-256 签名清单。
+- 代理在 `SessionAck.update_public_key` 获取公钥；更新结果通过 `AgentUpdateResult` 回报，成功以重连后的 `SessionHello.agent_version` 确认。
+
 ## 8. 文件
 
-- `GET /api/servers/{id}/files?path=`：`entries[]`（name、path、isDirectory、size、modifiedAt、mode）、`truncated`。
+- `GET /api/servers/{id}/files?path=`：`entries[]`（name、path、isDirectory、size、modifiedAt、mode）、`truncated`。面板以 `agent.filesRoots[0]` 作为文件页签默认路径；代理根目录为空时所有文件请求返回 `403 path_not_allowed`。
 - `GET /api/servers/{id}/files/download?path=`：流式；响应头 `Content-Length`；SHA-256 以 `X-File-Sha256` trailer 在流结束后返回（支持 trailer 的客户端读取）；失败 `Abort`。
 - `POST /api/servers/{id}/files/upload?path=`：`application/octet-stream`；Header `X-Transfer-Id`；目标存在返回 `409 file_exists`；成功 `201` + `sha256`。M3.0b 起面板与 Agent 之间走 bulk 数据通道，HTTP 契约不变。
 - `POST /api/servers/{id}/files/overwrite?path=`：同上，需 mfa。
@@ -178,8 +225,9 @@
 ### 8.1 在线文件编辑（M3.1，协议先定）
 
 - `GET /api/servers/{id}/files/content?path=`：返回 `{ content, sha256, encoding: "utf-8", size, truncated, readOnly }`；>2MB 或二进制返回 `readOnly=true` 且 `content=null`。
-- `PUT /api/servers/{id}/files/content`：`{ path, content, expectedSha256 }`；需 mfa；哈希不匹配 `409 file_conflict`；成功返回新 `sha256`。
-- 审计 `server.file.edit`，记录前后哈希与字节数。
+- `PUT /api/servers/{id}/files/content`：`{ path, content, expectedSha256 }`；需 mfa；`expectedSha256` 与代理磁盘当前内容不一致时 `409 file_conflict`；成功返回新 `sha256` 与字节数。
+- 读取响应另含 `hasBom`、`crlf`、`encoding`；`expectedSha256` 为空表示另存副本，不校验基线，且不会覆盖同名文件（存在返回 `409 file_exists`）。
+- 审计 `server.file.read`（含读取失败）与 `server.file.edit`（前后哈希与字节数），编辑审计与上传台账同一事务。
 
 ## 9. 终端
 

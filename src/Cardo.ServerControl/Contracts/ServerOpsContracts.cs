@@ -77,6 +77,12 @@ public sealed class ServerRetentionOptions
     /// <summary>审计事件保留天数。</summary>
     public int AuditDays { get; set; } = 365;
 
+    /// <summary>已恢复告警事件保留天数；未恢复事件始终保留。</summary>
+    public int AlertEventDays { get; set; } = 365;
+
+    /// <summary>已结束的 Agent 更新任务保留天数；运行中任务始终保留。</summary>
+    public int AgentUpdateJobDays { get; set; } = 90;
+
     /// <summary>清理任务间隔（分钟）。</summary>
     public int IntervalMinutes { get; set; } = 60;
 

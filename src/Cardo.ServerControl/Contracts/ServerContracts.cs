@@ -15,6 +15,9 @@ public sealed class ServerOptions
 
     /// <summary>面板代理监听地址，写入入网响应供代理直接使用。</summary>
     public string PublicUrl { get; set; } = "https://127.0.0.1:5443";
+
+    /// <summary>Agent 发行包目录；相对路径按进程当前目录解析。</summary>
+    public string AgentReleasesPath { get; set; } = "agent-releases";
 }
 
 public sealed record ServerAgentStatusResponse(
@@ -29,7 +32,8 @@ public sealed record ServerAgentStatusResponse(
     DateTimeOffset? ConnectedAt,
     DateTimeOffset? LastHeartbeatAt,
     string? LastError,
-    int ReportIntervalSeconds);
+    int ReportIntervalSeconds,
+    IReadOnlyList<string> FilesRoots);
 
 public sealed record ServerResponse(
     Guid Id,

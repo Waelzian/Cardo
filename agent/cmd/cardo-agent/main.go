@@ -45,6 +45,16 @@ func main() {
 			fmt.Fprintln(os.Stderr, "代理退出:", err)
 			os.Exit(1)
 		}
+	case "update-apply":
+		if err := serveragent.ApplyUpdate(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "更新失败:", err)
+			os.Exit(1)
+		}
+	case "update-watch":
+		if err := serveragent.WatchUpdate(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "更新观察失败:", err)
+			os.Exit(1)
+		}
 	case "version":
 		fmt.Println(agent.Version)
 	default:

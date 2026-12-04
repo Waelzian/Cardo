@@ -13,6 +13,7 @@ export interface ServerAgentStatus {
   lastHeartbeatAt: string | null;
   lastError: string | null;
   reportIntervalSeconds: number;
+  filesRoots: string[];
 }
 
 export interface Server {
@@ -220,4 +221,184 @@ export interface TerminalTicket {
   webSocketUrl: string;
   ticket: string;
   expiresAt: string;
+}
+
+export interface ServerTaskTarget {
+  serverIds: string[] | null;
+  tag: string | null;
+  environmentId: string | null;
+}
+
+export interface CreateServerTaskPayload {
+  action: string;
+  target: string;
+  reason: string | null;
+  selector: ServerTaskTarget;
+}
+
+export interface ServerTaskSummary {
+  id: string;
+  action: string;
+  target: string;
+  targetMode: string;
+  targetDetail: string;
+  reason: string | null;
+  requestedByUserId: string | null;
+  requestedByName: string | null;
+  createdAt: string;
+  status: string;
+  total: number;
+  pendingApproval: number;
+  queued: number;
+  running: number;
+  succeeded: number;
+  failed: number;
+  rejected: number;
+}
+
+export interface ServerTaskItem {
+  serverId: string;
+  serverName: string;
+  commandId: string | null;
+  status: string;
+  startedAt: string | null;
+  completedAt: string | null;
+  exitCode: number | null;
+  reason: string | null;
+}
+
+export interface ServerTask {
+  task: ServerTaskSummary;
+  items: ServerTaskItem[];
+}
+
+export interface ServerTaskListResponse {
+  items: ServerTaskSummary[];
+  nextCursor: string | null;
+}
+
+export interface AlertRule {
+  id: string;
+  name: string;
+  metric: string;
+  comparator: string;
+  threshold: number;
+  durationSeconds: number;
+  scopeMode: string;
+  scopeValue: string | null;
+  emailEnabled: boolean;
+  emailRecipients: string | null;
+  webhookEnabled: boolean;
+  webhookUrl: string | null;
+  silenceMinutes: number;
+  enabled: boolean;
+  createdByUserId: string | null;
+  createdByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AlertRulePayload {
+  name: string;
+  metric: string;
+  comparator: string;
+  threshold: number;
+  durationSeconds: number;
+  scopeMode: string;
+  scopeValue: string | null;
+  emailEnabled: boolean;
+  emailRecipients: string | null;
+  webhookEnabled: boolean;
+  webhookUrl: string | null;
+  silenceMinutes: number;
+  enabled: boolean;
+}
+
+export interface AlertEvent {
+  id: string;
+  ruleId: string;
+  ruleName: string;
+  serverId: string;
+  serverName: string;
+  metric: string;
+  comparator: string;
+  threshold: number;
+  observedValue: number;
+  state: string;
+  startedAt: string;
+  lastEvaluatedAt: string;
+  resolvedAt: string | null;
+  lastNotifiedAt: string | null;
+  notifyError: string | null;
+}
+
+export interface AlertEventListResponse {
+  items: AlertEvent[];
+  nextCursor: string | null;
+}
+
+export interface ServerFileContent {
+  path: string;
+  content: string | null;
+  sha256: string | null;
+  size: number;
+  truncated: boolean;
+  readOnly: boolean;
+  encoding: string;
+  hasBom: boolean;
+  crlf: boolean;
+}
+
+export interface SaveServerFileResponse {
+  sha256: string;
+  size: number;
+}
+
+export interface AgentRelease {
+  id: string;
+  version: string;
+  platform: string;
+  arch: string;
+  sha256: string;
+  sizeBytes: number;
+  fileName: string;
+  createdByName: string | null;
+  createdAt: string;
+}
+
+export interface AgentUpdateTarget {
+  serverId: string;
+  serverName: string;
+  stage: number;
+  status: string;
+  error: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+}
+
+export interface AgentUpdateJob {
+  id: string;
+  releaseId: string;
+  version: string;
+  platform: string;
+  arch: string;
+  scopeMode: string;
+  scopeValue: string | null;
+  status: string;
+  stage: number;
+  createdByName: string | null;
+  createdAt: string;
+  targets: AgentUpdateTarget[];
+}
+
+export interface AgentUpdateJobListResponse {
+  items: AgentUpdateJob[];
+  nextCursor: string | null;
+}
+
+export interface AgentUpdateJobPayload {
+  releaseId: string;
+  scopeMode: string;
+  scopeValue: string | null;
+  serverIds: string[] | null;
 }

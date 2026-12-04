@@ -73,7 +73,7 @@ func (x BulkFrame_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use BulkFrame_Kind.Descriptor instead.
 func (BulkFrame_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{39, 0}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{43, 0}
 }
 
 // 5s 一批上报；断线时样本进入 60s 环形缓冲，重连后按时间顺序补发。
@@ -91,8 +91,10 @@ type TelemetryBatch struct {
 	CpuCores              int32                  `protobuf:"varint,10,opt,name=cpu_cores,json=cpuCores,proto3" json:"cpu_cores,omitempty"`
 	MemoryTotalBytes      int64                  `protobuf:"varint,11,opt,name=memory_total_bytes,json=memoryTotalBytes,proto3" json:"memory_total_bytes,omitempty"`
 	HostInstance          string                 `protobuf:"bytes,12,opt,name=host_instance,json=hostInstance,proto3" json:"host_instance,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// 代理的文件根目录白名单；面板用第一个作为文件页签默认路径。为空表示拒绝一切文件访问。
+	FilesRoots    []string `protobuf:"bytes,13,rep,name=files_roots,json=filesRoots,proto3" json:"files_roots,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TelemetryBatch) Reset() {
@@ -207,6 +209,13 @@ func (x *TelemetryBatch) GetHostInstance() string {
 		return x.HostInstance
 	}
 	return ""
+}
+
+func (x *TelemetryBatch) GetFilesRoots() []string {
+	if x != nil {
+		return x.FilesRoots
+	}
+	return nil
 }
 
 type TelemetrySample struct {
@@ -665,6 +674,8 @@ type AgentMessage struct {
 	//	*AgentMessage_FileList
 	//	*AgentMessage_FileChunk
 	//	*AgentMessage_FileOp
+	//	*AgentMessage_FileRead
+	//	*AgentMessage_AgentUpdateResult
 	//	*AgentMessage_ConfigApplied
 	//	*AgentMessage_AgentError
 	//	*AgentMessage_TerminalInputDropped
@@ -805,6 +816,24 @@ func (x *AgentMessage) GetFileOp() *FileOpResult {
 	return nil
 }
 
+func (x *AgentMessage) GetFileRead() *FileReadResult {
+	if x != nil {
+		if x, ok := x.Payload.(*AgentMessage_FileRead); ok {
+			return x.FileRead
+		}
+	}
+	return nil
+}
+
+func (x *AgentMessage) GetAgentUpdateResult() *AgentUpdateResult {
+	if x != nil {
+		if x, ok := x.Payload.(*AgentMessage_AgentUpdateResult); ok {
+			return x.AgentUpdateResult
+		}
+	}
+	return nil
+}
+
 func (x *AgentMessage) GetConfigApplied() *ConfigApplied {
 	if x != nil {
 		if x, ok := x.Payload.(*AgentMessage_ConfigApplied); ok {
@@ -872,6 +901,14 @@ type AgentMessage_FileOp struct {
 	FileOp *FileOpResult `protobuf:"bytes,18,opt,name=file_op,json=fileOp,proto3,oneof"`
 }
 
+type AgentMessage_FileRead struct {
+	FileRead *FileReadResult `protobuf:"bytes,22,opt,name=file_read,json=fileRead,proto3,oneof"`
+}
+
+type AgentMessage_AgentUpdateResult struct {
+	AgentUpdateResult *AgentUpdateResult `protobuf:"bytes,23,opt,name=agent_update_result,json=agentUpdateResult,proto3,oneof"`
+}
+
 type AgentMessage_ConfigApplied struct {
 	ConfigApplied *ConfigApplied `protobuf:"bytes,19,opt,name=config_applied,json=configApplied,proto3,oneof"`
 }
@@ -902,6 +939,10 @@ func (*AgentMessage_FileChunk) isAgentMessage_Payload() {}
 
 func (*AgentMessage_FileOp) isAgentMessage_Payload() {}
 
+func (*AgentMessage_FileRead) isAgentMessage_Payload() {}
+
+func (*AgentMessage_AgentUpdateResult) isAgentMessage_Payload() {}
+
 func (*AgentMessage_ConfigApplied) isAgentMessage_Payload() {}
 
 func (*AgentMessage_AgentError) isAgentMessage_Payload() {}
@@ -927,6 +968,8 @@ type ServerMessage struct {
 	//	*ServerMessage_SessionTerminate
 	//	*ServerMessage_SessionConfigUpdate
 	//	*ServerMessage_CancelRequest
+	//	*ServerMessage_FileReadRequest
+	//	*ServerMessage_AgentUpdate
 	Payload       isServerMessage_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1104,6 +1147,24 @@ func (x *ServerMessage) GetCancelRequest() *CancelRequest {
 	return nil
 }
 
+func (x *ServerMessage) GetFileReadRequest() *FileReadRequest {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_FileReadRequest); ok {
+			return x.FileReadRequest
+		}
+	}
+	return nil
+}
+
+func (x *ServerMessage) GetAgentUpdate() *AgentUpdate {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_AgentUpdate); ok {
+			return x.AgentUpdate
+		}
+	}
+	return nil
+}
+
 type isServerMessage_Payload interface {
 	isServerMessage_Payload()
 }
@@ -1168,6 +1229,14 @@ type ServerMessage_CancelRequest struct {
 	CancelRequest *CancelRequest `protobuf:"bytes,15,opt,name=cancel_request,json=cancelRequest,proto3,oneof"`
 }
 
+type ServerMessage_FileReadRequest struct {
+	FileReadRequest *FileReadRequest `protobuf:"bytes,16,opt,name=file_read_request,json=fileReadRequest,proto3,oneof"`
+}
+
+type ServerMessage_AgentUpdate struct {
+	AgentUpdate *AgentUpdate `protobuf:"bytes,17,opt,name=agent_update,json=agentUpdate,proto3,oneof"`
+}
+
 func (*ServerMessage_Ack) isServerMessage_Payload() {}
 
 func (*ServerMessage_RefreshInventory) isServerMessage_Payload() {}
@@ -1197,6 +1266,10 @@ func (*ServerMessage_SessionTerminate) isServerMessage_Payload() {}
 func (*ServerMessage_SessionConfigUpdate) isServerMessage_Payload() {}
 
 func (*ServerMessage_CancelRequest) isServerMessage_Payload() {}
+
+func (*ServerMessage_FileReadRequest) isServerMessage_Payload() {}
+
+func (*ServerMessage_AgentUpdate) isServerMessage_Payload() {}
 
 // 面板要求代理立即下线（服务器删除或证书吊销）；代理应停止会话与遥测并退出。
 type SessionTerminate struct {
@@ -1334,6 +1407,8 @@ type SessionAck struct {
 	FilesEnabled    bool                   `protobuf:"varint,4,opt,name=files_enabled,json=filesEnabled,proto3" json:"files_enabled,omitempty"`
 	TerminalEnabled bool                   `protobuf:"varint,5,opt,name=terminal_enabled,json=terminalEnabled,proto3" json:"terminal_enabled,omitempty"`
 	ConfigVersion   uint64                 `protobuf:"varint,6,opt,name=config_version,json=configVersion,proto3" json:"config_version,omitempty"`
+	// ECDSA P-256 公钥（SPKI DER 的 base64），代理据此校验自更新清单。
+	UpdatePublicKey string `protobuf:"bytes,7,opt,name=update_public_key,json=updatePublicKey,proto3" json:"update_public_key,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -1401,6 +1476,13 @@ func (x *SessionAck) GetConfigVersion() uint64 {
 		return x.ConfigVersion
 	}
 	return 0
+}
+
+func (x *SessionAck) GetUpdatePublicKey() string {
+	if x != nil {
+		return x.UpdatePublicKey
+	}
+	return ""
 }
 
 // 能力/只读变更的增量下发；版本单调递增，代理忽略旧版本。
@@ -3008,8 +3090,10 @@ type FileUploadChunk struct {
 	Path           string                 `protobuf:"bytes,5,opt,name=path,proto3" json:"path,omitempty"`
 	ExpectedSha256 string                 `protobuf:"bytes,6,opt,name=expected_sha256,json=expectedSha256,proto3" json:"expected_sha256,omitempty"`
 	Overwrite      bool                   `protobuf:"varint,7,opt,name=overwrite,proto3" json:"overwrite,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// 覆盖上传的乐观并发基线；与磁盘现有内容不一致时返回 file_conflict。
+	BaseSha256    string `protobuf:"bytes,8,opt,name=base_sha256,json=baseSha256,proto3" json:"base_sha256,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *FileUploadChunk) Reset() {
@@ -3089,6 +3173,13 @@ func (x *FileUploadChunk) GetOverwrite() bool {
 		return x.Overwrite
 	}
 	return false
+}
+
+func (x *FileUploadChunk) GetBaseSha256() string {
+	if x != nil {
+		return x.BaseSha256
+	}
+	return ""
 }
 
 type FileOpRequest struct {
@@ -3235,6 +3326,375 @@ func (x *FileOpResult) GetErrorCode() string {
 	return ""
 }
 
+type FileReadRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Path          string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	MaxBytes      int32                  `protobuf:"varint,3,opt,name=max_bytes,json=maxBytes,proto3" json:"max_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileReadRequest) Reset() {
+	*x = FileReadRequest{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileReadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileReadRequest) ProtoMessage() {}
+
+func (x *FileReadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileReadRequest.ProtoReflect.Descriptor instead.
+func (*FileReadRequest) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *FileReadRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *FileReadRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FileReadRequest) GetMaxBytes() int32 {
+	if x != nil {
+		return x.MaxBytes
+	}
+	return 0
+}
+
+type AgentUpdate struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ReleaseId     string                 `protobuf:"bytes,1,opt,name=release_id,json=releaseId,proto3" json:"release_id,omitempty"`
+	Version       string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	Platform      string                 `protobuf:"bytes,3,opt,name=platform,proto3" json:"platform,omitempty"`
+	Arch          string                 `protobuf:"bytes,4,opt,name=arch,proto3" json:"arch,omitempty"`
+	Sha256        string                 `protobuf:"bytes,5,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	Size          int64                  `protobuf:"varint,6,opt,name=size,proto3" json:"size,omitempty"`
+	DownloadUrl   string                 `protobuf:"bytes,7,opt,name=download_url,json=downloadUrl,proto3" json:"download_url,omitempty"`
+	Signature     string                 `protobuf:"bytes,8,opt,name=signature,proto3" json:"signature,omitempty"`
+	Manifest      string                 `protobuf:"bytes,9,opt,name=manifest,proto3" json:"manifest,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AgentUpdate) Reset() {
+	*x = AgentUpdate{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentUpdate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentUpdate) ProtoMessage() {}
+
+func (x *AgentUpdate) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentUpdate.ProtoReflect.Descriptor instead.
+func (*AgentUpdate) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *AgentUpdate) GetReleaseId() string {
+	if x != nil {
+		return x.ReleaseId
+	}
+	return ""
+}
+
+func (x *AgentUpdate) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *AgentUpdate) GetPlatform() string {
+	if x != nil {
+		return x.Platform
+	}
+	return ""
+}
+
+func (x *AgentUpdate) GetArch() string {
+	if x != nil {
+		return x.Arch
+	}
+	return ""
+}
+
+func (x *AgentUpdate) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *AgentUpdate) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *AgentUpdate) GetDownloadUrl() string {
+	if x != nil {
+		return x.DownloadUrl
+	}
+	return ""
+}
+
+func (x *AgentUpdate) GetSignature() string {
+	if x != nil {
+		return x.Signature
+	}
+	return ""
+}
+
+func (x *AgentUpdate) GetManifest() string {
+	if x != nil {
+		return x.Manifest
+	}
+	return ""
+}
+
+type AgentUpdateResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ReleaseId     string                 `protobuf:"bytes,1,opt,name=release_id,json=releaseId,proto3" json:"release_id,omitempty"`
+	Success       bool                   `protobuf:"varint,2,opt,name=success,proto3" json:"success,omitempty"`
+	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	ErrorCode     string                 `protobuf:"bytes,4,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AgentUpdateResult) Reset() {
+	*x = AgentUpdateResult{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentUpdateResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentUpdateResult) ProtoMessage() {}
+
+func (x *AgentUpdateResult) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentUpdateResult.ProtoReflect.Descriptor instead.
+func (*AgentUpdateResult) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *AgentUpdateResult) GetReleaseId() string {
+	if x != nil {
+		return x.ReleaseId
+	}
+	return ""
+}
+
+func (x *AgentUpdateResult) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *AgentUpdateResult) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *AgentUpdateResult) GetErrorCode() string {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return ""
+}
+
+type FileReadResult struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	RequestId string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Path      string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	Data      []byte                 `protobuf:"bytes,3,opt,name=data,proto3" json:"data,omitempty"`
+	Sha256    string                 `protobuf:"bytes,4,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	Size      int64                  `protobuf:"varint,5,opt,name=size,proto3" json:"size,omitempty"`
+	Truncated bool                   `protobuf:"varint,6,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	// utf-8 / utf-8-bom / binary / non-utf8
+	Encoding      string `protobuf:"bytes,7,opt,name=encoding,proto3" json:"encoding,omitempty"`
+	HasBom        bool   `protobuf:"varint,8,opt,name=has_bom,json=hasBom,proto3" json:"has_bom,omitempty"`
+	Binary        bool   `protobuf:"varint,9,opt,name=binary,proto3" json:"binary,omitempty"`
+	Crlf          bool   `protobuf:"varint,10,opt,name=crlf,proto3" json:"crlf,omitempty"`
+	Error         string `protobuf:"bytes,11,opt,name=error,proto3" json:"error,omitempty"`
+	ErrorCode     string `protobuf:"bytes,12,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileReadResult) Reset() {
+	*x = FileReadResult{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileReadResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileReadResult) ProtoMessage() {}
+
+func (x *FileReadResult) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileReadResult.ProtoReflect.Descriptor instead.
+func (*FileReadResult) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *FileReadResult) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *FileReadResult) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FileReadResult) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *FileReadResult) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *FileReadResult) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *FileReadResult) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+func (x *FileReadResult) GetEncoding() string {
+	if x != nil {
+		return x.Encoding
+	}
+	return ""
+}
+
+func (x *FileReadResult) GetHasBom() bool {
+	if x != nil {
+		return x.HasBom
+	}
+	return false
+}
+
+func (x *FileReadResult) GetBinary() bool {
+	if x != nil {
+		return x.Binary
+	}
+	return false
+}
+
+func (x *FileReadResult) GetCrlf() bool {
+	if x != nil {
+		return x.Crlf
+	}
+	return false
+}
+
+func (x *FileReadResult) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *FileReadResult) GetErrorCode() string {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return ""
+}
+
 // ---- Bulk 数据流（M3.0b）----
 // 控制流负责打开/关闭与元数据；本流只承载字节与信用。
 // stream_type: 1=download 2=upload 3=terminal 4=container_logs。
@@ -3257,7 +3717,7 @@ type BulkFrame struct {
 
 func (x *BulkFrame) Reset() {
 	*x = BulkFrame{}
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[39]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3269,7 +3729,7 @@ func (x *BulkFrame) String() string {
 func (*BulkFrame) ProtoMessage() {}
 
 func (x *BulkFrame) ProtoReflect() protoreflect.Message {
-	mi := &file_cardo_agent_v1_agent_proto_msgTypes[39]
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3282,7 +3742,7 @@ func (x *BulkFrame) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BulkFrame.ProtoReflect.Descriptor instead.
 func (*BulkFrame) Descriptor() ([]byte, []int) {
-	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{39}
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *BulkFrame) GetKind() BulkFrame_Kind {
@@ -3366,7 +3826,7 @@ var File_cardo_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x1acardo/agent/v1/agent.proto\x12\x0ecardo.agent.v1\"\xb4\x03\n" +
+	"\x1acardo/agent/v1/agent.proto\x12\x0ecardo.agent.v1\"\xd5\x03\n" +
 	"\x0eTelemetryBatch\x12\x1b\n" +
 	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12#\n" +
 	"\ragent_version\x18\x02 \x01(\tR\fagentVersion\x126\n" +
@@ -3381,7 +3841,9 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\tcpu_cores\x18\n" +
 	" \x01(\x05R\bcpuCores\x12,\n" +
 	"\x12memory_total_bytes\x18\v \x01(\x03R\x10memoryTotalBytes\x12#\n" +
-	"\rhost_instance\x18\f \x01(\tR\fhostInstance\"\x8a\x06\n" +
+	"\rhost_instance\x18\f \x01(\tR\fhostInstance\x12\x1f\n" +
+	"\vfiles_roots\x18\r \x03(\tR\n" +
+	"filesRoots\"\x8a\x06\n" +
 	"\x0fTelemetrySample\x12+\n" +
 	"\x12sampled_at_unix_ms\x18\x01 \x01(\x03R\x0fsampledAtUnixMs\x12(\n" +
 	"\x10cpu_used_percent\x18\x02 \x01(\x01R\x0ecpuUsedPercent\x12*\n" +
@@ -3421,7 +3883,7 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\x18RenewCertificateResponse\x12'\n" +
 	"\x0fcertificate_pem\x18\x01 \x01(\tR\x0ecertificatePem\x12\x15\n" +
 	"\x06ca_pem\x18\x02 \x01(\tR\x05caPem\x12&\n" +
-	"\x0fexpires_at_unix\x18\x03 \x01(\x03R\rexpiresAtUnix\"\x95\a\n" +
+	"\x0fexpires_at_unix\x18\x03 \x01(\x03R\rexpiresAtUnix\"\xa9\b\n" +
 	"\fAgentMessage\x12\x1b\n" +
 	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12 \n" +
 	"\fsent_at_unix\x18\x02 \x01(\x03R\n" +
@@ -3436,12 +3898,15 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\tfile_list\x18\x10 \x01(\v2\x1e.cardo.agent.v1.FileListResultH\x00R\bfileList\x12:\n" +
 	"\n" +
 	"file_chunk\x18\x11 \x01(\v2\x19.cardo.agent.v1.FileChunkH\x00R\tfileChunk\x127\n" +
-	"\afile_op\x18\x12 \x01(\v2\x1c.cardo.agent.v1.FileOpResultH\x00R\x06fileOp\x12F\n" +
+	"\afile_op\x18\x12 \x01(\v2\x1c.cardo.agent.v1.FileOpResultH\x00R\x06fileOp\x12=\n" +
+	"\tfile_read\x18\x16 \x01(\v2\x1e.cardo.agent.v1.FileReadResultH\x00R\bfileRead\x12S\n" +
+	"\x13agent_update_result\x18\x17 \x01(\v2!.cardo.agent.v1.AgentUpdateResultH\x00R\x11agentUpdateResult\x12F\n" +
 	"\x0econfig_applied\x18\x13 \x01(\v2\x1d.cardo.agent.v1.ConfigAppliedH\x00R\rconfigApplied\x12=\n" +
 	"\vagent_error\x18\x14 \x01(\v2\x1a.cardo.agent.v1.AgentErrorH\x00R\n" +
 	"agentError\x12\\\n" +
 	"\x16terminal_input_dropped\x18\x15 \x01(\v2$.cardo.agent.v1.TerminalInputDroppedH\x00R\x14terminalInputDroppedB\t\n" +
-	"\apayload\"\x94\t\n" +
+	"\apayload\"\xa5\n" +
+	"\n" +
 	"\rServerMessage\x12.\n" +
 	"\x03ack\x18\x01 \x01(\v2\x1a.cardo.agent.v1.SessionAckH\x00R\x03ack\x12O\n" +
 	"\x11refresh_inventory\x18\x02 \x01(\v2 .cardo.agent.v1.RefreshInventoryH\x00R\x10refreshInventory\x12I\n" +
@@ -3458,7 +3923,9 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\x0ffile_op_request\x18\f \x01(\v2\x1d.cardo.agent.v1.FileOpRequestH\x00R\rfileOpRequest\x12O\n" +
 	"\x11session_terminate\x18\r \x01(\v2 .cardo.agent.v1.SessionTerminateH\x00R\x10sessionTerminate\x12Y\n" +
 	"\x15session_config_update\x18\x0e \x01(\v2#.cardo.agent.v1.SessionConfigUpdateH\x00R\x13sessionConfigUpdate\x12F\n" +
-	"\x0ecancel_request\x18\x0f \x01(\v2\x1d.cardo.agent.v1.CancelRequestH\x00R\rcancelRequestB\t\n" +
+	"\x0ecancel_request\x18\x0f \x01(\v2\x1d.cardo.agent.v1.CancelRequestH\x00R\rcancelRequest\x12M\n" +
+	"\x11file_read_request\x18\x10 \x01(\v2\x1f.cardo.agent.v1.FileReadRequestH\x00R\x0ffileReadRequest\x12@\n" +
+	"\fagent_update\x18\x11 \x01(\v2\x1b.cardo.agent.v1.AgentUpdateH\x00R\vagentUpdateB\t\n" +
 	"\apayload\"*\n" +
 	"\x10SessionTerminate\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\"\xc8\x01\n" +
@@ -3469,14 +3936,15 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\fcapabilities\x18\x04 \x03(\tR\fcapabilities\x12)\n" +
 	"\x10protocol_version\x18\x05 \x01(\x05R\x0fprotocolVersion\x12 \n" +
 	"\fsent_at_unix\x18\x06 \x01(\x03R\n" +
-	"sentAtUnix\"\xdf\x01\n" +
+	"sentAtUnix\"\x8b\x02\n" +
 	"\n" +
 	"SessionAck\x12(\n" +
 	"\x10server_time_unix\x18\x01 \x01(\x03R\x0eserverTimeUnix\x12\x1b\n" +
 	"\tread_only\x18\x02 \x01(\bR\breadOnly\x12#\n" +
 	"\rfiles_enabled\x18\x04 \x01(\bR\ffilesEnabled\x12)\n" +
 	"\x10terminal_enabled\x18\x05 \x01(\bR\x0fterminalEnabled\x12%\n" +
-	"\x0econfig_version\x18\x06 \x01(\x04R\rconfigVersionJ\x04\b\x03\x10\x04R\rallowed_roots\"\xa9\x01\n" +
+	"\x0econfig_version\x18\x06 \x01(\x04R\rconfigVersion\x12*\n" +
+	"\x11update_public_key\x18\a \x01(\tR\x0fupdatePublicKeyJ\x04\b\x03\x10\x04R\rallowed_roots\"\xa9\x01\n" +
 	"\x13SessionConfigUpdate\x12\x1b\n" +
 	"\tread_only\x18\x01 \x01(\bR\breadOnly\x12#\n" +
 	"\rfiles_enabled\x18\x02 \x01(\bR\ffilesEnabled\x12)\n" +
@@ -3619,7 +4087,7 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\vtotal_bytes\x18\x06 \x01(\x03R\n" +
 	"totalBytes\x12\x14\n" +
 	"\x05error\x18\a \x01(\tR\x05error\x12\x1b\n" +
-	"\tfile_size\x18\b \x01(\x03R\bfileSize\"\xcf\x01\n" +
+	"\tfile_size\x18\b \x01(\x03R\bfileSize\"\xf0\x01\n" +
 	"\x0fFileUploadChunk\x12\x1f\n" +
 	"\vtransfer_id\x18\x01 \x01(\tR\n" +
 	"transferId\x12\x1a\n" +
@@ -3628,7 +4096,9 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\x03eof\x18\x04 \x01(\bR\x03eof\x12\x12\n" +
 	"\x04path\x18\x05 \x01(\tR\x04path\x12'\n" +
 	"\x0fexpected_sha256\x18\x06 \x01(\tR\x0eexpectedSha256\x12\x1c\n" +
-	"\toverwrite\x18\a \x01(\bR\toverwrite\"\xa0\x01\n" +
+	"\toverwrite\x18\a \x01(\bR\toverwrite\x12\x1f\n" +
+	"\vbase_sha256\x18\b \x01(\tR\n" +
+	"baseSha256\"\xa0\x01\n" +
 	"\rFileOpRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1c\n" +
@@ -3642,7 +4112,46 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\asuccess\x18\x02 \x01(\bR\asuccess\x12\x14\n" +
 	"\x05error\x18\x03 \x01(\tR\x05error\x12\x1d\n" +
 	"\n" +
-	"error_code\x18\x04 \x01(\tR\terrorCode\"\xb1\x03\n" +
+	"error_code\x18\x04 \x01(\tR\terrorCode\"a\n" +
+	"\x0fFileReadRequest\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12\x1b\n" +
+	"\tmax_bytes\x18\x03 \x01(\x05R\bmaxBytes\"\xff\x01\n" +
+	"\vAgentUpdate\x12\x1d\n" +
+	"\n" +
+	"release_id\x18\x01 \x01(\tR\treleaseId\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\x12\x1a\n" +
+	"\bplatform\x18\x03 \x01(\tR\bplatform\x12\x12\n" +
+	"\x04arch\x18\x04 \x01(\tR\x04arch\x12\x16\n" +
+	"\x06sha256\x18\x05 \x01(\tR\x06sha256\x12\x12\n" +
+	"\x04size\x18\x06 \x01(\x03R\x04size\x12!\n" +
+	"\fdownload_url\x18\a \x01(\tR\vdownloadUrl\x12\x1c\n" +
+	"\tsignature\x18\b \x01(\tR\tsignature\x12\x1a\n" +
+	"\bmanifest\x18\t \x01(\tR\bmanifest\"\x81\x01\n" +
+	"\x11AgentUpdateResult\x12\x1d\n" +
+	"\n" +
+	"release_id\x18\x01 \x01(\tR\treleaseId\x12\x18\n" +
+	"\asuccess\x18\x02 \x01(\bR\asuccess\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\x12\x1d\n" +
+	"\n" +
+	"error_code\x18\x04 \x01(\tR\terrorCode\"\xb7\x02\n" +
+	"\x0eFileReadResult\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12\x12\n" +
+	"\x04data\x18\x03 \x01(\fR\x04data\x12\x16\n" +
+	"\x06sha256\x18\x04 \x01(\tR\x06sha256\x12\x12\n" +
+	"\x04size\x18\x05 \x01(\x03R\x04size\x12\x1c\n" +
+	"\ttruncated\x18\x06 \x01(\bR\ttruncated\x12\x1a\n" +
+	"\bencoding\x18\a \x01(\tR\bencoding\x12\x17\n" +
+	"\ahas_bom\x18\b \x01(\bR\x06hasBom\x12\x16\n" +
+	"\x06binary\x18\t \x01(\bR\x06binary\x12\x12\n" +
+	"\x04crlf\x18\n" +
+	" \x01(\bR\x04crlf\x12\x14\n" +
+	"\x05error\x18\v \x01(\tR\x05error\x12\x1d\n" +
+	"\n" +
+	"error_code\x18\f \x01(\tR\terrorCode\"\xb1\x03\n" +
 	"\tBulkFrame\x122\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1e.cardo.agent.v1.BulkFrame.KindR\x04kind\x12\x1b\n" +
 	"\tstream_id\x18\x02 \x01(\tR\bstreamId\x12\x1f\n" +
@@ -3685,7 +4194,7 @@ func file_cardo_agent_v1_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_cardo_agent_v1_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_cardo_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
+var file_cardo_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
 var file_cardo_agent_v1_agent_proto_goTypes = []any{
 	(BulkFrame_Kind)(0),              // 0: cardo.agent.v1.BulkFrame.Kind
 	(*TelemetryBatch)(nil),           // 1: cardo.agent.v1.TelemetryBatch
@@ -3727,13 +4236,17 @@ var file_cardo_agent_v1_agent_proto_goTypes = []any{
 	(*FileUploadChunk)(nil),          // 37: cardo.agent.v1.FileUploadChunk
 	(*FileOpRequest)(nil),            // 38: cardo.agent.v1.FileOpRequest
 	(*FileOpResult)(nil),             // 39: cardo.agent.v1.FileOpResult
-	(*BulkFrame)(nil),                // 40: cardo.agent.v1.BulkFrame
-	nil,                              // 41: cardo.agent.v1.TelemetrySample.NetworksEntry
+	(*FileReadRequest)(nil),          // 40: cardo.agent.v1.FileReadRequest
+	(*AgentUpdate)(nil),              // 41: cardo.agent.v1.AgentUpdate
+	(*AgentUpdateResult)(nil),        // 42: cardo.agent.v1.AgentUpdateResult
+	(*FileReadResult)(nil),           // 43: cardo.agent.v1.FileReadResult
+	(*BulkFrame)(nil),                // 44: cardo.agent.v1.BulkFrame
+	nil,                              // 45: cardo.agent.v1.TelemetrySample.NetworksEntry
 }
 var file_cardo_agent_v1_agent_proto_depIdxs = []int32{
 	2,  // 0: cardo.agent.v1.TelemetryBatch.samples:type_name -> cardo.agent.v1.TelemetrySample
 	4,  // 1: cardo.agent.v1.TelemetrySample.disks:type_name -> cardo.agent.v1.DiskUsage
-	41, // 2: cardo.agent.v1.TelemetrySample.networks:type_name -> cardo.agent.v1.TelemetrySample.NetworksEntry
+	45, // 2: cardo.agent.v1.TelemetrySample.networks:type_name -> cardo.agent.v1.TelemetrySample.NetworksEntry
 	11, // 3: cardo.agent.v1.AgentMessage.hello:type_name -> cardo.agent.v1.SessionHello
 	20, // 4: cardo.agent.v1.AgentMessage.inventory:type_name -> cardo.agent.v1.InventorySnapshot
 	22, // 5: cardo.agent.v1.AgentMessage.command_result:type_name -> cardo.agent.v1.CommandResult
@@ -3743,42 +4256,46 @@ var file_cardo_agent_v1_agent_proto_depIdxs = []int32{
 	34, // 9: cardo.agent.v1.AgentMessage.file_list:type_name -> cardo.agent.v1.FileListResult
 	36, // 10: cardo.agent.v1.AgentMessage.file_chunk:type_name -> cardo.agent.v1.FileChunk
 	39, // 11: cardo.agent.v1.AgentMessage.file_op:type_name -> cardo.agent.v1.FileOpResult
-	14, // 12: cardo.agent.v1.AgentMessage.config_applied:type_name -> cardo.agent.v1.ConfigApplied
-	16, // 13: cardo.agent.v1.AgentMessage.agent_error:type_name -> cardo.agent.v1.AgentError
-	31, // 14: cardo.agent.v1.AgentMessage.terminal_input_dropped:type_name -> cardo.agent.v1.TerminalInputDropped
-	12, // 15: cardo.agent.v1.ServerMessage.ack:type_name -> cardo.agent.v1.SessionAck
-	17, // 16: cardo.agent.v1.ServerMessage.refresh_inventory:type_name -> cardo.agent.v1.RefreshInventory
-	21, // 17: cardo.agent.v1.ServerMessage.execute_command:type_name -> cardo.agent.v1.ExecuteCommand
-	23, // 18: cardo.agent.v1.ServerMessage.fetch_container_logs:type_name -> cardo.agent.v1.FetchContainerLogs
-	25, // 19: cardo.agent.v1.ServerMessage.terminal_open:type_name -> cardo.agent.v1.TerminalOpen
-	26, // 20: cardo.agent.v1.ServerMessage.terminal_input:type_name -> cardo.agent.v1.TerminalInput
-	27, // 21: cardo.agent.v1.ServerMessage.terminal_resize:type_name -> cardo.agent.v1.TerminalResize
-	28, // 22: cardo.agent.v1.ServerMessage.terminal_close:type_name -> cardo.agent.v1.TerminalClose
-	33, // 23: cardo.agent.v1.ServerMessage.file_list_request:type_name -> cardo.agent.v1.FileListRequest
-	35, // 24: cardo.agent.v1.ServerMessage.file_download_request:type_name -> cardo.agent.v1.FileDownloadRequest
-	37, // 25: cardo.agent.v1.ServerMessage.file_upload_chunk:type_name -> cardo.agent.v1.FileUploadChunk
-	38, // 26: cardo.agent.v1.ServerMessage.file_op_request:type_name -> cardo.agent.v1.FileOpRequest
-	10, // 27: cardo.agent.v1.ServerMessage.session_terminate:type_name -> cardo.agent.v1.SessionTerminate
-	13, // 28: cardo.agent.v1.ServerMessage.session_config_update:type_name -> cardo.agent.v1.SessionConfigUpdate
-	15, // 29: cardo.agent.v1.ServerMessage.cancel_request:type_name -> cardo.agent.v1.CancelRequest
-	18, // 30: cardo.agent.v1.InventorySnapshot.services:type_name -> cardo.agent.v1.ServiceInfo
-	19, // 31: cardo.agent.v1.InventorySnapshot.containers:type_name -> cardo.agent.v1.ContainerInfo
-	32, // 32: cardo.agent.v1.FileListResult.entries:type_name -> cardo.agent.v1.FileEntry
-	0,  // 33: cardo.agent.v1.BulkFrame.kind:type_name -> cardo.agent.v1.BulkFrame.Kind
-	3,  // 34: cardo.agent.v1.TelemetrySample.NetworksEntry.value:type_name -> cardo.agent.v1.NetworkCounters
-	1,  // 35: cardo.agent.v1.AgentControl.ReportTelemetry:input_type -> cardo.agent.v1.TelemetryBatch
-	6,  // 36: cardo.agent.v1.AgentControl.RenewCertificate:input_type -> cardo.agent.v1.RenewCertificateRequest
-	8,  // 37: cardo.agent.v1.AgentControl.Session:input_type -> cardo.agent.v1.AgentMessage
-	40, // 38: cardo.agent.v1.AgentControl.BulkSession:input_type -> cardo.agent.v1.BulkFrame
-	5,  // 39: cardo.agent.v1.AgentControl.ReportTelemetry:output_type -> cardo.agent.v1.TelemetryAck
-	7,  // 40: cardo.agent.v1.AgentControl.RenewCertificate:output_type -> cardo.agent.v1.RenewCertificateResponse
-	9,  // 41: cardo.agent.v1.AgentControl.Session:output_type -> cardo.agent.v1.ServerMessage
-	40, // 42: cardo.agent.v1.AgentControl.BulkSession:output_type -> cardo.agent.v1.BulkFrame
-	39, // [39:43] is the sub-list for method output_type
-	35, // [35:39] is the sub-list for method input_type
-	35, // [35:35] is the sub-list for extension type_name
-	35, // [35:35] is the sub-list for extension extendee
-	0,  // [0:35] is the sub-list for field type_name
+	43, // 12: cardo.agent.v1.AgentMessage.file_read:type_name -> cardo.agent.v1.FileReadResult
+	42, // 13: cardo.agent.v1.AgentMessage.agent_update_result:type_name -> cardo.agent.v1.AgentUpdateResult
+	14, // 14: cardo.agent.v1.AgentMessage.config_applied:type_name -> cardo.agent.v1.ConfigApplied
+	16, // 15: cardo.agent.v1.AgentMessage.agent_error:type_name -> cardo.agent.v1.AgentError
+	31, // 16: cardo.agent.v1.AgentMessage.terminal_input_dropped:type_name -> cardo.agent.v1.TerminalInputDropped
+	12, // 17: cardo.agent.v1.ServerMessage.ack:type_name -> cardo.agent.v1.SessionAck
+	17, // 18: cardo.agent.v1.ServerMessage.refresh_inventory:type_name -> cardo.agent.v1.RefreshInventory
+	21, // 19: cardo.agent.v1.ServerMessage.execute_command:type_name -> cardo.agent.v1.ExecuteCommand
+	23, // 20: cardo.agent.v1.ServerMessage.fetch_container_logs:type_name -> cardo.agent.v1.FetchContainerLogs
+	25, // 21: cardo.agent.v1.ServerMessage.terminal_open:type_name -> cardo.agent.v1.TerminalOpen
+	26, // 22: cardo.agent.v1.ServerMessage.terminal_input:type_name -> cardo.agent.v1.TerminalInput
+	27, // 23: cardo.agent.v1.ServerMessage.terminal_resize:type_name -> cardo.agent.v1.TerminalResize
+	28, // 24: cardo.agent.v1.ServerMessage.terminal_close:type_name -> cardo.agent.v1.TerminalClose
+	33, // 25: cardo.agent.v1.ServerMessage.file_list_request:type_name -> cardo.agent.v1.FileListRequest
+	35, // 26: cardo.agent.v1.ServerMessage.file_download_request:type_name -> cardo.agent.v1.FileDownloadRequest
+	37, // 27: cardo.agent.v1.ServerMessage.file_upload_chunk:type_name -> cardo.agent.v1.FileUploadChunk
+	38, // 28: cardo.agent.v1.ServerMessage.file_op_request:type_name -> cardo.agent.v1.FileOpRequest
+	10, // 29: cardo.agent.v1.ServerMessage.session_terminate:type_name -> cardo.agent.v1.SessionTerminate
+	13, // 30: cardo.agent.v1.ServerMessage.session_config_update:type_name -> cardo.agent.v1.SessionConfigUpdate
+	15, // 31: cardo.agent.v1.ServerMessage.cancel_request:type_name -> cardo.agent.v1.CancelRequest
+	40, // 32: cardo.agent.v1.ServerMessage.file_read_request:type_name -> cardo.agent.v1.FileReadRequest
+	41, // 33: cardo.agent.v1.ServerMessage.agent_update:type_name -> cardo.agent.v1.AgentUpdate
+	18, // 34: cardo.agent.v1.InventorySnapshot.services:type_name -> cardo.agent.v1.ServiceInfo
+	19, // 35: cardo.agent.v1.InventorySnapshot.containers:type_name -> cardo.agent.v1.ContainerInfo
+	32, // 36: cardo.agent.v1.FileListResult.entries:type_name -> cardo.agent.v1.FileEntry
+	0,  // 37: cardo.agent.v1.BulkFrame.kind:type_name -> cardo.agent.v1.BulkFrame.Kind
+	3,  // 38: cardo.agent.v1.TelemetrySample.NetworksEntry.value:type_name -> cardo.agent.v1.NetworkCounters
+	1,  // 39: cardo.agent.v1.AgentControl.ReportTelemetry:input_type -> cardo.agent.v1.TelemetryBatch
+	6,  // 40: cardo.agent.v1.AgentControl.RenewCertificate:input_type -> cardo.agent.v1.RenewCertificateRequest
+	8,  // 41: cardo.agent.v1.AgentControl.Session:input_type -> cardo.agent.v1.AgentMessage
+	44, // 42: cardo.agent.v1.AgentControl.BulkSession:input_type -> cardo.agent.v1.BulkFrame
+	5,  // 43: cardo.agent.v1.AgentControl.ReportTelemetry:output_type -> cardo.agent.v1.TelemetryAck
+	7,  // 44: cardo.agent.v1.AgentControl.RenewCertificate:output_type -> cardo.agent.v1.RenewCertificateResponse
+	9,  // 45: cardo.agent.v1.AgentControl.Session:output_type -> cardo.agent.v1.ServerMessage
+	44, // 46: cardo.agent.v1.AgentControl.BulkSession:output_type -> cardo.agent.v1.BulkFrame
+	43, // [43:47] is the sub-list for method output_type
+	39, // [39:43] is the sub-list for method input_type
+	39, // [39:39] is the sub-list for extension type_name
+	39, // [39:39] is the sub-list for extension extendee
+	0,  // [0:39] is the sub-list for field type_name
 }
 
 func init() { file_cardo_agent_v1_agent_proto_init() }
@@ -3796,6 +4313,8 @@ func file_cardo_agent_v1_agent_proto_init() {
 		(*AgentMessage_FileList)(nil),
 		(*AgentMessage_FileChunk)(nil),
 		(*AgentMessage_FileOp)(nil),
+		(*AgentMessage_FileRead)(nil),
+		(*AgentMessage_AgentUpdateResult)(nil),
 		(*AgentMessage_ConfigApplied)(nil),
 		(*AgentMessage_AgentError)(nil),
 		(*AgentMessage_TerminalInputDropped)(nil),
@@ -3816,6 +4335,8 @@ func file_cardo_agent_v1_agent_proto_init() {
 		(*ServerMessage_SessionTerminate)(nil),
 		(*ServerMessage_SessionConfigUpdate)(nil),
 		(*ServerMessage_CancelRequest)(nil),
+		(*ServerMessage_FileReadRequest)(nil),
+		(*ServerMessage_AgentUpdate)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -3823,7 +4344,7 @@ func file_cardo_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cardo_agent_v1_agent_proto_rawDesc), len(file_cardo_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   41,
+			NumMessages:   45,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -66,6 +66,8 @@ export interface RequestOptions {
   allowStepUp?: boolean;
   /** Login and MFA endpoints must surface 401 without forcing a redirect. */
   allowAuthRedirect?: boolean;
+  /** Override the default 20s timeout (large uploads). */
+  timeoutMs?: number;
 }
 
 export async function request<T>(
@@ -74,7 +76,7 @@ export async function request<T>(
   options: RequestOptions = {},
 ): Promise<T> {
   const { allowStepUp = true, allowAuthRedirect = true } = options;
-  const response = await send(path, init);
+  const response = await send(path, init, options.timeoutMs);
   const body = await parseBody(response);
 
   if (response.ok) {
@@ -200,9 +202,9 @@ export function parseErrorBody(body: unknown): ParsedErrorBody {
   };
 }
 
-async function send(path: string, init: RequestInit): Promise<Response> {
+async function send(path: string, init: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   const outer = init.signal;
 
   if (outer) {

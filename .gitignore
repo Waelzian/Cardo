@@ -516,3 +516,7 @@ deploy/out/
 web/vite.config.js
 web/vite.config.d.ts
 web/*.tsbuildinfo
+
+# M3 服务器代理运行产物（发行包与终端录制）
+agent-releases/
+recordings/

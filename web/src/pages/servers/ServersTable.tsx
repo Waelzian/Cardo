@@ -3,13 +3,17 @@ import type { Server } from "@/api/types";
 import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/Feedback";
+import { Checkbox } from "@/components/ui/FormControls";
 import { useI18n } from "@/i18n/I18nProvider";
 import { formatRelative } from "@/lib/format";
 import { AgentStatusBadge, ReadOnlyBadge } from "./ServerBits";
 
-export function ServersTable({ rows, canWrite, onOpen, onEdit, onEnroll }: {
+export function ServersTable({ rows, canWrite, canBatch, selected, onToggle, onOpen, onEdit, onEnroll }: {
   rows: Server[];
   canWrite: boolean;
+  canBatch: boolean;
+  selected: Set<string>;
+  onToggle: (id: string) => void;
   onOpen: (id: string) => void;
   onEdit: (server: Server) => void;
   onEnroll: (server: Server) => void;
@@ -21,6 +25,17 @@ export function ServersTable({ rows, canWrite, onOpen, onEdit, onEnroll }: {
   }
 
   const columns: ResourceColumn<Server>[] = [
+    ...(canBatch ? [{
+      key: "select",
+      label: t("servers.batch.selectColumn"),
+      cell: (server: Server) => (
+        <Checkbox
+          checked={selected.has(server.id)}
+          onChange={() => onToggle(server.id)}
+          aria-label={t("servers.batch.selectAria", { name: server.name })}
+        />
+      ),
+    } satisfies ResourceColumn<Server>] : []),
     {
       key: "name",
       label: t("servers.table.name"),

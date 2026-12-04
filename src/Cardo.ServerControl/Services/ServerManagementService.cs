@@ -413,7 +413,8 @@ public sealed class ServerManagementService(
                 ServerTime.ToOffset(agent.ConnectedAt),
                 ServerTime.ToOffset(agent.LastHeartbeatAt),
                 agent.LastError,
-                agent.ReportIntervalSeconds);
+                agent.ReportIntervalSeconds,
+                ServerCommandSupport.ReadList(agent.FilesRoots));
 
         return new ServerResponse(
             server.Id,

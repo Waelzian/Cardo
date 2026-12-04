@@ -13,6 +13,7 @@ public sealed record ServerAgentReport(
     int CpuCores,
     long MemoryTotalBytes,
     string Capabilities,
+    string FilesRoots,
     string? HostInstance,
     string? LastError,
     int ReportIntervalSeconds);
@@ -45,6 +46,7 @@ public sealed record ServerAgentSnapshot(
     int CpuCores,
     long MemoryTotalBytes,
     string Capabilities,
+    string FilesRoots,
     string? HostInstance,
     DateTime? ConnectedAt,
     DateTime? LastHeartbeatAt,
@@ -88,11 +90,11 @@ public sealed class ServerAgentRuntimeStore(
     private const string UpsertAgentSql = """
         INSERT INTO server.server_agents (
             server_id, agent_version, os, arch, kernel, cpu_cores,
-            memory_total_bytes, capabilities, host_instance, connected_at,
+            memory_total_bytes, capabilities, files_roots, host_instance, connected_at,
             last_heartbeat_at, last_error, report_interval_seconds)
         SELECT
             @serverId, @agentVersion, @os, @arch, @kernel, @cpuCores,
-            @memoryTotalBytes, @capabilities::jsonb, @hostInstance, now(),
+            @memoryTotalBytes, @capabilities::jsonb, @filesRoots::jsonb, @hostInstance, now(),
             now(), @lastError, @reportIntervalSeconds
         WHERE EXISTS (
             SELECT 1 FROM server.servers s
@@ -105,6 +107,7 @@ public sealed class ServerAgentRuntimeStore(
             cpu_cores = EXCLUDED.cpu_cores,
             memory_total_bytes = EXCLUDED.memory_total_bytes,
             capabilities = EXCLUDED.capabilities,
+            files_roots = EXCLUDED.files_roots,
             host_instance = EXCLUDED.host_instance,
             connected_at = CASE
                 WHEN server.server_agents.last_heartbeat_at > now() - make_interval(secs => GREATEST(@offlineSeconds, server.server_agents.report_interval_seconds * 3)::double precision)
@@ -157,7 +160,7 @@ public sealed class ServerAgentRuntimeStore(
 
     private const string SelectAgentSql = """
         SELECT server_id, agent_version, os, arch, kernel, cpu_cores,
-               memory_total_bytes, capabilities, host_instance, connected_at,
+               memory_total_bytes, capabilities, files_roots, host_instance, connected_at,
                last_heartbeat_at, last_error, report_interval_seconds,
                COALESCE(last_heartbeat_at > now() - make_interval(secs => GREATEST(@offlineSeconds, report_interval_seconds * 3)::double precision), false) AS is_online
         FROM server.server_agents
@@ -268,6 +271,7 @@ public sealed class ServerAgentRuntimeStore(
                 agent.CpuCores,
                 agent.MemoryTotalBytes,
                 agent.Capabilities,
+                agent.FilesRoots,
                 agent.HostInstance,
                 agent.LastError,
                 agent.ReportIntervalSeconds,

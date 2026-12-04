@@ -44,11 +44,13 @@ public sealed class ServerCommandPumpService(
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CardoDbContext>();
 
+        // 按最早排队时间排序，保证拥挤时先服务等待最久的服务器，避免固定前 200 台长期饥饿。
         var serverIds = await db.ServerCommands
             .AsNoTracking()
             .Where(x => x.Status == ServerCommandStatuses.Queued)
-            .Select(x => x.ServerId)
-            .Distinct()
+            .GroupBy(x => x.ServerId)
+            .OrderBy(group => group.Min(x => x.RequestedAt))
+            .Select(group => group.Key)
             .Take(200)
             .ToListAsync(cancellationToken);
 

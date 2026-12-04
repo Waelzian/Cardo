@@ -44,6 +44,9 @@ public sealed class ServerCommand
 {
     public Guid Id { get; set; }
 
+    /// <summary>批量任务 ID；单台命令为空。</summary>
+    public Guid? TaskId { get; set; }
+
     public Guid ServerId { get; set; }
 
     /// <summary>白名单动作，如 <c>service.restart</c>。</summary>

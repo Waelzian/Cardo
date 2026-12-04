@@ -18,7 +18,7 @@
 ## 2. 会话生命周期
 
 1. Agent 建立 `Session`，发送 `SessionHello{server_id, agent_version, protocol_version, capabilities, sent_at_unix}`。
-2. 控制面板校验证书 claim 与 `server_id` 一致，返回 `SessionAck{read_only, files_enabled, terminal_enabled, config_version, server_time_unix}`。
+2. 控制面板校验证书 claim 与 `server_id` 一致，返回 `SessionAck{read_only, files_enabled, terminal_enabled, config_version, server_time_unix, update_public_key}`。
 3. Agent 以 `SessionAck` 初始化状态；**收到 Ack 前一律按 `read_only=true` 处理**。
 4. 控制面板可随时发送 `SessionConfigUpdate`；Agent 应用到当前会话并回 `ConfigApplied{config_version}`。
 5. Agent 每 15s 至少发送一次遥测；控制面按 `3 × report_interval` 判定离线。
@@ -40,6 +40,7 @@
 | `FileListResult` | 目录列表 |
 | `FileReadResult` | 单文件读取（编辑用） |
 | `FileOpResult` | mkdir/rename/delete/write 结果 |
+| `AgentUpdateResult` | 自更新结果（`release_id`、`success`、`error_code`） |
 | `AgentError` | 结构化错误（`code`、`message`、`request_id`、`retryable`） |
 
 ### 3.2 面板 → Agent
@@ -57,6 +58,7 @@
 | `FileDownloadRequest` | 下载 |
 | `FileUploadChunk` | 上传分块（首块含 `expected_sha256`、`atomic`） |
 | `FileOpRequest` | mkdir/rename/delete |
+| `AgentUpdate` | 自更新（版本、平台、哈希、下载地址、签名清单） |
 | `CancelRequest` | 取消 `request_id` 对应操作 |
 | `SessionTerminate` | 终止会话 |
 
@@ -98,6 +100,13 @@ message TelemetryBatch {
   repeated string capabilities = 4;
   string last_error = 5;
   repeated TelemetrySample samples = 6; // 5s 一批，通常 5 条
+  string os = 7;
+  string arch = 8;
+  string kernel = 9;
+  int32 cpu_cores = 10;
+  int64 memory_total_bytes = 11;
+  string host_instance = 12;
+  repeated string files_roots = 13; // 文件根目录白名单；空表示拒绝文件访问
 }
 
 message TelemetrySample {
@@ -120,6 +129,8 @@ message TelemetrySample {
 
 - 断线时样本进 60s 环形缓冲，重连后按时间顺序补发。
 - 控制面按 `sampled_at` 幂等写入（同服务器同时间戳覆盖）。
+- `files_roots` 随每批遥测上报，供面板文件页签选择默认根目录；为空表示代理拒绝一切文件访问。
+- `net_rx_bytes_sec/net_tx_bytes_sec` 是**相邻 1s 采样**的瞬时速率；面板落库与展示时以 `networks` 累计计数器按样点间隔重新推导（15s 原始 = 区间平均，1min 聚合 = 桶平均），避免历史图出现大量 0 值。
 
 ### 4.4 `FileReadRequest/Result`
 
@@ -127,21 +138,27 @@ message TelemetrySample {
 message FileReadRequest {
   string request_id = 1;
   string path = 2;
-  uint32 max_bytes = 3; // 默认 2MiB
+  int32 max_bytes = 3;   // 默认 2MiB，上限 2MiB
 }
 
 message FileReadResult {
   string request_id = 1;
-  bool success = 2;
-  bytes content = 3;       // UTF-8；二进制时为空
-  uint64 size = 4;
-  string sha256 = 5;
-  bool truncated = 6;
-  bool binary = 7;
-  string error_code = 8;
-  string error_message = 9;
+  string path = 2;
+  bytes data = 3;        // UTF-8 文本；二进制/非 UTF-8/超限时为空
+  string sha256 = 4;
+  int64 size = 5;
+  bool truncated = 6;    // 超过 max_bytes 只返回 size
+  string encoding = 7;   // utf-8 / utf-8-bom / non-utf8
+  bool has_bom = 8;
+  bool binary = 9;       // 前 8KiB 含 NUL 或非 UTF-8
+  bool crlf = 10;
+  string error = 11;
+  string error_code = 12;
 }
 ```
+
+- 读取失败 `error_code`：`not_found`、`path_not_allowed`、`files_disabled`、`invalid_request`、`internal`。
+- 只读判定：`truncated || binary || encoding == "non-utf8"`。
 
 ### 4.5 上传元数据与结果
 
@@ -151,19 +168,51 @@ M3.0b 起 `FileUploadChunk` 只作为控制流上的**元数据帧**，不携带
 message FileUploadChunk {
   string transfer_id = 1;
   int32 sequence = 2;      // 固定 0
-  bytes data = 3;          // 空
-  bool eof = 4;            // false
+  bytes data = 3;          // 空（兼容旧控制流上传）
+  bool eof = 4;            // false（兼容旧控制流上传）
   string path = 5;
-  string expected_sha256 = 6; // 预留：在线编辑的既有文件哈希（M3.1）
+  string expected_sha256 = 6; // 兼容旧控制流：EOF 帧携带内容哈希
   bool overwrite = 7;         // 覆盖写入，始终使用临时文件 + 原子替换
+  string base_sha256 = 8;     // 在线编辑的乐观锁基线；与磁盘不一致返回 file_conflict
 }
 ```
 
 - 数据与 EOF 走 bulk `stream_type=2`：`DATA` 帧承载字节，`END{sha256,total_bytes}` 表示结束。
 - 代理按 `sequence` 顺序写入临时文件；`END` 时校验总长度与 SHA-256，再原子替换目标文件。
+- `base_sha256` 非空时，代理在开始接收与落盘前各校验一次目标文件哈希，避免并发编辑覆盖。
 - 代理通过控制流返回 `FileOpResult`（最终结果），新增 `error_code` 字段；`success=false` 时面板按 code 映射：
   `file_exists`、`file_conflict`、`read_only`、`files_disabled`、`internal`。
 - 面板中止上传时发送 bulk `ERROR{code="cancelled"}`，代理删除临时文件。
+
+### 4.6 自更新（M3.1）
+
+```proto
+message AgentUpdate {
+  string release_id = 1;
+  string version = 2;
+  string platform = 3;
+  string arch = 4;
+  string sha256 = 5;
+  int64 size = 6;
+  string download_url = 7;
+  string signature = 8;   // base64(DER)，ECDSA P-256 over UTF-8(manifest)
+  string manifest = 9;    // {"version","platform","arch","sha256","size"}
+}
+
+message AgentUpdateResult {
+  string release_id = 1;
+  bool success = 2;
+  string error = 3;
+  string error_code = 4;
+}
+```
+
+- 公钥由 `SessionAck.update_public_key` 下发（SPKI DER 的 base64）。
+- Agent 必须先验签，再把 `manifest` 与消息字段（version/platform/arch/sha256/size）逐项比对；不一致即 `signature_invalid`。
+- 下载后校验长度与 SHA-256；`download_failed`、`signature_invalid`、`platform_mismatch`、`update_key_missing`、`update_key_invalid`、`update_failed` 均回报失败并继续运行旧版本。
+- 成功以重连后的 `SessionHello.agent_version` 等于目标版本确认；同一目标只允许一个在途更新。
+- Linux：原子替换后 `exec` 新版本，并由独立 `update-watch` 观察 30 秒；服务未保持运行则恢复 `.bak` 并重启旧版本。
+- Windows：helper 等待旧服务退出 → 备份 → 替换 → 启动并确认连续 5 秒运行；任一步失败恢复 `.bak` 并重启旧版本。
 
 ## 5. 错误码（Agent → 面板）
 
@@ -176,6 +225,7 @@ message FileUploadChunk {
 | `file_exists` | 目标存在且未允许覆盖 | 否 |
 | `file_conflict` | `expected_sha256` 不匹配 | 否 |
 | `file_too_large` | 超过上限 | 否 |
+| `not_found` | 目标不存在（文件读取） | 否 |
 | `transfer_in_progress` | 同传输在途 | 是 |
 | `command_unknown` | 动作不在白名单 | 否 |
 | `command_duplicate` | 已执行，返回缓存结果 | 否 |
@@ -279,6 +329,7 @@ message BulkFrame {
 | 路径长度 | 1024 |
 | 单文件下载/上传 | 512MiB |
 | 单文件编辑读取 | 2MiB |
+| 自更新发行包 | 200MiB |
 | 命令输出 | 1MiB（超出截断并标记） |
 | 容器日志 | 1MiB |
 | 终端并发 | 8 |
@@ -293,5 +344,5 @@ message BulkFrame {
 
 - `protocol_version` 随 `SessionHello` 上报；控制面拒绝低于 2 的 Agent（返回 `SessionTerminate{reason="unsupported_version"}`）。
 - 破坏性变更只允许在 M3.0a 一次完成；之后新增字段必须可选且默认值安全。
-- 能力列表：`telemetry`、`certificate-renew`、`session-control`、`inventory`、`terminal`、`files`、`bulk`（M3.0b 起）、`file-edit`（M3.1 起）。
+- 能力列表：`telemetry`、`certificate-renew`、`session-control`、`inventory`、`terminal`、`files`、`bulk`（M3.0b 起）、`file-edit`、`self-update`（M3.1 起）。
 - 控制面必须按能力决定是否下发对应请求；Agent 收到未声明能力的请求返回 `not_supported`。

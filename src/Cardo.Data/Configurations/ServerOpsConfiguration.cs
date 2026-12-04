@@ -25,6 +25,7 @@ public sealed class ServerCommandConfiguration : IEntityTypeConfiguration<Server
             .HasDatabaseName("ix_server_commands_server_id_requested_at")
             .IsDescending(false, true);
         entity.HasIndex(x => x.Status).HasDatabaseName("ix_server_commands_status");
+        entity.HasIndex(x => x.TaskId).HasDatabaseName("ix_server_commands_task_id");
         entity.HasIndex(x => new { x.ServerId, x.IdempotencyKey })
             .HasDatabaseName("ix_server_commands_server_id_idempotency_key")
             .IsUnique()

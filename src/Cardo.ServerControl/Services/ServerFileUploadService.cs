@@ -33,8 +33,10 @@ public sealed class ServerFileUploadService(
         PipeReader body,
         bool overwrite,
         Guid? requestedTransferId,
+        string? baseSha256,
         Actor actor,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<ServerFileTransfer, Task>? onCompleted = null)
     {
         var server = await RequireServerAsync(db, serverId, cancellationToken);
         EnsureNotReadOnly(server);
@@ -80,6 +82,7 @@ public sealed class ServerFileUploadService(
                         Eof = false,
                         Path = normalized,
                         Overwrite = overwrite,
+                        BaseSha256 = baseSha256 ?? string.Empty,
                     },
                 },
                 cancellationToken);
@@ -203,7 +206,8 @@ public sealed class ServerFileUploadService(
                 normalized,
                 total,
                 sha256,
-                CancellationToken.None);
+                CancellationToken.None,
+                onCompleted);
         }
         catch (Exception ex)
         {
@@ -358,7 +362,8 @@ public sealed class ServerFileUploadService(
         string path,
         long total,
         string sha256,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<ServerFileTransfer, Task>? onCompleted = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
@@ -372,6 +377,12 @@ public sealed class ServerFileUploadService(
             JsonSerializer.Serialize(new { transfer.Id, path, total, sha256, transfer.Status }),
             actor.IpAddress,
             cancellationToken);
+
+        // 调用方补充的审计（如在线编辑）与上传台账落在同一事务。
+        if (onCompleted is not null)
+        {
+            await onCompleted(transfer);
+        }
 
         await transaction.CommitAsync(cancellationToken);
     }

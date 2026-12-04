@@ -36,3 +36,22 @@ public sealed record ServerFileTransferResponse(
 public sealed record ServerFileTransferListResponse(
     IReadOnlyList<ServerFileTransferResponse> Items,
     string? NextCursor);
+
+/// <summary>在线编辑读取；二进制、非 UTF-8 或超限时 content 为空且 readOnly=true。</summary>
+public sealed record ServerFileContentResponse(
+    string Path,
+    string? Content,
+    string? Sha256,
+    long Size,
+    bool Truncated,
+    bool ReadOnly,
+    string Encoding,
+    bool HasBom,
+    bool Crlf);
+
+public sealed record SaveServerFileRequest(
+    string Path,
+    string Content,
+    string? ExpectedSha256);
+
+public sealed record SaveServerFileResponse(string Sha256, long Size);

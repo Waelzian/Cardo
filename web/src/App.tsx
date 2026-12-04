@@ -28,6 +28,11 @@ import { SigningKeysPage } from "@/pages/identity/keys/SigningKeysPage";
 import { SettingsPage } from "@/pages/identity/settings/SettingsPage";
 import { ServersPage } from "@/pages/servers/ServersPage";
 import { ServerDetailPage } from "@/pages/servers/ServerDetailPage";
+import { ServerTaskDetailPage } from "@/pages/servers/ServerTaskDetailPage";
+import { ServerTasksPage } from "@/pages/servers/ServerTasksPage";
+import { AlertRulesPage } from "@/pages/servers/AlertRulesPage";
+import { AgentUpdatesPage } from "@/pages/servers/AgentUpdatesPage";
+import { AgentUpdateJobPage } from "@/pages/servers/AgentUpdateJobPage";
 import { CertificateIssuersPage } from "@/pages/identity/certificate-issuers/CertificateIssuersPage";
 import { AccountLayout } from "@/pages/account/AccountLayout";
 import { ProfilePage } from "@/pages/account/ProfilePage";
@@ -149,6 +154,46 @@ export default function App() {
               element={
                 <Guard permission="servers.read">
                   <ServersPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/servers/agent-updates"
+              element={
+                <Guard permission="servers.read">
+                  <AgentUpdatesPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/servers/agent-updates/:jobId"
+              element={
+                <Guard permission="servers.read">
+                  <AgentUpdateJobPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/servers/alerts"
+              element={
+                <Guard permission="servers.read">
+                  <AlertRulesPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/servers/tasks"
+              element={
+                <Guard permission="servers.read">
+                  <ServerTasksPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/servers/tasks/:taskId"
+              element={
+                <Guard permission="servers.read">
+                  <ServerTaskDetailPage />
                 </Guard>
               }
             />

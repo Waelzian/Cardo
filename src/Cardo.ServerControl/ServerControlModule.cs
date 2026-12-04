@@ -1,3 +1,5 @@
+using System;
+using System.Net.Http;
 using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Endpoints;
 using Cardo.ServerControl.Security;
@@ -35,11 +37,29 @@ public static class ServerControlModule
         services.AddScoped<ServerTelemetryService>();
         services.AddScoped<ServerInventoryService>();
         services.AddScoped<ServerCommandService>();
+        services.AddScoped<ServerTaskService>();
+        services.AddScoped<AlertRuleService>();
+        services.AddScoped<AlertEventStore>();
+        services.AddScoped<AlertNotificationService>();
+        services.AddSingleton<AlertNotificationQueue>();
+        services.AddHttpClient<AlertWebhookClient>(client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(10);
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+            });
         services.AddScoped<ServerLedgerCleanupService>();
         services.AddScoped<ServerCommandDispatcher>();
         services.AddScoped<ServerContainerLogService>();
         services.AddScoped<ServerFileService>();
         services.AddScoped<ServerFileUploadService>();
+        services.AddScoped<ServerFileEditService>();
+        services.AddScoped<AgentReleaseService>();
+        services.AddScoped<AgentUpdateKeyService>();
+        services.AddScoped<AgentUpdateTokenService>();
+        services.AddScoped<AgentUpdateService>();
         services.AddScoped<ServerFileDownloadService>();
         services.AddScoped<TerminalSessionService>();
         services.AddScoped<AgentSessionDispatcher>();
@@ -55,6 +75,9 @@ public static class ServerControlModule
 
         services.AddHostedService<ServerOpsReconciliationService>();
         services.AddHostedService<ServerCommandPumpService>();
+        services.AddHostedService<AlertEvaluationService>();
+        services.AddHostedService<AlertNotificationWorker>();
+        services.AddHostedService<AgentUpdateCoordinator>();
         services.AddHostedService<ServerRetentionService>();
         services.AddHostedService<ServerMetricRollupService>();
         services.AddHostedService<ServerMetricPartitionService>();
@@ -67,6 +90,9 @@ public static class ServerControlModule
         app.MapServerEndpoints();
         app.MapServerAgentEnrollEndpoints();
         app.MapServerOpsEndpoints();
+        app.MapServerTaskEndpoints();
+        app.MapAlertEndpoints();
+        app.MapAgentUpdateEndpoints();
         app.MapServerFileEndpoints();
         app.MapServerTerminalEndpoints();
         return app;

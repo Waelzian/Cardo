@@ -1,4 +1,4 @@
-import { ChevronRight, Download } from "lucide-react";
+import { ChevronRight, Download, Pencil } from "lucide-react";
 import { serversApi } from "@/api";
 import type { ServerFileEntry } from "@/api/types";
 import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
@@ -7,11 +7,12 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { formatDateTime } from "@/lib/format";
 import { formatBytes } from "./serverFormat";
 
-export function ServerFilesTable({ serverId, rows, canWrite, onOpen, onRename, onDelete }: {
+export function ServerFilesTable({ serverId, rows, canWrite, onOpen, onEdit, onRename, onDelete }: {
   serverId: string;
   rows: ServerFileEntry[];
   canWrite: boolean;
   onOpen: (entry: ServerFileEntry) => void;
+  onEdit: (entry: ServerFileEntry) => void;
   onRename: (entry: ServerFileEntry) => void;
   onDelete: (entry: ServerFileEntry) => void;
 }) {
@@ -58,13 +59,18 @@ export function ServerFilesTable({ serverId, rows, canWrite, onOpen, onRename, o
       cell: (entry) => (
         <div className="servers-file-row-actions">
           {!entry.isDirectory ? (
-            <a
-              className="f-button f-button--quiet f-button--small"
-              href={serversApi.files.downloadUrl(serverId, entry.path)}
-              download
-            >
-              <Download size={15} aria-hidden="true" />{t("servers.files.download")}
-            </a>
+            <>
+              <a
+                className="f-button f-button--quiet f-button--small"
+                href={serversApi.files.downloadUrl(serverId, entry.path)}
+                download
+              >
+                <Download size={15} aria-hidden="true" />{t("servers.files.download")}
+              </a>
+              <Button size="small" variant="quiet" onClick={() => onEdit(entry)}>
+                <Pencil size={15} aria-hidden="true" />{t("servers.files.edit")}
+              </Button>
+            </>
           ) : null}
           {canWrite ? (
             <>

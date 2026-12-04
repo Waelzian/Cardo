@@ -151,6 +151,18 @@ public sealed class CardoDbContext(DbContextOptions<CardoDbContext> options) : D
 
     public DbSet<ServerCommand> ServerCommands => Set<ServerCommand>();
 
+    public DbSet<ServerTask> ServerTasks => Set<ServerTask>();
+
+    public DbSet<AlertRule> AlertRules => Set<AlertRule>();
+
+    public DbSet<AlertEvent> AlertEvents => Set<AlertEvent>();
+
+    public DbSet<AgentRelease> AgentReleases => Set<AgentRelease>();
+
+    public DbSet<AgentUpdateJob> AgentUpdateJobs => Set<AgentUpdateJob>();
+
+    public DbSet<AgentUpdateTarget> AgentUpdateTargets => Set<AgentUpdateTarget>();
+
     public DbSet<ServerTerminalSession> ServerTerminalSessions => Set<ServerTerminalSession>();
 
     public DbSet<ServerFileTransfer> ServerFileTransfers => Set<ServerFileTransfer>();

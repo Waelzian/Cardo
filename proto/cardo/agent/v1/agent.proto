@@ -29,6 +29,8 @@ message TelemetryBatch {
   int32 cpu_cores = 10;
   int64 memory_total_bytes = 11;
   string host_instance = 12;
+  // 代理的文件根目录白名单；面板用第一个作为文件页签默认路径。为空表示拒绝一切文件访问。
+  repeated string files_roots = 13;
 }
 
 message TelemetrySample {
@@ -93,6 +95,8 @@ message AgentMessage {
     FileListResult file_list = 16;
     FileChunk file_chunk = 17;
     FileOpResult file_op = 18;
+    FileReadResult file_read = 22;
+    AgentUpdateResult agent_update_result = 23;
     ConfigApplied config_applied = 19;
     AgentError agent_error = 20;
     TerminalInputDropped terminal_input_dropped = 21;
@@ -116,6 +120,8 @@ message ServerMessage {
     SessionTerminate session_terminate = 13;
     SessionConfigUpdate session_config_update = 14;
     CancelRequest cancel_request = 15;
+    FileReadRequest file_read_request = 16;
+    AgentUpdate agent_update = 17;
   }
 }
 
@@ -141,6 +147,8 @@ message SessionAck {
   bool files_enabled = 4;
   bool terminal_enabled = 5;
   uint64 config_version = 6;
+  // ECDSA P-256 公钥（SPKI DER 的 base64），代理据此校验自更新清单。
+  string update_public_key = 7;
 }
 
 // 能力/只读变更的增量下发；版本单调递增，代理忽略旧版本。
@@ -318,6 +326,8 @@ message FileUploadChunk {
   string path = 5;
   string expected_sha256 = 6;
   bool overwrite = 7;
+  // 覆盖上传的乐观并发基线；与磁盘现有内容不一致时返回 file_conflict。
+  string base_sha256 = 8;
 }
 
 message FileOpRequest {
@@ -333,6 +343,47 @@ message FileOpResult {
   bool success = 2;
   string error = 3;
   string error_code = 4;
+}
+
+message FileReadRequest {
+  string request_id = 1;
+  string path = 2;
+  int32 max_bytes = 3;
+}
+
+message AgentUpdate {
+  string release_id = 1;
+  string version = 2;
+  string platform = 3;
+  string arch = 4;
+  string sha256 = 5;
+  int64 size = 6;
+  string download_url = 7;
+  string signature = 8;
+  string manifest = 9;
+}
+
+message AgentUpdateResult {
+  string release_id = 1;
+  bool success = 2;
+  string error = 3;
+  string error_code = 4;
+}
+
+message FileReadResult {
+  string request_id = 1;
+  string path = 2;
+  bytes data = 3;
+  string sha256 = 4;
+  int64 size = 5;
+  bool truncated = 6;
+  // utf-8 / utf-8-bom / binary / non-utf8
+  string encoding = 7;
+  bool has_bom = 8;
+  bool binary = 9;
+  bool crlf = 10;
+  string error = 11;
+  string error_code = 12;
 }
 
 // ---- Bulk 数据流（M3.0b）----

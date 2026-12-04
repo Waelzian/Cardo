@@ -22,6 +22,10 @@ public sealed class ServerAgentSessionHub(IOptions<ServerRecordingOptions> optio
 
     public bool IsOnline(Guid serverId) => _connections.ContainsKey(serverId);
 
+    /// <summary>在线代理的握手信息；离线或尚未 Hello 时返回 null。</summary>
+    public ServerAgentPeer? GetPeer(Guid serverId)
+        => _connections.TryGetValue(serverId, out var connection) ? connection.Peer : null;
+
     public AgentConnection Register(Guid serverId)
     {
         var connection = new AgentConnection(serverId, ConnectionOptions);

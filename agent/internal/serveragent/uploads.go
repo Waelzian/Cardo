@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"hash"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,6 +32,7 @@ type uploadState struct {
 	hasher     hash.Hash
 	size       int64
 	overwrite  bool
+	baseSha256 string
 	queue      chan uploadItem
 	done       chan struct{}
 	stopOnce   sync.Once
@@ -208,6 +210,26 @@ func (s *controlSession) clearRejected(transferID string) {
 	s.rejectedMu.Unlock()
 }
 
+func ensureBaseHash(path, expected string) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return &agentError{code: "file_conflict", message: "目标文件已不存在，无法覆盖"}
+	}
+	defer file.Close()
+
+	hasher := sha256.New()
+	if _, err := io.Copy(hasher, file); err != nil {
+		return &agentError{code: "file_conflict", message: "读取目标文件失败，无法覆盖"}
+	}
+
+	actual := hex.EncodeToString(hasher.Sum(nil))
+	if !strings.EqualFold(actual, expected) {
+		return &agentError{code: "file_conflict", message: "文件已被其他会话修改"}
+	}
+
+	return nil
+}
+
 func (s *controlSession) startUpload(chunk *agentv1.FileUploadChunk, bulk *bulkSession) (*uploadState, error) {
 	path, err := resolveWrite(chunk.Path)
 	if err != nil {
@@ -217,6 +239,10 @@ func (s *controlSession) startUpload(chunk *agentv1.FileUploadChunk, bulk *bulkS
 	if !chunk.Overwrite {
 		if _, statErr := os.Stat(path); statErr == nil {
 			return nil, &agentError{code: "file_exists", message: "目标文件已存在；如需覆盖请使用覆盖上传"}
+		}
+	} else if chunk.BaseSha256 != "" {
+		if err := ensureBaseHash(path, chunk.BaseSha256); err != nil {
+			return nil, err
 		}
 	}
 
@@ -233,6 +259,7 @@ func (s *controlSession) startUpload(chunk *agentv1.FileUploadChunk, bulk *bulkS
 		path:       path,
 		hasher:     sha256.New(),
 		overwrite:  chunk.Overwrite,
+		baseSha256: chunk.BaseSha256,
 		queue:      make(chan uploadItem, uploadQueueDepth),
 		done:       make(chan struct{}),
 		bulk:       bulk,
@@ -299,6 +326,12 @@ func (s *controlSession) finishUpload(transferID string, upload *uploadState, fa
 	if failure == nil && !upload.overwrite {
 		if _, statErr := os.Stat(upload.path); statErr == nil {
 			failure = &agentError{code: "file_exists", message: "目标文件已存在；如需覆盖请使用覆盖上传"}
+		}
+	}
+
+	if failure == nil && upload.baseSha256 != "" {
+		if err := ensureBaseHash(upload.path, upload.baseSha256); err != nil {
+			failure = err
 		}
 	}
 

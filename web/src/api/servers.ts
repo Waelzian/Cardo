@@ -6,13 +6,25 @@ import type {
   ServerCommandSummary,
   ServerContainerLogs,
   ServerEnrollmentToken,
+  ServerFileContent,
   ServerFileList,
   ServerFileOpResult,
+  SaveServerFileResponse,
   ServerFileTransfer,
   ServerInventory,
   ServerListResponse,
   ServerMetricSample,
+  AgentRelease,
+  AgentUpdateJob,
+  AgentUpdateJobListResponse,
+  AgentUpdateJobPayload,
+  AlertEventListResponse,
+  AlertRule,
+  AlertRulePayload,
+  CreateServerTaskPayload,
   ServerPayload,
+  ServerTask,
+  ServerTaskListResponse,
   ServerTelemetry,
   TerminalSession,
   TerminalTicket,
@@ -37,6 +49,21 @@ export interface ServerListParams extends Record<string, string | number | boole
 export const serversApi = {
   list: (params: ServerListParams = {}) =>
     request<ServerListResponse>(`/api/servers${queryString(params)}`),
+  /** 选择器/名称解析需要完整列表：按 100 条一页翻到结束。 */
+  listAll: async (params: ServerListParams = {}) => {
+    const items: Server[] = [];
+    let cursor: string | undefined;
+
+    do {
+      const page = await request<ServerListResponse>(
+        `/api/servers${queryString({ ...params, limit: 100, cursor })}`,
+      );
+      items.push(...page.items);
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor);
+
+    return items;
+  },
   get: (id: string) => request<Server>(serverPath(id)),
   create: (payload: ServerPayload) =>
     request<Server>("/api/servers", { method: "POST", body: JSON.stringify(payload) }),
@@ -85,6 +112,13 @@ export const serversApi = {
         method: "POST",
         body: JSON.stringify({ path, destination: null, recursive }),
       }),
+    readContent: (id: string, path: string) =>
+      request<ServerFileContent>(serverPath(id, `/files/content${queryString({ path })}`)),
+    saveContent: (id: string, path: string, content: string, expectedSha256: string | null) =>
+      request<SaveServerFileResponse>(serverPath(id, "/files/content"), {
+        method: "PUT",
+        body: JSON.stringify({ path, content, expectedSha256 }),
+      }),
   },
 
   inventory: (id: string) => request<ServerInventory>(serverPath(id, "/inventory")),
@@ -116,6 +150,71 @@ export const serversApi = {
     }),
   deleteCommand: (id: string, commandId: string) =>
     request<void>(serverPath(id, `/commands/${commandId}`), { method: "DELETE" }),
+
+  tasks: (limit = 50, cursor?: string) =>
+    request<ServerTaskListResponse>(`/api/servers/tasks${queryString({ limit, cursor })}`),
+  task: (taskId: string) => request<ServerTask>(`/api/servers/tasks/${taskId}`),
+  createTask: (payload: CreateServerTaskPayload) =>
+    request<ServerTask>("/api/servers/tasks", {
+      method: "POST",
+      headers: { "Idempotency-Key": createIdempotencyKey() },
+      body: JSON.stringify(payload),
+    }),
+  approveTask: (taskId: string) =>
+    request<ServerTask>(`/api/servers/tasks/${taskId}/approve`, { method: "POST" }),
+  rejectTask: (taskId: string, reason: string | null) =>
+    request<ServerTask>(`/api/servers/tasks/${taskId}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+
+  alertRules: () => request<AlertRule[]>("/api/servers/alert-rules"),
+  createAlertRule: (payload: AlertRulePayload) =>
+    request<AlertRule>("/api/servers/alert-rules", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateAlertRule: (id: string, payload: AlertRulePayload) =>
+    request<AlertRule>(`/api/servers/alert-rules/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  deleteAlertRule: (id: string) =>
+    request<void>(`/api/servers/alert-rules/${id}`, { method: "DELETE" }),
+  alertEvents: (state?: string, limit = 100, cursor?: string) =>
+    request<AlertEventListResponse>(
+      `/api/servers/alert-events${queryString({ state, limit, cursor })}`,
+    ),
+
+  agentReleases: () => request<AgentRelease[]>("/api/servers/agent-releases"),
+  uploadAgentRelease: (version: string, platform: string, arch: string, file: File) => {
+    const form = new FormData();
+    form.set("version", version);
+    form.set("platform", platform);
+    form.set("arch", arch);
+    form.set("file", file);
+    return request<AgentRelease>(
+      "/api/servers/agent-releases",
+      { method: "POST", body: form },
+      // 发行包最大 200MB，不能沿用默认 20s 超时。
+      { timeoutMs: 30 * 60_000 },
+    );
+  },
+  deleteAgentRelease: (id: string) =>
+    request<void>(`/api/servers/agent-releases/${id}`, { method: "DELETE" }),
+  agentUpdateJobs: (limit = 50, cursor?: string) =>
+    request<AgentUpdateJobListResponse>(
+      `/api/servers/agent-update-jobs${queryString({ limit, cursor })}`,
+    ),
+  agentUpdateJob: (id: string) =>
+    request<AgentUpdateJob>(`/api/servers/agent-update-jobs/${id}`),
+  resumeAgentUpdateJob: (id: string) =>
+    request<AgentUpdateJob>(`/api/servers/agent-update-jobs/${id}/resume`, { method: "POST" }),
+  createAgentUpdateJob: (payload: AgentUpdateJobPayload) =>
+    request<AgentUpdateJob>("/api/servers/agent-update-jobs", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 
   terminalSessions: (id: string, limit = 50, cursor?: string) =>
     request<{ items: TerminalSession[]; nextCursor: string | null }>(

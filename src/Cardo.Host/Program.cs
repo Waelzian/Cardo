@@ -90,6 +90,13 @@ builder.Services.AddIdentity();
 builder.Services.AddControlPanel();
 builder.Services.AddGatewayControl(builder.Configuration);
 builder.Services.AddServerControl(builder.Configuration);
+
+// Agent 发行包最大 200MB：multipart 默认 128MB 上限会在 128–200MB 区间直接失败。
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
+{
+    options.MultipartBodyLengthLimit = 220L * 1024 * 1024;
+});
+
 builder.Services.AddGrpc();
 builder.Services.AddCardoRateLimiting();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");

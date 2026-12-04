@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Cardo.Agent.V1;
 using Cardo.Data;
@@ -74,6 +75,97 @@ public sealed class ServerFileService(
                     : null,
                 entry.Mode)).ToList(),
             result.Truncated);
+    }
+
+    /// <summary>读取文本文件内容用于在线编辑；超过 2MB、二进制或非 UTF-8 一律只读。</summary>
+    public async Task<ServerFileContentResponse> ReadContentAsync(
+        Guid serverId,
+        string? path,
+        Actor actor,
+        CancellationToken cancellationToken)
+    {
+        const int maxBytes = 2 * 1024 * 1024;
+
+        var server = await RequireServerAsync(db, serverId, cancellationToken);
+        EnsureFilesEnabled(server);
+
+        var normalized = ServerPathPolicy.Normalize(path);
+        var requestId = Guid.NewGuid().ToString("N");
+        var message = new ServerMessage
+        {
+            FileReadRequest = new FileReadRequest
+            {
+                RequestId = requestId,
+                Path = normalized,
+                MaxBytes = maxBytes,
+            },
+        };
+
+        var response = await hub.RequestAsync(serverId, requestId, message, cancellationToken);
+        if (response.PayloadCase != AgentMessage.PayloadOneofCase.FileRead)
+        {
+            throw new BusinessErrorException(502, "agent_response_invalid", "代理返回了非预期的文件读取结果。");
+        }
+
+        var result = response.FileRead;
+        if (!string.IsNullOrWhiteSpace(result.Error))
+        {
+            await audit.WriteAsync(
+                "server.file.read",
+                actor.Id,
+                actor.Name,
+                "server",
+                serverId.ToString(),
+                JsonSerializer.Serialize(new
+                {
+                    path = result.Path,
+                    errorCode = result.ErrorCode,
+                    error = result.Error,
+                }),
+                actor.IpAddress,
+                cancellationToken);
+
+            throw MapFileError(result.ErrorCode, result.Error);
+        }
+
+        var readOnly = result.Truncated || result.Binary
+                       || result.Encoding is "non-utf8" or "binary";
+        string? content = null;
+
+        if (!readOnly)
+        {
+            try
+            {
+                var data = result.Data.ToByteArray();
+                var offset = result.HasBom && data.Length >= 3 ? 3 : 0;
+                content = new UTF8Encoding(false, true).GetString(data, offset, data.Length - offset);
+            }
+            catch (DecoderFallbackException)
+            {
+                readOnly = true;
+            }
+        }
+
+        await audit.WriteAsync(
+            "server.file.read",
+            actor.Id,
+            actor.Name,
+            "server",
+            serverId.ToString(),
+            JsonSerializer.Serialize(new { path = result.Path, size = result.Size, result.Truncated }),
+            actor.IpAddress,
+            cancellationToken);
+
+        return new ServerFileContentResponse(
+            result.Path,
+            content,
+            string.IsNullOrWhiteSpace(result.Sha256) ? null : result.Sha256,
+            result.Size,
+            result.Truncated,
+            readOnly,
+            result.Encoding,
+            result.HasBom,
+            result.Crlf);
     }
 
     public async Task<ServerFileTransferListResponse> ListTransfersAsync(
@@ -276,4 +368,14 @@ public sealed class ServerFileService(
 
         return new ServerFileOpResponse(true, path, null);
     }
+
+    private static BusinessErrorException MapFileError(string? code, string message)
+        => code switch
+        {
+            "path_not_allowed" => BusinessErrorException.Forbidden("path_not_allowed", message),
+            "files_disabled" => BusinessErrorException.Forbidden("files_disabled", message),
+            "not_found" => BusinessErrorException.NotFound("文件"),
+            "invalid_request" => BusinessErrorException.Invalid("invalid_request", message),
+            _ => new BusinessErrorException(502, "agent_file_error", message),
+        };
 }

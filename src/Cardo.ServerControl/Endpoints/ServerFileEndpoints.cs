@@ -24,6 +24,10 @@ public static class ServerFileEndpoints
         servers.MapGet("/{id:guid}/files", ListAsync).RequireAuthorization(Files);
         servers.MapGet("/{id:guid}/transfers", ListTransfersAsync).RequireAuthorization(Files);
         servers.MapGet("/{id:guid}/files/download", DownloadAsync).RequireAuthorization(Files);
+        servers.MapGet("/{id:guid}/files/content", ReadContentAsync).RequireAuthorization(Files);
+        servers.MapPut("/{id:guid}/files/content", SaveContentAsync)
+            .RequireAuthorization(Files)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         servers.MapPost("/{id:guid}/files/upload", UploadAsync).RequireAuthorization(Files);
         servers.MapPost("/{id:guid}/files/overwrite", OverwriteAsync)
             .RequireAuthorization(Files)
@@ -47,6 +51,30 @@ public static class ServerFileEndpoints
         => Results.Ok(await files.ListAsync(
             id,
             path,
+            ActorContext.From(context),
+            cancellationToken));
+
+    private static async Task<IResult> ReadContentAsync(
+        Guid id,
+        string? path,
+        HttpContext context,
+        ServerFileService files,
+        CancellationToken cancellationToken)
+        => Results.Ok(await files.ReadContentAsync(
+            id,
+            path,
+            ActorContext.From(context),
+            cancellationToken));
+
+    private static async Task<IResult> SaveContentAsync(
+        Guid id,
+        SaveServerFileRequest request,
+        HttpContext context,
+        ServerFileEditService edits,
+        CancellationToken cancellationToken)
+        => Results.Ok(await edits.SaveAsync(
+            id,
+            request,
             ActorContext.From(context),
             cancellationToken));
 
@@ -161,6 +189,7 @@ public static class ServerFileEndpoints
                 context.Request.BodyReader,
                 overwrite,
                 transferId,
+                baseSha256: null,
                 ActorContext.From(context),
                 cancellationToken),
             statusCode: StatusCodes.Status201Created);

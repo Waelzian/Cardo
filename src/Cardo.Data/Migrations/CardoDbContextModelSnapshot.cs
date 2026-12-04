@@ -23,6 +23,400 @@ namespace Cardo.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Cardo.Data.Entities.AgentRelease", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Arch")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("arch");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedByName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("created_by_name");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("file_name");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("platform");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("sha256");
+
+                    b.Property<string>("Signature")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("signature");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_agent_releases");
+
+                    b.HasIndex("CreatedAt")
+                        .IsDescending()
+                        .HasDatabaseName("ix_agent_releases_created_at");
+
+                    b.HasIndex("Platform", "Arch", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_agent_releases_platform_arch_version");
+
+                    b.ToTable("agent_releases", "server");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AgentUpdateJob", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedByName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("created_by_name");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<Guid>("ReleaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("release_id");
+
+                    b.Property<string>("ScopeMode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("scope_mode");
+
+                    b.Property<string>("ScopeValue")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("scope_value");
+
+                    b.Property<int>("Stage")
+                        .HasColumnType("integer")
+                        .HasColumnName("stage");
+
+                    b.Property<DateTimeOffset>("StageStartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("stage_started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_agent_update_jobs");
+
+                    b.HasIndex("ReleaseId")
+                        .HasDatabaseName("ix_agent_update_jobs_release_id");
+
+                    b.HasIndex("CreatedAt", "Id")
+                        .IsDescending()
+                        .HasDatabaseName("ix_agent_update_jobs_created_at_id");
+
+                    b.ToTable("agent_update_jobs", "server", t =>
+                        {
+                            t.HasCheckConstraint("ck_agent_update_jobs_status", "status IN ('running', 'paused', 'completed', 'failed')");
+                        });
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AgentUpdateTarget", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("error");
+
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("job_id");
+
+                    b.Property<Guid>("ServerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("server_id");
+
+                    b.Property<int>("Stage")
+                        .HasColumnType("integer")
+                        .HasColumnName("stage");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_agent_update_targets");
+
+                    b.HasIndex("ServerId")
+                        .HasDatabaseName("ix_agent_update_targets_server_id");
+
+                    b.HasIndex("JobId", "ServerId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_agent_update_targets_job_id_server_id");
+
+                    b.HasIndex("Status", "Stage")
+                        .HasDatabaseName("ix_agent_update_targets_status_stage");
+
+                    b.ToTable("agent_update_targets", "server", t =>
+                        {
+                            t.HasCheckConstraint("ck_agent_update_targets_status", "status IN ('pending', 'running', 'succeeded', 'failed', 'skipped')");
+                        });
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AlertEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Comparator")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("comparator");
+
+                    b.Property<DateTimeOffset>("LastEvaluatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_evaluated_at");
+
+                    b.Property<DateTimeOffset?>("LastNotifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_notified_at");
+
+                    b.Property<string>("Metric")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("metric");
+
+                    b.Property<string>("NotifyError")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("notify_error");
+
+                    b.Property<double>("ObservedValue")
+                        .HasColumnType("double precision")
+                        .HasColumnName("observed_value");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<Guid>("RuleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rule_id");
+
+                    b.Property<Guid>("ServerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("server_id");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.Property<double>("Threshold")
+                        .HasColumnType("double precision")
+                        .HasColumnName("threshold");
+
+                    b.HasKey("Id")
+                        .HasName("pk_alert_events");
+
+                    b.HasIndex("ServerId")
+                        .HasDatabaseName("ix_alert_events_server_id");
+
+                    b.HasIndex("RuleId", "ServerId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_alert_events_open")
+                        .HasFilter("resolved_at IS NULL");
+
+                    b.HasIndex("StartedAt", "Id")
+                        .IsDescending()
+                        .HasDatabaseName("ix_alert_events_started_at_id");
+
+                    b.ToTable("alert_events", "platform", t =>
+                        {
+                            t.HasCheckConstraint("ck_alert_events_state", "state IN ('firing', 'resolved')");
+                        });
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AlertRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Comparator")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("comparator");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedByName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("created_by_name");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<int>("DurationSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_seconds");
+
+                    b.Property<bool>("EmailEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("email_enabled");
+
+                    b.Property<string>("EmailRecipients")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("email_recipients");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("Metric")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("metric");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("ScopeMode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("scope_mode");
+
+                    b.Property<string>("ScopeValue")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("scope_value");
+
+                    b.Property<int>("SilenceMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("silence_minutes");
+
+                    b.Property<double>("Threshold")
+                        .HasColumnType("double precision")
+                        .HasColumnName("threshold");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<bool>("WebhookEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("webhook_enabled");
+
+                    b.Property<string>("WebhookUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("webhook_url");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_alert_rules");
+
+                    b.HasIndex("Enabled")
+                        .HasDatabaseName("ix_alert_rules_enabled");
+
+                    b.ToTable("alert_rules", "platform", t =>
+                        {
+                            t.HasCheckConstraint("ck_alert_rules_comparator", "comparator IN ('gt', 'ge', 'lt', 'le')");
+
+                            t.HasCheckConstraint("ck_alert_rules_scope", "scope_mode IN ('all', 'server', 'tag')");
+                        });
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.AuditEvent", b =>
                 {
                     b.Property<long>("Id")
@@ -4443,6 +4837,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("target");
 
+                    b.Property<Guid?>("TaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_id");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -4458,6 +4856,9 @@ namespace Cardo.Data.Migrations
 
                     b.HasIndex("Status")
                         .HasDatabaseName("ix_server_commands_status");
+
+                    b.HasIndex("TaskId")
+                        .HasDatabaseName("ix_server_commands_task_id");
 
                     b.HasIndex("ServerId", "IdempotencyKey")
                         .IsUnique()
@@ -4694,6 +5095,78 @@ namespace Cardo.Data.Migrations
                         {
                             t.HasCheckConstraint("ck_servers_status", "status IN ('active', 'disabled')");
                         });
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.ServerTask", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("action");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("RequestedByName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("requested_by_name");
+
+                    b.Property<Guid?>("RequestedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by_user_id");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("target");
+
+                    b.Property<string>("TargetDetail")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("target_detail");
+
+                    b.Property<string>("TargetMode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("target_mode");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_server_tasks");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_server_tasks_idempotency_key")
+                        .HasFilter("idempotency_key IS NOT NULL");
+
+                    b.HasIndex("CreatedAt", "Id")
+                        .IsDescending()
+                        .HasDatabaseName("ix_server_tasks_created_at_id");
+
+                    b.ToTable("server_tasks", "server");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.ServerTerminalSession", b =>
@@ -5073,6 +5546,60 @@ namespace Cardo.Data.Migrations
                         .HasDatabaseName("ix_user_groups_normalized_name");
 
                     b.ToTable("user_groups", "identity");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AgentUpdateJob", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.AgentRelease", "Release")
+                        .WithMany()
+                        .HasForeignKey("ReleaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_agent_update_jobs_agent_releases_release_id");
+
+                    b.Navigation("Release");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AgentUpdateTarget", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.AgentUpdateJob", "Job")
+                        .WithMany("Targets")
+                        .HasForeignKey("JobId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_agent_update_targets_agent_update_jobs_job_id");
+
+                    b.HasOne("Cardo.Data.Entities.ServerNode", "Server")
+                        .WithMany()
+                        .HasForeignKey("ServerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_agent_update_targets_servers_server_id");
+
+                    b.Navigation("Job");
+
+                    b.Navigation("Server");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AlertEvent", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.AlertRule", "Rule")
+                        .WithMany()
+                        .HasForeignKey("RuleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_alert_events_alert_rules_rule_id");
+
+                    b.HasOne("Cardo.Data.Entities.ServerNode", "Server")
+                        .WithMany()
+                        .HasForeignKey("ServerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_alert_events_servers_server_id");
+
+                    b.Navigation("Rule");
+
+                    b.Navigation("Server");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.CertificateAlertState", b =>
@@ -5794,6 +6321,12 @@ namespace Cardo.Data.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_server_commands_servers_server_id");
 
+                    b.HasOne("Cardo.Data.Entities.ServerTask", null)
+                        .WithMany("Commands")
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_server_commands_server_tasks_task_id");
+
                     b.Navigation("Server");
                 });
 
@@ -5878,6 +6411,11 @@ namespace Cardo.Data.Migrations
                         .HasConstraintName("fk_unsafe_plugin_requests_gateway_deployments_deployment_id");
 
                     b.Navigation("Deployment");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AgentUpdateJob", b =>
+                {
+                    b.Navigation("Targets");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.ConfigSnapshot", b =>
@@ -5966,6 +6504,11 @@ namespace Cardo.Data.Migrations
                     b.Navigation("Assignments");
 
                     b.Navigation("Permissions");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.ServerTask", b =>
+                {
+                    b.Navigation("Commands");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.User", b =>

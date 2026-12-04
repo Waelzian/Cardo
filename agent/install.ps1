@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)][string]$Panel,
     [Parameter(Mandatory = $true)][string]$Token,
     [Parameter(Mandatory = $true)][string]$ServerCertSha256,
@@ -38,7 +38,11 @@ if (-not (Test-Path $configPath)) {
 if ($FilesRoots.Count -gt 0) {
     $config = Get-Content $configPath -Raw | ConvertFrom-Json
     $config | Add-Member -NotePropertyName filesRoots -NotePropertyValue $FilesRoots -Force
-    $config | ConvertTo-Json -Depth 8 | Set-Content $configPath -Encoding UTF8
+    # Go 的 json 解码不接受 UTF-8 BOM：显式写入无 BOM 的 UTF-8。
+    [System.IO.File]::WriteAllText(
+        $configPath,
+        ($config | ConvertTo-Json -Depth 8),
+        (New-Object System.Text.UTF8Encoding($false)))
 }
 
 $existing = Get-Service -Name CardoAgent -ErrorAction SilentlyContinue

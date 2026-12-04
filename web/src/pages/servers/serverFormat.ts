@@ -75,6 +75,7 @@ const COMMAND_STATUS_KEYS: Record<string, MessageKey> = {
   succeeded: "servers.ops.status.succeeded",
   failed: "servers.ops.status.failed",
   rejected: "servers.ops.status.rejected",
+  partial: "servers.ops.status.partial",
 };
 
 export function commandStatusKey(status: string): MessageKey {
@@ -93,6 +94,8 @@ export function commandStatusTone(status: string): "neutral" | "success" | "warn
     case "failed":
     case "rejected":
       return "danger";
+    case "partial":
+      return "warning";
     default:
       return "neutral";
   }

@@ -64,6 +64,9 @@ public sealed class ServerRetentionService(
         var commands = await db.ServerCommands
             .CountAsync(x => x.RequestedAt < commandCutoff, cancellationToken);
 
+        var tasks = await db.ServerTasks
+            .CountAsync(x => x.CreatedAt < commandCutoff && !x.Commands.Any(), cancellationToken);
+
         var transfers = await db.ServerFileTransfers
             .CountAsync(x => x.StartedAt < transferCutoff, cancellationToken);
 
@@ -72,13 +75,25 @@ public sealed class ServerRetentionService(
             .Select(x => new { x.ServerId, x.Id })
             .ToListAsync(cancellationToken);
 
+        var alertCutoff = now.AddDays(-Math.Max(1, options.Value.AlertEventDays));
+        var updateCutoff = now.AddDays(-Math.Max(1, options.Value.AgentUpdateJobDays));
+
+        var alerts = await db.AlertEvents
+            .CountAsync(x => x.ResolvedAt != null && x.ResolvedAt < alertCutoff, cancellationToken);
+
+        var updateJobs = await db.AgentUpdateJobs
+            .CountAsync(x => x.Status != AgentUpdateJobStatuses.Running && x.CreatedAt < updateCutoff, cancellationToken);
+
         logger.LogInformation(
-            "保留清理（{Mode}）：token {Tokens}、命令 {Commands}、传输 {Transfers}、终端 {Terminals}。",
+            "保留清理（{Mode}）：token {Tokens}、命令 {Commands}、批量任务 {Tasks}、传输 {Transfers}、终端 {Terminals}、告警事件 {Alerts}、更新任务 {UpdateJobs}。",
             dryRun ? "DryRun" : "执行",
             tokens,
             commands,
+            tasks,
             transfers,
-            terminals.Count);
+            terminals.Count,
+            alerts,
+            updateJobs);
 
         if (dryRun)
         {
@@ -93,6 +108,10 @@ public sealed class ServerRetentionService(
             .Where(x => x.RequestedAt < commandCutoff)
             .ExecuteDeleteAsync(cancellationToken);
 
+        await db.ServerTasks
+            .Where(x => x.CreatedAt < commandCutoff && !x.Commands.Any())
+            .ExecuteDeleteAsync(cancellationToken);
+
         await db.ServerFileTransfers
             .Where(x => x.StartedAt < transferCutoff)
             .ExecuteDeleteAsync(cancellationToken);
@@ -104,6 +123,14 @@ public sealed class ServerRetentionService(
 
         await db.ServerTerminalSessions
             .Where(x => x.OpenedAt < terminalCutoff)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        await db.AlertEvents
+            .Where(x => x.ResolvedAt != null && x.ResolvedAt < alertCutoff)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        await db.AgentUpdateJobs
+            .Where(x => x.Status != AgentUpdateJobStatuses.Running && x.CreatedAt < updateCutoff)
             .ExecuteDeleteAsync(cancellationToken);
 
         await DropPartitionsAsync(db, "server_metric_samples", rawCutoff, cancellationToken);

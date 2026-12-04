@@ -18,6 +18,49 @@ public sealed class ServerCommandDispatcher(
 {
     private const int BatchSize = 20;
 
+    // 控制面单实例：按任务串行化「计数 + 抢占」，保证并发上限严格生效。
+    // 用引用计数回收，避免任务结束后 semaphore 永久驻留。
+    private sealed class TaskGate
+    {
+        public SemaphoreSlim Semaphore { get; } = new(1, 1);
+        public int References { get; set; }
+    }
+
+    private static readonly object GateLock = new();
+    private static readonly Dictionary<Guid, TaskGate> TaskGates = new();
+
+    private static SemaphoreSlim RentGate(Guid taskId)
+    {
+        lock (GateLock)
+        {
+            if (!TaskGates.TryGetValue(taskId, out var gate))
+            {
+                gate = new TaskGate();
+                TaskGates[taskId] = gate;
+            }
+
+            gate.References++;
+            return gate.Semaphore;
+        }
+    }
+
+    private static void ReturnGate(Guid taskId)
+    {
+        lock (GateLock)
+        {
+            if (!TaskGates.TryGetValue(taskId, out var gate))
+            {
+                return;
+            }
+
+            gate.References--;
+            if (gate.References <= 0)
+            {
+                TaskGates.Remove(taskId);
+            }
+        }
+    }
+
     /// <summary>重连补发：循环取到空，避免超过单批长度的命令永久排队。</summary>
     public async Task DispatchQueuedAsync(Guid serverId, CancellationToken cancellationToken)
     {
@@ -109,29 +152,64 @@ public sealed class ServerCommandDispatcher(
 
         var now = clock.UtcNow;
 
-        // 条件更新抢占 queued → running：创建接口与后台补发可能同时到达，只有一个能拿到执行权。
-        var claimed = await db.ServerCommands
-            .Where(x => x.Id == command.Id && x.Status == ServerCommandStatuses.Queued)
-            .ExecuteUpdateAsync(
-                setters => setters
-                    .SetProperty(x => x.Status, ServerCommandStatuses.Running)
-                    .SetProperty(x => x.StartedAt, now)
-                    .SetProperty(x => x.UpdatedAt, now)
-                    .SetProperty(x => x.Reason, (string?)null),
-                cancellationToken);
-
-        if (claimed == 0)
+        SemaphoreSlim? taskGate = null;
+        Guid? gateTaskId = null;
+        var gateAcquired = false;
+        try
         {
-            db.Entry(command).State = EntityState.Detached;
-            return false;
-        }
+            if (command.TaskId is { } taskId)
+            {
+                gateTaskId = taskId;
+                taskGate = RentGate(taskId);
+                await taskGate.WaitAsync(cancellationToken);
+                gateAcquired = true;
 
-        // 受跟踪实体已被底层更新跳过，避免后续 SaveChanges 覆盖状态。
-        command.Status = ServerCommandStatuses.Running;
-        command.StartedAt = now;
-        command.UpdatedAt = now;
-        command.Reason = null;
-        db.Entry(command).State = EntityState.Detached;
+                var running = await db.ServerCommands.CountAsync(
+                    x => x.TaskId == taskId && x.Status == ServerCommandStatuses.Running,
+                    cancellationToken);
+
+                if (running >= ServerTaskLimits.MaxConcurrentCommands)
+                {
+                    return false;
+                }
+            }
+
+            // 条件更新抢占 queued → running：创建接口与后台补发可能同时到达，只有一个能拿到执行权。
+            var claimed = await db.ServerCommands
+                .Where(x => x.Id == command.Id && x.Status == ServerCommandStatuses.Queued)
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(x => x.Status, ServerCommandStatuses.Running)
+                        .SetProperty(x => x.StartedAt, now)
+                        .SetProperty(x => x.UpdatedAt, now)
+                        .SetProperty(x => x.Reason, (string?)null),
+                    cancellationToken);
+
+            if (claimed == 0)
+            {
+                db.Entry(command).State = EntityState.Detached;
+                return false;
+            }
+
+            // 受跟踪实体已被底层更新跳过，避免后续 SaveChanges 覆盖状态。
+            command.Status = ServerCommandStatuses.Running;
+            command.StartedAt = now;
+            command.UpdatedAt = now;
+            command.Reason = null;
+            db.Entry(command).State = EntityState.Detached;
+        }
+        finally
+        {
+            if (gateTaskId is { } releasedTaskId)
+            {
+                if (gateAcquired)
+                {
+                    taskGate?.Release();
+                }
+
+                ReturnGate(releasedTaskId);
+            }
+        }
 
         try
         {

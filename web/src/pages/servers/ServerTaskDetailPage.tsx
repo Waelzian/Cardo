@@ -1,0 +1,152 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { errorMessage, serversApi } from "@/api";
+import type { ServerTaskItem } from "@/api/types";
+import { WorkspaceHeading } from "@/components/layout/FocusWorkspace";
+import { ResourceTable, type ResourceColumn } from "@/components/layout/ResourceTable";
+import { Button } from "@/components/ui/Button";
+import { FormField, Input } from "@/components/ui/FormControls";
+import { FormSkeleton } from "@/components/ui/Feedback";
+import { useToast } from "@/components/ui/Toast";
+import { useSession } from "@/hooks/session";
+import { useI18n } from "@/i18n/I18nProvider";
+import { formatDateTime } from "@/lib/format";
+import { hasPermission } from "@/lib/permissions";
+import { CommandDetailDialog } from "./ops/CommandDetailDialog";
+import { CommandStatusBadge } from "./ServerBits";
+import { actionKey } from "./serverFormat";
+
+export function ServerTaskDetailPage() {
+  const { t, lang } = useI18n();
+  const { user } = useSession();
+  const { notify } = useToast();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { taskId = "" } = useParams();
+  const [reason, setReason] = useState("");
+  const [detail, setDetail] = useState<{ serverId: string; commandId: string } | null>(null);
+
+  const task = useQuery({
+    queryKey: ["server-task", taskId],
+    queryFn: () => serversApi.task(taskId),
+    enabled: Boolean(taskId),
+    refetchInterval: (query) => {
+      const status = query.state.data?.task.status;
+      return status === "running" || status === "pending_approval" ? 5_000 : false;
+    },
+  });
+
+  const decide = useMutation({
+    mutationFn: (kind: "approve" | "reject") => kind === "approve"
+      ? serversApi.approveTask(taskId)
+      : serversApi.rejectTask(taskId, reason.trim() || null),
+    onSuccess: (_result, kind) => {
+      notify("success", t(kind === "approve" ? "servers.tasks.approved" : "servers.tasks.rejected"));
+      queryClient.invalidateQueries({ queryKey: ["server-task", taskId] });
+      queryClient.invalidateQueries({ queryKey: ["server-tasks"] });
+    },
+    onError: (error) => notify("error", errorMessage(error)),
+  });
+
+  const row = task.data;
+  const canApprove = hasPermission(user, "servers.approve")
+    && row?.task.requestedByUserId !== user?.id;
+
+  if (task.isLoading) {
+    return <FormSkeleton label={t("common.loading")} fields={4} columns={2} />;
+  }
+
+  if (task.isError || !row) {
+    return (
+      <div className="f-load-error" role="alert">
+        <h2>{t("common.loadFailed")}</h2>
+        <p>{errorMessage(task.error)}</p>
+        <Button size="small" onClick={() => { void task.refetch(); }}>{t("common.retry")}</Button>
+      </div>
+    );
+  }
+
+  const { task: summary, items } = row;
+  const columns: ResourceColumn<ServerTaskItem>[] = [
+    { key: "server", label: t("servers.table.name"), rowHeader: true, cell: (item) => item.serverName },
+    { key: "status", label: t("servers.ops.status"), cell: (item) => <CommandStatusBadge status={item.status} /> },
+    { key: "exit", label: t("servers.ops.exitCode"), cell: (item) => item.exitCode ?? "—" },
+    { key: "started", label: t("servers.tasks.startedAt"),
+      cell: (item) => item.startedAt ? formatDateTime(item.startedAt, lang) : "—" },
+    { key: "completed", label: t("servers.ops.completedAt"),
+      cell: (item) => item.completedAt ? formatDateTime(item.completedAt, lang) : "—" },
+    { key: "reason", label: t("servers.ops.output"),
+      cell: (item) => <span className="servers-mono">{item.reason ?? "—"}</span> },
+    { key: "actions", label: t("servers.actions"),
+      cell: (item) => item.commandId ? (
+        <Button
+          size="small"
+          variant="quiet"
+          onClick={() => setDetail({ serverId: item.serverId, commandId: item.commandId! })}
+        >
+          {t("servers.ops.viewDetail")}
+        </Button>
+      ) : "—" },
+  ];
+
+  return (
+    <div className="identity-workspace servers-workspace">
+      <WorkspaceHeading
+        title={t("servers.tasks.detailTitle")}
+        description={`${t(actionKey(summary.action))} · ${summary.target}`}
+        actions={
+          <Button variant="quiet" onClick={() => navigate("/servers/tasks")}>
+            {t("servers.tasks.back")}
+          </Button>
+        }
+      />
+
+      <dl className="f-summary">
+        <div><dt>{t("servers.ops.status")}</dt><dd><CommandStatusBadge status={summary.status} /></dd></div>
+        <div><dt>{t("servers.tasks.total")}</dt><dd>{summary.total}</dd></div>
+        <div><dt>{t("servers.tasks.succeeded")}</dt><dd>{summary.succeeded}</dd></div>
+        <div><dt>{t("servers.tasks.pending")}</dt><dd>{summary.failed + summary.rejected}</dd></div>
+      </dl>
+
+      {summary.pendingApproval > 0 && canApprove ? (
+        <div className="f-inline-form">
+          <FormField id="task-reject-reason" label={t("servers.ops.reason")}>
+            <Input value={reason} onChange={(event) => setReason(event.target.value)} />
+          </FormField>
+          <Button
+            variant="primary"
+            busy={decide.isPending}
+            onClick={() => decide.mutate("approve")}
+          >
+            {t("servers.tasks.approveAll", { count: summary.pendingApproval })}
+          </Button>
+          <Button
+            variant="danger"
+            busy={decide.isPending}
+            onClick={() => decide.mutate("reject")}
+          >
+            {t("servers.tasks.rejectAll", { count: summary.pendingApproval })}
+          </Button>
+        </div>
+      ) : null}
+
+      <section aria-label={t("servers.tasks.detailTitle")}>
+        <ResourceTable
+          caption={t("servers.tasks.detailTitle")}
+          rows={items}
+          columns={columns}
+          rowKey={(item) => item.serverId}
+        />
+      </section>
+
+      {detail ? (
+        <CommandDetailDialog
+          serverId={detail.serverId}
+          commandId={detail.commandId}
+          onClose={() => setDetail(null)}
+        />
+      ) : null}
+    </div>
+  );
+}

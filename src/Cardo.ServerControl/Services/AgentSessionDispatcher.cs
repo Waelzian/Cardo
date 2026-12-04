@@ -84,6 +84,14 @@ public sealed class AgentSessionDispatcher(
                 connection.CompletePending(message.FileOp.RequestId, message);
                 break;
 
+            case AgentMessage.PayloadOneofCase.FileRead:
+                connection.CompletePending(message.FileRead.RequestId, message);
+                break;
+
+            case AgentMessage.PayloadOneofCase.AgentUpdateResult:
+                await OnUpdateResultAsync(connection.ServerId, message.AgentUpdateResult, cancellationToken);
+                break;
+
             case AgentMessage.PayloadOneofCase.ConfigApplied:
                 if (message.ConfigApplied.ConfigVersion >= connection.ConfigVersion)
                 {
@@ -154,6 +162,13 @@ public sealed class AgentSessionDispatcher(
 
         connection.ConfigVersion = configVersion;
 
+        string updatePublicKey;
+        await using (var keyScope = scopeFactory.CreateAsyncScope())
+        {
+            var keys = keyScope.ServiceProvider.GetRequiredService<AgentUpdateKeyService>();
+            updatePublicKey = (await keys.GetAsync(cancellationToken)).PublicKeyBase64;
+        }
+
         await connection.SendAsync(new ServerMessage
         {
             Ack = new SessionAck
@@ -163,8 +178,15 @@ public sealed class AgentSessionDispatcher(
                 FilesEnabled = filesEnabled,
                 TerminalEnabled = terminalEnabled,
                 ConfigVersion = configVersion,
+                UpdatePublicKey = updatePublicKey,
             },
         }, cancellationToken);
+
+        await using (var updateScope = scopeFactory.CreateAsyncScope())
+        {
+            var updates = updateScope.ServiceProvider.GetRequiredService<AgentUpdateService>();
+            await updates.HandleHelloAsync(connection.ServerId, hello.AgentVersion, cancellationToken);
+        }
 
         await using var commandScope = scopeFactory.CreateAsyncScope();
         var commands = commandScope.ServiceProvider.GetRequiredService<ServerCommandService>();
@@ -190,6 +212,28 @@ public sealed class AgentSessionDispatcher(
         if (!string.IsNullOrWhiteSpace(message.Inventory.RequestId))
         {
             connection.CompletePending(message.Inventory.RequestId, message);
+        }
+    }
+
+    private async Task OnUpdateResultAsync(
+        Guid serverId,
+        AgentUpdateResult result,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var updates = scope.ServiceProvider.GetRequiredService<AgentUpdateService>();
+            await updates.HandleResultAsync(
+                serverId,
+                result.ReleaseId,
+                result.Success,
+                result.Error,
+                cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "回写服务器 {ServerId} 的 Agent 更新结果失败。", serverId);
         }
     }
 

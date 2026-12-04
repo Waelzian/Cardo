@@ -152,7 +152,7 @@ func (r *Runner) telemetryLoop(ctx context.Context, client agentv1.AgentControlC
 				continue
 			}
 
-			batch := buildBatch(r.cfg.ServerID, specs, samples, r.telemetryError())
+			batch := buildBatch(r.cfg.ServerID, specs, samples, r.cfg.FilesRoots, r.telemetryError())
 			rpcCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 			_, err := client.ReportTelemetry(rpcCtx, batch)
 			cancel()
@@ -179,6 +179,7 @@ func buildBatch(
 	serverID string,
 	specs hostSpecs,
 	samples []*agentv1.TelemetrySample,
+	filesRoots []string,
 	lastError string,
 ) *agentv1.TelemetryBatch {
 	return &agentv1.TelemetryBatch{
@@ -194,6 +195,7 @@ func buildBatch(
 		ReportIntervalSeconds: uint32(telemetryBatchInterval / time.Second),
 		LastError:             lastError,
 		Samples:               samples,
+		FilesRoots:            filesRoots,
 	}
 }
 

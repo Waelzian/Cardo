@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, FolderPlus, RefreshCw, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, errorMessage, serversApi } from "@/api";
 import type { Server, ServerFileEntry, ServerFileTransfer } from "@/api/types";
 import { Button } from "@/components/ui/Button";
@@ -12,6 +12,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { hasPermission } from "@/lib/permissions";
 import { TabError } from "../ServerBits";
 import { ServerFilesTable } from "../ServerFilesTable";
+import { FileEditorDialog } from "../files/FileEditorDialog";
 import { FilePromptDialog } from "../files/FilePromptDialog";
 import { TransferHistoryPanel } from "../files/TransferHistoryPanel";
 import { breadcrumbs, defaultBrowsePath, isRootPath, joinPath, parentPath } from "../files/pathUtils";
@@ -27,10 +28,25 @@ export function ServerFilesTab({ server }: { server: Server }) {
   const canFiles = hasPermission(user, "servers.files");
   const canWrite = canFiles && !server.readOnly && server.filesEnabled;
 
-  const [path, setPath] = useState(() => defaultBrowsePath());
+  // 代理根目录白名单由遥测上报；文件页签从第一个根开始，避免默认 `/` 被代理拒绝。
+  const roots = server.agent?.filesRoots ?? [];
+  const [path, setPath] = useState(() => roots[0] ?? defaultBrowsePath());
+
+  useEffect(() => {
+    if (roots.length > 0 && isRootPath(path)) {
+      setPath(roots[0]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roots[0]]);
+
+  useEffect(() => {
+    setPath(server.agent?.filesRoots?.[0] ?? defaultBrowsePath());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [server.id]);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ServerFileEntry | null>(null);
   const [pendingOverwrite, setPendingOverwrite] = useState<File | null>(null);
+  const [editing, setEditing] = useState<ServerFileEntry | null>(null);
   const [transfer, setTransfer] = useState<ServerFileTransfer | null>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
   const lastFileRef = useRef<File | null>(null);
@@ -124,12 +140,22 @@ export function ServerFilesTab({ server }: { server: Server }) {
   }
 
   const rows = files.data?.entries ?? [];
+  // 只能在代理白名单根目录及其子目录内导航，避免向上走到根外触发 path_not_allowed。
+  const activeRoot = roots
+    .filter((root) => path === root || path.startsWith(root.replace(/\/+$/, "") + "/"))
+    .sort((left, right) => right.length - left.length)[0] ?? roots[0] ?? "/";
+  const atRoot = isRootPath(path) || path === activeRoot;
+  const crumbs = activeRoot === "/"
+    ? breadcrumbs(path)
+    : breadcrumbs(path).filter((crumb) =>
+      crumb.path === activeRoot
+      || crumb.path.startsWith(activeRoot.replace(/\/+$/, "") + "/"));
 
   return (
     <>
       <div className="servers-toolbar">
-        <Button size="small" variant="quiet" disabled={isRootPath(path)}
-          onClick={() => setPath(parentPath(path))}>
+        <Button size="small" variant="quiet" disabled={atRoot}
+          onClick={() => setPath(atRoot ? activeRoot : parentPath(path))}>
           <ArrowUp size={15} aria-hidden="true" />{t("servers.files.upOneLevel")}
         </Button>
         <Button size="small" variant="quiet" busy={files.isFetching}
@@ -171,7 +197,7 @@ export function ServerFilesTab({ server }: { server: Server }) {
       ) : null}
 
       <nav className="servers-breadcrumb" aria-label={t("servers.files.title")}>
-        {breadcrumbs(path).map((crumb, index, all) => (
+        {crumbs.map((crumb, index, all) => (
           <span key={crumb.path}>
             <button
               type="button"
@@ -196,6 +222,7 @@ export function ServerFilesTab({ server }: { server: Server }) {
             rows={rows}
             canWrite={canWrite}
             onOpen={(entry) => setPath(entry.path)}
+            onEdit={setEditing}
             onRename={(entry) => setPrompt({ kind: "rename", entry })}
             onDelete={setPendingDelete}
           />
@@ -235,6 +262,16 @@ export function ServerFilesTab({ server }: { server: Server }) {
           busy={upload.isPending}
           onConfirm={() => upload.mutate({ file: pendingOverwrite, overwrite: true })}
           onClose={() => setPendingOverwrite(null)}
+        />
+      ) : null}
+
+      {editing ? (
+        <FileEditorDialog
+          serverId={server.id}
+          path={editing.path}
+          canWrite={canWrite}
+          onClose={() => setEditing(null)}
+          onSaved={invalidate}
         />
       ) : null}
 

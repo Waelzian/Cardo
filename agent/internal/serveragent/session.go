@@ -35,6 +35,7 @@ func (r *Runner) controlLoop(ctx context.Context, client agentv1.AgentControlCli
 
 	session := &controlSession{
 		cfg:             r.cfg,
+		dataDir:         r.dataDir,
 		ctx:             runCtx,
 		outControl:      make(chan *agentv1.AgentMessage, 64),
 		outTerminal:     make(chan *agentv1.AgentMessage, 64),
@@ -113,6 +114,8 @@ type sessionState struct {
 	filesEnabled    bool
 	terminalEnabled bool
 	configVersion   uint64
+	updatePublicKey string
+	updating        bool
 }
 
 func (s *sessionState) set(readOnly, filesEnabled, terminalEnabled bool, configVersion uint64) bool {
@@ -130,6 +133,37 @@ func (s *sessionState) set(readOnly, filesEnabled, terminalEnabled bool, configV
 		s.configVersion = configVersion
 	}
 	return true
+}
+
+func (s *sessionState) setUpdatePublicKey(value string) {
+	if value == "" {
+		return
+	}
+	s.mu.Lock()
+	s.updatePublicKey = value
+	s.mu.Unlock()
+}
+
+func (s *sessionState) beginUpdate() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.updating {
+		return false
+	}
+	s.updating = true
+	return true
+}
+
+func (s *sessionState) finishUpdate() {
+	s.mu.Lock()
+	s.updating = false
+	s.mu.Unlock()
+}
+
+func (s *sessionState) publicKey() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.updatePublicKey
 }
 
 func (s *sessionState) isReadOnly() bool {
@@ -175,9 +209,10 @@ func (s *controlSession) currentBulk() *bulkSession {
 
 // controlSession 持有一次 Session 流的出站队列与终端/上传状态。
 type controlSession struct {
-	cfg  *config.Config
-	ctx  context.Context
-	stop context.CancelFunc
+	cfg     *config.Config
+	dataDir string
+	ctx     context.Context
+	stop    context.CancelFunc
 
 	// 出站按类别隔离：控制消息优先，文件/日志/库存满载不阻塞命令与心跳。
 	outControl   chan *agentv1.AgentMessage
@@ -375,6 +410,7 @@ func (s *controlSession) dispatch(message *agentv1.ServerMessage) bool {
 	switch payload := message.Payload.(type) {
 	case *agentv1.ServerMessage_Ack:
 		s.state.set(payload.Ack.ReadOnly, payload.Ack.FilesEnabled, payload.Ack.TerminalEnabled, payload.Ack.ConfigVersion)
+		s.state.setUpdatePublicKey(payload.Ack.UpdatePublicKey)
 
 	case *agentv1.ServerMessage_SessionConfigUpdate:
 		update := payload.SessionConfigUpdate
@@ -386,6 +422,9 @@ func (s *controlSession) dispatch(message *agentv1.ServerMessage) bool {
 				}},
 			})
 		}
+
+	case *agentv1.ServerMessage_AgentUpdate:
+		go s.handleAgentUpdate(payload.AgentUpdate)
 
 	case *agentv1.ServerMessage_RefreshInventory:
 		requestID := payload.RefreshInventory.RequestId
@@ -434,6 +473,16 @@ func (s *controlSession) dispatch(message *agentv1.ServerMessage) bool {
 			s.trackCancel(requestID, cancel)
 			defer s.untrackCancel(requestID)
 			s.handleFileList(ctx, payload.FileListRequest)
+		}()
+
+	case *agentv1.ServerMessage_FileReadRequest:
+		requestID := payload.FileReadRequest.RequestId
+		go func() {
+			ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+			defer cancel()
+			s.trackCancel(requestID, cancel)
+			defer s.untrackCancel(requestID)
+			s.handleFileRead(ctx, payload.FileReadRequest)
 		}()
 
 	case *agentv1.ServerMessage_FileDownloadRequest:

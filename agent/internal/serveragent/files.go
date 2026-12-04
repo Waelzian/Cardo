@@ -1,6 +1,7 @@
 package serveragent
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -8,11 +9,15 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"unicode/utf8"
 
 	agentv1 "cardo-agent/internal/proto/agentv1"
 )
 
-const maxListEntries = 1000
+const (
+	maxListEntries = 1000
+	maxReadBytes   = 2 * 1024 * 1024
+)
 
 func (s *controlSession) handleFileList(ctx context.Context, request *agentv1.FileListRequest) {
 	result := &agentv1.FileListResult{RequestId: request.RequestId, Path: request.Path}
@@ -71,6 +76,105 @@ func (s *controlSession) handleFileList(ctx context.Context, request *agentv1.Fi
 
 func fileListMessage(result *agentv1.FileListResult) *agentv1.AgentMessage {
 	return &agentv1.AgentMessage{Payload: &agentv1.AgentMessage_FileList{FileList: result}}
+}
+
+// handleFileRead 读取 UTF-8 文本用于在线编辑；超过 2MB 只返回大小并标记截断。
+func (s *controlSession) handleFileRead(ctx context.Context, request *agentv1.FileReadRequest) {
+	result := &agentv1.FileReadResult{RequestId: request.RequestId, Path: request.Path}
+
+	if !s.state.filesAllowed() {
+		result.Error = "服务器未开启文件管理能力"
+		result.ErrorCode = "files_disabled"
+		s.enqueue(fileReadMessage(result))
+		return
+	}
+
+	path, err := resolveRead(request.Path)
+	if err != nil {
+		result.Error = err.Error()
+		result.ErrorCode = agentErrorCode(err)
+		s.enqueue(fileReadMessage(result))
+		return
+	}
+
+	info, err := os.Stat(path)
+	if err != nil {
+		result.Error = err.Error()
+		if os.IsNotExist(err) {
+			result.ErrorCode = "not_found"
+		} else {
+			result.ErrorCode = "invalid_request"
+		}
+		s.enqueue(fileReadMessage(result))
+		return
+	}
+
+	if info.IsDir() || !info.Mode().IsRegular() {
+		result.Error = "只能读取普通文件"
+		result.ErrorCode = "invalid_request"
+		s.enqueue(fileReadMessage(result))
+		return
+	}
+
+	maxBytes := int(request.MaxBytes)
+	if maxBytes <= 0 || maxBytes > maxReadBytes {
+		maxBytes = maxReadBytes
+	}
+
+	result.Path = path
+	result.Size = info.Size()
+
+	if info.Size() > int64(maxBytes) {
+		result.Truncated = true
+		s.enqueue(fileReadMessage(result))
+		return
+	}
+
+	select {
+	case <-ctx.Done():
+		result.Error = ctx.Err().Error()
+		result.ErrorCode = agentErrorCode(ctx.Err())
+		s.enqueue(fileReadMessage(result))
+		return
+	default:
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		result.Error = err.Error()
+		result.ErrorCode = "internal"
+		s.enqueue(fileReadMessage(result))
+		return
+	}
+
+	sum := sha256.Sum256(data)
+	result.Data = data
+	result.Sha256 = hex.EncodeToString(sum[:])
+	result.Size = int64(len(data))
+	result.Crlf = bytes.Contains(data, []byte{0x0D, 0x0A})
+
+	head := data
+	if len(head) > 8192 {
+		head = head[:8192]
+	}
+
+	result.Binary = bytes.IndexByte(head, 0) >= 0
+	switch {
+	case !utf8.Valid(data):
+		result.Encoding = "non-utf8"
+		result.Binary = true
+	case bytes.HasPrefix(data, []byte{0xEF, 0xBB, 0xBF}):
+		result.Encoding = "utf-8-bom"
+		result.HasBom = true
+	default:
+		result.Encoding = "utf-8"
+	}
+
+	s.enqueue(fileReadMessage(result))
+}
+
+func fileReadMessage(result *agentv1.FileReadResult) *agentv1.AgentMessage {
+	return &agentv1.AgentMessage{Payload: &agentv1.AgentMessage_FileRead{FileRead: result}}
 }
 
 func (s *controlSession) handleFileDownload(ctx context.Context, request *agentv1.FileDownloadRequest) {

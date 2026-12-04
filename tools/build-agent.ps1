@@ -1,5 +1,8 @@
 ﻿param(
-    [string]$Output = ''
+    [string]$Output = '',
+    [string]$Version = '0.1.0',
+    [string]$GOOS = '',
+    [string]$GOARCH = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -18,7 +21,9 @@ if (-not $env:GOTOOLCHAIN) {
 
 Push-Location $agentDir
 try {
-    & go build -o $Output ./cmd/cardo-agent
+    if ($GOOS) { $env:GOOS = $GOOS }
+    if ($GOARCH) { $env:GOARCH = $GOARCH }
+    & go build -ldflags "-X cardo-agent/internal/agent.Version=$Version" -o $Output ./cmd/cardo-agent
     if ($LASTEXITCODE -ne 0) {
         throw "go build failed with exit code $LASTEXITCODE"
     }

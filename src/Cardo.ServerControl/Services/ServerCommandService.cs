@@ -227,6 +227,27 @@ public sealed class ServerCommandService(
         Actor actor,
         CancellationToken cancellationToken)
     {
+        var command = await PrepareApproveAsync(serverId, commandId, actor, cancellationToken);
+
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            await WriteApproveAuditAsync(command, actor, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        await dispatcher.DispatchAsync(command, cancellationToken);
+
+        return ToResponse(command);
+    }
+
+    /// <summary>校验并修改命令状态，不提交事务；供批量任务在同一事务内复用。</summary>
+    internal async Task<ServerCommand> PrepareApproveAsync(
+        Guid serverId,
+        Guid commandId,
+        Actor actor,
+        CancellationToken cancellationToken)
+    {
         var server = await GetServerAsync(serverId, cancellationToken);
         var command = await GetCommandAsync(serverId, commandId, cancellationToken);
 
@@ -261,29 +282,44 @@ public sealed class ServerCommandService(
         command.UpdatedAt = now;
         command.Reason = null;
 
+        return command;
+    }
+
+    internal Task WriteApproveAuditAsync(
+        ServerCommand command,
+        Actor actor,
+        CancellationToken cancellationToken)
+        => audit.WriteAsync(
+            "server.command.approved",
+            actor.Id,
+            actor.Name,
+            "server",
+            command.ServerId.ToString(),
+            JsonSerializer.Serialize(new { command.Id, command.Action, command.Target }),
+            actor.IpAddress,
+            cancellationToken);
+
+    public async Task<ServerCommandResponse> RejectAsync(
+        Guid serverId,
+        Guid commandId,
+        string? reason,
+        Actor actor,
+        CancellationToken cancellationToken)
+    {
+        var command = await PrepareRejectAsync(serverId, commandId, reason, actor, cancellationToken);
+
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
             await db.SaveChangesAsync(cancellationToken);
-
-            await audit.WriteAsync(
-                "server.command.approved",
-                actor.Id,
-                actor.Name,
-                "server",
-                serverId.ToString(),
-                JsonSerializer.Serialize(new { command.Id, command.Action, command.Target }),
-                actor.IpAddress,
-                cancellationToken);
-
+            await WriteRejectAuditAsync(command, actor, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
-
-        await dispatcher.DispatchAsync(command, cancellationToken);
 
         return ToResponse(command);
     }
 
-    public async Task<ServerCommandResponse> RejectAsync(
+    /// <summary>校验并修改拒绝状态，不提交事务；供批量任务在同一事务内复用。</summary>
+    internal async Task<ServerCommand> PrepareRejectAsync(
         Guid serverId,
         Guid commandId,
         string? reason,
@@ -313,25 +349,22 @@ public sealed class ServerCommandService(
         command.Reason = Trim(reason, 500) ?? "审批被拒绝。";
         command.UpdatedAt = now;
 
-        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
-        {
-            await db.SaveChangesAsync(cancellationToken);
-
-            await audit.WriteAsync(
-                "server.command.rejected",
-                actor.Id,
-                actor.Name,
-                "server",
-                serverId.ToString(),
-                JsonSerializer.Serialize(new { command.Id, command.Action, command.Target, command.Reason }),
-                actor.IpAddress,
-                cancellationToken);
-
-            await transaction.CommitAsync(cancellationToken);
-        }
-
-        return ToResponse(command);
+        return command;
     }
+
+    internal Task WriteRejectAuditAsync(
+        ServerCommand command,
+        Actor actor,
+        CancellationToken cancellationToken)
+        => audit.WriteAsync(
+            "server.command.rejected",
+            actor.Id,
+            actor.Name,
+            "server",
+            command.ServerId.ToString(),
+            JsonSerializer.Serialize(new { command.Id, command.Action, command.Target, command.Reason }),
+            actor.IpAddress,
+            cancellationToken);
 
     /// <summary>代理重连后补发排队命令。</summary>
     public Task DispatchQueuedAsync(Guid serverId, CancellationToken cancellationToken)
@@ -396,6 +429,16 @@ public sealed class ServerCommandService(
         catch (DbUpdateConcurrencyException)
         {
             // 对账或人工操作已先一步收敛该命令，保留既有终态。
+        }
+
+        // 终态释放了任务并发槽位：立即补发该服务器上的排队命令，避免等 15s 泵。
+        try
+        {
+            await dispatcher.DispatchQueuedAsync(serverId, CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            // 补发失败由后台泵重试，不影响命令终态。
         }
     }
 
