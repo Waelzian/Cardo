@@ -1,22 +1,70 @@
-# Cardo（枢）内部控制面板
+# Cardo（枢）基础设施纳管平台
 
-单组织内部使用的控制面板，统一管理身份、网关与服务器。本表只收录本项目特有的术语；通用工程概念不入表。
+Cardo 是单组织内部的基础设施纳管平台：任意 Linux/Windows 机器安装 `cardo-agent` 后成为 Node，平台通过应用商店部署组件，并统一管理身份、网关与节点。本表只收录本项目特有的术语；通用工程概念不入表。
+
+> 2026-12-04 目标架构见 [docs/平台架构.md](docs/平台架构.md)。本表中“身份边缘 / forward-auth / 控制面板 / 网关部署 / 服务器”等术语描述重构前实现；目标架构的新术语见下方“平台架构（目标）”一节。
 
 > 界面用户语言以 [docs/网关功能清单.md](docs/网关功能清单.md) 为准；本表保留技术语义。主要差异：网关部署（界面：网关实例）、路由（界面：接入规则）、保护类型（界面：认证方式）、消费者（界面：调用方）、API Key 凭据（界面：API 密钥）、变更集（界面：待发布变更）、发布快照（界面：配置版本）、漂移（界面：配置偏差）、对账（界面：修复偏差）、回滚（界面：回退）。上游集群与目标实例同名保留。
+
+## 平台架构（目标，2026-12-04）
+
+**Node**：
+安装 `cardo-agent` 并加入算力池的一台 Linux/Windows 主机。Node 只提供 CPU、内存、网络、Docker 运行时、文件与进程控制，不内置业务能力。
+_Avoid_: 服务器、机器（重构前术语）
+
+**算力池**：
+所有已纳管 Node 的集合；按标签、OS/架构、资源与健康状态参与应用放置。
+
+**cardo-agent**：
+Node 上唯一的特权代理，负责注册/证书、遥测、Docker 运行时、文件/进程/终端、应用部署执行与 bulk 数据传输；只依赖 proto。
+
+**App Store（应用商店）**：
+Cardo 的受控应用目录与部署入口；不是公共插件市场。应用包定义 Redis、MySQL、APISIX、IdP 等组件。
+
+**AppPackage（应用包）**：
+声明式清单：镜像、命令、端口、卷、环境变量 schema、密钥、健康检查、依赖、资源需求与节点约束。第一版使用 Cardo 自定义 manifest。
+
+**AppDeployment（应用部署）**：
+一个应用实例的期望状态（包版本、目标节点/标签、配置、密钥、副本数、升级策略）；由 Control Plane 生成计划、Agent 执行并持续对账。
+
+**Cardo Control Plane**：
+管理面：唯一 Web UI 与管理 API；节点纳管、应用商店/部署编排、Gateway Registry、TLS 证书中心、安全审计中心。不在业务流量路径上。
+
+**Gateway Registry**：
+Control Plane 中所有网关的统一注册表；记录 Admin API、版本、插件版本、身份模式、能力位与健康。
+
+**Managed / External**：
+网关的两种归属。Managed 由 Control Plane 负责 APISIX 生命周期、插件、证书与漂移；External 由运营方负责生命周期，Control Plane 只配置、探测与报告。
+
+**cardo-auth**：
+APISIX 第一方 Lua 插件。读取 opaque token，通过 Redis 取内部 JWT，校验 RoutePolicy，注入内部 JWT 并剥离原始 Authorization；只写请求上下文与有界计数，不做日志 I/O。
+
+**Token 映射**：
+Redis 中 `hash(opaque) → 内部 JWT + claims` 的短时投影；IdP 写、`cardo-auth` 读。不是用户/客户端的持久真源。
+
+**双 TTL**：
+Redis Key 的 TTL 锚定 opaque 令牌到期；内部 JWT 字段使用短 TTL（默认 60 秒）。刷新不延长 Key 寿命，避免用户空闲一分钟掉线。
+
+**安全审计中心**：
+Control Plane 的联邦查询聚合器：运维/配置审计查 Control Plane 库，身份/登录审计调用 IdP 内部 API，网关拒绝日志查可观测存储；不做 ETL、不做集中写入。
+
+**联邦查询聚合器**：
+统一查询入口与结果信封，但每个来源保留自己的存储、过滤、分页、保留策略与完整性标识。
+_Avoid_: 中央审计库、统一日志表
 
 ## Language
 
 **Cardo（枢）**：
 产品名。控制面板是身份、流量与服务器的中轴；代码、数据库、Cookie 与令牌前缀统一使用 `cardo`。
 
-**身份边缘（IdentityEdge）**：
-APISIX `forward-auth` 调用的薄 .NET 身份服务。只校验 opaque 令牌并返回内部 JWT，不代理业务流量。
+**身份边缘（IdentityEdge，重构前）**：
+APISIX `forward-auth` 调用的薄 .NET 身份服务。只校验 opaque 令牌并返回内部 JWT，不代理业务流量。目标架构由 APISIX `cardo-auth` + Redis 取代，退出热路径。
 
-**内部授权端点**：
-IdentityEdge 的 `POST /internal/authorize`。读取 `X-Cardo-Route-Id` 与 opaque 令牌，成功时返回 `Authorization: Bearer <内部 JWT>`；失败按 401/403/503 fail-closed。
+**内部授权端点（重构前）**：
+IdentityEdge 的 `GET /internal/authorize`。读取 `X-Cardo-Route-Id`、`X-Cardo-Method` 与 opaque 令牌，成功时返回 `Authorization: Bearer <内部 JWT>`；失败按 401/403/503 fail-closed。目标架构移除该端点。
 
-**边缘路由策略**：
-`gateway.route_policies` 中 APISIX `route_id` 到保护类型、业务资源与按方法划分的必需 Scope 的映射；供身份边缘只读，不是网关业务路由模型。
+**边缘路由策略（重构前）**：
+`gateway.route_policies` 中 APISIX `route_id` 到保护类型、业务资源与按方法划分的必需 Scope 的映射；供身份边缘只读。目标架构把 RoutePolicy 编译进路由的 `cardo-auth` 配置，不再有运行时边缘读取。
 _Avoid_: 业务路由、APISIX 配置
 
 **业务资源**：
@@ -57,8 +105,8 @@ _Avoid_: 用户资料、claims
 
 ## 控制面板与部署
 
-**控制面板**：
-产品对外的唯一管理入口，聚合身份、网关与服务器三个模块；不是单个页面。
+**控制面板（重构前）**：
+产品对外的唯一管理入口，聚合身份、网关与服务器三个模块；不是单个页面。目标架构称 **Cardo Control Plane**。
 _Avoid_: 面板、管理后台、Dashboard
 
 **用户门户**：
@@ -69,8 +117,8 @@ _Avoid_: 控制台、管理后台
 网关部署的分组与阶段标签（如开发、预发、生产），不拥有配置；部署直接属于环境。环境是名称作用域与爆炸半径边界：克隆只允许同环境。
 _Avoid_: 集群、工作区、租户
 
-**网关部署**：
-一套运行中的网关数据面（一个 APISIX 控制面及其 etcd），拥有自己的一份配置；是配置与发布单位。
+**网关部署（重构前）**：
+一套运行中的网关数据面（一个 APISIX 控制面及其 etcd），拥有自己的一份配置；是配置与发布单位。目标架构称 **Gateway Registry 中的网关实例**（Managed/External）。
 _Avoid_: 网关集群、上游集群、节点
 
 **网关配置**：
@@ -81,8 +129,8 @@ _Avoid_: 逻辑网关、配置组、共享配置
 把源部署的当前草稿深拷贝到同环境的目标空部署，并为所有实体生成新 UUID。克隆是一次性复制，不复制发布记录、快照与运行时观测，也不与源保持同步；证书连同私钥复制，消费者与组只复制结构、不复制 API Key 凭据。
 _Avoid_: 模板、继承、复制粘贴
 
-**服务器**：
-由控制面板通过服务器代理管理的一台主机；不是网关部署或上游实例。
+**服务器（重构前）**：
+由控制面板通过服务器代理管理的一台主机；不是网关部署或上游实例。目标架构称 **Node**。
 _Avoid_: 节点、机器
 
 **服务器代理**：
@@ -122,11 +170,11 @@ _Avoid_: OIDC 应用、客户端
 _Avoid_: 映射、规则
 
 **保护类型**：
-路由的鉴权模式，一条路由只能选一种：`bearer`（Cardo opaque 令牌经身份边缘校验）、`anonymous`（不建立身份，旧值 `public` 自动归一化）、`api_key`（Cardo 消费者 API Key）、`native`（由 APISIX 认证插件校验，使用原生消费者凭据）；L4 路由当前只有 `anonymous`。`cardo` 模式下认证类 APISIX 插件不由用户配置，只能由保护类型生成；`native`/`hybrid` 模式允许在 `native` 路由上配置 APISIX 认证插件（ADR-0032/0040）。
+路由的鉴权模式，一条路由只能选一种：`bearer`（Cardo opaque 令牌经 APISIX `cardo-auth` + Redis 换取内部 JWT）、`anonymous`（不建立身份，旧值 `public` 自动归一化）、`api_key`（Cardo 消费者 API Key）、`native`（由 APISIX 认证插件校验，使用原生消费者凭据）；L4 路由当前只有 `anonymous`。`cardo` 模式下认证类 APISIX 插件不由用户配置，只能由保护类型生成；`native`/`hybrid` 模式允许在 `native` 路由上配置 APISIX 认证插件（ADR-0032/0040）。
 _Avoid_: 认证插件、鉴权方式
 
 **身份模式（identityMode）**：
-部署级认证策略：`cardo`（默认，认证走 Cardo IdP）、`native`（使用 APISIX 原生认证插件）、`hybrid`（按路由选择）。切换需再认证与审计；只有 `native` 保护路由不进入身份边缘策略。
+认证策略：`cardo`（默认，认证走 Cardo IdP）、`native`（使用 APISIX 原生认证插件）、`hybrid`（按路由选择）。重构前为部署级；目标架构按**网关实例**配置。切换需再认证与审计；只有 `native` 保护路由不进入 Cardo 身份链路。
 _Avoid_: 认证开关、IdP 模式
 
 **原生消费者凭据**：

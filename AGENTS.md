@@ -3,6 +3,8 @@
 本文件是本项目的强制约束，优先于默认行为。所有参与本项目的 Agent 和开发者都必须遵守。
 
 > 2026-11-21 项目重构：产品定位与控制面板架构以 `docs/控制面板-方案.md` 与 `docs/adr/0011`–`0020` 为准。本文中旧阶段、旧模块名（Gateway/Management）、YARP 数据面与旧 UI 规则仅适用于已迁至 `D:\tmp\mc609-legacy-2026-11-21` 的历史代码；新技术栈以新方案为准（APISIX 数据面、Go 服务器代理）。新增目录或分层时在 `docs/控制面板-方案.md` 登记。
+>
+> 2026-12-04 重新定位：Cardo 是**基础设施纳管平台**（Node + App Store），目标架构以 `docs/平台架构.md` 与 `docs/adr/0045-infrastructure-platform-and-three-plane-architecture.md` 为准。旧的“控制面板 = IdP/网关/服务器三模块”、`ControlPanel` 编排层、`IdentityEdge`/`forward-auth` 热路径与“黑白铰链”视觉描述在重构完成前只用于理解现有代码；新代码按目标架构分层，新增目录/分层在 `docs/平台架构.md` 登记。重构期间新旧分层并存：现有代码按第 8 节，新增代码按 `docs/平台架构.md` 第 4 节，不要混用命名。
 
 ## 1. 先找现成方案
 
@@ -58,14 +60,14 @@
   - `Contracts/`：请求与响应记录，按领域拆分文件（`AuthContracts.cs`、`UserContracts.cs`…）。
   - `Entities/`：持久化实体。
   - `Infrastructure/`：宿主装配、中间件、校验辅助。
-- **模块依赖单向**：`Host` 只做装配，引用 `ControlPanel`、`Identity`、`GatewayControl`（M2 起也引用 `ServerControl`）；`ControlPanel` 编排业务模块，当前引用 `Identity`。`Identity`、`GatewayControl`、`ServerControl` 只依赖 `Platform` → `Data` → `Shared`；`IdentityEdge` 只依赖 `Identity`。`Platform`、`Data` 不引用业务模块，`Identity` 不引用 `ControlPanel` 或 `GatewayControl`。跨模块协作走服务接口，不直接读对方 schema。
-- 数据面与身份边缘是独立进程：`APISIX` 不嵌入 Host，`IdentityEdge` 不依赖 `ControlPanel`。
+- **模块依赖单向（重构前现状）**：`Host` 只做装配，引用 `ControlPanel`、`Identity`、`GatewayControl`、`ServerControl`；`ControlPanel` 当前引用 `GatewayControl`、`Identity`、`ServerControl`，实际职责是概览与审计查询，不再是编排层。`Identity`、`GatewayControl`、`ServerControl` 只依赖 `Platform` → `Data` → `Shared`；`IdentityEdge` 只依赖 `Identity`。`Platform`、`Data` 不引用业务模块，`Identity` 不引用 `ControlPanel` 或 `GatewayControl`。跨模块协作走服务接口，不直接读对方 schema。**重构期间新增代码按 `docs/平台架构.md` 第 4 节，不复用本节旧依赖。**
+- 数据面与身份边缘是独立进程：`APISIX` 不嵌入 Host，`IdentityEdge` 不依赖 `ControlPanel`；重构后 `IdentityEdge` 退出热路径，由 APISIX `cardo-auth` + Redis 取代。
 - 新增目录或分层时，同步在 `docs/控制面板-方案.md` 的结构一节登记。
 
 ## 9. 前端设计
 
 - 任何前端界面设计、改版、视觉调整动手前，必须先调用 `impeccable` 技能，按该技能的流程产出设计决策，不得凭默认审美直接写页面。
-- 视觉方向已于 2026-11-21 确认：**黑白极简 + 铰链母题 + Cloudflare Dashboard 信息架构**。权威设计系统见根目录 `DESIGN.md`，页面方向契约见 `.impeccable/surfaces/`；后续界面沿用该体系，改版或新视觉方向须重新向项目负责人确认并调用 `impeccable`。
+- 视觉方向已于 2026-11-29 确认为**「聚焦操作」**；现任实现仍是「黑白极简 + 铰链母题」，迁移中。权威设计系统见根目录 `DESIGN.md`（待新系统评审后重写），页面方向契约见 `.impeccable/surfaces/`；平台重构的界面沿用「聚焦操作」，信息架构按节点/应用商店/部署/网关/身份/审计调整。改版或新视觉方向须重新向项目负责人确认并调用 `impeccable`。
 - 旧「石英」视觉与旧页面已迁至 `D:\tmp`，不得直接复用。
 - 前端按 feature 分层：`web/src/pages/<domain>/`、`web/src/api/`、`web/src/hooks/`、`web/src/components/`；单个页面文件不超过约 250 行，复杂表单拆子组件。
 
