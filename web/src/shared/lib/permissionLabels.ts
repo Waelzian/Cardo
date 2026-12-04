@@ -29,6 +29,10 @@ const PERMISSION_KEYS: Record<string, MessageKey> = {
   "servers.terminal": "permissions.servers.terminal",
   "servers.files": "permissions.servers.files",
   "servers.approve": "permissions.servers.approve",
+  "apps.read": "permissions.apps.read",
+  "apps.write": "permissions.apps.write",
+  "apps.deploy": "permissions.apps.deploy",
+  "apps.approve": "permissions.apps.approve",
 };
 
 const GROUP_KEYS: Record<string, MessageKey> = {
@@ -38,6 +42,7 @@ const GROUP_KEYS: Record<string, MessageKey> = {
   角色与密钥: "permissions.group.roles",
   网关: "permissions.group.gateway",
   服务器: "permissions.group.servers",
+  应用商店: "permissions.group.apps",
 };
 
 export function permissionKey(value: string): MessageKey | null {

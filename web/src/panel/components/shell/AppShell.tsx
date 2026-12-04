@@ -15,6 +15,7 @@ export function AppShell() {
     && !pathname.startsWith("/gateway/registry")
     && hasPermission(user, "gateway.read");
   const focusMode = pathname === "/overview"
+    || pathname.startsWith("/apps")
     || pathname.startsWith("/identity")
     || pathname === "/gateway/registry"
     || pathname === "/gateway/routes"

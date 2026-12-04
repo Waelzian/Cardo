@@ -1,0 +1,25 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Cardo.Platform\Cardo.Platform.csproj" />
+    <ProjectReference Include="..\Cardo.ServerControl\Cardo.ServerControl.csproj" />
+    <ProjectReference Include="..\Cardo.Shared\Cardo.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NuGet.Versioning" Version="6.14.0" />
+    <PackageReference Include="YamlDotNet" Version="16.3.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="BuiltIn\*.yaml" />
+    <EmbeddedResource Include="..\..\deploy\apisix\plugins\cardo-auth.lua"
+                      Link="BuiltIn\cardo-auth.lua"
+                      LogicalName="Cardo.Apps.BuiltIn.cardo-auth.lua" />
+  </ItemGroup>
+
+</Project>

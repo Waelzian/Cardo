@@ -36,6 +36,7 @@ func (r *Runner) controlLoop(ctx context.Context, client agentv1.AgentControlCli
 	session := &controlSession{
 		cfg:             r.cfg,
 		dataDir:         r.dataDir,
+		runner:          r,
 		ctx:             runCtx,
 		outControl:      make(chan *agentv1.AgentMessage, 64),
 		outTerminal:     make(chan *agentv1.AgentMessage, 64),
@@ -60,6 +61,13 @@ func (r *Runner) controlLoop(ctx context.Context, client agentv1.AgentControlCli
 	defer session.closeAllTerminals()
 	defer session.closeAllUploads()
 
+	caps := []string{
+		"telemetry", "certificate-renew", "session-control", "inventory", "terminal", "files", "bulk",
+	}
+	if r.appDeployCapable(runCtx) {
+		caps = append(caps, "app-deploy")
+	}
+
 	session.enqueue(&agentv1.AgentMessage{
 		ServerId:   r.cfg.ServerID,
 		SentAtUnix: time.Now().Unix(),
@@ -69,9 +77,7 @@ func (r *Runner) controlLoop(ctx context.Context, client agentv1.AgentControlCli
 			Arch:            runtime.GOARCH,
 			ProtocolVersion: 2,
 			SentAtUnix:      time.Now().Unix(),
-			Capabilities: []string{
-				"telemetry", "certificate-renew", "session-control", "inventory", "terminal", "files", "bulk",
-			},
+			Capabilities:    caps,
 		}},
 	})
 
@@ -213,6 +219,7 @@ type controlSession struct {
 	dataDir string
 	ctx     context.Context
 	stop    context.CancelFunc
+	runner  *Runner
 
 	// 出站按类别隔离：控制消息优先，文件/日志/库存满载不阻塞命令与心跳。
 	outControl   chan *agentv1.AgentMessage
@@ -380,7 +387,7 @@ func (s *controlSession) pushInventory(requestID string) {
 	s.inventoryMu.Unlock()
 
 	ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
-	snapshot := collectInventory(ctx)
+	snapshot := s.runner.collectInventory(ctx)
 	cancel()
 	snapshot.RequestId = requestID
 
@@ -432,6 +439,12 @@ func (s *controlSession) dispatch(message *agentv1.ServerMessage) bool {
 
 	case *agentv1.ServerMessage_ExecuteCommand:
 		go s.executeCommand(payload.ExecuteCommand)
+
+	case *agentv1.ServerMessage_ApplyAppPlan:
+		go s.handleApplyAppPlan(payload.ApplyAppPlan)
+
+	case *agentv1.ServerMessage_InspectAppDeployment:
+		go s.handleInspectAppDeployment(payload.InspectAppDeployment)
 
 	case *agentv1.ServerMessage_FetchContainerLogs:
 		requestID := payload.FetchContainerLogs.RequestId

@@ -47,6 +47,7 @@ public sealed record CliOptions(
     public const string Usage = """
         用法：
           cardo admin reset-mfa --user <登录名> [--connection <连接串>]
+          cardo admin create-user --user <登录名> --password <口令> [--display <显示名>] [--role <角色名,...>] [--connection <连接串>]
           cardo admin unlock --user <登录名> [--connection <连接串>]
           cardo security mfa --disable totp|passkey --force --reason <原因> [--connection <连接串>]
           cardo security mfa --enable totp|passkey --reason <原因> [--connection <连接串>]

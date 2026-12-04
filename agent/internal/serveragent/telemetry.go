@@ -67,6 +67,10 @@ type hostSpecs struct {
 	memoryTotalBytes int64
 	hostInstance     string
 	capabilities     []string
+	dockerAvailable  bool
+	dockerVersion    string
+	dockerAPIVersion string
+	dockerOS         string
 }
 
 func collectSpecs() hostSpecs {
@@ -102,6 +106,11 @@ func collectSpecs() hostSpecs {
 // 证书续期成功时返回 nil，让外层用新证书重新握手。
 func (r *Runner) telemetryLoop(ctx context.Context, client agentv1.AgentControlClient) error {
 	specs := collectSpecs()
+	if r.appDeployCapable(ctx) {
+		specs.capabilities = append(specs.capabilities, "app-deploy")
+	}
+	specs.dockerAvailable, specs.dockerVersion, specs.dockerAPIVersion, specs.dockerOS =
+		r.dockerFacts(ctx)
 	sampler := &sampler{}
 	primeTelemetry(sampler)
 
@@ -196,6 +205,10 @@ func buildBatch(
 		LastError:             lastError,
 		Samples:               samples,
 		FilesRoots:            filesRoots,
+		DockerAvailable:       specs.dockerAvailable,
+		DockerVersion:         specs.dockerVersion,
+		DockerApiVersion:      specs.dockerAPIVersion,
+		DockerOs:              specs.dockerOS,
 	}
 }
 

@@ -1,4 +1,5 @@
 import { gatewayEn } from "./gateway";
+import { appsEn } from "./apps";
 import type { zh } from "./zh";
 
 type Dictionary = Record<keyof typeof zh, string>;
@@ -842,6 +843,13 @@ export const en: Dictionary = {
   "servers.form.tagsHint": "Separate with commas.",
   "servers.form.readOnly": "Read-only mode",
   "servers.form.readOnlyHint": "A read-only server only allows viewing and inventory refresh; changes, terminal and file writes are blocked.",
+  "servers.form.maintenance": "Maintenance mode",
+  "servers.form.maintenanceHint": "Maintenance blocks new app placements and upgrades; existing containers, stop and uninstall keep working.",
+  "servers.runtime.docker": "Docker Engine",
+  "servers.runtime.dockerUnavailable": "Unavailable",
+  "servers.runtime.appDeploy": "App deployment",
+  "servers.runtime.appDeployYes": "Supported",
+  "servers.runtime.appDeployNo": "Not supported",
   "servers.form.filesEnabled": "File management",
   "servers.form.filesEnabledHint": "Allow browsing, uploading, downloading and organising files; when off, both panel and agent refuse file access.",
   "servers.form.terminalEnabled": "Terminal",
@@ -1297,4 +1305,5 @@ export const en: Dictionary = {
   "notFound.forbiddenTitle": "Access denied",
   "notFound.forbiddenBody": "This account does not have permission to view this page. Go back to a page you can access, or contact an administrator.",
   ...gatewayEn,
+  ...appsEn,
 };

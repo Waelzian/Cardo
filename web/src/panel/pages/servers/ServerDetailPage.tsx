@@ -100,11 +100,22 @@ export function ServerDetailPage() {
 
       <WorkspaceHeading
         title={server.name}
-        description={server.hostname ?? server.displayAddress ?? t("servers.notConfigured")}
+        description={(
+          <>
+            {server.hostname ?? server.displayAddress ?? t("servers.notConfigured")}
+            {" · "}
+            {t("servers.runtime.docker")}: {server.agent?.dockerAvailable
+              ? `${server.agent.dockerVersion ?? "—"} (${server.agent.dockerOs ?? "—"})`
+              : t("servers.runtime.dockerUnavailable")}
+          </>
+        )}
         status={(
           <div className="identity-tags">
             <AgentStatusBadge server={server} />
             <ReadOnlyBadge readOnly={server.readOnly} />
+            {server.maintenanceMode && (
+              <span className="f-status-badge f-status-badge--warning">{t("servers.form.maintenance")}</span>
+            )}
           </div>
         )}
         actions={canWrite ? (

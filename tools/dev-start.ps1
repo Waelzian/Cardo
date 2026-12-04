@@ -152,6 +152,8 @@ $env:Panel__PublicBaseUrl = 'http://localhost:5080'
 # 本地使用已有 Data Protection 证书作为代理监听 TLS 证书；生产必须换成专用证书。
 $env:Platform__AgentCertificatePath = $secrets['CARDO_DP_CERT_PATH']
 $env:Platform__AgentCertificatePassword = $secrets['CARDO_DP_CERT_PASSWORD']
+# 本机演示容器需要经 host.containers.internal 访问 5443；生产保持回环监听。
+$env:Platform__AgentListenAddress = '0.0.0.0'
 # 本地单管理员演示：关闭签名强制与双人审批；生产保持 appsettings.json 的 true。
 $env:Gateway__PluginPackages__RequireSignature = 'false'
 $env:Gateway__PluginPackages__RequireDualApproval = 'false'

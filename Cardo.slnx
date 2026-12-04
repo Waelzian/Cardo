@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Cardo.Apps/Cardo.Apps.csproj" />
     <Project Path="src/Cardo.ControlPanel/Cardo.ControlPanel.csproj" />
     <Project Path="src/Cardo.Data/Cardo.Data.csproj" />
     <Project Path="src/Cardo.GatewayControl/Cardo.GatewayControl.csproj" />

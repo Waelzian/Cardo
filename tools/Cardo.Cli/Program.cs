@@ -28,6 +28,8 @@ try
     {
         { Group: "admin", Command: "reset-mfa" } =>
             await CliCommands.ResetMfaAsync(scope.ServiceProvider, options),
+        { Group: "admin", Command: "create-user" } =>
+            await CliCommands.CreateUserAsync(scope.ServiceProvider, options),
         { Group: "admin", Command: "unlock" } =>
             await CliCommands.UnlockAsync(scope.ServiceProvider, options),
         { Group: "security", Command: "mfa" } =>

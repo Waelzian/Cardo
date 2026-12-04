@@ -33,7 +33,11 @@ public sealed record ServerAgentStatusResponse(
     DateTimeOffset? LastHeartbeatAt,
     string? LastError,
     int ReportIntervalSeconds,
-    IReadOnlyList<string> FilesRoots);
+    IReadOnlyList<string> FilesRoots,
+    bool DockerAvailable,
+    string? DockerVersion,
+    string? DockerApiVersion,
+    string? DockerOs);
 
 public sealed record ServerResponse(
     Guid Id,
@@ -43,6 +47,7 @@ public sealed record ServerResponse(
     Guid? EnvironmentId,
     IReadOnlyList<string> Tags,
     bool ReadOnly,
+    bool MaintenanceMode,
     bool FilesEnabled,
     bool TerminalEnabled,
     IReadOnlyList<string> ApprovalActions,
@@ -68,6 +73,7 @@ public sealed record CreateServerRequest(
     Guid? EnvironmentId,
     IReadOnlyList<string>? Tags,
     bool? ReadOnly,
+    bool? MaintenanceMode,
     bool? FilesEnabled,
     bool? TerminalEnabled,
     IReadOnlyList<string>? ApprovalActions);
@@ -79,6 +85,7 @@ public sealed record UpdateServerRequest(
     Guid? EnvironmentId,
     IReadOnlyList<string>? Tags,
     bool ReadOnly,
+    bool MaintenanceMode,
     bool FilesEnabled,
     bool TerminalEnabled,
     IReadOnlyList<string>? ApprovalActions,

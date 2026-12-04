@@ -5,6 +5,7 @@ export { settingsApi } from "./settings";
 export { setupApi } from "./setup";
 export { overviewApi } from "./overview";
 export { serversApi, webSocketUrl } from "./servers";
+export { appsApi } from "./apps";
 export { panelAuthApi } from "./panelAuth";
 export {
   environmentsApi,

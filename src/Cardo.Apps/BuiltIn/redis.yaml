@@ -1,0 +1,51 @@
+apiVersion: cardo.dev/v1
+kind: Application
+metadata:
+  slug: redis
+  name: Redis
+  version: 0.1.0
+  description: Cardo IdP 与 cardo-auth 共用的令牌映射 Redis；noeviction + AOF。
+  system: true
+  vendor: Cardo
+spec:
+  containers:
+    - name: redis
+      image: docker.io/library/redis:7.4-alpine
+      command:
+        - redis-server
+        - --requirepass
+        - "${param:password}"
+        - --appendonly
+        - "yes"
+        - --maxmemory-policy
+        - noeviction
+      env:
+        - name: REDIS_PASSWORD
+          fromParameter: password
+      ports:
+        - name: redis
+          containerPort: 6379
+          defaultHostPort: 16379
+      volumes:
+        - name: data
+          containerPath: /data
+      resources:
+        cpus: 0.5
+        memoryBytes: 268435456
+      healthCheck:
+        command:
+          - /bin/sh
+          - -c
+          - 'redis-cli -a "$REDIS_PASSWORD" ping | grep -q PONG'
+        intervalSeconds: 10
+        timeoutSeconds: 3
+        retries: 5
+        startPeriodSeconds: 5
+  parameters:
+    - key: password
+      label: 访问口令
+      type: secret
+      required: true
+  constraints:
+    os: linux
+    arch: [amd64, arm64]

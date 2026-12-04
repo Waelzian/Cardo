@@ -14,6 +14,60 @@ namespace Cardo.Cli;
 /// <summary>控制面主机上的 break-glass 命令。所有操作均写审计，不提供远程入口。</summary>
 public static class CliCommands
 {
+    public static async Task<int> CreateUserAsync(IServiceProvider services, CliOptions options)
+    {
+        var name = Require(options, "user");
+        var password = Require(options, "password");
+        var display = options.Get("display") ?? name;
+        var roles = (options.Get("role") ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var db = services.GetRequiredService<IdpDbContext>();
+        var users = services.GetRequiredService<UserService>();
+        var audit = services.GetRequiredService<IdpAuditEventWriter>();
+        var clock = services.GetRequiredService<IClock>();
+        var cancellationToken = CancellationToken.None;
+
+        if (await users.FindByUserNameAsync(name, cancellationToken) is not null)
+        {
+            throw new InvalidOperationException($"用户已存在：{name}");
+        }
+
+        var user = await users.CreateAsync(name, null, display, password, cancellationToken);
+        var assigned = new List<string>();
+        foreach (var role in roles)
+        {
+            var normalized = RoleService.Normalize(role);
+            var row = await db.Roles.FirstOrDefaultAsync(
+                x => x.NormalizedName == normalized,
+                cancellationToken)
+                ?? throw new InvalidOperationException($"找不到角色：{role}");
+
+            db.RoleAssignments.Add(new RoleAssignment
+            {
+                Id = Guid.CreateVersion7(),
+                RoleId = row.Id,
+                UserId = user.Id,
+                CreatedAt = clock.UtcNow,
+            });
+            assigned.Add(row.Name);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        await audit.WriteAsync(
+            "user.created",
+            null,
+            "cardo-cli",
+            "user",
+            user.Id.ToString(),
+            JsonSerializer.Serialize(new { user.UserName, roles = assigned, source = "cli" }),
+            null,
+            cancellationToken,
+            actorType: "system");
+
+        Console.WriteLine($"已创建用户 {user.UserName}；角色：{(assigned.Count == 0 ? "无" : string.Join(',', assigned))}");
+        return 0;
+    }
+
     public static async Task<int> ResetMfaAsync(IServiceProvider services, CliOptions options)
     {
         var name = Require(options, "user");

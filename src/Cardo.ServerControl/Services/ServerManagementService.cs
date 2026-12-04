@@ -22,7 +22,8 @@ public sealed class ServerManagementService(
     ServerAgentCertificateService certificates,
     ServerAgentSessionHub hub,
     AuditEventWriter audit,
-    IClock clock)
+    IClock clock,
+    IEnumerable<INodeDeletionGuard> deletionGuards)
 {
     public async Task<ServerListResponse> ListAsync(
         ServerListQuery query,
@@ -158,6 +159,7 @@ public sealed class ServerManagementService(
             EnvironmentId = request.EnvironmentId,
             Tags = ToJson(request.Tags),
             ReadOnly = request.ReadOnly ?? true,
+            MaintenanceMode = request.MaintenanceMode ?? false,
             FilesEnabled = request.FilesEnabled ?? false,
             TerminalEnabled = request.TerminalEnabled ?? false,
             ApprovalActions = ToJson(DefaultApprovals(request.ApprovalActions)),
@@ -217,6 +219,7 @@ public sealed class ServerManagementService(
             server.EnvironmentId,
             server.Tags,
             server.ReadOnly,
+            server.MaintenanceMode,
             server.FilesEnabled,
             server.TerminalEnabled,
             server.ApprovalActions,
@@ -229,6 +232,7 @@ public sealed class ServerManagementService(
         server.EnvironmentId = request.EnvironmentId;
         server.Tags = ToJson(request.Tags);
         server.ReadOnly = request.ReadOnly;
+        server.MaintenanceMode = request.MaintenanceMode;
         server.FilesEnabled = request.FilesEnabled;
         server.TerminalEnabled = request.TerminalEnabled;
         server.ApprovalActions = ToJson(DefaultApprovals(request.ApprovalActions));
@@ -249,6 +253,7 @@ public sealed class ServerManagementService(
                 server.EnvironmentId,
                 server.Tags,
                 server.ReadOnly,
+                server.MaintenanceMode,
                 server.FilesEnabled,
                 server.TerminalEnabled,
                 server.ApprovalActions,
@@ -272,6 +277,7 @@ public sealed class ServerManagementService(
                         server.EnvironmentId,
                         server.Tags,
                         server.ReadOnly,
+                        server.MaintenanceMode,
                         server.FilesEnabled,
                         server.TerminalEnabled,
                         server.ApprovalActions,
@@ -326,6 +332,12 @@ public sealed class ServerManagementService(
     public async Task DeleteAsync(Guid id, Actor actor, CancellationToken cancellationToken)
     {
         var server = await GetEntityAsync(id, cancellationToken);
+
+        foreach (var guard in deletionGuards)
+        {
+            await guard.EnsureCanDeleteAsync(id, cancellationToken);
+        }
+
         var now = clock.UtcNow;
 
         server.DeletedAt = now;
@@ -414,7 +426,11 @@ public sealed class ServerManagementService(
                 ServerTime.ToOffset(agent.LastHeartbeatAt),
                 agent.LastError,
                 agent.ReportIntervalSeconds,
-                ServerCommandSupport.ReadList(agent.FilesRoots));
+                ServerCommandSupport.ReadList(agent.FilesRoots),
+                agent.DockerAvailable,
+                agent.DockerVersion,
+                agent.DockerApiVersion,
+                agent.DockerOs);
 
         return new ServerResponse(
             server.Id,
@@ -424,6 +440,7 @@ public sealed class ServerManagementService(
             server.EnvironmentId,
             FromJson(server.Tags),
             server.ReadOnly,
+            server.MaintenanceMode,
             server.FilesEnabled,
             server.TerminalEnabled,
             FromJson(server.ApprovalActions),

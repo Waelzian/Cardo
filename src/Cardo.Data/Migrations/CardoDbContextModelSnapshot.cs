@@ -417,6 +417,554 @@ namespace Cardo.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.AppDeployment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AppliedRevisionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("applied_revision_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by_name");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Health")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("health");
+
+                    b.Property<string>("LastCheckJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("last_check_json");
+
+                    b.Property<DateTimeOffset?>("LastCheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_checked_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("NodeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("node_id");
+
+                    b.Property<Guid>("PackageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("package_id");
+
+                    b.Property<string>("PlacementMode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("placement_mode");
+
+                    b.Property<string>("PlacementTags")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("placement_tags");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid?>("TargetRevisionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_revision_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_app_deployments");
+
+                    b.HasIndex("AppliedRevisionId")
+                        .HasDatabaseName("ix_deployments_applied_revision_id");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_app_deployments_name")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.HasIndex("NodeId")
+                        .HasDatabaseName("ix_app_deployments_node_id");
+
+                    b.HasIndex("PackageId")
+                        .HasDatabaseName("ix_app_deployments_package_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_app_deployments_status");
+
+                    b.HasIndex("TargetRevisionId")
+                        .HasDatabaseName("ix_deployments_target_revision_id");
+
+                    b.ToTable("deployments", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_app_deployments_health", "health IN ('unknown', 'healthy', 'degraded', 'offline')");
+
+                            t.HasCheckConstraint("ck_app_deployments_placement_mode", "placement_mode IN ('node', 'labels')");
+
+                            t.HasCheckConstraint("ck_app_deployments_status", "status IN ('pending_approval', 'deploying', 'running', 'stopped', 'failed', 'removing', 'removed')");
+                        });
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AppDeploymentOperation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("action");
+
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("approved_at");
+
+                    b.Property<string>("ApprovedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("approved_by_name");
+
+                    b.Property<Guid?>("ApprovedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("approved_by_user_id");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("error");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("RequestedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("requested_by_name");
+
+                    b.Property<Guid?>("RequestedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by_user_id");
+
+                    b.Property<Guid?>("RevisionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("revision_id");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("status");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_app_deployment_operations");
+
+                    b.HasIndex("DeploymentId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_app_deployment_operations_active")
+                        .HasFilter("status IN ('pending_approval', 'queued', 'running')");
+
+                    b.HasIndex("RevisionId")
+                        .HasDatabaseName("ix_deployment_operations_revision_id");
+
+                    b.HasIndex("Status", "CreatedAt")
+                        .HasDatabaseName("ix_app_deployment_operations_status_created");
+
+                    b.ToTable("deployment_operations", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_app_deployment_operations_action", "action IN ('install', 'upgrade', 'reconfigure', 'rollback', 'start', 'stop', 'remove', 'check')");
+
+                            t.HasCheckConstraint("ck_app_deployment_operations_status", "status IN ('pending_approval', 'queued', 'running', 'succeeded', 'failed', 'rejected')");
+                        });
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AppDeploymentPort", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ContainerName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("container_name");
+
+                    b.Property<int>("ContainerPort")
+                        .HasColumnType("integer")
+                        .HasColumnName("container_port");
+
+                    b.Property<Guid>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<int>("HostPort")
+                        .HasColumnType("integer")
+                        .HasColumnName("host_port");
+
+                    b.Property<Guid>("NodeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("node_id");
+
+                    b.Property<string>("PortName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("port_name");
+
+                    b.Property<string>("Protocol")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("protocol");
+
+                    b.HasKey("Id")
+                        .HasName("pk_app_deployment_ports");
+
+                    b.HasIndex("DeploymentId")
+                        .HasDatabaseName("ix_app_deployment_ports_deployment_id");
+
+                    b.HasIndex("NodeId", "Protocol", "HostPort")
+                        .IsUnique()
+                        .HasDatabaseName("ix_app_deployment_ports_node_protocol_port");
+
+                    b.ToTable("deployment_ports", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_app_deployment_ports_protocol", "protocol IN ('tcp', 'udp')");
+                        });
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AppDeploymentRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ConfigJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("config_json");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_hash");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by_name");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<Guid>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    b.Property<Guid>("PackageVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("package_version_id");
+
+                    b.Property<string>("PlanTemplateJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("plan_template_json");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("SecretsCiphertext")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("secrets_ciphertext");
+
+                    b.Property<Guid?>("SourceRevisionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_revision_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_app_deployment_revisions");
+
+                    b.HasIndex("PackageVersionId")
+                        .HasDatabaseName("ix_app_deployment_revisions_package_version_id");
+
+                    b.HasIndex("DeploymentId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_app_deployment_revisions_deployment_number");
+
+                    b.ToTable("deployment_revisions", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_app_deployment_revisions_reason", "reason IN ('install', 'upgrade', 'reconfigure', 'rollback')");
+                        });
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AppDeploymentStep", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("message");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operation_id");
+
+                    b.Property<string>("Phase")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("phase");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer")
+                        .HasColumnName("sequence");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_app_deployment_steps");
+
+                    b.HasIndex("OperationId", "Sequence")
+                        .IsUnique()
+                        .HasDatabaseName("ix_app_deployment_steps_operation_sequence");
+
+                    b.ToTable("deployment_steps", "app");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AppPackage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CurrentVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("current_version_id");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("IconUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("icon_url");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("slug");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("source");
+
+                    b.Property<bool>("System")
+                        .HasColumnType("boolean")
+                        .HasColumnName("system");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_app_packages");
+
+                    b.HasIndex("CurrentVersionId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_app_packages_current_version_id");
+
+                    b.HasIndex("Slug")
+                        .IsUnique()
+                        .HasDatabaseName("ix_app_packages_slug")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("packages", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_app_packages_source", "source IN ('builtin', 'uploaded')");
+                        });
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AppPackageVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ManifestJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("manifest_json");
+
+                    b.Property<string>("ManifestSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("manifest_sha256");
+
+                    b.Property<Guid>("PackageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("package_id");
+
+                    b.Property<DateTimeOffset>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<string>("PublishedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("published_by_name");
+
+                    b.Property<Guid?>("PublishedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("published_by_user_id");
+
+                    b.Property<string>("ReleaseNotes")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("release_notes");
+
+                    b.Property<string>("Signature")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("signature");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_app_package_versions");
+
+                    b.HasIndex("PublishedAt")
+                        .HasDatabaseName("ix_app_package_versions_published_at");
+
+                    b.HasIndex("PackageId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_app_package_versions_package_version");
+
+                    b.ToTable("package_versions", "app");
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.AuditEvent", b =>
                 {
                     b.Property<long>("Id")
@@ -4276,6 +4824,12 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("hostname");
 
+                    b.Property<bool>("MaintenanceMode")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("maintenance_mode");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -4688,6 +5242,103 @@ namespace Cardo.Data.Migrations
                     b.Navigation("Rule");
 
                     b.Navigation("Server");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AppDeployment", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.ServerNode", "Node")
+                        .WithMany()
+                        .HasForeignKey("NodeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_deployments_servers_node_id");
+
+                    b.HasOne("Cardo.Data.Entities.AppPackage", "Package")
+                        .WithMany()
+                        .HasForeignKey("PackageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_deployments_app_packages_package_id");
+
+                    b.Navigation("Node");
+
+                    b.Navigation("Package");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AppDeploymentOperation", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.AppDeployment", "Deployment")
+                        .WithMany()
+                        .HasForeignKey("DeploymentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_deployment_operations_deployments_deployment_id");
+
+                    b.Navigation("Deployment");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AppDeploymentPort", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.AppDeployment", null)
+                        .WithMany()
+                        .HasForeignKey("DeploymentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_deployment_ports_deployments_deployment_id");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AppDeploymentRevision", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.AppDeployment", "Deployment")
+                        .WithMany()
+                        .HasForeignKey("DeploymentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_deployment_revisions_deployments_deployment_id");
+
+                    b.HasOne("Cardo.Data.Entities.AppPackageVersion", "PackageVersion")
+                        .WithMany()
+                        .HasForeignKey("PackageVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_deployment_revisions_app_package_versions_package_version_id");
+
+                    b.Navigation("Deployment");
+
+                    b.Navigation("PackageVersion");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AppDeploymentStep", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.AppDeploymentOperation", null)
+                        .WithMany()
+                        .HasForeignKey("OperationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_deployment_steps_deployment_operations_operation_id");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AppPackage", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.AppPackageVersion", "CurrentVersion")
+                        .WithMany()
+                        .HasForeignKey("CurrentVersionId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_packages_app_package_versions_current_version_id");
+
+                    b.Navigation("CurrentVersion");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AppPackageVersion", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.AppPackage", "Package")
+                        .WithMany()
+                        .HasForeignKey("PackageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_package_versions_packages_package_id");
+
+                    b.Navigation("Package");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.CertificateAlertState", b =>

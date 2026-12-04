@@ -20,6 +20,7 @@ public sealed class ServerNodeConfiguration : IEntityTypeConfiguration<ServerNod
         entity.Property(x => x.Tags).HasColumnType("jsonb").IsRequired();
         entity.Property(x => x.ApprovalActions).HasColumnType("jsonb").IsRequired();
         entity.Property(x => x.Status).HasMaxLength(20).IsRequired();
+        entity.Property(x => x.MaintenanceMode).HasDefaultValue(false);
 
         entity.HasIndex(x => x.Name)
             .IsUnique()

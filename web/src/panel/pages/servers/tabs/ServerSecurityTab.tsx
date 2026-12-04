@@ -41,6 +41,7 @@ export function ServerSecurityTab({ server }: { server: Server }) {
       environmentId: server.environmentId,
       tags: server.tags,
       readOnly,
+      maintenanceMode: server.maintenanceMode,
       filesEnabled: server.filesEnabled,
       terminalEnabled: server.terminalEnabled,
       approvalActions: server.approvalActions,

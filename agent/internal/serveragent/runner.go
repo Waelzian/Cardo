@@ -22,7 +22,9 @@ import (
 	"time"
 
 	"cardo-agent/internal/config"
+	"cardo-agent/internal/dockerapi"
 	agentv1 "cardo-agent/internal/proto/agentv1"
+	"cardo-agent/internal/serveragent/appdeploy"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
@@ -42,6 +44,11 @@ type Runner struct {
 	telemetry          sampleBuffer
 	telemetryMu        sync.Mutex
 	telemetryLastError string
+
+	dockerMu   sync.Mutex
+	docker     *dockerapi.Client
+	appDeploy  *appdeploy.Executor
+	dockerInit bool
 }
 
 func New(cfg *config.Config, dataDir string) *Runner {

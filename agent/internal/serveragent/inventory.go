@@ -31,10 +31,18 @@ type containerEntry struct {
 	State     string
 	Status    string
 	CreatedAt string
+	Labels    map[string]string
+	Ports     []containerPortEntry
+}
+
+type containerPortEntry struct {
+	ContainerPort int32
+	HostPort      int32
+	Protocol      string
 }
 
 // collectInventory 汇总系统服务与容器；任一来源失败不影响另一来源。
-func collectInventory(ctx context.Context) *agentv1.InventorySnapshot {
+func (r *Runner) collectInventory(ctx context.Context) *agentv1.InventorySnapshot {
 	snapshot := &agentv1.InventorySnapshot{CollectedAtUnix: time.Now().Unix()}
 	var problems []string
 
@@ -51,19 +59,28 @@ func collectInventory(ctx context.Context) *agentv1.InventorySnapshot {
 		})
 	}
 
-	containers, containersTruncated, err := listContainers(ctx)
+	containers, containersTruncated, err := r.listContainers(ctx)
 	if err != nil {
 		problems = append(problems, "容器列表: "+err.Error())
 	}
 	for _, container := range containers {
-		snapshot.Containers = append(snapshot.Containers, &agentv1.ContainerInfo{
+		info := &agentv1.ContainerInfo{
 			Id:        container.ID,
 			Name:      container.Name,
 			Image:     container.Image,
 			State:     container.State,
 			Status:    container.Status,
 			CreatedAt: container.CreatedAt,
-		})
+			Labels:    container.Labels,
+		}
+		for _, port := range container.Ports {
+			info.Ports = append(info.Ports, &agentv1.ContainerPortInfo{
+				ContainerPort: port.ContainerPort,
+				HostPort:      port.HostPort,
+				Protocol:      port.Protocol,
+			})
+		}
+		snapshot.Containers = append(snapshot.Containers, info)
 	}
 
 	snapshot.Truncated = servicesTruncated || containersTruncated
@@ -82,7 +99,49 @@ func containerCLI() (string, error) {
 	return "", fmt.Errorf("未找到 podman 或 docker")
 }
 
-func listContainers(ctx context.Context) ([]containerEntry, bool, error) {
+// listContainers 优先走 Docker Engine API（含 labels/ports），失败时回退 CLI；
+// Windows 仍不支持容器管理。
+func (r *Runner) listContainers(ctx context.Context) ([]containerEntry, bool, error) {
+	if runtime.GOOS == "windows" {
+		return nil, false, fmt.Errorf("not_supported: Windows 不支持容器管理")
+	}
+
+	if client, _, err := r.ensureDocker(ctx); err == nil {
+		items, listErr := client.ListAll(ctx)
+		if listErr == nil {
+			truncated := len(items) > 300
+			result := make([]containerEntry, 0, min(len(items), 300))
+			for _, item := range items {
+				if len(result) >= 300 {
+					break
+				}
+
+				entry := containerEntry{
+					ID:     item.ID,
+					Name:   item.Name,
+					Image:  item.Image,
+					State:  normalizeContainerState(item.State),
+					Status: item.State,
+					Labels: item.Labels,
+				}
+				for _, port := range item.Ports {
+					entry.Ports = append(entry.Ports, containerPortEntry{
+						ContainerPort: int32(port.ContainerPort),
+						HostPort:      int32(port.HostPort),
+						Protocol:      port.Protocol,
+					})
+				}
+				result = append(result, entry)
+			}
+
+			return result, truncated, nil
+		}
+	}
+
+	return listContainersCLI(ctx)
+}
+
+func listContainersCLI(ctx context.Context) ([]containerEntry, bool, error) {
 	if runtime.GOOS == "windows" {
 		return nil, false, fmt.Errorf("not_supported: Windows 不支持容器管理")
 	}

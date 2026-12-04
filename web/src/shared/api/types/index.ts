@@ -9,3 +9,5 @@ export * from "./overview";
 export * from "./gateway";
 export * from "./server";
 export * from "./panel";
+
+export * from "./apps";

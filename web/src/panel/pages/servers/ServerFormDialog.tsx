@@ -30,6 +30,7 @@ type FormState = {
   environmentId: string;
   tags: string;
   readOnly: boolean;
+  maintenanceMode: boolean;
   filesEnabled: boolean;
   terminalEnabled: boolean;
   approvals: string[];
@@ -44,6 +45,7 @@ function initialState(server: Server | null): FormState {
     environmentId: server?.environmentId ?? "",
     tags: server?.tags.join(", ") ?? "",
     readOnly: server?.readOnly ?? false,
+    maintenanceMode: server?.maintenanceMode ?? false,
     filesEnabled: server?.filesEnabled ?? false,
     terminalEnabled: server?.terminalEnabled ?? false,
     approvals: server?.approvalActions ?? [...RECOMMENDED_APPROVALS],
@@ -81,6 +83,7 @@ export function ServerFormDialog({ server, onClose, onSaved }: {
         environmentId: state.environmentId || null,
         tags: splitCommas(state.tags),
         readOnly: state.readOnly,
+        maintenanceMode: state.maintenanceMode,
         filesEnabled: state.filesEnabled,
         terminalEnabled: state.terminalEnabled,
         approvalActions: state.approvals,
@@ -172,6 +175,13 @@ export function ServerFormDialog({ server, onClose, onSaved }: {
           <Switch
             checked={state.readOnly}
             onChange={(event) => patch({ readOnly: event.target.checked })}
+          />
+        </FormField>
+
+        <FormField id="server-maintenance" label={t("servers.form.maintenance")} hint={t("servers.form.maintenanceHint")}>
+          <Switch
+            checked={state.maintenanceMode}
+            onChange={(event) => patch({ maintenanceMode: event.target.checked })}
           />
         </FormField>
 

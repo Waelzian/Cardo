@@ -30,6 +30,9 @@ public sealed class ServerNode
     /// <summary>只读服务器禁止执行变更类操作。</summary>
     public bool ReadOnly { get; set; }
 
+    /// <summary>维护状态：阻止新的应用放置/升级，不影响已有容器与停止/卸载。</summary>
+    public bool MaintenanceMode { get; set; }
+
     /// <summary>是否启用文件管理能力；关闭时面板与代理都拒绝文件访问。</summary>
     public bool FilesEnabled { get; set; }
 

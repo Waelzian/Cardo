@@ -1,0 +1,99 @@
+apiVersion: cardo.dev/v1
+kind: Application
+metadata:
+  slug: apisix
+  name: APISIX
+  version: 0.1.1
+  description: Cardo 第一方网关运行时：APISIX 3.21 + etcd + cardo-auth 插件。
+  system: true
+  vendor: Cardo
+spec:
+  containers:
+    - name: etcd
+      image: quay.io/coreos/etcd:v3.5.36
+      command:
+        - etcd
+        - --name
+        - cardo-etcd
+        - --data-dir
+        - /etcd-data
+        - --listen-client-urls
+        - http://0.0.0.0:2379
+        - --advertise-client-urls
+        - http://etcd:2379
+        - --listen-peer-urls
+        - http://0.0.0.0:2380
+        - --initial-advertise-peer-urls
+        - http://etcd:2380
+        - --initial-cluster
+        - cardo-etcd=http://etcd:2380
+      volumes:
+        - name: data
+          containerPath: /etcd-data
+      resources:
+        cpus: 0.5
+        memoryBytes: 268435456
+      healthCheck:
+        command: ["etcdctl", "endpoint", "health"]
+        intervalSeconds: 10
+        timeoutSeconds: 5
+        retries: 6
+        startPeriodSeconds: 5
+
+    - name: apisix
+      image: docker.io/apache/apisix:3.21.0-debian
+      ports:
+        - name: http
+          containerPort: 9080
+          defaultHostPort: 19080
+        - name: admin
+          containerPort: 9180
+          defaultHostPort: 19180
+      files:
+        - path: /usr/local/apisix/conf/config.yaml
+          mode: 420
+          content: |
+            apisix:
+              node_listen: 9080
+              enable_admin: true
+              enable_admin_cors: false
+            deployment:
+              role: traditional
+              role_traditional:
+                config_provider: etcd
+              admin:
+                admin_key_required: true
+                allow_admin:
+                  - 0.0.0.0/0
+                admin_key:
+                  - name: admin
+                    key: "${param:adminKey}"
+                    role: admin
+              etcd:
+                host:
+                  - "http://etcd:2379"
+                prefix: /apisix
+                timeout: 30
+            plugins:
+              - cardo-auth
+        - path: /usr/local/apisix/apisix/plugins/cardo-auth.lua
+          mode: 420
+          content: |
+            __CARDO_AUTH_LUA__
+      resources:
+        cpus: 1.0
+        memoryBytes: 536870912
+      healthCheck:
+        command: ["/bin/sh", "-c", "exec 3<>/dev/tcp/127.0.0.1/9080"]
+        intervalSeconds: 10
+        timeoutSeconds: 3
+        retries: 6
+        startPeriodSeconds: 10
+  parameters:
+    - key: adminKey
+      label: Admin API 密钥
+      type: secret
+      required: true
+  constraints:
+    os: linux
+    arch: [amd64, arm64]

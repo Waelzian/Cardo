@@ -33,6 +33,10 @@ export const PERMISSIONS = {
   serversTerminal: "servers.terminal",
   serversFiles: "servers.files",
   serversApprove: "servers.approve",
+  appsRead: "apps.read",
+  appsWrite: "apps.write",
+  appsDeploy: "apps.deploy",
+  appsApprove: "apps.approve",
 } as const;
 
 export function hasPermission(

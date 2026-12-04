@@ -2,6 +2,7 @@ import {
   AppWindow,
   Boxes,
   CloudUpload,
+  Container,
   FileBadge,
   FileCode2,
   FileKey2,
@@ -17,6 +18,7 @@ import {
   Server,
   Settings,
   ShieldCheck,
+  Store,
   Terminal,
   UserRound,
   Users,
@@ -40,6 +42,11 @@ type NavItem = {
 const overview: NavItem[] = [
   { to: "/overview", labelKey: "nav.overview", icon: LayoutDashboard, permission: "platform.read" },
   { to: "/servers", labelKey: "nav.servers", icon: Terminal, permission: "servers.read" },
+];
+
+const appStore: NavItem[] = [
+  { to: "/apps", labelKey: "nav.apps", icon: Store, permission: "apps.read" },
+  { to: "/apps/deployments", labelKey: "nav.appDeployments", icon: Container, permission: "apps.read" },
 ];
 
 const gateway: NavItem[] = [
@@ -157,6 +164,7 @@ export function Rail({ compact, close }: { compact: boolean; close: () => void }
 
   const groups = [
     { label: null, items: overview },
+    { label: "nav.appStore", items: visible(appStore) },
     { label: "nav.gateway", items: visible(gateway) },
     // 紧急登录没有 IdP access token，身份管理 API 一律不可用。
     { label: "nav.identity", items: user?.breakGlass ? [] : visible(identity) },

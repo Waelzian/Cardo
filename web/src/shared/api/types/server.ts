@@ -14,6 +14,10 @@ export interface ServerAgentStatus {
   lastError: string | null;
   reportIntervalSeconds: number;
   filesRoots: string[];
+  dockerAvailable: boolean;
+  dockerVersion: string | null;
+  dockerApiVersion: string | null;
+  dockerOs: string | null;
 }
 
 export interface Server {
@@ -24,6 +28,7 @@ export interface Server {
   environmentId: string | null;
   tags: string[];
   readOnly: boolean;
+  maintenanceMode: boolean;
   filesEnabled: boolean;
   terminalEnabled: boolean;
   approvalActions: string[];
@@ -45,6 +50,7 @@ export interface ServerPayload {
   environmentId: string | null;
   tags: string[];
   readOnly: boolean;
+  maintenanceMode: boolean;
   filesEnabled: boolean;
   terminalEnabled: boolean;
   approvalActions: string[];

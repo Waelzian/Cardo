@@ -1,0 +1,78 @@
+apiVersion: cardo.dev/v1
+kind: Application
+metadata:
+  slug: cardo-idp
+  name: Cardo IdP
+  version: 0.1.2
+  description: Cardo 独立身份服务；依赖同节点已运行的 PostgreSQL 与 Redis。
+  system: true
+  vendor: Cardo
+spec:
+  containers:
+    - name: idp
+      image: cardo/idp:dev
+      env:
+        - name: ASPNETCORE_ENVIRONMENT
+          value: Development
+        - name: ASPNETCORE_URLS
+          value: http://0.0.0.0:5081
+        - name: Idp__ListenAddress
+          value: 0.0.0.0
+        - name: Idp__ListenPort
+          value: "5081"
+        - name: Idp__Issuer
+          fromParameter: issuer
+        - name: Idp__InternalApiToken
+          fromParameter: internalApiToken
+        - name: Idp__Panel__ClientSecret
+          fromParameter: panelClientSecret
+        - name: ConnectionStrings__Idp
+          fromParameter: postgresConnectionString
+        - name: TokenMapping__ConnectionString
+          fromParameter: redisConnectionString
+        - name: DataProtection__KeysPath
+          value: /var/lib/cardo/keys
+      ports:
+        - name: http
+          containerPort: 5081
+          defaultHostPort: 15081
+      volumes:
+        - name: keys
+          containerPath: /var/lib/cardo/keys
+      resources:
+        cpus: 1.0
+        memoryBytes: 536870912
+      healthCheck:
+        command: ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/5081"]
+        intervalSeconds: 10
+        timeoutSeconds: 3
+        retries: 8
+        startPeriodSeconds: 15
+  parameters:
+    - key: internalApiToken
+      label: 内部 API 令牌
+      type: secret
+      required: true
+    - key: panelClientSecret
+      label: 面板客户端密钥
+      type: secret
+      required: true
+    - key: issuer
+      label: Issuer
+      type: string
+      required: true
+      default: http://127.0.0.1:15081
+    - key: postgresConnectionString
+      label: PostgreSQL 连接串
+      type: secret
+      required: true
+    - key: redisConnectionString
+      label: Redis 连接串
+      type: secret
+      required: true
+  dependsOn:
+    - postgresql
+    - redis
+  constraints:
+    os: linux
+    arch: [amd64, arm64]

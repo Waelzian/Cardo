@@ -16,7 +16,11 @@ public sealed record ServerAgentReport(
     string FilesRoots,
     string? HostInstance,
     string? LastError,
-    int ReportIntervalSeconds);
+    int ReportIntervalSeconds,
+    bool DockerAvailable,
+    string? DockerVersion,
+    string? DockerApiVersion,
+    string? DockerOs);
 
 public sealed record ServerMetricReport(
     DateTime SampledAt,
@@ -52,7 +56,11 @@ public sealed record ServerAgentSnapshot(
     DateTime? LastHeartbeatAt,
     string? LastError,
     int ReportIntervalSeconds,
-    bool IsOnline);
+    bool IsOnline,
+    bool DockerAvailable,
+    string? DockerVersion,
+    string? DockerApiVersion,
+    string? DockerOs);
 
 public sealed record ServerMetricRow(
     long Id,
@@ -91,11 +99,13 @@ public sealed class ServerAgentRuntimeStore(
         INSERT INTO server.server_agents (
             server_id, agent_version, os, arch, kernel, cpu_cores,
             memory_total_bytes, capabilities, files_roots, host_instance, connected_at,
-            last_heartbeat_at, last_error, report_interval_seconds)
+            last_heartbeat_at, last_error, report_interval_seconds,
+            docker_available, docker_version, docker_api_version, docker_os)
         SELECT
             @serverId, @agentVersion, @os, @arch, @kernel, @cpuCores,
             @memoryTotalBytes, @capabilities::jsonb, @filesRoots::jsonb, @hostInstance, now(),
-            now(), @lastError, @reportIntervalSeconds
+            now(), @lastError, @reportIntervalSeconds,
+            @dockerAvailable, @dockerVersion, @dockerApiVersion, @dockerOs
         WHERE EXISTS (
             SELECT 1 FROM server.servers s
             WHERE s.id = @serverId AND s.deleted_at IS NULL AND s.status = 'active')
@@ -116,7 +126,11 @@ public sealed class ServerAgentRuntimeStore(
             END,
             last_heartbeat_at = now(),
             last_error = EXCLUDED.last_error,
-            report_interval_seconds = EXCLUDED.report_interval_seconds
+            report_interval_seconds = EXCLUDED.report_interval_seconds,
+            docker_available = EXCLUDED.docker_available,
+            docker_version = EXCLUDED.docker_version,
+            docker_api_version = EXCLUDED.docker_api_version,
+            docker_os = EXCLUDED.docker_os
         """;
 
     private const string InsertSamplesSql = """
@@ -162,7 +176,9 @@ public sealed class ServerAgentRuntimeStore(
         SELECT server_id, agent_version, os, arch, kernel, cpu_cores,
                memory_total_bytes, capabilities, files_roots, host_instance, connected_at,
                last_heartbeat_at, last_error, report_interval_seconds,
-               COALESCE(last_heartbeat_at > now() - make_interval(secs => GREATEST(@offlineSeconds, report_interval_seconds * 3)::double precision), false) AS is_online
+               COALESCE(last_heartbeat_at > now() - make_interval(secs => GREATEST(@offlineSeconds, report_interval_seconds * 3)::double precision), false) AS is_online,
+               COALESCE(docker_available, false) AS docker_available,
+               docker_version, docker_api_version, docker_os
         FROM server.server_agents
         WHERE server_id = ANY(@ids)
         """;
@@ -276,6 +292,10 @@ public sealed class ServerAgentRuntimeStore(
                 agent.LastError,
                 agent.ReportIntervalSeconds,
                 offlineSeconds = OfflineAfterSeconds,
+                agent.DockerAvailable,
+                agent.DockerVersion,
+                agent.DockerApiVersion,
+                agent.DockerOs,
             },
             transaction,
             cancellationToken: cancellationToken));

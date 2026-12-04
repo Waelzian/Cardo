@@ -7,6 +7,11 @@ import { useSession } from "@/panel/hooks/panelSession";
 import { IdentityUnavailablePage } from "@/panel/pages/auth/IdentityUnavailablePage";
 import { NoPanelAccessPage } from "@/panel/pages/auth/NoPanelAccessPage";
 import { PanelLoginPage } from "@/panel/pages/auth/PanelLoginPage";
+import { AppDeployWizardPage } from "@/panel/pages/apps/AppDeployWizardPage";
+import { AppDeploymentDetailPage } from "@/panel/pages/apps/AppDeploymentDetailPage";
+import { AppDeploymentsPage } from "@/panel/pages/apps/AppDeploymentsPage";
+import { AppPackageDetailPage } from "@/panel/pages/apps/AppPackageDetailPage";
+import { AppStorePage } from "@/panel/pages/apps/AppStorePage";
 import { PlatformSettingsPage } from "@/panel/pages/settings/PlatformSettingsPage";
 import { ApplicationsPage } from "@/panel/pages/gateway/applications/ApplicationsPage";
 import { CertificatesPage } from "@/panel/pages/gateway/certificates/CertificatesPage";
@@ -140,6 +145,46 @@ export default function App() {
               element={
                 <Guard permission="platform.read">
                   <OverviewPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/apps"
+              element={
+                <Guard permission="apps.read">
+                  <AppStorePage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/apps/packages/:id"
+              element={
+                <Guard permission="apps.read">
+                  <AppPackageDetailPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/apps/packages/:id/deploy"
+              element={
+                <Guard permission="apps.deploy">
+                  <AppDeployWizardPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/apps/deployments"
+              element={
+                <Guard permission="apps.read">
+                  <AppDeploymentsPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/apps/deployments/:id"
+              element={
+                <Guard permission="apps.read">
+                  <AppDeploymentDetailPage />
                 </Guard>
               }
             />

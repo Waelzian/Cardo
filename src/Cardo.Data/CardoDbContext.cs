@@ -132,6 +132,20 @@ public sealed class CardoDbContext(DbContextOptions<CardoDbContext> options) : D
 
     public DbSet<ServerFileTransfer> ServerFileTransfers => Set<ServerFileTransfer>();
 
+    public DbSet<AppPackage> AppPackages => Set<AppPackage>();
+
+    public DbSet<AppPackageVersion> AppPackageVersions => Set<AppPackageVersion>();
+
+    public DbSet<AppDeployment> AppDeployments => Set<AppDeployment>();
+
+    public DbSet<AppDeploymentRevision> AppDeploymentRevisions => Set<AppDeploymentRevision>();
+
+    public DbSet<AppDeploymentOperation> AppDeploymentOperations => Set<AppDeploymentOperation>();
+
+    public DbSet<AppDeploymentStep> AppDeploymentSteps => Set<AppDeploymentStep>();
+
+    public DbSet<AppDeploymentPort> AppDeploymentPorts => Set<AppDeploymentPort>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
         => modelBuilder.ApplyConfigurationsFromAssembly(
             typeof(CardoDbContext).Assembly,

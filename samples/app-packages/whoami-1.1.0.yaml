@@ -1,0 +1,29 @@
+apiVersion: cardo.dev/v1
+kind: Application
+metadata:
+  slug: whoami
+  name: Whoami
+  version: 1.1.1
+  description: 演示用 HTTP 回显应用；用于验证部署、升级与回滚。
+  system: false
+  vendor: Cardo Samples
+spec:
+  containers:
+    - name: whoami
+      image: docker.io/traefik/whoami:v1.11.0
+      args:
+        - "-port"
+        - "8080"
+      env:
+        - name: WHOAMI_NAME
+          value: cardo-demo-v2
+      ports:
+        - name: http
+          containerPort: 8080
+          defaultHostPort: 18080
+      resources:
+        cpus: 0.2
+        memoryBytes: 67108864
+  constraints:
+    os: linux
+    arch: [amd64, arm64]

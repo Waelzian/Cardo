@@ -1,4 +1,5 @@
 import { gatewayZh } from "./gateway";
+import { appsZh } from "./apps";
 
 export const zh = {
   "app.name": "Cardo",
@@ -839,6 +840,13 @@ export const zh = {
   "servers.form.tagsHint": "使用英文逗号分隔。",
   "servers.form.readOnly": "只读模式",
   "servers.form.readOnlyHint": "只读服务器只允许查看与刷新库存，禁止变更类操作与文件写入。",
+  "servers.form.maintenance": "维护状态",
+  "servers.form.maintenanceHint": "维护中的节点不再接受新的应用放置与升级；已有容器、停止与卸载不受影响。",
+  "servers.runtime.docker": "Docker Engine",
+  "servers.runtime.dockerUnavailable": "不可用",
+  "servers.runtime.appDeploy": "应用部署",
+  "servers.runtime.appDeployYes": "支持",
+  "servers.runtime.appDeployNo": "不支持",
   "servers.form.filesEnabled": "文件管理",
   "servers.form.filesEnabledHint": "开启后可浏览、上传、下载与整理目标机文件；关闭后面板与代理都拒绝文件访问。",
   "servers.form.terminalEnabled": "终端管理",
@@ -1294,4 +1302,5 @@ export const zh = {
   "notFound.forbiddenTitle": "无权访问",
   "notFound.forbiddenBody": "当前账号没有访问该页面的权限。请返回可访问的页面，或联系管理员。",
   ...gatewayZh,
+  ...appsZh,
 } as const;

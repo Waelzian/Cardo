@@ -18,6 +18,7 @@
 | [0045](0045-infrastructure-platform-and-three-plane-architecture.md) | 基础设施纳管平台、Node/App Store、Control Plane / IdP / APISIX 三运行时边界、Redis 令牌映射、Gateway Registry、联邦审计 | accepted；目标架构见[平台架构](../平台架构.md) |
 | [0046](0046-cardo-auth-redis-first-with-idp-resolve-fallback.md) | `cardo-auth` Redis 优先、IdP resolve 兜底/续签、Redis 故障熔断限流；标准 introspection 与网关 resolve 分离 | accepted；契约见[Phase 2 令牌热路径](../重构-Phase2-网关令牌热路径契约.md) |
 | [0047](0047-gateway-registry-kind-and-capability-policy.md) | 网关注册表用 `managed`/`external` 类型 + 能力策略；External 只报告漂移、禁止插件/代理、注销仅移除注册 | accepted；契约见[Phase 3 网关注册表](../重构-Phase3-网关注册表契约.md) |
+| [0048](0048-app-store-package-and-container-deployment.md) | 应用包用 Cardo manifest；Agent 走 Docker Engine API；单节点/共享网络/命名卷；系统应用双人审批 | accepted；契约见[Phase 4](../重构-Phase4-Node与应用商店契约.md) |
 
 ## 产品、基线与进程拓扑
 

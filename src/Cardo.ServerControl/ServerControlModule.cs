@@ -31,6 +31,9 @@ public static class ServerControlModule
 
         services.AddScoped<ServerAgentRuntimeStore>();
         services.AddScoped<ServerInventoryStore>();
+        services.AddScoped<NodePlacementStore>();
+        services.AddScoped<INodeDirectory, NodeDirectory>();
+        services.AddScoped<INodeAgentGateway, NodeAgentGateway>();
         services.AddScoped<ServerAgentCertificateService>();
         services.AddScoped<ServerManagementService>();
         services.AddScoped<ServerEnrollmentService>();

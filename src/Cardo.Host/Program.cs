@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Cardo.Apps;
 using Cardo.ControlPanel;
 using Cardo.Data;
 using Cardo.GatewayControl;
@@ -91,6 +92,7 @@ builder.Services.AddPanelAuth(builder.Configuration);
 builder.Services.AddControlPanel();
 builder.Services.AddGatewayControl(builder.Configuration);
 builder.Services.AddServerControl(builder.Configuration);
+builder.Services.AddApps(builder.Configuration);
 
 builder.Services.AddCors();
 
@@ -170,6 +172,12 @@ if (string.IsNullOrWhiteSpace(panelOptions.Oidc.ClientSecret))
 
 await ApplyMigrationsAsync(app);
 
+using (var seedScope = app.Services.CreateScope())
+{
+    await seedScope.ServiceProvider.GetRequiredService<Cardo.Apps.Services.AppPackageSeeder>()
+        .SeedAsync(CancellationToken.None);
+}
+
 using (var scope = app.Services.CreateScope())
 {
     await scope.ServiceProvider.GetRequiredService<BreakGlassService>()
@@ -222,6 +230,7 @@ app.MapIdentityProxyEndpoints();
 app.MapControlPanelEndpoints();
 app.MapGatewayControlEndpoints();
 app.MapServerControlEndpoints();
+app.MapAppEndpoints();
 app.MapGrpcService<AgentControlGrpcService>();
 
 // 未匹配的 API 路径返回 JSON 404，避免后续前端静态文件把 /api 请求渲染成页面。

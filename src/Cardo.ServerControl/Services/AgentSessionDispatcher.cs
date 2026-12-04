@@ -1,5 +1,6 @@
 using Cardo.Agent.V1;
 using Cardo.Data;
+using Cardo.ServerControl.Contracts;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -90,6 +91,18 @@ public sealed class AgentSessionDispatcher(
 
             case AgentMessage.PayloadOneofCase.AgentUpdateResult:
                 await OnUpdateResultAsync(connection.ServerId, message.AgentUpdateResult, cancellationToken);
+                break;
+
+            case AgentMessage.PayloadOneofCase.AppPlanResult:
+                await OnAppPlanResultAsync(connection.ServerId, message.AppPlanResult, cancellationToken);
+                break;
+
+            case AgentMessage.PayloadOneofCase.AppInspectionResult:
+                connection.CompletePending(message.AppInspectionResult.RequestId, message);
+                await OnAppInspectionResultAsync(
+                    connection.ServerId,
+                    message.AppInspectionResult,
+                    cancellationToken);
                 break;
 
             case AgentMessage.PayloadOneofCase.ConfigApplied:
@@ -191,6 +204,19 @@ public sealed class AgentSessionDispatcher(
         await using var commandScope = scopeFactory.CreateAsyncScope();
         var commands = commandScope.ServiceProvider.GetRequiredService<ServerCommandService>();
         await commands.DispatchQueuedAsync(connection.ServerId, cancellationToken);
+
+        // 应用部署与命令一样在 Hello 后补发；Apps 未装配时桥接器不存在。
+        if (commandScope.ServiceProvider.GetService<IAppDeploymentBridge>() is { } bridge)
+        {
+            try
+            {
+                await bridge.ResumeAsync(connection.ServerId, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "恢复服务器 {ServerId} 的待执行应用部署失败。", connection.ServerId);
+            }
+        }
     }
 
     private async Task OnInventoryAsync(
@@ -251,6 +277,44 @@ public sealed class AgentSessionDispatcher(
         catch (Exception ex)
         {
             logger.LogWarning(ex, "回写命令 {CommandId} 结果失败。", result.CommandId);
+        }
+    }
+
+    private async Task OnAppPlanResultAsync(
+        Guid serverId,
+        AppPlanResult result,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            if (scope.ServiceProvider.GetService<IAppDeploymentBridge>() is { } bridge)
+            {
+                await bridge.HandlePlanResultAsync(serverId, result, cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "回写应用部署操作 {OperationId} 结果失败。", result.OperationId);
+        }
+    }
+
+    private async Task OnAppInspectionResultAsync(
+        Guid serverId,
+        AppInspectionResult result,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            if (scope.ServiceProvider.GetService<IAppDeploymentBridge>() is { } bridge)
+            {
+                await bridge.HandleInspectionResultAsync(serverId, result, cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "回写应用部署 {DeploymentId} 检查结果失败。", result.DeploymentId);
         }
     }
 }

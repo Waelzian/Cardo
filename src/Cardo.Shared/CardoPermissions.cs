@@ -39,6 +39,11 @@ public static class CardoPermissions
     public const string ServersFiles = "servers.files";
     public const string ServersApprove = "servers.approve";
 
+    public const string AppsRead = "apps.read";
+    public const string AppsWrite = "apps.write";
+    public const string AppsDeploy = "apps.deploy";
+    public const string AppsApprove = "apps.approve";
+
     public static readonly IReadOnlyList<string> All =
     [
         PlatformAdmin,
@@ -69,6 +74,10 @@ public static class CardoPermissions
         ServersTerminal,
         ServersFiles,
         ServersApprove,
+        AppsRead,
+        AppsWrite,
+        AppsDeploy,
+        AppsApprove,
     ];
 
     public static readonly IReadOnlyList<string> ReadOnly =
@@ -85,6 +94,7 @@ public static class CardoPermissions
         AuditRead,
         GatewayRead,
         ServersRead,
+        AppsRead,
     ];
 
     public static bool IsKnown(string permission) => All.Contains(permission);

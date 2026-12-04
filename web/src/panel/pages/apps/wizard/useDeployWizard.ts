@@ -1,0 +1,175 @@
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useMutation } from "@tanstack/react-query";
+import { appsApi, errorMessage } from "@/panel/api";
+import type {
+  AppPackageDetail,
+  AppManifestParameter,
+  AppManifestView,
+  AppPortRequest,
+  CreateAppDeploymentPayload,
+} from "@/shared/api/types";
+import { useToast } from "@/shared/components/ui/Toast";
+import { useI18n } from "@/shared/i18n/I18nProvider";
+
+export type PortEntry = {
+  key: string;
+  containerName: string;
+  portName: string;
+  containerPort: number;
+  protocol: string;
+  defaultHostPort: number | null;
+};
+
+export function useDeployWizard(detail: AppPackageDetail) {
+  const { t } = useI18n();
+  const { notify } = useToast();
+  const navigate = useNavigate();
+  const manifest = useMemo(
+    () => JSON.parse(detail.manifest) as AppManifestView,
+    [detail.manifest],
+  );
+  const [step, setStep] = useState(0);
+  const [versionId, setVersionId] = useState(
+    detail.versions.find((item) => item.version === detail.summary.currentVersion)?.id
+      ?? detail.versions[0]?.id
+      ?? "",
+  );
+  const [name, setName] = useState(`${detail.summary.slug}-${new Date().toISOString().slice(5, 10).replace("-", "")}`);
+  const [config, setConfig] = useState<Record<string, string>>({});
+  const [secrets, setSecrets] = useState<Record<string, string>>({});
+  const [mode, setMode] = useState<"node" | "labels">("node");
+  const [nodeId, setNodeId] = useState("");
+  const [tags, setTags] = useState("");
+  const [ports, setPorts] = useState<Record<string, number>>({});
+  const [error, setError] = useState<string | null>(null);
+
+  const portEntries = useMemo<PortEntry[]>(() => manifest.spec.containers.flatMap((container) =>
+    container.ports.map((port) => ({
+      key: `${container.name}/${port.name}`,
+      containerName: container.name,
+      portName: port.name,
+      containerPort: port.containerPort,
+      protocol: port.protocol,
+      defaultHostPort: port.defaultHostPort,
+    }))), [manifest]);
+
+  const parameters = manifest.spec.parameters;
+
+  useEffect(() => {
+    setConfig((current) => {
+      const next = { ...current };
+      for (const parameter of parameters) {
+        if (parameter.type !== "secret" && next[parameter.key] === undefined) {
+          next[parameter.key] = parameter.default ?? "";
+        }
+      }
+      return next;
+    });
+    setPorts((current) => {
+      const next = { ...current };
+      for (const entry of portEntries) {
+        if (next[entry.key] === undefined && entry.defaultHostPort) {
+          next[entry.key] = entry.defaultHostPort;
+        }
+      }
+      return next;
+    });
+  }, [parameters, portEntries]);
+
+  function validateLocal(): string | null {
+    if (!name.trim()) return t("apps.wizard.name");
+    for (const parameter of parameters) {
+      const value = parameter.type === "secret" ? secrets[parameter.key] : config[parameter.key];
+      if (parameter.required && !value?.trim()) return `${t("apps.wizard.parameter")}: ${parameter.label}`;
+    }
+    for (const entry of portEntries) {
+      const value = ports[entry.key];
+      if (!value || value < 1 || value > 65535) return `${t("apps.wizard.ports")}: ${entry.key}`;
+    }
+    if (mode === "node" && !nodeId) return t("apps.wizard.needNode");
+    return null;
+  }
+
+  const mutation = useMutation({
+    mutationFn: () => {
+      const payload: CreateAppDeploymentPayload = {
+        name: name.trim(),
+        packageVersionId: versionId,
+        placementMode: mode,
+        nodeId: mode === "node" ? nodeId : null,
+        tags: mode === "labels" ? tags.split(",").map((item) => item.trim()).filter(Boolean) : null,
+        config,
+        secrets,
+        ports: portEntries.map<AppPortRequest>((entry) => ({
+          containerName: entry.containerName,
+          portName: entry.portName,
+          hostPort: ports[entry.key],
+        })),
+      };
+      return appsApi.deployments.create(payload);
+    },
+    onSuccess: (deployment) => {
+      notify("success", t("apps.wizard.created"));
+      navigate(`/apps/deployments/${deployment.summary.id}`);
+    },
+    onError: (err) => {
+      setError(errorMessage(err));
+      notify("error", errorMessage(err));
+    },
+  });
+
+  function next() {
+    const problem = validateLocal();
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setError(null);
+    setStep((value) => Math.min(3, value + 1));
+  }
+
+  function back() {
+    setError(null);
+    setStep((value) => Math.max(0, value - 1));
+  }
+
+  return {
+    manifest,
+    parameters,
+    portEntries,
+    step,
+    setStep,
+    versionId,
+    setVersionId,
+    name,
+    setName,
+    config,
+    setConfig,
+    secrets,
+    setSecrets,
+    mode,
+    setMode,
+    nodeId,
+    setNodeId,
+    tags,
+    setTags,
+    ports,
+    setPorts,
+    error,
+    next,
+    back,
+    submit: () => {
+      const problem = validateLocal();
+      if (problem) {
+        setError(problem);
+        return;
+      }
+      mutation.mutate();
+    },
+    isSubmitting: mutation.isPending,
+    versions: detail.versions,
+    summary: detail.summary,
+    parametersOf: (parameter: AppManifestParameter) => parameter,
+  };
+}

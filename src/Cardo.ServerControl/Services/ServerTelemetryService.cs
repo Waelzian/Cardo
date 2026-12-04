@@ -37,7 +37,11 @@ public sealed class ServerTelemetryService(
             Trim(batch.LastError, 1000),
             batch.ReportIntervalSeconds > 0
                 ? Math.Clamp((int)batch.ReportIntervalSeconds, 5, 60)
-                : 5);
+                : 5,
+            batch.DockerAvailable,
+            Trim(batch.DockerVersion, 100),
+            Trim(batch.DockerApiVersion, 50),
+            Trim(batch.DockerOs, 20));
 
         var rows = new List<ServerMetricRow>(batch.Samples.Count);
         var persist = new List<ServerMetricReport>();
@@ -189,7 +193,11 @@ public sealed class ServerTelemetryService(
                 ServerTime.ToOffset(agent.LastHeartbeatAt),
                 agent.LastError,
                 agent.ReportIntervalSeconds,
-                ServerCommandSupport.ReadList(agent.FilesRoots));
+                ServerCommandSupport.ReadList(agent.FilesRoots),
+                agent.DockerAvailable,
+                agent.DockerVersion,
+                agent.DockerApiVersion,
+                agent.DockerOs);
 
         var bucketSeconds = window.Bucket is { } bucket
             ? (int)bucket.TotalSeconds

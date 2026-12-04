@@ -31,6 +31,11 @@ message TelemetryBatch {
   string host_instance = 12;
   // 代理的文件根目录白名单；面板用第一个作为文件页签默认路径。为空表示拒绝一切文件访问。
   repeated string files_roots = 13;
+  // Docker Engine 可用性与版本；Windows 或未安装 Docker 时 available=false。
+  bool docker_available = 14;
+  string docker_version = 15;
+  string docker_api_version = 16;
+  string docker_os = 17;
 }
 
 message TelemetrySample {
@@ -100,6 +105,8 @@ message AgentMessage {
     ConfigApplied config_applied = 19;
     AgentError agent_error = 20;
     TerminalInputDropped terminal_input_dropped = 21;
+    AppPlanResult app_plan_result = 24;
+    AppInspectionResult app_inspection_result = 25;
   }
 }
 
@@ -122,6 +129,8 @@ message ServerMessage {
     CancelRequest cancel_request = 15;
     FileReadRequest file_read_request = 16;
     AgentUpdate agent_update = 17;
+    ApplyAppPlan apply_app_plan = 18;
+    InspectAppDeployment inspect_app_deployment = 19;
   }
 }
 
@@ -195,6 +204,14 @@ message ContainerInfo {
   string state = 4;
   string status = 5;
   string created_at = 6;
+  map<string, string> labels = 7;
+  repeated ContainerPortInfo ports = 8;
+}
+
+message ContainerPortInfo {
+  int32 container_port = 1;
+  int32 host_port = 2;
+  string protocol = 3;
 }
 
 message InventorySnapshot {
@@ -409,4 +426,64 @@ message BulkFrame {
   string error_code = 9;
   string error_message = 10;
   uint32 protocol_version = 11;
+}
+
+// ---- 应用部署（Phase 4）----
+// 计划以版本化 JSON 传输；env 与文件内容可能含密钥，代理不得记录计划原文。
+message ApplyAppPlan {
+  string deployment_id = 1;
+  string operation_id = 2;
+  string revision_id = 3;
+  // apply / remove / stop / start
+  string action = 4;
+  string plan_json = 5;
+  int32 timeout_seconds = 6;
+  bool purge_volumes = 7;
+}
+
+message AppPlanResult {
+  string deployment_id = 1;
+  string operation_id = 2;
+  string revision_id = 3;
+  string action = 4;
+  bool success = 5;
+  string error_code = 6;
+  string error_message = 7;
+  repeated AppContainerState containers = 8;
+  repeated AppStepResult steps = 9;
+  int64 observed_at_unix = 10;
+}
+
+message AppContainerState {
+  string name = 1;
+  string container_id = 2;
+  // created / running / exited / paused / restarting / removing / dead / not_found
+  string state = 3;
+  // none / starting / healthy / unhealthy
+  string health = 4;
+  string image = 5;
+  int64 started_at_unix = 6;
+}
+
+message AppStepResult {
+  int32 sequence = 1;
+  string phase = 2;
+  // running / succeeded / failed
+  string status = 3;
+  string message = 4;
+  int64 started_at_unix = 5;
+  int64 completed_at_unix = 6;
+}
+
+message InspectAppDeployment {
+  string deployment_id = 1;
+  string request_id = 2;
+}
+
+message AppInspectionResult {
+  string deployment_id = 1;
+  string request_id = 2;
+  bool ok = 3;
+  string error = 4;
+  repeated AppContainerState containers = 5;
 }

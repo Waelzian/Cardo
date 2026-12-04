@@ -12,6 +12,8 @@ import "./TopBar.css";
 
 const titles: Record<string, { section: MessageKey; page: MessageKey }> = {
   "/overview": { section: "nav.product", page: "nav.overview" },
+  "/apps": { section: "nav.appStore", page: "nav.apps" },
+  "/apps/deployments": { section: "nav.appStore", page: "nav.appDeployments" },
   "/gateway/registry": { section: "nav.gateway", page: "nav.gatewayRegistry" },
   "/gateway/environments": { section: "nav.gateway", page: "nav.gatewayEnvironments" },
   "/gateway/applications": { section: "nav.gateway", page: "nav.gatewayApplications" },
@@ -43,7 +45,12 @@ export function TopBar() {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
-  const crumb = titles[pathname] ?? { section: "nav.product", page: "notFound.title" };
+  const crumb = titles[pathname]
+    ?? (pathname.startsWith("/apps/deployments")
+      ? { section: "nav.appStore" as const, page: "nav.appDeployments" as const }
+      : pathname.startsWith("/apps/packages")
+        ? { section: "nav.appStore" as const, page: "nav.apps" as const }
+        : { section: "nav.product" as const, page: "notFound.title" as const });
   const canSearch = !user?.breakGlass && hasPermission(user, "users.read");
   const isGateway = pathname.startsWith("/gateway");
 

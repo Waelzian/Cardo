@@ -40,7 +40,11 @@ type Config struct {
 	ReportIntervalSeconds int `json:"reportIntervalSeconds,omitempty"`
 	// 服务器角色的文件根目录白名单；为空时拒绝一切文件访问。
 	FilesRoots []string `json:"filesRoots,omitempty"`
-	Executor   Executor `json:"executor"`
+	// 服务器角色的 Docker Engine API 地址；为空时使用 DOCKER_HOST 或平台默认 socket。
+	DockerHost string `json:"dockerHost,omitempty"`
+	// 应用文件受控根目录；必须与 daemon 可见路径一致（Agent 在容器内运行时需挂同一主机目录）。
+	AppDataRoot string `json:"appDataRoot,omitempty"`
+	Executor    Executor `json:"executor"`
 }
 
 func (c *Config) IsServer() bool {
@@ -102,6 +106,26 @@ func Load(path string) (*Config, error) {
 
 	if raw := os.Getenv("CARDO_FILES_ROOTS"); raw != "" {
 		cfg.FilesRoots = filepath.SplitList(raw)
+	}
+
+	if raw := os.Getenv("CARDO_DOCKER_HOST"); raw != "" {
+		cfg.DockerHost = raw
+	}
+
+	if raw := os.Getenv("CARDO_APP_DATA_ROOT"); raw != "" {
+		cfg.AppDataRoot = raw
+	}
+
+	if cfg.IsServer() && cfg.AppDataRoot == "" {
+		if runtime.GOOS == "windows" {
+			base := os.Getenv("ProgramData")
+			if base == "" {
+				base = filepath.Join(os.Getenv("SystemDrive") + `\`, "ProgramData")
+			}
+			cfg.AppDataRoot = filepath.Join(base, "Cardo", "apps")
+		} else {
+			cfg.AppDataRoot = "/var/lib/cardo/apps"
+		}
 	}
 
 	cfg.ReportIntervalSeconds = clampInt(cfg.ReportIntervalSeconds, 5, 60)

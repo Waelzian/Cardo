@@ -1,0 +1,12 @@
+services:
+  whoami:
+    image: traefik/whoami:v1.11.0
+    environment:
+      WHOAMI_NAME: compose-demo
+    ports:
+      - "18081:80"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.2"
+          memory: 64M
