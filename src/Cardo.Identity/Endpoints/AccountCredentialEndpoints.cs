@@ -17,8 +17,9 @@ public static class AccountCredentialEndpoints
 {
     public static void MapAccountCredentialEndpoints(this IEndpointRouteBuilder app)
     {
+        // 门户用会话；控制面 BFF 用首方面板令牌，二者都映射到同一个 IdP 会话。
         var group = app.MapGroup("/api/account")
-            .RequireAuthorization(CardoDefaults.AccountSessionPolicy);
+            .RequireAuthorization(CardoDefaults.AccountPanelPolicy);
 
         group.MapGet("/step-up/methods", GetStepUpMethodsAsync);
         group.MapPost("/step-up/passkey/begin", BeginStepUpPasskeyAsync);

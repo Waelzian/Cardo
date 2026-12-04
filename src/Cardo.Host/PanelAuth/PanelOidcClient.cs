@@ -82,8 +82,33 @@ public sealed class PanelOidcClient(
             query["prompt"] = "login";
             query["max_age"] = "0";
         }
+        else if (state.SelectAccount)
+        {
+            query["prompt"] = "select_account";
+        }
 
         return _issuer + "/connect/authorize" + QueryString.Create(query);
+    }
+
+    /// <summary>登录前探测 IdP；失败时回到登录页，保留紧急登录入口。</summary>
+    public async Task<bool> IsReachableAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(2));
+            using var request = new HttpRequestMessage(HttpMethod.Get, _issuer + "/health");
+            using var response = await http.SendAsync(request, timeout.Token);
+            return response.IsSuccessStatusCode;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (HttpRequestException)
+        {
+            return false;
+        }
     }
 
     public string BuildEndSessionUrl(string? idTokenHint)
@@ -140,7 +165,7 @@ public sealed class PanelOidcClient(
         };
         AddClientAuthentication(request);
 
-        using var response = await http.SendAsync(request, cancellationToken);
+        using var response = await SendAsync(request, cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
 
         if (!response.IsSuccessStatusCode)
@@ -238,7 +263,7 @@ public sealed class PanelOidcClient(
         };
         AddClientAuthentication(request);
 
-        using var response = await http.SendAsync(request, cancellationToken);
+        using var response = await SendAsync(request, cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
 
         if (!response.IsSuccessStatusCode)
@@ -287,6 +312,31 @@ public sealed class PanelOidcClient(
         request.Headers.Authorization = new AuthenticationHeaderValue("Basic", credentials);
     }
 
+    /// <summary>IdP 不可达或超时统一转 503，避免面板会话查询挂到 HttpClient 默认超时。</summary>
+    private async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await http.SendAsync(request, cancellationToken);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new BusinessErrorException(
+                StatusCodes.Status503ServiceUnavailable,
+                "idp_unavailable",
+                "身份服务暂不可用。");
+        }
+        catch (HttpRequestException)
+        {
+            throw new BusinessErrorException(
+                StatusCodes.Status503ServiceUnavailable,
+                "idp_unavailable",
+                "身份服务暂不可用。");
+        }
+    }
+
     private async Task<IReadOnlyList<SecurityKey>> GetSigningKeysAsync(CancellationToken cancellationToken)
     {
         if (cache.TryGetValue(JwksCacheKey, out IReadOnlyList<SecurityKey>? cached) && cached is not null)
@@ -294,7 +344,26 @@ public sealed class PanelOidcClient(
             return cached;
         }
 
-        var json = await http.GetStringAsync(_issuer + "/connect/jwks", cancellationToken);
+        string json;
+        try
+        {
+            json = await http.GetStringAsync(_issuer + "/connect/jwks", cancellationToken);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new BusinessErrorException(
+                StatusCodes.Status503ServiceUnavailable,
+                "idp_unavailable",
+                "身份服务暂不可用。");
+        }
+        catch (HttpRequestException)
+        {
+            throw new BusinessErrorException(
+                StatusCodes.Status503ServiceUnavailable,
+                "idp_unavailable",
+                "身份服务暂不可用。");
+        }
+
         var keys = new JsonWebKeySet(json).GetSigningKeys().ToList();
         cache.Set(JwksCacheKey, keys, JwksCacheLifetime);
         return keys;

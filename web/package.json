@@ -4,9 +4,14 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit -p tsconfig.json && vite build",
-    "preview": "vite preview",
+    "dev": "vite --config vite.panel.config.ts",
+    "dev:panel": "vite --config vite.panel.config.ts",
+    "dev:portal": "vite --config vite.portal.config.ts",
+    "build": "tsc --noEmit -p tsconfig.json && vite build --config vite.panel.config.ts && vite build --config vite.portal.config.ts",
+    "build:panel": "vite build --config vite.panel.config.ts",
+    "build:portal": "vite build --config vite.portal.config.ts",
+    "preview:panel": "vite preview --config vite.panel.config.ts",
+    "preview:portal": "vite preview --config vite.portal.config.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {

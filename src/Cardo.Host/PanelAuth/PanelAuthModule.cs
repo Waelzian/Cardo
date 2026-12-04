@@ -31,8 +31,9 @@ public static class PanelAuthModule
         services.AddScoped<IResourceCatalog, IdpResourceCatalog>();
         services.AddScoped<IAuthorizationHandler, PanelSensitiveOperationAuthorizationHandler>();
 
-        services.AddHttpClient<PanelOidcClient>();
-        services.AddHttpClient<IdpProxyClient>();
+        // 会话校验不应被 IdP 的默认 HttpClient 超时拖住；超时由 SendAsync 转 503。
+        services.AddHttpClient<PanelOidcClient>(client => client.Timeout = TimeSpan.FromSeconds(5));
+        services.AddHttpClient<IdpProxyClient>(client => client.Timeout = TimeSpan.FromSeconds(30));
         services.AddHostedService<PanelSessionCleanupService>();
 
         return services;

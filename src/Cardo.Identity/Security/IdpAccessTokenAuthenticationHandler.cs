@@ -26,7 +26,8 @@ public sealed class IdpAccessTokenAuthenticationHandler(
     ClientStore clients,
     UserService users,
     PermissionService permissions,
-    IdpSettingsStore settings)
+    IdpSettingsStore settings,
+    SessionStore sessions)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -68,6 +69,17 @@ public sealed class IdpAccessTokenAuthenticationHandler(
             return AuthenticateResult.Fail("invalid_token");
         }
 
+        // 用户令牌与 IdP 会话一一对应；BFF 用该 sid 执行 Step-up 等账户操作。
+        SessionRecord? session = null;
+        if (record.Sid is { } sid)
+        {
+            session = await sessions.FindActiveAsync(sid, cancellationToken);
+            if (session is null)
+            {
+                return AuthenticateResult.Fail("session_invalid");
+            }
+        }
+
         var scopes = TokenIssuer.SplitScopes(record.Scope);
         var claims = new List<Claim>
         {
@@ -76,6 +88,24 @@ public sealed class IdpAccessTokenAuthenticationHandler(
             new("display_name", user.DisplayName),
             new(CardoDefaults.ClientIdClaim, client.ClientId),
         };
+
+        if (session is not null)
+        {
+            claims.Add(new Claim(CardoDefaults.SessionIdClaim, session.Sid.ToString()));
+            claims.Add(new Claim(CardoDefaults.SessionHandleClaim, session.Handle.ToString()));
+            claims.Add(new Claim(CardoDefaults.AuthMethodClaim, session.AuthMethod));
+
+            if (session.ElevatedAt is { } elevatedAt)
+            {
+                claims.Add(new Claim(CardoDefaults.ElevatedAtClaim, elevatedAt.ToUnixTimeSeconds().ToString()));
+                claims.Add(new Claim(CardoDefaults.ElevatedMethodClaim, session.ElevatedMethod ?? string.Empty));
+            }
+
+            foreach (var amr in session.Amr)
+            {
+                claims.Add(new Claim("amr", amr));
+            }
+        }
 
         foreach (var scope in scopes)
         {
@@ -90,6 +120,7 @@ public sealed class IdpAccessTokenAuthenticationHandler(
         // 只有首方面板令牌携带权限；其他 OIDC 客户端即使拿到合法令牌也无法调用管理面。
         if (scopes.Contains(CardoScopes.Panel, StringComparer.Ordinal))
         {
+            claims.Add(new Claim(CardoDefaults.PanelTokenClaim, "true"));
             var permissionSnapshot = await permissions.GetAsync(user.Id, cancellationToken);
 
             foreach (var permission in permissionSnapshot.Permissions)

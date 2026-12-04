@@ -20,6 +20,15 @@ public sealed class PanelAuthenticationHandler(
 {
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
+        // 文档路由与公开接口不触发面板会话校验：IdP 故障时仍要能加载 SPA 与初始化页。
+        var path = Context.Request.Path;
+        if (!path.StartsWithSegments("/api")
+            || path.StartsWithSegments("/api/setup")
+            || path.StartsWithSegments("/api/public"))
+        {
+            return AuthenticateResult.NoResult();
+        }
+
         var sid = Context.Request.Cookies[CardoDefaults.PanelCookieName];
         if (string.IsNullOrWhiteSpace(sid))
         {

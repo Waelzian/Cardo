@@ -56,6 +56,12 @@ public static class CardoDefaults
     /// <summary>账户 API：只接受浏览器会话，用于密码、邮箱与授权管理。</summary>
     public const string AccountSessionPolicy = "Cardo.AccountSession";
 
+    /// <summary>账户凭据 API：浏览器会话或首方面板令牌（BFF 转发 Step-up/TOTP 绑定）。</summary>
+    public const string AccountPanelPolicy = "Cardo.AccountPanel";
+
+    /// <summary>带 <c>cardo.panel</c> scope 的首方面板 access token 标记。</summary>
+    public const string PanelTokenClaim = "cardo:panel_token";
+
     /// <summary>敏感操作策略。级别由端点元数据 <c>SensitiveOperationMetadata</c> 决定。</summary>
     public const string SensitivePolicy = "Cardo.Sensitive";
 

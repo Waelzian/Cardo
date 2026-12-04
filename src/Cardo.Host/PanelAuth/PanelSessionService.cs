@@ -244,6 +244,10 @@ public sealed class PanelSessionService(
         return session is null ? null : protector.Unprotect(session.IdTokenProtected);
     }
 
+    /// <summary>退出审计用：不依赖 IdP，直接读本地面板会话的账号名。</summary>
+    public async Task<string?> GetUserNameAsync(string sid, CancellationToken cancellationToken)
+        => (await store.FindActiveAsync(sid, cancellationToken))?.UserName;
+
     private async Task<PanelSession?> RefreshAsync(
         PanelSession session,
         CancellationToken cancellationToken)

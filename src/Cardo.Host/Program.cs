@@ -269,7 +269,7 @@ static PhysicalFileProvider? ResolveWebRoot(WebApplication app)
     }
 
     var devPath = Path.GetFullPath(
-        Path.Combine(app.Environment.ContentRootPath, "..", "..", "web", "dist"));
+        Path.Combine(app.Environment.ContentRootPath, "..", "..", "web", "dist", "panel"));
     return Directory.Exists(devPath) ? new PhysicalFileProvider(devPath) : null;
 }
 

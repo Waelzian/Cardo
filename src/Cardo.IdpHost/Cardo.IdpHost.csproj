@@ -7,4 +7,15 @@
     <ProjectReference Include="..\Cardo.Shared\Cardo.Shared.csproj" />
   </ItemGroup>
 
+  <!-- dotnet publish 只带门户构建；开发时直接读取 web/dist/portal。 -->
+  <Target Name="CopyPortalDistToPublish" AfterTargets="ComputeFilesToPublish"
+          Condition="Exists('$(MSBuildThisFileDirectory)..\..\web\dist\portal\index.html')">
+    <ItemGroup>
+      <_CardoPortalDist Include="$(MSBuildThisFileDirectory)..\..\web\dist\portal\**\*" />
+      <ResolvedFileToPublish Include="@(_CardoPortalDist)"
+                             RelativePath="wwwroot\%(RecursiveDir)%(Filename)%(Extension)"
+                             CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
 </Project>

@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using System.Threading.RateLimiting;
 using Cardo.Shared;
-using Microsoft.AspNetCore.RateLimiting;
 
 namespace Cardo.Platform.Http;
 

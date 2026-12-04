@@ -1,0 +1,29 @@
+.panel-login-actions {
+  display: grid;
+  margin-block-start: var(--f-space-8);
+}
+
+.panel-login-breakglass {
+  margin-block-start: var(--f-space-8);
+  border-block-start: 1px solid var(--f-line);
+  padding-block-start: var(--f-space-4);
+  color: var(--f-muted);
+}
+
+.panel-login-breakglass > summary {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--f-control);
+  color: var(--f-ink);
+  cursor: pointer;
+  font-size: var(--f-text-dense);
+}
+
+.panel-login-breakglass > summary:focus-visible {
+  outline: 2px solid var(--f-accent);
+  outline-offset: 2px;
+}
+
+.panel-login-breakglass .f-stack {
+  margin-block-start: var(--f-space-4);
+}

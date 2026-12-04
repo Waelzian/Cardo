@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using Cardo.Shared.Abstractions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 
@@ -23,7 +24,7 @@ public sealed class IdpProxyClient(
     {
         using var request = CreateRequest(method, pathAndQuery, content, source);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        return await SendAsync(request, cancellationToken);
     }
 
     public async Task<HttpResponseMessage> SendServiceAsync(
@@ -35,7 +36,28 @@ public sealed class IdpProxyClient(
     {
         using var request = CreateRequest(method, pathAndQuery, content, source);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.InternalApiToken);
-        return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        return await SendAsync(request, cancellationToken);
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await http.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new BusinessErrorException(503, "idp_unavailable", "身份服务暂不可用。");
+        }
+        catch (HttpRequestException)
+        {
+            throw new BusinessErrorException(503, "idp_unavailable", "身份服务暂不可用。");
+        }
     }
 
     private HttpRequestMessage CreateRequest(

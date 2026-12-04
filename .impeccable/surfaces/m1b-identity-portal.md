@@ -1,8 +1,8 @@
 ---
 version: 1
 slug: "m1b-identity-portal"
-primary_target: "web/src/pages/identity"
-related_targets: ["web/src/pages/identity/users/UsersPage.tsx", "web/src/pages/portal", "web/src/pages/portal/LoginPage.tsx", "web/src/pages/portal/SelectAccountPage.tsx", "web/src/pages/portal/ConsentPage.tsx", "web/src/pages/account/AccountLayout.tsx", "web/src/pages/setup/SetupPage.tsx", "web/src/pages/NotFoundPage.tsx"]
+primary_target: "web/src/panel/pages/identity"
+related_targets: ["web/src/panel/pages/identity/users/UsersPage.tsx", "web/src/panel/pages/auth/PanelLoginPage.tsx", "web/src/panel/pages/settings/PlatformSettingsPage.tsx", "web/src/portal/pages", "web/src/portal/pages/LoginPage.tsx", "web/src/portal/pages/SelectAccountPage.tsx", "web/src/portal/pages/ConsentPage.tsx", "web/src/portal/pages/account/AccountLayout.tsx", "web/src/panel/pages/setup/SetupPage.tsx", "web/src/panel/pages/NotFoundPage.tsx", "web/src/portal/pages/NotFoundPage.tsx"]
 ---
 
 # M2.8 方向契约 — 身份、门户与账户

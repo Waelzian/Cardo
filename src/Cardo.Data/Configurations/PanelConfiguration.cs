@@ -27,9 +27,11 @@ public sealed class BreakGlassCredentialConfiguration : IEntityTypeConfiguration
 {
     public void Configure(EntityTypeBuilder<BreakGlassCredential> entity)
     {
-        entity.ToTable("break_glass_credentials", "control");
+        entity.ToTable(
+            "break_glass_credentials",
+            "control",
+            table => table.HasCheckConstraint("ck_break_glass_singleton", "id = 1"));
         entity.HasKey(x => x.Id);
         entity.Property(x => x.PasswordHash).IsRequired();
-        entity.HasCheckConstraint("ck_break_glass_singleton", "id = 1");
     }
 }

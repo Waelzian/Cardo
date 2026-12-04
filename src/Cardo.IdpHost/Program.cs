@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
 using Npgsql;
 
@@ -87,6 +88,15 @@ builder.Services.AddAuthorization(options =>
         .AddAuthenticationSchemes(CardoDefaults.SessionScheme, CardoDefaults.IdpAccessTokenScheme)
         .RequireAuthenticatedUser());
 
+    // 账户凭据（Step-up、TOTP 绑定）接受浏览器会话，或 BFF 转发的首方面板令牌。
+    // 普通业务 access token 没有面板标记，不能借此改动用户凭据。
+    options.AddPolicy(CardoDefaults.AccountPanelPolicy, policy => policy
+        .AddAuthenticationSchemes(CardoDefaults.SessionScheme, CardoDefaults.IdpAccessTokenScheme)
+        .RequireAuthenticatedUser()
+        .RequireAssertion(context =>
+            context.User.HasClaim(CardoDefaults.PanelTokenClaim, "true")
+            || !context.User.HasClaim(claim => claim.Type == CardoDefaults.ClientIdClaim)));
+
     options.AddPolicy(CardoDefaults.SensitivePolicy, policy => policy
         .AddAuthenticationSchemes(CardoDefaults.SessionScheme, CardoDefaults.IdpAccessTokenScheme)
         .RequireAuthenticatedUser()
@@ -104,6 +114,7 @@ builder.Services.AddAuthorization(options =>
 });
 
 var app = builder.Build();
+var portalRoot = ResolvePortalRoot(app);
 
 var idpOptions = app.Services.GetRequiredService<IOptions<IdpOptions>>().Value;
 idpOptions.NormalizedIssuer();
@@ -129,6 +140,13 @@ if (useForwardedHeaders)
 
 app.UseMiddleware<BusinessErrorMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>();
+
+if (portalRoot is not null)
+{
+    app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = portalRoot });
+    app.UseStaticFiles(new StaticFileOptions { FileProvider = portalRoot });
+}
+
 app.UseMiddleware<ApiNoStoreMiddleware>();
 app.UseMiddleware<IdpRequestGuardMiddleware>();
 app.UseCors();
@@ -152,7 +170,73 @@ app.Map("/api/{**rest}", () => Results.Json(
     new { code = "not_found", message = "接口不存在。" },
     statusCode: StatusCodes.Status404NotFound));
 
+// 门户只在 IdP origin 提供；未知路径不返回 SPA 外壳，避免掩盖错误的 OIDC 地址。
+if (portalRoot is not null)
+{
+    var indexFile = portalRoot.GetFileInfo("index.html");
+    app.MapFallback(async context =>
+    {
+        var path = context.Request.Path.Value ?? string.Empty;
+
+        if (!IsPortalPath(path)
+            || path.StartsWith("/assets/", StringComparison.OrdinalIgnoreCase)
+            || Path.HasExtension(path))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        context.Response.ContentType = "text/html; charset=utf-8";
+        await context.Response.SendFileAsync(indexFile);
+    });
+}
+
 app.Run();
+
+static PhysicalFileProvider? ResolvePortalRoot(WebApplication app)
+{
+    var configured = app.Configuration["Web:PortalDistPath"];
+    if (!string.IsNullOrWhiteSpace(configured))
+    {
+        var configuredPath = Path.GetFullPath(configured);
+        return Directory.Exists(configuredPath) ? new PhysicalFileProvider(configuredPath) : null;
+    }
+
+    // dotnet publish 把门户构建复制到 wwwroot；dotnet run 读取仓库构建产物。
+    var webRoot = app.Environment.WebRootPath;
+    if (!string.IsNullOrWhiteSpace(webRoot) && File.Exists(Path.Combine(webRoot, "index.html")))
+    {
+        return new PhysicalFileProvider(webRoot);
+    }
+
+    var devPath = Path.GetFullPath(
+        Path.Combine(app.Environment.ContentRootPath, "..", "..", "web", "dist", "portal"));
+    return Directory.Exists(devPath) ? new PhysicalFileProvider(devPath) : null;
+}
+
+static bool IsPortalPath(string path)
+{
+    if (path is "" or "/")
+    {
+        return true;
+    }
+
+    string[] prefixes =
+    [
+        "/login",
+        "/select-account",
+        "/consent",
+        "/device",
+        "/register",
+        "/verify-email",
+        "/invite",
+        "/account",
+    ];
+
+    return prefixes.Any(prefix =>
+        path.Equals(prefix, StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase));
+}
 
 static int ParsePort(string? value, int fallback, string key)
 {

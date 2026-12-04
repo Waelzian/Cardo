@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Cardo.Platform;
-using Cardo.Platform;
 using Cardo.Shared;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -42,8 +41,19 @@ public static class PanelAuthEndpoints
         bool? stepUp)
     {
         var target = SafeReturnUrl(returnUrl);
+        var selectAccount = string.Equals(
+            context.Request.Query["switch"].ToString(),
+            "1",
+            StringComparison.Ordinal);
 
-        if (stepUp != true)
+        // IdP 不可用时先回登录页，让紧急登录仍然可达；也避免会话校验抛出 503。
+        if (!await oidc.IsReachableAsync(context.RequestAborted))
+        {
+            return Results.Redirect(
+                $"/login?error=idp_unavailable&returnUrl={Uri.EscapeDataString(target)}");
+        }
+
+        if (stepUp != true && !selectAccount)
         {
             var existing = context.Request.Cookies[CardoDefaults.PanelCookieName];
             if (!string.IsNullOrWhiteSpace(existing)
@@ -53,7 +63,7 @@ public static class PanelAuthEndpoints
             }
         }
 
-        var state = PanelOidcStateProtector.Create(target, stepUp == true);
+        var state = PanelOidcStateProtector.Create(target, stepUp == true, selectAccount);
         SetStateCookie(context, stateProtector.Protect(state));
         return Results.Redirect(oidc.BuildAuthorizeUrl(state));
     }
@@ -130,13 +140,15 @@ public static class PanelAuthEndpoints
 
         if (!string.IsNullOrWhiteSpace(sid))
         {
+            // 文档路由不触发面板认证，退出审计直接读本地会话，避免丢失操作者。
+            var userName = await sessions.GetUserNameAsync(sid, context.RequestAborted);
             idTokenHint = await sessions.GetIdTokenHintAsync(sid, context.RequestAborted);
             await sessions.RevokeAsync(sid, context.RequestAborted);
 
             await audit.WriteAsync(
                 "panel.logout",
                 null,
-                context.User.Identity?.Name,
+                userName,
                 "panel_session",
                 sid,
                 null,

@@ -62,13 +62,14 @@ public sealed class PanelOidcStateProtector(IDataProtectionProvider provider)
         }
     }
 
-    public static PanelOidcState Create(string returnUrl, bool stepUp)
+    public static PanelOidcState Create(string returnUrl, bool stepUp, bool selectAccount)
         => new(
             State: Base64Url(RandomNumberGenerator.GetBytes(24)),
             Nonce: Base64Url(RandomNumberGenerator.GetBytes(24)),
             CodeVerifier: Base64Url(RandomNumberGenerator.GetBytes(32)),
             ReturnUrl: returnUrl,
             StepUp: stepUp,
+            SelectAccount: selectAccount,
             ExpiresAt: DateTimeOffset.UtcNow.Add(Lifetime));
 
     public static string Challenge(string verifier)
@@ -84,4 +85,5 @@ public sealed record PanelOidcState(
     string CodeVerifier,
     string ReturnUrl,
     bool StepUp,
+    bool SelectAccount,
     DateTimeOffset ExpiresAt);

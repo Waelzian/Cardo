@@ -1,6 +1,6 @@
 # Phase 1 后端契约：IdP 独立服务
 
-> 状态：2026-12-04 确认执行。本文件是 Phase 1 后端的实现与验收口径；前端改版不在本轮范围，前端方案待后端完备后单独确认。
+> 状态：2026-12-04 确认执行，后端已实施并通过 `tools/refactor-phase1-accept.ps1`。前端拆分见[Phase 1b 前端契约](重构-Phase1b-前端契约.md)。
 > 目标架构见[平台架构](平台架构.md)与 [ADR-0045](adr/0045-infrastructure-platform-and-three-plane-architecture.md)。
 
 ## 1. 范围
