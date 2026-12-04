@@ -51,6 +51,12 @@ public sealed class DeploymentOfflineService(
 
         try
         {
+            if (deployment.Kind == GatewayKinds.External)
+            {
+                await DeregisterExternalAsync(deployment, actor, cancellationToken);
+                return;
+            }
+
             using var heartbeatSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var control = new ReleaseControl();
             var heartbeat = HeartbeatAsync(id, owner, control, heartbeatSource.Token);
@@ -158,6 +164,67 @@ public sealed class DeploymentOfflineService(
         {
             await leases.ReleaseAsync(id, owner, CancellationToken.None);
         }
+    }
+
+    /// <summary>
+    /// 外部网关注销：只移除 Cardo 注册，不读取凭据、不访问 Admin API、不删除数据面资源。
+    /// 运营方保留 APISIX 上的配置并自行清理。
+    /// </summary>
+    private async Task DeregisterExternalAsync(
+        GatewayDeployment deployment,
+        Actor actor,
+        CancellationToken cancellationToken)
+    {
+        var now = clock.UtcNow;
+
+        foreach (var report in await db.DriftReports
+                     .Where(x => x.DeploymentId == deployment.Id && x.Status == DriftReportStatuses.Open)
+                     .ToListAsync(cancellationToken))
+        {
+            report.Status = DriftReportStatuses.Resolved;
+            report.ResolvedAt = now;
+        }
+
+        var agents = await db.GatewayAgents
+            .Where(x => x.DeploymentId == deployment.Id && x.Status == GatewayAgentStatuses.Active)
+            .ToListAsync(cancellationToken);
+
+        foreach (var agent in agents)
+        {
+            agent.Status = GatewayAgentStatuses.Revoked;
+            agent.RevokedAt = now;
+            agent.UpdatedAt = now;
+        }
+
+        var agentIds = agents.Select(x => x.Id).ToList();
+
+        if (agentIds.Count > 0)
+        {
+            foreach (var command in await db.GatewayAgentCommands
+                         .Where(x => agentIds.Contains(x.AgentId)
+                                     && (x.Status == AgentCommandStatuses.Queued
+                                         || x.Status == AgentCommandStatuses.Claimed))
+                         .ToListAsync(cancellationToken))
+            {
+                command.Status = AgentCommandStatuses.Canceled;
+                command.FinishedAt = now;
+            }
+        }
+
+        deployment.DeletedAt = now;
+        deployment.UpdatedAt = now;
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        await audit.WriteAsync(
+            "gateway.deployment.deregistered",
+            actor.Id,
+            actor.Name,
+            "gateway_deployment",
+            deployment.Id.ToString(),
+            JsonSerializer.Serialize(new { kind = GatewayKinds.External }),
+            actor.IpAddress,
+            cancellationToken);
     }
 
     private async Task HeartbeatAsync(

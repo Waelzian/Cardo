@@ -2,9 +2,9 @@
 
 本文件是本项目的强制约束，优先于默认行为。所有参与本项目的 Agent 和开发者都必须遵守。
 
-> 2026-11-21 项目重构：产品定位与控制面板架构以 `docs/控制面板-方案.md` 与 `docs/adr/0011`–`0020` 为准。本文中旧阶段、旧模块名（Gateway/Management）、YARP 数据面与旧 UI 规则仅适用于已迁至 `D:\tmp\mc609-legacy-2026-11-21` 的历史代码；新技术栈以新方案为准（APISIX 数据面、Go 服务器代理）。新增目录或分层时在 `docs/控制面板-方案.md` 登记。
->
 > 2026-12-04 重新定位：Cardo 是**基础设施纳管平台**（Node + App Store），目标架构以 `docs/平台架构.md` 与 `docs/adr/0045-infrastructure-platform-and-three-plane-architecture.md` 为准。旧的“控制面板 = IdP/网关/服务器三模块”、`ControlPanel` 编排层与“黑白铰链”视觉描述在重构完成前只用于理解现有代码；`IdentityEdge`/`forward-auth` 热路径已于 Phase 2 删除。新代码按目标架构分层，新增目录/分层在 `docs/平台架构.md` 登记。重构期间新旧分层并存：现有代码按第 8 节，新增代码按 `docs/平台架构.md` 第 4 节，不要混用命名。
+>
+> 2026-12-04 文档收口：重构前的《控制面板-方案》、M3 历史审计与 `archive/` 归档已删除；原文见 git 历史。现行文档索引见 `docs/README.md`。旧阶段、旧模块名（Gateway/Management）、YARP 数据面与旧 UI 规则仅适用于已迁至 `D:\tmp\mc609-legacy-2026-11-21` 的历史代码。
 
 ## 1. 先找现成方案
 

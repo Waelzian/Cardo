@@ -1,0 +1,44 @@
+.registry-toolbar { flex-wrap: nowrap; }
+.registry-toolbar .f-control:first-child { flex: 1 1 14rem; max-inline-size: 30rem; }
+.registry-toolbar .f-control { flex: 0 1 12rem; }
+.registry-toolbar .identity-toolbar-count { flex: none; }
+
+@media (max-width: 900px) {
+  .registry-toolbar { flex-wrap: wrap; }
+  .registry-toolbar .f-control { flex-basis: calc(50% - var(--f-space-3)); }
+  .registry-toolbar .f-control:first-child { flex-basis: 100%; }
+  .registry-toolbar .identity-toolbar-count { order: 3; }
+}
+
+.registry-kind {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 24px;
+  padding-inline: var(--f-space-2);
+  border: 1px solid var(--f-edge);
+  color: var(--f-ink);
+  font-size: var(--f-text-caption);
+  white-space: nowrap;
+}
+
+.registry-table-note {
+  display: block;
+  color: var(--f-muted);
+  font-size: var(--f-text-caption);
+}
+
+.registry-detail-notice {
+  margin-block: 0 var(--f-space-6);
+  padding: var(--f-space-3) var(--f-space-4);
+  border: 1px solid var(--f-line);
+  background: var(--f-bg);
+  color: var(--f-muted);
+}
+
+.registry-capability-state {
+  color: var(--f-muted);
+}
+
+.registry-capability-state--on {
+  color: var(--f-ink);
+}

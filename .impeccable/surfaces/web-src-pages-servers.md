@@ -7,7 +7,7 @@ related_targets: ["web/src/components/shell/Rail.tsx", "web/src/pages/overview/O
 
 # M3 方向契约 — 服务器
 
-> 沿用 M2.8 已确认的「聚焦操作」设计系统（`docs/UI重构方案.md`）；功能范围见 `docs/控制面板-方案.md` §6/§10 与 M3 方案。
+> 沿用「聚焦操作」设计系统（`docs/UI重构方案.md`）；功能范围见 `docs/平台架构.md` §7 与 `docs/M3-设计.md`。
 
 ## 范围与任务
 

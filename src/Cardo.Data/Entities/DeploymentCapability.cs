@@ -10,6 +10,9 @@ public sealed class DeploymentCapability
 
     public string? ApisixVersion { get; set; }
 
+    /// <summary>最近一次成功探测的 HTTP 插件清单是否包含 cardo-auth；null 表示未探测。</summary>
+    public bool? CardoAuthPresent { get; set; }
+
     /// <summary>HTTP 插件名数组（JSON）。</summary>
     public string HttpPlugins { get; set; } = "[]";
 

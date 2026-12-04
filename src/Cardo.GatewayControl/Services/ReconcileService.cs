@@ -56,6 +56,7 @@ public sealed class ReconcileService(
         CancellationToken cancellationToken)
     {
         var deployment = await deployments.FindAsync(deploymentId, cancellationToken);
+        GatewayCapabilityPolicy.Ensure(deployment, GatewayOperation.Reconcile);
 
         if (deployment.TargetReleaseId is not { } targetReleaseId)
         {

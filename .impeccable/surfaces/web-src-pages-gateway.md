@@ -1,8 +1,8 @@
 ---
 version: 1
 slug: "web-src-pages-gateway"
-primary_target: "web/src/pages/gateway"
-related_targets: ["web/src/components/shell/DeploymentScopeSelect.tsx", "web/src/pages/gateway/routes/RoutesPage.tsx", "web/src/pages/gateway/releases/ReleasesPage.tsx"]
+primary_target: "web/src/panel/pages/gateway"
+related_targets: ["web/src/panel/components/shell/DeploymentScopeSelect.tsx", "web/src/panel/pages/gateway/registry/RegistryPage.tsx", "web/src/panel/pages/gateway/environments/EnvironmentsPage.tsx", "web/src/panel/pages/gateway/drift/DriftPage.tsx"]
 ---
 
 # M2.8 方向契约 — 网关
@@ -26,3 +26,7 @@ FIRST VIEWPORT: 壳保留模块、面包屑和环境／部署。索引展示工�
 FORM: 聚焦操作；第二轮对照，挑战者 digital-design-canon-metro-typographic-tiles；seed:8ca1f302828b3a6b。负责人选择「聚焦操作」。
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance.
+
+## Registry extension（2026-12-05）
+
+新增 `/gateway/registry` 跨环境注册表，是定位与核对面，不是第二套操作台：顶部四格摘要、单行环境/类型/健康筛选、密排表格；类型只用文字标签，不新增颜色语义；能力用文字矩阵（允许 / 仅报告 / 运营方管理 / 未开启），外部网关注销、插件、证书与收敛的禁用态用一句说明替代可点按钮；详情沿用 `WorkspaceHeading` + `WorkspaceSection`，主操作是“修改注册信息”，其余动作回到实例页。空、错误、加载与窄屏都保留筛选和当前上下文；返回列表恢复滚动位置与焦点。跨环境页隐藏顶部环境/实例选择器，筛选属于页面自身。

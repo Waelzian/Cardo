@@ -9,6 +9,7 @@ export { panelAuthApi } from "./panelAuth";
 export {
   environmentsApi,
   deploymentsApi,
+  registryApi,
   applicationsApi,
   routesApi,
   clustersApi,

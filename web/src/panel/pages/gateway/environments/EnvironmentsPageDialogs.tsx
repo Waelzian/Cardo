@@ -128,11 +128,19 @@ export function EnvironmentsPageDialogs({
         <ConfirmDialog
           title={confirm.kind === "environment"
             ? t("gateway.environments.tabEnvironments")
-            : t("gateway.environments.offline")}
+            : t(confirm.target.kind === "external"
+              ? "gateway.environments.deregister"
+              : "gateway.environments.offline")}
           message={t(confirm.kind === "environment"
             ? "gateway.environments.deleteEnvConfirm"
-            : "gateway.environments.offlineConfirm")}
-          confirmLabel={confirm.kind === "offline" ? t("gateway.environments.offline") : undefined}
+            : confirm.target.kind === "external"
+              ? "gateway.environments.deregisterConfirm"
+              : "gateway.environments.offlineConfirm")}
+          confirmLabel={confirm.kind === "offline"
+            ? t(confirm.target.kind === "external"
+              ? "gateway.environments.deregister"
+              : "gateway.environments.offline")
+            : undefined}
           busy={confirmBusy}
           onConfirm={onConfirm}
           onClose={onConfirmClose}

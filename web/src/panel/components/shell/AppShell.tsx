@@ -11,9 +11,12 @@ export function AppShell() {
   const { pathname } = useLocation();
   const { user, unavailable, logout } = useSession();
   const { t } = useI18n();
-  const gatewayScope = pathname.startsWith("/gateway") && hasPermission(user, "gateway.read");
+  const gatewayScope = pathname.startsWith("/gateway")
+    && !pathname.startsWith("/gateway/registry")
+    && hasPermission(user, "gateway.read");
   const focusMode = pathname === "/overview"
     || pathname.startsWith("/identity")
+    || pathname === "/gateway/registry"
     || pathname === "/gateway/routes"
     || pathname === "/gateway/environments"
     || pathname === "/gateway/applications"

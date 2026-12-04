@@ -10,6 +10,7 @@ import {
   KeyRound,
   Layers,
   LayoutDashboard,
+  ListTree,
   Network,
   Puzzle,
   Route,
@@ -42,6 +43,12 @@ const overview: NavItem[] = [
 ];
 
 const gateway: NavItem[] = [
+  {
+    to: "/gateway/registry",
+    labelKey: "nav.gatewayRegistry",
+    icon: ListTree,
+    permission: "gateway.read",
+  },
   {
     to: "/gateway/environments",
     labelKey: "nav.gatewayEnvironments",

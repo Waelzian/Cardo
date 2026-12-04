@@ -49,12 +49,12 @@ Cardo 由三个运行时边界组成：**Cardo Control Plane**（管理面）、
 
 - 产品名 **Cardo（枢）**：拉丁语“铰链/主轴”，控制面板是身份、流量与服务器的中轴。
 - 正式 logo/字标由负责人提供，源文件在 `C:\Users\Wzl\.codex\visualizations\2026\11\21\01a1fe58-a895-7e60-9553-a00ee6922a8f\cardo-logo-assets`，应用副本在 `web/public/brand/`。
-- **视觉方向（2026-11-29 确认）**：M2.8 用「聚焦操作」替换 The Monochrome Hinge。平台使用者和门户使用者同等重要：平台让当前工作区保有操作所需上下文，门户每屏完成一件事。平台重构沿用该视觉系统，信息架构按节点/应用商店/部署/网关/身份/审计调整；方向与规格见 [M2.8 UI 重构方案](docs/UI重构方案.md)。`DESIGN.md` 仍是现任实现的迁移基线，待新系统构建并完成评审后重写。
+- **视觉方向（2026-11-29 确认）**：M2.8 用「聚焦操作」替换 The Monochrome Hinge。平台使用者和门户使用者同等重要：平台让当前工作区保有操作所需上下文，门户每屏完成一件事。平台重构沿用该视觉系统，信息架构按节点/应用商店/部署/网关/身份/审计调整；方向与规格见 [UI 设计系统与页面方向](docs/UI重构方案.md)。`DESIGN.md` 仍是现任实现的迁移基线，待新系统构建并完成评审后重写。
 - **Logo 约束**：正式 logo 由负责人提供，应用副本在 `web/public/brand/`；不得重绘、改色或替换字体。若新方向使用浅色底，需负责人提供深色变体，或保留深色承载面承载白色 logo。
 
 ## Evidence on Hand
 
-- 权威产品与架构文档：[docs/平台架构.md](docs/平台架构.md)（目标架构与重构基线）、[docs/控制面板-方案.md](docs/控制面板-方案.md)（重构前实现基线）、[docs/网关解耦与插件管理方案.md](docs/网关解耦与插件管理方案.md)、[docs/UI重构方案.md](docs/UI重构方案.md)；历史里程碑与审计见 [docs/archive/](docs/archive/)。
+- 权威产品与架构文档：[docs/平台架构.md](docs/平台架构.md)（目标架构与重构基线）、[docs/开发计划.md](docs/开发计划.md)、[docs/网关解耦与插件管理方案.md](docs/网关解耦与插件管理方案.md)、[docs/UI重构方案.md](docs/UI重构方案.md)；完整索引见 [docs/README.md](docs/README.md)。
 - 真实 API 与数据模型：`src/Cardo.Identity`、`src/Cardo.Host`、`src/Cardo.GatewayControl`、`src/Cardo.ServerControl`。
 - 没有现成前端、真实用户截图或生产统计数据；界面中的演示数据必须标注为合成，不能编造客户、价格、性能或合规结论。
 

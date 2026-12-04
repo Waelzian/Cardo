@@ -108,9 +108,9 @@ public static class DeploymentEndpoints
 
     private static async Task<IResult> ProbeAsync(
         Guid id,
-        DeploymentService deployments,
+        DeploymentProbeService probes,
         CancellationToken cancellationToken)
-        => Results.Ok(await deployments.ProbeAsync(id, cancellationToken));
+        => Results.Ok(await probes.ProbeAsync(id, cancellationToken));
 
     private static async Task<IResult> CloneAsync(
         Guid id,

@@ -12,6 +12,7 @@ import "./TopBar.css";
 
 const titles: Record<string, { section: MessageKey; page: MessageKey }> = {
   "/overview": { section: "nav.product", page: "nav.overview" },
+  "/gateway/registry": { section: "nav.gateway", page: "nav.gatewayRegistry" },
   "/gateway/environments": { section: "nav.gateway", page: "nav.gatewayEnvironments" },
   "/gateway/applications": { section: "nav.gateway", page: "nav.gatewayApplications" },
   "/gateway/routes": { section: "nav.gateway", page: "nav.gatewayRoutes" },

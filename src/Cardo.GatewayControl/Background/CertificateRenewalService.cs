@@ -88,6 +88,7 @@ public sealed class CertificateRenewalService(
                         && x.SystemManaged
                         && x.Deployment != null
                         && x.Deployment.DeletedAt == null
+                        && x.Deployment.CertificatePushEnabled
                         && !db.CertificateOrders.Any(o => o.CertificateId == x.Id
                             && (o.Status == CertificateOrderStatuses.Pending
                                 || o.Status == CertificateOrderStatuses.Ready

@@ -94,8 +94,13 @@ public sealed class CertificateService(
         Actor actor,
         CancellationToken cancellationToken)
     {
-        await deployments.FindAsync(deploymentId, cancellationToken);
+        var deployment = await deployments.FindAsync(deploymentId, cancellationToken);
         var values = CertificateRules.Validate(request, isCreate: true);
+
+        if (values.Source == CertificateSources.Acme)
+        {
+            GatewayCapabilityPolicy.Ensure(deployment, GatewayOperation.CertificatePush);
+        }
         await EnsureNameAvailableAsync(deploymentId, null, values.Name, cancellationToken);
         await ValidateIssuerAsync(values, cancellationToken);
 
@@ -269,6 +274,9 @@ public sealed class CertificateService(
         {
             throw BusinessErrorException.Conflict("deployment_offline", "网关实例已下线，不能续期证书。");
         }
+
+        var deployment = await deployments.FindAsync(certificate.DeploymentId, cancellationToken);
+        GatewayCapabilityPolicy.Ensure(deployment, GatewayOperation.CertificatePush);
 
         var order = await FindActiveOrderAsync(id, cancellationToken);
 

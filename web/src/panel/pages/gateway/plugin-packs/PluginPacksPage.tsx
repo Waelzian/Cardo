@@ -40,6 +40,9 @@ export function PluginPacksPage() {
   const [overrideFor, setOverrideFor] = useState<{ plugin: string; current: PluginOverride | null } | null>(null);
   const [clearOverride, setClearOverride] = useState<string | null>(null);
   const canWrite = hasPermission(user, "gateway.write");
+  const deployment = scope.deployments.find((item) => item.id === scope.depId) ?? null;
+  const external = deployment?.kind === "external";
+  const canInstall = canWrite && !external;
 
   const packs = useQuery({ queryKey: ["gateway-plugin-packs"], queryFn: pluginPacksApi.list });
   const overrides = useQuery({
@@ -109,15 +112,16 @@ export function PluginPacksPage() {
         )}
       />
 
+      {external ? <p className="f-notice" role="note">{t("gateway.pluginPacks.externalNotice")}</p> : null}
       <FocusTabs items={tabs} value={tab} onChange={setTab} ariaLabel={t("gateway.pluginPacks.title")} />
 
       {tab === "installations" ? (
         !scope.depId ? <GatewayScopeEmpty /> : (
-          <PluginInstallationsPanel deploymentId={scope.depId} canWrite={canWrite} />
+          <PluginInstallationsPanel deploymentId={scope.depId} canWrite={canInstall} />
         )
       ) : tab === "agents" ? (
         !scope.depId ? <GatewayScopeEmpty /> : (
-          <PluginAgentsPanel deploymentId={scope.depId} canWrite={canWrite} />
+          <PluginAgentsPanel deploymentId={scope.depId} canWrite={canInstall} />
         )
       ) : tab === "packs" ? (
         packs.isError && !packs.data ? (

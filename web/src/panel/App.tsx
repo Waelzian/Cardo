@@ -14,6 +14,7 @@ import { ConsumersPage } from "@/panel/pages/gateway/consumers/ConsumersPage";
 import { DriftPage } from "@/panel/pages/gateway/drift/DriftPage";
 import { EnvironmentsPage } from "@/panel/pages/gateway/environments/EnvironmentsPage";
 import { GlobalPluginsPage } from "@/panel/pages/gateway/global-plugins/GlobalPluginsPage";
+import { RegistryPage } from "@/panel/pages/gateway/registry/RegistryPage";
 import { NativeResourcesPage } from "@/panel/pages/gateway/native-resources/NativeResourcesPage";
 import { PluginPacksPage } from "@/panel/pages/gateway/plugin-packs/PluginPacksPage";
 import { ReleasesPage } from "@/panel/pages/gateway/releases/ReleasesPage";
@@ -203,6 +204,14 @@ export default function App() {
               element={
                 <Guard permission="users.read">
                   <UsersPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/gateway/registry"
+              element={
+                <Guard permission="gateway.read">
+                  <RegistryPage />
                 </Guard>
               }
             />

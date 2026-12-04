@@ -8,6 +8,7 @@ using Cardo.GatewayControl.Stores;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Cardo.GatewayControl.Services;
 
@@ -19,6 +20,7 @@ public sealed class CapabilityProfileService(
     CardoDbContext db,
     DeploymentCredentialStore credentials,
     IGatewayDataPlane apisix,
+    IOptions<CardoAuthOptions> cardoAuth,
     IClock clock,
     ILogger<CapabilityProfileService> logger)
 {
@@ -26,7 +28,7 @@ public sealed class CapabilityProfileService(
         Guid deploymentId,
         CancellationToken cancellationToken)
     {
-        await EnsureDeploymentAsync(deploymentId, cancellationToken);
+        var deployment = await EnsureDeploymentAsync(deploymentId, cancellationToken);
 
         var capability = await db.DeploymentCapabilities
             .AsNoTracking()
@@ -42,6 +44,8 @@ public sealed class CapabilityProfileService(
                 null,
                 null,
                 null,
+                deployment.CardoAuthVersion,
+                null,
                 ["尚未探测能力档案；请先执行探测。"],
                 clock.UtcNow,
                 "warning");
@@ -55,6 +59,23 @@ public sealed class CapabilityProfileService(
             warnings.Add(warning);
         }
 
+        if (GatewayIdentityModes.UsesCardo(deployment.IdentityMode)
+            && capability.CardoAuthPresent == false)
+        {
+            verdict = "blocking";
+            warnings.Add("当前身份模式需要 cardo-auth，但最近一次探测未在网关装载该插件。");
+        }
+
+        if (!string.IsNullOrWhiteSpace(deployment.CardoAuthVersion)
+            && !string.Equals(
+                deployment.CardoAuthVersion,
+                cardoAuth.Value.PluginVersion,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            warnings.Add(
+                $"声明的 cardo-auth 版本 {deployment.CardoAuthVersion} 与平台版本 {cardoAuth.Value.PluginVersion} 不一致。");
+        }
+
         return new CapabilityProfileResponse(
             deploymentId,
             capability.ApisixVersion,
@@ -62,6 +83,8 @@ public sealed class CapabilityProfileService(
             ParseStrings(capability.StreamPlugins),
             capability.StreamSupported,
             capability.ControlApiSupported,
+            capability.CardoAuthPresent,
+            deployment.CardoAuthVersion,
             capability.CatalogHash,
             warnings,
             capability.ProbedAt,

@@ -1,7 +1,7 @@
 # 架构决策记录索引
 
 > 本目录一份 ADR 只记录一个决策，状态以文件开头为准；被取代/修订的 ADR 保留原文，不删除。新决策按顺序编号追加，并在本索引登记。
-> 现行方案与 ADR 冲突时，以日期更晚的 ADR 或现行方案为准；历史过程见 [../archive/](../archive/)。
+> 现行方案与 ADR 冲突时，以日期更晚的 ADR 或现行方案为准；历史过程见 git 历史。
 
 ## IdP 核心（保留）
 
@@ -17,6 +17,7 @@
 |---|---|---|
 | [0045](0045-infrastructure-platform-and-three-plane-architecture.md) | 基础设施纳管平台、Node/App Store、Control Plane / IdP / APISIX 三运行时边界、Redis 令牌映射、Gateway Registry、联邦审计 | accepted；目标架构见[平台架构](../平台架构.md) |
 | [0046](0046-cardo-auth-redis-first-with-idp-resolve-fallback.md) | `cardo-auth` Redis 优先、IdP resolve 兜底/续签、Redis 故障熔断限流；标准 introspection 与网关 resolve 分离 | accepted；契约见[Phase 2 令牌热路径](../重构-Phase2-网关令牌热路径契约.md) |
+| [0047](0047-gateway-registry-kind-and-capability-policy.md) | 网关注册表用 `managed`/`external` 类型 + 能力策略；External 只报告漂移、禁止插件/代理、注销仅移除注册 | accepted；契约见[Phase 3 网关注册表](../重构-Phase3-网关注册表契约.md) |
 
 ## 产品、基线与进程拓扑
 
@@ -76,4 +77,4 @@
 
 - 只看当前结论：先读[平台架构](../平台架构.md)与上表中状态为 accepted 且未被修订/取代的最近 ADR；旧控制面板定位与 `forward-auth` 链路已由 0045 替代。
 - 查为什么这样设计：按编号读 ADR 的“背景/决定/考虑过的替代方案/后果”。
-- 查实施结果与遗留：读[../archive/M2.7-实施与审计.md](../archive/M2.7-实施与审计.md)。
+- 查实施结果与遗留：读代码与现行方案；已删除的 M2.7 归档见 git 历史。

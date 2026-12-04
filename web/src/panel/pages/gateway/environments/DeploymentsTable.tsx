@@ -6,6 +6,7 @@ import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatDateTime } from "@/shared/lib/format";
 import { GatewayStatusBadge } from "../shared/GatewayBadges";
 import { useGatewayLabels } from "../shared/gatewayFormat";
+import "../registry/RegistryPage.css";
 
 export function DeploymentsTable({ rows, onSelect }: {
   rows: DeploymentSummary[];
@@ -30,6 +31,13 @@ export function DeploymentsTable({ rows, onSelect }: {
           </button>
           <small>{deployment.apisixVersion ? `APISIX ${deployment.apisixVersion}` : "—"}</small>
         </div>
+      ),
+    },
+    {
+      key: "kind",
+      label: t("gateway.registry.table.kind"),
+      cell: (deployment) => (
+        <span className="registry-kind">{t(`gateway.registry.kind.${deployment.kind}`)}</span>
       ),
     },
     {

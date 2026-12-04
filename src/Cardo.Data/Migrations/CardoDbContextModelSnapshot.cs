@@ -872,6 +872,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("apisix_version");
 
+                    b.Property<bool?>("CardoAuthPresent")
+                        .HasColumnType("boolean")
+                        .HasColumnName("cardo_auth_present");
+
                     b.Property<string>("CatalogHash")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
@@ -1865,6 +1869,17 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("applied_release_id");
 
+                    b.Property<string>("CardoAuthVersion")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("cardo_auth_version");
+
+                    b.Property<bool>("CertificatePushEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("certificate_push_enabled");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1891,6 +1906,14 @@ namespace Cardo.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("identity_mode");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("managed")
+                        .HasColumnName("kind");
 
                     b.Property<DateTimeOffset?>("LastHealthAt")
                         .HasColumnType("timestamp with time zone")
@@ -1998,6 +2021,8 @@ namespace Cardo.Data.Migrations
                             t.HasCheckConstraint("ck_gateway_deployments_health", "last_health_status IN ('unknown', 'healthy', 'unreachable', 'unauthorized')");
 
                             t.HasCheckConstraint("ck_gateway_deployments_identity_mode", "identity_mode IN ('cardo', 'native', 'hybrid')");
+
+                            t.HasCheckConstraint("ck_gateway_deployments_kind", "kind IN ('managed', 'external')");
                         });
                 });
 

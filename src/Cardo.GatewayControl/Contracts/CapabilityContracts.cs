@@ -8,6 +8,8 @@ public sealed record CapabilityProfileResponse(
     IReadOnlyList<string> StreamPlugins,
     bool? StreamSupported,
     bool? ControlApiSupported,
+    bool? CardoAuthPresent,
+    string? CardoAuthVersion,
     string? CatalogHash,
     IReadOnlyList<string> Warnings,
     DateTimeOffset ProbedAt,

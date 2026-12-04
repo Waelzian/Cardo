@@ -3,9 +3,11 @@ using Cardo.GatewayControl.Infrastructure;
 using Cardo.GatewayControl.Services;
 using Cardo.Platform.Security;
 using Cardo.Shared;
+using Cardo.Shared.Abstractions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Logging;
 
 namespace Cardo.GatewayControl.Endpoints;
 
@@ -21,6 +23,8 @@ public static class DriftEndpoints
             .RequireAuthorization(Read);
         app.MapGet("/api/gateway/deployments/{deploymentId:guid}/drift/{reportId:guid}", GetAsync)
             .RequireAuthorization(Read);
+        app.MapPost("/api/gateway/deployments/{deploymentId:guid}/drift/check", CheckAsync)
+            .RequireAuthorization(Write);
         app.MapGet("/api/gateway/deployments/{deploymentId:guid}/reconcile-runs", ListRunsAsync)
             .RequireAuthorization(Read);
         app.MapPost("/api/gateway/deployments/{deploymentId:guid}/reconcile", ReconcileAsync)
@@ -100,6 +104,23 @@ public static class DriftEndpoints
         DriftService drift,
         CancellationToken cancellationToken)
         => Results.Ok(await drift.GetAsync(deploymentId, reportId, cancellationToken));
+
+    private static async Task<IResult> CheckAsync(
+        Guid deploymentId,
+        DriftService drift,
+        ILogger<DriftService> logger,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Results.Ok(await drift.CheckAsync(deploymentId, cancellationToken));
+        }
+        catch (Exception ex) when (ex is not BusinessErrorException)
+        {
+            logger.LogError(ex, "手动漂移检查失败：{DeploymentId}", deploymentId);
+            throw;
+        }
+    }
 
     private static async Task<IResult> ListRunsAsync(
         Guid deploymentId,

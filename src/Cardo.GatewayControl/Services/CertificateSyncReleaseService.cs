@@ -38,6 +38,8 @@ public sealed class CertificateSyncReleaseService(
                 "deployment_offline",
                 "网关实例已下线，不能创建证书系统发布。");
 
+        GatewayCapabilityPolicy.Ensure(deployment, GatewayOperation.CertificatePush);
+
         if (deployment.TargetReleaseId != deployment.AppliedReleaseId)
         {
             throw BusinessErrorException.Conflict(

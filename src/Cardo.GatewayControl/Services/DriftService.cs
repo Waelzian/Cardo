@@ -23,6 +23,7 @@ public sealed class DriftService(
     DeploymentCredentialStore credentials,
     ApisixObservedReader observedReader,
     PluginPolicyService pluginPolicies,
+    ClusterLeaseStore leases,
     AuditEventWriter audit,
     IClock clock,
     ILogger<DriftService> logger)
@@ -61,22 +62,97 @@ public sealed class DriftService(
         return ToResponse(report, convergence);
     }
 
-    /// <summary>轮询单个部署；无活跃租约时由后台任务调用。</summary>
+    /// <summary>后台轮询：无可视结果，失败只记日志。漂移读写也持有部署租约，避免与人工检查并发。</summary>
     public async Task PollAsync(Guid deploymentId, CancellationToken cancellationToken)
+    {
+        var owner = $"drift-poll:{Guid.CreateVersion7()}";
+
+        if (!await leases.TryAcquireAsync(deploymentId, owner, cancellationToken))
+        {
+            return;
+        }
+
+        try
+        {
+            var outcome = await PollCoreAsync(deploymentId, cancellationToken);
+
+            if (!outcome.Ok && outcome.Error is not null)
+            {
+                logger.LogWarning("部署 {DeploymentId} 漂移轮询跳过：{Error}", deploymentId, outcome.Error);
+            }
+        }
+        catch (Exception ex) when (ex is ApisixException or HttpRequestException)
+        {
+            logger.LogWarning(ex, "部署 {DeploymentId} 漂移轮询读取 APISIX 失败。", deploymentId);
+        }
+        finally
+        {
+            await leases.ReleaseAsync(deploymentId, owner, CancellationToken.None);
+        }
+    }
+
+    /// <summary>人工立即检查：返回本轮结果；发布、收敛或其他漂移检查占用时抛 409。</summary>
+    public async Task<DriftCheckResponse> CheckAsync(
+        Guid deploymentId,
+        CancellationToken cancellationToken)
+    {
+        if (await db.GatewayReleases.AnyAsync(
+                x => x.DeploymentId == deploymentId
+                     && (x.Status == ReleaseStatuses.Queued || x.Status == ReleaseStatuses.Applying),
+                cancellationToken))
+        {
+            throw BusinessErrorException.Conflict(
+                "deployment_busy",
+                "该网关有进行中的发布，请等待完成后再检查漂移。");
+        }
+
+        var owner = $"drift-check:{Guid.CreateVersion7()}";
+
+        if (!await leases.TryAcquireAsync(deploymentId, owner, cancellationToken))
+        {
+            throw BusinessErrorException.Conflict(
+                "deployment_busy",
+                "该网关正在被发布、收敛或其他漂移检查占用，请稍后重试。");
+        }
+
+        try
+        {
+            var outcome = await PollCoreAsync(deploymentId, cancellationToken);
+
+            return new DriftCheckResponse(
+                clock.UtcNow,
+                outcome.Ok,
+                outcome.HasDrift,
+                outcome.Summary,
+                outcome.Error);
+        }
+        finally
+        {
+            await leases.ReleaseAsync(deploymentId, owner, CancellationToken.None);
+        }
+    }
+
+    private async Task<DriftPollOutcome> PollCoreAsync(
+        Guid deploymentId,
+        CancellationToken cancellationToken)
     {
         var deployment = await db.GatewayDeployments
             .FirstOrDefaultAsync(x => x.Id == deploymentId && x.DeletedAt == null, cancellationToken);
 
         if (deployment is null || deployment.TargetReleaseId is null)
         {
-            return;
+            return new DriftPollOutcome(false, false, null, "该网关没有目标发布。");
         }
 
         if (deployment.TargetReleaseId != deployment.AppliedReleaseId)
         {
             // 未收敛不是“没有漂移”：写一条 open 报告，避免 target 卡住后永久静默。
             await UpsertUnconvergedAsync(deployment, cancellationToken);
-            return;
+            return new DriftPollOutcome(
+                true,
+                true,
+                "目标发布尚未收敛（target != applied）。",
+                null);
         }
 
         var snapshot = await (
@@ -88,7 +164,7 @@ public sealed class DriftService(
 
         if (snapshot is null)
         {
-            return;
+            return new DriftPollOutcome(false, false, null, "目标发布的快照不存在。");
         }
 
         var resources = await db.SnapshotResources
@@ -98,8 +174,7 @@ public sealed class DriftService(
         var keys = await credentials.FindAsync(deploymentId, cancellationToken);
         if (keys is null)
         {
-            logger.LogWarning("部署 {DeploymentId} 漂移轮询跳过：凭据缺失或无法解密。", deploymentId);
-            return;
+            return new DriftPollOutcome(false, false, null, "凭据缺失或无法解密。");
         }
 
         var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
@@ -116,8 +191,7 @@ public sealed class DriftService(
         catch (Exception ex) when (ex is ApisixException or HttpRequestException)
         {
             // 不可达不是"没有漂移"；记录原因，保留上一次报告。
-            logger.LogWarning(ex, "部署 {DeploymentId} 漂移轮询读取 APISIX 失败。", deploymentId);
-            return;
+            return new DriftPollOutcome(false, false, null, ex.Message);
         }
 
         var expected = BuildExpected(resources);
@@ -126,7 +200,19 @@ public sealed class DriftService(
 
         await PersistObservedAsync(deploymentId, observed, cancellationToken);
         await UpsertReportAsync(deployment, snapshot.Snapshot, expected, items, cancellationToken);
+
+        return new DriftPollOutcome(
+            true,
+            items.Count > 0,
+            items.Count > 0 ? Summarize(items) : "未发现漂移。",
+            null);
     }
+
+    private sealed record DriftPollOutcome(
+        bool Ok,
+        bool HasDrift,
+        string? Summary,
+        string? Error);
 
     private async Task UpsertUnconvergedAsync(
         GatewayDeployment deployment,
@@ -462,7 +548,8 @@ public sealed class DriftService(
             null,
             "gateway_deployment",
             deploymentId.ToString(),
-            detail,
+            // 审计 detail 是 jsonb；漂移摘要必须序列化后写入，不能直接存纯文本。
+            detail is null ? null : JsonSerializer.Serialize(new { summary = detail }),
             null,
             cancellationToken);
 }

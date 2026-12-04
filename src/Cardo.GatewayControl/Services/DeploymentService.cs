@@ -1,6 +1,4 @@
-﻿using System.Security.Cryptography;
-using System.Text;
-using Cardo.Data;
+﻿using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Apisix;
 using Cardo.GatewayControl.Contracts;
@@ -10,6 +8,7 @@ using Cardo.GatewayControl.Stores;
 using Cardo.Platform;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Cardo.GatewayControl.Services;
 
@@ -20,9 +19,8 @@ namespace Cardo.GatewayControl.Services;
 public sealed class DeploymentService(
     CardoDbContext db,
     DeploymentCredentialProtector protector,
-    DeploymentCredentialStore credentialStore,
     IGatewayDataPlane apisix,
-    PluginCatalogService pluginCatalog,
+    IOptions<CardoAuthOptions> cardoAuthOptions,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -106,6 +104,11 @@ public sealed class DeploymentService(
         var dataPlaneUrl = GatewayValidation.NormalizeDataPlaneUrl(request.DataPlaneUrl);
         var adminKey = GatewayValidation.RequiredKey(request.AdminKey, "Admin key");
         var viewerKey = GatewayValidation.RequiredKey(request.ViewerKey, "Viewer key");
+        var kind = GatewayRegistryRules.RequireKind(request.Kind);
+        var certificatePush = request.CertificatePushEnabled
+                              ?? GatewayRegistryRules.DefaultCertificatePush(kind);
+        var cardoAuthVersion = GatewayRegistryRules.NormalizeCardoAuthVersion(request.CardoAuthVersion)
+                               ?? GatewayRegistryRules.DefaultCardoAuthVersion(kind, cardoAuthOptions.Value);
 
         await EnsureNameAvailableAsync(environmentId, null, name, cancellationToken);
         await EnsureAdminUrlAvailableAsync(null, adminUrl, cancellationToken);
@@ -116,6 +119,9 @@ public sealed class DeploymentService(
             Id = Guid.CreateVersion7(),
             EnvironmentId = environment.Id,
             Name = name,
+            Kind = kind,
+            CertificatePushEnabled = certificatePush,
+            CardoAuthVersion = cardoAuthVersion,
             AdminUrl = adminUrl,
             DataPlaneUrl = dataPlaneUrl,
             LastHealthStatus = DeploymentHealthStatuses.Unknown,
@@ -281,100 +287,6 @@ public sealed class DeploymentService(
             credential.RotatedAt);
     }
 
-    public async Task<DeploymentProbeResponse> ProbeAsync(
-        Guid id,
-        CancellationToken cancellationToken)
-    {
-        var deployment = await FindAsync(id, cancellationToken);
-        var keys = await credentialStore.FindAsync(id, cancellationToken)
-                   ?? throw BusinessErrorException.Conflict(
-                       "credential_missing",
-                       "该部署尚未配置可用的 Admin/Viewer 凭据。");
-
-        var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
-        var admin = await apisix.ProbeAsync(connection, DataPlaneKey.Admin, cancellationToken);
-        var viewerOk = false;
-        var pluginCount = 0;
-        string? pluginError = null;
-        string? catalogWarning = null;
-
-        var streamSupported = deployment.StreamSupported;
-        string? streamError = null;
-        string? catalogHash = deployment.PluginCatalogHash;
-        var streamPluginCount = 0;
-
-        if (admin.Reachable)
-        {
-            var viewer = await apisix.ValidateKeyAsync(connection, DataPlaneKey.Viewer, cancellationToken);
-            viewerOk = viewer.Ok;
-
-            if (viewer.Ok)
-            {
-                try
-                {
-                    var sync = await pluginCatalog.SyncAsync(
-                        deployment,
-                        connection,
-                        cancellationToken,
-                        admin.Version ?? deployment.ApisixVersion);
-                    pluginCount = sync.HttpCount;
-                    streamPluginCount = sync.StreamCount;
-                    streamSupported = sync.StreamSupported;
-                    streamError = sync.StreamError;
-                    catalogHash = sync.Hash;
-                    catalogWarning = sync.Warning;
-                }
-                catch (Exception ex) when (ex is ApisixException or HttpRequestException)
-                {
-                    pluginError = "读取插件清单失败。";
-                }
-            }
-        }
-
-        var status = admin.Reachable
-            ? (viewerOk ? DeploymentHealthStatuses.Healthy : DeploymentHealthStatuses.Unauthorized)
-            : admin.ErrorKind == ApisixProbeErrorKind.Unauthorized
-                ? DeploymentHealthStatuses.Unauthorized
-                : DeploymentHealthStatuses.Unreachable;
-
-        var now = clock.UtcNow;
-        var healthError = status == DeploymentHealthStatuses.Healthy
-            ? null
-            : pluginError ?? admin.Error ?? "Viewer key 校验失败。";
-        var version = string.IsNullOrWhiteSpace(admin.Version)
-            ? deployment.ApisixVersion
-            : admin.Version;
-
-        // 探测与健康轮询都写部署元数据；用 ExecuteUpdate 避免 xmin 并发令牌互相打断。
-        await db.GatewayDeployments
-            .Where(x => x.Id == deployment.Id)
-            .ExecuteUpdateAsync(
-                setters => setters
-                    .SetProperty(x => x.LastHealthStatus, status)
-                    .SetProperty(x => x.LastHealthLatencyMs, (int)Math.Min(admin.LatencyMs, int.MaxValue))
-                    .SetProperty(x => x.LastHealthError, healthError)
-                    .SetProperty(x => x.LastHealthAt, now)
-                    .SetProperty(x => x.UpdatedAt, now)
-                    .SetProperty(x => x.ApisixVersion, version),
-                cancellationToken);
-
-        return new DeploymentProbeResponse(
-            status,
-            admin.StatusCode,
-            admin.LatencyMs,
-            version,
-            admin.Reachable,
-            viewerOk,
-            pluginCount,
-            streamPluginCount,
-            streamSupported,
-            streamError,
-            catalogHash,
-            deployment.LastHealthError,
-            now,
-            catalogWarning);
-    }
-
     internal async Task<GatewayDeployment> FindAsync(Guid id, CancellationToken cancellationToken)
         => await db.GatewayDeployments
                .Include(x => x.Environment)
@@ -424,12 +336,18 @@ public sealed class DeploymentService(
             .Select(g => new { Id = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Id, x => x.Count, cancellationToken);
 
+        var capabilities = await db.DeploymentCapabilities
+            .Where(x => ids.Contains(x.DeploymentId))
+            .Select(x => new { x.DeploymentId, x.CardoAuthPresent })
+            .ToDictionaryAsync(x => x.DeploymentId, x => x.CardoAuthPresent, cancellationToken);
+
         return ids.ToDictionary(
             x => x,
             x => new DeploymentCounts(
                 applications.GetValueOrDefault(x),
                 routes.GetValueOrDefault(x),
-                clusters.GetValueOrDefault(x)));
+                clusters.GetValueOrDefault(x),
+                capabilities.GetValueOrDefault(x)));
     }
 
     private static DeploymentSummary ToSummary(
@@ -451,6 +369,11 @@ public sealed class DeploymentService(
             deployment.StreamProbeError,
             deployment.StreamProbedAt,
             deployment.IdentityMode,
+            deployment.Kind,
+            deployment.CertificatePushEnabled,
+            deployment.CardoAuthVersion,
+            counts.CardoAuthPresent,
+            GatewayCapabilityPolicy.For(deployment),
             deployment.UnsafePluginsEnabled,
             deployment.NativeResourcesEnabled,
             deployment.PluginInstallationsEnabled,
@@ -538,12 +461,6 @@ public sealed class DeploymentService(
         }
     }
 
-    private static string HashPlugins(IReadOnlyList<string> plugins)
-    {
-        var text = string.Join('\n', plugins.OrderBy(x => x, StringComparer.Ordinal));
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
-    }
-
     private Task WriteAuditAsync(
         string action,
         Guid targetId,
@@ -559,7 +476,11 @@ public sealed class DeploymentService(
             actor.IpAddress,
             cancellationToken);
 
-    private sealed record DeploymentCounts(int Applications, int Routes, int Clusters);
+    private sealed record DeploymentCounts(
+        int Applications,
+        int Routes,
+        int Clusters,
+        bool? CardoAuthPresent);
 
-    private static readonly DeploymentCounts EmptyCounts = new(0, 0, 0);
+    private static readonly DeploymentCounts EmptyCounts = new(0, 0, 0, null);
 }

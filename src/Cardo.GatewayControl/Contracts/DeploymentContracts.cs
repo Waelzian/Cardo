@@ -20,6 +20,11 @@ public sealed record DeploymentSummary(
     string? StreamProbeError,
     DateTimeOffset? StreamProbedAt,
     string IdentityMode,
+    string Kind,
+    bool CertificatePushEnabled,
+    string? CardoAuthVersion,
+    bool? CardoAuthPresent,
+    GatewayCapabilities Capabilities,
     bool UnsafePluginsEnabled,
     bool NativeResourcesEnabled,
     bool PluginInstallationsEnabled,
@@ -50,7 +55,10 @@ public sealed record CreateDeploymentRequest(
     string? DataPlaneUrl,
     string AdminKey,
     string ViewerKey,
-    int SortOrder);
+    int SortOrder,
+    string? Kind = null,
+    bool? CertificatePushEnabled = null,
+    string? CardoAuthVersion = null);
 
 public sealed record UpdateDeploymentRequest(
     string Name,
@@ -88,7 +96,9 @@ public sealed record DeploymentProbeResponse(
     string? PluginCatalogHash,
     string? Error,
     DateTimeOffset CheckedAt,
-    string? CatalogWarning = null);
+    string? CatalogWarning = null,
+    bool? CardoAuthPresent = null,
+    string? CardoAuthVersion = null);
 
 public sealed record CloneRequest(Guid TargetDeploymentId);
 

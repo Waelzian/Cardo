@@ -65,6 +65,9 @@ public static class GatewayControlModule
 
         services.AddScoped<EnvironmentService>();
         services.AddScoped<DeploymentService>();
+        services.AddScoped<DeploymentProbeService>();
+        services.AddScoped<GatewayRegistryQueryService>();
+        services.AddScoped<GatewayRegistryService>();
         services.AddScoped<IdentityModeService>();
         services.AddScoped<DeploymentOfflineService>();
         services.AddScoped<CloneService>();
@@ -142,6 +145,7 @@ public static class GatewayControlModule
         app.MapRoutePolicyEndpoints();
         app.MapEnvironmentEndpoints();
         app.MapDeploymentEndpoints();
+        app.MapRegistryEndpoints();
         app.MapApplicationEndpoints();
         app.MapRouteEndpoints();
         app.MapClusterEndpoints();

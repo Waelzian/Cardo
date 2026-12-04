@@ -80,6 +80,15 @@ public sealed class AcmeCertificateService(
             return;
         }
 
+        if (certificate.Deployment is { DeletedAt: null } activeDeployment
+            && !activeDeployment.CertificatePushEnabled)
+        {
+            logger.LogInformation(
+                "证书 {CertificateId} 所属网关注册未开启证书推送，跳过签发。",
+                certificateId);
+            return;
+        }
+
         var issuer = certificate.AcmeIssuer;
         var order = await FindActiveOrderAsync(certificateId, cancellationToken);
 

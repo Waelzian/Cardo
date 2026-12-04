@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { deploymentsApi, environmentsApi, errorMessage } from "@/panel/api";
 import type {
   DeploymentProbe,
@@ -14,6 +14,7 @@ import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
 import { useGatewayLabels } from "../shared/gatewayFormat";
 import { DeploymentDetailView } from "./DeploymentDetailView";
+import { RegistryFormDialog } from "../registry/RegistryFormDialog";
 import { EnvironmentDetailView } from "./EnvironmentDetailView";
 import { EnvironmentsPageDialogs, type EnvironmentConfirm } from "./EnvironmentsPageDialogs";
 import { EnvironmentsListView } from "./EnvironmentsListView";
@@ -29,14 +30,21 @@ export function EnvironmentsPage() {
   const scope = useDeploymentScope();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const labels = useGatewayLabels();
   const [tab, setTab] = useState<Tab>("environments");
-  const [view, setView] = useState<View>({ kind: "list" });
+  const [view, setView] = useState<View>(() => {
+    const dep = params.get("dep");
+    return params.get("open") === "deployment" && dep
+      ? { kind: "deployment", id: dep }
+      : { kind: "list" };
+  });
   const [envForm, setEnvForm] = useState<{ environment: GatewayEnvironment | null } | null>(null);
   const [depForm, setDepForm] = useState<{ deployment: DeploymentSummary | null } | null>(null);
   const [credentialsFor, setCredentialsFor] = useState<string | null>(null);
   const [cloneSource, setCloneSource] = useState<DeploymentSummary | null>(null);
   const [securityFor, setSecurityFor] = useState<DeploymentSummary | null>(null);
+  const [registryFor, setRegistryFor] = useState<DeploymentSummary | null>(null);
   const [confirm, setConfirm] = useState<EnvironmentConfirm | null>(null);
   const [probes, setProbes] = useState<Record<string, DeploymentProbe>>({});
   const [restoreOpen, setRestoreOpen] = useState(false);
@@ -78,7 +86,9 @@ export function EnvironmentsPage() {
   const offline = useMutation({
     mutationFn: (id: string) => deploymentsApi.offline(id),
     onSuccess: () => {
-      notify("success", t("gateway.environments.offlineDone"));
+      notify("success", t(confirm?.kind === "offline" && confirm.target.kind === "external"
+        ? "gateway.environments.deregisterDone"
+        : "gateway.environments.offlineDone"));
       setConfirm(null);
       move({ kind: "list" });
       invalidate();
@@ -160,6 +170,7 @@ export function EnvironmentsPage() {
           onClone={() => setCloneSource(deployment)}
           onOffline={() => setConfirm({ kind: "offline", target: deployment })}
           onSecurity={() => setSecurityFor(deployment)}
+          onRegistry={() => setRegistryFor(deployment)}
         />
       ) : (
         <EnvironmentsListView
@@ -237,6 +248,17 @@ export function EnvironmentsPage() {
         }}
         onConfirmClose={() => setConfirm(null)}
       />
+
+      {registryFor ? (
+        <RegistryFormDialog
+          entry={registryFor}
+          onClose={() => setRegistryFor(null)}
+          onSaved={() => {
+            setRegistryFor(null);
+            invalidate();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

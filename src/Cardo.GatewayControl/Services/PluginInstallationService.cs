@@ -40,6 +40,12 @@ public sealed class PluginInstallationService(
     {
         var deployment = await LoadDeploymentAsync(deploymentId, cancellationToken);
 
+        // 外部网关不允许通过 Cardo 安装插件；托管网关仍可在关闭状态下重新开启。
+        if (deployment.Kind != GatewayKinds.Managed)
+        {
+            GatewayCapabilityPolicy.Ensure(deployment, GatewayOperation.PluginInstall);
+        }
+
         if (deployment.PluginInstallationsEnabled != enabled)
         {
             deployment.PluginInstallationsEnabled = enabled;
@@ -398,6 +404,7 @@ public sealed class PluginInstallationService(
                          .FirstOrDefaultAsync(x => x.Id == installationId, cancellationToken)
                      ?? throw BusinessErrorException.NotFound("插件安装记录");
 
+        await RequireEnabledAsync(source.DeploymentId, cancellationToken);
         await EnsureNoActiveOperationAsync(source.DeploymentId, source.PluginName, cancellationToken);
         var agents = await SelectAgentsAsync(source.DeploymentId, null, cancellationToken);
         var now = clock.UtcNow;
@@ -941,6 +948,7 @@ public sealed class PluginInstallationService(
         CancellationToken cancellationToken)
     {
         var deployment = await LoadDeploymentAsync(deploymentId, cancellationToken);
+        GatewayCapabilityPolicy.Ensure(deployment, GatewayOperation.PluginInstall);
 
         if (!deployment.PluginInstallationsEnabled)
         {

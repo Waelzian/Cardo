@@ -16,10 +16,16 @@ public sealed class GatewayDeploymentConfiguration : IEntityTypeConfiguration<Ga
             table.HasCheckConstraint(
                 "ck_gateway_deployments_identity_mode",
                 "identity_mode IN ('cardo', 'native', 'hybrid')");
+            table.HasCheckConstraint(
+                "ck_gateway_deployments_kind",
+                "kind IN ('managed', 'external')");
         });
 
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Name).HasMaxLength(100).IsRequired();
+        entity.Property(x => x.Kind).HasMaxLength(20).IsRequired().HasDefaultValue(GatewayKinds.Managed);
+        entity.Property(x => x.CertificatePushEnabled).HasDefaultValue(true);
+        entity.Property(x => x.CardoAuthVersion).HasMaxLength(50);
         entity.Property(x => x.AdminUrl).HasMaxLength(500).IsRequired();
         entity.Property(x => x.DataPlaneUrl).HasMaxLength(500);
         entity.Property(x => x.ApisixVersion).HasMaxLength(50);

@@ -21,7 +21,7 @@ export function DeploymentScopeSelect() {
   const { pathname } = useLocation();
   const scope = useDeploymentScope();
 
-  if (!pathname.startsWith("/gateway")) {
+  if (!pathname.startsWith("/gateway") || pathname.startsWith("/gateway/registry")) {
     return null;
   }
 

@@ -32,6 +32,7 @@ export function CertificatesListView({
   page,
   onPage,
   pageSize,
+  notice,
 }: {
   canWrite: boolean;
   canReadIssuers: boolean;
@@ -55,6 +56,7 @@ export function CertificatesListView({
   page: number;
   onPage: (page: number) => void;
   pageSize: number;
+  notice: string | null;
 }) {
   const { t } = useI18n();
 
@@ -78,6 +80,7 @@ export function CertificatesListView({
           </>
         }
       />
+      {notice ? <p className="f-notice" role="note">{notice}</p> : null}
       <dl className="f-summary">
         {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
       </dl>

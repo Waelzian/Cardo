@@ -3,7 +3,7 @@ import { useState } from "react";
 import { deploymentsApi, errorMessage, fieldError } from "@/panel/api";
 import type { DeploymentSummary } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
-import { FormField, Input } from "@/shared/components/ui/FormControls";
+import { FormField, Input, Select, Switch } from "@/shared/components/ui/FormControls";
 import { Modal } from "@/shared/components/ui/Modal";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
@@ -22,6 +22,9 @@ export function DeploymentFormDialog({ environmentId, deployment, onClose, onSav
   const [adminKey, setAdminKey] = useState("");
   const [viewerKey, setViewerKey] = useState("");
   const [sortOrder, setSortOrder] = useState(deployment?.sortOrder ?? 0);
+  const [kind, setKind] = useState<"managed" | "external">("external");
+  const [certificatePush, setCertificatePush] = useState(false);
+  const [cardoAuthVersion, setCardoAuthVersion] = useState("");
   const [error, setError] = useState<unknown>(null);
   const editing = Boolean(deployment);
 
@@ -55,6 +58,9 @@ export function DeploymentFormDialog({ environmentId, deployment, onClose, onSav
         adminKey: adminKey.trim(),
         viewerKey: viewerKey.trim(),
         sortOrder,
+        kind,
+        certificatePushEnabled: certificatePush,
+        cardoAuthVersion: cardoAuthVersion.trim() || null,
       });
     },
     onSuccess: (saved) => {
@@ -111,6 +117,29 @@ export function DeploymentFormDialog({ environmentId, deployment, onClose, onSav
 
         {!editing ? (
           <>
+            <FormField id="gateway-dep-kind" label={t("gateway.registry.form.kind")}
+              hint={t(kind === "managed"
+                ? "gateway.registry.kind.managedHint"
+                : "gateway.registry.kind.externalHint")}>
+              <Select value={kind} onChange={(event) => {
+                const next = event.target.value as "managed" | "external";
+                setKind(next);
+                setCertificatePush(next === "managed");
+              }}>
+                <option value="managed">{t("gateway.registry.kind.managed")}</option>
+                <option value="external">{t("gateway.registry.kind.external")}</option>
+              </Select>
+            </FormField>
+            <FormField id="gateway-dep-cert-push" label={t("gateway.registry.form.certificatePush")}
+              hint={t("gateway.registry.form.certificatePushHint")}>
+              <Switch checked={certificatePush}
+                onChange={(event) => setCertificatePush(event.target.checked)} />
+            </FormField>
+            <FormField id="gateway-dep-cardo-auth" label={t("gateway.registry.form.cardoAuthVersion")}
+              hint={t("gateway.registry.form.cardoAuthVersionHint")}>
+              <Input value={cardoAuthVersion} maxLength={50} placeholder="0.1"
+                onChange={(event) => setCardoAuthVersion(event.target.value)} />
+            </FormField>
             <FormField id="gateway-dep-admin-key" label={t("gateway.environments.adminKey")} required>
               <Input type="password" value={adminKey} onChange={(event) => setAdminKey(event.target.value)}
                 autoComplete="new-password" />

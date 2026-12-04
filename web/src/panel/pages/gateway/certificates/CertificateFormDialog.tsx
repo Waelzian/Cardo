@@ -26,6 +26,7 @@ export function CertificateFormDialog({
   issuers,
   issuersLoading,
   canReadIssuers,
+  certificatePushEnabled,
   onClose,
   onSaved,
 }: {
@@ -34,6 +35,7 @@ export function CertificateFormDialog({
   issuers: CertificateIssuer[];
   issuersLoading: boolean;
   canReadIssuers: boolean;
+  certificatePushEnabled: boolean;
   onClose: () => void;
   onSaved: (certificate: GatewayCertificate) => void;
 }) {
@@ -181,7 +183,7 @@ export function CertificateFormDialog({
             <CertificateMetaFields
               name={name}
               source={source}
-              allowAcme={canReadIssuers || certificate?.source === "acme"}
+              allowAcme={(canReadIssuers && certificatePushEnabled) || certificate?.source === "acme"}
               sourceLocked={Boolean(certificate)}
               usage={usage}
               usageLocked={false}

@@ -66,3 +66,10 @@ public sealed record DriftFixResponse(
     string Mode,
     string? RunStatus,
     string? Error);
+
+public sealed record DriftCheckResponse(
+    DateTimeOffset CheckedAt,
+    bool Ok,
+    bool HasDrift,
+    string? Summary,
+    string? Error);

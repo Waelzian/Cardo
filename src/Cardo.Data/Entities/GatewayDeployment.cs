@@ -13,6 +13,14 @@ public static class GatewayIdentityModes
     public static bool AllowsNative(string value) => value is Native or Hybrid;
 }
 
+public static class GatewayKinds
+{
+    public const string Managed = "managed";
+    public const string External = "external";
+
+    public static bool IsValid(string value) => value is Managed or External;
+}
+
 public static class DeploymentHealthStatuses
 {
     public const string Unknown = "unknown";
@@ -34,6 +42,15 @@ public sealed class GatewayDeployment
     public Guid EnvironmentId { get; set; }
 
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>取值见 <see cref="GatewayKinds"/>；托管网关由 Cardo 负责插件、证书与注销清理。</summary>
+    public string Kind { get; set; } = GatewayKinds.Managed;
+
+    /// <summary>是否允许证书中心推送 ACME/续期系统证书；手工证书与普通发布不受影响。</summary>
+    public bool CertificatePushEnabled { get; set; } = true;
+
+    /// <summary>声明的 cardo-auth 插件版本；不是运行时观测值。</summary>
+    public string? CardoAuthVersion { get; set; }
 
     /// <summary>APISIX Admin API 基址，仅 http/https；未删除部署间唯一。</summary>
     public string AdminUrl { get; set; } = string.Empty;

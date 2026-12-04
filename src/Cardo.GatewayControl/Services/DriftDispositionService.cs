@@ -170,6 +170,13 @@ public sealed class DriftDispositionService(
         Actor actor,
         CancellationToken cancellationToken)
     {
+        var deployment = await db.GatewayDeployments
+                             .AsNoTracking()
+                             .FirstOrDefaultAsync(x => x.Id == deploymentId && x.DeletedAt == null, cancellationToken)
+                         ?? throw BusinessErrorException.NotFound("网关部署");
+
+        GatewayCapabilityPolicy.Ensure(deployment, GatewayOperation.FixDrift);
+
         var item = await FindOpenItemAsync(deploymentId, request, cancellationToken);
 
         if (request.ItemType == DriftItemTypes.Orphan)
@@ -188,10 +195,6 @@ public sealed class DriftDispositionService(
 
             var keys = await credentials.FindAsync(deploymentId, cancellationToken)
                        ?? throw BusinessErrorException.Conflict("credential_missing", "该部署缺少可用凭据。");
-            var deployment = await db.GatewayDeployments
-                                 .AsNoTracking()
-                                 .FirstOrDefaultAsync(x => x.Id == deploymentId && x.DeletedAt == null, cancellationToken)
-                             ?? throw BusinessErrorException.NotFound("网关部署");
 
             var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
             var result = await apisix.DeleteResourceAsync(

@@ -40,6 +40,8 @@ export function CertificatesPage() {
   const debounced = useDebouncedValue(search.trim(), 250);
   const canWrite = hasPermission(user, "gateway.write");
   const canReadIssuers = hasPermission(user, "platform.settings.read");
+  const certificatePushEnabled =
+    scope.deployments.find((item) => item.id === scope.depId)?.certificatePushEnabled ?? true;
 
   const issuers = useQuery({
     queryKey: ["certificate-issuers"],
@@ -174,6 +176,7 @@ export function CertificatesPage() {
             issuerName={issuers.data?.find((issuer) => issuer.id === detail.data.acmeIssuerId)?.name}
             canWrite={canWrite}
             canManageIssuers={canReadIssuers}
+            canRenew={certificatePushEnabled}
             renewing={renew.isPending && renew.variables === detail.data.id}
             onBack={() => move({ kind: "list" })}
             onEdit={() => setForm({ certificate: detail.data })}
@@ -208,6 +211,7 @@ export function CertificatesPage() {
           page={page}
           onPage={setPage}
           pageSize={PAGE_SIZE}
+          notice={certificatePushEnabled ? null : t("gateway.certificates.pushDisabled")}
         />
       )}
 
@@ -218,6 +222,7 @@ export function CertificatesPage() {
           issuers={issuers.data ?? []}
           issuersLoading={issuers.isLoading}
           canReadIssuers={canReadIssuers}
+          certificatePushEnabled={certificatePushEnabled}
           onClose={() => setForm(null)}
           onSaved={(saved) => {
             setForm(null);

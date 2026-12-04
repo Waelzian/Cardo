@@ -5,6 +5,9 @@ public sealed class CardoAuthOptions
 {
     public const string SectionName = "Gateway:CardoAuth";
 
+    /// <summary>cardo-auth 插件声明版本；用于注册表默认值与兼容提示，不是运行时观测值。</summary>
+    public string PluginVersion { get; set; } = "0.1";
+
     public CardoAuthRedisOptions Redis { get; set; } = new();
 
     /// <summary>IdP 内部 resolve 地址；容器内 APISIX 必须能访问。</summary>

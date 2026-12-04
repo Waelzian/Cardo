@@ -8,6 +8,7 @@ import { formatDateTime } from "@/shared/lib/format";
 import { GatewayStatusBadge } from "../shared/GatewayBadges";
 import { useGatewayLabels } from "../shared/gatewayFormat";
 import { DeploymentTools } from "./DeploymentTools";
+import "../registry/RegistryPage.css";
 
 export function DeploymentDetailView({
   deployment,
@@ -22,6 +23,7 @@ export function DeploymentDetailView({
   onClone,
   onOffline,
   onSecurity,
+  onRegistry,
 }: {
   deployment: DeploymentSummary;
   probe?: DeploymentProbe;
@@ -35,11 +37,13 @@ export function DeploymentDetailView({
   onClone: () => void;
   onOffline: () => void;
   onSecurity: () => void;
+  onRegistry: () => void;
 }) {
   const { t, lang } = useI18n();
   const labels = useGatewayLabels();
   const health = labels.health(deployment.lastHealthStatus);
   const release = labels.release(deployment.appliedReleaseId ? "converged" : null);
+  const external = deployment.kind === "external";
 
   return (
     <article>
@@ -58,6 +62,7 @@ export function DeploymentDetailView({
             </Button>
             <Button variant="secondary" onClick={onRotate}>{t("gateway.environments.rotateKeys")}</Button>
             <Button variant="secondary" onClick={onClone}>{t("gateway.environments.clone")}</Button>
+            <Button variant="secondary" onClick={onRegistry}>{t("gateway.registry.detail.edit")}</Button>
             <Button variant="secondary" onClick={onSecurity}>{t("gateway.security.title")}</Button>
           </>
         )}
@@ -92,6 +97,47 @@ export function DeploymentDetailView({
         </dl>
       </WorkspaceSection>
 
+      <WorkspaceSection title={t("gateway.registry.detail.section.registration")}>
+        <dl className="f-meta">
+          <div>
+            <dt>{t("gateway.registry.table.kind")}</dt>
+            <dd><span className="registry-kind">{t(`gateway.registry.kind.${deployment.kind}`)}</span></dd>
+          </div>
+          <div>
+            <dt>{t("gateway.registry.detail.cardoAuthVersion")}</dt>
+            <dd className="mono">{deployment.cardoAuthVersion ?? "—"}</dd>
+          </div>
+          <div>
+            <dt>{t("gateway.registry.detail.cardoAuthPresent")}</dt>
+            <dd>{deployment.cardoAuthPresent === null
+              ? t("gateway.registry.cardoAuth.unknown")
+              : deployment.cardoAuthPresent
+                ? t("gateway.registry.cardoAuth.loaded")
+                : t("gateway.registry.cardoAuth.notLoaded")}</dd>
+          </div>
+          <div>
+            <dt>{t("gateway.registry.detail.certificatePush")}</dt>
+            <dd>{deployment.certificatePushEnabled
+              ? t("gateway.registry.detail.on")
+              : t("gateway.registry.detail.off")}</dd>
+          </div>
+          <div>
+            <dt>{t("gateway.registry.capability.reconcile")}</dt>
+            <dd>{deployment.capabilities.reconcile
+              ? t("gateway.registry.capability.allowed")
+              : t("gateway.registry.capability.reportOnly")}</dd>
+          </div>
+          <div>
+            <dt>{t("gateway.registry.capability.pluginInstall")}</dt>
+            <dd>{deployment.capabilities.pluginInstall
+              ? t("gateway.registry.capability.allowed")
+              : deployment.kind === "external"
+                ? t("gateway.registry.capability.operatorManaged")
+                : t("gateway.registry.capability.blocked")}</dd>
+          </div>
+        </dl>
+      </WorkspaceSection>
+
       {probe ? (
         <div className="f-notice" role="status">
           <GatewayStatusBadge status={labels.health(probe.healthStatus).status}>
@@ -114,8 +160,15 @@ export function DeploymentDetailView({
       </WorkspaceSection>
 
       {canOffline ? (
-        <WorkspaceSection title={t("gateway.environments.dangerZone")} description={t("gateway.environments.offlineHint")}>
-          <Button size="small" variant="danger" onClick={onOffline}>{t("gateway.environments.offline")}</Button>
+        <WorkspaceSection
+          title={t("gateway.environments.dangerZone")}
+          description={t(external
+            ? "gateway.environments.deregisterHint"
+            : "gateway.environments.offlineHint")}
+        >
+          <Button size="small" variant="danger" onClick={onOffline}>
+            {t(external ? "gateway.environments.deregister" : "gateway.environments.offline")}
+          </Button>
         </WorkspaceSection>
       ) : null}
 

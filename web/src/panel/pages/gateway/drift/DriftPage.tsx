@@ -34,7 +34,11 @@ export function DriftPage() {
   const pane = useRef<HTMLDivElement>(null);
   const listScroll = useRef(0);
   const moveFocus = useRef(false);
-  const canPublish = hasPermission(user, "gateway.publish") && hasPermission(user, "gateway.write");
+  const canWrite = hasPermission(user, "gateway.write");
+  const canPublish = hasPermission(user, "gateway.publish") && canWrite;
+  const deployment = scope.deployments.find((item) => item.id === scope.depId) ?? null;
+  const canReconcile = canPublish && deployment?.capabilities.reconcile !== false;
+  const external = deployment?.kind === "external";
 
   const reports = useQuery({
     queryKey: ["gateway-drift", scope.depId],
@@ -162,7 +166,9 @@ export function DriftPage() {
         <DriftDetailView
           key={selected.id}
           report={selected}
-          canPublish={canPublish}
+          canPublish={canReconcile}
+          canDisposition={canWrite}
+          externalNotice={external ? t("gateway.drift.externalNotice") : null}
           reconciling={reconcile.isPending}
           onBack={() => move({ kind: "list" })}
           onReconcile={() => setConfirm(true)}
@@ -174,6 +180,7 @@ export function DriftPage() {
       ) : (
         <>
           <WorkspaceHeading title={t("gateway.drift.title")} description={t("gateway.drift.subtitle")} />
+          {external ? <p className="f-notice" role="note">{t("gateway.drift.externalNotice")}</p> : null}
           <dl className="f-summary">
             {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
           </dl>

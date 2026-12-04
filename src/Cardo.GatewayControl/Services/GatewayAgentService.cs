@@ -32,6 +32,7 @@ public sealed class GatewayAgentService(
                                  cancellationToken)
                          ?? throw BusinessErrorException.NotFound("网关部署");
 
+        GatewayCapabilityPolicy.Ensure(deployment, GatewayOperation.AgentEnroll);
         await certificates.EnsureCaAsync(cancellationToken);
 
         var token = GatewayAgentCertificateService.GenerateToken();
@@ -92,6 +93,8 @@ public sealed class GatewayAgentService(
                                  x => x.Id == row.DeploymentId && x.DeletedAt == null,
                                  cancellationToken)
                          ?? throw BusinessErrorException.Invalid("agent_token_invalid", "部署不存在。");
+
+        GatewayCapabilityPolicy.Ensure(deployment, GatewayOperation.AgentEnroll);
 
         if (await db.GatewayAgents.AnyAsync(
                 x => x.DeploymentId == deployment.Id && x.Name == name,

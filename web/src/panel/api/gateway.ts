@@ -67,6 +67,10 @@ import type {
   RestoreResult,
   DeclarativeImportResult,
   DeclarativeSecretInput,
+  GatewayRegistryEntry,
+  GatewayRegistrySummary,
+  GatewayRegistryUpdatePayload,
+  DriftCheck,
 } from "@/shared/api/types";
 
 export interface PagedQuery {
@@ -91,6 +95,9 @@ export interface DeploymentPayload {
 export interface DeploymentCreatePayload extends DeploymentPayload {
   adminKey: string;
   viewerKey: string;
+  kind?: "managed" | "external";
+  certificatePushEnabled?: boolean;
+  cardoAuthVersion?: string | null;
 }
 
 export interface ApplicationPayload {
@@ -263,6 +270,20 @@ export const environmentsApi = {
     }),
   remove: (id: string) =>
     request<void>(`/api/gateway/environments/${id}`, { method: "DELETE" }),
+};
+
+export const registryApi = {
+  list: (query: PagedQuery & { environmentId?: string; kind?: string; health?: string } = {}) =>
+    request<PagedResponse<GatewayRegistryEntry>>(
+      `/api/gateway/registry${queryString({ ...query })}`,
+    ),
+  summary: () => request<GatewayRegistrySummary>("/api/gateway/registry/summary"),
+  get: (id: string) => request<GatewayRegistryEntry>(`/api/gateway/registry/${id}`),
+  update: (id: string, payload: GatewayRegistryUpdatePayload) =>
+    request<DeploymentSummary>(`/api/gateway/deployments/${id}/registry`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
 };
 
 export const deploymentsApi = {
@@ -633,6 +654,10 @@ export const driftApi = {
     ),
   get: (deploymentId: string, reportId: string) =>
     request<DriftReport>(`/api/gateway/deployments/${deploymentId}/drift/${reportId}`),
+  check: (deploymentId: string) =>
+    request<DriftCheck>(`/api/gateway/deployments/${deploymentId}/drift/check`, {
+      method: "POST",
+    }),
   reconcile: (deploymentId: string) =>
     request<ReconcileRun>(`/api/gateway/deployments/${deploymentId}/reconcile`, {
       method: "POST",

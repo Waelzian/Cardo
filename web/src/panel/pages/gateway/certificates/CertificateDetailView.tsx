@@ -14,6 +14,7 @@ export function CertificateDetailView({
   issuerName,
   canWrite,
   canManageIssuers,
+  canRenew,
   renewing,
   onBack,
   onEdit,
@@ -24,6 +25,7 @@ export function CertificateDetailView({
   issuerName?: string;
   canWrite: boolean;
   canManageIssuers: boolean;
+  canRenew: boolean;
   renewing: boolean;
   onBack: () => void;
   onEdit: () => void;
@@ -54,8 +56,10 @@ export function CertificateDetailView({
               <Button variant="primary" onClick={onEdit}>{t("common.edit")}</Button>
             ) : null}
             {certificate.source === "acme" ? (
-              <Button variant="secondary" onClick={onRenew} busy={renewing} disabled={issuing}
-                title={issuing ? t("gateway.certificates.issuingHint") : undefined}>
+              <Button variant="secondary" onClick={onRenew} busy={renewing} disabled={issuing || !canRenew}
+                title={!canRenew
+                  ? t("gateway.certificates.pushDisabled")
+                  : issuing ? t("gateway.certificates.issuingHint") : undefined}>
                 {renewing ? t("gateway.certificates.renewing") : t("gateway.certificates.renew")}
               </Button>
             ) : null}

@@ -17,6 +17,8 @@ const itemTone: Record<string, "warning" | "info" | "danger" | "neutral"> = {
 export function DriftDetailView({
   report,
   canPublish,
+  canDisposition,
+  externalNotice,
   reconciling,
   onBack,
   onReconcile,
@@ -27,6 +29,8 @@ export function DriftDetailView({
 }: {
   report: DriftReport;
   canPublish: boolean;
+  canDisposition: boolean;
+  externalNotice: string | null;
   reconciling: boolean;
   onBack: () => void;
   onReconcile: () => void;
@@ -58,6 +62,8 @@ export function DriftDetailView({
         )}
       />
 
+      {externalNotice ? <p className="f-notice" role="note">{externalNotice}</p> : null}
+
       <dl className="f-meta">
         <div><dt>{t("gateway.drift.table.items")}</dt><dd>{report.items.length}</dd></div>
         <div><dt>{t("gateway.drift.release")}</dt><dd className="mono">{report.releaseId?.slice(0, 8) ?? "—"}</dd></div>
@@ -75,23 +81,29 @@ export function DriftDetailView({
                   <span className="mono">{item.kind} · {item.resourceId.slice(0, 12)}</span>
                   <small className="mono">{shortHash(item.expectedHash)} → {shortHash(item.observedHash)}</small>
                 </span>
-                {canPublish && open ? (
+                {open && (canPublish || canDisposition) ? (
                   <span className="identity-inline-actions">
-                    {item.type === "orphan" ? (
-                      <Button size="small" variant="danger" onClick={() => onDeleteOrphan(item)}>
-                        {t("gateway.drift.action.deleteOrphan")}
-                      </Button>
-                    ) : (
-                      <Button size="small" variant="secondary" onClick={() => onFix(item)}>
-                        {t("gateway.drift.action.fix")}
-                      </Button>
-                    )}
-                    <Button size="small" variant="quiet" onClick={() => onAccept(item)}>
-                      {t("gateway.drift.action.accept")}
-                    </Button>
-                    <Button size="small" variant="quiet" onClick={() => onIgnore(item)}>
-                      {t("gateway.drift.action.ignore")}
-                    </Button>
+                    {canPublish ? (
+                      item.type === "orphan" ? (
+                        <Button size="small" variant="danger" onClick={() => onDeleteOrphan(item)}>
+                          {t("gateway.drift.action.deleteOrphan")}
+                        </Button>
+                      ) : (
+                        <Button size="small" variant="secondary" onClick={() => onFix(item)}>
+                          {t("gateway.drift.action.fix")}
+                        </Button>
+                      )
+                    ) : null}
+                    {canDisposition ? (
+                      <>
+                        <Button size="small" variant="quiet" onClick={() => onAccept(item)}>
+                          {t("gateway.drift.action.accept")}
+                        </Button>
+                        <Button size="small" variant="quiet" onClick={() => onIgnore(item)}>
+                          {t("gateway.drift.action.ignore")}
+                        </Button>
+                      </>
+                    ) : null}
                   </span>
                 ) : null}
               </li>

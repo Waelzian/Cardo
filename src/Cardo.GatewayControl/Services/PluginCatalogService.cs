@@ -18,6 +18,7 @@ public sealed record PluginSyncResult(
     bool? StreamSupported,
     string? StreamError,
     string Hash,
+    bool? CardoAuthPresent,
     bool CatalogKept = false,
     string? Warning = null);
 
@@ -95,6 +96,7 @@ public sealed class PluginCatalogService(
                 streamSupported,
                 streamError ?? probeError,
                 deployment.PluginCatalogHash ?? string.Empty,
+                CardoAuthPresent: null,
                 CatalogKept: true,
                 Warning: "插件目录为空，已保留上次探测结果。");
         }
@@ -157,6 +159,7 @@ public sealed class PluginCatalogService(
         }
 
         capability.ApisixVersion = apisixVersion ?? deployment.ApisixVersion;
+        capability.CardoAuthPresent = http.Any(x => x.Name == "cardo-auth");
         capability.HttpPlugins = new JsonArray(http.Select(x => (JsonNode)JsonValue.Create(x.Name)!).ToArray()).ToJsonString();
         capability.StreamPlugins = new JsonArray(stream.Select(x => (JsonNode)JsonValue.Create(x.Name)!).ToArray()).ToJsonString();
         capability.HttpPluginCount = http.Count;
@@ -187,7 +190,8 @@ public sealed class PluginCatalogService(
             stream.Count,
             streamSupported,
             streamErrorValue,
-            hash);
+            hash,
+            capability.CardoAuthPresent);
     }
 
     public async Task<DeploymentPluginCatalogResponse> GetAsync(
