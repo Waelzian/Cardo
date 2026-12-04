@@ -95,6 +95,8 @@ public static class IdentityModule
         services.AddScoped<IAuthorizationHandler, SensitiveOperationAuthorizationHandler>();
 
         // OIDC 管理面与运行面
+        services.AddOptions<TokenMappingOptions>();
+        services.AddSingleton<ITokenMappingStore, RedisTokenMappingStore>();
         services.AddSingleton<TokenRevocationStore>();
         services.AddSingleton<IInternalTokenCache, InMemoryInternalTokenCache>();
         services.AddSingleton<IRevocationSet, DatabaseRevocationSet>();
@@ -188,6 +190,7 @@ public static class IdentityModule
         app.MapInternalAuditEndpoints();
         app.MapInternalOverviewEndpoints();
         app.MapInternalResourceCatalogEndpoints();
+        app.MapInternalTokenEndpoints();
 
         // 身份管理面
         app.MapUsersAdminEndpoints();

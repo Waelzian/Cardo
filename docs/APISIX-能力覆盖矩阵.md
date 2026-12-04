@@ -98,7 +98,8 @@
 | `authz-casbin` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
 | `authz-casdoor` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
 | `authz-keycloak` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
-| `forward-auth` | 认证与安全 | 系统生成 |
+| `cardo-auth` | 认证与安全 | 系统生成（Cardo bearer 热路径） |
+| `forward-auth` | 认证与安全 | Native 平面手工配置；Cardo 平面不再生成 |
 | `opa` | 认证与安全 | Cardo 平面不开放；Native 平面可配置 |
 | `attach-consumer-label` | 认证与安全 | schema 驱动 |
 | `cors` | 访问控制与防护 | 类型化 |
@@ -195,7 +196,7 @@
 
 ### 插件位置与依赖
 
-- **位置**：用户插件默认只挂路由；未知/自定义插件在 Phase 2 插件包中显式声明位置，未声明时只允许路由。全局插件只接受不依赖路由/消费者上下文的插件；消费者组只接受非认证插件；stream 只接受探测到的 stream 插件（APISIX 3.21 默认装载 `ip-restriction`、`limit-conn`、`mqtt-proxy`、`syslog`）。目录接口为每个插件返回位置、依赖与表单模式，表单按位置过滤。全局页不提供系统生成插件（`forward-auth`、`key-auth`、`consumer-restriction`、`traffic-split`、`proxy-rewrite`）。
+- **位置**：用户插件默认只挂路由；未知/自定义插件在 Phase 2 插件包中显式声明位置，未声明时只允许路由。全局插件只接受不依赖路由/消费者上下文的插件；消费者组只接受非认证插件；stream 只接受探测到的 stream 插件（APISIX 3.21 默认装载 `ip-restriction`、`limit-conn`、`mqtt-proxy`、`syslog`）。目录接口为每个插件返回位置、依赖与表单模式，表单按位置过滤。全局页不提供系统生成插件（`cardo-auth`、`key-auth`、`consumer-restriction`、`traffic-split`、`proxy-rewrite`）。
 - **仅路由**：`cors`（预检依赖路由匹配，全局配置会导致 OPTIONS 404）。
 - **依赖消费者**：`acl`、`consumer-restriction`、`attach-consumer-label`；按调用方限流使用 `key_type=var` + `key=consumer_name`，仅 `api_key` 路由可用。APISIX 3.21 的 `limit-req`/`limit-conn` 的 `key_type` 只有 `var`/`var_combination`，`limit-count` 额外支持 `constant`，没有 `consumer` 枚举值。
 - **依赖上游 scheme**：`kafka-proxy` 要求 kafka，`websocket-proxy` 使用 ws/wss。

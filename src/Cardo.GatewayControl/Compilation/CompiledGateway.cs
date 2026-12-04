@@ -2,16 +2,17 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using Cardo.Data.Entities;
+using Cardo.GatewayControl.Apisix;
 using Cardo.Shared;
 
 namespace Cardo.GatewayControl.Compilation;
 
 public sealed record GatewayCompileInput(
     Guid DeploymentId,
+    string GatewayName,
     string IdentityMode,
     bool UnsafePluginsEnabled,
-    string AuthorizeUrl,
-    string EdgeSharedKey,
+    CardoAuthOptions CardoAuth,
     IReadOnlyList<GatewayApplication> Applications,
     IReadOnlyList<GatewayRoute> Routes,
     IReadOnlyList<GatewayRouteConsumerBinding> Bindings,

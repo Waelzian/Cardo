@@ -57,14 +57,18 @@ _Avoid_: 中央审计库、统一日志表
 **Cardo（枢）**：
 产品名。控制面板是身份、流量与服务器的中轴；代码、数据库、Cookie 与令牌前缀统一使用 `cardo`。
 
-**身份边缘（IdentityEdge，重构前）**：
-APISIX `forward-auth` 调用的薄 .NET 身份服务。只校验 opaque 令牌并返回内部 JWT，不代理业务流量。目标架构由 APISIX `cardo-auth` + Redis 取代，退出热路径。
+**身份边缘（IdentityEdge，已删除）**：
+重构前 APISIX `forward-auth` 调用的薄 .NET 身份服务，只校验 opaque 令牌并返回内部 JWT。2026-12-04 Phase 2 已由 APISIX `cardo-auth` + Redis 映射 + IdP resolve 取代，项目与容器删除。
 
-**内部授权端点（重构前）**：
-IdentityEdge 的 `GET /internal/authorize`。读取 `X-Cardo-Route-Id`、`X-Cardo-Method` 与 opaque 令牌，成功时返回 `Authorization: Bearer <内部 JWT>`；失败按 401/403/503 fail-closed。目标架构移除该端点。
+**cardo-auth**：
+APISIX Lua 插件，bearer 路由的热路径执行者：Redis 查映射、临近过期单飞续签、Redis 故障时 resolve 兜底、校验 RoutePolicy、注入内部 JWT。不写文件、不直接访问控制面。
+_Avoid_: 身份边缘、forward-auth（Cardo 平面）
 
-**边缘路由策略（重构前）**：
-`gateway.route_policies` 中 APISIX `route_id` 到保护类型、业务资源与按方法划分的必需 Scope 的映射；供身份边缘只读。目标架构把 RoutePolicy 编译进路由的 `cardo-auth` 配置，不再有运行时边缘读取。
+**内部令牌解析端点**：
+IdP 的 `POST /api/internal/tokens/resolve`。只接受服务令牌与内网来源，返回 `internal_jwt` 与 claims；标准 `/connect/introspect` 不返回内部 JWT。
+
+**边缘路由策略（历史术语）**：
+`gateway.route_policies` 中 APISIX `route_id` 到保护类型、业务资源与按方法划分的必需 Scope 的映射。Phase 2 起仅作编辑态读模型；运行时 RoutePolicy 编译进路由的 `cardo-auth` 配置，不再有边缘读库。
 _Avoid_: 业务路由、APISIX 配置
 
 **业务资源**：

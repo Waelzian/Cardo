@@ -19,7 +19,7 @@ public sealed class GatewayCompilationService(
     GatewayCompiler compiler,
     PluginPolicyService pluginPolicies,
     GatewaySecretProtector protector,
-    IOptions<IdentityEdgeOptions> options,
+    IOptions<CardoAuthOptions> options,
     IClock clock)
 {
     public async Task<CompiledGateway> CompileAsync(Guid deploymentId, CancellationToken cancellationToken)
@@ -185,10 +185,10 @@ public sealed class GatewayCompilationService(
 
         return compiler.Compile(new GatewayCompileInput(
             deploymentId,
+            deployment.Name,
             deployment.IdentityMode,
             deployment.UnsafePluginsEnabled,
-            options.Value.AuthorizeUrl,
-            options.Value.EdgeSharedKey,
+            options.Value,
             applications,
             routes,
             bindings,

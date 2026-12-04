@@ -113,11 +113,10 @@ if (-not (Test-Path $hostExe)) {
     throw "Missing executable: $hostExe. Run without -SkipBuild."
 }
 
-$state = @{ edge = $null; host = $null; idp = $null }
+$state = @{ host = $null; idp = $null }
 if (Test-Path $statePath) {
     try {
         $previous = Get-Content $statePath -Raw | ConvertFrom-Json
-        $state.edge = $previous.edge
         $state.host = $previous.host
         $state.idp = $previous.idp
     }
@@ -135,7 +134,15 @@ $env:DataProtection__KeysPath = $secrets['CARDO_KEYS_PATH']
 $env:DataProtection__CertificatePath = $secrets['CARDO_DP_CERT_PATH']
 $env:DataProtection__CertificatePassword = $secrets['CARDO_DP_CERT_PASSWORD']
 $env:Gateway__Apisix__AdminKey = $secrets['CARDO_ADMIN_KEY']
-$env:Gateway__IdentityEdge__EdgeSharedKey = $secrets['CARDO_EDGE_KEY']
+# cardo-auth 编译参数：Redis 走容器网络，IdP 由 APISIX 通过 cardo-host 访问宿主机。
+$env:Gateway__CardoAuth__Redis__Host = 'redis'
+$env:Gateway__CardoAuth__Redis__Port = '6379'
+$env:Gateway__CardoAuth__Redis__Password = $secrets['CARDO_REDIS_PASSWORD']
+$env:Gateway__CardoAuth__ResolveUrl = 'http://cardo-host:5081/api/internal/tokens/resolve'
+$env:Gateway__CardoAuth__ServiceToken = $secrets['CARDO_IDP_INTERNAL_TOKEN']
+$env:TokenMapping__ConnectionString = "127.0.0.1:6379,password=$($secrets['CARDO_REDIS_PASSWORD']),abortConnect=false"
+# 容器里的 APISIX 需要访问宿主机 IdP；只在本机开发时监听所有网卡。
+$env:Idp__ListenAddress = '0.0.0.0'
 $env:Idp__Issuer = 'http://localhost:5081'
 $env:Idp__InternalApiToken = $secrets['CARDO_IDP_INTERNAL_TOKEN']
 $env:Idp__Panel__ClientSecret = $secrets['CARDO_PANEL_CLIENT_SECRET']
@@ -149,7 +156,7 @@ $env:Platform__AgentCertificatePassword = $secrets['CARDO_DP_CERT_PASSWORD']
 $env:Gateway__PluginPackages__RequireSignature = 'false'
 $env:Gateway__PluginPackages__RequireDualApproval = 'false'
 
-# Host 必须先启动：它创建/加载密钥环，IdP 与边缘随后复用同一份密钥。
+# Host 必须先启动：它创建/加载密钥环，IdP 随后复用同一份密钥。
 if (Test-Port 5080) {
     Write-Host '==> Control panel already listens on 5080, leaving it running.'
 }
@@ -183,19 +190,13 @@ else {
     Wait-Health 'http://localhost:5081/health' 120 (Join-Path $logDir 'idp.log')
 }
 
-Write-Host '==> Starting containerized IdentityEdge (identity-edge:5081, host 5082)'
-& $shellExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'edge-up.ps1')
-if ($LASTEXITCODE -ne 0) {
-    throw "edge-up.ps1 failed with exit code $LASTEXITCODE."
-}
-
 $state | ConvertTo-Json | Set-Content -Path $statePath -Encoding UTF8
 
 Write-Host ''
 Write-Host 'Cardo local environment is ready.'
 Write-Host '  Control panel   http://localhost:5080'
-Write-Host '  Cardo IdP       http://localhost:5081'
-Write-Host '  IdentityEdge    http://127.0.0.1:5082（容器内 identity-edge:5081）'
+Write-Host '  Cardo IdP       http://localhost:5081（监听 0.0.0.0，供容器内 APISIX 回源）'
+Write-Host '  Gateway auth    cardo-auth：Redis 映射 + IdP resolve 兜底'
 Write-Host '  Setup           http://localhost:5080/api/setup/status （首次需完成初始化）'
 Write-Host '  Admin login     OIDC 登录；演示口令见 deploy/secrets/dev.env: CARDO_DEMO_PASSWORD'
 Write-Host '  Break-glass     deploy/secrets/dev.env: CARDO_BREAK_GLASS_PASSWORD'

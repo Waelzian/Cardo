@@ -1,0 +1,31 @@
+# cardo-auth 的令牌映射层。Redis 是 Tier-0 依赖：必须 noeviction，避免随机淘汰合法令牌。
+# 本地只作缓存，不持久化；重启后由 IdP resolve 重新回填。
+services:
+  redis:
+    image: docker.io/library/redis:7.4-alpine
+    container_name: cardo-redis
+    command:
+      - sh
+      - -c
+      - >-
+        exec redis-server
+        --requirepass "$$CARDO_REDIS_PASSWORD"
+        --maxmemory-policy noeviction
+        --appendonly no
+    environment:
+      CARDO_REDIS_PASSWORD: ${CARDO_REDIS_PASSWORD:?set CARDO_REDIS_PASSWORD}
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$CARDO_REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    cpus: 0.5
+    mem_limit: 256m
+    networks:
+      - cardo
+
+networks:
+  cardo:
+    name: cardo

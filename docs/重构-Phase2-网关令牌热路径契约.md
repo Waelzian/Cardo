@@ -1,6 +1,7 @@
 # Phase 2 契约：网关令牌热路径（cardo-auth）
 
-> 状态：2026-12-04 确认。决策见 [ADR-0046](adr/0046-cardo-auth-redis-first-with-idp-resolve-fallback.md)；目标架构见[平台架构](平台架构.md) §5。
+> 状态：2026-12-04 已实施，`tools/refactor-phase2-accept.ps1` 自动验收通过；IdentityEdge 已从解决方案删除，源码不再保留。
+> 决策见 [ADR-0046](adr/0046-cardo-auth-redis-first-with-idp-resolve-fallback.md)；目标架构见[平台架构](平台架构.md) §5。
 > 本文件是 Phase 2 的实现与验收口径；Phase 1 的 IdP 独立服务必须先验收通过。
 
 ## 1. 范围
@@ -150,6 +151,8 @@ cardo_auth_suppressed_total{gateway,reason}
 
 日志只写 `ctx.cardo_auth` 结构化字段；`sub/client_id/request_id` 只进采样日志，不进 Prometheus label。不记录 opaque token、内部 JWT、Authorization、Cookie、完整 IP。
 
+> 实现说明：指标注册在 APISIX prometheus exporter 的 registry，因此实际暴露名为 `apisix_cardo_auth_*`（APISIX 统一前缀）。`cardo-auth` 自带 plugin API `/apisix/plugin-api/cardo-auth/metrics` 输出 Prometheus 文本；跨 worker 聚合与采样日志留给 Phase 5 可观测性。`cardo_auth_suppressed_total` 由 Phase 5 采样/抑制器产生，热路径插件只提供 `ctx.cardo_auth` 计数上下文。
+
 ## 8. 验收
 
 1. Redis 命中：连续请求不产生 IdP 调用；指标 `redis_hit`。
@@ -169,3 +172,37 @@ cardo_auth_suppressed_total{gateway,reason}
 2. `cardo-auth` 插件与 APISIX 测试实例；先在 `bearer` 路由灰度。
 3. 控制面 RoutePolicy 编译进路由配置；`forward-auth` 与 `IdentityEdge` 切换到只读/管理用途。
 4. 删除 `IdentityEdge` 热路径与容器；保留历史审计。
+
+## 10. 实现落点（2026-12-04）
+
+**IdP**
+
+- `src/Cardo.Identity/Settings/TokenMappingOptions.cs`：Redis 连接串、Key 前缀、操作超时。
+- `src/Cardo.Identity/Stores/RedisTokenMappingStore.cs`：`HSET + EXPIREAT` 双 TTL、`ver` 乐观锁、撤销墓碑；写入失败只记录并继续签发。
+- `src/Cardo.Identity/Services/InternalTokenService.cs`：签发/预烘焙写映射；`RefreshAsync` 按 `ver` 强制续签。
+- `src/Cardo.Identity/Stores/TokenRevocationStore.cs`：撤销 access token 时同步删除映射并写 `:rev`；事务内按 fail-closed 处理。
+- `src/Cardo.Identity/Endpoints/InternalTokenEndpoints.cs`：`POST /api/internal/tokens/resolve`，服务令牌 + 内网来源 + `X-Cardo-Gateway-Id`。
+
+**cardo-auth**
+
+- `deploy/apisix/plugins/cardo-auth.lua`：Redis 优先、单飞锁、resolve 兜底、熔断/本地令牌桶、RoutePolicy、JWT 注入、`ctx.cardo_auth` 打标与指标。
+- APISIX 插件目录挂载/复制到 `/usr/local/apisix/apisix/plugins/cardo-auth.lua`；`config.yaml` 显式 `plugins` 列表包含 `cardo-auth`。
+- 指标通过 plugin API `/apisix/plugin-api/cardo-auth/metrics` 暴露；Prometheus 名前缀为 `apisix_`。
+
+**控制面**
+
+- `CardoAuthOptions`（`Gateway:CardoAuth`）：Redis、resolve 地址/服务令牌、刷新/熔断/兜底参数。
+- `CardoAuthCompiler.Apply` 把 resource、method_scopes、Redis/IdP 连接与刷新策略写入每个 bearer 路由；`cardo-auth` 为系统生成插件，不可手配、不可补丁覆盖。
+- `IdentityEdge` 项目、容器与脚本已删除；`gateway.route_policies` 仅保留为编辑态读模型。
+
+**本机环境**
+
+- `cardo-redis` 容器（`noeviction`、不持久化；本地固定 IP `10.89.5.210`）；`deploy/compose/redis.yaml`。
+- IdP 仍跑宿主机，开发时监听 `0.0.0.0:5081`；APISIX 容器通过 `--add-host cardo-host:<WSL 网关>` 访问，`dev-up.ps1` 每次启动自动解析网关。
+- `tools/refactor-phase2-accept.ps1`：创建隔离部署、发布、校验 APISIX 路由配置、Redis 命中、401/403、撤销墓碑与指标。
+
+**兼容与安装**
+
+- 实测 APISIX `3.21.0-debian`；插件 `cardo-auth` 版本 `0.1`，依赖 `resty.http`、`resty.redis`、`resty.openssl.digest` 与 APISIX prometheus exporter。
+- Managed（本机 `dev-up`）：复制 `deploy/apisix/plugins/cardo-auth.lua` 到 `/usr/local/apisix/apisix/plugins/`，`config.yaml` 的 `plugins` 列表包含 `cardo-auth`，重启后 `GET /apisix/admin/plugins/cardo-auth` 返回 schema。
+- External：运营方按同一路径安装并重启，控制面发布前通过 Admin API 插件清单校验；插件版本与 APISIX 版本矩阵在 Gateway Registry（Phase 3）登记。

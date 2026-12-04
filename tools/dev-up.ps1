@@ -19,9 +19,14 @@ $viewerKey = $secrets['CARDO_VIEWER_KEY']
 $adminKeyB = $secrets['CARDO_ADMIN_KEY_B']
 $viewerKeyB = $secrets['CARDO_VIEWER_KEY_B']
 $etcdPassword = $secrets['CARDO_ETCD_ROOT_PASSWORD']
+$redisPassword = $secrets['CARDO_REDIS_PASSWORD']
 
 if ([string]::IsNullOrWhiteSpace($etcdPassword)) {
     throw '缺少 CARDO_ETCD_ROOT_PASSWORD；请运行 tools/dev-secrets.ps1 生成。'
+}
+
+if ([string]::IsNullOrWhiteSpace($redisPassword)) {
+    throw '缺少 CARDO_REDIS_PASSWORD；请运行 tools/dev-secrets.ps1 生成。'
 }
 
 $machineRunning = (& $podman machine list --format '{{.Running}}' 2>$null) -contains 'true'
@@ -43,6 +48,57 @@ function Start-Existing([string]$Name) {
         Write-Host "启动已有容器 $Name ..."
         & $podman start $Name | Out-Null
     }
+}
+
+# 容器访问宿主机（本机 IdP 监听 0.0.0.0）只能走 Podman/WSL 虚拟机默认网关。
+function Get-HostGatewayAddress {
+    $route = (& $podman machine ssh -- ip route 2>$null) -join "`n"
+    if ($route -match 'default via (\S+)') {
+        return $Matches[1]
+    }
+
+    throw '无法解析 Podman 虚拟机默认网关；容器无法访问宿主机 IdP。'
+}
+
+# Redis 只作令牌映射缓存：noeviction、不持久化；口令只在容器环境变量里。
+# 固定 IP，避免 stop/start 后 IP 变化导致 APISIX 的 hosts 映射失效。
+function Ensure-Redis {
+    param(
+        [string]$Password,
+        [string]$Ip)
+
+    if (Test-ContainerExists 'cardo-redis') {
+        $currentEnv = (& $podman inspect cardo-redis --format '{{range .Config.Env}}{{println .}}{{end}}').Trim()
+        $currentIp = (& $podman inspect cardo-redis --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}').Trim()
+        if (-not $currentEnv.Contains("CARDO_REDIS_PASSWORD=$Password") -or $currentIp -ne $Ip) {
+            Write-Host '重建 cardo-redis 以更新口令或固定 IP ...'
+            & $podman rm -f cardo-redis | Out-Null
+        }
+    }
+
+    if (-not (Test-ContainerExists 'cardo-redis')) {
+        Write-Host '创建 Redis 容器...'
+        & $podman run -d --name cardo-redis --network cardo --network-alias redis --ip $Ip `
+            -p 127.0.0.1:6379:6379 `
+            -e "CARDO_REDIS_PASSWORD=$Password" `
+            --entrypoint sh `
+            docker.io/library/redis:7.4-alpine `
+            -c 'exec redis-server --requirepass "$CARDO_REDIS_PASSWORD" --maxmemory-policy noeviction --appendonly no' | Out-Null
+    }
+    else {
+        Start-Existing 'cardo-redis'
+    }
+
+    for ($i = 0; $i -lt 40; $i++) {
+        $pong = & $podman exec cardo-redis redis-cli --no-auth-warning -a $Password ping 2>$null
+        if ($pong -match 'PONG') {
+            return
+        }
+
+        Start-Sleep -Milliseconds 500
+    }
+
+    throw 'Redis 未就绪；请查看 podman logs cardo-redis。'
 }
 
 # etcd 默认匿名可写；首次启动后创建 root 用户并启用鉴权（幂等）。
@@ -140,7 +196,7 @@ else {
     }
 }
 
-# 旧容器可能没接入 cardo 网络；IdentityEdge 通过容器名 cardo-postgres 访问数据库。
+# 旧容器可能没接入 cardo 网络；IdP/APISIX 通过容器名访问 PostgreSQL。
 $pgNetworks = & $podman inspect cardo-postgres --format '{{range $name, $value := .NetworkSettings.Networks}}{{$name}} {{end}}'
 if ($pgNetworks -notmatch '\bcardo\b') {
     & $podman network connect cardo cardo-postgres | Out-Null
@@ -191,7 +247,9 @@ function Ensure-Apisix {
         [int]$SslPort,
         [int]$StreamPort,
         [string]$Ip,
-        [string]$ConfigFile)
+        [string]$ConfigFile,
+        [string]$HostGateway,
+        [string]$RedisIp)
 
     # 每套 APISIX 使用独立随机密钥；容器只在创建时读取环境变量，变化时重建。
     $instanceAdminKey = if ($Name -eq 'cardo-apisix-b') { $adminKeyB } else { $adminKey }
@@ -206,12 +264,15 @@ function Ensure-Apisix {
         $current = (& $podman inspect $Name --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}').Trim()
         $published = (& $podman inspect $Name --format '{{json .HostConfig.PortBindings}}').Trim()
         $currentEnv = (& $podman inspect $Name --format '{{range .Config.Env}}{{println .}}{{end}}').Trim()
+        $currentHosts = (& $podman inspect $Name --format '{{json .HostConfig.ExtraHosts}}').Trim()
         if ($current -ne $Ip `
                 -or $published -notmatch "${SslPort}|${StreamPort}" `
                 -or -not $currentEnv.Contains("CARDO_ADMIN_KEY=$instanceAdminKey") `
-                -or -not ($currentEnv -match 'CARDO_ETCD_ROOT_PASSWORD=')) {
+                -or -not ($currentEnv -match 'CARDO_ETCD_ROOT_PASSWORD=') `
+                -or -not $currentHosts.Contains($HostGateway) `
+                -or -not $currentHosts.Contains($RedisIp)) {
             # APISIX 本身无状态，路由/上游都在 etcd，重建只换容器。
-            Write-Host "重建 $Name 以固定 IP、端口与密钥 ..."
+            Write-Host "重建 $Name 以固定 IP、端口、密钥与宿主机映射 ..."
             & $podman rm -f $Name | Out-Null
         }
     }
@@ -222,6 +283,8 @@ function Ensure-Apisix {
         try {
             & $podman create --name $Name --network cardo --ip $Ip `
                 @envArgs `
+                --add-host "cardo-host:$HostGateway" `
+                --add-host "redis:$RedisIp" `
                 -p "127.0.0.1:${HttpPort}:${HttpPort}" `
                 -p "127.0.0.1:${AdminHostPort}:9180" `
                 -p "127.0.0.1:${SslPort}:${SslPort}" `
@@ -235,12 +298,20 @@ function Ensure-Apisix {
 
     # Windows 下 bind mount 依赖 Podman 机器共享目录，统一用 cp 写入并重启，确保密钥生效。
     & $podman cp $ConfigFile "${Name}:/usr/local/apisix/conf/config.yaml"
+    & $podman cp (Join-Path $repoRoot 'deploy\apisix\plugins\cardo-auth.lua') `
+        "${Name}:/usr/local/apisix/apisix/plugins/cardo-auth.lua"
     & $podman restart $Name | Out-Null
 }
 
+$hostGateway = Get-HostGatewayAddress
+Write-Host "宿主机网关（容器访问 IdP）：$hostGateway"
+$redisIp = Get-CardoAddress 210
+Ensure-Redis -Password $redisPassword -Ip $redisIp
+
 Ensure-Apisix -Name 'cardo-apisix' -HttpPort 9080 -AdminHostPort 9180 `
     -SslPort 9443 -StreamPort 9100 `
-    -Ip (Get-CardoAddress 200) -ConfigFile (Join-Path $repoRoot 'deploy\apisix\config.yaml')
+    -Ip (Get-CardoAddress 200) -ConfigFile (Join-Path $repoRoot 'deploy\apisix\config.yaml') `
+    -HostGateway $hostGateway -RedisIp $redisIp
 
 # ---- M2: 第二套网关部署、双上游、HAProxy、故障注入代理 ----
 
@@ -263,7 +334,8 @@ Ensure-EtcdAuth 'cardo-etcd-b'
 
 Ensure-Apisix -Name 'cardo-apisix-b' -HttpPort 9081 -AdminHostPort 9181 `
     -SslPort 9444 -StreamPort 9101 `
-    -Ip (Get-CardoAddress 201) -ConfigFile (Join-Path $repoRoot 'deploy\apisix\config-b.yaml')
+    -Ip (Get-CardoAddress 201) -ConfigFile (Join-Path $repoRoot 'deploy\apisix\config-b.yaml') `
+    -HostGateway $hostGateway -RedisIp $redisIp
 
 function Ensure-Image([string]$Tag, [string]$Context) {
     # podman images 会输出 localhost/<name>:<tag>，用 image exists 判断更可靠。
@@ -474,6 +546,8 @@ Write-Host '依赖环境已就绪：'
 Write-Host "  PostgreSQL   localhost:${PostgresPort}（库 cardo，用户 cardo，口令见 deploy/secrets/dev.env）"
 Write-Host '  Mailpit      SMTP localhost:1025，邮件查看 http://127.0.0.1:8025'
 Write-Host '  etcd A/B     localhost:2379（仅供 APISIX 使用）'
+Write-Host '  Redis        localhost:6379（cardo-auth 令牌映射；noeviction）'
+Write-Host '  宿主机网关   容器内 cardo-host 指向 IdP'
 Write-Host '  APISIX A     http://127.0.0.1:9080，Admin http://127.0.0.1:9180（密钥见 dev.env 的 CARDO_ADMIN_KEY / CARDO_VIEWER_KEY）'
 Write-Host '  APISIX B     http://127.0.0.1:9081，Admin http://127.0.0.1:9181（密钥见 dev.env 的 CARDO_ADMIN_KEY_B / CARDO_VIEWER_KEY_B）'
 Write-Host '  HAProxy      http://127.0.0.1:9088（统计 http://127.0.0.1:8404）'

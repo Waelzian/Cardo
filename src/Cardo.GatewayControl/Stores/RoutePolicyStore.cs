@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Cardo.GatewayControl.Stores;
 
-/// <summary>gateway.route_policies 的读写。写入方是网关控制面，读取方是 IdentityEdge。</summary>
+/// <summary>gateway.route_policies 的读写。Phase 2 起仅作编辑态读模型，不再供网关运行时查询。</summary>
 public sealed class RoutePolicyStore(CardoDbContext db)
 {
     public async Task<IReadOnlyList<GatewayRoutePolicy>> ListAsync(CancellationToken cancellationToken)

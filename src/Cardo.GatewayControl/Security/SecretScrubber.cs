@@ -5,10 +5,10 @@ using Microsoft.Extensions.Options;
 namespace Cardo.GatewayControl.Security;
 
 /// <summary>
-/// 入库前脱敏：把已知密钥值与边缘共享密钥从 Admin API 错误正文、异常消息中替换掉。
-/// 只处理长度不少于 4 的值，避免误伤普通短字符串。
+/// 入库前脱敏：把已知密钥值、cardo-auth 的 Redis 口令与 IdP 服务令牌
+/// 从 Admin API 错误正文、异常消息中替换掉。只处理长度不少于 4 的值。
 /// </summary>
-public sealed class SecretScrubber(IOptions<IdentityEdgeOptions> edgeOptions)
+public sealed class SecretScrubber(IOptions<CardoAuthOptions> cardoAuth)
 {
     private const string Replacement = "***";
 
@@ -20,11 +20,14 @@ public sealed class SecretScrubber(IOptions<IdentityEdgeOptions> edgeOptions)
         }
 
         var result = text;
-        var edgeKey = edgeOptions.Value.EdgeSharedKey;
+        var auth = cardoAuth.Value;
 
-        if (!string.IsNullOrWhiteSpace(edgeKey) && edgeKey.Length >= 4)
+        foreach (var value in new[] { auth.Redis.Password, auth.ServiceToken })
         {
-            result = result.Replace(edgeKey, Replacement, StringComparison.Ordinal);
+            if (!string.IsNullOrWhiteSpace(value) && value.Length >= 4)
+            {
+                result = result.Replace(value, Replacement, StringComparison.Ordinal);
+            }
         }
 
         if (secrets is null)

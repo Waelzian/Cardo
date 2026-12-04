@@ -55,6 +55,10 @@ services:
       CARDO_ETCD_ROOT_PASSWORD: ${CARDO_ETCD_ROOT_PASSWORD:?set CARDO_ETCD_ROOT_PASSWORD}
     volumes:
       - ../apisix/config.yaml:/usr/local/apisix/conf/config.yaml:ro
+      - ../apisix/plugins/cardo-auth.lua:/usr/local/apisix/apisix/plugins/cardo-auth.lua:ro
+    # 本地 IdP 跑在宿主机；Linux 用 host-gateway，Windows/Podman 由 dev-up 注入实际网关并写成 cardo-host。
+    extra_hosts:
+      - "cardo-host:${CARDO_HOST_GATEWAY:-host-gateway}"
     # 镜像内没有 curl/wget；用 bash /dev/tcp 做端口存活检查。
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9080"]

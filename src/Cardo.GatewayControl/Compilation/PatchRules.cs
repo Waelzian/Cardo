@@ -28,7 +28,7 @@ public static class PatchRules
     /// <summary>由身份链路、分流与路径重写生成的插件实例不可覆盖。</summary>
     private static readonly HashSet<string> ProtectedPlugins =
     [
-        "forward-auth", "key-auth", "consumer-restriction", "traffic-split", "proxy-rewrite",
+        "cardo-auth", "forward-auth", "key-auth", "consumer-restriction", "traffic-split", "proxy-rewrite",
     ];
 
     private static readonly Dictionary<string, HashSet<string>> KindProtected = new(StringComparer.Ordinal)

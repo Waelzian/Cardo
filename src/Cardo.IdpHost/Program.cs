@@ -53,6 +53,8 @@ builder.Services.AddCardoDataProtection(
 
 builder.Services.AddOptions<IdpOptions>()
     .Bind(builder.Configuration.GetSection(IdpOptions.SectionName));
+builder.Services.Configure<TokenMappingOptions>(
+    builder.Configuration.GetSection(TokenMappingOptions.SectionName));
 builder.Services.Configure<DatabaseProbeOptions>(options => options.ConnectionStringName = "Idp");
 
 builder.Services.AddMemoryCache();

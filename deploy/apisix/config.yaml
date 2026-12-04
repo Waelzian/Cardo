@@ -1,4 +1,4 @@
-﻿# Cardo 本地网关部署 A 的 APISIX 配置。生产环境由部署流水线提供，面板不管理 etcd。
+# Cardo 本地网关部署 A 的 APISIX 配置。生产环境由部署流水线提供，面板不管理 etcd。
 # 密钥由 APISIX 3.21 的 ${{VAR}} 语法从容器环境读取；值见 tools/dev-up.ps1 传入的 CARDO_* 变量。
 apisix:
   node_listen: 9080
@@ -43,3 +43,117 @@ deployment:
     # etcd 启用 basic auth 后必须带凭据；口令由 dev.env 注入。APISIX 的键名是 user。
     user: root
     password: ${{CARDO_ETCD_ROOT_PASSWORD}}
+
+# APISIX 3.21 默认 HTTP 插件清单 + cardo-auth。
+# 显式写 plugins 会替换默认表；升级 APISIX 后按 Admin API /plugins/list 重新生成本段。
+plugins:
+  - real-ip
+  - ai
+  - client-control
+  - proxy-buffering
+  - proxy-control
+  - request-id
+  - zipkin
+  - ext-plugin-pre-req
+  - fault-injection
+  - mocking
+  - serverless-pre-function
+  - cors
+  - ip-restriction
+  - ua-restriction
+  - referer-restriction
+  - csrf
+  - uri-blocker
+  - request-decompress
+  - request-validation
+  - chaitin-waf
+  - multi-auth
+  - openid-connect
+  - saml-auth
+  - cas-auth
+  - authz-casbin
+  - authz-casdoor
+  - wolf-rbac
+  - ldap-auth-advanced
+  - ldap-auth
+  - hmac-auth
+  - basic-auth
+  - jwt-auth
+  - jwe-decrypt
+  - key-auth
+  - dingtalk-auth
+  - feishu-auth
+  - acl
+  - consumer-restriction
+  - attach-consumer-label
+  - forward-auth
+  - opa
+  - authz-keycloak
+  - data-mask
+  - proxy-cache
+  - body-transformer
+  - ai-request-rewrite
+  - ai-prompt-guard
+  - ai-prompt-template
+  - ai-prompt-decorator
+  - ai-rag
+  - ai-proxy-multi
+  - ai-proxy
+  - ai-cache
+  - ai-aws-content-moderation
+  - ai-rate-limiting
+  - ai-aliyun-content-moderation
+  - ai-lakera-guard
+  - proxy-mirror
+  - graphql-proxy-cache
+  - proxy-rewrite
+  - workflow
+  - api-breaker
+  - graphql-limit-count
+  - limit-conn
+  - limit-count
+  - limit-req
+  - gzip
+  - traffic-label
+  - traffic-split
+  - redirect
+  - response-rewrite
+  - openapi-to-mcp
+  - oas-validator
+  - websocket-proxy
+  - degraphql
+  - kafka-proxy
+  - grpc-transcode
+  - grpc-web
+  - http-dubbo
+  - public-api
+  - prometheus
+  - datadog
+  - lago
+  - loki-logger
+  - elasticsearch-logger
+  - echo
+  - loggly
+  - http-logger
+  - splunk-hec-logging
+  - skywalking-logger
+  - google-cloud-logging
+  - sls-logger
+  - tcp-logger
+  - kafka-logger
+  - rocketmq-logger
+  - syslog
+  - udp-logger
+  - file-logger
+  - clickhouse-logger
+  - tencent-cloud-cls
+  - inspect
+  - example-plugin
+  - aws-lambda
+  - azure-functions
+  - openwhisk
+  - openfunction
+  - serverless-post-function
+  - ext-plugin-post-req
+  - ext-plugin-post-resp
+  - cardo-auth

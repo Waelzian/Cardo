@@ -1082,7 +1082,7 @@ export const gatewayZh = {
   "gateway.patch.subtitle":
     "补丁会合并进发布时生成的 APISIX body；身份、分流、路径重写与所有权字段不可覆盖。",
   "gateway.patch.protected":
-    "保护字段：id、labels、upstream_id，以及 forward-auth、key-auth、consumer-restriction、traffic-split、proxy-rewrite 插件。",
+    "保护字段：id、labels、upstream_id，以及 cardo-auth、key-auth、consumer-restriction、traffic-split、proxy-rewrite 插件。",
   "gateway.patch.emptyHint": "留空表示没有补丁；必须是 JSON 对象，null 表示删除该键。",
   "gateway.patch.save": "保存补丁",
   "gateway.patch.saved": "字段补丁已保存。",
@@ -2298,7 +2298,7 @@ export const gatewayEn: Record<keyof typeof gatewayZh, string> = {
   "gateway.patch.subtitle":
     "The patch merges into the APISIX body generated at publish; identity, traffic split, path rewrite and ownership fields cannot be overridden.",
   "gateway.patch.protected":
-    "Protected: id, labels, upstream_id, and the forward-auth, key-auth, consumer-restriction, traffic-split and proxy-rewrite plugins.",
+    "Protected: id, labels, upstream_id, and the cardo-auth, key-auth, consumer-restriction, traffic-split and proxy-rewrite plugins.",
   "gateway.patch.emptyHint":
     "Leave empty for no patch; must be a JSON object, null removes a key.",
   "gateway.patch.save": "Save patch",

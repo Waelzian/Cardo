@@ -8,7 +8,7 @@ namespace Cardo.Platform.Security;
 /// <summary>
 /// Data Protection 密钥环的统一装配：密钥目录必须可持久化且不在源码树内；
 /// 配置了证书时用证书加密密钥环，非 Development 环境强制要求证书。
-/// Host、IdentityEdge 与种子工具共用，保证同一份密钥环可互相解密。
+/// Host、IdP 与种子工具共用，保证同一份密钥环可互相解密。
 /// </summary>
 public static class CardoDataProtection
 {

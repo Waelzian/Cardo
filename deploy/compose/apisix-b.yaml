@@ -53,6 +53,9 @@ services:
       CARDO_ETCD_ROOT_PASSWORD: ${CARDO_ETCD_ROOT_PASSWORD:?set CARDO_ETCD_ROOT_PASSWORD}
     volumes:
       - ../apisix/config-b.yaml:/usr/local/apisix/conf/config.yaml:ro
+      - ../apisix/plugins/cardo-auth.lua:/usr/local/apisix/apisix/plugins/cardo-auth.lua:ro
+    extra_hosts:
+      - "cardo-host:${CARDO_HOST_GATEWAY:-host-gateway}"
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9081"]
       interval: 10s

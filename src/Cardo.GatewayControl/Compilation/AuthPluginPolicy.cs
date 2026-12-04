@@ -58,6 +58,13 @@ public static class AuthPluginPolicy
                 : new AuthPluginAccess(false, false, "identity_covered", null);
         }
 
+        if (plugin == "cardo-auth")
+        {
+            return plane == RouteAuthPlanes.Cardo
+                ? new AuthPluginAccess(false, true, "generated", null)
+                : new AuthPluginAccess(false, false, "no_auth_plane", null);
+        }
+
         if (plugin is "forward-auth" or "key-auth" or "consumer-restriction")
         {
             if (plane == RouteAuthPlanes.Native && position == PluginPositions.Route)
@@ -98,6 +105,7 @@ public static class AuthPluginPolicy
     /// <summary>Cardo 平面按保护类型生成的插件；用于目录与界面的“系统生成”提示。</summary>
     public static string? GeneratedBy(string plugin) => plugin switch
     {
+        "cardo-auth" => "bearer",
         "forward-auth" => "bearer",
         "key-auth" or "consumer-restriction" => "api_key",
         "traffic-split" => "traffic-split",
@@ -108,7 +116,7 @@ public static class AuthPluginPolicy
     {
         "identity_covered" => $"插件 {plugin} 由 Cardo 身份链路覆盖，只能用于原生认证路由。",
         "generated" => $"插件 {plugin} 由保护类型生成，不能手工配置。",
-        "no_auth_plane" => $"插件 {plugin} 需要认证平面；请先把路由认证方式设为原生认证。",
+        "no_auth_plane" => $"插件 {plugin} 需要对应的认证平面；请先检查路由的认证方式。",
         "traffic_split" => $"插件 {plugin} 由分流字段生成，不能手工配置。",
         _ => $"插件 {plugin} 不能挂在当前路由。",
     };

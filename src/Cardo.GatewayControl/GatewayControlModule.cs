@@ -21,7 +21,7 @@ public static class GatewayControlModule
         IConfiguration configuration)
     {
         services.Configure<ApisixOptions>(configuration.GetSection(ApisixOptions.SectionName));
-        services.Configure<IdentityEdgeOptions>(configuration.GetSection(IdentityEdgeOptions.SectionName));
+        services.Configure<CardoAuthOptions>(configuration.GetSection(CardoAuthOptions.SectionName));
         services.Configure<PluginPackageOptions>(configuration.GetSection(PluginPackageOptions.SectionName));
         services.Configure<Contracts.GatewayAgentOptions>(configuration.GetSection(Contracts.GatewayAgentOptions.SectionName));
 

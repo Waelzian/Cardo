@@ -9,7 +9,7 @@ namespace Cardo.GatewayControl.Services;
 
 /// <summary>
 /// 部署收敛后在本地事务内按 deployment_id 替换 route_policies，
-/// 其他部署与不相干的手工应急行不受影响；IdentityEdge 契约不变。
+/// 其他部署与不相干的手工应急行不受影响；该表仅保留为编辑态读模型。
 /// </summary>
 public sealed class RoutePolicySwitcher(CardoDbContext db, IClock clock)
 {

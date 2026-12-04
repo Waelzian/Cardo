@@ -4,7 +4,7 @@
 
 > 2026-11-21 项目重构：产品定位与控制面板架构以 `docs/控制面板-方案.md` 与 `docs/adr/0011`–`0020` 为准。本文中旧阶段、旧模块名（Gateway/Management）、YARP 数据面与旧 UI 规则仅适用于已迁至 `D:\tmp\mc609-legacy-2026-11-21` 的历史代码；新技术栈以新方案为准（APISIX 数据面、Go 服务器代理）。新增目录或分层时在 `docs/控制面板-方案.md` 登记。
 >
-> 2026-12-04 重新定位：Cardo 是**基础设施纳管平台**（Node + App Store），目标架构以 `docs/平台架构.md` 与 `docs/adr/0045-infrastructure-platform-and-three-plane-architecture.md` 为准。旧的“控制面板 = IdP/网关/服务器三模块”、`ControlPanel` 编排层、`IdentityEdge`/`forward-auth` 热路径与“黑白铰链”视觉描述在重构完成前只用于理解现有代码；新代码按目标架构分层，新增目录/分层在 `docs/平台架构.md` 登记。重构期间新旧分层并存：现有代码按第 8 节，新增代码按 `docs/平台架构.md` 第 4 节，不要混用命名。
+> 2026-12-04 重新定位：Cardo 是**基础设施纳管平台**（Node + App Store），目标架构以 `docs/平台架构.md` 与 `docs/adr/0045-infrastructure-platform-and-three-plane-architecture.md` 为准。旧的“控制面板 = IdP/网关/服务器三模块”、`ControlPanel` 编排层与“黑白铰链”视觉描述在重构完成前只用于理解现有代码；`IdentityEdge`/`forward-auth` 热路径已于 Phase 2 删除。新代码按目标架构分层，新增目录/分层在 `docs/平台架构.md` 登记。重构期间新旧分层并存：现有代码按第 8 节，新增代码按 `docs/平台架构.md` 第 4 节，不要混用命名。
 
 ## 1. 先找现成方案
 
@@ -64,11 +64,11 @@
   - `Cardo.IdpHost → Cardo.Identity → Cardo.Platform → Cardo.Data → Cardo.Shared`；IdP 只读写 `IdpDbContext`（`cardo_idp`），不引用 Control Panel、Gateway、Nodes、Apps，不直读控制面库。
   - `Cardo.Host → ControlPanel / GatewayControl / ServerControl + PanelAuth → Cardo.Platform → Cardo.Data → Cardo.Shared`；控制面只读写 `CardoDbContext`（`cardo`），不直读身份库。
   - `Cardo.ControlPanel` 不再引用 `Cardo.Identity`；身份概览、资源目录、身份管理均通过 Host 的 `PanelAuth` 调 IdP 内部/用户 API。
-  - `Cardo.IdentityEdge` 是 Phase 2 前的过渡组件：身份数据读 `ConnectionStrings:Idp`，路由策略读 `ConnectionStrings:Default`；Phase 2 由 APISIX `cardo-auth` + Redis 取代后删除。
+  - `Cardo.IdentityEdge` 已于 Phase 2（2026-12-04）删除；网关 bearer 热路径由 APISIX `cardo-auth` + Redis 映射 + IdP `/api/internal/tokens/resolve` 承担。
   - Phase 1b 起 `web/` 拆为 panel 与 portal 两个入口：面板只调用 Control Plane/BFF；门户只调用 IdP origin，账户页不再留在面板。面板 Step-up 经 BFF 使用首方面板令牌（`cardo.panel`），通行密钥只在 IdP origin 使用。
   - `Cardo.Platform`、`Cardo.Data` 不引用业务模块；跨模块协作走服务接口，不直接读对方 schema。
-  - 完整目标见 `docs/平台架构.md` 第 4 节与[重构-Phase1-后端契约](docs/重构-Phase1-后端契约.md)、[重构-Phase1b-前端契约](docs/重构-Phase1b-前端契约.md)；新增代码不得复用旧 `ControlPanel` 编排/`forward-auth` 依赖。
-- 数据面与身份边缘是独立进程：`APISIX` 不嵌入 Host；`cardo-auth` 只读 Redis/调 IdP 内部 resolve，不依赖 Control Plane；Phase 2 完成后 `IdentityEdge` 退出热路径。
+  - 完整目标见 `docs/平台架构.md` 第 4 节与[重构-Phase1-后端契约](docs/重构-Phase1-后端契约.md)、[重构-Phase1b-前端契约](docs/重构-Phase1b-前端契约.md)、[重构-Phase2-网关令牌热路径契约](docs/重构-Phase2-网关令牌热路径契约.md)；新增代码不得复用旧 `ControlPanel` 编排/`forward-auth` 依赖。
+- 数据面与身份服务是独立进程：`APISIX` 不嵌入 Host；`cardo-auth` 只读 Redis/调 IdP 内部 resolve，不依赖 Control Plane。Phase 2 已完成，`IdentityEdge` 不再存在。
 - 新增目录或分层时，同步在 `docs/平台架构.md` 的结构/实现落点一节登记。
 
 ## 9. 前端设计

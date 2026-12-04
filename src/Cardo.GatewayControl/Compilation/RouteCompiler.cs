@@ -31,7 +31,13 @@ public static class RouteCompiler
 
         try
         {
-            plugins = PluginCompiler.BuildRoutePlugins(context, route, upstream, secrets, dependencies);
+            plugins = PluginCompiler.BuildRoutePlugins(
+                context,
+                route,
+                application,
+                upstream,
+                secrets,
+                dependencies);
         }
         catch (Shared.Abstractions.BusinessErrorException ex)
         {
@@ -75,18 +81,7 @@ public static class RouteCompiler
             return null;
         }
 
-        var methodScopes = stream || route.Protection != RouteProtections.Bearer
-            ? new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
-            : RouteModelJson.ParseMethodScopes(route.MethodScopes);
-
-        // SEC-11：无方法级 Scope 的 bearer 路由显式写 *，与空映射/解析失败区分。
-        if (route.Protection == RouteProtections.Bearer && methodScopes.Count == 0)
-        {
-            methodScopes = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["*"] = [],
-            };
-        }
+        var methodScopes = RoutePolicyBuilder.MethodScopes(route);
 
         return new CompiledRoutePolicy(
             routeId,
@@ -332,11 +327,35 @@ public static class RouteCompiler
             }
         }
 
-        if (string.IsNullOrWhiteSpace(context.Input.AuthorizeUrl))
+        var auth = context.Input.CardoAuth;
+
+        if (string.IsNullOrWhiteSpace(auth.ResolveUrl))
         {
             context.Block(
-                "missing_authorize_url",
-                "未配置身份边缘地址，无法发布 bearer 路由。",
+                "missing_resolve_url",
+                "未配置 IdP resolve 地址（Gateway:CardoAuth:ResolveUrl），无法发布 bearer 路由。",
+                "route",
+                routeId,
+                route.Name);
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(auth.ServiceToken))
+        {
+            context.Block(
+                "missing_cardo_auth_service_token",
+                "未配置 IdP 内部服务令牌（Gateway:CardoAuth:ServiceToken），无法发布 bearer 路由。",
+                "route",
+                routeId,
+                route.Name);
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(auth.Redis.Host))
+        {
+            context.Block(
+                "missing_cardo_auth_redis",
+                "未配置 cardo-auth 的 Redis 地址，无法发布 bearer 路由。",
                 "route",
                 routeId,
                 route.Name);

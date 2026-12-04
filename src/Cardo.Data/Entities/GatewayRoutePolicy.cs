@@ -1,8 +1,9 @@
 namespace Cardo.Data.Entities;
 
 /// <summary>
-/// 身份边缘的路由策略读模型：APISIX 路由 ID 到保护类型、资源与方法级 Scope 的映射。
-/// M1 由运维登记接口写入，M2 起由网关编译/发布写入同一张表；IdentityEdge 只读。
+/// 路由策略的编辑态/历史读模型：APISIX 路由 ID 到保护类型、资源与方法级 Scope 的映射。
+/// M1 由运维登记接口写入，M2 起由网关编译/发布写入同一张表。
+/// Phase 2 起 hot path 使用编译进路由的 cardo-auth 配置；本表只参与编译与展示。
 /// deployment_id 仅用于管理与按部署替换；M1 手工应急行为空。
 /// </summary>
 public sealed class GatewayRoutePolicy

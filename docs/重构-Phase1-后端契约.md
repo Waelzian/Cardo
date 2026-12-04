@@ -167,9 +167,11 @@ Host    → POST IdP /connect/token（client_secret + PKCE）
 - 品牌名在两边各存一份，初始化时写同一值；后续各自可改，邮件与 WebAuthn 使用 IdP 的值。
 - SMTP 两边各一份：IdP 发邀请/验证/重置邮件；Control Plane 发证书与告警邮件；运行时互不依赖。
 
-## 7. IdentityEdge 过渡
+## 7. IdentityEdge 过渡（历史）
 
-- IdentityEdge 仍保留 `forward-auth`，但数据源改为 IdP 库（`ConnectionStrings:Idp` + `IdpDbContext`）。
+> 2026-12-04 Phase 2 更新：IdentityEdge 已删除；`bearer` 路由改由 `cardo-auth` + Redis + IdP resolve 承担。本节只保留 Phase 1 的过渡记录。
+
+- IdentityEdge 当时保留 `forward-auth`，但数据源改为 IdP 库（`ConnectionStrings:Idp` + `IdpDbContext`）。
 - 路由策略仍读控制面库 `gateway.route_policies`（独立连接）；Phase 2 由 `cardo-auth` + 路由内联策略取代后删除。
 - 这是明确的过渡组件，不是目标架构的一部分；Phase 2 验收时移除。
 
@@ -177,8 +179,8 @@ Host    → POST IdP /connect/token（client_secret + PKCE）
 
 | 键 | 进程 | 说明 |
 |---|---|---|
-| `ConnectionStrings:Default` | Host / IdentityEdge | 控制面库 |
-| `ConnectionStrings:Idp` | IdP / IdentityEdge | 身份库 |
+| `ConnectionStrings:Default` | Host | 控制面库 |
+| `ConnectionStrings:Idp` | IdP / Host | 身份库 |
 | `Idp:Issuer` | IdP / Host | IdP 对外 origin |
 | `Idp:ListenAddress` / `Idp:ListenPort` | IdP | 监听 |
 | `Idp:InternalApi:Token` | IdP / Host | 内部 API 服务令牌 |

@@ -10,7 +10,7 @@ public static class PluginSupport
 {
     public static readonly IReadOnlyList<string> SystemGenerated =
     [
-        "forward-auth", "key-auth", "consumer-restriction", "traffic-split", "proxy-rewrite",
+        "cardo-auth", "forward-auth", "key-auth", "consumer-restriction", "traffic-split", "proxy-rewrite",
     ];
 
     public static readonly IReadOnlyList<string> Rejected =
@@ -68,6 +68,7 @@ public static class PluginSupport
         ["limit-conn"] = ["redis_password"],
         ["limit-count"] = ["redis_password", "sentinel_password"],
         ["forward-auth"] = ["extra_headers.X-Cardo-Edge-Key"],
+        ["cardo-auth"] = ["redis.password", "idp.service_token"],
         // 以下插件在 APISIX schema 里没有声明 encrypt_fields，但字段本身就是凭据；
         // 手工建原生资源或消费者凭据时也要按密钥处理，避免明文进入快照/观测。
         ["key-auth"] = ["key"],

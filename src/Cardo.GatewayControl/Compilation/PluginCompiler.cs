@@ -14,6 +14,7 @@ public static class PluginCompiler
     public static JsonObject BuildRoutePlugins(
         CompileContext context,
         GatewayRoute route,
+        GatewayApplication application,
         GatewayUpstreamCluster upstream,
         List<CompiledSecret> secrets,
         List<ResourceDependency> dependencies)
@@ -50,7 +51,7 @@ public static class PluginCompiler
 
             if (route.Protection == RouteProtections.Bearer)
             {
-                ApplyForwardAuth(context, route, normalized, secrets);
+                CardoAuthCompiler.Apply(context, route, application, normalized, secrets);
             }
             else if (route.Protection == RouteProtections.ApiKey)
             {
@@ -182,55 +183,6 @@ public static class PluginCompiler
         headers["remove"] = removeArray;
         proxy["headers"] = headers;
         plugins["proxy-rewrite"] = proxy;
-    }
-
-    private static void ApplyForwardAuth(
-        CompileContext context,
-        GatewayRoute route,
-        JsonObject plugins,
-        List<CompiledSecret> secrets)
-    {
-        if (string.IsNullOrWhiteSpace(context.Input.EdgeSharedKey))
-        {
-            // 没有共享密钥时不允许生成 forward-auth：否则边缘会（或曾经会）放行全部请求。
-            context.Block(
-                "edge_key_missing",
-                "bearer 路由需要配置边缘共享密钥（Gateway:IdentityEdge:EdgeSharedKey）。",
-                SnapshotResourceKinds.Route,
-                route.Id.ToString(),
-                route.Name);
-            return;
-        }
-
-        var extraHeaders = new JsonObject
-        {
-            ["X-Cardo-Route-Id"] = "$route_id",
-            ["X-Cardo-Method"] = "$request_method",
-            ["X-Request-Id"] = "$apisix_request_id",
-            ["X-Cardo-Edge-Key"] = SecretMarker.Generic,
-        };
-
-        // GW-17：边缘共享密钥只进入 snapshot_secrets；body/步骤/观测保留指纹占位符。
-        secrets.Add(new CompiledSecret(
-            SnapshotResourceKinds.Route,
-            route.Id.ToString(),
-            "plugins.forward-auth.extra_headers.X-Cardo-Edge-Key",
-            context.Input.EdgeSharedKey));
-
-        plugins["forward-auth"] = new JsonObject
-        {
-            ["uri"] = context.Input.AuthorizeUrl,
-            ["request_method"] = "GET",
-            ["request_headers"] = new JsonArray("Authorization"),
-            ["extra_headers"] = extraHeaders,
-            ["upstream_headers"] = new JsonArray("Authorization"),
-            ["client_headers"] = new JsonArray("WWW-Authenticate"),
-            ["max_req_body_size"] = 1,
-            ["status_on_error"] = 503,
-            ["allow_degradation"] = false,
-            ["timeout"] = 3000,
-            ["keepalive"] = true,
-        };
     }
 
     private static void ApplyApiKeyProtection(

@@ -25,7 +25,6 @@ if (-not $Force) {
 }
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$shellExe = (Get-Process -Id $PID).Path
 $podman = Join-Path $env:LOCALAPPDATA 'Programs\Podman\podman.exe'
 $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
 
@@ -45,13 +44,9 @@ if ($hostHealth -ne '200') {
     throw '控制面板未运行。请先执行 tools/dev-start.ps1，再运行本脚本。'
 }
 
-$edgeHealth = & curl.exe -s -m 2 -o NUL -w '%{http_code}' 'http://127.0.0.1:5082/health' 2>$null
-if ($edgeHealth -ne '200') {
-    Write-Host 'IdentityEdge 未就绪，启动容器 ...'
-    & $shellExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'edge-up.ps1')
-    if ($LASTEXITCODE -ne 0) {
-        throw 'IdentityEdge 启动失败。'
-    }
+$idpHealth = & curl.exe -s -m 2 -o NUL -w '%{http_code}' 'http://127.0.0.1:5081/health' 2>$null
+if ($idpHealth -ne '200') {
+    throw 'Cardo IdP 未运行。请先执行 tools/dev-start.ps1，再运行本脚本。'
 }
 
 function Invoke-Cardo {

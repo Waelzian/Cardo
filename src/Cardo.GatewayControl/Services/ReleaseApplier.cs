@@ -317,7 +317,8 @@ public sealed class ReleaseApplier(
                      .OrderBy(x => SnapshotResourceKinds.Order(x.Kind))
                      .ThenBy(x => x.ResourceId, StringComparer.Ordinal))
         {
-            if (SecretPaths.ContainsMarker(resource.Body))
+            // Body 在快照中以占位符保存，密钥由 RuntimeBody 从 snapshot_secrets 解析。
+            if (SecretPaths.ContainsMarker(resource.RuntimeBody()))
             {
                 throw new InvalidOperationException(
                     $"资源 {resource.Kind}/{resource.ResourceId} 含未解析的密钥占位符，拒绝下发。");
