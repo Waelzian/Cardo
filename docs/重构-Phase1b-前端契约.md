@@ -1,6 +1,6 @@
 # Phase 1b 前端契约：面板与门户拆分
 
-> 状态：2026-12-04 已实施并通过 `tools/refactor-phase1b-accept.ps1`。本文件是 Phase 1b 前端的实现与验收口径；后端契约见[重构-Phase1-后端契约](重构-Phase1-后端契约.md)，目标架构见[平台架构](平台架构.md)与 [ADR-0045](adr/0045-infrastructure-platform-and-three-plane-architecture.md)。
+> 状态：2026-12-04 已验收，`tools/refactor-phase1b-accept.ps1` 与浏览器手工验收通过。本文件是 Phase 1b 前端的实现与验收口径；后端契约见[重构-Phase1-后端契约](重构-Phase1-后端契约.md)，目标架构见[平台架构](平台架构.md)与 [ADR-0045](adr/0045-infrastructure-platform-and-three-plane-architecture.md)。
 > 视觉方向沿用已确认的「聚焦操作」，本轮不重做视觉世界。
 
 ## 1. 决策与范围
