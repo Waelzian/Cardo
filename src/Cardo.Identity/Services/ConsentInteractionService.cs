@@ -30,7 +30,7 @@ public sealed class ConsentInteractionService(
     ClientStore clients,
     ConsentService consents,
     OidcIssuerAccessor issuerAccessor,
-    CardoDbContext db)
+    IdpDbContext db)
 {
     public async Task<ConsentDetailsResult> GetAsync(
         Guid requestId,

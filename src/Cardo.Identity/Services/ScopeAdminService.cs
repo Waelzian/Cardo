@@ -1,4 +1,5 @@
 using Cardo.Data;
+using Cardo.Identity.Settings;
 using Cardo.Data.Entities;
 using Cardo.Identity.Models;
 using Cardo.Identity.Stores;
@@ -11,9 +12,9 @@ namespace Cardo.Identity.Services;
 
 /// <summary>Scope 管理。名称为全局唯一且创建后不可变；平台内置 Scope 不可编辑或删除。</summary>
 public sealed class ScopeAdminService(
-    CardoDbContext db,
+    IdpDbContext db,
     TokenRevocationStore revocations,
-    AuditEventWriter audit,
+    IdpAuditEventWriter audit,
     IClock clock)
 {
     public async Task<IReadOnlyList<ScopeInfo>> ListPlatformAsync(CancellationToken cancellationToken)

@@ -1,5 +1,6 @@
 ﻿using Cardo.Identity.Security;
 using Cardo.Identity.Services;
+using Cardo.Identity.Settings;
 using Cardo.Platform;
 using Cardo.Identity.Stores;
 using Cardo.Shared;
@@ -26,7 +27,7 @@ public static class RevocationEndpoint
         AccessTokenStore accessTokens,
         RefreshTokenStore refreshTokens,
         TokenRevocationStore revocations,
-        AuditEventWriter audit,
+        IdpAuditEventWriter audit,
         CancellationToken cancellationToken)
     {
         httpContext.Response.Headers.CacheControl = "no-store";

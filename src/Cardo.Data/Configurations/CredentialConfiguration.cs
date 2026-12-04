@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Cardo.Data.Configurations;
 
-public sealed class CredentialConfiguration : IEntityTypeConfiguration<Credential>
+public sealed class CredentialConfiguration : IEntityTypeConfiguration<Credential>, IIdpConfiguration
 {
     public void Configure(EntityTypeBuilder<Credential> entity)
     {
@@ -17,7 +17,7 @@ public sealed class CredentialConfiguration : IEntityTypeConfiguration<Credentia
     }
 }
 
-public sealed class PasskeyConfiguration : IEntityTypeConfiguration<Passkey>
+public sealed class PasskeyConfiguration : IEntityTypeConfiguration<Passkey>, IIdpConfiguration
 {
     public void Configure(EntityTypeBuilder<Passkey> entity)
     {
@@ -33,7 +33,7 @@ public sealed class PasskeyConfiguration : IEntityTypeConfiguration<Passkey>
     }
 }
 
-public sealed class OneTimeTokenConfiguration : IEntityTypeConfiguration<OneTimeToken>
+public sealed class OneTimeTokenConfiguration : IEntityTypeConfiguration<OneTimeToken>, IIdpConfiguration
 {
     public void Configure(EntityTypeBuilder<OneTimeToken> entity)
     {

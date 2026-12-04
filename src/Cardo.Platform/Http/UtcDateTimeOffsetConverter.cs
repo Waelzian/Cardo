@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Cardo.Host.Infrastructure;
+namespace Cardo.Platform.Http;
 
 /// <summary>
 /// 统一按 UTC RFC3339 毫秒输出时间（如 <c>2026-12-02T08:37:24.123Z</c>）。

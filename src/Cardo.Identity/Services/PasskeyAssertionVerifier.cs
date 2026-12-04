@@ -12,7 +12,7 @@ namespace Cardo.Identity.Services;
 
 /// <summary>登录、step-up 与 MFA 验证共用的 WebAuthn 断言校验。</summary>
 public sealed class PasskeyAssertionVerifier(
-    CardoDbContext db,
+    IdpDbContext db,
     Fido2ServerFactory serverFactory,
     ILogger<PasskeyAssertionVerifier> logger,
     IClock clock)

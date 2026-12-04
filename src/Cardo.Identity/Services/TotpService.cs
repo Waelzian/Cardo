@@ -1,4 +1,5 @@
 using Cardo.Data;
+using Cardo.Identity.Settings;
 using Cardo.Data.Entities;
 using Cardo.Identity.Security;
 using Cardo.Identity.Stores;
@@ -14,15 +15,15 @@ public sealed record TotpBeginResult(string Secret, string OtpAuthUri);
 /// TOTP 凭据的绑定、校验与移除。登录时的中间态编排在 LoginMfaService。
 /// </summary>
 public sealed class TotpService(
-    CardoDbContext db,
+    IdpDbContext db,
     UserService users,
     TotpAuthenticator authenticator,
     TotpSecretProtector protector,
     PendingTotpStore pending,
     RecoveryCodeService recoveryCodes,
-    PlatformSettingsStore settingsStore,
+    IdpSettingsStore settingsStore,
     SessionRevocationService sessionRevocations,
-    AuditEventWriter audit,
+    IdpAuditEventWriter audit,
     IClock clock)
 {
     public async Task<TotpBeginResult> BeginEnrollmentAsync(

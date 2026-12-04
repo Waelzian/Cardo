@@ -1,34 +1,48 @@
 ﻿using System.Net;
 using Cardo.Data;
+using Cardo.Identity;
 using Cardo.Identity.Security;
+using Cardo.Identity.Settings;
 using Cardo.Platform;
 using Cardo.Platform.Security;
 using Cardo.Shared.Abstractions;
 using Cardo.IdentityEdge;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 身份边缘是独立进程：只装配令牌兑换链路，不挂控制面板，也不运行 OIDC 清理任务。
+// 身份边缘是独立进程：令牌兑换读 IdP 库，路由策略读控制库，二者不跨库直读。
 Dapper.DefaultTypeMap.MatchNamesWithUnderscores = true;
 
-var connectionString = builder.Configuration.GetConnectionString("Default");
-if (string.IsNullOrWhiteSpace(connectionString))
+var idpConnection = builder.Configuration.GetConnectionString("Idp");
+if (string.IsNullOrWhiteSpace(idpConnection))
 {
-    throw new InvalidOperationException("缺少连接字符串 ConnectionStrings:Default。");
+    throw new InvalidOperationException("缺少连接字符串 ConnectionStrings:Idp。");
 }
 
-builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
+var controlConnection = builder.Configuration.GetConnectionString("Default");
+if (string.IsNullOrWhiteSpace(controlConnection))
+{
+    throw new InvalidOperationException("缺少连接字符串 ConnectionStrings:Default（控制面库，用于路由策略）。");
+}
 
-builder.Services.AddDbContext<CardoDbContext>((serviceProvider, options) =>
+// 未命名数据源归 IdP：Identity 的 Dapper Store 与验签密钥都读身份库。
+builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(idpConnection));
+builder.Services.AddKeyedSingleton("control", (_, _) => NpgsqlDataSource.Create(controlConnection));
+
+builder.Services.AddDbContext<IdpDbContext>((serviceProvider, options) =>
 {
     options.UseNpgsql(serviceProvider.GetRequiredService<NpgsqlDataSource>());
     options.UseSnakeCaseNamingConvention();
 });
 
 builder.Services.AddSingleton<IClock, Cardo.Shared.Abstractions.SystemClock>();
+builder.Services.AddOptions<IdpOptions>()
+    .Bind(builder.Configuration.GetSection(IdpOptions.SectionName));
+builder.Services.Configure<DatabaseProbeOptions>(options => options.ConnectionStringName = "Idp");
 
 // 与 Host 共用同一密钥环（边缘要解密 OIDC 签名私钥）；证书与路径均由部署注入。
 builder.Services.AddCardoDataProtection(
@@ -53,8 +67,12 @@ builder.Services.Configure<IdentityEdgeOptions>(
 
 builder.WebHost.ConfigureKestrel(kestrel => Listen(kestrel, options.ListenAddress, options.ListenPort));
 
-builder.Services.AddPlatform();
 builder.Services.AddMemoryCache();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IdpSettingsStore>();
+builder.Services.AddScoped<IdpAuditEventWriter>();
+builder.Services.AddScoped<DatabaseProbe>();
+builder.Services.AddSingleton<SmtpSecretProtector>();
 builder.Services.AddSingleton<SigningKeyProtector>();
 builder.Services.AddIdentityEdgeCore();
 builder.Services.AddRoutePolicyReader();

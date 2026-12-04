@@ -9,7 +9,7 @@ using Npgsql;
 namespace Cardo.Identity.Services;
 
 /// <summary>用户组的增删改查与成员维护。组本身不承载权限，阶段 2 用于角色分配。</summary>
-public sealed class GroupService(CardoDbContext db, RoleService roles, IClock clock)
+public sealed class GroupService(IdpDbContext db, RoleService roles, IClock clock)
 {
     public static string Normalize(string name) => name.Trim().ToUpperInvariant();
 

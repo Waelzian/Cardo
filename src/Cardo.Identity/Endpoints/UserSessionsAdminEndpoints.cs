@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Cardo.Identity.Settings;
 using Cardo.Identity.Security;
 using Cardo.Identity.Services;
 using Cardo.Identity.Stores;
@@ -40,7 +41,7 @@ public static class UserSessionsAdminEndpoints
         Guid handle,
         ClaimsPrincipal principal,
         SessionRevocationService revocations,
-        AuditEventWriter audit,
+        IdpAuditEventWriter audit,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {

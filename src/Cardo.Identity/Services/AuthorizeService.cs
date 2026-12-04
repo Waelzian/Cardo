@@ -1,4 +1,5 @@
 using Cardo.Data.Entities;
+using Cardo.Identity.Settings;
 using Cardo.Identity.Models;
 using Cardo.Identity.Security;
 using Cardo.Identity.Stores;
@@ -20,7 +21,7 @@ public sealed class AuthorizeService(
     AuthorizationCodeStore codes,
     ConsentService consents,
     OidcIssuerAccessor issuerAccessor,
-    PlatformSettingsStore settingsStore,
+    IdpSettingsStore settingsStore,
     AuthorizationRequestCookie requestCookies,
     IClock clock)
 {

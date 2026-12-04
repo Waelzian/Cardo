@@ -1,19 +1,26 @@
+using System.Security.Cryptography;
+using System.Text;
 using Cardo.Identity.Contracts;
 using Cardo.Identity.Infrastructure;
 using Cardo.Identity.Services;
+using Cardo.Platform;
 using Cardo.Shared;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Options;
 
 namespace Cardo.Identity.Endpoints;
 
-/// <summary>初始化向导。初始化完成后除 status 外一律 404，避免匿名写入口长期开放。</summary>
-public static class SetupEndpoints
+/// <summary>
+/// IdP 内部初始化接口：只允许回环/内网 + 服务令牌，由 Control Plane 的初始化向导调用。
+/// 公网初始化入口在 Control Plane；IdP 不暴露匿名写入口。
+/// </summary>
+public static class InternalSetupEndpoints
 {
-    public static void MapSetupEndpoints(this IEndpointRouteBuilder app)
+    public static void MapInternalSetupEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/setup");
+        var group = app.MapGroup("/api/internal/setup");
 
         group.MapGet("/status", GetStatusAsync);
         group.MapPost("/test-database", TestDatabaseAsync);
@@ -24,25 +31,34 @@ public static class SetupEndpoints
 
     private static async Task<IResult> GetStatusAsync(
         HttpContext context,
-        SetupService setup,
+        IOptions<IdpOptions> options,
+        IdpSetupService setup,
         CancellationToken cancellationToken)
-        => Results.Ok(await setup.GetStatusAsync(
-            NetworkAddresses.IsPrivateOrLoopback(context.Connection.RemoteIpAddress),
-            cancellationToken));
+    {
+        var denied = InternalApiAuth.Authorize(context, options.Value);
+        if (denied is not null)
+        {
+            return denied;
+        }
+
+        return Results.Ok(await setup.GetStatusAsync(includeDiagnostics: true, cancellationToken));
+    }
 
     private static async Task<IResult> TestDatabaseAsync(
         HttpContext context,
-        SetupService setup,
+        IOptions<IdpOptions> options,
+        IdpSetupService setup,
         CancellationToken cancellationToken)
     {
+        var denied = InternalApiAuth.Authorize(context, options.Value);
+        if (denied is not null)
+        {
+            return denied;
+        }
+
         if (await setup.IsInitializedAsync(cancellationToken))
         {
             return Results.NotFound();
-        }
-
-        if (!NetworkAddresses.IsPrivateOrLoopback(context.Connection.RemoteIpAddress))
-        {
-            return PrivateOnly();
         }
 
         return Results.Ok(await setup.TestDatabaseAsync(cancellationToken));
@@ -51,19 +67,19 @@ public static class SetupEndpoints
     private static async Task<IResult> TestEmailAsync(
         SetupTestEmailRequest request,
         HttpContext context,
-        SetupService setup,
+        IOptions<IdpOptions> options,
+        IdpSetupService setup,
         CancellationToken cancellationToken)
     {
+        var denied = InternalApiAuth.Authorize(context, options.Value);
+        if (denied is not null)
+        {
+            return denied;
+        }
+
         if (await setup.IsInitializedAsync(cancellationToken))
         {
             return Results.NotFound();
-        }
-
-        // 匿名邮件测试只允许本机/内网发起，且目标 SMTP 也必须是回环或内网，
-        // 避免被当作任意 SMTP 探测/中继。
-        if (!NetworkAddresses.IsPrivateOrLoopback(context.Connection.RemoteIpAddress))
-        {
-            return PrivateOnly();
         }
 
         if (!await NetworkAddresses.IsPrivateOrLoopbackHostAsync(
@@ -89,11 +105,18 @@ public static class SetupEndpoints
     }
 
     private static async Task<IResult> CompleteAsync(
-        CompleteSetupRequest request,
-        SetupService setup,
-        HttpContext httpContext,
+        IdpSetupCompleteRequest request,
+        HttpContext context,
+        IOptions<IdpOptions> options,
+        IdpSetupService setup,
         CancellationToken cancellationToken)
     {
+        var denied = InternalApiAuth.Authorize(context, options.Value);
+        if (denied is not null)
+        {
+            return denied;
+        }
+
         var errors = IdentityValidation.ValidateSetup(request);
         if (errors.Count > 0)
         {
@@ -105,14 +128,14 @@ public static class SetupEndpoints
             return LoginResultMapper.Error(
                 StatusCodes.Status409Conflict,
                 "already_initialized",
-                "平台已完成初始化。");
+                "身份服务已完成初始化。");
         }
 
         try
         {
             var response = await setup.CompleteAsync(
                 request,
-                httpContext.Connection.RemoteIpAddress?.ToString(),
+                context.Connection.RemoteIpAddress?.ToString(),
                 cancellationToken);
 
             return Results.Ok(response);
@@ -125,9 +148,4 @@ public static class SetupEndpoints
 
     private static IResult Validation(string field, string message)
         => Results.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });
-
-    private static IResult PrivateOnly()
-        => Results.Json(
-            new { code = "setup_restricted", message = "初始化诊断仅限本机或内网来源。" },
-            statusCode: StatusCodes.Status403Forbidden);
 }

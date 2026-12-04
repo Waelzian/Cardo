@@ -1,5 +1,6 @@
 ﻿using Cardo.Identity.Stores;
 using Cardo.Platform;
+using Cardo.Identity.Settings;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Cardo.Shared.Security;
@@ -14,7 +15,7 @@ namespace Cardo.Identity.Services;
 public sealed class OpaqueTokenExchange(
     AccessTokenStore accessTokens,
     InternalTokenService internalTokens,
-    PlatformSettingsStore settingsStore,
+    IdpSettingsStore settingsStore,
     ILogger<OpaqueTokenExchange> logger) : IOpaqueTokenExchange
 {
     public async Task<OpaqueTokenExchangeResult> ExchangeAsync(

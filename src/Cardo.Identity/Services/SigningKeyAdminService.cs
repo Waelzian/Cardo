@@ -1,4 +1,5 @@
 using Cardo.Data;
+using Cardo.Identity.Settings;
 using Cardo.Identity.Models;
 using Cardo.Platform;
 using Microsoft.EntityFrameworkCore;
@@ -7,9 +8,9 @@ namespace Cardo.Identity.Services;
 
 /// <summary>签名密钥查看与轮换。轮换由管理员显式触发，旧钥至少保留 24 小时。</summary>
 public sealed class SigningKeyAdminService(
-    CardoDbContext db,
+    IdpDbContext db,
     SigningKeyService signingKeys,
-    AuditEventWriter audit)
+    IdpAuditEventWriter audit)
 {
     public async Task<IReadOnlyList<SigningKeyInfo>> ListAsync(CancellationToken cancellationToken)
     {

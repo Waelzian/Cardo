@@ -123,15 +123,19 @@ public static class CardoScopes
     /// <summary>账户 API 的写入授权范围；只用于修改用户自己的显示名称。</summary>
     public const string ProfileWrite = "profile:write";
 
+    /// <summary>控制面板以用户身份调用 IdP 管理/账户 API 的授权范围；只授予首方面板客户端。</summary>
+    public const string Panel = "cardo.panel";
+
     public static readonly Guid OpenIdId = Guid.Parse("33333333-3333-4333-8333-333333333331");
     public static readonly Guid ProfileId = Guid.Parse("33333333-3333-4333-8333-333333333332");
     public static readonly Guid EmailId = Guid.Parse("33333333-3333-4333-8333-333333333333");
     public static readonly Guid GroupsId = Guid.Parse("33333333-3333-4333-8333-333333333334");
     public static readonly Guid OfflineAccessId = Guid.Parse("33333333-3333-4333-8333-333333333335");
     public static readonly Guid ProfileWriteId = Guid.Parse("33333333-3333-4333-8333-333333333336");
+    public static readonly Guid PanelId = Guid.Parse("33333333-3333-4333-8333-333333333337");
 
     public static readonly IReadOnlyList<string> PlatformScopes =
-        [OpenId, Profile, Email, Groups, OfflineAccess, ProfileWrite];
+        [OpenId, Profile, Email, Groups, OfflineAccess, ProfileWrite, Panel];
 
     public static bool IsPlatformScope(string scope) => PlatformScopes.Contains(scope);
 }

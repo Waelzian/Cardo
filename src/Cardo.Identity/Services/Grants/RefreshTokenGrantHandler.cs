@@ -1,4 +1,5 @@
 using Cardo.Data.Entities;
+using Cardo.Identity.Settings;
 using Cardo.Identity.Models;
 using Cardo.Identity.Security;
 using Cardo.Identity.Stores;
@@ -21,10 +22,10 @@ public sealed class RefreshTokenGrantHandler(
     TokenIssuer issuer,
     InternalTokenService internalTokens,
     TokenGrantTransaction grantTransaction,
-    PlatformSettingsStore settingsStore,
+    IdpSettingsStore settingsStore,
     UserService users,
     MfaSessionGuard mfaGuard,
-    AuditEventWriter audit,
+    IdpAuditEventWriter audit,
     IClock clock)
 {
     private static readonly TimeSpan ReuseGrace = TimeSpan.FromSeconds(10);

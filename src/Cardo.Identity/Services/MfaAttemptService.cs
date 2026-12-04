@@ -1,4 +1,5 @@
 using Cardo.Platform;
+using Cardo.Identity.Settings;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Shared.Abstractions;
@@ -10,8 +11,8 @@ namespace Cardo.Identity.Services;
 /// 锁定期间即使密码正确也拒绝进入第二因素。
 /// </summary>
 public sealed class MfaAttemptService(
-    CardoDbContext db,
-    AuditEventWriter audit,
+    IdpDbContext db,
+    IdpAuditEventWriter audit,
     IClock clock)
 {
     public const int MaxFailures = 5;

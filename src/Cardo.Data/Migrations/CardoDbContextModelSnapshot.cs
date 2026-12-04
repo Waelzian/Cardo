@@ -508,6 +508,41 @@ namespace Cardo.Data.Migrations
                     b.ToTable("audit_events", "platform");
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.BreakGlassCredential", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("password_hash");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_break_glass_credentials");
+
+                    b.ToTable("break_glass_credentials", "control", t =>
+                        {
+                            t.HasCheckConstraint("ck_break_glass_singleton", "id = 1");
+                        });
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.CertificateAlertState", b =>
                 {
                     b.Property<Guid>("CertificateId")
@@ -824,56 +859,6 @@ namespace Cardo.Data.Migrations
                         .HasDatabaseName("ix_environments_sort_order");
 
                     b.ToTable("environments", "control");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.Credential", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("Metadata")
-                        .HasColumnType("text")
-                        .HasColumnName("metadata");
-
-                    b.Property<string>("Secret")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("secret");
-
-                    b.Property<string>("Type")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)")
-                        .HasColumnName("type");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_id");
-
-                    b.Property<uint>("xmin")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id")
-                        .HasName("pk_credentials");
-
-                    b.HasIndex("UserId", "Type")
-                        .IsUnique()
-                        .HasDatabaseName("ix_credentials_user_id_type");
-
-                    b.ToTable("credentials", "identity");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.DeploymentCapability", b =>
@@ -3597,128 +3582,6 @@ namespace Cardo.Data.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Cardo.Data.Entities.GroupMember", b =>
-                {
-                    b.Property<Guid>("GroupId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("group_id");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_id");
-
-                    b.Property<DateTimeOffset>("JoinedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("joined_at");
-
-                    b.HasKey("GroupId", "UserId")
-                        .HasName("pk_group_members");
-
-                    b.HasIndex("UserId")
-                        .HasDatabaseName("ix_group_members_user_id");
-
-                    b.ToTable("group_members", "identity");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.LoginChallenge", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.PrimitiveCollection<string[]>("Amr")
-                        .IsRequired()
-                        .HasColumnType("text[]")
-                        .HasColumnName("amr");
-
-                    b.Property<int>("Attempts")
-                        .HasColumnType("integer")
-                        .HasColumnName("attempts");
-
-                    b.Property<string>("AuthMethod")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)")
-                        .HasColumnName("auth_method");
-
-                    b.Property<string>("CookieHash")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("cookie_hash");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<DateTimeOffset>("ExpiresAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("expires_at");
-
-                    b.Property<string>("Ip")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("ip");
-
-                    b.Property<string>("Purpose")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)")
-                        .HasColumnName("purpose");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_id");
-
-                    b.HasKey("Id")
-                        .HasName("pk_login_challenges");
-
-                    b.HasIndex("ExpiresAt")
-                        .HasDatabaseName("ix_login_challenges_expires_at");
-
-                    b.HasIndex("UserId")
-                        .HasDatabaseName("ix_login_challenges_user_id");
-
-                    b.ToTable("login_challenges", "identity");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.MfaRecoveryCode", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<string>("CodeHash")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("code_hash");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<DateTimeOffset?>("UsedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("used_at");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_id");
-
-                    b.HasKey("Id")
-                        .HasName("pk_mfa_recovery_codes");
-
-                    b.HasIndex("UsedAt")
-                        .HasDatabaseName("ix_mfa_recovery_codes_used_at");
-
-                    b.HasIndex("UserId")
-                        .HasDatabaseName("ix_mfa_recovery_codes_user_id");
-
-                    b.ToTable("mfa_recovery_codes", "identity");
-                });
-
             modelBuilder.Entity("Cardo.Data.Entities.ObservedResource", b =>
                 {
                     b.Property<Guid>("DeploymentId")
@@ -3760,517 +3623,52 @@ namespace Cardo.Data.Migrations
                     b.ToTable("observed_resources", "gateway");
                 });
 
-            modelBuilder.Entity("Cardo.Data.Entities.OidcClient", b =>
+            modelBuilder.Entity("Cardo.Data.Entities.PanelSession", b =>
                 {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<int?>("AccessTokenLifetimeSeconds")
-                        .HasColumnType("integer")
-                        .HasColumnName("access_token_lifetime_seconds");
-
-                    b.Property<bool>("AllowOfflineAccess")
-                        .HasColumnType("boolean")
-                        .HasColumnName("allow_offline_access");
-
-                    b.Property<string>("ClientId")
-                        .IsRequired()
+                    b.Property<string>("Sid")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
-                        .HasColumnName("client_id");
+                        .HasColumnName("sid");
 
-                    b.Property<string>("ConsentMode")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasColumnName("consent_mode");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
+                    b.Property<DateTimeOffset>("AbsoluteExpiresAt")
                         .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
+                        .HasColumnName("absolute_expires_at");
 
-                    b.Property<string>("Description")
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)")
-                        .HasColumnName("description");
-
-                    b.Property<string>("DisplayName")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)")
-                        .HasColumnName("display_name");
-
-                    b.Property<bool>("Enabled")
-                        .HasColumnType("boolean")
-                        .HasColumnName("enabled");
-
-                    b.Property<int?>("IdTokenLifetimeSeconds")
-                        .HasColumnType("integer")
-                        .HasColumnName("id_token_lifetime_seconds");
-
-                    b.Property<int?>("RefreshTokenLifetimeDays")
-                        .HasColumnType("integer")
-                        .HasColumnName("refresh_token_lifetime_days");
-
-                    b.Property<string>("Type")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasColumnName("type");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
+                    b.Property<DateTimeOffset>("AccessTokenExpiresAt")
                         .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
+                        .HasColumnName("access_token_expires_at");
 
-                    b.Property<uint>("xmin")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id")
-                        .HasName("pk_clients");
-
-                    b.HasIndex("ClientId")
-                        .IsUnique()
-                        .HasDatabaseName("ix_clients_client_id");
-
-                    b.HasIndex("Enabled")
-                        .HasDatabaseName("ix_clients_enabled");
-
-                    b.ToTable("clients", "oidc", t =>
-                        {
-                            t.HasCheckConstraint("ck_oidc_clients_consent_mode", "consent_mode IN ('user','preauthorized')");
-
-                            t.HasCheckConstraint("ck_oidc_clients_type", "type IN ('web','spa','native','device','service')");
-                        });
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.OidcClientAllowedResource", b =>
-                {
-                    b.Property<Guid>("ClientId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("client_id");
-
-                    b.Property<Guid>("ResourceId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("resource_id");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.HasKey("ClientId", "ResourceId")
-                        .HasName("pk_client_allowed_resources");
-
-                    b.HasIndex("ResourceId")
-                        .HasDatabaseName("ix_client_allowed_resources_resource_id");
-
-                    b.ToTable("client_allowed_resources", "oidc");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.OidcClientAllowedScope", b =>
-                {
-                    b.Property<Guid>("ClientId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("client_id");
-
-                    b.Property<Guid>("ScopeId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("scope_id");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.HasKey("ClientId", "ScopeId")
-                        .HasName("pk_client_allowed_scopes");
-
-                    b.HasIndex("ScopeId")
-                        .HasDatabaseName("ix_client_allowed_scopes_scope_id");
-
-                    b.ToTable("client_allowed_scopes", "oidc");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.OidcClientRedirectUri", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<Guid>("ClientId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("client_id");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasColumnName("kind");
-
-                    b.Property<string>("Uri")
-                        .IsRequired()
-                        .HasMaxLength(2048)
-                        .HasColumnType("character varying(2048)")
-                        .HasColumnName("uri");
-
-                    b.HasKey("Id")
-                        .HasName("pk_client_redirect_uris");
-
-                    b.HasIndex("ClientId", "Kind", "Uri")
-                        .IsUnique()
-                        .HasDatabaseName("ix_client_redirect_uris_client_id_kind_uri");
-
-                    b.ToTable("client_redirect_uris", "oidc", t =>
-                        {
-                            t.HasCheckConstraint("ck_oidc_redirect_kind", "kind IN ('redirect','post_logout')");
-                        });
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.OidcClientSecret", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<Guid>("ClientId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("client_id");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("created_by");
-
-                    b.Property<DateTimeOffset?>("ExpiresAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("expires_at");
-
-                    b.Property<string>("Hint")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)")
-                        .HasColumnName("hint");
-
-                    b.Property<DateTimeOffset?>("RevokedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("revoked_at");
-
-                    b.Property<string>("SecretHash")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("secret_hash");
-
-                    b.Property<uint>("xmin")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id")
-                        .HasName("pk_client_secrets");
-
-                    b.HasIndex("SecretHash")
-                        .IsUnique()
-                        .HasDatabaseName("ix_client_secrets_secret_hash");
-
-                    b.HasIndex("ClientId", "RevokedAt")
-                        .HasDatabaseName("ix_client_secrets_client_id_revoked_at");
-
-                    b.ToTable("client_secrets", "oidc");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.OidcConsent", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<Guid>("ClientId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("client_id");
-
-                    b.Property<DateTimeOffset>("GrantedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("granted_at");
-
-                    b.Property<Guid?>("ResourceId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("resource_id");
-
-                    b.Property<DateTimeOffset?>("RevokedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("revoked_at");
-
-                    b.Property<string>("ScopeName")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)")
-                        .HasColumnName("scope_name");
-
-                    b.Property<string>("Source")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasColumnName("source");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_id");
-
-                    b.Property<uint>("xmin")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id")
-                        .HasName("pk_consents");
-
-                    b.HasIndex("ClientId")
-                        .HasDatabaseName("ix_consents_client_id");
-
-                    b.HasIndex("ResourceId")
-                        .HasDatabaseName("ix_consents_resource_id");
-
-                    b.HasIndex("UserId", "ClientId", "ScopeName")
-                        .IsUnique()
-                        .HasDatabaseName("ix_consents_user_id_client_id_scope_name")
-                        .HasFilter("revoked_at IS NULL");
-
-                    b.ToTable("consents", "oidc");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.OidcResource", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<int?>("AccessTokenLifetimeSeconds")
-                        .HasColumnType("integer")
-                        .HasColumnName("access_token_lifetime_seconds");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("Description")
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)")
-                        .HasColumnName("description");
-
-                    b.Property<string>("DisplayName")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)")
-                        .HasColumnName("display_name");
-
-                    b.Property<bool>("Enabled")
-                        .HasColumnType("boolean")
-                        .HasColumnName("enabled");
-
-                    b.Property<string>("Identifier")
-                        .IsRequired()
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)")
-                        .HasColumnName("identifier");
-
-                    b.Property<bool>("IncludeEmailClaim")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(false)
-                        .HasColumnName("include_email_claim");
-
-                    b.Property<bool>("IncludeGroupsClaim")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(false)
-                        .HasColumnName("include_groups_claim");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.Property<uint>("xmin")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id")
-                        .HasName("pk_resources");
-
-                    b.HasIndex("Enabled")
-                        .HasDatabaseName("ix_resources_enabled");
-
-                    b.HasIndex("Identifier")
-                        .IsUnique()
-                        .HasDatabaseName("ix_resources_identifier");
-
-                    b.ToTable("resources", "oidc");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.OidcScope", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("Description")
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)")
-                        .HasColumnName("description");
-
-                    b.Property<string>("DisplayName")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)")
-                        .HasColumnName("display_name");
-
-                    b.Property<bool>("IsBuiltin")
-                        .HasColumnType("boolean")
-                        .HasColumnName("is_builtin");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)")
-                        .HasColumnName("name");
-
-                    b.Property<Guid?>("ResourceId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("resource_id");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.Property<uint>("xmin")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id")
-                        .HasName("pk_scopes");
-
-                    b.HasIndex("Name")
-                        .IsUnique()
-                        .HasDatabaseName("ix_scopes_name");
-
-                    b.HasIndex("ResourceId")
-                        .HasDatabaseName("ix_scopes_resource_id");
-
-                    b.ToTable("scopes", "oidc");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.OidcSigningKey", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<DateTimeOffset>("ActivatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("activated_at");
-
-                    b.Property<string>("Alg")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasColumnName("alg");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("Kid")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)")
-                        .HasColumnName("kid");
-
-                    b.Property<string>("PrivateKeyProtected")
+                    b.Property<string>("AccessTokenProtected")
                         .IsRequired()
                         .HasColumnType("text")
-                        .HasColumnName("private_key_protected");
+                        .HasColumnName("access_token_protected");
 
-                    b.Property<string>("PublicJwk")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("public_jwk");
+                    b.Property<string>("Amr")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("amr");
 
-                    b.Property<DateTimeOffset?>("RetireAt")
+                    b.Property<DateTimeOffset>("AuthTime")
                         .HasColumnType("timestamp with time zone")
-                        .HasColumnName("retire_at");
+                        .HasColumnName("auth_time");
 
-                    b.Property<DateTimeOffset?>("RetiredAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("retired_at");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasColumnName("status");
-
-                    b.Property<uint>("xmin")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id")
-                        .HasName("pk_signing_keys");
-
-                    b.HasIndex("Kid")
-                        .IsUnique()
-                        .HasDatabaseName("ix_signing_keys_kid");
-
-                    b.HasIndex("Status")
-                        .HasDatabaseName("ix_signing_keys_status");
-
-                    b.ToTable("signing_keys", "oidc", t =>
-                        {
-                            t.HasCheckConstraint("ck_oidc_signing_key_status", "status IN ('active','retiring','retired')");
-                        });
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.OneTimeToken", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
+                    b.Property<bool>("BreakGlass")
+                        .HasColumnType("boolean")
+                        .HasColumnName("break_glass");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("created_by");
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("display_name");
+
+                    b.Property<DateTimeOffset?>("ElevatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("elevated_at");
 
                     b.Property<string>("Email")
                         .HasMaxLength(256)
@@ -4281,121 +3679,55 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
 
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)")
-                        .HasColumnName("kind");
+                    b.Property<string>("IdTokenProtected")
+                        .HasColumnType("text")
+                        .HasColumnName("id_token_protected");
 
-                    b.Property<string>("TokenHash")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("token_hash");
-
-                    b.Property<DateTimeOffset?>("UsedAt")
+                    b.Property<DateTimeOffset>("LastSeenAt")
                         .HasColumnType("timestamp with time zone")
-                        .HasColumnName("used_at");
+                        .HasColumnName("last_seen_at");
+
+                    b.Property<DateTimeOffset?>("RefreshTokenExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("refresh_token_expires_at");
+
+                    b.Property<string>("RefreshTokenProtected")
+                        .HasColumnType("text")
+                        .HasColumnName("refresh_token_protected");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("scope");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
-                    b.Property<uint>("xmin")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
+                    b.Property<string>("UserName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("user_name");
 
-                    b.HasKey("Id")
-                        .HasName("pk_one_time_tokens");
+                    b.HasKey("Sid")
+                        .HasName("pk_panel_sessions");
 
                     b.HasIndex("ExpiresAt")
-                        .HasDatabaseName("ix_one_time_tokens_expires_at");
+                        .HasDatabaseName("ix_panel_sessions_expires_at");
 
-                    b.HasIndex("TokenHash")
-                        .IsUnique()
-                        .HasDatabaseName("ix_one_time_tokens_token_hash");
-
-                    b.HasIndex("UserId", "Kind")
-                        .HasDatabaseName("ix_one_time_tokens_user_id_kind");
-
-                    b.ToTable("one_time_tokens", "identity");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.Passkey", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<Guid>("Aaguid")
-                        .HasColumnType("uuid")
-                        .HasColumnName("aaguid");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<byte[]>("CredentialId")
-                        .IsRequired()
-                        .HasColumnType("bytea")
-                        .HasColumnName("credential_id");
-
-                    b.Property<bool>("IsDiscoverable")
-                        .HasColumnType("boolean")
-                        .HasColumnName("is_discoverable");
-
-                    b.Property<DateTimeOffset?>("LastUsedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("last_used_at");
-
-                    b.Property<bool>("MfaEligible")
-                        .HasColumnType("boolean")
-                        .HasColumnName("mfa_eligible");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("name");
-
-                    b.Property<byte[]>("PublicKey")
-                        .IsRequired()
-                        .HasColumnType("bytea")
-                        .HasColumnName("public_key");
-
-                    b.Property<long>("SignCount")
-                        .HasColumnType("bigint")
-                        .HasColumnName("sign_count");
-
-                    b.Property<string>("Transports")
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)")
-                        .HasColumnName("transports");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_id");
-
-                    b.Property<uint>("xmin")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id")
-                        .HasName("pk_passkeys");
-
-                    b.HasIndex("CredentialId")
-                        .IsUnique()
-                        .HasDatabaseName("ix_passkeys_credential_id");
+                    b.HasIndex("RevokedAt")
+                        .HasDatabaseName("ix_panel_sessions_revoked_at");
 
                     b.HasIndex("UserId")
-                        .HasDatabaseName("ix_passkeys_user_id");
+                        .HasDatabaseName("ix_panel_sessions_user_id");
 
-                    b.ToTable("passkeys", "identity");
+                    b.ToTable("panel_sessions", "control");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.PlatformSetting", b =>
@@ -4570,129 +3902,6 @@ namespace Cardo.Data.Migrations
                         .HasDatabaseName("ix_release_steps_release_id_sequence");
 
                     b.ToTable("release_steps", "gateway");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.Role", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("Description")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)")
-                        .HasColumnName("description");
-
-                    b.Property<bool>("IsBuiltin")
-                        .HasColumnType("boolean")
-                        .HasColumnName("is_builtin");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("name");
-
-                    b.Property<string>("NormalizedName")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("normalized_name");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.Property<uint>("xmin")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id")
-                        .HasName("pk_roles");
-
-                    b.HasIndex("NormalizedName")
-                        .IsUnique()
-                        .HasDatabaseName("ix_roles_normalized_name");
-
-                    b.ToTable("roles", "identity");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.RoleAssignment", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<Guid?>("GroupId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("group_id");
-
-                    b.Property<Guid>("RoleId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("role_id");
-
-                    b.Property<Guid?>("UserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_id");
-
-                    b.Property<uint>("xmin")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id")
-                        .HasName("pk_role_assignments");
-
-                    b.HasIndex("GroupId")
-                        .HasDatabaseName("ix_role_assignments_group_id");
-
-                    b.HasIndex("UserId")
-                        .HasDatabaseName("ix_role_assignments_user_id");
-
-                    b.HasIndex("RoleId", "GroupId")
-                        .IsUnique()
-                        .HasDatabaseName("ix_role_assignments_role_id_group_id")
-                        .HasFilter("group_id IS NOT NULL");
-
-                    b.HasIndex("RoleId", "UserId")
-                        .IsUnique()
-                        .HasDatabaseName("ix_role_assignments_role_id_user_id")
-                        .HasFilter("user_id IS NOT NULL");
-
-                    b.ToTable("role_assignments", "identity", t =>
-                        {
-                            t.HasCheckConstraint("ck_role_assignments_principal", "(user_id IS NOT NULL) <> (group_id IS NOT NULL)");
-                        });
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.RolePermission", b =>
-                {
-                    b.Property<Guid>("RoleId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("role_id");
-
-                    b.Property<string>("Permission")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("permission");
-
-                    b.HasKey("RoleId", "Permission")
-                        .HasName("pk_role_permissions");
-
-                    b.ToTable("role_permissions", "identity");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.ServerAgentCertificate", b =>
@@ -5354,6 +4563,11 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("approved_by");
 
+                    b.Property<string>("ApprovedByName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("approved_by_name");
+
                     b.Property<Guid>("DeploymentId")
                         .HasColumnType("uuid")
                         .HasColumnName("deployment_id");
@@ -5370,6 +4584,11 @@ namespace Cardo.Data.Migrations
                     b.Property<Guid>("RequestedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("requested_by");
+
+                    b.Property<string>("RequestedByName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("requested_by_name");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -5390,162 +4609,6 @@ namespace Cardo.Data.Migrations
                         {
                             t.HasCheckConstraint("ck_unsafe_plugin_requests_status", "status IN ('pending', 'approved', 'rejected', 'expired')");
                         });
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.User", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<DateTimeOffset?>("ActivatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("activated_at");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("DisplayName")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)")
-                        .HasColumnName("display_name");
-
-                    b.Property<string>("Email")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)")
-                        .HasColumnName("email");
-
-                    b.Property<DateTimeOffset?>("EmailVerifiedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("email_verified_at");
-
-                    b.Property<int>("FailedLoginCount")
-                        .HasColumnType("integer")
-                        .HasColumnName("failed_login_count");
-
-                    b.Property<DateTimeOffset?>("LastLoginAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("last_login_at");
-
-                    b.Property<DateTimeOffset?>("LockedUntil")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("locked_until");
-
-                    b.Property<int>("MfaFailedCount")
-                        .HasColumnType("integer")
-                        .HasColumnName("mfa_failed_count");
-
-                    b.Property<DateTimeOffset?>("MfaLockedUntil")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("mfa_locked_until");
-
-                    b.Property<bool?>("MfaRequired")
-                        .HasColumnType("boolean")
-                        .HasColumnName("mfa_required");
-
-                    b.Property<string>("NormalizedEmail")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)")
-                        .HasColumnName("normalized_email");
-
-                    b.Property<string>("NormalizedUserName")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("normalized_user_name");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasColumnName("status");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.Property<string>("UserName")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("user_name");
-
-                    b.Property<uint>("xmin")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id")
-                        .HasName("pk_users");
-
-                    b.HasIndex("NormalizedEmail")
-                        .IsUnique()
-                        .HasDatabaseName("ix_users_normalized_email")
-                        .HasFilter("normalized_email IS NOT NULL");
-
-                    b.HasIndex("NormalizedUserName")
-                        .IsUnique()
-                        .HasDatabaseName("ix_users_normalized_user_name");
-
-                    b.HasIndex("Status")
-                        .HasDatabaseName("ix_users_status");
-
-                    b.ToTable("users", "identity", t =>
-                        {
-                            t.HasCheckConstraint("ck_users_status", "status IN ('pending', 'active', 'disabled')");
-                        });
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.UserGroup", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("Description")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)")
-                        .HasColumnName("description");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("name");
-
-                    b.Property<string>("NormalizedName")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("normalized_name");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.Property<uint>("xmin")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id")
-                        .HasName("pk_user_groups");
-
-                    b.HasIndex("NormalizedName")
-                        .IsUnique()
-                        .HasDatabaseName("ix_user_groups_normalized_name");
-
-                    b.ToTable("user_groups", "identity");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.AgentUpdateJob", b =>
@@ -5624,18 +4687,6 @@ namespace Cardo.Data.Migrations
                         .HasConstraintName("fk_certificate_orders_gateway_certificates_certificate_id");
 
                     b.Navigation("Certificate");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.Credential", b =>
-                {
-                    b.HasOne("Cardo.Data.Entities.User", "User")
-                        .WithMany("Credentials")
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_credentials_users_user_id");
-
-                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.DeploymentCapability", b =>
@@ -6087,167 +5138,6 @@ namespace Cardo.Data.Migrations
                     b.Navigation("TlsClientCertificate");
                 });
 
-            modelBuilder.Entity("Cardo.Data.Entities.GroupMember", b =>
-                {
-                    b.HasOne("Cardo.Data.Entities.UserGroup", "Group")
-                        .WithMany("Members")
-                        .HasForeignKey("GroupId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_group_members_user_groups_group_id");
-
-                    b.HasOne("Cardo.Data.Entities.User", "User")
-                        .WithMany("GroupMembers")
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_group_members_users_user_id");
-
-                    b.Navigation("Group");
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.MfaRecoveryCode", b =>
-                {
-                    b.HasOne("Cardo.Data.Entities.User", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_mfa_recovery_codes_users_user_id");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.OidcClientAllowedResource", b =>
-                {
-                    b.HasOne("Cardo.Data.Entities.OidcClient", "Client")
-                        .WithMany("AllowedResources")
-                        .HasForeignKey("ClientId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_client_allowed_resources_oidc_clients_client_id");
-
-                    b.HasOne("Cardo.Data.Entities.OidcResource", "Resource")
-                        .WithMany()
-                        .HasForeignKey("ResourceId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_client_allowed_resources_oidc_resources_resource_id");
-
-                    b.Navigation("Client");
-
-                    b.Navigation("Resource");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.OidcClientAllowedScope", b =>
-                {
-                    b.HasOne("Cardo.Data.Entities.OidcClient", "Client")
-                        .WithMany("AllowedScopes")
-                        .HasForeignKey("ClientId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_client_allowed_scopes_oidc_clients_client_id");
-
-                    b.HasOne("Cardo.Data.Entities.OidcScope", "Scope")
-                        .WithMany()
-                        .HasForeignKey("ScopeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_client_allowed_scopes_oidc_scopes_scope_id");
-
-                    b.Navigation("Client");
-
-                    b.Navigation("Scope");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.OidcClientRedirectUri", b =>
-                {
-                    b.HasOne("Cardo.Data.Entities.OidcClient", "Client")
-                        .WithMany("RedirectUris")
-                        .HasForeignKey("ClientId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_client_redirect_uris_clients_client_id");
-
-                    b.Navigation("Client");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.OidcClientSecret", b =>
-                {
-                    b.HasOne("Cardo.Data.Entities.OidcClient", "Client")
-                        .WithMany("Secrets")
-                        .HasForeignKey("ClientId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_client_secrets_clients_client_id");
-
-                    b.Navigation("Client");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.OidcConsent", b =>
-                {
-                    b.HasOne("Cardo.Data.Entities.OidcClient", "Client")
-                        .WithMany()
-                        .HasForeignKey("ClientId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_consents_clients_client_id");
-
-                    b.HasOne("Cardo.Data.Entities.OidcResource", "Resource")
-                        .WithMany()
-                        .HasForeignKey("ResourceId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_consents_oidc_resources_resource_id");
-
-                    b.HasOne("Cardo.Data.Entities.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_consents_users_user_id");
-
-                    b.Navigation("Client");
-
-                    b.Navigation("Resource");
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.OidcScope", b =>
-                {
-                    b.HasOne("Cardo.Data.Entities.OidcResource", "Resource")
-                        .WithMany("Scopes")
-                        .HasForeignKey("ResourceId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_scopes_resources_resource_id");
-
-                    b.Navigation("Resource");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.OneTimeToken", b =>
-                {
-                    b.HasOne("Cardo.Data.Entities.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_one_time_tokens_users_user_id");
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.Passkey", b =>
-                {
-                    b.HasOne("Cardo.Data.Entities.User", "User")
-                        .WithMany("Passkeys")
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_passkeys_users_user_id");
-
-                    b.Navigation("User");
-                });
-
             modelBuilder.Entity("Cardo.Data.Entities.ReleaseStep", b =>
                 {
                     b.HasOne("Cardo.Data.Entities.GatewayRelease", "Release")
@@ -6258,46 +5148,6 @@ namespace Cardo.Data.Migrations
                         .HasConstraintName("fk_release_steps_gateway_releases_release_id");
 
                     b.Navigation("Release");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.RoleAssignment", b =>
-                {
-                    b.HasOne("Cardo.Data.Entities.UserGroup", "Group")
-                        .WithMany()
-                        .HasForeignKey("GroupId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .HasConstraintName("fk_role_assignments_user_groups_group_id");
-
-                    b.HasOne("Cardo.Data.Entities.Role", "Role")
-                        .WithMany("Assignments")
-                        .HasForeignKey("RoleId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_role_assignments_roles_role_id");
-
-                    b.HasOne("Cardo.Data.Entities.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .HasConstraintName("fk_role_assignments_users_user_id");
-
-                    b.Navigation("Group");
-
-                    b.Navigation("Role");
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.RolePermission", b =>
-                {
-                    b.HasOne("Cardo.Data.Entities.Role", "Role")
-                        .WithMany("Permissions")
-                        .HasForeignKey("RoleId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_role_permissions_roles_role_id");
-
-                    b.Navigation("Role");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.ServerAgentCertificate", b =>
@@ -6483,46 +5333,9 @@ namespace Cardo.Data.Migrations
                     b.Navigation("Destinations");
                 });
 
-            modelBuilder.Entity("Cardo.Data.Entities.OidcClient", b =>
-                {
-                    b.Navigation("AllowedResources");
-
-                    b.Navigation("AllowedScopes");
-
-                    b.Navigation("RedirectUris");
-
-                    b.Navigation("Secrets");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.OidcResource", b =>
-                {
-                    b.Navigation("Scopes");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.Role", b =>
-                {
-                    b.Navigation("Assignments");
-
-                    b.Navigation("Permissions");
-                });
-
             modelBuilder.Entity("Cardo.Data.Entities.ServerTask", b =>
                 {
                     b.Navigation("Commands");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.User", b =>
-                {
-                    b.Navigation("Credentials");
-
-                    b.Navigation("GroupMembers");
-
-                    b.Navigation("Passkeys");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.UserGroup", b =>
-                {
-                    b.Navigation("Members");
                 });
 #pragma warning restore 612, 618
         }

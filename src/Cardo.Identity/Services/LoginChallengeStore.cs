@@ -14,7 +14,7 @@ public sealed record LoginChallengeTicket(Guid ChallengeId, string CookieToken);
 /// 登录中间态存储。挑战落库，尝试次数在进程重启后仍然有效；
 /// 校验必须同时匹配挑战 ID、用途与 challenge cookie 中的随机令牌。
 /// </summary>
-public sealed class LoginChallengeStore(CardoDbContext db, IClock clock)
+public sealed class LoginChallengeStore(IdpDbContext db, IClock clock)
 {
     public const int MaxAttempts = 5;
 

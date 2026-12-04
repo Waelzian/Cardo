@@ -9,7 +9,7 @@ namespace Cardo.Identity.Services;
 
 /// <summary>把用户实体组装成管理面详情，集中角色、组、MFA 与邀请状态。</summary>
 public sealed class UserDetailBuilder(
-    CardoDbContext db,
+    IdpDbContext db,
     UserService users,
     GroupService groups,
     RoleService roles,

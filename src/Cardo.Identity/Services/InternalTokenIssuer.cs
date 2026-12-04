@@ -1,4 +1,5 @@
 using Cardo.Data;
+using Cardo.Identity.Settings;
 using Cardo.Data.Entities;
 using Cardo.Identity.Stores;
 using Cardo.Platform;
@@ -15,11 +16,11 @@ namespace Cardo.Identity.Services;
 /// 签名复用平台签名密钥与 JWKS；身份声明按资源白名单 + 用户同意双门烘焙。
 /// </summary>
 public sealed class InternalTokenIssuer(
-    CardoDbContext db,
+    IdpDbContext db,
     ConsentService consents,
     SigningKeyService signingKeys,
     OidcIssuerAccessor issuerAccessor,
-    PlatformSettingsStore settingsStore,
+    IdpSettingsStore settingsStore,
     IClock clock)
 {
     public async Task<CachedInternalToken> IssueAsync(

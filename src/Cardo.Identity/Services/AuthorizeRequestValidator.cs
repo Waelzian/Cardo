@@ -14,7 +14,7 @@ namespace Cardo.Identity.Services;
 /// 授权请求校验。先确定 client 与 redirect_uri，再校验协议参数；
 /// 只有这两者可信时才允许把错误重定向回客户端。
 /// </summary>
-public sealed class AuthorizeRequestValidator(ClientStore clients, CardoDbContext db)
+public sealed class AuthorizeRequestValidator(ClientStore clients, IdpDbContext db)
 {
     private static readonly string[] OtherSecurityParameters =
     [

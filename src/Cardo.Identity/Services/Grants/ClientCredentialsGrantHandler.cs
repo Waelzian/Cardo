@@ -9,7 +9,7 @@ namespace Cardo.Identity.Services.Grants;
 
 /// <summary>client_credentials。只允许服务型客户端，必须指定一个资源和业务 scope。</summary>
 public sealed class ClientCredentialsGrantHandler(
-    CardoDbContext db,
+    IdpDbContext db,
     TokenIssuer issuer,
     InternalTokenService internalTokens)
 {

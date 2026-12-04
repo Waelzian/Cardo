@@ -1,4 +1,5 @@
 using Cardo.Data;
+using Cardo.Identity.Settings;
 using Cardo.Data.Entities;
 using Cardo.Identity.Models;
 using Cardo.Identity.Security;
@@ -13,10 +14,10 @@ namespace Cardo.Identity.Services;
 
 /// <summary>设备授权请求。生成设备码与用户码，激活页由用户确认。</summary>
 public sealed class DeviceAuthorizationService(
-    CardoDbContext db,
+    IdpDbContext db,
     DeviceCodeStore deviceCodes,
     OidcIssuerAccessor issuerAccessor,
-    PlatformSettingsStore settingsStore,
+    IdpSettingsStore settingsStore,
     IClock clock)
 {
     public async Task<DeviceAuthorizationResponse> AuthorizeAsync(

@@ -1,4 +1,3 @@
-using Cardo.Identity.Services;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 
@@ -8,6 +7,6 @@ public sealed record OverviewResponse(
     string Product,
     string Version,
     DateTimeOffset ServerTime,
-    IdentityOverview Identity,
+    IdentityOverviewSummary Identity,
     GatewayOverview Gateway,
     ServerOverviewSummary Servers);

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Cardo.Identity.Settings;
 using Cardo.Identity.Contracts;
 using Cardo.Identity.Infrastructure;
 using Cardo.Identity.Security;
@@ -41,7 +42,7 @@ public static class AccountProfileEndpoints
     private static async Task<IResult> GetProfileAsync(
         ClaimsPrincipal principal,
         UserService users,
-        PlatformSettingsStore settingsStore,
+        IdpSettingsStore settingsStore,
         CancellationToken cancellationToken)
     {
         if (AccountAccess.RequireScope(principal, CardoScopes.Profile) is { } denied)
@@ -64,7 +65,7 @@ public static class AccountProfileEndpoints
         ClaimsPrincipal principal,
         UserService users,
         AccountProfileService profile,
-        PlatformSettingsStore settingsStore,
+        IdpSettingsStore settingsStore,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {

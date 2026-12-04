@@ -1,4 +1,5 @@
 using Cardo.Data.Entities;
+using Cardo.Identity.Settings;
 using Cardo.Identity.Models;
 using Cardo.Identity.Security;
 using Cardo.Identity.Stores;
@@ -20,7 +21,7 @@ public sealed class DeviceCodeGrantHandler(
     TokenIssuer issuer,
     InternalTokenService internalTokens,
     TokenGrantTransaction grantTransaction,
-    PlatformSettingsStore settingsStore)
+    IdpSettingsStore settingsStore)
 {
     public async Task<TokenResponse> HandleAsync(
         OidcClient client,

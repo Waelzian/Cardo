@@ -25,7 +25,7 @@ public static class UserInfoEndpoint
         HttpContext httpContext,
         AccessTokenStore accessTokens,
         ClientStore clients,
-        CardoDbContext db,
+        IdpDbContext db,
         GroupService groups,
         CancellationToken cancellationToken)
     {

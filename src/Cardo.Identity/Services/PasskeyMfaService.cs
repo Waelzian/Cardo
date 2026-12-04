@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Cardo.Identity.Settings;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Identity.Security.WebAuthn;
@@ -15,8 +16,8 @@ namespace Cardo.Identity.Services;
 /// 不能与主登录或账户页绑定混用。
 /// </summary>
 public sealed class PasskeyMfaService(
-    CardoDbContext db,
-    PlatformSettingsStore settingsStore,
+    IdpDbContext db,
+    IdpSettingsStore settingsStore,
     Fido2ServerFactory serverFactory,
     PasskeyCeremonyStore ceremonies,
     PasskeyAssertionVerifier verifier,

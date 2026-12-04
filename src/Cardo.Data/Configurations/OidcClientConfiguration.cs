@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Cardo.Data.Configurations;
 
-public sealed class OidcClientConfiguration : IEntityTypeConfiguration<OidcClient>
+public sealed class OidcClientConfiguration : IEntityTypeConfiguration<OidcClient>, IIdpConfiguration
 {
     public void Configure(EntityTypeBuilder<OidcClient> entity)
     {
@@ -47,7 +47,7 @@ public sealed class OidcClientConfiguration : IEntityTypeConfiguration<OidcClien
     }
 }
 
-public sealed class OidcClientRedirectUriConfiguration : IEntityTypeConfiguration<OidcClientRedirectUri>
+public sealed class OidcClientRedirectUriConfiguration : IEntityTypeConfiguration<OidcClientRedirectUri>, IIdpConfiguration
 {
     public void Configure(EntityTypeBuilder<OidcClientRedirectUri> entity)
     {
@@ -61,7 +61,7 @@ public sealed class OidcClientRedirectUriConfiguration : IEntityTypeConfiguratio
     }
 }
 
-public sealed class OidcClientSecretConfiguration : IEntityTypeConfiguration<OidcClientSecret>
+public sealed class OidcClientSecretConfiguration : IEntityTypeConfiguration<OidcClientSecret>, IIdpConfiguration
 {
     public void Configure(EntityTypeBuilder<OidcClientSecret> entity)
     {
@@ -75,7 +75,7 @@ public sealed class OidcClientSecretConfiguration : IEntityTypeConfiguration<Oid
     }
 }
 
-public sealed class OidcClientAllowedResourceConfiguration : IEntityTypeConfiguration<OidcClientAllowedResource>
+public sealed class OidcClientAllowedResourceConfiguration : IEntityTypeConfiguration<OidcClientAllowedResource>, IIdpConfiguration
 {
     public void Configure(EntityTypeBuilder<OidcClientAllowedResource> entity)
     {
@@ -94,7 +94,7 @@ public sealed class OidcClientAllowedResourceConfiguration : IEntityTypeConfigur
     }
 }
 
-public sealed class OidcClientAllowedScopeConfiguration : IEntityTypeConfiguration<OidcClientAllowedScope>
+public sealed class OidcClientAllowedScopeConfiguration : IEntityTypeConfiguration<OidcClientAllowedScope>, IIdpConfiguration
 {
     public void Configure(EntityTypeBuilder<OidcClientAllowedScope> entity)
     {

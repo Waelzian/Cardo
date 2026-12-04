@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Cardo.Identity.Settings;
 using Cardo.Identity.Contracts;
 using Cardo.Identity.Infrastructure;
 using Cardo.Identity.Security;
@@ -12,7 +13,7 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Cardo.Identity.Endpoints;
 
-/// <summary>平台、安全与 OIDC 设置，邮件测试与平台信息。</summary>
+/// <summary>身份品牌、邮件、安全与 OIDC 设置，以及 IdP 信息。</summary>
 public static class SettingsAdminEndpoints
 {
     private static readonly string Read = PermissionPolicies.For(CardoPermissions.PlatformSettingsRead);
@@ -23,8 +24,8 @@ public static class SettingsAdminEndpoints
     {
         var group = app.MapGroup("/api/identity/settings");
 
-        group.MapGet("/platform", GetPlatformAsync).RequireAuthorization(Read);
-        group.MapPut("/platform", UpdatePlatformAsync)
+        group.MapGet("/branding", GetBrandingAsync).RequireAuthorization(Read);
+        group.MapPut("/branding", UpdateBrandingAsync)
             .RequireAuthorization(Write)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         group.MapPost("/email/test", SendTestEmailAsync)
@@ -44,25 +45,25 @@ public static class SettingsAdminEndpoints
         group.MapGet("/info", GetInfoAsync).RequireAuthorization(InfoRead);
     }
 
-    private static async Task<IResult> GetPlatformAsync(
-        PlatformSettingsStore store,
+    private static async Task<IResult> GetBrandingAsync(
+        IdpSettingsStore store,
         CancellationToken cancellationToken)
         => Results.Ok(SettingsAdminService.ToResponse(await store.GetAsync(cancellationToken)));
 
-    private static async Task<IResult> UpdatePlatformAsync(
-        UpdatePlatformSettingsRequest request,
+    private static async Task<IResult> UpdateBrandingAsync(
+        UpdateIdentityBrandingSettingsRequest request,
         SettingsAdminService settings,
         ClaimsPrincipal principal,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        var errors = IdentityValidation.ValidatePlatformSettings(request);
+        var errors = IdentityValidation.ValidateBrandingSettings(request);
         if (errors.Count > 0)
         {
             return Results.ValidationProblem(errors);
         }
 
-        var response = await settings.UpdatePlatformAsync(
+        var response = await settings.UpdateBrandingAsync(
             request,
             principal.GetUserId(),
             principal.Identity?.Name,
@@ -90,7 +91,7 @@ public static class SettingsAdminEndpoints
     }
 
     private static async Task<IResult> GetSecurityAsync(
-        PlatformSettingsStore store,
+        IdpSettingsStore store,
         CancellationToken cancellationToken)
         => Results.Ok(SettingsAdminService.ToResponse(
             (await store.GetAsync(cancellationToken)).Security));
@@ -98,7 +99,7 @@ public static class SettingsAdminEndpoints
     private static async Task<IResult> UpdateSecurityAsync(
         UpdateSecuritySettingsRequest request,
         SettingsAdminService settings,
-        PlatformSettingsStore store,
+        IdpSettingsStore store,
         ClaimsPrincipal principal,
         HttpContext httpContext,
         CancellationToken cancellationToken)
@@ -121,7 +122,7 @@ public static class SettingsAdminEndpoints
     }
 
     private static async Task<IResult> GetOidcAsync(
-        PlatformSettingsStore store,
+        IdpSettingsStore store,
         CancellationToken cancellationToken)
         => Results.Ok(SettingsAdminService.ToResponse(
             (await store.GetAsync(cancellationToken)).Oidc));

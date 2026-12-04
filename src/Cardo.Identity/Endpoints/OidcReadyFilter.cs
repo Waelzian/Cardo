@@ -1,10 +1,11 @@
 using Cardo.Platform;
+using Cardo.Identity.Settings;
 using Microsoft.AspNetCore.Http;
 
 namespace Cardo.Identity.Endpoints;
 
 /// <summary>协议端点共用的就绪检查：未初始化或缺少 issuer 时返回 503。</summary>
-public sealed class OidcReadyFilter(PlatformSettingsStore settings) : IEndpointFilter
+public sealed class OidcReadyFilter(IdpSettingsStore settings) : IEndpointFilter
 {
     public async ValueTask<object?> InvokeAsync(
         EndpointFilterInvocationContext context,
@@ -12,7 +13,7 @@ public sealed class OidcReadyFilter(PlatformSettingsStore settings) : IEndpointF
     {
         var snapshot = await settings.GetAsync(context.HttpContext.RequestAborted);
 
-        if (!snapshot.IsInitialized || string.IsNullOrWhiteSpace(snapshot.PublicBaseUrl))
+        if (!snapshot.IsInitialized || string.IsNullOrWhiteSpace(snapshot.Issuer))
         {
             return Results.Json(
                 new

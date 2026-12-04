@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Cardo.Identity.Settings;
 using Cardo.Identity.Contracts;
 using Cardo.Identity.Security;
 using Cardo.Identity.Services;
@@ -27,7 +28,7 @@ public static class AccountSecurityEndpoints
     private static async Task<IResult> GetSecurityAsync(
         ClaimsPrincipal principal,
         UserService users,
-        PlatformSettingsStore settingsStore,
+        IdpSettingsStore settingsStore,
         PasskeyService passkeys,
         RecoveryCodeService recoveryCodes,
         SessionStore sessions,
@@ -88,7 +89,7 @@ public static class AccountSecurityEndpoints
         Guid handle,
         ClaimsPrincipal principal,
         SessionRevocationService revocations,
-        AuditEventWriter audit,
+        IdpAuditEventWriter audit,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {

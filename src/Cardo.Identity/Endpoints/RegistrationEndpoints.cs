@@ -1,4 +1,5 @@
 using Cardo.Identity.Contracts;
+using Cardo.Identity.Settings;
 using Cardo.Identity.Infrastructure;
 using Cardo.Identity.Security;
 using Cardo.Identity.Services;
@@ -27,7 +28,7 @@ public static class RegistrationEndpoints
     }
 
     private static async Task<IResult> GetStatusAsync(
-        PlatformSettingsStore settingsStore,
+        IdpSettingsStore settingsStore,
         CancellationToken cancellationToken)
     {
         var snapshot = await settingsStore.GetAsync(cancellationToken);

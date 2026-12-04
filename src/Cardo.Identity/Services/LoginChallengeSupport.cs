@@ -1,4 +1,5 @@
 using Cardo.Data.Entities;
+using Cardo.Identity.Settings;
 using Cardo.Identity.Models;
 using Cardo.Platform;
 using Cardo.Shared.Abstractions;
@@ -10,7 +11,7 @@ public sealed class LoginChallengeSupport(
     LoginChallengeStore challenges,
     UserService users,
     MfaAttemptService attempts,
-    AuditEventWriter audit)
+    IdpAuditEventWriter audit)
 {
     public async Task<(LoginChallenge Challenge, User User)> LoadAsync(
         Guid challengeId,

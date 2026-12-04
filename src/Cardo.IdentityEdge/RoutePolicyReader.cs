@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cardo.Data.Entities;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Npgsql;
 
@@ -20,7 +21,7 @@ public sealed record EdgeRoutePolicy(
 /// 边缘按 route_id 查询并做短时缓存，未命中、停用或非 bearer 一律拒绝。
 /// </summary>
 public sealed class RoutePolicyReader(
-    NpgsqlDataSource dataSource,
+    [FromKeyedServices("control")] NpgsqlDataSource dataSource,
     IMemoryCache cache,
     IOptions<IdentityEdgeOptions> options)
 {

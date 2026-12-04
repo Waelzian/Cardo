@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Cardo.Data.Configurations;
 
-public sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
+public sealed class RoleConfiguration : IEntityTypeConfiguration<Role>, IIdpConfiguration
 {
     public void Configure(EntityTypeBuilder<Role> entity)
     {
@@ -29,7 +29,7 @@ public sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
     }
 }
 
-public sealed class RolePermissionConfiguration : IEntityTypeConfiguration<RolePermission>
+public sealed class RolePermissionConfiguration : IEntityTypeConfiguration<RolePermission>, IIdpConfiguration
 {
     public void Configure(EntityTypeBuilder<RolePermission> entity)
     {
@@ -39,7 +39,7 @@ public sealed class RolePermissionConfiguration : IEntityTypeConfiguration<RoleP
     }
 }
 
-public sealed class RoleAssignmentConfiguration : IEntityTypeConfiguration<RoleAssignment>
+public sealed class RoleAssignmentConfiguration : IEntityTypeConfiguration<RoleAssignment>, IIdpConfiguration
 {
     public void Configure(EntityTypeBuilder<RoleAssignment> entity)
     {

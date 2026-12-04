@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Cardo.Identity.Settings;
 using System.Text;
 using Cardo.Data;
 using Cardo.Data.Entities;
@@ -25,13 +26,13 @@ public sealed record IssuedToken(TokenResponse Response, AccessTokenRecord Acces
 /// 内部 JWT 预烘焙由调用方在事务提交后执行，避免回滚后留下孤儿缓存。
 /// </summary>
 public sealed class TokenIssuer(
-    CardoDbContext db,
+    IdpDbContext db,
     AccessTokenStore accessTokens,
     RefreshTokenStore refreshTokens,
     SessionStore sessions,
     SigningKeyService signingKeys,
     OidcIssuerAccessor issuerAccessor,
-    PlatformSettingsStore settingsStore,
+    IdpSettingsStore settingsStore,
     IClock clock)
 {
     public async Task<IssuedToken> IssueForAuthorizationCodeAsync(

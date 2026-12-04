@@ -1,4 +1,5 @@
 using Cardo.Data.Entities;
+using Cardo.Identity.Settings;
 using Cardo.Identity.Models;
 using Cardo.Identity.Security;
 using Cardo.Identity.Stores;
@@ -15,12 +16,12 @@ namespace Cardo.Identity.Services;
 public sealed class LoginService(
     UserService users,
     Argon2PasswordHasher hasher,
-    PlatformSettingsStore settingsStore,
+    IdpSettingsStore settingsStore,
     SessionIssuer sessionIssuer,
     LoginChallengeStore challenges,
     RecoveryCodeService recoveryCodes,
     MfaAttemptService mfaAttempts,
-    AuditEventWriter audit,
+    IdpAuditEventWriter audit,
     IClock clock)
 {
     private static readonly string DummyHash =

@@ -18,35 +18,23 @@ public sealed record SmtpSettingsView(
     string? From,
     bool UseStartTls);
 
-public sealed record PlatformInfoResponse(
+public sealed record IdpInfoResponse(
     string PlatformName,
     string Version,
-    string? PublicBaseUrl,
+    string Issuer,
     DateTimeOffset? InitializedAt,
     string? DatabaseVersion,
     int UserCount,
     DateTimeOffset ServerTime,
     long UptimeSeconds);
 
-public sealed record CertificateAlertSettingsInput(
-    bool Enabled,
-    IReadOnlyList<string>? Recipients);
-
-public sealed record CertificateAlertSettingsView(
-    bool Enabled,
-    IReadOnlyList<string> Recipients);
-
-public sealed record PlatformSettingsResponse(
+public sealed record IdentityBrandingSettingsResponse(
     string PlatformName,
-    string? PublicBaseUrl,
-    SmtpSettingsView Smtp,
-    CertificateAlertSettingsView CertificateAlerts);
+    SmtpSettingsView Smtp);
 
-public sealed record UpdatePlatformSettingsRequest(
+public sealed record UpdateIdentityBrandingSettingsRequest(
     string PlatformName,
-    string PublicBaseUrl,
-    SmtpSettingsInput? Smtp,
-    CertificateAlertSettingsInput? CertificateAlerts = null);
+    SmtpSettingsInput? Smtp);
 
 public sealed record TestEmailRequest(string To);
 

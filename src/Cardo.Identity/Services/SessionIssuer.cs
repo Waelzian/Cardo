@@ -1,4 +1,5 @@
 using Cardo.Data.Entities;
+using Cardo.Identity.Settings;
 using Cardo.Identity.Stores;
 using Cardo.Platform;
 using Cardo.Shared;
@@ -9,7 +10,7 @@ namespace Cardo.Identity.Services;
 /// <summary>创建会话行。所有登录路径（密码、Passkey、MFA 通过后）都从这里发会话。</summary>
 public sealed class SessionIssuer(
     SessionStore sessions,
-    PlatformSettingsStore settings,
+    IdpSettingsStore settings,
     PermissionService permissions,
     IClock clock)
 {

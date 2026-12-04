@@ -1,5 +1,8 @@
 using Cardo.Identity.Endpoints;
 using Cardo.Identity.Security;
+using Cardo.Identity.Settings;
+using Cardo.Platform;
+using Cardo.Platform.Email;
 using Cardo.Platform.Security;
 using Cardo.Identity.Security.WebAuthn;
 using Cardo.Identity.Services;
@@ -16,12 +19,21 @@ namespace Cardo.Identity;
 
 /// <summary>
 /// 身份模块：OIDC 协议、会话、账户与身份管理服务。
-/// Host 只做装配；ControlPanel 通过服务接口编排，不直接访问身份表。
+/// IdP 宿主只做装配；控制面通过 OIDC/管理 API 交互，不直接访问身份表。
 /// </summary>
 public static class IdentityModule
 {
     public static IServiceCollection AddIdentity(this IServiceCollection services)
     {
+        // IdP 自有设置、审计与基础设施
+        services.AddScoped<IdpSettingsStore>();
+        services.AddScoped<IdpAuditEventWriter>();
+        services.AddScoped<IIdpInitializationState, IdpInitializationState>();
+        services.AddSingleton<SmtpSecretProtector>();
+        services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        services.AddOptions<DatabaseProbeOptions>();
+        services.AddScoped<DatabaseProbe>();
+
         // 无状态工具与进程内存储
         services.AddSingleton<Argon2PasswordHasher>();
         services.AddSingleton<TotpAuthenticator>();
@@ -50,6 +62,7 @@ public static class IdentityModule
         services.AddScoped<MfaImpactService>();
         services.AddScoped<SessionViewBuilder>();
         services.AddScoped<IdentityOverviewService>();
+        services.AddScoped<IIdentityOverviewProvider, IdentityOverviewService>();
 
         // 账号、MFA 与注册
         services.AddScoped<UserService>();
@@ -75,7 +88,7 @@ public static class IdentityModule
         services.AddScoped<InvitationService>();
         services.AddScoped<RegistrationService>();
         services.AddScoped<UserAdminService>();
-        services.AddScoped<SetupService>();
+        services.AddScoped<IdpSetupService>();
         services.AddScoped<ConsentInteractionService>();
         services.AddScoped<DeviceActivationService>();
         services.AddScoped<SettingsAdminService>();
@@ -153,6 +166,7 @@ public static class IdentityModule
         app.MapJwksEndpoints();
         app.MapAuthorizeEndpoint();
         app.MapTokenEndpoint();
+        app.MapIntrospectionEndpoint();
         app.MapUserInfoEndpoint();
         app.MapEndSessionEndpoint();
         app.MapRevocationEndpoint();
@@ -170,7 +184,10 @@ public static class IdentityModule
         app.MapRegistrationEndpoints();
         app.MapInvitationEndpoints();
         app.MapPublicEndpoints();
-        app.MapSetupEndpoints();
+        app.MapInternalSetupEndpoints();
+        app.MapInternalAuditEndpoints();
+        app.MapInternalOverviewEndpoints();
+        app.MapInternalResourceCatalogEndpoints();
 
         // 身份管理面
         app.MapUsersAdminEndpoints();

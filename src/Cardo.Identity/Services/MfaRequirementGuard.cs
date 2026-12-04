@@ -1,4 +1,5 @@
 using Cardo.Platform;
+using Cardo.Identity.Settings;
 using Cardo.Shared.Abstractions;
 
 namespace Cardo.Identity.Services;
@@ -7,7 +8,7 @@ namespace Cardo.Identity.Services;
 /// 用户级 MFA 要求的规范化与平台能力校验。
 /// 只允许 null 或 true；false 在非 disabled 策略下拒绝，disabled 下等价 null。
 /// </summary>
-public sealed class MfaRequirementGuard(PlatformSettingsStore settings)
+public sealed class MfaRequirementGuard(IdpSettingsStore settings)
 {
     public async Task<bool?> NormalizeAsync(bool? mfaRequired, CancellationToken cancellationToken)
     {

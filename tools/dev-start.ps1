@@ -113,12 +113,13 @@ if (-not (Test-Path $hostExe)) {
     throw "Missing executable: $hostExe. Run without -SkipBuild."
 }
 
-$state = @{ edge = $null; host = $null }
+$state = @{ edge = $null; host = $null; idp = $null }
 if (Test-Path $statePath) {
     try {
         $previous = Get-Content $statePath -Raw | ConvertFrom-Json
         $state.edge = $previous.edge
         $state.host = $previous.host
+        $state.idp = $previous.idp
     }
     catch {
         # ignore a broken state file
@@ -129,11 +130,18 @@ if (Test-Path $statePath) {
 . (Join-Path $PSScriptRoot 'lib\DevSecrets.ps1')
 $secrets = Initialize-CardoDevSecrets -RepoRoot $repoRoot
 $env:ConnectionStrings__Default = Get-CardoConnectionString -Secrets $secrets -Port $PostgresPort
+$env:ConnectionStrings__Idp = Get-CardoConnectionString -Secrets $secrets -Port $PostgresPort -Database 'cardo_idp'
 $env:DataProtection__KeysPath = $secrets['CARDO_KEYS_PATH']
 $env:DataProtection__CertificatePath = $secrets['CARDO_DP_CERT_PATH']
 $env:DataProtection__CertificatePassword = $secrets['CARDO_DP_CERT_PASSWORD']
 $env:Gateway__Apisix__AdminKey = $secrets['CARDO_ADMIN_KEY']
 $env:Gateway__IdentityEdge__EdgeSharedKey = $secrets['CARDO_EDGE_KEY']
+$env:Idp__Issuer = 'http://localhost:5081'
+$env:Idp__InternalApiToken = $secrets['CARDO_IDP_INTERNAL_TOKEN']
+$env:Idp__Panel__ClientSecret = $secrets['CARDO_PANEL_CLIENT_SECRET']
+$env:Panel__Oidc__ClientSecret = $secrets['CARDO_PANEL_CLIENT_SECRET']
+$env:Panel__BreakGlassInitialPassword = $secrets['CARDO_BREAK_GLASS_PASSWORD']
+$env:Panel__PublicBaseUrl = 'http://localhost:5080'
 # 本地使用已有 Data Protection 证书作为代理监听 TLS 证书；生产必须换成专用证书。
 $env:Platform__AgentCertificatePath = $secrets['CARDO_DP_CERT_PATH']
 $env:Platform__AgentCertificatePassword = $secrets['CARDO_DP_CERT_PASSWORD']
@@ -141,7 +149,7 @@ $env:Platform__AgentCertificatePassword = $secrets['CARDO_DP_CERT_PASSWORD']
 $env:Gateway__PluginPackages__RequireSignature = 'false'
 $env:Gateway__PluginPackages__RequireDualApproval = 'false'
 
-# Host 必须先启动：它创建/加载密钥环，边缘随后复用同一份密钥。
+# Host 必须先启动：它创建/加载密钥环，IdP 与边缘随后复用同一份密钥。
 if (Test-Port 5080) {
     Write-Host '==> Control panel already listens on 5080, leaving it running.'
 }
@@ -156,6 +164,25 @@ else {
     Wait-Health 'http://localhost:5080/health' 120 (Join-Path $logDir 'host.log')
 }
 
+$idpExe = Join-Path $repoRoot 'src\Cardo.IdpHost\bin\Debug\net10.0\Cardo.IdpHost.exe'
+if (-not (Test-Path $idpExe)) {
+    throw "Missing executable: $idpExe. Run without -SkipBuild."
+}
+
+if (Test-Port 5081) {
+    Write-Host '==> IdP already listens on 5081, leaving it running.'
+}
+else {
+    Write-Host '==> Starting Cardo IdP on 5081'
+    $idpProcess = Start-Process -FilePath $idpExe `
+        -WorkingDirectory (Join-Path $repoRoot 'src\Cardo.IdpHost') `
+        -RedirectStandardOutput (Join-Path $logDir 'idp.log') `
+        -RedirectStandardError (Join-Path $logDir 'idp.err.log') `
+        -WindowStyle Hidden -PassThru
+    $state.idp = $idpProcess.Id
+    Wait-Health 'http://localhost:5081/health' 120 (Join-Path $logDir 'idp.log')
+}
+
 Write-Host '==> Starting containerized IdentityEdge (identity-edge:5081, host 5082)'
 & $shellExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'edge-up.ps1')
 if ($LASTEXITCODE -ne 0) {
@@ -167,8 +194,11 @@ $state | ConvertTo-Json | Set-Content -Path $statePath -Encoding UTF8
 Write-Host ''
 Write-Host 'Cardo local environment is ready.'
 Write-Host '  Control panel   http://localhost:5080'
+Write-Host '  Cardo IdP       http://localhost:5081'
 Write-Host '  IdentityEdge    http://127.0.0.1:5082（容器内 identity-edge:5081）'
-Write-Host '  Admin login     admin / <口令见 deploy/secrets/dev.env: CARDO_DEMO_PASSWORD>  (TOTP/Passkey may be required for step-up)'
+Write-Host '  Setup           http://localhost:5080/api/setup/status （首次需完成初始化）'
+Write-Host '  Admin login     OIDC 登录；演示口令见 deploy/secrets/dev.env: CARDO_DEMO_PASSWORD'
+Write-Host '  Break-glass     deploy/secrets/dev.env: CARDO_BREAK_GLASS_PASSWORD'
 Write-Host '  Mailpit         http://127.0.0.1:8025'
 Write-Host '  APISIX A        http://127.0.0.1:9080 (Admin 9180)'
 Write-Host '  APISIX B        http://127.0.0.1:9081 (Admin 9181)'

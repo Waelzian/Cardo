@@ -60,9 +60,15 @@
   - `Contracts/`：请求与响应记录，按领域拆分文件（`AuthContracts.cs`、`UserContracts.cs`…）。
   - `Entities/`：持久化实体。
   - `Infrastructure/`：宿主装配、中间件、校验辅助。
-- **模块依赖单向（重构前现状）**：`Host` 只做装配，引用 `ControlPanel`、`Identity`、`GatewayControl`、`ServerControl`；`ControlPanel` 当前引用 `GatewayControl`、`Identity`、`ServerControl`，实际职责是概览与审计查询，不再是编排层。`Identity`、`GatewayControl`、`ServerControl` 只依赖 `Platform` → `Data` → `Shared`；`IdentityEdge` 只依赖 `Identity`。`Platform`、`Data` 不引用业务模块，`Identity` 不引用 `ControlPanel` 或 `GatewayControl`。跨模块协作走服务接口，不直接读对方 schema。**重构期间新增代码按 `docs/平台架构.md` 第 4 节，不复用本节旧依赖。**
-- 数据面与身份边缘是独立进程：`APISIX` 不嵌入 Host，`IdentityEdge` 不依赖 `ControlPanel`；重构后 `IdentityEdge` 退出热路径，由 APISIX `cardo-auth` + Redis 取代。
-- 新增目录或分层时，同步在 `docs/控制面板-方案.md` 的结构一节登记。
+- **模块依赖单向（重构期）**：
+  - `Cardo.IdpHost → Cardo.Identity → Cardo.Platform → Cardo.Data → Cardo.Shared`；IdP 只读写 `IdpDbContext`（`cardo_idp`），不引用 Control Panel、Gateway、Nodes、Apps，不直读控制面库。
+  - `Cardo.Host → ControlPanel / GatewayControl / ServerControl + PanelAuth → Cardo.Platform → Cardo.Data → Cardo.Shared`；控制面只读写 `CardoDbContext`（`cardo`），不直读身份库。
+  - `Cardo.ControlPanel` 不再引用 `Cardo.Identity`；身份概览、资源目录、身份管理均通过 Host 的 `PanelAuth` 调 IdP 内部/用户 API。
+  - `Cardo.IdentityEdge` 是 Phase 2 前的过渡组件：身份数据读 `ConnectionStrings:Idp`，路由策略读 `ConnectionStrings:Default`；Phase 2 由 APISIX `cardo-auth` + Redis 取代后删除。
+  - `Cardo.Platform`、`Cardo.Data` 不引用业务模块；跨模块协作走服务接口，不直接读对方 schema。
+  - 完整目标见 `docs/平台架构.md` 第 4 节与[重构-Phase1-后端契约](docs/重构-Phase1-后端契约.md)；新增代码不得复用旧 `ControlPanel` 编排/`forward-auth` 依赖。
+- 数据面与身份边缘是独立进程：`APISIX` 不嵌入 Host；`cardo-auth` 只读 Redis/调 IdP 内部 resolve，不依赖 Control Plane；Phase 2 完成后 `IdentityEdge` 退出热路径。
+- 新增目录或分层时，同步在 `docs/平台架构.md` 的结构/实现落点一节登记。
 
 ## 9. 前端设计
 

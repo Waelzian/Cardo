@@ -9,7 +9,7 @@ namespace Cardo.Identity.Stores;
 /// <summary>
 /// 一次性令牌的签发与消耗。令牌明文不落库，查询按 SHA-256 唯一索引进行。
 /// </summary>
-public sealed class OneTimeTokenStore(CardoDbContext db, IClock clock)
+public sealed class OneTimeTokenStore(IdpDbContext db, IClock clock)
 {
     /// <summary>
     /// 为指定用户签发新令牌，并作废同一用途下尚未使用的旧令牌。

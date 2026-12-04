@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Cardo.Identity.Settings;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Identity.Models;
@@ -20,15 +21,15 @@ public sealed record PasskeyLoginOptions(string CeremonyId, string OptionsJson);
 /// 登录第二因素在 <see cref="PasskeyMfaService"/>。
 /// </summary>
 public sealed class PasskeyService(
-    CardoDbContext db,
+    IdpDbContext db,
     UserService users,
-    PlatformSettingsStore settingsStore,
+    IdpSettingsStore settingsStore,
     Fido2ServerFactory serverFactory,
     PasskeyCeremonyStore ceremonies,
     PasskeyAssertionVerifier verifier,
     LoginService loginService,
     SessionRevocationService sessionRevocations,
-    AuditEventWriter audit)
+    IdpAuditEventWriter audit)
 {
     public async Task<PasskeyLoginOptions> BeginLoginAsync(
         string? userName,

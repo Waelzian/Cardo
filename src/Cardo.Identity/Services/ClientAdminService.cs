@@ -1,4 +1,5 @@
 using Cardo.Data;
+using Cardo.Identity.Settings;
 using Cardo.Data.Entities;
 using Cardo.Identity.Models;
 using Cardo.Identity.Security;
@@ -14,10 +15,10 @@ namespace Cardo.Identity.Services;
 
 /// <summary>客户端管理。类型决定允许的授权模式；client_id 与类型创建后不可变。</summary>
 public sealed class ClientAdminService(
-    CardoDbContext db,
+    IdpDbContext db,
     NpgsqlDataSource dataSource,
     TokenRevocationStore revocations,
-    AuditEventWriter audit,
+    IdpAuditEventWriter audit,
     IClock clock,
     ILogger<ClientAdminService> logger)
 {

@@ -1,4 +1,5 @@
 using Cardo.Identity.Contracts;
+using Cardo.Identity.Settings;
 using Cardo.Platform;
 
 namespace Cardo.Identity.Infrastructure;
@@ -8,7 +9,7 @@ public static class SettingsValidation
 {
     public static Dictionary<string, string[]> ValidateSecurity(
         UpdateSecuritySettingsRequest request,
-        PlatformSettingsSnapshot current)
+        IdpSettingsSnapshot current)
     {
         var errors = new Dictionary<string, string[]>();
 

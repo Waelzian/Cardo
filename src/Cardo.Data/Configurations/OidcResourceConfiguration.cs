@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Cardo.Data.Configurations;
 
-public sealed class OidcResourceConfiguration : IEntityTypeConfiguration<OidcResource>
+public sealed class OidcResourceConfiguration : IEntityTypeConfiguration<OidcResource>, IIdpConfiguration
 {
     public void Configure(EntityTypeBuilder<OidcResource> entity)
     {
@@ -27,7 +27,7 @@ public sealed class OidcResourceConfiguration : IEntityTypeConfiguration<OidcRes
     }
 }
 
-public sealed class OidcScopeConfiguration : IEntityTypeConfiguration<OidcScope>
+public sealed class OidcScopeConfiguration : IEntityTypeConfiguration<OidcScope>, IIdpConfiguration
 {
     public void Configure(EntityTypeBuilder<OidcScope> entity)
     {

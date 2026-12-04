@@ -1,9 +1,13 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using System.Text.Json;
 using Cardo.Data;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
-namespace Cardo.Host.Infrastructure;
+namespace Cardo.Platform.Http;
 
 /// <summary>
 /// 把业务错误与数据库并发/唯一冲突统一转换成 JSON，端点里不必逐个 catch。

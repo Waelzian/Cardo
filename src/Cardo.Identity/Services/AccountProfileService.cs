@@ -1,4 +1,5 @@
 using Cardo.Data;
+using Cardo.Identity.Settings;
 using Cardo.Data.Entities;
 using Cardo.Identity.Stores;
 using Cardo.Platform;
@@ -14,12 +15,12 @@ namespace Cardo.Identity.Services;
 /// 旧链接在新链接签发时自动作废。
 /// </summary>
 public sealed class AccountProfileService(
-    CardoDbContext db,
+    IdpDbContext db,
     UserService users,
-    PlatformSettingsStore settingsStore,
+    IdpSettingsStore settingsStore,
     OneTimeTokenStore tokens,
     IEmailSender emailSender,
-    AuditEventWriter audit,
+    IdpAuditEventWriter audit,
     IClock clock,
     ILogger<AccountProfileService> logger)
 {
@@ -86,7 +87,7 @@ public sealed class AccountProfileService(
             createdBy: null,
             cancellationToken);
 
-        var url = InvitationService.BuildUrl(snapshot.PublicBaseUrl, $"/account/email/verify/{token}");
+        var url = InvitationService.BuildUrl(snapshot.Issuer, $"/account/email/verify/{token}");
 
         try
         {

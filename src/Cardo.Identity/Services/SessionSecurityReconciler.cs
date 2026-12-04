@@ -16,7 +16,7 @@ public sealed record SessionReconcileOutcome(int ExpiredSessions, int MfaRevoked
 /// MFA 策略/因子变化时逐会话复核 AMR，撤销不再满足要求的会话与派生令牌。
 /// </summary>
 public sealed class SessionSecurityReconciler(
-    CardoDbContext db,
+    IdpDbContext db,
     NpgsqlDataSource dataSource,
     UserService users,
     SessionStore sessions,

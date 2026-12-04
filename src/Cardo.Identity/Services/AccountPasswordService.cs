@@ -1,4 +1,5 @@
 using Cardo.Data;
+using Cardo.Identity.Settings;
 using Cardo.Data.Entities;
 using Cardo.Identity.Security;
 using Cardo.Identity.Stores;
@@ -14,13 +15,13 @@ namespace Cardo.Identity.Services;
 /// 用户自助修改密码。策略要求结束其他会话时，同时撤销那些会话名下的令牌。
 /// </summary>
 public sealed class AccountPasswordService(
-    CardoDbContext db,
+    IdpDbContext db,
     UserService users,
     Argon2PasswordHasher hasher,
-    PlatformSettingsStore settingsStore,
+    IdpSettingsStore settingsStore,
     SessionStore sessions,
     TokenRevocationStore revocations,
-    AuditEventWriter audit,
+    IdpAuditEventWriter audit,
     IClock clock)
 {
     /// <summary>返回被结束的其他会话数量。</summary>

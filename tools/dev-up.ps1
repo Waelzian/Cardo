@@ -399,6 +399,16 @@ if ($LASTEXITCODE -ne 0) {
     throw 'PostgreSQL 口令同步失败。'
 }
 
+# 身份库独立于控制面库；首次启动时创建，已存在则跳过。
+$idpDbExists = (& $podman exec cardo-postgres psql -U cardo -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='cardo_idp'").Trim()
+if ($idpDbExists -ne '1') {
+    Write-Host '创建身份库 cardo_idp ...'
+    & $podman exec cardo-postgres psql -U cardo -d postgres -c 'CREATE DATABASE cardo_idp OWNER cardo' | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw '创建 cardo_idp 失败。'
+    }
+}
+
 Write-Host '等待 etcd 就绪...'
 $ready = $false
 for ($i = 0; $i -lt 60; $i++) {

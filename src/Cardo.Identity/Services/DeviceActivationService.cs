@@ -29,7 +29,7 @@ public sealed class DeviceActivationService(
     ClientStore clients,
     ConsentService consents,
     IClock clock,
-    CardoDbContext db)
+    IdpDbContext db)
 {
     public async Task<DeviceDetailsResult> GetAsync(
         string? userCode,

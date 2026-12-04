@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Cardo.Data.Configurations;
 
-public sealed class MfaRecoveryCodeConfiguration : IEntityTypeConfiguration<MfaRecoveryCode>
+public sealed class MfaRecoveryCodeConfiguration : IEntityTypeConfiguration<MfaRecoveryCode>, IIdpConfiguration
 {
     public void Configure(EntityTypeBuilder<MfaRecoveryCode> entity)
     {
@@ -20,7 +20,7 @@ public sealed class MfaRecoveryCodeConfiguration : IEntityTypeConfiguration<MfaR
     }
 }
 
-public sealed class LoginChallengeConfiguration : IEntityTypeConfiguration<LoginChallenge>
+public sealed class LoginChallengeConfiguration : IEntityTypeConfiguration<LoginChallenge>, IIdpConfiguration
 {
     public void Configure(EntityTypeBuilder<LoginChallenge> entity)
     {

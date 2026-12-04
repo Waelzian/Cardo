@@ -1,4 +1,5 @@
 using Cardo.Data;
+using Cardo.Identity.Settings;
 using Cardo.Data.Entities;
 using Cardo.Identity.Models;
 using Cardo.Identity.Security;
@@ -16,12 +17,12 @@ namespace Cardo.Identity.Services;
 /// 邀请接受只设置初始密码，不改变邮箱验证状态（邀请链接不等于邮箱所有权证明）。
 /// </summary>
 public sealed class InvitationService(
-    CardoDbContext db,
+    IdpDbContext db,
     OneTimeTokenStore tokens,
-    PlatformSettingsStore settingsStore,
+    IdpSettingsStore settingsStore,
     Argon2PasswordHasher hasher,
     IEmailSender emailSender,
-    AuditEventWriter audit,
+    IdpAuditEventWriter audit,
     IClock clock,
     ILogger<InvitationService> logger)
 {
@@ -42,7 +43,7 @@ public sealed class InvitationService(
             actorId,
             cancellationToken);
 
-        var url = BuildUrl(snapshot.PublicBaseUrl, $"/invite/{token}");
+        var url = BuildUrl(snapshot.Issuer, $"/invite/{token}");
         var sent = false;
 
         if (sendEmail && !string.IsNullOrWhiteSpace(user.Email) && snapshot.Smtp.Enabled)
@@ -170,7 +171,7 @@ public sealed class InvitationService(
     }
 
     private async Task<bool> TrySendAsync(
-        PlatformSettingsSnapshot snapshot,
+        IdpSettingsSnapshot snapshot,
         string to,
         string subject,
         string html,

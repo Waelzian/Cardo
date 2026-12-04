@@ -1,4 +1,4 @@
-using System.Net.Mail;
+using Cardo.Identity.Settings;
 using System.Reflection;
 using Cardo.Identity.Contracts;
 using Cardo.Platform;
@@ -12,8 +12,8 @@ namespace Cardo.Identity.Services;
 
 /// <summary>平台/安全/OIDC 设置的读写、邮件测试与平台信息。</summary>
 public sealed class SettingsAdminService(
-    PlatformSettingsStore store,
-    AuditEventWriter audit,
+    IdpSettingsStore store,
+    IdpAuditEventWriter audit,
     MfaImpactService mfaImpact,
     IEmailSender emailSender,
     DatabaseProbe probe,
@@ -23,8 +23,8 @@ public sealed class SettingsAdminService(
     SessionSecurityReconciler sessionSecurity,
     ILogger<SettingsAdminService> logger)
 {
-    public async Task<PlatformSettingsResponse> UpdatePlatformAsync(
-        UpdatePlatformSettingsRequest request,
+    public async Task<IdentityBrandingSettingsResponse> UpdateBrandingAsync(
+        UpdateIdentityBrandingSettingsRequest request,
         Guid? actorId,
         string? actorName,
         string? ip,
@@ -32,51 +32,35 @@ public sealed class SettingsAdminService(
     {
         var values = new Dictionary<string, string?>
         {
-            [PlatformSettingKeys.PlatformName] = request.PlatformName.Trim(),
-            [PlatformSettingKeys.PublicBaseUrl] = request.PublicBaseUrl.Trim().TrimEnd('/'),
+            [IdpSettingKeys.PlatformName] = request.PlatformName.Trim(),
         };
 
         if (request.Smtp is null || !request.Smtp.Enabled)
         {
-            values[PlatformSettingKeys.SmtpEnabled] = "false";
+            values[IdpSettingKeys.SmtpEnabled] = "false";
         }
         else
         {
-            values[PlatformSettingKeys.SmtpEnabled] = "true";
-            values[PlatformSettingKeys.SmtpHost] = request.Smtp.Host!.Trim();
-            values[PlatformSettingKeys.SmtpPort] = (request.Smtp.Port ?? 587).ToString();
-            values[PlatformSettingKeys.SmtpUser] = request.Smtp.User;
-            values[PlatformSettingKeys.SmtpFrom] = request.Smtp.From!.Trim();
-            values[PlatformSettingKeys.SmtpUseStartTls] = request.Smtp.UseStartTls ? "true" : "false";
+            values[IdpSettingKeys.SmtpEnabled] = "true";
+            values[IdpSettingKeys.SmtpHost] = request.Smtp.Host!.Trim();
+            values[IdpSettingKeys.SmtpPort] = (request.Smtp.Port ?? 587).ToString();
+            values[IdpSettingKeys.SmtpUser] = request.Smtp.User;
+            values[IdpSettingKeys.SmtpFrom] = request.Smtp.From!.Trim();
+            values[IdpSettingKeys.SmtpUseStartTls] = request.Smtp.UseStartTls ? "true" : "false";
 
             // 留空表示沿用已保存的密码，避免界面上回显密钥。
             if (!string.IsNullOrWhiteSpace(request.Smtp.Password))
             {
-                values[PlatformSettingKeys.SmtpPassword] = smtpSecrets.Protect(request.Smtp.Password);
+                values[IdpSettingKeys.SmtpPassword] = smtpSecrets.Protect(request.Smtp.Password);
             }
-        }
-
-        if (request.CertificateAlerts is { } alerts)
-        {
-            var recipients = NormalizeRecipients(alerts.Recipients);
-
-            if (alerts.Enabled && recipients.Count == 0)
-            {
-                throw BusinessErrorException.Invalid(
-                    "certificate_alert_recipients_required",
-                    "启用证书提醒时至少需要一个收件邮箱。");
-            }
-
-            values[PlatformSettingKeys.CertificateAlertEnabled] = Bool(alerts.Enabled);
-            values[PlatformSettingKeys.CertificateAlertRecipients] = string.Join(", ", recipients);
         }
 
         await store.SaveAsync(values, actorId, cancellationToken);
         await audit.WriteAsync(
-            "platform.settings.updated",
+            "identity.settings.updated",
             actorId,
             actorName,
-            "platform",
+            "identity",
             null,
             null,
             ip,
@@ -95,7 +79,7 @@ public sealed class SettingsAdminService(
                 snapshot.Smtp,
                 to.Trim(),
                 $"{(string.IsNullOrWhiteSpace(snapshot.PlatformName) ? "Cardo" : snapshot.PlatformName)} 测试邮件",
-                "<p>这是一封来自 Cardo 控制面板的测试邮件。</p><p>收到即表示邮件配置可用。</p>",
+                "<p>这是一封来自 Cardo 身份服务的测试邮件。</p><p>收到即表示邮件配置可用。</p>",
                 cancellationToken);
 
             return new TestEmailResponse(true, null);
@@ -135,23 +119,23 @@ public sealed class SettingsAdminService(
 
         var values = new Dictionary<string, string?>
         {
-            [PlatformSettingKeys.SelfRegistrationEnabled] = Bool(request.SelfRegistrationEnabled),
-            [PlatformSettingKeys.PasswordMinLength] = request.PasswordMinLength.ToString(),
-            [PlatformSettingKeys.PasswordRequireLetter] = Bool(request.PasswordRequireLetter),
-            [PlatformSettingKeys.PasswordRequireDigit] = Bool(request.PasswordRequireDigit),
-            [PlatformSettingKeys.PasswordRevokeOtherSessions] = Bool(request.PasswordRevokeOtherSessions),
-            [PlatformSettingKeys.MfaPolicy] = request.MfaPolicy,
-            [PlatformSettingKeys.MfaPasskeySatisfies] = Bool(request.MfaPasskeySatisfies),
-            [PlatformSettingKeys.MfaTotpEnabled] = Bool(request.MfaTotpEnabled),
-            [PlatformSettingKeys.MfaPasskeyEnabled] = Bool(request.MfaPasskeyEnabled),
-            [PlatformSettingKeys.LockoutMaxAttempts] = request.LockoutMaxAttempts.ToString(),
-            [PlatformSettingKeys.LockoutDurationMinutes] = request.LockoutDurationMinutes.ToString(),
-            [PlatformSettingKeys.SessionLifetimeHours] = request.SessionLifetimeHours.ToString(),
-            [PlatformSettingKeys.SessionAbsoluteLifetimeHours] = request.SessionAbsoluteLifetimeHours.ToString(),
-            [PlatformSettingKeys.SessionAdminAbsoluteLifetimeHours] = request.SessionAdminAbsoluteLifetimeHours.ToString(),
-            [PlatformSettingKeys.SessionStepUpWindowMinutes] = request.SessionStepUpWindowMinutes.ToString(),
-            [PlatformSettingKeys.InvitationLifetimeHours] = request.InvitationLifetimeHours.ToString(),
-            [PlatformSettingKeys.EmailVerificationLifetimeHours] = request.EmailVerificationLifetimeHours.ToString(),
+            [IdpSettingKeys.SelfRegistrationEnabled] = Bool(request.SelfRegistrationEnabled),
+            [IdpSettingKeys.PasswordMinLength] = request.PasswordMinLength.ToString(),
+            [IdpSettingKeys.PasswordRequireLetter] = Bool(request.PasswordRequireLetter),
+            [IdpSettingKeys.PasswordRequireDigit] = Bool(request.PasswordRequireDigit),
+            [IdpSettingKeys.PasswordRevokeOtherSessions] = Bool(request.PasswordRevokeOtherSessions),
+            [IdpSettingKeys.MfaPolicy] = request.MfaPolicy,
+            [IdpSettingKeys.MfaPasskeySatisfies] = Bool(request.MfaPasskeySatisfies),
+            [IdpSettingKeys.MfaTotpEnabled] = Bool(request.MfaTotpEnabled),
+            [IdpSettingKeys.MfaPasskeyEnabled] = Bool(request.MfaPasskeyEnabled),
+            [IdpSettingKeys.LockoutMaxAttempts] = request.LockoutMaxAttempts.ToString(),
+            [IdpSettingKeys.LockoutDurationMinutes] = request.LockoutDurationMinutes.ToString(),
+            [IdpSettingKeys.SessionLifetimeHours] = request.SessionLifetimeHours.ToString(),
+            [IdpSettingKeys.SessionAbsoluteLifetimeHours] = request.SessionAbsoluteLifetimeHours.ToString(),
+            [IdpSettingKeys.SessionAdminAbsoluteLifetimeHours] = request.SessionAdminAbsoluteLifetimeHours.ToString(),
+            [IdpSettingKeys.SessionStepUpWindowMinutes] = request.SessionStepUpWindowMinutes.ToString(),
+            [IdpSettingKeys.InvitationLifetimeHours] = request.InvitationLifetimeHours.ToString(),
+            [IdpSettingKeys.EmailVerificationLifetimeHours] = request.EmailVerificationLifetimeHours.ToString(),
         };
 
         await store.SaveAsync(values, actorId, cancellationToken);
@@ -159,7 +143,7 @@ public sealed class SettingsAdminService(
         var reconciled = await sessionSecurity.ReconcileAsync(before, after, cancellationToken);
 
         await audit.WriteAsync(
-            "platform.security.updated",
+            "identity.security.updated",
             actorId,
             actorName,
             "platform",
@@ -184,19 +168,19 @@ public sealed class SettingsAdminService(
     {
         var values = new Dictionary<string, string?>
         {
-            [PlatformSettingKeys.OidcAccessTokenLifetimeSeconds] = request.AccessTokenLifetimeSeconds.ToString(),
-            [PlatformSettingKeys.OidcIdTokenLifetimeSeconds] = request.IdTokenLifetimeSeconds.ToString(),
-            [PlatformSettingKeys.OidcRefreshTokenLifetimeDays] = request.RefreshTokenLifetimeDays.ToString(),
-            [PlatformSettingKeys.OidcAuthorizationCodeLifetimeSeconds] = request.AuthorizationCodeLifetimeSeconds.ToString(),
-            [PlatformSettingKeys.OidcDeviceCodeLifetimeSeconds] = request.DeviceCodeLifetimeSeconds.ToString(),
-            [PlatformSettingKeys.OidcDevicePollIntervalSeconds] = request.DevicePollIntervalSeconds.ToString(),
-            [PlatformSettingKeys.OidcInternalTokenLifetimeSeconds] = request.InternalTokenLifetimeSeconds.ToString(),
-            [PlatformSettingKeys.OidcInternalTokenGroupsLimit] = request.InternalTokenGroupsLimit.ToString(),
+            [IdpSettingKeys.OidcAccessTokenLifetimeSeconds] = request.AccessTokenLifetimeSeconds.ToString(),
+            [IdpSettingKeys.OidcIdTokenLifetimeSeconds] = request.IdTokenLifetimeSeconds.ToString(),
+            [IdpSettingKeys.OidcRefreshTokenLifetimeDays] = request.RefreshTokenLifetimeDays.ToString(),
+            [IdpSettingKeys.OidcAuthorizationCodeLifetimeSeconds] = request.AuthorizationCodeLifetimeSeconds.ToString(),
+            [IdpSettingKeys.OidcDeviceCodeLifetimeSeconds] = request.DeviceCodeLifetimeSeconds.ToString(),
+            [IdpSettingKeys.OidcDevicePollIntervalSeconds] = request.DevicePollIntervalSeconds.ToString(),
+            [IdpSettingKeys.OidcInternalTokenLifetimeSeconds] = request.InternalTokenLifetimeSeconds.ToString(),
+            [IdpSettingKeys.OidcInternalTokenGroupsLimit] = request.InternalTokenGroupsLimit.ToString(),
         };
 
         await store.SaveAsync(values, actorId, cancellationToken);
         await audit.WriteAsync(
-            "platform.oidc.updated",
+            "identity.oidc.updated",
             actorId,
             actorName,
             "platform",
@@ -208,16 +192,16 @@ public sealed class SettingsAdminService(
         return ToResponse((await store.GetAsync(cancellationToken)).Oidc);
     }
 
-    public async Task<PlatformInfoResponse> GetInfoAsync(CancellationToken cancellationToken)
+    public async Task<IdpInfoResponse> GetInfoAsync(CancellationToken cancellationToken)
     {
         var snapshot = await store.GetAsync(cancellationToken);
         var probeResult = await probe.TestAsync(cancellationToken);
         var version = Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "0.1.0";
 
-        return new PlatformInfoResponse(
+        return new IdpInfoResponse(
             snapshot.PlatformName,
             version,
-            snapshot.PublicBaseUrl,
+            snapshot.Issuer,
             snapshot.InitializedAt,
             probeResult.Success ? probeResult.Version : null,
             await users.CountAsync(cancellationToken),
@@ -225,10 +209,9 @@ public sealed class SettingsAdminService(
             PlatformRuntime.UptimeSeconds);
     }
 
-    public static PlatformSettingsResponse ToResponse(PlatformSettingsSnapshot snapshot)
+    public static IdentityBrandingSettingsResponse ToResponse(IdpSettingsSnapshot snapshot)
         => new(
             snapshot.PlatformName,
-            snapshot.PublicBaseUrl,
             new SmtpSettingsView(
                 snapshot.Smtp.Enabled,
                 snapshot.Smtp.Host,
@@ -236,10 +219,7 @@ public sealed class SettingsAdminService(
                 snapshot.Smtp.User,
                 !string.IsNullOrWhiteSpace(snapshot.Smtp.Password),
                 snapshot.Smtp.From,
-                snapshot.Smtp.UseStartTls),
-            new CertificateAlertSettingsView(
-                snapshot.CertificateAlerts.Enabled,
-                snapshot.CertificateAlerts.Recipients));
+                snapshot.Smtp.UseStartTls));
 
     public static SecuritySettingsResponse ToResponse(SecuritySettings settings)
         => new(
@@ -277,31 +257,4 @@ public sealed class SettingsAdminService(
 
     private static string Bool(bool value) => value ? "true" : "false";
 
-    private static IReadOnlyList<string> NormalizeRecipients(IReadOnlyList<string>? values)
-    {
-        var recipients = (values ?? [])
-            .Select(x => x.Trim())
-            .Where(x => x.Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        if (recipients.Count > 20)
-        {
-            throw BusinessErrorException.Invalid(
-                "too_many_alert_recipients",
-                "证书提醒收件人最多 20 个。");
-        }
-
-        foreach (var recipient in recipients)
-        {
-            if (!MailAddress.TryCreate(recipient, out _))
-            {
-                throw BusinessErrorException.Invalid(
-                    "invalid_alert_recipient",
-                    $"证书提醒收件邮箱不合法：{recipient}。");
-            }
-        }
-
-        return recipients;
-    }
 }

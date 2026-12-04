@@ -12,7 +12,7 @@ namespace Cardo.Identity.Services;
 /// 授权请求携带资源时，offline_access 行写入该资源，撤销只影响该资源。
 /// </summary>
 public sealed class ConsentService(
-    CardoDbContext db,
+    IdpDbContext db,
     TokenRevocationStore revocations,
     IClock clock)
 {
@@ -40,15 +40,16 @@ public sealed class ConsentService(
         string? resourceIdentifier,
         CancellationToken cancellationToken)
     {
-        if (!TryGetResourceIdentifier(resourceIdentifier, out var identifier))
-        {
-            return false;
-        }
+        var trimmed = resourceIdentifier?.Trim();
+        Guid? resourceId = null;
 
-        var resourceId = await ResolveResourceIdAsync(identifier, cancellationToken);
-        if (resourceId is null)
+        if (!string.IsNullOrEmpty(trimmed))
         {
-            return false;
+            resourceId = await ResolveResourceIdAsync(trimmed, cancellationToken);
+            if (resourceId is null)
+            {
+                return false;
+            }
         }
 
         return await db.OidcConsents
@@ -193,13 +194,6 @@ public sealed class ConsentService(
             externalClientId,
             trimmedResource.Length == 0 ? null : trimmedResource,
             cancellationToken);
-    }
-
-    /// <summary>区分「平台级（空）」与「携带资源标识」。携带时空白视为无效请求。</summary>
-    private static bool TryGetResourceIdentifier(string? resourceIdentifier, out string identifier)
-    {
-        identifier = resourceIdentifier?.Trim() ?? string.Empty;
-        return identifier.Length > 0;
     }
 
     private async Task<Guid?> ResolveResourceIdAsync(

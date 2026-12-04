@@ -1,4 +1,5 @@
 using Cardo.Data.Entities;
+using Cardo.Shared;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -80,6 +81,8 @@ public sealed class UnsafePluginRequestConfiguration : IEntityTypeConfiguration<
 
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Status).HasMaxLength(20).IsRequired();
+        entity.Property(x => x.RequestedByName).HasMaxLength(CardoLimits.DisplayNameMaxLength);
+        entity.Property(x => x.ApprovedByName).HasMaxLength(CardoLimits.DisplayNameMaxLength);
         entity.Property(x => x.Note).HasMaxLength(1000);
 
         entity.HasIndex(x => new { x.DeploymentId, x.Status });

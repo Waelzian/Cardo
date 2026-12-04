@@ -1,15 +1,16 @@
 using Cardo.Platform;
+using Cardo.Identity.Settings;
 using Cardo.Shared.Abstractions;
 
 namespace Cardo.Identity.Services;
 
 /// <summary>解析平台 issuer。平台访问地址必须是纯 origin，OIDC 发现与所有 iss 都使用该值。</summary>
-public sealed class OidcIssuerAccessor(PlatformSettingsStore settings)
+public sealed class OidcIssuerAccessor(IdpSettingsStore settings)
 {
     public async Task<string> GetIssuerAsync(CancellationToken cancellationToken)
     {
         var snapshot = await settings.GetAsync(cancellationToken);
-        return Normalize(snapshot.PublicBaseUrl);
+        return Normalize(snapshot.Issuer);
     }
 
     public async Task<string> EndpointAsync(string path, CancellationToken cancellationToken)

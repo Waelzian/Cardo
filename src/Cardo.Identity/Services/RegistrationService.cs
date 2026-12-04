@@ -1,4 +1,5 @@
 using Cardo.Data;
+using Cardo.Identity.Settings;
 using Cardo.Data.Entities;
 using Cardo.Identity.Security;
 using Cardo.Identity.Stores;
@@ -14,12 +15,12 @@ namespace Cardo.Identity.Services;
 /// 自助注册与邮箱验证。注册成功不代表可登录，必须先完成邮箱验证。
 /// </summary>
 public sealed class RegistrationService(
-    CardoDbContext db,
+    IdpDbContext db,
     UserService users,
     OneTimeTokenStore tokens,
-    PlatformSettingsStore settingsStore,
+    IdpSettingsStore settingsStore,
     IEmailSender emailSender,
-    AuditEventWriter audit,
+    IdpAuditEventWriter audit,
     IClock clock,
     ILogger<RegistrationService> logger)
 {
@@ -71,7 +72,7 @@ public sealed class RegistrationService(
             createdBy: null,
             cancellationToken);
 
-        var url = InvitationService.BuildUrl(snapshot.PublicBaseUrl, $"/verify-email/{token}");
+        var url = InvitationService.BuildUrl(snapshot.Issuer, $"/verify-email/{token}");
 
         try
         {
@@ -179,7 +180,7 @@ public sealed class RegistrationService(
             createdBy: null,
             cancellationToken);
 
-        var url = InvitationService.BuildUrl(snapshot.PublicBaseUrl, $"/verify-email/{token}");
+        var url = InvitationService.BuildUrl(snapshot.Issuer, $"/verify-email/{token}");
 
         try
         {

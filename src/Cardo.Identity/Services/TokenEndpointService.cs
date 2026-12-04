@@ -1,5 +1,6 @@
 ﻿using Cardo.Identity.Models;
 using Cardo.Identity.Services.Grants;
+using Cardo.Identity.Settings;
 using Cardo.Platform;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
@@ -26,7 +27,7 @@ public sealed class TokenEndpointService(
     RefreshTokenGrantHandler refreshToken,
     ClientCredentialsGrantHandler clientCredentials,
     DeviceCodeGrantHandler deviceCode,
-    AuditEventWriter audit,
+    IdpAuditEventWriter audit,
     ILogger<TokenEndpointService> logger)
 {
     private const int MaxBodyBytes = 16 * 1024;

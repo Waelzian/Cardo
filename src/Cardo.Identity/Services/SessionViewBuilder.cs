@@ -1,4 +1,5 @@
 using Cardo.Data.Entities;
+using Cardo.Identity.Settings;
 using Cardo.Identity.Contracts;
 using Cardo.Platform;
 
@@ -8,7 +9,7 @@ namespace Cardo.Identity.Services;
 public sealed class SessionViewBuilder(
     PermissionService permissions,
     UserService users,
-    PlatformSettingsStore settingsStore)
+    IdpSettingsStore settingsStore)
 {
     public async Task<SessionUserView> BuildAsync(User user, CancellationToken cancellationToken)
     {

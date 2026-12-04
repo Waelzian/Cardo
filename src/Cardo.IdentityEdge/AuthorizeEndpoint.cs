@@ -1,3 +1,4 @@
+using Cardo.Identity.Settings;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -44,7 +45,7 @@ public static class AuthorizeEndpoint
         RoutePolicyReader routes,
         IOpaqueTokenExchange exchange,
         EdgeMetrics metrics,
-        AuditEventWriter audit,
+        IdpAuditEventWriter audit,
         IOptions<IdentityEdgeOptions> options,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
@@ -205,7 +206,7 @@ public static class AuthorizeEndpoint
     }
 
     private static Task AuditAsync(
-        AuditEventWriter audit,
+        IdpAuditEventWriter audit,
         string reason,
         string? routeId,
         string method,

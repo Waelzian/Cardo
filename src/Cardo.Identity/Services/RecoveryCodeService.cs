@@ -1,4 +1,5 @@
 using Cardo.Platform;
+using Cardo.Identity.Settings;
 using System.Security.Cryptography;
 using System.Text;
 using Cardo.Data;
@@ -14,9 +15,9 @@ namespace Cardo.Identity.Services;
 /// 重新生成会作废旧码，明文只在生成响应中出现一次。
 /// </summary>
 public sealed class RecoveryCodeService(
-    CardoDbContext db,
+    IdpDbContext db,
     Argon2PasswordHasher hasher,
-    AuditEventWriter audit,
+    IdpAuditEventWriter audit,
     IClock clock)
 {
     public const int CodeCount = 10;

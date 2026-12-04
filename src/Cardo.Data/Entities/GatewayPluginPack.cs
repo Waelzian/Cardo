@@ -207,9 +207,15 @@ public sealed class UnsafePluginRequest
 
     public Guid RequestedBy { get; set; }
 
+    /// <summary>发起时的显示名快照；控制面不再跨库读取身份用户表。</summary>
+    public string? RequestedByName { get; set; }
+
     public DateTimeOffset RequestedAt { get; set; }
 
     public Guid? ApprovedBy { get; set; }
+
+    /// <summary>审批/处理时的显示名快照。</summary>
+    public string? ApprovedByName { get; set; }
 
     public DateTimeOffset? ApprovedAt { get; set; }
 

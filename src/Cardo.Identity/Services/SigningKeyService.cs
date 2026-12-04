@@ -18,7 +18,7 @@ namespace Cardo.Identity.Services;
 /// 轮换时旧钥进入 retiring，至少保留 24 小时。
 /// </summary>
 public sealed class SigningKeyService(
-    CardoDbContext db,
+    IdpDbContext db,
     SigningKeyProtector protector,
     IMemoryCache cache,
     IClock clock,

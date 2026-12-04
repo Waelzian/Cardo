@@ -1,4 +1,5 @@
 using Cardo.Identity.Security;
+using Cardo.Identity.Settings;
 using Cardo.Identity.Stores;
 using Cardo.Shared.Abstractions;
 using Microsoft.AspNetCore.Http;
@@ -15,7 +16,7 @@ public sealed class SessionRotationService(
     SessionStore sessions,
     TokenRevocationStore revocations,
     NpgsqlDataSource dataSource,
-    Cardo.Platform.AuditEventWriter audit,
+    IdpAuditEventWriter audit,
     IClock clock)
 {
     public async Task CommitLoginAsync(

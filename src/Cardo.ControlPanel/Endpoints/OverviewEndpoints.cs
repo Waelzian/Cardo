@@ -1,6 +1,5 @@
 using System.Reflection;
 using Cardo.ControlPanel.Contracts;
-using Cardo.Identity.Services;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.AspNetCore.Builder;
@@ -18,7 +17,7 @@ public static class OverviewEndpoints
     }
 
     private static async Task<IResult> GetAsync(
-        IdentityOverviewService identity,
+        IIdentityOverviewProvider identity,
         IGatewayOverviewProvider gateway,
         IServerOverviewProvider servers,
         IClock clock,

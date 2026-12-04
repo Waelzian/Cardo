@@ -99,6 +99,9 @@ function Initialize-CardoDevSecrets {
             CARDO_ADMIN_KEY_B        = 'cardo-dev-admin-b-' + (New-CardoRandomKey 18)
             CARDO_VIEWER_KEY_B       = 'cardo-dev-viewer-b-' + (New-CardoRandomKey 18)
             CARDO_EDGE_KEY           = 'cardo-dev-edge-' + (New-CardoRandomKey 24)
+            CARDO_IDP_INTERNAL_TOKEN = 'cardo-dev-idp-internal-' + (New-CardoRandomKey 24)
+            CARDO_PANEL_CLIENT_SECRET = 'cardo-dev-panel-' + (New-CardoRandomKey 24)
+            CARDO_BREAK_GLASS_PASSWORD = 'CardoBG!' + (New-CardoRandomKey 12)
             CARDO_DP_CERT_PASSWORD   = New-CardoRandomKey 24
             CARDO_KEYS_PATH          = $keysDirectory
             CARDO_DP_CERT_PATH       = $certificatePath
@@ -116,6 +119,9 @@ function Initialize-CardoDevSecrets {
         $extras = [ordered]@{
             CARDO_ETCD_ROOT_PASSWORD = New-CardoRandomKey 24
             CARDO_DEMO_PASSWORD      = 'CardoDemo!2026'
+            CARDO_IDP_INTERNAL_TOKEN = 'cardo-dev-idp-internal-' + (New-CardoRandomKey 24)
+            CARDO_PANEL_CLIENT_SECRET = 'cardo-dev-panel-' + (New-CardoRandomKey 24)
+            CARDO_BREAK_GLASS_PASSWORD = 'CardoBG!' + (New-CardoRandomKey 12)
         }
         $dirty = $false
 

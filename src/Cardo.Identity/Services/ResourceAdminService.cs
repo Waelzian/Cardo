@@ -1,4 +1,5 @@
 using Cardo.Data;
+using Cardo.Identity.Settings;
 using Cardo.Data.Entities;
 using Cardo.Identity.Models;
 using Cardo.Identity.Stores;
@@ -11,10 +12,10 @@ namespace Cardo.Identity.Services;
 
 /// <summary>业务资源管理。标识符创建后不可变；资源默认有效期不能超过平台上限。</summary>
 public sealed class ResourceAdminService(
-    CardoDbContext db,
+    IdpDbContext db,
     ScopeAdminService scopes,
     TokenRevocationStore revocations,
-    AuditEventWriter audit,
+    IdpAuditEventWriter audit,
     IClock clock)
 {
     public async Task<IReadOnlyList<ResourceSummary>> ListAsync(CancellationToken cancellationToken)

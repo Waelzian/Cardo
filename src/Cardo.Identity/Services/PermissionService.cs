@@ -9,7 +9,7 @@ namespace Cardo.Identity.Services;
 /// <summary>
 /// 读取用户的有效权限。权限来源是直接分配的角色与用户组继承的角色，按并集计算。
 /// </summary>
-public sealed class PermissionService(CardoDbContext db)
+public sealed class PermissionService(IdpDbContext db)
 {
     public async Task<PermissionsSnapshot> GetAsync(Guid userId, CancellationToken cancellationToken)
     {

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Cardo.Identity.Settings;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Identity.Security.WebAuthn;
@@ -20,12 +21,12 @@ public sealed record PasskeyRegistrationResult(Passkey Passkey, IReadOnlyList<st
 /// 才标记为 MFA 因子并生成恢复码。
 /// </summary>
 public sealed class PasskeyRegistrationService(
-    CardoDbContext db,
-    PlatformSettingsStore settingsStore,
+    IdpDbContext db,
+    IdpSettingsStore settingsStore,
     Fido2ServerFactory serverFactory,
     PasskeyCeremonyStore ceremonies,
     RecoveryCodeService recoveryCodes,
-    AuditEventWriter audit,
+    IdpAuditEventWriter audit,
     ILogger<PasskeyRegistrationService> logger,
     IClock clock)
 {

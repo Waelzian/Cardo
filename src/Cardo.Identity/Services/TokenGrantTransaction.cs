@@ -12,7 +12,7 @@ namespace Cardo.Identity.Services;
 /// 要么全部提交，要么全部回滚，避免旧凭据已消费而新令牌未交付。
 /// </summary>
 public sealed class TokenGrantTransaction(
-    CardoDbContext db,
+    IdpDbContext db,
     SigningKeyService signingKeys,
     ILogger<TokenGrantTransaction> logger) : IAsyncDisposable
 {

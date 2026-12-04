@@ -19,7 +19,7 @@ function Stop-App([string]$Name, $ProcessId) {
         return
     }
 
-    if ($process.ProcessName -notin @('Cardo.Host', 'Cardo.IdentityEdge')) {
+    if ($process.ProcessName -notin @('Cardo.Host', 'Cardo.IdpHost', 'Cardo.IdentityEdge')) {
         Write-Warning "PID $ProcessId is '$($process.ProcessName)', not $Name; skipped."
         return
     }
@@ -32,6 +32,7 @@ if (Test-Path $statePath) {
     try {
         $state = Get-Content $statePath -Raw | ConvertFrom-Json
         Stop-App 'IdentityEdge' $state.edge
+        Stop-App 'Cardo IdP' $state.idp
         Stop-App 'control panel' $state.host
     }
     catch {

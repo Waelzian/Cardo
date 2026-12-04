@@ -1,4 +1,5 @@
 using Cardo.Data;
+using Cardo.Identity.Settings;
 using Cardo.Data.Entities;
 using Cardo.Identity.Models;
 using Cardo.Identity.Stores;
@@ -15,7 +16,7 @@ namespace Cardo.Identity.Services;
 /// 在同一个 EF 事务里取同一个连接的 NpgsqlTransaction 顺序执行。
 /// </summary>
 public sealed class UserAdminService(
-    CardoDbContext db,
+    IdpDbContext db,
     UserService users,
     GroupService groups,
     RoleService roles,
@@ -25,8 +26,8 @@ public sealed class UserAdminService(
     MfaImpactService mfaImpact,
     SessionStore sessions,
     TokenRevocationStore revocations,
-    PlatformSettingsStore settingsStore,
-    AuditEventWriter audit,
+    IdpSettingsStore settingsStore,
+    IdpAuditEventWriter audit,
     IClock clock)
 {
     public async Task<CreateUserResult> CreateAsync(

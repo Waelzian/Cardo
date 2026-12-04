@@ -1,4 +1,5 @@
 using Cardo.Data;
+using Cardo.Identity.Settings;
 using Cardo.Data.Entities;
 using Cardo.Identity.Models;
 using Cardo.Platform;
@@ -13,7 +14,7 @@ namespace Cardo.Identity.Services;
 /// 平台角色与分配。权限取直接角色和组继承角色的并集；
 /// 最后一个平台管理员的保护同时覆盖直接分配与组继承。
 /// </summary>
-public sealed class RoleService(CardoDbContext db, AuditEventWriter audit, IClock clock)
+public sealed class RoleService(IdpDbContext db, IdpAuditEventWriter audit, IClock clock)
 {
     public const int NameMaxLength = 64;
     public const int DescriptionMaxLength = 256;

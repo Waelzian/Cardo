@@ -1,4 +1,5 @@
 using Cardo.Identity.Contracts;
+using Cardo.Identity.Settings;
 using Cardo.Platform;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -15,7 +16,7 @@ public static class PublicEndpoints
     }
 
     private static async Task<IResult> GetSecurityPolicyAsync(
-        PlatformSettingsStore settingsStore,
+        IdpSettingsStore settingsStore,
         CancellationToken cancellationToken)
     {
         var snapshot = await settingsStore.GetAsync(cancellationToken);

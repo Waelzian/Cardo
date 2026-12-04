@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Cardo.Identity.Services;
 
 /// <summary>业务资源目录的只读实现，供网关控制面校验资源绑定与 Scope 归属。</summary>
-public sealed class ResourceCatalog(CardoDbContext db) : IResourceCatalog
+public sealed class ResourceCatalog(IdpDbContext db) : IResourceCatalog
 {
     public async Task<IReadOnlyList<CatalogResource>> ListAsync(CancellationToken cancellationToken)
     {

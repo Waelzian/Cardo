@@ -1,10 +1,11 @@
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using System.Text.Json;
-using Cardo.Identity.Security;
 using Cardo.Platform.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
 
-namespace Cardo.Host.Infrastructure;
+namespace Cardo.Platform.Http;
 
 /// <summary>
 /// 授权失败统一输出 JSON：401 unauthorized；403 区分普通权限、再认证与 MFA 绑定。

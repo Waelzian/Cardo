@@ -1,4 +1,5 @@
 using Cardo.Data.Entities;
+using Cardo.Identity.Settings;
 using Cardo.Identity.Models;
 using Cardo.Identity.Security;
 using Cardo.Identity.Stores;
@@ -22,7 +23,7 @@ public sealed class AccountSessionService(
     UserService users,
     PermissionService permissions,
     SessionRevocationService revocations,
-    Cardo.Platform.AuditEventWriter audit,
+    IdpAuditEventWriter audit,
     IClock clock)
 {
     public async Task<IReadOnlyList<BrowserAccount>> ListAsync(

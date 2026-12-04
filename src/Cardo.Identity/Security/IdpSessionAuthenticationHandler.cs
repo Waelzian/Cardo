@@ -1,7 +1,10 @@
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Cardo.Data;
+using Cardo.Identity.Settings;
 using Cardo.Data.Entities;
 using Cardo.Identity.Models;
 using Cardo.Identity.Security;
@@ -14,36 +17,36 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
-namespace Cardo.Host.Infrastructure;
+namespace Cardo.Identity.Security;
 
 /// <summary>
 /// 服务端会话认证：Cookie 只携带 sid，每次请求校验会话行并读取用户。
 /// 会话被撤销、过期、用户被停用或删除时立即失效。
 /// </summary>
-public sealed class SessionAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
+public sealed class IdpSessionAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
     private static readonly TimeSpan TouchInterval = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan JarFallbackLifetime = TimeSpan.FromDays(30);
 
     private readonly SessionStore sessions;
-    private readonly CardoDbContext db;
-    private readonly PlatformSettingsStore settings;
+    private readonly IdpDbContext db;
+    private readonly IdpSettingsStore settings;
     private readonly PermissionService permissions;
     private readonly SessionRevocationService sessionRevocations;
-    private readonly AuditEventWriter audit;
+    private readonly IdpAuditEventWriter audit;
     private readonly AccountJarCookie jar;
     private readonly IClock clock;
 
-    public SessionAuthenticationHandler(
+    public IdpSessionAuthenticationHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
         ILoggerFactory logger,
         UrlEncoder encoder,
         SessionStore sessions,
-        CardoDbContext db,
-        PlatformSettingsStore settings,
+        IdpDbContext db,
+        IdpSettingsStore settings,
         PermissionService permissions,
         SessionRevocationService sessionRevocations,
-        AuditEventWriter audit,
+        IdpAuditEventWriter audit,
         AccountJarCookie jar,
         IClock clock)
         : base(options, logger, encoder)
@@ -176,7 +179,7 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
     private bool IsOverAbsoluteLifetime(
         SessionRecord session,
         PermissionsSnapshot permissionSnapshot,
-        PlatformSettingsSnapshot snapshot)
+        IdpSettingsSnapshot snapshot)
     {
         var now = clock.UtcNow;
 
@@ -224,7 +227,7 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
 
     private async Task<bool> RenewIfNeededAsync(
         SessionRecord session,
-        PlatformSettingsSnapshot snapshot,
+        IdpSettingsSnapshot snapshot,
         CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;

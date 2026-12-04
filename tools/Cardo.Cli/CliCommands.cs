@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Cardo.Data;
+using Cardo.Identity.Settings;
 using Cardo.Data.Entities;
 using Cardo.Identity.Services;
 using Cardo.Identity.Stores;
@@ -16,12 +17,12 @@ public static class CliCommands
     public static async Task<int> ResetMfaAsync(IServiceProvider services, CliOptions options)
     {
         var name = Require(options, "user");
-        var db = services.GetRequiredService<CardoDbContext>();
+        var db = services.GetRequiredService<IdpDbContext>();
         var users = services.GetRequiredService<UserService>();
         var sessions = services.GetRequiredService<SessionStore>();
         var revocations = services.GetRequiredService<TokenRevocationStore>();
-        var settingsStore = services.GetRequiredService<PlatformSettingsStore>();
-        var audit = services.GetRequiredService<AuditEventWriter>();
+        var settingsStore = services.GetRequiredService<IdpSettingsStore>();
+        var audit = services.GetRequiredService<IdpAuditEventWriter>();
         var clock = services.GetRequiredService<IClock>();
         var cancellationToken = CancellationToken.None;
 
@@ -88,9 +89,9 @@ public static class CliCommands
     public static async Task<int> UnlockAsync(IServiceProvider services, CliOptions options)
     {
         var name = Require(options, "user");
-        var db = services.GetRequiredService<CardoDbContext>();
+        var db = services.GetRequiredService<IdpDbContext>();
         var users = services.GetRequiredService<UserService>();
-        var audit = services.GetRequiredService<AuditEventWriter>();
+        var audit = services.GetRequiredService<IdpAuditEventWriter>();
         var clock = services.GetRequiredService<IClock>();
         var cancellationToken = CancellationToken.None;
 
@@ -145,10 +146,10 @@ public static class CliCommands
             throw new CliUsageException("关闭因子必须同时提供 --force。");
         }
 
-        var store = services.GetRequiredService<PlatformSettingsStore>();
+        var store = services.GetRequiredService<IdpSettingsStore>();
         var impact = services.GetRequiredService<MfaImpactService>();
         var reconciler = services.GetRequiredService<SessionSecurityReconciler>();
-        var audit = services.GetRequiredService<AuditEventWriter>();
+        var audit = services.GetRequiredService<IdpAuditEventWriter>();
         var cancellationToken = CancellationToken.None;
 
         var before = (await store.GetAsync(cancellationToken)).Security;

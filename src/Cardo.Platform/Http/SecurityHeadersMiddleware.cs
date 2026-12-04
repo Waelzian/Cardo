@@ -1,4 +1,5 @@
-namespace Cardo.Host.Infrastructure;
+using Microsoft.AspNetCore.Http;
+namespace Cardo.Platform.Http;
 
 /// <summary>全站安全响应头。HSTS 由入口代理负责。</summary>
 public sealed class SecurityHeadersMiddleware(RequestDelegate next)

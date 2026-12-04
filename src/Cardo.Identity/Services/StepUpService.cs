@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Cardo.Identity.Settings;
 using Cardo.Data.Entities;
 using Cardo.Identity.Security;
 using Cardo.Identity.Stores;
@@ -23,8 +24,8 @@ public sealed class StepUpService(
     RecoveryCodeService recoveryCodes,
     MfaAttemptService attempts,
     SessionStore sessions,
-    PlatformSettingsStore settingsStore,
-    AuditEventWriter audit,
+    IdpSettingsStore settingsStore,
+    IdpAuditEventWriter audit,
     IClock clock)
 {
     public async Task<StepUpMethods> GetMethodsAsync(User user, CancellationToken cancellationToken)

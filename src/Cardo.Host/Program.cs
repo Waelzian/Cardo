@@ -6,10 +6,10 @@ using Cardo.ControlPanel;
 using Cardo.Data;
 using Cardo.GatewayControl;
 using Cardo.Host.Infrastructure;
-using Cardo.Identity;
-using Cardo.Identity.Security;
-using Cardo.Platform.Security;
+using Cardo.Host.PanelAuth;
 using Cardo.Platform;
+using Cardo.Platform.Http;
+using Cardo.Platform.Security;
 using Cardo.ServerControl;
 using Cardo.ServerControl.Grpc;
 using Cardo.ServerControl.Security;
@@ -23,6 +23,7 @@ using Microsoft.AspNetCore.Server.Kestrel.Https;
 using Cardo.GatewayControl.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -86,10 +87,12 @@ builder.WebHost.ConfigureKestrel(options =>
 });
 
 builder.Services.AddPlatform();
-builder.Services.AddIdentity();
+builder.Services.AddPanelAuth(builder.Configuration);
 builder.Services.AddControlPanel();
 builder.Services.AddGatewayControl(builder.Configuration);
 builder.Services.AddServerControl(builder.Configuration);
+
+builder.Services.AddCors();
 
 // Agent 发行包最大 200MB：multipart 默认 128MB 上限会在 128–200MB 区间直接失败。
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
@@ -102,11 +105,11 @@ builder.Services.AddCardoRateLimiting();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 
 builder.Services
-    .AddAuthentication(CardoDefaults.SessionScheme)
-    .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(
-        CardoDefaults.SessionScheme,
+    .AddAuthentication(CardoDefaults.PanelSessionScheme)
+    .AddScheme<AuthenticationSchemeOptions, PanelAuthenticationHandler>(
+        CardoDefaults.PanelSessionScheme,
         _ => { })
-    .AddScheme<AuthenticationSchemeOptions, AccountBearerAuthenticationHandler>(
+    .AddScheme<AuthenticationSchemeOptions, PanelBearerAuthenticationHandler>(
         CardoDefaults.BearerScheme,
         _ => { })
     .AddScheme<AuthenticationSchemeOptions, AgentCertificateAuthenticationHandler>(
@@ -121,15 +124,15 @@ builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationM
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy(CardoDefaults.AccountSessionPolicy, policy => policy
-        .AddAuthenticationSchemes(CardoDefaults.SessionScheme)
+        .AddAuthenticationSchemes(CardoDefaults.PanelSessionScheme)
         .RequireAuthenticatedUser());
 
     options.AddPolicy(CardoDefaults.AccountApiPolicy, policy => policy
-        .AddAuthenticationSchemes(CardoDefaults.SessionScheme, CardoDefaults.BearerScheme)
+        .AddAuthenticationSchemes(CardoDefaults.PanelSessionScheme, CardoDefaults.BearerScheme)
         .RequireAuthenticatedUser());
 
     options.AddPolicy(CardoDefaults.SensitivePolicy, policy => policy
-        .AddAuthenticationSchemes(CardoDefaults.SessionScheme)
+        .AddAuthenticationSchemes(CardoDefaults.PanelSessionScheme, CardoDefaults.BearerScheme)
         .RequireAuthenticatedUser()
         .AddRequirements(new SensitiveOperationRequirement()));
 
@@ -144,7 +147,7 @@ builder.Services.AddAuthorization(options =>
     foreach (var permission in CardoPermissions.All)
     {
         options.AddPolicy(PermissionPolicies.For(permission), policy =>
-            policy.AddAuthenticationSchemes(CardoDefaults.SessionScheme)
+            policy.AddAuthenticationSchemes(CardoDefaults.PanelSessionScheme, CardoDefaults.BearerScheme)
                 .RequireAuthenticatedUser()
                 .RequireAssertion(context =>
                     context.User.HasClaim(CardoDefaults.PermissionClaim, permission)
@@ -154,7 +157,24 @@ builder.Services.AddAuthorization(options =>
 
 var app = builder.Build();
 
+var panelOptions = app.Services.GetRequiredService<IOptions<PanelOptions>>().Value;
+panelOptions.NormalizedPublicBaseUrl();
+var idpOptions = app.Services.GetRequiredService<IOptions<IdpConnectionOptions>>().Value;
+idpOptions.NormalizedIssuer();
+
+if (string.IsNullOrWhiteSpace(panelOptions.Oidc.ClientSecret))
+{
+    throw new InvalidOperationException(
+        "Panel:Oidc:ClientSecret 未配置；请与 IdP 使用同一值。");
+}
+
 await ApplyMigrationsAsync(app);
+
+using (var scope = app.Services.CreateScope())
+{
+    await scope.ServiceProvider.GetRequiredService<BreakGlassService>()
+        .EnsureInitializedAsync(CancellationToken.None);
+}
 
 var webRoot = ResolveWebRoot(app);
 
@@ -196,7 +216,9 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapCardoHealth();
-app.MapIdentityEndpoints();
+app.MapPanelAuthEndpoints();
+app.MapControlSetupEndpoints();
+app.MapIdentityProxyEndpoints();
 app.MapControlPanelEndpoints();
 app.MapGatewayControlEndpoints();
 app.MapServerControlEndpoints();

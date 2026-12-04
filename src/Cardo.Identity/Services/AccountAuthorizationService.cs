@@ -1,4 +1,5 @@
 using Cardo.Data;
+using Cardo.Identity.Settings;
 using Cardo.Data.Entities;
 using Cardo.Identity.Models;
 using Cardo.Identity.Stores;
@@ -16,10 +17,10 @@ namespace Cardo.Identity.Services;
 /// 管理员预授权的普通范围只读；离线访问始终由用户单独确认，可单独撤销。
 /// </summary>
 public sealed class AccountAuthorizationService(
-    CardoDbContext db,
+    IdpDbContext db,
     ConsentService consents,
     TokenRevocationStore revocations,
-    AuditEventWriter audit,
+    IdpAuditEventWriter audit,
     IClock clock)
 {
     public async Task<IReadOnlyList<AccountAuthorizationSummary>> ListAsync(

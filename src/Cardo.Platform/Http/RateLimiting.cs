@@ -1,8 +1,12 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using System.Threading.RateLimiting;
 using Cardo.Shared;
 using Microsoft.AspNetCore.RateLimiting;
 
-namespace Cardo.Host.Infrastructure;
+namespace Cardo.Platform.Http;
 
 /// <summary>
 /// 入口限流。全部按客户端 IP 固定窗口计数，状态放在进程内，不写数据库。

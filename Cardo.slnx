@@ -6,6 +6,7 @@
     <Project Path="src/Cardo.Host/Cardo.Host.csproj" />
     <Project Path="src/Cardo.Identity/Cardo.Identity.csproj" />
     <Project Path="src/Cardo.IdentityEdge/Cardo.IdentityEdge.csproj" />
+    <Project Path="src/Cardo.IdpHost/Cardo.IdpHost.csproj" />
     <Project Path="src/Cardo.Platform/Cardo.Platform.csproj" />
     <Project Path="src/Cardo.ServerControl/Cardo.ServerControl.csproj" />
     <Project Path="src/Cardo.Shared/Cardo.Shared.csproj" />

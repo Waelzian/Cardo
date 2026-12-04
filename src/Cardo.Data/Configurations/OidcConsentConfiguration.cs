@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Cardo.Data.Configurations;
 
-public sealed class OidcConsentConfiguration : IEntityTypeConfiguration<OidcConsent>
+public sealed class OidcConsentConfiguration : IEntityTypeConfiguration<OidcConsent>, IIdpConfiguration
 {
     public void Configure(EntityTypeBuilder<OidcConsent> entity)
     {
@@ -37,7 +37,7 @@ public sealed class OidcConsentConfiguration : IEntityTypeConfiguration<OidcCons
     }
 }
 
-public sealed class OidcSigningKeyConfiguration : IEntityTypeConfiguration<OidcSigningKey>
+public sealed class OidcSigningKeyConfiguration : IEntityTypeConfiguration<OidcSigningKey>, IIdpConfiguration
 {
     public void Configure(EntityTypeBuilder<OidcSigningKey> entity)
     {

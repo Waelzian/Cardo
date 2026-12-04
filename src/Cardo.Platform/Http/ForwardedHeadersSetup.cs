@@ -1,7 +1,10 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.AspNetCore.Builder;
 using System.Net;
 using Microsoft.AspNetCore.HttpOverrides;
 
-namespace Cardo.Host.Infrastructure;
+namespace Cardo.Platform.Http;
 
 /// <summary>
 /// 反向代理信任边界。

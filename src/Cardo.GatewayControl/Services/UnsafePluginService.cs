@@ -79,6 +79,7 @@ public sealed class UnsafePluginService(
             DeploymentId = deploymentId,
             Status = UnsafePluginRequestStatuses.Pending,
             RequestedBy = actorId,
+            RequestedByName = actor.Name,
             RequestedAt = now,
             Note = GatewayValidation.OptionalText(request.Note, 1000, "审批说明"),
         };
@@ -147,6 +148,7 @@ public sealed class UnsafePluginService(
 
         row.Status = UnsafePluginRequestStatuses.Approved;
         row.ApprovedBy = actor.Id;
+        row.ApprovedByName = actor.Name;
         row.ApprovedAt = now;
         deployment.UnsafePluginsEnabled = true;
         deployment.UpdatedAt = now;
@@ -184,6 +186,7 @@ public sealed class UnsafePluginService(
         {
             row.Status = UnsafePluginRequestStatuses.Rejected;
             row.ApprovedBy = actor.Id;
+            row.ApprovedByName = actor.Name;
             row.ApprovedAt = now;
         }
 
@@ -211,23 +214,16 @@ public sealed class UnsafePluginService(
             .Take(20)
             .ToListAsync(cancellationToken);
 
-        var userIds = rows
-            .SelectMany(x => new[] { (Guid?)x.RequestedBy, x.ApprovedBy })
-            .Where(x => x is not null)
-            .Select(x => x!.Value)
-            .Distinct()
-            .ToList();
-
-        var users = await db.Users
-            .AsNoTracking()
-            .Where(x => userIds.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, x => x.DisplayName.Length > 0 ? x.DisplayName : x.UserName, cancellationToken);
-
+        // 发起/审批时已写入显示名快照；控制面不跨库读取身份用户表。
         return rows
             .Select(x => new UnsafePluginRequestRow(
                 x,
-                users.GetValueOrDefault(x.RequestedBy) ?? x.RequestedBy.ToString(),
-                x.ApprovedBy is { } approved ? users.GetValueOrDefault(approved) ?? approved.ToString() : null))
+                string.IsNullOrWhiteSpace(x.RequestedByName) ? x.RequestedBy.ToString() : x.RequestedByName,
+                x.ApprovedBy is null
+                    ? null
+                    : string.IsNullOrWhiteSpace(x.ApprovedByName)
+                        ? x.ApprovedBy.Value.ToString()
+                        : x.ApprovedByName))
             .ToList();
     }
 

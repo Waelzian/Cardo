@@ -9,7 +9,7 @@ namespace Cardo.Identity.Services;
 
 /// <summary>用户列表与详情查询。写入操作在 <see cref="UserAdminService"/>。</summary>
 public sealed class UserQueryService(
-    CardoDbContext db,
+    IdpDbContext db,
     RoleService roles,
     UserDetailBuilder detailBuilder)
 {

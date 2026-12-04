@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Cardo.Identity.Settings;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Platform;
@@ -12,9 +13,9 @@ namespace Cardo.Identity.Services;
 /// 设置/用户/因子变更，在保存前直接拒绝（409 mfa_lockout_risk）。
 /// </summary>
 public sealed class MfaImpactService(
-    CardoDbContext db,
+    IdpDbContext db,
     UserService users,
-    AuditEventWriter audit)
+    IdpAuditEventWriter audit)
 {
     public async Task EnsureSafeAsync(
         MfaSettings before,

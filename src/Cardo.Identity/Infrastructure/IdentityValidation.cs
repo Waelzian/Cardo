@@ -14,12 +14,11 @@ public static class IdentityValidation
     public const int DisplayNameMaxLength = CardoLimits.DisplayNameMaxLength;
     public const int GroupNameMaxLength = CardoLimits.GroupNameMaxLength;
 
-    public static Dictionary<string, string[]> ValidateSetup(CompleteSetupRequest request)
+    public static Dictionary<string, string[]> ValidateSetup(IdpSetupCompleteRequest request)
     {
         var errors = new Dictionary<string, string[]>();
 
         Add(errors, "platformName", ValidatePlatformName(request.PlatformName));
-        Add(errors, "publicBaseUrl", ValidateIssuerUrl(request.PublicBaseUrl));
         Add(errors, "userName", ValidateUserName(request.UserName));
         Add(errors, "email", ValidateOptionalEmail(request.Email));
         Add(errors, "password", PasswordPolicy.Validate(request.Password, new PasswordPolicySettings()));
@@ -32,12 +31,11 @@ public static class IdentityValidation
         return errors;
     }
 
-    public static Dictionary<string, string[]> ValidatePlatformSettings(UpdatePlatformSettingsRequest request)
+    public static Dictionary<string, string[]> ValidateBrandingSettings(UpdateIdentityBrandingSettingsRequest request)
     {
         var errors = new Dictionary<string, string[]>();
 
         Add(errors, "platformName", ValidatePlatformName(request.PlatformName));
-        Add(errors, "publicBaseUrl", ValidateIssuerUrl(request.PublicBaseUrl));
 
         if (request.Smtp is { Enabled: true })
         {

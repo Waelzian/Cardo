@@ -2,10 +2,24 @@ namespace Cardo.Shared;
 
 public static class CardoDefaults
 {
-    /// <summary>会话认证方案，实现见 Host 的 SessionAuthenticationHandler。</summary>
+    /// <summary>会话认证方案，实现见 IdP 的 IdpSessionAuthenticationHandler。</summary>
     public const string SessionScheme = "Cardo.Session";
 
-    /// <summary>opaque access token 认证方案，实现见 Host 的 AccountBearerAuthenticationHandler。</summary>
+    /// <summary>IdP opaque access token 认证方案，实现见 IdP 的 IdpAccessTokenAuthenticationHandler。</summary>
+    public const string IdpAccessTokenScheme = "Cardo.IdpAccessToken";
+
+    /// <summary>控制面板 BFF 会话认证方案，实现见 Host 的 PanelAuthenticationHandler。</summary>
+    public const string PanelSessionScheme = "Cardo.PanelSession";
+
+    /// <summary>控制面板 BFF 会话 Cookie；只携带随机 sid。</summary>
+    public const string PanelCookieName = "cardo.panel";
+
+    /// <summary>面板 OIDC 登录 state/nonce/PKCE Cookie，作用域 /auth。</summary>
+    public const string PanelOidcStateCookieName = "cardo.oidc_state";
+
+    public const string PanelBreakGlassClaim = "cardo:break_glass";
+
+    /// <summary>控制面 opaque access token 认证方案，由 Host 通过 IdP introspection 校验。</summary>
     public const string BearerScheme = "Cardo.Bearer";
 
     /// <summary>网关代理 mTLS 认证方案，实现见 GatewayControl 的 AgentCertificateAuthenticationHandler。</summary>
@@ -61,6 +75,10 @@ public static class CardoDefaults
     /// <summary>最近一次 step-up 的时间与因子；未做过 step-up 时不存在。</summary>
     public const string ElevatedAtClaim = "cardo:elevated_at";
     public const string ElevatedMethodClaim = "cardo:elevated_method";
+
+    /// <summary>敏感操作窗口（秒）与是否已有可用 MFA 因子，由 IdP introspection 提供。</summary>
+    public const string StepUpWindowClaim = "cardo:step_up_window";
+    public const string MfaAvailableClaim = "cardo:mfa_available";
 
     /// <summary>OIDC 端点使用的 CORS 策略名。</summary>
     public const string OidcCorsPolicy = "Cardo.Oidc";

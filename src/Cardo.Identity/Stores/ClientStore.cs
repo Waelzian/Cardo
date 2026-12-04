@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Cardo.Identity.Stores;
 
 /// <summary>协议运行时读取客户端配置。写操作只走管理面。</summary>
-public sealed class ClientStore(CardoDbContext db)
+public sealed class ClientStore(IdpDbContext db)
 {
     public Task<OidcClient?> FindByClientIdAsync(string clientId, CancellationToken cancellationToken)
         => Query().FirstOrDefaultAsync(x => x.ClientId == clientId, cancellationToken);

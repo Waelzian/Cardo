@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Cardo.Identity.Services;
 
-public sealed class UserService(CardoDbContext db, Argon2PasswordHasher hasher, IClock clock)
+public sealed class UserService(IdpDbContext db, Argon2PasswordHasher hasher, IClock clock)
 {
     public static string Normalize(string value) => value.Trim().ToUpperInvariant();
 

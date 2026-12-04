@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Cardo.Data.Configurations;
 
-public sealed class UserGroupConfiguration : IEntityTypeConfiguration<UserGroup>
+public sealed class UserGroupConfiguration : IEntityTypeConfiguration<UserGroup>, IIdpConfiguration
 {
     public void Configure(EntityTypeBuilder<UserGroup> entity)
     {
@@ -18,7 +18,7 @@ public sealed class UserGroupConfiguration : IEntityTypeConfiguration<UserGroup>
     }
 }
 
-public sealed class GroupMemberConfiguration : IEntityTypeConfiguration<GroupMember>
+public sealed class GroupMemberConfiguration : IEntityTypeConfiguration<GroupMember>, IIdpConfiguration
 {
     public void Configure(EntityTypeBuilder<GroupMember> entity)
     {

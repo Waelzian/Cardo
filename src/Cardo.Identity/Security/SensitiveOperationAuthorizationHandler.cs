@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Cardo.Identity.Settings;
 using System.Text.Json;
 using Cardo.Identity.Services;
 using Cardo.Identity.Stores;
@@ -16,9 +17,9 @@ namespace Cardo.Identity.Security;
 /// 失败时把原因写入 AuthorizationFailure，由 Host 的结果处理器转换成约定的 JSON。
 /// </summary>
 public sealed class SensitiveOperationAuthorizationHandler(
-    PlatformSettingsStore settingsStore,
+    IdpSettingsStore settingsStore,
     UserService users,
-    AuditEventWriter audit,
+    IdpAuditEventWriter audit,
     IClock clock)
     : AuthorizationHandler<SensitiveOperationRequirement>
 {
