@@ -2,7 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Cardo.GatewayControl\Cardo.GatewayControl.csproj" />
-    <ProjectReference Include="..\Cardo.Identity\Cardo.Identity.csproj" />
+    <ProjectReference Include="..\Cardo.Platform\Cardo.Platform.csproj" />
     <ProjectReference Include="..\Cardo.ServerControl\Cardo.ServerControl.csproj" />
     <ProjectReference Include="..\Cardo.Shared\Cardo.Shared.csproj" />
   </ItemGroup>

@@ -12,6 +12,7 @@ public static class ControlPanelModule
     public static IServiceCollection AddControlPanel(this IServiceCollection services)
     {
         services.AddScoped<AuditQueryService>();
+        services.AddScoped<PlatformSettingsService>();
         return services;
     }
 
@@ -19,6 +20,7 @@ public static class ControlPanelModule
     {
         app.MapOverviewEndpoints();
         app.MapAuditEndpoints();
+        app.MapControlSettingsEndpoints();
         return app;
     }
 }

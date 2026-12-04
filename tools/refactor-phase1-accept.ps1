@@ -231,6 +231,9 @@ Assert-Cardo ($users.Status -eq 200) 'Identity admin BFF /api/identity/users' $u
 $info = Send-CardoRequest $panel 'GET' '/api/identity/settings/info'
 Assert-Cardo ($info.Status -eq 200) 'Identity settings BFF /api/identity/settings/info' $info
 
+$controlSettings = Send-CardoRequest $panel 'GET' '/api/control/settings'
+Assert-Cardo ($controlSettings.Status -eq 200) 'Control settings /api/control/settings' $controlSettings
+
 Write-Host '==> IdP internal APIs'
 $audit = Send-CardoRequest $idp 'GET' '/api/internal/audit/logs?limit=5' $null @{
     Authorization = "Bearer $internalToken"
