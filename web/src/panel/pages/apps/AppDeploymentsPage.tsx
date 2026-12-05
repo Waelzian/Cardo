@@ -6,7 +6,8 @@ import { appsApi } from "@/panel/api";
 import type { AppDeploymentSummary } from "@/shared/api/types";
 import { ResourceTable, type ResourceColumn } from "@/shared/components/layout/ResourceTable";
 import { Select } from "@/shared/components/ui/FormControls";
-import { EmptyState, StatusBadge } from "@/shared/components/ui/Feedback";
+import { Button } from "@/shared/components/ui/Button";
+import { EmptyState, StatusBadge, TableSkeleton } from "@/shared/components/ui/Feedback";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatDateTime } from "@/shared/lib/format";
@@ -42,8 +43,8 @@ export function AppDeploymentsPage() {
       label: t("apps.deployments.table.name"),
       rowHeader: true,
       cell: (row) => (
-        <div className="identity-record">
-          <button type="button" className="identity-record-link" onClick={() => navigate(`/apps/deployments/${row.id}`)}>
+        <div className="workspace-record">
+          <button type="button" className="workspace-record-link" onClick={() => navigate(`/deployments/${row.id}`)}>
             {row.name}
             <ChevronRight size={16} aria-hidden="true" />
           </button>
@@ -82,8 +83,27 @@ export function AppDeploymentsPage() {
     },
   ];
 
+  const items = list.data?.items ?? [];
+  const body = list.isLoading ? (
+    <TableSkeleton label={t("common.loading")} columns={6} />
+  ) : list.isError && !list.data ? (
+    <div className="f-load-error" role="alert">
+      <h2>{t("common.loadFailed")}</h2>
+      <Button size="small" onClick={() => { void list.refetch(); }}>{t("common.retry")}</Button>
+    </div>
+  ) : items.length === 0 ? (
+    <EmptyState title={t("apps.deployments.empty")} description={t("apps.deployments.emptyHint")} />
+  ) : (
+    <ResourceTable
+      caption={t("apps.deployments.title")}
+      rows={items}
+      columns={columns}
+      rowKey={(row) => row.id}
+    />
+  );
+
   return (
-    <div className="identity-workspace apps-workspace">
+    <div className="workspace-page apps-workspace">
       <header className="f-workspace-heading">
         <div>
           <h1>{t("apps.deployments.title")}</h1>
@@ -91,7 +111,7 @@ export function AppDeploymentsPage() {
         </div>
       </header>
 
-      <div className="identity-toolbar apps-toolbar">
+      <div className="workspace-toolbar apps-toolbar">
         <input
           className="f-control"
           type="search"
@@ -110,19 +130,10 @@ export function AppDeploymentsPage() {
             <option key={value} value={value}>{labels.status(value)}</option>
           ))}
         </Select>
-        <span className="identity-toolbar-count">{list.data?.total ?? 0}</span>
+        <span className="workspace-toolbar-count">{list.data?.total ?? 0}</span>
       </div>
 
-      {(list.data?.items.length ?? 0) === 0 && !list.isLoading ? (
-        <EmptyState title={t("apps.deployments.empty")} description={t("apps.deployments.emptyHint")} />
-      ) : (
-        <ResourceTable
-          caption={t("apps.deployments.title")}
-          rows={list.data?.items ?? []}
-          columns={columns}
-          rowKey={(row) => row.id}
-        />
-      )}
+      {body}
 
       {list.data && list.data.total > PAGE_SIZE && (
         <nav className="f-pagination" aria-label={t("apps.deployments.title")}>

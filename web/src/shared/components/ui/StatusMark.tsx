@@ -2,13 +2,14 @@ import { StatusBadge, type StatusBadgeProps } from "@/shared/components/ui/Feedb
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import type { MessageKey } from "@/shared/i18n/messages";
 
-export type MarkStatus = "active" | "pending" | "disabled" | "retired";
+export type MarkStatus = "active" | "pending" | "disabled" | "retired" | "failed";
 
 const TONES: Record<MarkStatus, StatusBadgeProps["tone"]> = {
   active: "success",
   pending: "warning",
   disabled: "neutral",
   retired: "neutral",
+  failed: "danger",
 };
 
 export function StatusMark({
@@ -24,6 +25,7 @@ export function StatusMark({
     pending: "status.pending",
     disabled: "status.disabled",
     retired: "status.retired",
+    failed: "status.failed",
   };
 
   return <StatusBadge tone={TONES[status]}>{label ?? t(fallback[status])}</StatusBadge>;

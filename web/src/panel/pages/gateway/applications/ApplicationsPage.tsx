@@ -30,7 +30,7 @@ export function ApplicationsPage() {
 
   if (!scope.depId) {
     return (
-      <div className="identity-workspace">
+      <div className="workspace-page">
         <WorkspaceHeading title={t("gateway.applications.title")} description={t("gateway.applications.subtitle")} />
         {scope.loading ? <SummarySkeleton label={t("common.loading")} cells={2} /> : <GatewayScopeEmpty />}
       </div>
@@ -122,7 +122,7 @@ function ApplicationsWorkspace({ deploymentId }: { deploymentId: string }) {
   ];
 
   return (
-    <div className="identity-workspace" ref={pane} tabIndex={-1}>
+    <div className="workspace-page" ref={pane} tabIndex={-1}>
       {view.kind === "detail" ? (
         detail.isError ? (
           <div className="f-load-error" role="alert">
@@ -154,7 +154,7 @@ function ApplicationsWorkspace({ deploymentId }: { deploymentId: string }) {
           <dl className="f-summary">
             {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
           </dl>
-          <div className="identity-toolbar">
+          <div className="workspace-toolbar">
             <Input
               type="search"
               value={search}
@@ -162,7 +162,7 @@ function ApplicationsWorkspace({ deploymentId }: { deploymentId: string }) {
               aria-label={t("common.search")}
               onChange={(event) => { setSearch(event.target.value); setPage(1); }}
             />
-            <span className="identity-toolbar-count">{total} {t("gateway.applications.title")}</span>
+            <span className="workspace-toolbar-count">{total} {t("gateway.applications.title")}</span>
           </div>
           <section aria-label={t("gateway.applications.title")} aria-busy={list.isFetching}>
             <ApplicationsTable
@@ -174,7 +174,7 @@ function ApplicationsWorkspace({ deploymentId }: { deploymentId: string }) {
               onCreate={canWrite ? () => setForm({ application: null }) : undefined}
             />
             {total > PAGE_SIZE && (
-              <div className="identity-list-foot">
+              <div className="workspace-list-foot">
                 <Pagination page={page} pageSize={PAGE_SIZE} total={total} onPage={setPage} />
               </div>
             )}

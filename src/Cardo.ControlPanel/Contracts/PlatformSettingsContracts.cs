@@ -18,26 +18,28 @@ public sealed record ControlSmtpSettingsView(
     string? From,
     bool UseStartTls);
 
-public sealed record CertificateAlertSettingsInput(
+public sealed record PlatformAlertSettingsInput(
     bool Enabled,
-    IReadOnlyList<string>? Recipients);
+    IReadOnlyList<string>? Recipients,
+    string? WebhookUrl);
 
-public sealed record CertificateAlertSettingsView(
+public sealed record PlatformAlertSettingsView(
     bool Enabled,
-    IReadOnlyList<string> Recipients);
+    IReadOnlyList<string> Recipients,
+    string? WebhookUrl);
 
 public sealed record ControlSettingsResponse(
     string PlatformName,
     string? PublicBaseUrl,
     ControlSmtpSettingsView Smtp,
-    CertificateAlertSettingsView CertificateAlerts,
+    PlatformAlertSettingsView PlatformAlerts,
     DateTimeOffset? InitializedAt);
 
 public sealed record UpdateControlSettingsRequest(
     string PlatformName,
     string PublicBaseUrl,
     ControlSmtpSettingsInput? Smtp,
-    CertificateAlertSettingsInput? CertificateAlerts);
+    PlatformAlertSettingsInput? PlatformAlerts = null);
 
 public sealed record ControlTestEmailRequest(string To);
 

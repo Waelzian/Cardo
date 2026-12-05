@@ -80,7 +80,7 @@ export function RegistryListView({
         {summaryItems.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
       </dl>
 
-      <div className="identity-toolbar registry-toolbar">
+      <div className="workspace-toolbar registry-toolbar">
         <Input type="search" value={search} placeholder={t("gateway.registry.searchPlaceholder")}
           aria-label={t("gateway.registry.searchPlaceholder")}
           onChange={(event) => onSearch(event.target.value)} />
@@ -105,7 +105,7 @@ export function RegistryListView({
           <option value="unauthorized">{t("gateway.environments.health.unauthorized")}</option>
           <option value="unknown">{t("gateway.environments.health.unknown")}</option>
         </Select>
-        <span className="identity-toolbar-count">{t("gateway.registry.count", { total })}</span>
+        <span className="workspace-toolbar-count">{t("gateway.registry.count", { total })}</span>
       </div>
 
       {error && rows.length === 0 ? (
@@ -120,7 +120,7 @@ export function RegistryListView({
         <RegistryTable rows={rows} onSelect={onSelect} />
       )}
 
-      <div className="identity-list-foot">
+      <div className="workspace-list-foot">
         <Pagination page={page} pageSize={pageSize} total={total} onPage={onPage} />
       </div>
     </>

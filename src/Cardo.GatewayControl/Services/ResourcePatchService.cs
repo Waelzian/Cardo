@@ -206,9 +206,9 @@ public sealed class ResourcePatchService(
                 && await db.GatewayUpstreamClusters.AnyAsync(
                     x => x.Id == clusterId && x.DeploymentId == deploymentId,
                     cancellationToken),
-            SnapshotResourceKinds.Ssl => Guid.TryParse(resourceId, out var certificateId)
-                && await db.GatewayCertificates.AnyAsync(
-                    x => x.Id == certificateId && x.DeploymentId == deploymentId,
+            SnapshotResourceKinds.Ssl => Guid.TryParse(resourceId, out var bindingId)
+                && await db.GatewayCertificateBindings.AnyAsync(
+                    x => x.Id == bindingId && x.DeploymentId == deploymentId,
                     cancellationToken),
             SnapshotResourceKinds.Consumer => await db.GatewayConsumers.AnyAsync(
                 x => x.Username == resourceId && x.DeploymentId == deploymentId,

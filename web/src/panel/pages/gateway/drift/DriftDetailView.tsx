@@ -73,7 +73,7 @@ export function DriftDetailView({
 
       <WorkspaceSection title={t("gateway.drift.table.items")}>
         {report.items.length === 0 ? <p>{t("gateway.drift.noDriftHint")}</p> : (
-          <ul className="identity-list">
+          <ul className="workspace-list">
             {report.items.map((item) => (
               <li key={`${item.kind}-${item.resourceId}-${item.type}`}>
                 <span>
@@ -82,7 +82,7 @@ export function DriftDetailView({
                   <small className="mono">{shortHash(item.expectedHash)} → {shortHash(item.observedHash)}</small>
                 </span>
                 {open && (canPublish || canDisposition) ? (
-                  <span className="identity-inline-actions">
+                  <span className="workspace-inline-actions">
                     {canPublish ? (
                       item.type === "orphan" ? (
                         <Button size="small" variant="danger" onClick={() => onDeleteOrphan(item)}>

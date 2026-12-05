@@ -50,10 +50,10 @@ export function UsersTable({ rows, selectedId, onSelect, onCreate, loading, erro
       label: t("users.table.user"),
       rowHeader: true,
       cell: (user) => (
-        <div className="identity-record">
+        <div className="workspace-record">
           <button
             type="button"
-            className="identity-record-link"
+            className="workspace-record-link"
             aria-current={user.id === selectedId ? "true" : undefined}
             onClick={() => onSelect(user.id)}
           >
@@ -69,7 +69,7 @@ export function UsersTable({ rows, selectedId, onSelect, onCreate, loading, erro
       label: t("users.table.roles"),
       cell: (user) => user.roles.length === 0
         ? <span className="f-muted">—</span>
-        : <div className="identity-tags">{user.roles.map((role) => <StatusBadge key={role.id}>{role.name}</StatusBadge>)}</div>,
+        : <div className="workspace-tags">{user.roles.map((role) => <StatusBadge key={role.id}>{role.name}</StatusBadge>)}</div>,
     },
     {
       key: "groups",

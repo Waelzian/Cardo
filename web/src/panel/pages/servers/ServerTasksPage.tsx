@@ -36,26 +36,26 @@ export function ServerTasksPage() {
     { key: "requester", label: t("servers.ops.requestedBy"), cell: (row) => row.requestedByName ?? "—" },
     { key: "actions", label: t("servers.actions"),
       cell: (row) => (
-        <Button size="small" variant="quiet" onClick={() => navigate(`/servers/tasks/${row.id}`)}>
+        <Button size="small" variant="quiet" onClick={() => navigate(`/nodes/tasks/${row.id}`)}>
           {t("servers.tasks.open")}
         </Button>
       ) },
   ];
 
   return (
-    <div className="identity-workspace servers-workspace">
+    <div className="workspace-page servers-workspace">
       <WorkspaceHeading
         title={t("servers.tasks.title")}
         description={t("servers.tasks.subtitle")}
         actions={
-          <Button variant="quiet" onClick={() => navigate("/servers")}>
+          <Button variant="quiet" onClick={() => navigate("/nodes")}>
             {t("servers.tasks.back")}
           </Button>
         }
       />
 
-      <div className="identity-toolbar">
-        <span className="identity-toolbar-count">{t("servers.tasks.count", { count: items.length })}</span>
+      <div className="workspace-toolbar">
+        <span className="workspace-toolbar-count">{t("servers.tasks.count", { count: items.length })}</span>
         {cursor ? (
           <Button size="small" variant="quiet" onClick={() => setCursor(undefined)}>
             {t("servers.tasks.latest")}
@@ -71,6 +71,11 @@ export function ServerTasksPage() {
       <section aria-busy={tasks.isFetching}>
         {tasks.isLoading ? (
           <TableSkeleton label={t("common.loading")} columns={7} />
+        ) : tasks.isError && !tasks.data ? (
+          <div className="f-load-error" role="alert">
+            <h2>{t("common.loadFailed")}</h2>
+            <Button size="small" onClick={() => { void tasks.refetch(); }}>{t("common.retry")}</Button>
+          </div>
         ) : items.length === 0 ? (
           <EmptyState title={t("servers.tasks.empty")} description={t("servers.tasks.emptyHint")} />
         ) : (

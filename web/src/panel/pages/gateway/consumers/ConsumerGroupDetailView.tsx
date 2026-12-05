@@ -47,7 +47,7 @@ export function ConsumerGroupDetailView({ group, canWrite, onBack, onEdit, onDel
 
       <WorkspaceSection title={t("gateway.consumers.groupPlugins")}>
         {plugins.length === 0 ? <p>{t("gateway.routes.pluginsEmpty")}</p> : (
-          <ul className="identity-list">
+          <ul className="workspace-list">
             {plugins.map((plugin) => (
               <li key={plugin}>
                 <span className="mono">{plugin}</span>

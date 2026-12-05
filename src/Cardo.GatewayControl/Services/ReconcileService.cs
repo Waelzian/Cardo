@@ -285,6 +285,17 @@ public sealed class ReconcileService(
 
             return await FinishAsync(run, ReconcileRunStatuses.Converged, null, steps, actor, cancellationToken);
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // 预检/解析等异常不能把运行记录留在 running，否则自动收敛与页面都会误判。
+            return await FinishAsync(
+                run,
+                ReconcileRunStatuses.Failed,
+                $"收敛失败：{ex.Message}",
+                steps,
+                actor,
+                cancellationToken);
+        }
         finally
         {
             heartbeatSource.Cancel();
@@ -529,7 +540,10 @@ public sealed class ReconcileService(
                      .OrderBy(x => SnapshotResourceKinds.Order(x.Kind))
                      .ThenBy(x => x.ResourceId, StringComparer.Ordinal))
         {
-            if (SecretPaths.ContainsMarker(resource.Body))
+            // 快照 body 保存占位符；下发给数据面的必须是解析后的 RuntimeBody。
+            var body = resource.RuntimeBody();
+
+            if (SecretPaths.ContainsMarker(body))
             {
                 throw new InvalidOperationException(
                     $"资源 {resource.Kind}/{resource.ResourceId} 含未解析的密钥占位符，拒绝下发。");
@@ -544,7 +558,7 @@ public sealed class ReconcileService(
                     resource.Kind,
                     resource.ResourceId,
                     null,
-                    resource.Body,
+                    body,
                     null,
                     resource.Secrets,
                     [],
@@ -553,14 +567,14 @@ public sealed class ReconcileService(
             }
 
             if (resource.Secrets.Count > 0
-                || !ApisixVerification.MatchesManaged(resource.Body, current.Body))
+                || !ApisixVerification.MatchesManaged(body, current.Body))
             {
                 operations.Add(new Operation(
                     ReleaseStepActions.Update,
                     resource.Kind,
                     resource.ResourceId,
                     ApisixObservedReader.SanitizeBefore(current.Body),
-                    resource.Body,
+                    body,
                     null,
                     resource.Secrets,
                     priorSecrets.GetValueOrDefault(key) ?? [],

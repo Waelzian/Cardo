@@ -38,6 +38,7 @@ public static class InternalAuditEndpoints
         Guid? actor_id,
         string? result,
         string? category,
+        string? request_id,
         CancellationToken cancellationToken)
     {
         var denied = InternalApiAuth.Authorize(context, options.Value);
@@ -79,6 +80,11 @@ public static class InternalAuditEndpoints
         if (!string.IsNullOrWhiteSpace(result))
         {
             query = query.Where(x => x.Result == result);
+        }
+
+        if (!string.IsNullOrWhiteSpace(request_id))
+        {
+            query = query.Where(x => x.RequestId == request_id);
         }
 
         if (!string.IsNullOrWhiteSpace(category))

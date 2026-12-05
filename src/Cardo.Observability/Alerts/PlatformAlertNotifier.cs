@@ -1,0 +1,153 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Cardo.Data;
+using Cardo.Data.Entities;
+using Cardo.Platform;
+using Cardo.Platform.Email;
+using Cardo.Observability.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace Cardo.Observability.Alerts;
+
+/// <summary>平台告警通知：复用平台 SMTP 与 Webhook；单个渠道失败不影响另一个。</summary>
+public sealed class PlatformAlertNotifier(
+    CardoDbContext db,
+    PlatformSettingsStore settingsStore,
+    IEmailSender email,
+    IHttpClientFactory httpClientFactory,
+    IOptions<PlatformAlertOptions> options,
+    ILogger<PlatformAlertNotifier> logger)
+{
+    private readonly PlatformAlertOptions _options = options.Value;
+
+    public async Task NotifyAsync(
+        PlatformAlertEvent alert,
+        bool resolved,
+        CancellationToken cancellationToken)
+    {
+        var settings = await settingsStore.GetAsync(cancellationToken);
+        var platform = settings.PlatformAlerts;
+
+        if (!platform.Enabled)
+        {
+            return;
+        }
+
+        var attempted = false;
+        var errors = new List<string>(2);
+
+        if (platform.Recipients.Count > 0)
+        {
+            attempted = true;
+
+            try
+            {
+                if (!settings.Smtp.Enabled)
+                {
+                    throw new InvalidOperationException("平台未启用邮件发送。");
+                }
+
+                var subject = resolved
+                    ? $"[Cardo] 告警恢复：{alert.Summary}"
+                    : $"[Cardo] 告警触发：{alert.Summary}";
+
+                await email.SendAsync(
+                    settings.Smtp,
+                    platform.Recipients,
+                    subject,
+                    BuildHtml(alert, resolved),
+                    cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "发送平台告警邮件失败：{AlertId}", alert.Id);
+                errors.Add($"邮件：{ex.Message}");
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(platform.WebhookUrl))
+        {
+            attempted = true;
+
+            try
+            {
+                var client = httpClientFactory.CreateClient("observability-alert-webhook");
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromMilliseconds(_options.WebhookTimeoutMs));
+
+                using var response = await client.PostAsJsonAsync(
+                    platform.WebhookUrl,
+                    new
+                    {
+                        evt = resolved ? "alert.resolved" : "alert.fired",
+                        id = alert.Id,
+                        kind = alert.Kind,
+                        severity = alert.Severity,
+                        subject = new
+                        {
+                            type = alert.SubjectType,
+                            id = alert.SubjectId,
+                            name = alert.SubjectName,
+                        },
+                        summary = alert.Summary,
+                        startedAt = alert.StartedAt,
+                        resolvedAt = alert.ResolvedAt,
+                        detail = ParseDetail(alert.Detail),
+                    },
+                    timeout.Token);
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw new InvalidOperationException($"Webhook 返回 {(int)response.StatusCode}。");
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "发送平台告警 Webhook 失败：{AlertId}", alert.Id);
+                errors.Add($"Webhook：{ex.Message}");
+            }
+        }
+
+        if (!attempted)
+        {
+            return;
+        }
+
+        alert.NotifiedAt = DateTimeOffset.UtcNow;
+        alert.NotifyError = errors.Count == 0 ? null : string.Join("；", errors);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private static JsonElement? ParseDetail(string detail)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(detail);
+            return document.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string BuildHtml(PlatformAlertEvent alert, bool resolved)
+    {
+        var state = resolved ? "已恢复" : "触发中";
+        var color = resolved ? "#2f7d4f" : alert.Severity == PlatformAlertSeverities.Critical ? "#b3261e" : "#9a6700";
+
+        return $"""
+            <div style="font-family:system-ui,-apple-system,'Segoe UI',sans-serif;line-height:1.6">
+              <h2 style="margin:0 0 12px;color:{color}">{alert.Summary}</h2>
+              <p style="margin:0 0 8px">状态：<strong>{state}</strong>　严重级：<strong>{alert.Severity}</strong></p>
+              <p style="margin:0 0 8px">对象：{alert.SubjectType} / {alert.SubjectName ?? alert.SubjectId}</p>
+              <p style="margin:0 0 8px">首次出现：{alert.StartedAt:u}</p>
+              <p style="margin:0 0 8px">最近观察：{alert.LastSeenAt:u}</p>
+              <p style="margin:0 0 8px">告警类型：<code>{alert.Kind}</code></p>
+              <p style="margin:0">请到控制面「安全审计中心」按对应过滤条件查看上下文。</p>
+            </div>
+            """;
+    }
+}

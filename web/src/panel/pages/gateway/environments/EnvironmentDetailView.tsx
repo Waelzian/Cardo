@@ -39,7 +39,7 @@ export function EnvironmentDetailView({ environment, canWrite, onBack, onEdit, o
       </dl>
 
       <WorkspaceSection title={t("gateway.environments.table.deployments")} description={t("gateway.environments.subtitle")}>
-        <ul className="identity-list">
+        <ul className="workspace-list">
           <li>
             <span>{t("gateway.environments.tabDeployments")}</span>
             <b>{environment.deploymentCount}</b>

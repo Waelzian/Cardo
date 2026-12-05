@@ -46,7 +46,7 @@ export type SkeletonProps = { label: string };
 
 /** Index tables: header band plus two-line record rows. */
 export function TableSkeleton({ label, rows = 5, columns = 5 }: SkeletonProps & { rows?: number; columns?: number }) {
-  const style = { "--f-skel-cols": columns } as CSSProperties;
+  const style = { "--c-skel-cols": columns } as CSSProperties;
 
   return (
     <SkeletonFrame label={label}>
@@ -88,7 +88,7 @@ export function SummarySkeleton({ label, cells = 4 }: SkeletonProps & { cells?: 
 
 /** Form workspaces and dialogs: label over a control outline. */
 export function FormSkeleton({ label, fields = 4, columns = 2 }: SkeletonProps & { fields?: number; columns?: number }) {
-  const style = { "--f-skel-form-cols": columns } as CSSProperties;
+  const style = { "--c-skel-form-cols": columns } as CSSProperties;
 
   return (
     <SkeletonFrame label={label}>

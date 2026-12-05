@@ -44,7 +44,7 @@ export function NativeResourceDetailView({ resource, canWrite, onBack, onEdit, o
 
       <WorkspaceSection title={t("gateway.nativeResources.leaf.dependencies")}>
         {resource.dependencies.length === 0 ? <p>{t("gateway.nativeResources.leaf.none")}</p> : (
-          <ul className="identity-list">
+          <ul className="workspace-list">
             {resource.dependencies.map((item) => (
               <li key={`${item.kind}:${item.resourceId}`}>
                 <span><StatusBadge>{item.kind}</StatusBadge> <span className="mono">{item.resourceId}</span></span>

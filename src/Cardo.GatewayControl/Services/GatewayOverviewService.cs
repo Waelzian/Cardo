@@ -1,3 +1,4 @@
+using Cardo.Certificates.Models;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Infrastructure;
@@ -29,10 +30,9 @@ public sealed class GatewayOverviewService(CardoDbContext db, IClock clock) : IG
             .Distinct()
             .ToListAsync(cancellationToken);
 
-        var certificates = await db.GatewayCertificates
+        var certificates = await db.Certificates
             .Include(x => x.AcmeIssuer)
             .AsNoTracking()
-            .Where(x => x.Deployment != null && x.Deployment.DeletedAt == null)
             .ToListAsync(cancellationToken);
 
         var now = clock.UtcNow;

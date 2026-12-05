@@ -44,6 +44,9 @@ public static class CardoPermissions
     public const string AppsDeploy = "apps.deploy";
     public const string AppsApprove = "apps.approve";
 
+    public const string CertificatesRead = "certificates.read";
+    public const string CertificatesWrite = "certificates.write";
+
     public static readonly IReadOnlyList<string> All =
     [
         PlatformAdmin,
@@ -78,6 +81,8 @@ public static class CardoPermissions
         AppsWrite,
         AppsDeploy,
         AppsApprove,
+        CertificatesRead,
+        CertificatesWrite,
     ];
 
     public static readonly IReadOnlyList<string> ReadOnly =
@@ -95,6 +100,7 @@ public static class CardoPermissions
         GatewayRead,
         ServersRead,
         AppsRead,
+        CertificatesRead,
     ];
 
     public static bool IsKnown(string permission) => All.Contains(permission);

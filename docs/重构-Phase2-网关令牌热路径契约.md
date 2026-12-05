@@ -151,7 +151,7 @@ cardo_auth_suppressed_total{gateway,reason}
 
 日志只写 `ctx.cardo_auth` 结构化字段；`sub/client_id/request_id` 只进采样日志，不进 Prometheus label。不记录 opaque token、内部 JWT、Authorization、Cookie、完整 IP。
 
-> 实现说明：指标注册在 APISIX prometheus exporter 的 registry，因此实际暴露名为 `apisix_cardo_auth_*`（APISIX 统一前缀）。`cardo-auth` 自带 plugin API `/apisix/plugin-api/cardo-auth/metrics` 输出 Prometheus 文本；跨 worker 聚合与采样日志留给 Phase 5 可观测性。`cardo_auth_suppressed_total` 由 Phase 5 采样/抑制器产生，热路径插件只提供 `ctx.cardo_auth` 计数上下文。
+> 实现说明：指标注册在 APISIX prometheus exporter 的 registry，因此实际暴露名为 `apisix_cardo_auth_*`（APISIX 统一前缀）。`cardo-auth` 自带 plugin API `/apisix/plugin-api/cardo-auth/metrics` 输出 Prometheus 文本；Phase 5 已改用 APISIX prometheus export server（A 9091/B 9092）跨 worker 聚合，`cardo-auth-logger` 产生采样日志与 `cardo_auth_suppressed_total`/`cardo_auth_log_dropped_total`。
 
 ## 8. 验收
 

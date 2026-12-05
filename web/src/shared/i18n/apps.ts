@@ -80,7 +80,7 @@ export const appsZh = {
   "apps.wizard.reviewPorts": "端口",
   "apps.wizard.created": "部署已创建。",
 
-  "apps.deployments.title": "应用部署",
+  "apps.deployments.title": "部署",
   "apps.deployments.subtitle": "单节点部署的期望状态、修订与操作记录。",
   "apps.deployments.search": "搜索部署名称或应用",
   "apps.deployments.empty": "还没有应用部署",

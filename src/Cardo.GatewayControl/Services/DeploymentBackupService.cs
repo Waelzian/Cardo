@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using Cardo.Certificates.Abstractions;
 using Cardo.Data;
 using Cardo.GatewayControl.Compilation;
 using Cardo.Shared.Abstractions;
@@ -11,7 +12,10 @@ namespace Cardo.GatewayControl.Services;
 /// 面板侧部署备份：导出业务模型、原生资源与密钥密文（不含明文），用于恢复到新部署。
 /// 与声明式 APISIX 导出（Phase 6）职责不同：本备份只在 Cardo 面板之间恢复。
 /// </summary>
-public sealed class DeploymentBackupService(CardoDbContext db, IClock clock)
+public sealed class DeploymentBackupService(
+    CardoDbContext db,
+    ICertificateQuery certificates,
+    IClock clock)
 {
     public const string Format = "cardo.deployment-backup";
     public const int FormatVersion = 1;
@@ -37,8 +41,11 @@ public sealed class DeploymentBackupService(CardoDbContext db, IClock clock)
         var destinations = await db.GatewayDestinations.AsNoTracking()
             .Where(x => db.GatewayUpstreamClusters.Any(c => c.Id == x.ClusterId && c.DeploymentId == deploymentId))
             .ToListAsync(cancellationToken);
-        var certificates = await db.GatewayCertificates.AsNoTracking()
+        var certificateBindings = await db.GatewayCertificateBindings.AsNoTracking()
             .Where(x => x.DeploymentId == deploymentId).ToListAsync(cancellationToken);
+        var certificateDescriptors = await certificates.FindManyAsync(
+            certificateBindings.Select(x => x.CertificateId).Distinct().ToList(),
+            cancellationToken);
         var consumers = await db.GatewayConsumers.AsNoTracking()
             .Where(x => x.DeploymentId == deploymentId).ToListAsync(cancellationToken);
         var groups = await db.GatewayConsumerGroups.AsNoTracking()
@@ -163,7 +170,7 @@ public sealed class DeploymentBackupService(CardoDbContext db, IClock clock)
                     ["warmUpSeconds"] = x.WarmUpSeconds,
                     ["warmUpMinWeightPercent"] = x.WarmUpMinWeightPercent,
                     ["tlsVerify"] = x.TlsVerify,
-                    ["tlsClientCertId"] = x.TlsClientCertId?.ToString(),
+                    ["tlsClientCertBindingId"] = x.TlsClientCertBindingId?.ToString(),
                     ["tlsCaCerts"] = x.TlsCaCerts,
                 }),
                 ["destinations"] = Array(destinations, x => new JsonObject
@@ -174,25 +181,26 @@ public sealed class DeploymentBackupService(CardoDbContext db, IClock clock)
                     ["weight"] = x.Weight,
                     ["enabled"] = x.Enabled,
                 }),
-                ["certificates"] = Array(certificates, x => new JsonObject
+                ["certificates"] = Array(certificateBindings, x =>
                 {
-                    ["id"] = x.Id.ToString(),
-                    ["name"] = x.Name,
-                    ["usage"] = x.Usage,
-                    ["source"] = x.Source,
-                    ["systemManaged"] = x.SystemManaged,
-                    ["pairs"] = Json(x.Pairs),
-                    ["snis"] = StringArray(x.Snis),
-                    ["sslProtocols"] = StringArray(x.SslProtocols),
-                    ["clientCa"] = x.ClientCa,
-                    ["clientDepth"] = x.ClientDepth,
-                    ["acmeIssuerId"] = x.AcmeIssuerId?.ToString(),
-                    ["acmeDomains"] = StringArray(x.AcmeDomains),
-                    ["autoRenew"] = x.AutoRenew,
-                    ["status"] = x.Status,
-                    ["notBefore"] = x.NotBefore,
-                    ["expiresAt"] = x.ExpiresAt,
-                    ["lastIssuedAt"] = x.LastIssuedAt,
+                    var certificate = certificateDescriptors.GetValueOrDefault(x.CertificateId);
+
+                    return new JsonObject
+                    {
+                        ["id"] = x.Id.ToString(),
+                        ["certificateId"] = x.CertificateId.ToString(),
+                        ["certificateName"] = certificate?.Name,
+                        ["source"] = certificate?.Source,
+                        ["status"] = certificate?.Status,
+                        ["expiresAt"] = certificate?.ExpiresAt,
+                        ["materialVersion"] = x.MaterialVersion,
+                        ["name"] = x.Name,
+                        ["usage"] = x.Usage,
+                        ["snis"] = StringArray(x.Snis),
+                        ["sslProtocols"] = StringArray(x.SslProtocols),
+                        ["clientCa"] = x.ClientCa,
+                        ["clientDepth"] = x.ClientDepth,
+                    };
                 }),
                 ["consumers"] = Array(consumers, x => new JsonObject
                 {

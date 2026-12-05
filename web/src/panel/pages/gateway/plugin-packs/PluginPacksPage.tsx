@@ -96,7 +96,7 @@ export function PluginPacksPage() {
   ];
 
   return (
-    <div className="identity-workspace">
+    <div className="workspace-page">
       <WorkspaceHeading
         title={t("gateway.pluginPacks.title")}
         description={t("gateway.pluginPacks.subtitle")}

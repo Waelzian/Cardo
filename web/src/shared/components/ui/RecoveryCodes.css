@@ -5,22 +5,22 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  background: var(--f-line);
-  border: 1px solid var(--f-line);
-  border-radius: var(--radius-sm);
+  background: var(--c-border);
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius-ctrl);
   overflow: hidden;
 }
 
 .f-recovery-codes li {
-  background: var(--f-panel);
+  background: var(--c-surface);
   padding: 10px 14px;
 }
 
 .f-recovery-codes code {
-  font-family: var(--f-font-mono);
+  font-family: var(--c-font-mono);
   font-size: 13px;
   letter-spacing: 0.14em;
-  color: var(--f-ink);
+  color: var(--c-ink);
   font-variant-numeric: tabular-nums;
 }
 

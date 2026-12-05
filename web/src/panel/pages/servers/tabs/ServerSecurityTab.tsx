@@ -99,7 +99,7 @@ export function ServerSecurityTab({ server }: { server: Server }) {
       </WorkspaceSection>
 
       <WorkspaceSection title={t("servers.security.title")} description={t("servers.security.reissueHint")}>
-        <div className="identity-inline-actions">
+        <div className="workspace-inline-actions">
           <Button variant="secondary" disabled={!canWrite} onClick={() => setEnroll(true)}>
             {t("servers.security.reissue")}
           </Button>

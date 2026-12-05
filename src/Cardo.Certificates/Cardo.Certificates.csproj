@@ -1,0 +1,19 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Cardo.Data\Cardo.Data.csproj" />
+    <ProjectReference Include="..\Cardo.Platform\Cardo.Platform.csproj" />
+    <ProjectReference Include="..\Cardo.Shared\Cardo.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Certes" Version="4.1.0" />
+    <PackageReference Include="AlibabaCloud.SDK.Alidns20150109" Version="4.6.0" />
+    <PackageReference Include="DnsClient" Version="1.8.0" />
+  </ItemGroup>
+
+</Project>

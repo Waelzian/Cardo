@@ -102,7 +102,7 @@ public sealed class GatewayCompiler
 
     private static void DetectCertificateSniConflicts(CompileContext context)
     {
-        var server = context.Input.Certificates
+        var server = context.Input.CertificateBindings
             .Where(x => x.Usage == CertificateUsages.Server)
             .ToList();
 
@@ -175,9 +175,15 @@ public sealed class GatewayCompiler
         IReadOnlyList<GatewayRoute> routes)
     {
         var now = DateTimeOffset.UtcNow;
-        var serverSnis = context.Certificates.Values
-            .Where(x => x.Usage == CertificateUsages.Server)
-            .Where(x => CertificateLifecycle.IsCoverageEligible(x, now))
+        var serverSnis = context.Input.CertificateBindings
+            .Where(x => x.Usage == CertificateUsages.Server
+                        && (x.AppliedMaterialVersion > 0
+                            || x.Status == CertificateBindingStatuses.Applied))
+            .Where(binding => context.Certificates.TryGetValue(binding.CertificateId, out var certificate)
+                              && certificate.ExpiresAt is { } expiresAt
+                              && expiresAt > now
+                              && (certificate.Status is CertificateStatuses.Issued
+                                  or CertificateStatuses.Expiring))
             .SelectMany(x => x.Snis)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();

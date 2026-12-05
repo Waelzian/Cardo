@@ -8,7 +8,7 @@ import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatDateTime, formatUptime, shortDatabaseVersion } from "@/shared/lib/format";
 import { hasPermission } from "@/shared/lib/permissions";
-import { ExternalQuickLink, MetaItem, OverviewRow, OverviewSkeleton, QuickLink, SummaryItem } from "./OverviewParts";
+import { MetaItem, OverviewRow, OverviewSkeleton, SummaryItem } from "./OverviewParts";
 import "./OverviewPage.css";
 
 export function OverviewPage() {
@@ -40,13 +40,13 @@ export function OverviewPage() {
   const activeRatio = total === 0 ? "—" : `${Math.round((active / total) * 100)}%`;
 
   return (
-    <div className="overview-workspace">
+    <div className="workspace-page overview-workspace">
       <WorkspaceHeading
         title={t("overview.title")}
         description={t("overview.subtitle")}
-        actions={!user?.breakGlass && canUsers ? (
-          <Link className="f-button f-button--quiet f-button--small" to="/identity/users">
-            {t("overview.openUsers")}<ArrowUpRight size={16} aria-hidden="true" />
+        actions={!user?.breakGlass && canGateway ? (
+          <Link className="f-button f-button--quiet f-button--small" to="/audit/realtime">
+            {t("nav.realtimeMap")}<ArrowUpRight size={16} aria-hidden="true" />
           </Link>
         ) : null}
       />
@@ -61,44 +61,42 @@ export function OverviewPage() {
         <OverviewSkeleton label={t("common.loading")} />
       ) : (
         <>
-          {!user?.breakGlass ? (
-            <dl className="f-summary">
-              <SummaryItem label={t("overview.users")} value={total} />
-              <SummaryItem label={t("overview.activeUsers")} value={active} />
-              <SummaryItem label={t("overview.groups")} value={identity?.groups ?? 0} />
-              <SummaryItem label={t("overview.clients")} value={identity?.clients ?? 0} />
-            </dl>
-          ) : null}
+          <dl className="f-summary">
+            <SummaryItem label={t("overview.nodesOnline")} value={servers?.onlineServers ?? 0} />
+            <SummaryItem label={t("gateway.environments.summary.deployments")} value={gateway?.deployments ?? 0} />
+            <SummaryItem label={t("gateway.environments.health.healthy")} value={gateway?.healthy ?? 0} />
+            <SummaryItem label={t("gateway.drift.status.open")} value={gateway?.pendingDrift ?? 0} />
+          </dl>
 
           <div className="overview-grid">
             {!user?.breakGlass ? (
-            <WorkspaceSection title={t("overview.identity")} description={t("overview.identityHint")}>
-              <div className="overview-rows">
-                <OverviewRow label={t("overview.users")} value={total} to={canUsers ? "/identity/users" : undefined} />
-                <OverviewRow label={t("overview.activeUsers")} value={active} suffix={activeRatio} />
-                <OverviewRow
-                  label={t("overview.groups")}
-                  value={identity?.groups ?? 0}
-                  to={hasPermission(user, "groups.read") ? "/identity/groups" : undefined}
-                />
-                <OverviewRow
-                  label={t("overview.clients")}
-                  value={identity?.clients ?? 0}
-                  to={canClients ? "/identity/clients" : undefined}
-                />
-                <OverviewRow
-                  label={t("overview.resources")}
-                  value={identity?.resources ?? 0}
-                  to={hasPermission(user, "resources.read") ? "/identity/resources" : undefined}
-                />
-              </div>
-            </WorkspaceSection>
+              <WorkspaceSection title={t("overview.identity")} description={t("overview.identityHint")}>
+                <div className="overview-rows">
+                  <OverviewRow label={t("overview.users")} value={total} to={canUsers ? "/identity/users" : undefined} />
+                  <OverviewRow label={t("overview.activeUsers")} value={active} suffix={activeRatio} />
+                  <OverviewRow
+                    label={t("overview.groups")}
+                    value={identity?.groups ?? 0}
+                    to={hasPermission(user, "groups.read") ? "/identity/groups" : undefined}
+                  />
+                  <OverviewRow
+                    label={t("overview.clients")}
+                    value={identity?.clients ?? 0}
+                    to={canClients ? "/identity/clients" : undefined}
+                  />
+                  <OverviewRow
+                    label={t("overview.resources")}
+                    value={identity?.resources ?? 0}
+                    to={hasPermission(user, "resources.read") ? "/identity/resources" : undefined}
+                  />
+                </div>
+              </WorkspaceSection>
             ) : null}
 
             {canServers ? (
-              <WorkspaceSection title={t("nav.servers")} description={t("overview.serversHint")}>
+              <WorkspaceSection title={t("nav.nodes")} description={t("overview.serversHint")}>
                 <div className="overview-rows">
-                  <OverviewRow label={t("servers.summary.total")} value={servers?.totalServers ?? 0} to="/servers" />
+                  <OverviewRow label={t("servers.summary.total")} value={servers?.totalServers ?? 0} to="/nodes" />
                   <OverviewRow label={t("servers.summary.online")} value={servers?.onlineServers ?? 0} />
                   <OverviewRow label={t("servers.summary.offline")} value={servers?.offlineServers ?? 0} />
                   <OverviewRow
@@ -107,7 +105,7 @@ export function OverviewPage() {
                   />
                 </div>
                 <div className="overview-section-foot">
-                  <Link className="f-button f-button--quiet f-button--small" to="/servers">
+                  <Link className="f-button f-button--quiet f-button--small" to="/nodes">
                     {t("overview.openServers")}<ArrowUpRight size={16} aria-hidden="true" />
                   </Link>
                 </div>
@@ -157,42 +155,12 @@ export function OverviewPage() {
               </dl>
               {canSettings ? (
                 <div className="overview-section-foot">
-                  <Link className="f-button f-button--quiet f-button--small" to="/platform/settings">
+                  <Link className="f-button f-button--quiet f-button--small" to="/settings">
                     {t("overview.openSettings")}<ArrowUpRight size={16} aria-hidden="true" />
                   </Link>
                 </div>
               ) : null}
             </WorkspaceSection>
-
-            <WorkspaceSection title={t("overview.quickLinks")}>
-              <nav className="overview-links" aria-label={t("overview.quickLinks")}>
-                {canGateway ? <QuickLink to="/gateway/environments" label={t("nav.gatewayEnvironments")} /> : null}
-                {canGateway ? <QuickLink to="/gateway/releases" label={t("nav.gatewayReleases")} /> : null}
-                {canServers ? <QuickLink to="/servers" label={t("nav.servers")} /> : null}
-                {!user?.breakGlass && canUsers ? <QuickLink to="/identity/users" label={t("nav.users")} /> : null}
-                {!user?.breakGlass && hasPermission(user, "groups.read") ? <QuickLink to="/identity/groups" label={t("nav.groups")} /> : null}
-                {!user?.breakGlass && hasPermission(user, "roles.read") ? <QuickLink to="/identity/roles" label={t("nav.roles")} /> : null}
-                {!user?.breakGlass && canClients ? <QuickLink to="/identity/clients" label={t("nav.clients")} /> : null}
-                {!user?.breakGlass && hasPermission(user, "resources.read") ? (
-                  <QuickLink to="/identity/resources" label={t("nav.resources")} />
-                ) : null}
-                {!user?.breakGlass && hasPermission(user, "signing_keys.read") ? (
-                  <QuickLink to="/identity/signing-keys" label={t("nav.keys")} />
-                ) : null}
-                {canSettings ? <QuickLink to="/platform/settings" label={t("nav.platformSettings")} /> : null}
-              </nav>
-            </WorkspaceSection>
-
-            {!user?.breakGlass ? (
-            <WorkspaceSection title={t("nav.account")} description={user?.userName}>
-              <nav className="overview-links" aria-label={t("nav.account")}>
-                <ExternalQuickLink href={`${user?.idpIssuer}/account/profile`} label={t("nav.accountProfile")} />
-                <ExternalQuickLink href={`${user?.idpIssuer}/account/security`} label={t("nav.accountSecurity")} />
-                <ExternalQuickLink href={`${user?.idpIssuer}/account/sessions`} label={t("nav.accountSessions")} />
-                <ExternalQuickLink href={`${user?.idpIssuer}/account/authorizations`} label={t("nav.accountAuthorizations")} />
-              </nav>
-            </WorkspaceSection>
-            ) : null}
           </div>
         </>
       )}

@@ -1,4 +1,6 @@
-﻿using Cardo.Data;
+﻿using Cardo.Certificates.Abstractions;
+using Cardo.Certificates.Models;
+using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Compilation;
 using Cardo.GatewayControl.Contracts;
@@ -24,6 +26,7 @@ public sealed class RouteService(
     PluginSecretService pluginSecrets,
     PluginPolicyService pluginPolicies,
     IResourceCatalog catalog,
+    ICertificateQuery certificates,
     AuditEventWriter audit,
     IClock clock,
     ILogger<RouteService> logger)
@@ -298,14 +301,21 @@ public sealed class RouteService(
         Guid deploymentId,
         CancellationToken cancellationToken)
     {
-        var certificates = await db.GatewayCertificates
+        var bindings = await db.GatewayCertificateBindings
             .Where(x => x.DeploymentId == deploymentId && x.Usage == CertificateUsages.Server)
             .ToListAsync(cancellationToken);
 
+        var descriptors = await certificates.FindManyAsync(
+            bindings.Select(x => x.CertificateId).Distinct().ToList(),
+            cancellationToken);
+
         var now = clock.UtcNow;
 
-        return certificates
-            .Where(x => CertificateLifecycle.IsCoverageEligible(x, now))
+        return bindings
+            .Where(x => x.AppliedMaterialVersion > 0 || x.Status == CertificateBindingStatuses.Applied)
+            .Where(x => descriptors.TryGetValue(x.CertificateId, out var certificate)
+                        && (certificate.Status is CertificateStatuses.Issued or CertificateStatuses.Expiring)
+                        && (certificate.ExpiresAt is null || certificate.ExpiresAt > now))
             .SelectMany(x => x.Snis)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();

@@ -128,7 +128,7 @@ export function RegistryPage() {
   const selected = detail.data ?? null;
 
   return (
-    <div className="identity-workspace" ref={pane} tabIndex={-1}>
+    <div className="workspace-page" ref={pane} tabIndex={-1}>
       {view.kind === "detail" ? (
         detail.isError ? (
           <div className="f-load-error" role="alert">

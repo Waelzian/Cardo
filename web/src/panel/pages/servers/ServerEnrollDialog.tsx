@@ -72,7 +72,7 @@ export function ServerEnrollDialog({ server, onClose }: {
             <div className="f-field__label-row">
               <span className="f-field__label">{t("servers.enroll.token")}</span>
             </div>
-            <div className="identity-tags">
+            <div className="workspace-tags">
               <code className="servers-mono">{token.token}</code>
               <CopyButton value={token.token} />
             </div>

@@ -3,11 +3,13 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Cardo.Apps;
+using Cardo.Certificates;
 using Cardo.ControlPanel;
 using Cardo.Data;
 using Cardo.GatewayControl;
 using Cardo.Host.Infrastructure;
 using Cardo.Host.PanelAuth;
+using Cardo.Observability;
 using Cardo.Platform;
 using Cardo.Platform.Http;
 using Cardo.Platform.Security;
@@ -90,9 +92,11 @@ builder.WebHost.ConfigureKestrel(options =>
 builder.Services.AddPlatform();
 builder.Services.AddPanelAuth(builder.Configuration);
 builder.Services.AddControlPanel();
+builder.Services.AddCertificates();
 builder.Services.AddGatewayControl(builder.Configuration);
 builder.Services.AddServerControl(builder.Configuration);
 builder.Services.AddApps(builder.Configuration);
+builder.Services.AddObservability(builder.Configuration);
 
 builder.Services.AddCors();
 
@@ -228,9 +232,11 @@ app.MapPanelAuthEndpoints();
 app.MapControlSetupEndpoints();
 app.MapIdentityProxyEndpoints();
 app.MapControlPanelEndpoints();
+app.MapCertificatesEndpoints();
 app.MapGatewayControlEndpoints();
 app.MapServerControlEndpoints();
 app.MapAppEndpoints();
+app.MapObservabilityEndpoints();
 app.MapGrpcService<AgentControlGrpcService>();
 
 // 未匹配的 API 路径返回 JSON 404，避免后续前端静态文件把 /api 请求渲染成页面。

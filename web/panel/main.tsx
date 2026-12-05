@@ -10,6 +10,7 @@ import { PanelSessionProvider } from "@/panel/hooks/panelSession";
 import { ToastProvider } from "@/shared/components/ui/Toast";
 import { StepUpProvider } from "@/shared/hooks/useStepUp";
 import { I18nProvider } from "@/shared/i18n/I18nProvider";
+import { initTheme } from "@/shared/theme/theme";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -19,6 +20,8 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+initTheme();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

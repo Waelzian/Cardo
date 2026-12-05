@@ -26,7 +26,7 @@ export function AppDeployWizardPage() {
     enabled: Boolean(id),
   });
 
-  if (detail.isLoading) return <div className="identity-workspace"><DetailSkeleton label="…" /></div>;
+  if (detail.isLoading) return <div className="workspace-page"><DetailSkeleton label="…" /></div>;
   if (!detail.data) return null;
 
   return <DeployWizard detail={detail.data} />;
@@ -44,7 +44,7 @@ function DeployWizard({ detail }: { detail: AppPackageDetail }) {
         : <ReviewPanel wizard={wizard} />;
 
   return (
-    <div className="identity-workspace apps-workspace">
+    <div className="workspace-page apps-workspace">
       <Link className="apps-back" to={`/apps/packages/${detail.summary.id}`}>
         <ArrowLeft size={16} aria-hidden="true" /> {t("apps.detail.back")}
       </Link>

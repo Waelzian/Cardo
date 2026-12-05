@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   ApiError,
   consumerGroupsApi,
@@ -9,8 +10,10 @@ import {
   routesApi,
 } from "@/panel/api";
 import type { GatewayApplication, GatewayRoute, UpstreamCluster } from "@/shared/api/types";
+import { useSession } from "@/panel/hooks/panelSession";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
+import { hasPermission } from "@/shared/lib/permissions";
 import { filterByPosition, unavailableConfigured } from "../shared/plugins/pluginModel";
 import { useDeploymentPlugins } from "../shared/plugins/useDeploymentPlugins";
 import type { RouteSection, RouteSectionKey } from "./form/RouteFormRail";
@@ -42,6 +45,9 @@ export function useRouteForm({
 }) {
   const { t } = useI18n();
   const { notify } = useToast();
+  const navigate = useNavigate();
+  const { user } = useSession();
+  const canPublish = hasPermission(user, "gateway.publish");
   const [state, setState] = useState<RouteFormState>(() => {
     const initial = initialRouteForm(route, {
       applicationId: applications[0]?.id ?? "",
@@ -152,7 +158,10 @@ export function useRouteForm({
         : routesApi.create(deploymentId, payload);
     },
     onSuccess: (saved) => {
-      notify("success", t(route ? "gateway.routes.updated" : "gateway.routes.created"));
+      notify("success", t("gateway.draft.saved"), canPublish ? {
+        label: t("gateway.draft.goPublish"),
+        onClick: () => navigate(`/gateway/releases?dep=${deploymentId}`),
+      } : undefined);
       onSaved(saved);
     },
     onError: (err) => {

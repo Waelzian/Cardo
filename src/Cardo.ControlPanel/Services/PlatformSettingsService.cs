@@ -55,19 +55,21 @@ public sealed class PlatformSettingsService(
             }
         }
 
-        if (request.CertificateAlerts is { } alerts)
+        if (request.PlatformAlerts is { } platformAlerts)
         {
-            var recipients = NormalizeRecipients(alerts.Recipients);
+            var recipients = NormalizeRecipients(platformAlerts.Recipients);
+            var webhook = platformAlerts.WebhookUrl?.Trim();
 
-            if (alerts.Enabled && recipients.Count == 0)
+            if (platformAlerts.Enabled && recipients.Count == 0 && string.IsNullOrWhiteSpace(webhook))
             {
                 throw BusinessErrorException.Invalid(
-                    "certificate_alert_recipients_required",
-                    "启用证书提醒时至少需要一个收件邮箱。");
+                    "platform_alert_channel_required",
+                    "启用平台告警时至少需要一个收件邮箱或 Webhook。");
             }
 
-            values[PlatformSettingKeys.CertificateAlertEnabled] = alerts.Enabled ? "true" : "false";
-            values[PlatformSettingKeys.CertificateAlertRecipients] = string.Join(", ", recipients);
+            values[PlatformSettingKeys.PlatformAlertEnabled] = platformAlerts.Enabled ? "true" : "false";
+            values[PlatformSettingKeys.PlatformAlertRecipients] = string.Join(", ", recipients);
+            values[PlatformSettingKeys.PlatformAlertWebhookUrl] = string.IsNullOrWhiteSpace(webhook) ? null : webhook;
         }
 
         await store.SaveAsync(values, actorId, cancellationToken);
@@ -138,27 +140,36 @@ public sealed class PlatformSettingsService(
             }
         }
 
-        if (request.CertificateAlerts is { } alerts)
+        if (request.PlatformAlerts is { } platformAlerts)
         {
-            var recipients = alerts.Recipients ?? [];
+            var recipients = platformAlerts.Recipients ?? [];
 
-            if (alerts.Enabled && recipients.Count == 0)
+            if (platformAlerts.Enabled
+                && recipients.Count == 0
+                && string.IsNullOrWhiteSpace(platformAlerts.WebhookUrl))
             {
-                errors["certificateAlerts.recipients"] = ["启用证书提醒时至少需要一个收件邮箱。"];
+                errors["platformAlerts"] = ["启用平台告警时至少需要一个收件邮箱或 Webhook。"];
             }
 
             if (recipients.Count > 20)
             {
-                errors["certificateAlerts.recipients"] = ["证书提醒收件人最多 20 个。"];
+                errors["platformAlerts.recipients"] = ["平台告警收件人最多 20 个。"];
             }
 
             foreach (var recipient in recipients)
             {
                 if (!MailAddress.TryCreate(recipient, out _))
                 {
-                    errors["certificateAlerts.recipients"] = [$"证书提醒收件邮箱不合法：{recipient}。"];
+                    errors["platformAlerts.recipients"] = [$"平台告警收件邮箱不合法：{recipient}。"];
                     break;
                 }
+            }
+
+            if (!string.IsNullOrWhiteSpace(platformAlerts.WebhookUrl)
+                && (!Uri.TryCreate(platformAlerts.WebhookUrl.Trim(), UriKind.Absolute, out var webhook)
+                    || webhook.Scheme is not ("http" or "https")))
+            {
+                errors["platformAlerts.webhookUrl"] = ["Webhook 必须是完整的 http/https URL。"];
             }
         }
 
@@ -177,9 +188,10 @@ public sealed class PlatformSettingsService(
                 !string.IsNullOrWhiteSpace(snapshot.Smtp.Password),
                 snapshot.Smtp.From,
                 snapshot.Smtp.UseStartTls),
-            new CertificateAlertSettingsView(
-                snapshot.CertificateAlerts.Enabled,
-                snapshot.CertificateAlerts.Recipients),
+            new PlatformAlertSettingsView(
+                snapshot.PlatformAlerts.Enabled,
+                snapshot.PlatformAlerts.Recipients,
+                snapshot.PlatformAlerts.WebhookUrl),
             snapshot.InitializedAt);
 
     private static IReadOnlyList<string> NormalizeRecipients(IReadOnlyList<string>? values)

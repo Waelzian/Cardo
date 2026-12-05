@@ -28,6 +28,7 @@ public sealed class GatewayDeploymentConfiguration : IEntityTypeConfiguration<Ga
         entity.Property(x => x.CardoAuthVersion).HasMaxLength(50);
         entity.Property(x => x.AdminUrl).HasMaxLength(500).IsRequired();
         entity.Property(x => x.DataPlaneUrl).HasMaxLength(500);
+        entity.Property(x => x.RegionLabel).HasMaxLength(100);
         entity.Property(x => x.ApisixVersion).HasMaxLength(50);
         entity.Property(x => x.PluginInventoryHash).HasMaxLength(64);
         entity.Property(x => x.PluginCatalogHash).HasMaxLength(64);
@@ -35,6 +36,8 @@ public sealed class GatewayDeploymentConfiguration : IEntityTypeConfiguration<Ga
         entity.Property(x => x.LastHealthStatus).HasMaxLength(20).IsRequired();
         entity.Property(x => x.LastHealthError).HasMaxLength(500);
         entity.Property(x => x.IdentityMode).HasMaxLength(20).IsRequired();
+        entity.Property(x => x.AutoReconcileEnabled).HasDefaultValue(false);
+        entity.Property(x => x.AutoReconcileCooldownMinutes).HasDefaultValue(10);
 
         entity.HasIndex(x => new { x.EnvironmentId, x.Name })
             .IsUnique()

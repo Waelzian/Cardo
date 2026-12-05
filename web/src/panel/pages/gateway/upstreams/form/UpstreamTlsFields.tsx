@@ -1,4 +1,4 @@
-import type { GatewayCertificate } from "@/shared/api/types";
+import type { GatewayCertificateBinding } from "@/shared/api/types";
 import { Checkbox, FormField, Select, Textarea } from "@/shared/components/ui/FormControls";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import type { UpstreamFormState } from "./upstreamFormModel";
@@ -6,7 +6,7 @@ import type { UpstreamFormState } from "./upstreamFormModel";
 export function UpstreamTlsFields({ state, patch, clientCertificates, hasExistingCa, clientCertInvalid }: {
   state: UpstreamFormState;
   patch: (value: Partial<UpstreamFormState>) => void;
-  clientCertificates: GatewayCertificate[];
+  clientCertificates: GatewayCertificateBinding[];
   hasExistingCa: boolean;
   clientCertInvalid: boolean;
 }) {
@@ -29,8 +29,8 @@ export function UpstreamTlsFields({ state, patch, clientCertificates, hasExistin
         <FormField id="gateway-cluster-client-cert" label={t("gateway.upstreams.form.clientCert")}
           hint={t("gateway.upstreams.form.clientCertHint")}
           error={clientCertInvalid ? t("gateway.upstreams.form.clientCertInvalid") : undefined}>
-          <Select value={state.tlsClientCertId}
-            onChange={(event) => patch({ tlsClientCertId: event.target.value })}>
+          <Select value={state.tlsClientCertBindingId}
+            onChange={(event) => patch({ tlsClientCertBindingId: event.target.value })}>
             <option value="">—</option>
             {clientCertificates.map((certificate) => (
               <option key={certificate.id} value={certificate.id}>{certificate.name}</option>

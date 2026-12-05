@@ -60,12 +60,12 @@ export function RoleDetailView({ role, permissions, canWrite, onBack, onEdit, on
         </div>
       </dl>
 
-      <section className="identity-subsection" aria-labelledby="role-permissions">
+      <section className="workspace-subsection" aria-labelledby="role-permissions">
         <h2 id="role-permissions">{t("common.permissions")}</h2>
         {role.permissions.length === 0 ? (
           <p>{t("common.none")}</p>
         ) : (
-          <ul className="identity-list">
+          <ul className="workspace-list">
             {role.permissions.map((value) => {
               const key = permissionKey(value);
               const info = permissions.find((item) => item.value === value);

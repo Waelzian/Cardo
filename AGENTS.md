@@ -62,7 +62,8 @@
   - `Infrastructure/`：宿主装配、中间件、校验辅助。
 - **模块依赖单向（重构期）**：
   - `Cardo.IdpHost → Cardo.Identity → Cardo.Platform → Cardo.Data → Cardo.Shared`；IdP 只读写 `IdpDbContext`（`cardo_idp`），不引用 Control Panel、Gateway、Nodes、Apps，不直读控制面库。
-  - `Cardo.Host → ControlPanel / GatewayControl / ServerControl + PanelAuth → Cardo.Platform → Cardo.Data → Cardo.Shared`；控制面只读写 `CardoDbContext`（`cardo`），不直读身份库。
+  - `Cardo.Host → ControlPanel / GatewayControl / ServerControl / Certificates + PanelAuth → Cardo.Platform → Cardo.Data → Cardo.Shared`；控制面只读写 `CardoDbContext`（`cardo`），不直读身份库。
+  - `Cardo.GatewayControl → Cardo.Certificates`：证书中心定义 `ICertificateTarget`/`ICertificateQuery`，网关实现 TLS 绑定与 APISIX 推送；`Cardo.Certificates` 不引用任何业务模块。
   - `Cardo.ControlPanel` 不再引用 `Cardo.Identity`；身份概览、资源目录、身份管理均通过 Host 的 `PanelAuth` 调 IdP 内部/用户 API。
   - `Cardo.IdentityEdge` 已于 Phase 2（2026-12-04）删除；网关 bearer 热路径由 APISIX `cardo-auth` + Redis 映射 + IdP `/api/internal/tokens/resolve` 承担。
   - Phase 1b 起 `web/` 拆为 panel 与 portal 两个入口：面板只调用 Control Plane/BFF；门户只调用 IdP origin，账户页不再留在面板。面板 Step-up 经 BFF 使用首方面板令牌（`cardo.panel`），通行密钥只在 IdP origin 使用。
@@ -74,7 +75,7 @@
 ## 9. 前端设计
 
 - 任何前端界面设计、改版、视觉调整动手前，必须先调用 `impeccable` 技能，按该技能的流程产出设计决策，不得凭默认审美直接写页面。
-- 视觉方向已于 2026-11-29 确认为**「聚焦操作」**；现任实现仍是「黑白极简 + 铰链母题」，迁移中。权威设计系统见根目录 `DESIGN.md`（待新系统评审后重写），页面方向契约见 `.impeccable/surfaces/`；平台重构的界面沿用「聚焦操作」，信息架构按节点/应用商店/部署/网关/身份/审计调整。改版或新视觉方向须重新向项目负责人确认并调用 `impeccable`。
+- 视觉方向已于 2026-12-06 确认为**「瑞士信号（日间默认）+ 精密海图（夜间）」**双极系统；页面标题 18px、标准控件 32px、44px 表格行，信息架构为节点/应用商店/部署/网关/身份/审计。权威设计系统见根目录 `DESIGN.md` 与 [Phase 6 页面细节设计规范](docs/Phase6-页面细节设计规范.md)；旧「聚焦操作」与 `.impeccable/surfaces/` 旧契约仅作迁移对照。改版或新视觉方向须重新向项目负责人确认并调用 `impeccable`。
 - 旧「石英」视觉与旧页面已迁至 `D:\tmp`，不得直接复用。
 - 前端按 feature 分层：面板在 `web/src/panel/{pages,api,hooks,components}/`，门户在 `web/src/portal/{pages,api,hooks,components}/`，跨端复用放 `web/src/shared/`；入口 HTML/TSX 在 `web/panel/` 与 `web/portal/`。单个页面文件不超过约 250 行，复杂表单拆子组件。
 

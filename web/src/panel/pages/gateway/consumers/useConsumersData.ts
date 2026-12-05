@@ -134,7 +134,12 @@ export function useConsumersData({
     onError: (error) => onError(errorMessage(error)),
   });
 
+  const activeList = tab === "consumers" ? consumers : groups;
+
   return {
+    listLoading: activeList.isLoading,
+    listError: activeList.isError,
+    refetchList: () => { void activeList.refetch(); },
     consumerCount: consumerCount.data?.total ?? 0,
     groupCount: groupOptions.data?.total ?? 0,
     groupOptions: groupOptions.data?.items ?? [],

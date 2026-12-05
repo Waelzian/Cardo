@@ -63,11 +63,11 @@ export function ConsumersListView({
         {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
       </dl>
       <FocusTabs items={tabs} value={tab} onChange={onTab} ariaLabel={t("gateway.consumers.title")} />
-      <div className="identity-toolbar">
+      <div className="workspace-toolbar">
         <Input type="search" value={search} placeholder={t("common.search")}
           aria-label={t("common.search")}
           onChange={(event) => onSearch(event.target.value)} />
-        <span className="identity-toolbar-count">
+        <span className="workspace-toolbar-count">
           {total} {t(tab === "consumers" ? "gateway.consumers.title" : "gateway.consumers.groups")}
         </span>
       </div>
@@ -78,7 +78,7 @@ export function ConsumersListView({
           <ConsumerGroupsTable rows={groups} onSelect={onOpenGroup} />
         )}
         {total > pageSize && (
-          <div className="identity-list-foot">
+          <div className="workspace-list-foot">
             <Pagination page={page} pageSize={pageSize} total={total} onPage={onPage} />
           </div>
         )}

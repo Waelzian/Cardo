@@ -12,14 +12,16 @@ import { AppDeploymentDetailPage } from "@/panel/pages/apps/AppDeploymentDetailP
 import { AppDeploymentsPage } from "@/panel/pages/apps/AppDeploymentsPage";
 import { AppPackageDetailPage } from "@/panel/pages/apps/AppPackageDetailPage";
 import { AppStorePage } from "@/panel/pages/apps/AppStorePage";
-import { PlatformSettingsPage } from "@/panel/pages/settings/PlatformSettingsPage";
+import { CertificatesPage } from "@/panel/pages/certificates/CertificatesPage";
+import { SecurityAuditPage } from "@/panel/pages/audit/SecurityAuditPage";
 import { ApplicationsPage } from "@/panel/pages/gateway/applications/ApplicationsPage";
-import { CertificatesPage } from "@/panel/pages/gateway/certificates/CertificatesPage";
+import { CertificateBindingsPage } from "@/panel/pages/gateway/certificate-bindings/CertificateBindingsPage";
 import { ConsumersPage } from "@/panel/pages/gateway/consumers/ConsumersPage";
 import { DriftPage } from "@/panel/pages/gateway/drift/DriftPage";
 import { EnvironmentsPage } from "@/panel/pages/gateway/environments/EnvironmentsPage";
 import { GlobalPluginsPage } from "@/panel/pages/gateway/global-plugins/GlobalPluginsPage";
 import { RegistryPage } from "@/panel/pages/gateway/registry/RegistryPage";
+import { ObservabilityPage } from "@/panel/pages/gateway/observability/ObservabilityPage";
 import { NativeResourcesPage } from "@/panel/pages/gateway/native-resources/NativeResourcesPage";
 import { PluginPacksPage } from "@/panel/pages/gateway/plugin-packs/PluginPacksPage";
 import { ReleasesPage } from "@/panel/pages/gateway/releases/ReleasesPage";
@@ -33,7 +35,6 @@ import { RolesPage } from "@/panel/pages/identity/roles/RolesPage";
 import { ScopesPage } from "@/panel/pages/identity/scopes/ScopesPage";
 import { SettingsPage } from "@/panel/pages/identity/settings/SettingsPage";
 import { UsersPage } from "@/panel/pages/identity/users/UsersPage";
-import { CertificateIssuersPage } from "@/panel/pages/identity/certificate-issuers/CertificateIssuersPage";
 import { AgentUpdateJobPage } from "@/panel/pages/servers/AgentUpdateJobPage";
 import { AgentUpdatesPage } from "@/panel/pages/servers/AgentUpdatesPage";
 import { AlertRulesPage } from "@/panel/pages/servers/AlertRulesPage";
@@ -42,6 +43,8 @@ import { ServerTaskDetailPage } from "@/panel/pages/servers/ServerTaskDetailPage
 import { ServerTasksPage } from "@/panel/pages/servers/ServerTasksPage";
 import { ServersPage } from "@/panel/pages/servers/ServersPage";
 import { OverviewPage } from "@/panel/pages/overview/OverviewPage";
+import { RealtimeMapPage } from "@/panel/pages/realtime/RealtimeMapPage";
+import { PlatformSettingsPage } from "@/panel/pages/settings/PlatformSettingsPage";
 import { SetupPage } from "@/panel/pages/setup/SetupPage";
 import { ForbiddenPage, NotFoundPage } from "@/panel/pages/NotFoundPage";
 import { BootScreen } from "@/shared/components/BootScreen";
@@ -55,7 +58,6 @@ function SessionExpiryBridge() {
 
   useEffect(() => {
     setUnauthorizedHandler((path) => {
-      // 登录/初始化/公开配置的 401 不触发整页跳转。
       if (
         path === "/api/panel/session"
         || path.startsWith("/api/public/")
@@ -119,6 +121,9 @@ function PanelGate() {
     "platform.settings.read",
     "gateway.read",
     "servers.read",
+    "apps.read",
+    "certificates.read",
+    "audit.read",
   ].some((permission) => hasPermission(user, permission));
 
   return allowed ? <AppShell /> : <NoPanelAccessPage />;
@@ -127,6 +132,12 @@ function PanelGate() {
 function Guard({ permission, children }: { permission: string; children: React.ReactNode }) {
   const { user } = useSession();
   return hasPermission(user, permission) ? children : <ForbiddenPage />;
+}
+
+function LegacyRedirect({ from, to, keepQuery = true }: { from: string; to: string; keepQuery?: boolean }) {
+  const { pathname, search } = useLocation();
+  const suffix = pathname.slice(from.length);
+  return <Navigate to={`${to}${suffix}${keepQuery ? search : ""}`} replace />;
 }
 
 export default function App() {
@@ -145,6 +156,70 @@ export default function App() {
               element={
                 <Guard permission="platform.read">
                   <OverviewPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/audit/realtime"
+              element={
+                <Guard permission="gateway.read">
+                  <RealtimeMapPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/nodes"
+              element={
+                <Guard permission="servers.read">
+                  <ServersPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/nodes/agent-updates"
+              element={
+                <Guard permission="servers.read">
+                  <AgentUpdatesPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/nodes/agent-updates/:jobId"
+              element={
+                <Guard permission="servers.read">
+                  <AgentUpdateJobPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/nodes/alerts"
+              element={
+                <Guard permission="servers.read">
+                  <AlertRulesPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/nodes/tasks"
+              element={
+                <Guard permission="servers.read">
+                  <ServerTasksPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/nodes/tasks/:taskId"
+              element={
+                <Guard permission="servers.read">
+                  <ServerTaskDetailPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/nodes/:serverId"
+              element={
+                <Guard permission="servers.read">
+                  <ServerDetailPage />
                 </Guard>
               }
             />
@@ -173,7 +248,7 @@ export default function App() {
               }
             />
             <Route
-              path="/apps/deployments"
+              path="/deployments"
               element={
                 <Guard permission="apps.read">
                   <AppDeploymentsPage />
@@ -181,74 +256,10 @@ export default function App() {
               }
             />
             <Route
-              path="/apps/deployments/:id"
+              path="/deployments/:id"
               element={
                 <Guard permission="apps.read">
                   <AppDeploymentDetailPage />
-                </Guard>
-              }
-            />
-            <Route
-              path="/servers"
-              element={
-                <Guard permission="servers.read">
-                  <ServersPage />
-                </Guard>
-              }
-            />
-            <Route
-              path="/servers/agent-updates"
-              element={
-                <Guard permission="servers.read">
-                  <AgentUpdatesPage />
-                </Guard>
-              }
-            />
-            <Route
-              path="/servers/agent-updates/:jobId"
-              element={
-                <Guard permission="servers.read">
-                  <AgentUpdateJobPage />
-                </Guard>
-              }
-            />
-            <Route
-              path="/servers/alerts"
-              element={
-                <Guard permission="servers.read">
-                  <AlertRulesPage />
-                </Guard>
-              }
-            />
-            <Route
-              path="/servers/tasks"
-              element={
-                <Guard permission="servers.read">
-                  <ServerTasksPage />
-                </Guard>
-              }
-            />
-            <Route
-              path="/servers/tasks/:taskId"
-              element={
-                <Guard permission="servers.read">
-                  <ServerTaskDetailPage />
-                </Guard>
-              }
-            />
-            <Route
-              path="/servers/:serverId"
-              element={
-                <Guard permission="servers.read">
-                  <ServerDetailPage />
-                </Guard>
-              }
-            />
-            <Route
-              path="/identity/users"
-              element={
-                <Guard permission="users.read">
-                  <UsersPage />
                 </Guard>
               }
             />
@@ -295,8 +306,16 @@ export default function App() {
             <Route
               path="/gateway/certificates"
               element={
-                <Guard permission="gateway.read">
+                <Guard permission="certificates.read">
                   <CertificatesPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/gateway/certificate-bindings"
+              element={
+                <Guard permission="gateway.read">
+                  <CertificateBindingsPage />
                 </Guard>
               }
             />
@@ -345,6 +364,14 @@ export default function App() {
               element={
                 <Guard permission="gateway.read">
                   <DriftPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/identity/users"
+              element={
+                <Guard permission="users.read">
+                  <UsersPage />
                 </Guard>
               }
             />
@@ -405,21 +432,47 @@ export default function App() {
               }
             />
             <Route
-              path="/identity/certificate-issuers"
+              path="/audit"
               element={
-                <Guard permission="platform.settings.read">
-                  <CertificateIssuersPage />
+                <Guard permission="audit.read">
+                  <SecurityAuditPage />
                 </Guard>
               }
             />
             <Route
-              path="/platform/settings"
+              path="/audit/observability"
+              element={
+                <Guard permission="platform.read">
+                  <ObservabilityPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/settings"
               element={
                 <Guard permission="platform.settings.read">
                   <PlatformSettingsPage />
                 </Guard>
               }
             />
+
+            <Route path="/servers/*" element={<LegacyRedirect from="/servers" to="/nodes" />} />
+            <Route
+              path="/apps/deployments/*"
+              element={<LegacyRedirect from="/apps/deployments" to="/deployments" />}
+            />
+            <Route path="/realtime" element={<Navigate to="/audit/realtime" replace />} />
+            <Route path="/security-audit" element={<Navigate to="/audit" replace />} />
+            <Route
+              path="/gateway/observability"
+              element={<Navigate to="/audit/observability" replace />}
+            />
+            <Route path="/certificates" element={<Navigate to="/gateway/certificates" replace />} />
+            <Route
+              path="/identity/certificate-issuers"
+              element={<Navigate to="/gateway/certificates?tab=issuers" replace />}
+            />
+            <Route path="/platform/settings" element={<Navigate to="/settings" replace />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>

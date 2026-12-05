@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Cardo.Certificates.Abstractions;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Contracts;
@@ -18,6 +19,7 @@ namespace Cardo.GatewayControl.Services;
 public sealed class DeploymentRestoreService(
     CardoDbContext db,
     DeploymentService deployments,
+    ICertificateQuery certificateQuery,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -264,31 +266,34 @@ public sealed class DeploymentRestoreService(
 
         foreach (var cluster in clusters)
         {
-            if (Text(cluster, "tlsClientCertId") is { } certId && !certificateIds.Contains(certId))
+            if (Text(cluster, "tlsClientCertBindingId") is { } bindingId
+                && !certificateIds.Contains(bindingId))
             {
-                conflicts.Add($"上游集群 {Text(cluster, "name") ?? "?"} 引用了备份中不存在的客户端证书。");
+                conflicts.Add($"上游集群 {Text(cluster, "name") ?? "?"} 引用了备份中不存在的客户端证书绑定。");
             }
         }
 
         var excludedCertificates = new HashSet<string>(StringComparer.Ordinal);
+        var centralCertificateIds = certificates
+            .Select(x => ParseGuid(Text(x, "certificateId")))
+            .Where(x => x != Guid.Empty)
+            .Distinct()
+            .ToList();
+        var existingCertificates = await certificateQuery.FindManyAsync(
+            centralCertificateIds,
+            cancellationToken);
 
         foreach (var certificate in certificates)
         {
-            if (Text(certificate, "source") == CertificateSources.Acme)
-            {
-                var pairs = certificate["pairs"] as JsonArray;
+            var bindingId = Text(certificate, "id") ?? string.Empty;
+            var centralId = ParseGuid(Text(certificate, "certificateId"));
 
-                if (pairs is null || pairs.Count == 0)
-                {
-                    excludedCertificates.Add(Text(certificate, "id") ?? string.Empty);
-                    warnings.Add(
-                        $"ACME 证书 {Text(certificate, "name") ?? "?"} 尚未签发材料，未恢复。");
-                }
-                else
-                {
-                    warnings.Add(
-                        $"ACME 证书 {Text(certificate, "name") ?? "?"} 按手工证书恢复；请重新绑定签发配置。");
-                }
+            if (centralId == Guid.Empty
+                || !existingCertificates.ContainsKey(centralId))
+            {
+                excludedCertificates.Add(bindingId);
+                warnings.Add(
+                    $"证书绑定 {Text(certificate, "name") ?? "?"} 引用的平台证书不存在，未恢复。");
             }
         }
 
@@ -529,36 +534,30 @@ public sealed class DeploymentRestoreService(
         foreach (var row in certificates)
         {
             var oldId = ParseGuid(Text(row, "id"));
-            var id = Guid.CreateVersion7();
-            certificateMap[oldId] = id;
-            var acme = Text(row, "source") == CertificateSources.Acme;
-            var pairs = row["pairs"] as JsonArray;
+            var certificateId = ParseGuid(Text(row, "certificateId"));
 
-            if (acme && (pairs is null || pairs.Count == 0))
+            if (certificateId == Guid.Empty)
             {
                 continue;
             }
 
-            db.GatewayCertificates.Add(new GatewayCertificate
+            var id = Guid.CreateVersion7();
+            certificateMap[oldId] = id;
+
+            db.GatewayCertificateBindings.Add(new GatewayCertificateBinding
             {
                 Id = id,
                 DeploymentId = deploymentId,
+                CertificateId = certificateId,
                 Name = Text(row, "name") ?? "certificate",
                 Usage = Text(row, "usage") ?? CertificateUsages.Server,
-                Source = acme ? CertificateSources.Manual : Text(row, "source") ?? CertificateSources.Manual,
-                SystemManaged = false,
-                Pairs = Raw(row["pairs"]) ?? "[]",
                 Snis = Strings(row, "snis"),
                 SslProtocols = Strings(row, "sslProtocols"),
                 ClientCa = Text(row, "clientCa"),
                 ClientDepth = Int(row, "clientDepth") ?? 1,
-                AcmeIssuerId = null,
-                AcmeDomains = acme ? Strings(row, "acmeDomains") : [],
-                AutoRenew = false,
-                Status = CertificateStatuses.Issued,
-                NotBefore = DateTime(row, "notBefore"),
-                ExpiresAt = DateTime(row, "expiresAt"),
-                LastIssuedAt = DateTime(row, "lastIssuedAt"),
+                MaterialVersion = Int(row, "materialVersion") ?? 1,
+                AppliedMaterialVersion = 0,
+                Status = CertificateBindingStatuses.Pending,
                 CreatedAt = now,
                 UpdatedAt = now,
                 CreatedBy = actorId,
@@ -570,7 +569,7 @@ public sealed class DeploymentRestoreService(
             var oldId = ParseGuid(Text(row, "id"));
             var id = Guid.CreateVersion7();
             clusterMap[oldId] = id;
-            var tlsClientRef = Text(row, "tlsClientCertId");
+            var tlsClientRef = Text(row, "tlsClientCertBindingId");
 
             db.GatewayUpstreamClusters.Add(new GatewayUpstreamCluster
             {
@@ -605,7 +604,7 @@ public sealed class DeploymentRestoreService(
                 WarmUpSeconds = Int(row, "warmUpSeconds") ?? 60,
                 WarmUpMinWeightPercent = Int(row, "warmUpMinWeightPercent") ?? 10,
                 TlsVerify = row["tlsVerify"]?.GetValue<bool>(),
-                TlsClientCertId = tlsClientRef is not null
+                TlsClientCertBindingId = tlsClientRef is not null
                                   && certificateMap.TryGetValue(ParseGuid(tlsClientRef), out var mappedCert)
                     ? mappedCert
                     : null,

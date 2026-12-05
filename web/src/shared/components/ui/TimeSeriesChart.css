@@ -2,12 +2,12 @@
   position: relative;
   inline-size: 100%;
   min-inline-size: 0;
-  border-radius: var(--f-radius);
+  border-radius: var(--c-radius-ctrl);
   cursor: crosshair;
 }
 
 .f-chart:focus-visible {
-  outline: 2px solid var(--f-accent);
+  outline: 2px solid var(--c-accent);
   outline-offset: 2px;
 }
 
@@ -17,14 +17,14 @@
 }
 
 .f-chart__grid {
-  stroke: var(--f-line);
+  stroke: var(--c-border);
   stroke-width: 1;
   shape-rendering: crispEdges;
 }
 
 .f-chart__tick {
-  fill: var(--f-muted);
-  font-family: var(--f-font);
+  fill: var(--c-muted);
+  font-family: var(--c-font-sans);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
@@ -39,17 +39,17 @@
 
 .f-chart__series--accent .f-chart__line,
 .f-chart__dot--accent {
-  stroke: var(--f-accent);
+  stroke: var(--c-accent);
 }
 
-.f-chart__series--ink .f-chart__line,
-.f-chart__dot--ink {
-  stroke: var(--f-ink);
+.f-chart__series--c-ink .f-chart__line,
+.f-chart__dot--c-ink {
+  stroke: var(--c-ink);
 }
 
 .f-chart__series--muted .f-chart__line,
 .f-chart__dot--muted {
-  stroke: var(--f-muted);
+  stroke: var(--c-muted);
 }
 
 .f-chart__line--dashed {
@@ -57,41 +57,41 @@
 }
 
 .f-chart__area {
-  fill: var(--f-accent);
+  fill: var(--c-accent);
   opacity: 0.12;
   stroke: none;
 }
 
-.f-chart__series--ink .f-chart__area {
-  fill: var(--f-ink);
+.f-chart__series--c-ink .f-chart__area {
+  fill: var(--c-ink);
   opacity: 0.08;
 }
 
 .f-chart__series--muted .f-chart__area {
-  fill: var(--f-muted);
+  fill: var(--c-muted);
   opacity: 0.08;
 }
 
 .f-chart__cursor {
-  stroke: var(--f-edge);
+  stroke: var(--c-border-strong);
   stroke-width: 1;
   stroke-dasharray: 3 3;
 }
 
 .f-chart__dot {
-  fill: var(--f-bg);
+  fill: var(--c-canvas);
   stroke-width: 2;
 }
 
 .f-chart__ref {
-  stroke: var(--f-edge);
+  stroke: var(--c-border-strong);
   stroke-width: 1;
   stroke-dasharray: 2 4;
 }
 
 .f-chart__ref-label {
-  fill: var(--f-muted);
-  font-family: var(--f-font);
+  fill: var(--c-muted);
+  font-family: var(--c-font-sans);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
@@ -104,19 +104,19 @@
   gap: 3px;
   min-inline-size: 9.5rem;
   padding: 8px 10px;
-  border: 1px solid var(--f-edge);
-  border-radius: var(--f-radius);
-  background: var(--f-panel);
-  color: var(--f-ink);
-  box-shadow: var(--f-shadow-overlay);
-  font-size: var(--f-text-caption);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--c-radius-ctrl);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  box-shadow: var(--c-shadow-overlay);
+  font-size: var(--c-text-xs);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   transform: translateX(-50%);
 }
 
 .f-chart__tip-time {
-  color: var(--f-muted);
+  color: var(--c-muted);
 }
 
 .f-chart__tip-row {
@@ -128,23 +128,23 @@
 }
 
 .f-chart__tip-row b {
-  font-weight: var(--f-weight-medium);
+  font-weight: var(--c-weight-medium);
 }
 
 .f-chart__swatch {
-  --swatch: var(--f-accent);
+  --swatch: var(--c-accent);
   display: inline-block;
   inline-size: 10px;
   block-size: 2px;
   background: var(--swatch);
 }
 
-.f-chart__swatch--ink {
-  --swatch: var(--f-ink);
+.f-chart__swatch--c-ink {
+  --swatch: var(--c-ink);
 }
 
 .f-chart__swatch--muted {
-  --swatch: var(--f-muted);
+  --swatch: var(--c-muted);
 }
 
 .f-chart__swatch--dash {

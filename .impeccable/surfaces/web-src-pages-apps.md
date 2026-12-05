@@ -4,6 +4,8 @@ slug: "web-src-pages-apps"
 primary_target: "web/src/panel/pages/apps"
 related_targets: ["web/src/panel/components/shell/Rail.tsx", "web/src/panel/App.tsx", "web/src/panel/pages/servers/ServerDetailPage.tsx"]
 ---
+> 2026-12-06 方向已替换：Phase 6 采用「瑞士信号（日间默认）+ 精密海图（夜间）」，本文件仅作迁移对照；现行页面规范见 [docs/Phase6-页面细节设计规范.md](../../docs/Phase6-页面细节设计规范.md)。
+
 
 # Phase 4 方向契约 — 应用商店与应用部署
 

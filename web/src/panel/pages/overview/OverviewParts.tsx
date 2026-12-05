@@ -1,4 +1,3 @@
-import { ArrowUpRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
@@ -69,22 +68,5 @@ export function MetaItem({ label, value }: { label: string; value: ReactNode }) 
       <dt>{label}</dt>
       <dd>{value}</dd>
     </div>
-  );
-}
-
-export function QuickLink({ to, label }: { to: string; label: string }) {
-  return (
-    <Link className="overview-chip" to={to}>
-      {label}<ArrowUpRight size={14} aria-hidden="true" />
-    </Link>
-  );
-}
-
-/** 账户页在 IdP origin，面板内只能用顶层外链。 */
-export function ExternalQuickLink({ href, label }: { href: string; label: string }) {
-  return (
-    <a className="overview-chip" href={href}>
-      {label}<ArrowUpRight size={14} aria-hidden="true" />
-    </a>
   );
 }

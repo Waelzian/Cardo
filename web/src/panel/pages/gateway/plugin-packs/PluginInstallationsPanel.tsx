@@ -124,7 +124,7 @@ export function PluginInstallationsPanel({ deploymentId, canWrite }: {
       key: "actions",
       label: "",
       cell: (item) => canWrite ? (
-        <span className="identity-inline-actions">
+        <span className="workspace-inline-actions">
           {item.status === "installed" ? (
             <>
               <Button size="small" variant="secondary" disabled={action.isPending}
@@ -163,7 +163,7 @@ export function PluginInstallationsPanel({ deploymentId, canWrite }: {
 
   return (
     <div>
-      <div className="identity-toolbar">
+      <div className="workspace-toolbar">
         <Button size="small" variant="secondary" busy={toggle.isPending} disabled={settings.isLoading}
           onClick={() => toggle.mutate(!enabled)}>
           {enabled

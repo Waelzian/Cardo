@@ -143,7 +143,7 @@ export function PluginMetadataEditor({
       </div>
 
       {pluginError ? (
-        <p className="f-notice f-notice--danger" role="alert" style={{ marginBlockEnd: "var(--f-space-4)" }}>
+        <p className="f-notice f-notice--danger" role="alert" style={{ marginBlockEnd: "var(--c-space-4)" }}>
           {pluginError}
         </p>
       ) : null}

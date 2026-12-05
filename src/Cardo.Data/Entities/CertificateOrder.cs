@@ -52,8 +52,6 @@ public sealed class CertificateOrder
 
     public Guid CertificateId { get; set; }
 
-    public Guid DeploymentId { get; set; }
-
     /// <summary>本次订单是续期还是首次签发，用于审计动作。</summary>
     public bool Renewal { get; set; }
 
@@ -85,22 +83,5 @@ public sealed class CertificateOrder
 
     public DateTimeOffset? CompletedAt { get; set; }
 
-    public GatewayCertificate? Certificate { get; set; }
-}
-
-/// <summary>
-/// 证书提醒去重状态。独立于证书行保存，避免后台提醒更新改变证书的并发版本。
-/// </summary>
-public sealed class CertificateAlertState
-{
-    public Guid CertificateId { get; set; }
-
-    /// <summary>最近一次提醒时证书的有效状态。</summary>
-    public string AlertedStatus { get; set; } = string.Empty;
-
-    public DateTimeOffset AlertedAt { get; set; }
-
-    public DateTimeOffset UpdatedAt { get; set; }
-
-    public GatewayCertificate? Certificate { get; set; }
+    public Certificate? Certificate { get; set; }
 }

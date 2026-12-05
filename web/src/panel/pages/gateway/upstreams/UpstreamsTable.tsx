@@ -22,8 +22,8 @@ export function UpstreamsTable({ rows, onSelect }: {
       label: t("gateway.upstreams.table.name"),
       rowHeader: true,
       cell: (cluster) => (
-        <div className="identity-record">
-          <button type="button" className="identity-record-link" onClick={() => onSelect(cluster.id)}>
+        <div className="workspace-record">
+          <button type="button" className="workspace-record-link" onClick={() => onSelect(cluster.id)}>
             {cluster.name}<ChevronRight size={16} aria-hidden="true" />
           </button>
           <small className="mono">{cluster.scheme} · {labels.lbType(cluster.lbType)}</small>

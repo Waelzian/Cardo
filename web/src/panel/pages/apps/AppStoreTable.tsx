@@ -22,8 +22,8 @@ export function AppStoreTable({ rows, onOpen }: {
       label: t("apps.table.name"),
       rowHeader: true,
       cell: (row) => (
-        <div className="identity-record">
-          <button type="button" className="identity-record-link" onClick={() => onOpen(row.id)}>
+        <div className="workspace-record">
+          <button type="button" className="workspace-record-link" onClick={() => onOpen(row.id)}>
             {row.name}
             <ChevronRight size={16} aria-hidden="true" />
           </button>

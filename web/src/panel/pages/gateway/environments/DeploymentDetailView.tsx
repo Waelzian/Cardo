@@ -173,7 +173,7 @@ export function DeploymentDetailView({
       ) : null}
 
       <WorkspaceSection title={t("gateway.releases.title")}>
-        <ul className="identity-list">
+        <ul className="workspace-list">
           <li><span>{t("gateway.environments.appliedRelease")}</span><b>{release.label}</b></li>
           <li><span>{t("gateway.applications.title")}</span><b>{deployment.applicationCount}</b></li>
           <li><span>{t("gateway.upstreams.title")}</span><b>{deployment.clusterCount}</b></li>

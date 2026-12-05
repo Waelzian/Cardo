@@ -36,7 +36,7 @@ export function DeploymentTools({ deploymentId, canWrite }: {
 
   return (
     <>
-      <div className="identity-detail-actions">
+      <div className="workspace-detail-actions">
         <Button size="small" variant="secondary" onClick={() => setResourcesOpen(true)}>
           {t("gateway.resources.open")}
         </Button>

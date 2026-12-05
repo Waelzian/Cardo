@@ -46,7 +46,7 @@ export function SettingsPage() {
   ];
 
   return (
-    <div className="identity-workspace">
+    <div className="workspace-page">
       <WorkspaceHeading title={t("settings.identityTitle")} description={t("settings.identitySubtitle")} />
       <FocusTabs items={tabs} value={tab} onChange={setTab} ariaLabel={t("settings.identityTitle")} />
 

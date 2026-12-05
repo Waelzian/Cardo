@@ -1,29 +1,29 @@
 .panel-login-actions {
   display: grid;
-  margin-block-start: var(--f-space-8);
+  margin-block-start: var(--c-space-8);
 }
 
 .panel-login-breakglass {
-  margin-block-start: var(--f-space-8);
-  border-block-start: 1px solid var(--f-line);
-  padding-block-start: var(--f-space-4);
-  color: var(--f-muted);
+  margin-block-start: var(--c-space-8);
+  border-block-start: 1px solid var(--c-border);
+  padding-block-start: var(--c-space-4);
+  color: var(--c-muted);
 }
 
 .panel-login-breakglass > summary {
   display: flex;
   align-items: center;
-  min-block-size: var(--f-control);
-  color: var(--f-ink);
+  min-block-size: var(--c-control);
+  color: var(--c-ink);
   cursor: pointer;
-  font-size: var(--f-text-dense);
+  font-size: var(--c-text-sm);
 }
 
 .panel-login-breakglass > summary:focus-visible {
-  outline: 2px solid var(--f-accent);
+  outline: 2px solid var(--c-accent);
   outline-offset: 2px;
 }
 
 .panel-login-breakglass .f-stack {
-  margin-block-start: var(--f-space-4);
+  margin-block-start: var(--c-space-4);
 }

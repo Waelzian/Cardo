@@ -57,7 +57,7 @@ export function UserDetailView({
       />
 
       {canWrite || canSessions ? (
-        <div className="identity-detail-actions">
+        <div className="workspace-detail-actions">
           {canWrite && user.status === "pending" ? (
             <Button size="small" variant="quiet" onClick={onResendInvitation}>{t("users.resendInvitation")}</Button>
           ) : null}
@@ -120,9 +120,9 @@ export function UserDetailView({
         </div>
       </dl>
 
-      <section className="identity-subsection" aria-labelledby="user-refs">
+      <section className="workspace-subsection" aria-labelledby="user-refs">
         <h2 id="user-refs">{t("users.seeAlso")}</h2>
-        <ul className="identity-list">
+        <ul className="workspace-list">
           <li><span>{t("users.roles")}</span><b>{user.roles.length}</b></li>
           <li><span>{t("users.groups")}</span><b>{user.groups.length}</b></li>
           <li><span>{t("account.passkeys")}</span><b>{user.passkeyCount}</b></li>

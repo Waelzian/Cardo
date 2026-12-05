@@ -83,7 +83,7 @@ export function PluginAgentsPanel({ deploymentId, canWrite }: {
 
   return (
     <div>
-      <div className="identity-toolbar">
+      <div className="workspace-toolbar">
         {canWrite ? (
           <Button size="small" variant="primary" onClick={() => setEnrollOpen(true)}>
             <KeyRound size={16} aria-hidden="true" />{t("gateway.pluginPacks.enrollAgent")}

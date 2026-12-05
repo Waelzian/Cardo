@@ -102,7 +102,7 @@ export function CredentialsDialog({ consumer, canWrite, onClose }: {
           <div className="f-notice" role="status">
             <b>{t("gateway.consumers.plaintextOnce")}</b>
             {Object.entries(created.secrets).map(([field, value]) => (
-              <div key={field} className="identity-inline-actions">
+              <div key={field} className="workspace-inline-actions">
                 <small className="mono">{field}</small>
                 <code className="f-code-block">{value}</code>
                 <CopyButton value={value} />
@@ -172,7 +172,7 @@ export function CredentialsDialog({ consumer, canWrite, onClose }: {
         ) : (credentials.data ?? []).length === 0 ? (
           <p>{t("gateway.consumers.credentialsEmpty")}</p>
         ) : (
-          <ul className="identity-list">
+          <ul className="workspace-list">
             {(credentials.data ?? []).map((credential) => {
               const expired = credential.expiresAt !== null
                 && new Date(credential.expiresAt).getTime() <= Date.now();
@@ -187,7 +187,7 @@ export function CredentialsDialog({ consumer, canWrite, onClose }: {
                     </b>
                     <small>{credential.name ?? t("common.none")}</small>
                   </span>
-                  <span className="identity-inline-actions">
+                  <span className="workspace-inline-actions">
                     <small>{formatDateTime(credential.expiresAt, lang)}</small>
                     <StatusBadge tone={revoked || expired ? "neutral" : "success"}>
                       {revoked

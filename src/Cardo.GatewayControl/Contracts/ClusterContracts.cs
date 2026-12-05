@@ -48,7 +48,7 @@ public sealed record ClusterResponse(
     int WarmUpSeconds,
     int WarmUpMinWeightPercent,
     bool? TlsVerify,
-    Guid? TlsClientCertId,
+    Guid? TlsClientCertBindingId,
     string? TlsClientCertName,
     bool HasTlsCaCerts,
     int RouteCount,
@@ -92,7 +92,7 @@ public sealed record ClusterUpsertRequest(
     int WarmUpSeconds,
     int WarmUpMinWeightPercent,
     bool? TlsVerify,
-    Guid? TlsClientCertId,
+    Guid? TlsClientCertBindingId,
     string? TlsCaCerts);
 
 public sealed record UpdateClusterRequest(

@@ -3,7 +3,7 @@ import type { GatewayConsumer, GatewayConsumerGroup } from "@/shared/api/types";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
-import { DetailSkeleton, SummarySkeleton } from "@/shared/components/ui/Feedback";
+import { DetailSkeleton, SummarySkeleton, TableSkeleton } from "@/shared/components/ui/Feedback";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
 import { useDeploymentScope } from "@/panel/hooks/deploymentScope";
@@ -91,7 +91,7 @@ export function ConsumersPage() {
 
   if (!scope.depId) {
     return (
-      <div className="identity-workspace">
+      <div className="workspace-page">
         <WorkspaceHeading title={t("gateway.consumers.title")} description={t("gateway.consumers.subtitle")} />
         {scope.loading ? <SummarySkeleton label={t("common.loading")} cells={2} /> : <GatewayScopeEmpty />}
       </div>
@@ -113,7 +113,7 @@ export function ConsumersPage() {
   ];
 
   return (
-    <div className="identity-workspace" ref={pane} tabIndex={-1}>
+    <div className="workspace-page" ref={pane} tabIndex={-1}>
       {view.kind === "detail" ? (
         tab === "consumers" ? (
           data.consumerDetail.isError ? (
@@ -147,6 +147,14 @@ export function ConsumersPage() {
             onDelete={() => setConfirm({ kind: "group", group: data.groupDetail.data! })}
           />
         ) : <DetailSkeleton label={t("common.loading")} />
+      ) : data.listLoading ? (
+        <TableSkeleton label={t("common.loading")} columns={5} />
+      ) : data.listError ? (
+        <div className="f-load-error" role="alert">
+          <h2>{t("gateway.consumers.loadError")}</h2>
+          <p>{t("common.loadFailed")}</p>
+          <Button size="small" onClick={data.refetchList}>{t("common.retry")}</Button>
+        </div>
       ) : (
         <ConsumersListView
           canWrite={canWrite}

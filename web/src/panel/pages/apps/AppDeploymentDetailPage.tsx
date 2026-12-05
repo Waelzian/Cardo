@@ -69,7 +69,7 @@ export function AppDeploymentDetailPage() {
     onError: (err) => notify("error", errorMessage(err)),
   });
 
-  if (detail.isLoading) return <div className="identity-workspace"><DetailSkeleton label={t("common.loading")} /></div>;
+  if (detail.isLoading) return <div className="workspace-page"><DetailSkeleton label={t("common.loading")} /></div>;
   if (!detail.data) return null;
 
   const { summary } = detail.data;
@@ -78,8 +78,8 @@ export function AppDeploymentDetailPage() {
   const hasApplied = summary.appliedRevisionNumber !== null;
 
   return (
-    <div className="identity-workspace apps-workspace">
-      <Link className="apps-back" to="/apps/deployments">
+    <div className="workspace-page apps-workspace">
+      <Link className="apps-back" to="/deployments">
         <ArrowLeft size={16} aria-hidden="true" /> {t("apps.deployments.detail.back")}
       </Link>
 
@@ -94,7 +94,7 @@ export function AppDeploymentDetailPage() {
         </div>
       </header>
 
-      <div className="identity-toolbar apps-toolbar">
+      <div className="workspace-toolbar apps-toolbar">
         <Button variant="quiet" size="small" busy={check.isPending} onClick={() => check.mutate()}>
           {t("apps.deployments.detail.check")}
         </Button>

@@ -1,6 +1,7 @@
 ﻿using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
+using Cardo.Certificates.Abstractions;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Apisix;
 using Cardo.Shared;
@@ -13,12 +14,14 @@ public sealed record GatewayCompileInput(
     string IdentityMode,
     bool UnsafePluginsEnabled,
     CardoAuthOptions CardoAuth,
+    GatewayLogOptions LogPipeline,
     IReadOnlyList<GatewayApplication> Applications,
     IReadOnlyList<GatewayRoute> Routes,
     IReadOnlyList<GatewayRouteConsumerBinding> Bindings,
     IReadOnlyList<GatewayUpstreamCluster> Clusters,
-    IReadOnlyList<GatewayCertificate> Certificates,
-    IReadOnlyDictionary<Guid, IReadOnlyList<CertificatePair>> CertificatePairs,
+    IReadOnlyList<GatewayCertificateBinding> CertificateBindings,
+    IReadOnlyDictionary<Guid, CertificateDescriptor> Certificates,
+    IReadOnlyDictionary<Guid, IReadOnlyList<CertificatePairMaterial>> CertificateMaterials,
     IReadOnlyList<GatewayConsumer> Consumers,
     IReadOnlyList<GatewayConsumerGroup> ConsumerGroups,
     IReadOnlyList<GatewayConsumerCredential> Credentials,

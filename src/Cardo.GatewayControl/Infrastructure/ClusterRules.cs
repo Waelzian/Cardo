@@ -217,7 +217,7 @@ public static class ClusterRules
             request.WarmUpSeconds,
             request.WarmUpMinWeightPercent,
             request.TlsVerify,
-            request.TlsClientCertId,
+            request.TlsClientCertBindingId,
             ca);
     }
 
@@ -286,5 +286,5 @@ public sealed record ClusterValues(
     int WarmUpSeconds,
     int WarmUpMinWeightPercent,
     bool? TlsVerify,
-    Guid? TlsClientCertId,
+    Guid? TlsClientCertBindingId,
     string? TlsCaCerts);

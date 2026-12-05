@@ -31,7 +31,7 @@ export function PluginPacksTable({ rows, canWrite, onVersions, onEdit, onDelete 
       label: t("gateway.pluginPacks.name"),
       rowHeader: true,
       cell: (pack) => (
-        <div className="identity-record">
+        <div className="workspace-record">
           <b>{pack.displayName}</b>
           <small className="mono">{pack.name}</small>
         </div>
@@ -57,7 +57,7 @@ export function PluginPacksTable({ rows, canWrite, onVersions, onEdit, onDelete 
       key: "actions",
       label: "",
       cell: (pack) => (
-        <span className="identity-inline-actions">
+        <span className="workspace-inline-actions">
           <Button size="small" variant="secondary" onClick={() => onVersions(pack)}>
             {t("gateway.pluginPacks.versions")}
           </Button>

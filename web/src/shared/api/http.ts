@@ -299,7 +299,7 @@ export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "操作失败，请重试。";
 }
 
-export function queryString(values: Record<string, string | number | boolean | null | undefined>): string {
+export function queryString(values: Record<string, unknown>): string {
   const params = new URLSearchParams();
 
   for (const [key, value] of Object.entries(values)) {

@@ -18,7 +18,7 @@ export function OtpSetup({ secret, otpAuthUri }: Props) {
     QRCode.toDataURL(otpAuthUri, {
       margin: 0,
       width: 304,
-      color: { dark: "#f4f5f7", light: "#101216" },
+      color: { dark: "#0f141c", light: "#ffffff" },
     })
       .then((url) => {
         if (active) {

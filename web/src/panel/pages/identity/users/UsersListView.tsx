@@ -71,7 +71,7 @@ export function UsersListView({
           onRetry={onRetry}
         />
         {total > pageSize && (
-          <div className="identity-list-foot">
+          <div className="workspace-list-foot">
             <Pagination page={page} pageSize={pageSize} total={total} onPage={onPage} />
           </div>
         )}

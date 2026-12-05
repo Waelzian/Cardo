@@ -47,8 +47,8 @@ export function GroupsTable({ rows, loading, error, onRetry, onSelect, onCreate 
       label: t("common.name"),
       rowHeader: true,
       cell: (group) => (
-        <div className="identity-record">
-          <button type="button" className="identity-record-link" onClick={() => onSelect(group.id)}>
+        <div className="workspace-record">
+          <button type="button" className="workspace-record-link" onClick={() => onSelect(group.id)}>
             {group.name}<ChevronRight size={16} aria-hidden="true" />
           </button>
           <small>{group.description || "—"}</small>

@@ -58,12 +58,12 @@ export function ResourceDetailView({ resource, canWrite, onBack, onEdit, onCreat
         <div><dt>{t("common.id")}</dt><dd className="mono">{summary.id}</dd></div>
       </dl>
 
-      <section className="identity-subsection" aria-labelledby="resource-scopes">
+      <section className="workspace-subsection" aria-labelledby="resource-scopes">
         <h2 id="resource-scopes">{t("resources.scopes")}</h2>
         {resource.scopes.length === 0 ? (
           <p>{t("resources.noScopes")}</p>
         ) : (
-          <ul className="identity-list">
+          <ul className="workspace-list">
             {resource.scopes.map((scope) => (
               <li key={scope.id}>
                 <span>
@@ -71,7 +71,7 @@ export function ResourceDetailView({ resource, canWrite, onBack, onEdit, onCreat
                   <small>{scope.displayName}</small>
                 </span>
                 {canWrite ? (
-                  <span className="identity-inline-actions">
+                  <span className="workspace-inline-actions">
                     <Button size="small" variant="quiet" onClick={() => onEditScope(scope)}>{t("common.edit")}</Button>
                     <Button size="small" variant="danger" onClick={() => onDeleteScope(scope)}>{t("common.delete")}</Button>
                   </span>

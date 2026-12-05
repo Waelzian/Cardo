@@ -109,6 +109,10 @@ public sealed class DeploymentService(
                               ?? GatewayRegistryRules.DefaultCertificatePush(kind);
         var cardoAuthVersion = GatewayRegistryRules.NormalizeCardoAuthVersion(request.CardoAuthVersion)
                                ?? GatewayRegistryRules.DefaultCardoAuthVersion(kind, cardoAuthOptions.Value);
+        var (regionLabel, longitude, latitude) = NormalizeMapCoordinates(
+            request.RegionLabel,
+            request.Longitude,
+            request.Latitude);
 
         await EnsureNameAvailableAsync(environmentId, null, name, cancellationToken);
         await EnsureAdminUrlAvailableAsync(null, adminUrl, cancellationToken);
@@ -124,6 +128,9 @@ public sealed class DeploymentService(
             CardoAuthVersion = cardoAuthVersion,
             AdminUrl = adminUrl,
             DataPlaneUrl = dataPlaneUrl,
+            RegionLabel = regionLabel,
+            Longitude = longitude,
+            Latitude = latitude,
             LastHealthStatus = DeploymentHealthStatuses.Unknown,
             SortOrder = request.SortOrder,
             CreatedAt = now,
@@ -172,6 +179,10 @@ public sealed class DeploymentService(
         var name = GatewayValidation.RequiredText(request.Name, 100, "部署名称");
         var adminUrl = GatewayValidation.NormalizeAdminUrl(request.AdminUrl);
         var dataPlaneUrl = GatewayValidation.NormalizeDataPlaneUrl(request.DataPlaneUrl);
+        var (regionLabel, longitude, latitude) = NormalizeMapCoordinates(
+            request.RegionLabel,
+            request.Longitude,
+            request.Latitude);
 
         await EnsureNameAvailableAsync(deployment.EnvironmentId, id, name, cancellationToken);
         await EnsureAdminUrlAvailableAsync(id, adminUrl, cancellationToken);
@@ -181,7 +192,40 @@ public sealed class DeploymentService(
         deployment.Name = name;
         deployment.AdminUrl = adminUrl;
         deployment.DataPlaneUrl = dataPlaneUrl;
+        deployment.RegionLabel = regionLabel;
+        deployment.Longitude = longitude;
+        deployment.Latitude = latitude;
         deployment.SortOrder = request.SortOrder;
+
+        if (request.AutoReconcileEnabled is { } autoReconcile)
+        {
+            if (autoReconcile && deployment.Kind != GatewayKinds.Managed)
+            {
+                throw BusinessErrorException.ConflictWithDetails(
+                    "capability_not_supported",
+                    "外部网关不执行自动收敛；请由运营方处理。",
+                    new Dictionary<string, object?>
+                    {
+                        ["operation"] = "auto_reconcile",
+                        ["kind"] = deployment.Kind,
+                    });
+            }
+
+            deployment.AutoReconcileEnabled = autoReconcile;
+        }
+
+        if (request.AutoReconcileCooldownMinutes is { } cooldown)
+        {
+            if (cooldown is < 1 or > 1440)
+            {
+                throw BusinessErrorException.Invalid(
+                    "invalid_cooldown",
+                    "自动收敛冷却时间必须在 1–1440 分钟之间。");
+            }
+
+            deployment.AutoReconcileCooldownMinutes = cooldown;
+        }
+
         deployment.UpdatedAt = clock.UtcNow;
 
         try
@@ -361,6 +405,9 @@ public sealed class DeploymentService(
             deployment.Name,
             deployment.AdminUrl,
             deployment.DataPlaneUrl,
+            deployment.RegionLabel,
+            deployment.Longitude,
+            deployment.Latitude,
             deployment.ApisixVersion,
             deployment.PluginInventoryHash,
             deployment.PluginCatalogHash,
@@ -377,6 +424,9 @@ public sealed class DeploymentService(
             deployment.UnsafePluginsEnabled,
             deployment.NativeResourcesEnabled,
             deployment.PluginInstallationsEnabled,
+            deployment.AutoReconcileEnabled,
+            deployment.AutoReconcileCooldownMinutes,
+            deployment.LastAutoReconcileAt,
             deployment.LastHealthStatus,
             deployment.LastHealthLatencyMs,
             deployment.LastHealthError,
@@ -396,6 +446,33 @@ public sealed class DeploymentService(
             deployment.CreatedAt,
             deployment.UpdatedAt,
             RowVersion.Read(db, deployment));
+
+    private static (string? RegionLabel, double? Longitude, double? Latitude) NormalizeMapCoordinates(
+        string? regionLabel,
+        double? longitude,
+        double? latitude)
+    {
+        var label = GatewayValidation.OptionalText(regionLabel, 100, "区域标签");
+
+        if (longitude is null != latitude is null)
+        {
+            throw BusinessErrorException.Invalid(
+                "invalid_coordinates",
+                "经度和纬度必须同时填写或同时留空。");
+        }
+
+        if (longitude is < -180 or > 180)
+        {
+            throw BusinessErrorException.Invalid("invalid_coordinates", "经度必须在 -180 到 180 之间。");
+        }
+
+        if (latitude is < -90 or > 90)
+        {
+            throw BusinessErrorException.Invalid("invalid_coordinates", "纬度必须在 -90 到 90 之间。");
+        }
+
+        return (label, longitude, latitude);
+    }
 
     private async Task EnsureNameAvailableAsync(
         Guid environmentId,

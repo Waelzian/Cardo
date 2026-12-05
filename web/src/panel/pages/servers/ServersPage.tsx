@@ -100,7 +100,7 @@ export function ServersPage() {
   ];
 
   return (
-    <div className="identity-workspace servers-workspace">
+    <div className="workspace-page servers-workspace">
       <WorkspaceHeading
         title={t("servers.title")}
         description={t("servers.subtitle")}
@@ -121,7 +121,7 @@ export function ServersPage() {
         </dl>
       )}
 
-      <div className="identity-toolbar">
+      <div className="workspace-toolbar">
         <Input
           type="search"
           value={search}
@@ -159,16 +159,16 @@ export function ServersPage() {
             <span>{t("servers.batch.selectAll")}</span>
           </label>
         ) : null}
-        <span className="identity-toolbar-count">
+        <span className="workspace-toolbar-count">
           {t("servers.batch.selectedCount", { count: selected.size })} · {rows.length} {t("servers.searchCount")}
         </span>
-        <Button size="small" variant="quiet" onClick={() => navigate("/servers/tasks")}>
+        <Button size="small" variant="quiet" onClick={() => navigate("/nodes/tasks")}>
           {t("servers.batch.tasks")}
         </Button>
-        <Button size="small" variant="quiet" onClick={() => navigate("/servers/alerts")}>
+        <Button size="small" variant="quiet" onClick={() => navigate("/nodes/alerts")}>
           {t("alert.title")}
         </Button>
-        <Button size="small" variant="quiet" onClick={() => navigate("/servers/agent-updates")}>
+        <Button size="small" variant="quiet" onClick={() => navigate("/nodes/agent-updates")}>
           {t("servers.updates.title")}
         </Button>
         {canBatch ? (
@@ -203,7 +203,7 @@ export function ServersPage() {
               next.has(id) ? next.delete(id) : next.add(id);
               return next;
             })}
-            onOpen={(id) => navigate(`/servers/${id}`)}
+            onOpen={(id) => navigate(`/nodes/${id}`)}
             onEdit={(server) => setForm({ server })}
             onEnroll={(server) => setEnroll({ server })}
           />
@@ -237,7 +237,7 @@ export function ServersPage() {
           onCreated={(taskId) => {
             setBatchOpen(false);
             setSelected(new Set());
-            navigate(`/servers/tasks/${taskId}`);
+            navigate(`/nodes/tasks/${taskId}`);
           }}
         />
       ) : null}

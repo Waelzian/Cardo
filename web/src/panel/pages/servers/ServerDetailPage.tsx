@@ -54,7 +54,7 @@ export function ServerDetailPage() {
       queryClient.removeQueries({ queryKey: ["server", serverId] });
       queryClient.invalidateQueries({ queryKey: ["servers-list"] });
       queryClient.invalidateQueries({ queryKey: ["overview"] });
-      navigate("/servers", { replace: true });
+      navigate("/nodes", { replace: true });
     },
     onError: (error) => notify("error", errorMessage(error)),
   });
@@ -65,7 +65,7 @@ export function ServerDetailPage() {
 
   if (detail.isError) {
     return (
-      <div className="identity-workspace servers-workspace">
+      <div className="workspace-page servers-workspace">
         <div className="f-load-error" role="alert">
           <h2>{t("servers.detail.notFound")}</h2>
           <Button size="small" onClick={() => { void detail.refetch(); }}>{t("common.retry")}</Button>
@@ -76,7 +76,7 @@ export function ServerDetailPage() {
 
   if (!detail.data) {
     return (
-      <div className="identity-workspace servers-workspace">
+      <div className="workspace-page servers-workspace">
         <DetailSkeleton label={t("common.loading")} />
       </div>
     );
@@ -93,8 +93,8 @@ export function ServerDetailPage() {
   ];
 
   return (
-    <div className="identity-workspace servers-workspace">
-      <Link className="f-button f-button--quiet f-button--small servers-back" to="/servers">
+    <div className="workspace-page servers-workspace">
+      <Link className="f-button f-button--quiet f-button--small servers-back" to="/nodes">
         <ArrowLeft size={16} aria-hidden="true" />{t("servers.detail.back")}
       </Link>
 
@@ -110,7 +110,7 @@ export function ServerDetailPage() {
           </>
         )}
         status={(
-          <div className="identity-tags">
+          <div className="workspace-tags">
             <AgentStatusBadge server={server} />
             <ReadOnlyBadge readOnly={server.readOnly} />
             {server.maintenanceMode && (
@@ -170,10 +170,10 @@ function NotFound() {
   const { t } = useI18n();
 
   return (
-    <div className="identity-workspace servers-workspace">
+    <div className="workspace-page servers-workspace">
       <div className="f-load-error" role="alert">
         <h2>{t("servers.detail.notFound")}</h2>
-        <Link className="f-button f-button--quiet f-button--small" to="/servers">
+        <Link className="f-button f-button--quiet f-button--small" to="/nodes">
           {t("servers.detail.back")}
         </Link>
       </div>

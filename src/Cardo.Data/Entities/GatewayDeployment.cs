@@ -58,6 +58,15 @@ public sealed class GatewayDeployment
     /// <summary>业务访问地址（例如 https://api.example.com），仅用于界面展示与 L4 端口探测。</summary>
     public string? DataPlaneUrl { get; set; }
 
+    /// <summary>实时大屏展示的区域标签；为空时使用平台默认中心点。</summary>
+    public string? RegionLabel { get; set; }
+
+    /// <summary>大屏飞线落点经度；与 <see cref="Latitude"/> 同时为空或同时有值。</summary>
+    public double? Longitude { get; set; }
+
+    /// <summary>大屏飞线落点纬度；与 <see cref="Longitude"/> 同时为空或同时有值。</summary>
+    public double? Latitude { get; set; }
+
     public string? ApisixVersion { get; set; }
 
     /// <summary>已启用插件清单的 hash，用于发布预检与升级提示。</summary>
@@ -105,6 +114,14 @@ public sealed class GatewayDeployment
     public Guid? AppliedReleaseId { get; set; }
 
     public int SortOrder { get; set; }
+
+    /// <summary>检测到漂移后是否自动按目标发布收敛；仅 managed 生效，默认关闭。</summary>
+    public bool AutoReconcileEnabled { get; set; }
+
+    /// <summary>两次自动收敛之间的最小间隔，避免失败时形成循环；范围 1–1440 分钟。</summary>
+    public int AutoReconcileCooldownMinutes { get; set; } = 10;
+
+    public DateTimeOffset? LastAutoReconcileAt { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
 

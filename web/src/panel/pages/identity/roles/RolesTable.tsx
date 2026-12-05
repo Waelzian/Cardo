@@ -46,8 +46,8 @@ export function RolesTable({ rows, loading, error, onRetry, onSelect, onCreate }
       label: t("common.name"),
       rowHeader: true,
       cell: (role) => (
-        <div className="identity-record">
-          <button type="button" className="identity-record-link" onClick={() => onSelect(role.id)}>
+        <div className="workspace-record">
+          <button type="button" className="workspace-record-link" onClick={() => onSelect(role.id)}>
             {role.name}<ChevronRight size={16} aria-hidden="true" />
           </button>
           <small>{role.description || "—"}</small>

@@ -48,8 +48,8 @@ export function ApplicationsTable({ rows, loading, error, onRetry, onSelect, onC
       label: t("gateway.applications.table.name"),
       rowHeader: true,
       cell: (application) => (
-        <div className="identity-record">
-          <button type="button" className="identity-record-link" onClick={() => onSelect(application.id)}>
+        <div className="workspace-record">
+          <button type="button" className="workspace-record-link" onClick={() => onSelect(application.id)}>
             {application.name}<ChevronRight size={16} aria-hidden="true" />
           </button>
           <small>{application.description ?? application.id.slice(0, 8)}</small>

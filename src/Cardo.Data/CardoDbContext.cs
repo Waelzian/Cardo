@@ -34,13 +34,13 @@ public sealed class CardoDbContext(DbContextOptions<CardoDbContext> options) : D
 
     public DbSet<GatewayDestination> GatewayDestinations => Set<GatewayDestination>();
 
-    public DbSet<GatewayCertificate> GatewayCertificates => Set<GatewayCertificate>();
+    public DbSet<Certificate> Certificates => Set<Certificate>();
 
     public DbSet<CertificateIssuer> CertificateIssuers => Set<CertificateIssuer>();
 
     public DbSet<CertificateOrder> CertificateOrders => Set<CertificateOrder>();
 
-    public DbSet<CertificateAlertState> CertificateAlertStates => Set<CertificateAlertState>();
+    public DbSet<GatewayCertificateBinding> GatewayCertificateBindings => Set<GatewayCertificateBinding>();
 
     public DbSet<GatewayConsumer> GatewayConsumers => Set<GatewayConsumer>();
 
@@ -145,6 +145,10 @@ public sealed class CardoDbContext(DbContextOptions<CardoDbContext> options) : D
     public DbSet<AppDeploymentStep> AppDeploymentSteps => Set<AppDeploymentStep>();
 
     public DbSet<AppDeploymentPort> AppDeploymentPorts => Set<AppDeploymentPort>();
+
+    public DbSet<PlatformAlertEvent> PlatformAlertEvents => Set<PlatformAlertEvent>();
+
+    public DbSet<GatewayMetricRollup> GatewayMetricRollups => Set<GatewayMetricRollup>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
         => modelBuilder.ApplyConfigurationsFromAssembly(

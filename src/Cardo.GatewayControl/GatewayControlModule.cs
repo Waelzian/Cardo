@@ -22,6 +22,7 @@ public static class GatewayControlModule
     {
         services.Configure<ApisixOptions>(configuration.GetSection(ApisixOptions.SectionName));
         services.Configure<CardoAuthOptions>(configuration.GetSection(CardoAuthOptions.SectionName));
+        services.Configure<GatewayLogOptions>(configuration.GetSection(GatewayLogOptions.SectionName));
         services.Configure<PluginPackageOptions>(configuration.GetSection(PluginPackageOptions.SectionName));
         services.Configure<Contracts.GatewayAgentOptions>(configuration.GetSection(Contracts.GatewayAgentOptions.SectionName));
 
@@ -75,31 +76,18 @@ public static class GatewayControlModule
         services.AddScoped<RouteService>();
         services.AddScoped<RouteBindingService>();
         services.AddScoped<ClusterService>();
-        services.AddHttpClient<Security.Dns.CloudflareDnsProvider>();
-        services.AddScoped<Security.Dns.AliyunDnsProvider>();
-        services.AddScoped<Security.Dns.DnsProviderResolver>();
-        services.AddScoped<Security.Dns.DnsPropagation>();
-        services.AddScoped<CertificateIssuerService>();
-        services.AddScoped<CertificateIssuerTestService>();
-        services.AddScoped<AcmeContextFactory>();
-        services.AddScoped<AcmeOrderRunner>();
-        services.AddScoped<AcmeCertificateService>();
-        services.AddScoped<CertificateSyncReleaseService>();
-        services.AddScoped<CertificateSyncStatusService>();
-        services.AddSingleton<Background.AcmeIssuanceQueue>();
-        services.AddHostedService(provider => provider.GetRequiredService<Background.AcmeIssuanceQueue>());
-        services.AddHostedService<Background.AcmeOrderRecoveryService>();
-        services.AddHostedService<Background.CertificateRenewalService>();
-        services.AddHostedService<Background.CertificateSyncRetryService>();
-        services.AddHostedService<Background.CertificateSyncStatusWorker>();
-        services.AddHostedService<Background.CertificateAlertService>();
-        services.AddScoped<CertificateService>();
-        services.AddScoped<CertificateUsageService>();
-        services.AddScoped<CertificateSummaryService>();
+        services.AddScoped<GatewayCertificateBindingService>();
+        services.AddScoped<GatewayCertificateBindingUsageService>();
+        services.AddScoped<GatewayCertificatePushService>();
+        services.AddScoped<CertificateBindingSyncStatusService>();
+        services.AddScoped<Cardo.Certificates.Abstractions.ICertificateTarget, ApisixCertificateTarget>();
+        services.AddHostedService<Background.CertificateBindingSyncRetryService>();
+        services.AddHostedService<Background.CertificateBindingSyncStatusWorker>();
         services.AddScoped<ConsumerService>();
         services.AddScoped<CredentialService>();
         services.AddScoped<ConsumerGroupService>();
         services.AddScoped<GlobalPluginService>();
+        services.AddScoped<GatewayBlocklistService>();
         services.AddScoped<PluginMetadataService>();
         services.AddScoped<CredentialSyncReleaseService>();
         services.AddSingleton<Background.CredentialSyncService>();
@@ -129,6 +117,7 @@ public static class GatewayControlModule
         services.AddScoped<Declarative.DeclarativeImportService>();
         services.AddScoped<ReconcileService>();
         services.AddScoped<Cardo.Shared.IGatewayOverviewProvider, GatewayOverviewService>();
+        services.AddScoped<Cardo.Shared.IGatewayMapNodeProvider, GatewayMapNodeProvider>();
         services.AddHostedService<Background.ReleaseQueueService>();
         services.AddHostedService<Background.DeploymentHealthService>();
         services.AddHostedService<Background.DriftPollingService>();
@@ -165,10 +154,10 @@ public static class GatewayControlModule
         app.MapUnsafePluginEndpoints();
         app.MapNativeResourceEndpoints();
         app.MapResourcePatchEndpoints();
-        app.MapCertificateEndpoints();
-        app.MapCertificateIssuerEndpoints();
+        app.MapCertificateBindingEndpoints();
         app.MapConsumerEndpoints();
         app.MapGlobalPluginEndpoints();
+        app.MapBlocklistEndpoints();
         app.MapPluginMetadataEndpoints();
         app.MapResourceCatalogEndpoints();
         return app;

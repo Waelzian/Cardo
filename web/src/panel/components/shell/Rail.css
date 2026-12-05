@@ -1,74 +1,149 @@
 .shell-rail {
-  display: grid;
-  gap: var(--f-space-3);
-  padding: var(--f-space-2) var(--f-space-3);
-}
-
-.shell-rail-group + .shell-rail-group {
-  padding-block-start: var(--f-space-2);
-  border-block-start: 1px solid var(--f-line);
-}
-
-.shell-rail-label {
-  margin: var(--f-space-1) var(--f-space-3);
-  color: var(--f-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.shell-rail ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.shell-rail a {
   display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+  gap: var(--c-space-2);
+  padding: var(--c-space-2) 4px;
+}
+
+.shell-rail-items,
+.shell-rail-foot {
+  display: grid;
+  gap: var(--c-space-1);
+}
+
+.shell-rail-foot {
+  margin-block-start: auto;
+  padding-block-start: var(--c-space-2);
+  border-block-start: 1px solid var(--c-rail-border);
+}
+
+.shell-rail-link {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--f-space-3);
-  min-block-size: var(--f-control);
-  padding: var(--f-space-2) var(--f-space-3);
-  border-inline-start: 1px solid transparent;
-  border-radius: var(--f-radius);
-  color: var(--f-muted);
-  font-size: 0.875rem;
-  line-height: 1.35;
-  text-decoration: none;
-  transition: background-color var(--f-duration) var(--f-ease),
-    border-color var(--f-duration) var(--f-ease),
-    color var(--f-duration) var(--f-ease);
-}
-
-.shell-rail a svg {
-  flex: none;
-}
-
-.shell-rail a:focus-visible {
-  outline-offset: -2px;
-}
-
-.shell-rail a:hover {
-  background: var(--f-panel);
-  color: var(--f-ink);
-}
-
-.shell-rail a[aria-current="page"] {
-  border-inline-start-color: var(--f-accent);
-  background: var(--f-panel);
-  color: var(--f-accent);
-  font-weight: var(--f-weight-strong);
-}
-
-.shell--compact .shell-rail a {
   justify-content: center;
-  padding-inline: 0;
+  gap: 4px;
+  min-block-size: 52px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: var(--c-radius-ctrl);
+  background: transparent;
+  color: var(--c-rail-ink);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: var(--c-weight-medium);
+  line-height: 1.1;
+  white-space: nowrap;
+  text-align: center;
+  text-decoration: none;
+  transition: background-color var(--c-duration) var(--c-ease),
+    color var(--c-duration) var(--c-ease);
 }
 
-/* PortalShell and BootScreen still use the unchanged legacy brand treatment. */
-.portal :is(.brand-icon, .brand-word) {
-  fill: var(--ink);
+.shell-rail-link svg { flex: none; }
+
+.shell-rail-link:hover {
+  background: var(--c-rail-active-bg);
+  color: var(--c-rail-ink-hover);
 }
 
-.portal .brand-han {
-  stroke: var(--ink);
+.shell-rail-link[aria-current="page"] {
+  background: var(--c-rail-active-bg);
+  color: var(--c-rail-active-ink);
+  box-shadow: inset 3px 0 0 var(--c-rail-active-indicator);
+}
+
+.shell-rail-theme { cursor: pointer; }
+
+.shell-rail .shell-account { inline-size: 100%; }
+.shell-rail .shell-account-trigger {
+  inline-size: 100%;
+  min-block-size: 44px;
+  justify-content: center;
+  padding: 0;
+  color: var(--c-rail-ink);
+}
+.shell-rail .shell-account-trigger:hover,
+.shell-rail .shell-account-trigger[aria-expanded="true"] {
+  background: var(--c-rail-active-bg);
+  border-color: transparent;
+  color: var(--c-rail-ink-hover);
+}
+.shell-rail .shell-account-name,
+.shell-rail .shell-account-trigger > svg { display: none; }
+.shell-rail .shell-account-avatar {
+  inline-size: 28px;
+  block-size: 28px;
+  border-color: var(--c-rail-border);
+  color: var(--c-rail-ink-hover);
+}
+.shell-rail .shell-account-popup {
+  inset-block-end: calc(100% + var(--c-space-2));
+  inset-block-start: auto;
+  inset-inline-start: 0;
+  inset-inline-end: auto;
+  inline-size: 240px;
+}
+
+.shell-drawer .shell-rail {
+  flex: none;
+  display: grid;
+  padding: var(--c-space-2);
+}
+
+.shell-drawer .shell-rail-items,
+.shell-drawer .shell-rail-foot { gap: var(--c-space-1); }
+
+.shell-drawer .shell-rail-foot {
+  margin-block-start: 0;
+  border-block-start: 0;
+  padding-block-start: 0;
+}
+
+.shell-drawer .shell-rail-link {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: var(--c-space-3);
+  min-block-size: var(--c-control-touch);
+  padding-inline: var(--c-space-3);
+  text-align: start;
+}
+
+.shell-drawer .shell-account-name,
+.shell-drawer .shell-account-trigger > svg { display: inline-flex; }
+
+@media (pointer: coarse) {
+  .shell-rail-link { min-block-size: var(--c-control-touch); }
+}
+
+.shell-drawer .shell-rail-link {
+  color: var(--c-subnav-ink);
+}
+
+.shell-drawer .shell-rail-link:hover {
+  background: var(--c-surface-hover);
+  color: var(--c-ink);
+}
+
+.shell-drawer .shell-rail-link[aria-current="page"] {
+  background: var(--c-subnav-active-bg);
+  color: var(--c-subnav-active-ink);
+  box-shadow: inset 2px 0 0 var(--c-accent);
+}
+
+.shell-drawer .shell-account-trigger {
+  color: var(--c-subnav-ink);
+}
+
+.shell-drawer .shell-account-trigger:hover,
+.shell-drawer .shell-account-trigger[aria-expanded="true"] {
+  background: var(--c-surface-hover);
+  color: var(--c-ink);
+}
+
+.shell-drawer .shell-account-avatar {
+  border-color: var(--c-border-strong);
+  color: var(--c-ink);
 }

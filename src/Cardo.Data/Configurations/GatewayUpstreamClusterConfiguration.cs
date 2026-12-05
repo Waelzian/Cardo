@@ -46,16 +46,16 @@ public sealed class GatewayUpstreamClusterConfiguration : IEntityTypeConfigurati
 
         entity.HasIndex(x => new { x.DeploymentId, x.Name }).IsUnique();
         entity.HasIndex(x => x.DeploymentId);
-        entity.HasIndex(x => x.TlsClientCertId);
+        entity.HasIndex(x => x.TlsClientCertBindingId);
 
         entity.HasOne(x => x.Deployment)
             .WithMany()
             .HasForeignKey(x => x.DeploymentId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        entity.HasOne(x => x.TlsClientCertificate)
+        entity.HasOne(x => x.TlsClientCertificateBinding)
             .WithMany()
-            .HasForeignKey(x => x.TlsClientCertId)
+            .HasForeignKey(x => x.TlsClientCertBindingId)
             .OnDelete(DeleteBehavior.Restrict);
 
         entity.HasMany(x => x.Destinations)

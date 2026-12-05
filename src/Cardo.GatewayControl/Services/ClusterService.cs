@@ -1,4 +1,5 @@
 ﻿using System.Net;
+using Cardo.Certificates.Abstractions;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Contracts;
@@ -16,6 +17,7 @@ namespace Cardo.GatewayControl.Services;
 public sealed class ClusterService(
     CardoDbContext db,
     DeploymentService deployments,
+    ICertificateQuery certificates,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -28,7 +30,7 @@ public sealed class ClusterService(
 
         var source = db.GatewayUpstreamClusters
             .Include(x => x.Destinations)
-            .Include(x => x.TlsClientCertificate)
+            .Include(x => x.TlsClientCertificateBinding)
             .Where(x => x.DeploymentId == deploymentId);
 
         if (query.NormalizedSearch is { } search)
@@ -65,7 +67,7 @@ public sealed class ClusterService(
     {
         await deployments.FindAsync(deploymentId, cancellationToken);
         var values = ClusterRules.Validate(request);
-        await ValidateTlsCertificateAsync(values.TlsClientCertId, deploymentId, cancellationToken);
+        await ValidateTlsCertificateAsync(values.TlsClientCertBindingId, deploymentId, cancellationToken);
         await EnsureNameAvailableAsync(deploymentId, null, values.Name, cancellationToken);
 
         var now = clock.UtcNow;
@@ -104,7 +106,7 @@ public sealed class ClusterService(
         var cluster = await FindAsync(id, cancellationToken);
         await deployments.FindAsync(cluster.DeploymentId, cancellationToken);
         var values = ClusterRules.Validate(request.Cluster);
-        await ValidateTlsCertificateAsync(values.TlsClientCertId, cluster.DeploymentId, cancellationToken);
+        await ValidateTlsCertificateAsync(values.TlsClientCertBindingId, cluster.DeploymentId, cancellationToken);
         await EnsureNameAvailableAsync(cluster.DeploymentId, id, values.Name, cancellationToken);
 
         RowVersion.Apply(db, cluster, request.Version);
@@ -290,7 +292,7 @@ public sealed class ClusterService(
     internal async Task<GatewayUpstreamCluster> FindAsync(Guid id, CancellationToken cancellationToken)
         => await db.GatewayUpstreamClusters
                .Include(x => x.Destinations)
-               .Include(x => x.TlsClientCertificate)
+               .Include(x => x.TlsClientCertificateBinding)
                .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
            ?? throw BusinessErrorException.NotFound("上游集群");
 
@@ -304,19 +306,30 @@ public sealed class ClusterService(
             return;
         }
 
-        var certificate = await db.GatewayCertificates
-                              .FirstOrDefaultAsync(
-                                  x => x.Id == id && x.DeploymentId == deploymentId,
-                                  cancellationToken)
-                          ?? throw BusinessErrorException.Invalid(
-                              "invalid_client_certificate",
-                              "客户端证书不存在或不属于该部署。");
+        var binding = await db.GatewayCertificateBindings
+                          .FirstOrDefaultAsync(
+                              x => x.Id == id && x.DeploymentId == deploymentId,
+                              cancellationToken)
+                      ?? throw BusinessErrorException.Invalid(
+                          "invalid_client_certificate",
+                          "客户端证书绑定不存在或不属于该部署。");
 
-        if (certificate.Usage != CertificateUsages.Client)
+        if (binding.Usage != CertificateUsages.Client)
         {
             throw BusinessErrorException.Invalid(
                 "client_certificate_usage",
-                $"证书 {certificate.Name} 不是 client 用途，不能用于上游 mTLS。");
+                $"证书绑定 {binding.Name} 不是 client 用途，不能用于上游 mTLS。");
+        }
+
+        var certificate = await certificates.FindAsync(binding.CertificateId, cancellationToken);
+
+        if (certificate is null
+            || certificate.MaterialVersion <= 0
+            || certificate.Status is CertificateStatuses.Pending or CertificateStatuses.Failed)
+        {
+            throw BusinessErrorException.Invalid(
+                "invalid_client_certificate",
+                "客户端证书尚未签发或材料不可用。");
         }
     }
 
@@ -392,7 +405,7 @@ public sealed class ClusterService(
         cluster.WarmUpSeconds = values.WarmUpSeconds;
         cluster.WarmUpMinWeightPercent = values.WarmUpMinWeightPercent;
         cluster.TlsVerify = values.TlsVerify;
-        cluster.TlsClientCertId = values.TlsClientCertId;
+        cluster.TlsClientCertBindingId = values.TlsClientCertBindingId;
         cluster.TlsCaCerts = values.TlsCaCerts;
         cluster.UpdatedAt = now;
     }
@@ -489,8 +502,8 @@ public sealed class ClusterService(
             cluster.WarmUpSeconds,
             cluster.WarmUpMinWeightPercent,
             cluster.TlsVerify,
-            cluster.TlsClientCertId,
-            cluster.TlsClientCertificate?.Name,
+            cluster.TlsClientCertBindingId,
+            cluster.TlsClientCertificateBinding?.Name,
             !string.IsNullOrWhiteSpace(cluster.TlsCaCerts),
             routeCount,
             cluster.Destinations

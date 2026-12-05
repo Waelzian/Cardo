@@ -40,21 +40,23 @@ export interface UpdateIdentityBrandingSettings {
   smtp: SmtpSettingsInput | null;
 }
 
-export interface CertificateAlertSettingsInput {
+export interface PlatformAlertSettingsInput {
   enabled: boolean;
-  recipients: string[];
+  recipients: string[] | null;
+  webhookUrl: string | null;
 }
 
-export interface CertificateAlertSettingsView {
+export interface PlatformAlertSettingsView {
   enabled: boolean;
   recipients: string[];
+  webhookUrl: string | null;
 }
 
 export interface PlatformSettings {
   platformName: string;
   publicBaseUrl: string | null;
   smtp: SmtpSettingsView;
-  certificateAlerts: CertificateAlertSettingsView;
+  platformAlerts: PlatformAlertSettingsView;
   initializedAt: string | null;
 }
 
@@ -62,7 +64,7 @@ export interface UpdatePlatformSettings {
   platformName: string;
   publicBaseUrl: string;
   smtp: SmtpSettingsInput | null;
-  certificateAlerts: CertificateAlertSettingsInput | null;
+  platformAlerts?: PlatformAlertSettingsInput | null;
 }
 
 export interface TestEmailResult {

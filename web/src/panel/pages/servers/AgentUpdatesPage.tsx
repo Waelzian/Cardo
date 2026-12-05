@@ -60,7 +60,7 @@ export function AgentUpdatesPage() {
     { key: "sha", label: "SHA-256", cell: (row) => <span className="servers-mono">{row.sha256.slice(0, 16)}…</span> },
     { key: "created", label: t("servers.updates.createdAt"), cell: (row) => formatDateTime(row.createdAt, lang) },
     { key: "actions", label: t("servers.actions"), cell: (row) => (
-      <div className="identity-inline-actions">
+      <div className="workspace-inline-actions">
         {canWrite ? (
           <>
             <Button size="small" variant="primary" onClick={() => setPush(row)}>{t("servers.updates.push")}</Button>
@@ -82,17 +82,17 @@ export function AgentUpdatesPage() {
     { key: "progress", label: t("servers.tasks.result"),
       cell: (row) => `${row.targets.filter((x) => x.status === "succeeded" || x.status === "skipped").length}/${row.targets.length}` },
     { key: "actions", label: t("servers.actions"),
-      cell: (row) => <Button size="small" variant="quiet" onClick={() => navigate(`/servers/agent-updates/${row.id}`)}>{t("servers.tasks.open")}</Button> },
+      cell: (row) => <Button size="small" variant="quiet" onClick={() => navigate(`/nodes/agent-updates/${row.id}`)}>{t("servers.tasks.open")}</Button> },
   ];
 
   return (
-    <div className="identity-workspace servers-workspace">
+    <div className="workspace-page servers-workspace">
       <WorkspaceHeading
         title={t("servers.updates.title")}
         description={t("servers.updates.subtitle")}
         actions={
           <>
-            <Button variant="quiet" onClick={() => navigate("/servers")}>{t("servers.tasks.back")}</Button>
+            <Button variant="quiet" onClick={() => navigate("/nodes")}>{t("servers.tasks.back")}</Button>
             {canWrite ? <Button variant="primary" onClick={() => setUploadOpen(true)}>{t("servers.updates.upload")}</Button> : null}
           </>
         }
@@ -107,7 +107,7 @@ export function AgentUpdatesPage() {
         )}
       </section>
 
-      <section aria-label={t("servers.updates.jobs")} style={{ marginBlockStart: "var(--f-space-8)" }}>
+      <section aria-label={t("servers.updates.jobs")} style={{ marginBlockStart: "var(--c-space-8)" }}>
         <h2>{t("servers.updates.jobs")}</h2>
         {jobRows.length === 0 ? (
           <EmptyState title={t("servers.updates.noJobs")} />
@@ -136,7 +136,7 @@ export function AgentUpdatesPage() {
           onCreated={(jobId) => {
             setPush(null);
             queryClient.invalidateQueries({ queryKey: ["agent-update-jobs"] });
-            navigate(`/servers/agent-updates/${jobId}`);
+            navigate(`/nodes/agent-updates/${jobId}`);
           }}
         />
       ) : null}

@@ -7,26 +7,26 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--f-space-2);
-  min-block-size: var(--f-control);
-  min-inline-size: var(--f-control);
-  padding: 0 var(--f-space-2);
+  gap: var(--c-space-2);
+  min-block-size: var(--c-control);
+  min-inline-size: var(--c-control);
+  padding: 0 var(--c-space-2);
   border: 1px solid transparent;
-  border-radius: var(--f-radius);
+  border-radius: var(--c-radius-ctrl);
   background: transparent;
-  color: var(--f-ink);
-  transition: background-color var(--f-duration) var(--f-ease),
-    border-color var(--f-duration) var(--f-ease);
+  color: var(--c-ink);
+  transition: background-color var(--c-duration) var(--c-ease),
+    border-color var(--c-duration) var(--c-ease);
 }
 
 .shell-account-trigger:hover,
 .shell-account-trigger[aria-expanded="true"] {
-  background: var(--f-panel);
-  border-color: var(--f-line);
+  background: var(--c-surface);
+  border-color: var(--c-border);
 }
 
 .shell-account-trigger > svg {
-  transition: transform var(--f-duration) var(--f-ease);
+  transition: transform var(--c-duration) var(--c-ease);
 }
 
 .shell-account-trigger[aria-expanded="true"] > svg {
@@ -39,11 +39,11 @@
   flex: none;
   inline-size: 28px;
   block-size: 28px;
-  border: 1px solid var(--f-edge);
+  border: 1px solid var(--c-border-strong);
   border-radius: 50%;
-  color: var(--f-ink);
-  font-size: 0.75rem;
-  font-weight: 600;
+  color: var(--c-ink);
+  font-size: var(--c-text-xs);
+  font-weight: var(--c-weight-strong);
 }
 
 .shell-account-name {
@@ -55,18 +55,18 @@
 
 .shell-account-popup {
   position: absolute;
-  inset-block-start: calc(100% + var(--f-space-2));
+  inset-block-start: calc(100% + var(--c-space-2));
   inset-inline-end: 0;
   z-index: 10;
-  inline-size: min(16rem, calc(100vw - 2 * var(--f-space-4)));
+  inline-size: min(16rem, calc(100vw - 2 * var(--c-space-4)));
   max-block-size: min(27rem, 72dvh);
   overflow: auto;
-  padding: var(--f-space-2);
-  border: 1px solid var(--f-line);
-  border-radius: var(--f-radius);
-  background: var(--f-panel);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 32%);
-  animation: shell-account-in var(--f-duration-fast) var(--f-ease) both;
+  padding: var(--c-space-2);
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius-panel);
+  background: var(--c-surface);
+  box-shadow: var(--c-shadow-overlay);
+  animation: shell-account-in var(--c-duration-fast) var(--c-ease) both;
 }
 
 @keyframes shell-account-in {
@@ -82,32 +82,32 @@
 
 .shell-account-heading {
   display: grid;
-  gap: var(--f-space-1);
-  padding: var(--f-space-2) var(--f-space-3) var(--f-space-3);
-  margin-block-end: var(--f-space-1);
-  border-block-end: 1px solid var(--f-line);
-  color: var(--f-muted);
+  gap: var(--c-space-1);
+  padding: var(--c-space-2) var(--c-space-3) var(--c-space-3);
+  margin-block-end: var(--c-space-1);
+  border-block-end: 1px solid var(--c-border);
+  color: var(--c-muted);
   font-size: 0.75rem;
 }
 
 .shell-account-heading b {
-  color: var(--f-ink);
-  font-size: 0.9375rem;
-  font-weight: 600;
+  color: var(--c-ink);
+  font-size: var(--c-text-sm);
+  font-weight: var(--c-weight-strong);
   overflow-wrap: anywhere;
 }
 
 .shell-account-popup :is(a, button) {
   display: flex;
   align-items: center;
-  gap: var(--f-space-2);
+  gap: var(--c-space-2);
   inline-size: 100%;
-  min-block-size: var(--f-control);
-  padding: var(--f-space-2) var(--f-space-3);
+  min-block-size: var(--c-control);
+  padding: var(--c-space-2) var(--c-space-3);
   border: 0;
-  border-radius: var(--f-radius);
+  border-radius: var(--c-radius-ctrl);
   background: transparent;
-  color: var(--f-ink);
+  color: var(--c-ink);
   text-align: start;
   text-decoration: none;
 }
@@ -117,12 +117,12 @@
 }
 
 .shell-account-popup :is(a, button):hover {
-  background: var(--f-bg);
+  background: var(--c-surface-hover);
 }
 
 .shell-account-popup button {
-  margin-block-start: var(--f-space-1);
-  border-block-start: 1px solid var(--f-line);
+  margin-block-start: var(--c-space-1);
+  border-block-start: 1px solid var(--c-border);
 }
 
 @media (max-width: 900px) {

@@ -84,7 +84,7 @@ export function NativeResourcesPage() {
 
   if (!scope.depId) {
     return (
-      <div className="identity-workspace">
+      <div className="workspace-page">
         <WorkspaceHeading title={t("gateway.nativeResources.title")} description={t("gateway.nativeResources.subtitle")} />
         {scope.loading ? <SummarySkeleton label={t("common.loading")} cells={2} /> : <GatewayScopeEmpty />}
       </div>
@@ -92,7 +92,7 @@ export function NativeResourcesPage() {
   }
 
   return (
-    <div className="identity-workspace" ref={pane} tabIndex={-1}>
+    <div className="workspace-page" ref={pane} tabIndex={-1}>
       {view.kind === "detail" && selected ? (
         <NativeResourceDetailView
           key={nativeKey(selected)}
@@ -119,14 +119,14 @@ export function NativeResourcesPage() {
             )}
           />
 
-          <div className="identity-toolbar">
+          <div className="workspace-toolbar">
             <span className="mono">{deploymentName}</span>
             {enabled ? (
               <StatusBadge tone="success">{t("gateway.security.nativeEnabledTag")}</StatusBadge>
             ) : (
               <StatusBadge>{t("gateway.nativeResources.disabledTitle")}</StatusBadge>
             )}
-            <span className="identity-toolbar-count">{items.length} · {list.data?.patchCount ?? 0}</span>
+            <span className="workspace-toolbar-count">{items.length} · {list.data?.patchCount ?? 0}</span>
           </div>
 
           {list.isError && !list.data ? (

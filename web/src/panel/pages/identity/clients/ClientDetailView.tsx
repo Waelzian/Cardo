@@ -61,28 +61,28 @@ export function ClientDetailView({ client, canWrite, onBack, onEdit, onCreateSec
         <div><dt>{t("common.id")}</dt><dd className="mono">{summary.id}</dd></div>
       </dl>
 
-      <section className="identity-subsection" aria-labelledby="client-redirects">
+      <section className="workspace-subsection" aria-labelledby="client-redirects">
         <h2 id="client-redirects">{t("clients.redirectUris")}</h2>
         {client.redirectUris.length === 0 ? <p>{t("common.none")}</p> : (
-          <ul className="identity-list">
+          <ul className="workspace-list">
             {client.redirectUris.map((uri) => <li key={uri}><span className="mono">{uri}</span></li>)}
           </ul>
         )}
       </section>
 
-      <section className="identity-subsection" aria-labelledby="client-scopes">
+      <section className="workspace-subsection" aria-labelledby="client-scopes">
         <h2 id="client-scopes">{t("clients.allowedScopes")}</h2>
         {client.allowedScopes.length === 0 ? <p>{t("common.none")}</p> : (
-          <div className="identity-tags">
+          <div className="workspace-tags">
             {client.allowedScopes.map((scope) => <StatusBadge key={scope.id}>{scope.name}</StatusBadge>)}
           </div>
         )}
       </section>
 
-      <section className="identity-subsection" aria-labelledby="client-secrets">
+      <section className="workspace-subsection" aria-labelledby="client-secrets">
         <h2 id="client-secrets">{t("clients.secrets")}</h2>
         {client.secrets.length === 0 ? <p>{t("clients.noSecrets")}</p> : (
-          <ul className="identity-list">
+          <ul className="workspace-list">
             {client.secrets.map((secret) => (
               <li key={secret.id}>
                 <span>
@@ -101,18 +101,18 @@ export function ClientDetailView({ client, canWrite, onBack, onEdit, onCreateSec
       </section>
 
       {client.allowedResources.length > 0 ? (
-        <section className="identity-subsection" aria-labelledby="client-resources">
+        <section className="workspace-subsection" aria-labelledby="client-resources">
           <h2 id="client-resources">{t("clients.allowedResources")}</h2>
-          <div className="identity-tags">
+          <div className="workspace-tags">
             {client.allowedResources.map((resource) => <StatusBadge key={resource.id}>{resource.identifier}</StatusBadge>)}
           </div>
         </section>
       ) : null}
 
       {client.postLogoutRedirectUris.length > 0 ? (
-        <section className="identity-subsection" aria-labelledby="client-post-logout">
+        <section className="workspace-subsection" aria-labelledby="client-post-logout">
           <h2 id="client-post-logout">{t("clients.postLogoutRedirectUris")}</h2>
-          <ul className="identity-list">
+          <ul className="workspace-list">
             {client.postLogoutRedirectUris.map((uri) => <li key={uri}><span className="mono">{uri}</span></li>)}
           </ul>
         </section>

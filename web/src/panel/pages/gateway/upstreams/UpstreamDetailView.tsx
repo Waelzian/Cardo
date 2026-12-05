@@ -68,14 +68,14 @@ export function UpstreamDetailView({
 
       <WorkspaceSection title={t("gateway.upstreams.destinations.title")}>
         {cluster.destinations.length === 0 ? <p>{t("gateway.upstreams.destinations.empty")}</p> : (
-          <ul className="identity-list">
+          <ul className="workspace-list">
             {cluster.destinations.map((destination) => (
               <li key={destination.id}>
                 <span>
                   <span className="mono">{destination.host}:{destination.port}</span>
                   <small>{t("gateway.upstreams.destinations.weight")} {destination.weight}</small>
                 </span>
-                <span className="identity-inline-actions">
+                <span className="workspace-inline-actions">
                   <StatusBadge tone={destination.enabled ? "success" : "neutral"}>
                     {destination.enabled ? t("common.enabled") : t("common.disabled")}
                   </StatusBadge>
@@ -95,7 +95,7 @@ export function UpstreamDetailView({
           </ul>
         )}
         {canWrite ? (
-          <div className="identity-detail-actions">
+          <div className="workspace-detail-actions">
             <Button size="small" variant="secondary" onClick={onAddDestination}>
               {t("gateway.upstreams.destinations.add")}
             </Button>

@@ -82,6 +82,9 @@ export interface DeploymentSummary {
   name: string;
   adminUrl: string;
   dataPlaneUrl: string | null;
+  regionLabel: string | null;
+  longitude: number | null;
+  latitude: number | null;
   apisixVersion: string | null;
   pluginInventoryHash: string | null;
   pluginCatalogHash: string | null;
@@ -98,6 +101,9 @@ export interface DeploymentSummary {
   unsafePluginsEnabled: boolean;
   nativeResourcesEnabled: boolean;
   pluginInstallationsEnabled: boolean;
+  autoReconcileEnabled: boolean;
+  autoReconcileCooldownMinutes: number;
+  lastAutoReconcileAt: string | null;
   lastHealthStatus: string;
   lastHealthLatencyMs: number | null;
   lastHealthError: string | null;
@@ -184,7 +190,7 @@ export interface UpstreamCluster {
   warmUpSeconds: number;
   warmUpMinWeightPercent: number;
   tlsVerify: boolean | null;
-  tlsClientCertId: string | null;
+  tlsClientCertBindingId: string | null;
   tlsClientCertName: string | null;
   hasTlsCaCerts: boolean;
   routeCount: number;
@@ -483,73 +489,6 @@ export interface PluginMetadataList {
   items: PluginMetadataItem[];
 }
 
-export interface CertificateMaterial {
-  cert: string;
-  keyFingerprint: string;
-}
-
-export interface GatewayCertificate {
-  id: string;
-  deploymentId: string;
-  name: string;
-  usage: string;
-  source: string;
-  systemManaged: boolean;
-  snis: string[];
-  sslProtocols: string[];
-  hasClientCa: boolean;
-  clientDepth: number;
-  materials: CertificateMaterial[];
-  acmeIssuerId: string | null;
-  acmeDomains: string[];
-  autoRenew: boolean;
-  status: string;
-  notBefore: string | null;
-  expiresAt: string | null;
-  lastIssuedAt: string | null;
-  lastAttemptAt: string | null;
-  renewalFailures: number;
-  renewalLeadDays: number | null;
-  renewalDueAt: string | null;
-  issuanceStage: string | null;
-  issuanceOrderStatus: string | null;
-  lastError: string | null;
-  createdAt: string;
-  updatedAt: string;
-  version: string | null;
-}
-
-export interface CertificateSummary {
-  total: number;
-  server: number;
-  client: number;
-  attention: number;
-  expiring: number;
-  expired: number;
-  failed: number;
-  syncFailed: number;
-  issuing: number;
-  syncPending: number;
-}
-
-export interface CertificateUsageReference {
-  id: string;
-  name: string;
-  applicationName: string | null;
-  matchedHosts: string[];
-}
-
-export interface CertificateUsage {
-  certificateId: string;
-  issuanceInProgress: boolean;
-  renewalScheduled: boolean;
-  upstreams: CertificateUsageReference[];
-  routes: CertificateUsageReference[];
-  uncoveredSnis: string[];
-  blockers: string[];
-  warnings: string[];
-}
-
 export interface GatewayConsumer {
   id: string;
   deploymentId: string;
@@ -605,26 +544,6 @@ export interface GatewayConsumerGroup {
   createdAt: string;
   updatedAt: string;
   version: string | null;
-}
-
-export interface CertificateIssuer {
-  id: string;
-  name: string;
-  provider: string;
-  acmeDirectory: string;
-  accountEmail: string;
-  renewalLeadDays: number;
-  enabled: boolean;
-  hasCredentials: boolean;
-  certificateCount: number;
-  createdAt: string;
-  updatedAt: string;
-  version: string | null;
-}
-
-export interface CertificateIssuerTestResult {
-  ok: boolean;
-  message: string;
 }
 
 export interface GatewayResourceOption {

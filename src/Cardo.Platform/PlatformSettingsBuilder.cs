@@ -39,10 +39,11 @@ internal static class PlatformSettingsBuilder
                 From = Get(rows, PlatformSettingKeys.SmtpFrom),
                 UseStartTls = ReadBool(rows, PlatformSettingKeys.SmtpUseStartTls, true),
             },
-            CertificateAlerts = new CertificateAlertSettings
+            PlatformAlerts = new PlatformAlertSettings
             {
-                Enabled = ReadBool(rows, PlatformSettingKeys.CertificateAlertEnabled, false),
-                Recipients = ParseList(Get(rows, PlatformSettingKeys.CertificateAlertRecipients)),
+                Enabled = ReadBool(rows, PlatformSettingKeys.PlatformAlertEnabled, false),
+                Recipients = ParseList(Get(rows, PlatformSettingKeys.PlatformAlertRecipients)),
+                WebhookUrl = Get(rows, PlatformSettingKeys.PlatformAlertWebhookUrl),
             },
             Security = new SecuritySettings
             {

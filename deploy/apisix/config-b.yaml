@@ -46,6 +46,13 @@ deployment:
 
 # APISIX 3.21 默认 HTTP 插件清单 + cardo-auth。
 # 显式写 plugins 会替换默认表；升级 APISIX 后按 Admin API /plugins/list 重新生成本段。
+plugin_attr:
+  prometheus:
+    export_addr:
+      ip: 0.0.0.0
+      port: 9091
+    enable_export_server: true
+
 plugins:
   - real-ip
   - ai
@@ -157,3 +164,4 @@ plugins:
   - ext-plugin-post-req
   - ext-plugin-post-resp
   - cardo-auth
+  - cardo-auth-logger

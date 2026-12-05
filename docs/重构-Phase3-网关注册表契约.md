@@ -3,6 +3,7 @@
 > 状态：2026-12-05 已实施，`tools/refactor-phase3-accept.ps1` 自动验收通过；方案确认记录见 §10。
 > 目标架构见[平台架构](平台架构.md) §6、§13.2；Phase 1/1b/2 已验收，本阶段以 Phase 2 的 `cardo-auth` 与 RoutePolicy 编译为前置。
 > 本文件是 Phase 3 的实现与验收口径，不替代[平台架构](平台架构.md)的长期架构描述。
+> 2026-12-05 后续变更：证书中心已上移为平台模块，网关只保留 TLS 绑定；`certificatePushEnabled` 的语义仍适用，但 ACME 证书创建与绑定入口见[证书中心与网关绑定契约](证书中心与网关绑定契约.md)与 [ADR-0051](adr/0051-certificate-center-and-gateway-tls-binding.md)。
 
 ## 1. 范围
 

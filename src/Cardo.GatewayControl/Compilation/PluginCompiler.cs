@@ -62,9 +62,120 @@ public static class PluginCompiler
         if (!stream)
         {
             ApplyTrafficSplit(context, route, normalized, dependencies);
+            ApplyLogPipeline(context, route, normalized, secrets);
         }
 
         return normalized;
+    }
+
+    /// <summary>
+    /// 系统日志插件：所有 HTTP 路由统一注入，用户不可覆盖。
+    /// 只把低基数标签与采样参数写进插件配置；ClickHouse 口令以占位符入快照。
+    /// </summary>
+    private static void ApplyLogPipeline(
+        CompileContext context,
+        GatewayRoute route,
+        JsonObject plugins,
+        List<CompiledSecret> secrets)
+    {
+        var options = context.Input.LogPipeline;
+
+        if (!options.Enabled || string.IsNullOrWhiteSpace(options.SinkUrl))
+        {
+            return;
+        }
+
+        plugins["cardo-auth-logger"] = new JsonObject
+        {
+            ["gateway_id"] = context.Input.GatewayName,
+            ["gateway_ref"] = context.Input.DeploymentId.ToString(),
+            ["sink"] = new JsonObject
+            {
+                ["url"] = options.SinkUrl,
+                ["database"] = options.Database,
+                ["table"] = options.Table,
+                ["username"] = options.Username,
+                ["password"] = string.IsNullOrWhiteSpace(options.Password)
+                    ? string.Empty
+                    : SecretMarker.Generic,
+            },
+            ["sample"] = new JsonObject
+            {
+                ["allow"] = options.SampleAllow,
+                ["denied"] = options.SampleDenied,
+                ["first_n"] = options.FirstNPerWindow,
+                ["window_seconds"] = options.WindowSeconds,
+                ["bucket_per_second"] = options.BucketPerSecond,
+            },
+            ["batch"] = new JsonObject
+            {
+                ["size"] = options.BatchSize,
+                ["flush_interval_ms"] = options.FlushIntervalMs,
+                ["max_buffer"] = options.MaxBuffer,
+            },
+            ["timeouts"] = new JsonObject
+            {
+                ["connect_ms"] = options.ConnectTimeoutMs,
+                ["read_ms"] = options.ReadTimeoutMs,
+            },
+            ["always_reasons"] = new JsonArray(
+                "redis_unavailable",
+                "idp_unavailable",
+                "internal_error",
+                "jwt_unavailable",
+                "jwt_expired"),
+        };
+
+        if (options.Stream is { Enabled: true })
+        {
+            plugins["cardo-auth-logger"]!["stream"] = new JsonObject
+            {
+                ["enabled"] = true,
+                ["table"] = options.Stream.Table,
+                ["sample_allow"] = options.Stream.SampleAllow,
+                ["batch"] = new JsonObject
+                {
+                    ["size"] = options.Stream.BatchSize,
+                    ["flush_interval_ms"] = options.Stream.FlushIntervalMs,
+                    ["max_buffer"] = options.Stream.MaxBuffer,
+                },
+            };
+        }
+
+        // 系统插件：用户不可覆盖，保证流表拿到代理链中的客户端地址。
+        if (options.RealIp.Enabled && !string.IsNullOrWhiteSpace(options.RealIp.Source))
+        {
+            var trusted = new JsonArray();
+            foreach (var address in options.RealIp.TrustedAddresses ?? [])
+            {
+                if (!string.IsNullOrWhiteSpace(address))
+                {
+                    trusted.Add(address.Trim());
+                }
+            }
+
+            var realIp = new JsonObject
+            {
+                ["source"] = options.RealIp.Source,
+                ["recursive"] = options.RealIp.Recursive,
+            };
+
+            if (trusted.Count > 0)
+            {
+                realIp["trusted_addresses"] = trusted;
+            }
+
+            plugins["real-ip"] = realIp;
+        }
+
+        if (!string.IsNullOrWhiteSpace(options.Password))
+        {
+            secrets.Add(new CompiledSecret(
+                SnapshotResourceKinds.Route,
+                route.Id.ToString(),
+                "plugins.cardo-auth-logger.sink.password",
+                options.Password));
+        }
     }
 
     public static JsonObject BuildSimplePlugins(

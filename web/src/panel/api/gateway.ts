@@ -11,15 +11,10 @@ import type {
   Destination,
   DriftReport,
   GatewayApplication,
-  GatewayCertificate,
   GatewayConsumer,
   GatewayConsumerGroup,
   GatewayEnvironment,
   GatewayRoute,
-  CertificateIssuer,
-  CertificateIssuerTestResult,
-  CertificateSummary,
-  CertificateUsage,
   GlobalPlugins,
   PagedResponse,
   PluginCatalog,
@@ -89,7 +84,19 @@ export interface DeploymentPayload {
   name: string;
   adminUrl: string;
   dataPlaneUrl: string | null;
+  regionLabel: string | null;
+  longitude: number | null;
+  latitude: number | null;
   sortOrder: number;
+  autoReconcileEnabled?: boolean;
+  autoReconcileCooldownMinutes?: number;
+}
+
+export interface BlocklistResult {
+  added: boolean;
+  ip: string;
+  blacklistCount: number;
+  requiresPublish: boolean;
 }
 
 export interface DeploymentCreatePayload extends DeploymentPayload {
@@ -176,7 +183,7 @@ export interface ClusterPayload {
   warmUpSeconds: number;
   warmUpMinWeightPercent: number;
   tlsVerify: boolean | null;
-  tlsClientCertId: string | null;
+  tlsClientCertBindingId: string | null;
   tlsCaCerts: string | null;
 }
 
@@ -185,35 +192,6 @@ export interface DestinationPayload {
   port: number;
   weight: number;
   enabled: boolean;
-}
-
-export interface CertificatePairPayload {
-  cert: string;
-  key: string;
-}
-
-export interface CertificatePayload {
-  name: string;
-  usage: string;
-  source: string | null;
-  pairs: CertificatePairPayload[] | null;
-  snis: string[];
-  sslProtocols: string[];
-  clientCa: string | null;
-  clientDepth: number;
-  acmeIssuerId: string | null;
-  acmeDomains: string[];
-  autoRenew: boolean;
-}
-
-export interface CertificateIssuerPayload {
-  name: string;
-  provider: string;
-  acmeDirectory: string;
-  accountEmail: string;
-  renewalLeadDays: number;
-  enabled: boolean;
-  providerCredentials: Record<string, string> | null;
 }
 
 export interface CreateConsumerPayload {
@@ -301,6 +279,11 @@ export const deploymentsApi = {
     request<DeploymentSummary>(`/api/gateway/deployments/${id}`, {
       method: "PUT",
       body: JSON.stringify(payload),
+    }),
+  blockIp: (id: string, ip: string) =>
+    request<BlocklistResult>(`/api/gateway/deployments/${id}/blocklist`, {
+      method: "POST",
+      body: JSON.stringify({ ip }),
     }),
   remove: (id: string) =>
     request<void>(`/api/gateway/deployments/${id}`, { method: "DELETE" }),
@@ -465,62 +448,6 @@ export const clustersApi = {
     }),
   removeDestination: (id: string) =>
     request<void>(`/api/gateway/destinations/${id}`, { method: "DELETE" }),
-};
-
-export const certificatesApi = {
-  list: (
-    deploymentId: string,
-    query: PagedQuery & { usage?: string; source?: string; status?: string } = {},
-  ) =>
-    request<PagedResponse<GatewayCertificate>>(
-      `/api/gateway/deployments/${deploymentId}/certificates${queryString({ ...query })}`,
-    ),
-  summary: (deploymentId: string) =>
-    request<CertificateSummary>(
-      `/api/gateway/deployments/${deploymentId}/certificates/summary`,
-    ),
-  get: (id: string) => request<GatewayCertificate>(`/api/gateway/certificates/${id}`),
-  usage: (id: string) => request<CertificateUsage>(`/api/gateway/certificates/${id}/usage`),
-  create: (deploymentId: string, payload: CertificatePayload) =>
-    request<GatewayCertificate>(`/api/gateway/deployments/${deploymentId}/certificates`, {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
-  update: (id: string, payload: CertificatePayload & { version: string }) => {
-    const { version, ...certificate } = payload;
-    return request<GatewayCertificate>(`/api/gateway/certificates/${id}`, {
-      method: "PUT",
-      body: JSON.stringify({ certificate, version }),
-    });
-  },
-  remove: (id: string) =>
-    request<void>(`/api/gateway/certificates/${id}`, { method: "DELETE" }),
-  renew: (id: string) =>
-    request<GatewayCertificate>(`/api/gateway/certificates/${id}/renew`, { method: "POST" }),
-};
-
-export const certificateIssuersApi = {
-  list: () => request<CertificateIssuer[]>("/api/control/certificate-issuers"),
-  get: (id: string) =>
-    request<CertificateIssuer>(`/api/control/certificate-issuers/${id}`),
-  create: (payload: CertificateIssuerPayload) =>
-    request<CertificateIssuer>("/api/control/certificate-issuers", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
-  update: (id: string, payload: CertificateIssuerPayload & { version: string }) => {
-    const { version, ...issuer } = payload;
-    return request<CertificateIssuer>(`/api/control/certificate-issuers/${id}`, {
-      method: "PUT",
-      body: JSON.stringify({ issuer, version }),
-    });
-  },
-  remove: (id: string) =>
-    request<void>(`/api/control/certificate-issuers/${id}`, { method: "DELETE" }),
-  test: (id: string) =>
-    request<CertificateIssuerTestResult>(`/api/control/certificate-issuers/${id}/test`, {
-      method: "POST",
-    }),
 };
 
 export const consumersApi = {

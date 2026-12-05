@@ -56,7 +56,7 @@ export function ServerInventoryTab({ server }: { server: Server }) {
   const serviceColumns: ResourceColumn<ServerServiceInfo>[] = [
     { key: "name", label: t("servers.inventory.service"), rowHeader: true,
       cell: (row) => (
-        <div className="identity-record">
+        <div className="workspace-record">
           <span className="servers-mono">{row.name}</span>
           {row.displayName ? <small>{row.displayName}</small> : null}
         </div>
@@ -66,7 +66,7 @@ export function ServerInventoryTab({ server }: { server: Server }) {
     { key: "description", label: t("servers.inventory.description"),
       cell: (row) => <span className="servers-mono">{row.description || "—"}</span> },
     { key: "actions", label: t("servers.actions"), cell: (row) => canOperate ? (
-      <div className="identity-inline-actions">
+      <div className="workspace-inline-actions">
         {SERVICE_ACTIONS.map((action) => (
           <Button key={action} size="small" variant="quiet" busy={command.isPending}
             onClick={() => runAction(action, row.name)}>
@@ -82,7 +82,7 @@ export function ServerInventoryTab({ server }: { server: Server }) {
   const containerColumns: ResourceColumn<ServerContainerInfo>[] = [
     { key: "name", label: t("servers.inventory.container"), rowHeader: true,
       cell: (row) => (
-        <div className="identity-record">
+        <div className="workspace-record">
           <span>{row.name}</span>
           <small className="servers-mono">{row.image}</small>
         </div>
@@ -91,7 +91,7 @@ export function ServerInventoryTab({ server }: { server: Server }) {
       cell: (row) => <StatusBadge tone={row.state === "running" ? "success" : "neutral"}>{row.state}</StatusBadge> },
     { key: "status", label: t("common.status"), cell: (row) => <span className="servers-mono">{row.status}</span> },
     { key: "actions", label: t("servers.actions"), cell: (row) => (
-      <div className="identity-inline-actions">
+      <div className="workspace-inline-actions">
         <Button size="small" variant="quiet" onClick={() => setLogsFor(row)}>
           {t("servers.inventory.logs")}
         </Button>

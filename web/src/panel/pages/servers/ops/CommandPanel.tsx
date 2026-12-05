@@ -86,7 +86,7 @@ export function CommandPanel({ server }: { server: Server }) {
       ) },
     { key: "actions", label: t("servers.actions"),
       cell: (row) => (
-        <div className="identity-inline-actions">
+        <div className="workspace-inline-actions">
           <Button size="small" variant="quiet" onClick={() => setDetailId(row.id)}>
             {t("servers.ops.viewDetail")}
           </Button>
@@ -163,7 +163,7 @@ export function CommandPanel({ server }: { server: Server }) {
                   {row.reason ? ` · ${row.reason}` : ""}
                 </div>
                 {canApprove ? (
-                  <div className="identity-inline-actions">
+                  <div className="workspace-inline-actions">
                     <Button size="small" variant="primary" busy={decide.isPending}
                       onClick={() => decide.mutate({ id: row.id, kind: "approve" })}>
                       {t("servers.ops.approve")}

@@ -1,0 +1,91 @@
+.shell-subnav {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  min-block-size: 0;
+  padding: var(--c-space-2);
+  color: var(--c-subnav-ink);
+  font-size: var(--c-text-sm);
+}
+
+.shell-subnav-heading {
+  flex: none;
+  margin-block-end: var(--c-space-2);
+  padding: var(--c-space-2) var(--c-space-3);
+  border-block-end: 1px solid var(--c-subnav-border);
+  color: var(--c-subnav-group-ink);
+  font-size: var(--c-text-xs);
+  font-weight: var(--c-weight-strong);
+}
+
+.shell-subnav-scroll {
+  display: grid;
+  gap: 14px;
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.shell-subnav-group-label {
+  padding: 2px var(--c-space-3) var(--c-space-1);
+  color: var(--c-subnav-group-ink);
+  font-size: 11px;
+  font-weight: var(--c-weight-strong);
+  letter-spacing: 0.04em;
+}
+
+.shell-subnav ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shell-subnav a {
+  display: flex;
+  align-items: center;
+  min-block-size: 34px;
+  padding: 0 var(--c-space-3);
+  border-inline-start: 2px solid transparent;
+  border-radius: var(--c-radius-ctrl);
+  color: var(--c-subnav-ink);
+  font-size: var(--c-text-sm);
+  text-decoration: none;
+  transition: background-color var(--c-duration) var(--c-ease),
+    color var(--c-duration) var(--c-ease),
+    border-color var(--c-duration) var(--c-ease);
+}
+
+.shell-subnav a:hover {
+  background: var(--c-subnav-active-bg);
+  color: var(--c-subnav-active-ink);
+}
+
+.shell-subnav a[aria-current="page"] {
+  border-inline-start-color: var(--c-accent);
+  background: var(--c-subnav-active-bg);
+  color: var(--c-subnav-active-ink);
+  font-weight: var(--c-weight-strong);
+}
+
+@media (pointer: coarse) {
+  .shell-subnav a { min-block-size: var(--c-control-touch); }
+}
+
+.shell-subnav-badge {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 18px;
+  block-size: 18px;
+  margin-inline-start: auto;
+  padding: 0 5px;
+  border-radius: var(--c-radius-ctrl);
+  background: var(--c-accent);
+  color: var(--c-accent-ink);
+  font-family: var(--c-font-mono);
+  font-size: 10.5px;
+  font-weight: var(--c-weight-strong);
+  line-height: 1;
+}

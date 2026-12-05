@@ -1,12 +1,14 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Cardo.Apps/Cardo.Apps.csproj" />
+    <Project Path="src/Cardo.Certificates/Cardo.Certificates.csproj" />
     <Project Path="src/Cardo.ControlPanel/Cardo.ControlPanel.csproj" />
     <Project Path="src/Cardo.Data/Cardo.Data.csproj" />
     <Project Path="src/Cardo.GatewayControl/Cardo.GatewayControl.csproj" />
     <Project Path="src/Cardo.Host/Cardo.Host.csproj" />
     <Project Path="src/Cardo.Identity/Cardo.Identity.csproj" />
     <Project Path="src/Cardo.IdpHost/Cardo.IdpHost.csproj" />
+    <Project Path="src/Cardo.Observability/Cardo.Observability.csproj" />
     <Project Path="src/Cardo.Platform/Cardo.Platform.csproj" />
     <Project Path="src/Cardo.ServerControl/Cardo.ServerControl.csproj" />
     <Project Path="src/Cardo.Shared/Cardo.Shared.csproj" />

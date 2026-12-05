@@ -63,9 +63,9 @@ export function ApplicationDetailView({ application, canWrite, onBack, onEdit, o
         </div>
       </dl>
 
-      <section className="identity-subsection" aria-labelledby="application-routes">
+      <section className="workspace-subsection" aria-labelledby="application-routes">
         <h2 id="application-routes">{t("gateway.applications.routesHint")}</h2>
-        <ul className="identity-list">
+        <ul className="workspace-list">
           <li>
             <span>{t("gateway.routes.title")}</span>
             <b>{application.routeCount}</b>

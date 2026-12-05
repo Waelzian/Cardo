@@ -24,8 +24,8 @@ export function ServerFilesTable({ serverId, rows, canWrite, onOpen, onEdit, onR
       label: t("servers.files.name"),
       rowHeader: true,
       cell: (entry) => entry.isDirectory ? (
-        <div className="identity-record">
-          <button type="button" className="identity-record-link" onClick={() => onOpen(entry)}>
+        <div className="workspace-record">
+          <button type="button" className="workspace-record-link" onClick={() => onOpen(entry)}>
             {entry.name}<ChevronRight size={16} aria-hidden="true" />
           </button>
         </div>

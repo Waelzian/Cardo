@@ -46,8 +46,8 @@ export function ResourcesTable({ rows, loading, error, onRetry, onSelect, onCrea
       label: t("resources.identifier"),
       rowHeader: true,
       cell: (resource) => (
-        <div className="identity-record">
-          <button type="button" className="identity-record-link" onClick={() => onSelect(resource.id)}>
+        <div className="workspace-record">
+          <button type="button" className="workspace-record-link" onClick={() => onSelect(resource.id)}>
             {resource.displayName}<ChevronRight size={16} aria-hidden="true" />
           </button>
           <small className="mono">{resource.identifier}</small>

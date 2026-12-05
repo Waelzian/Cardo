@@ -1,4 +1,5 @@
 using Cardo.Platform.Email;
+using Cardo.Platform.Observability;
 using Cardo.Platform.Security;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -18,6 +19,7 @@ public static class PlatformModule
         services.AddScoped<DatabaseProbe>();
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
         services.AddSingleton<SmtpSecretProtector>();
+        services.AddSingleton<CardoMetrics>();
 
         return services;
     }

@@ -25,8 +25,8 @@ export function RegistryTable({ rows, onSelect }: {
       label: t("gateway.registry.table.name"),
       rowHeader: true,
       cell: (entry) => (
-        <div className="identity-record">
-          <button type="button" className="identity-record-link" onClick={() => onSelect(entry.id)}>
+        <div className="workspace-record">
+          <button type="button" className="workspace-record-link" onClick={() => onSelect(entry.id)}>
             {entry.name}<ChevronRight size={16} aria-hidden="true" />
           </button>
           <small>{entry.environmentName} · {entry.adminUrl}</small>
@@ -52,7 +52,7 @@ export function RegistryTable({ rows, onSelect }: {
       key: "version",
       label: t("gateway.registry.table.version"),
       cell: (entry) => (
-        <div className="identity-record">
+        <div className="workspace-record">
           <span className="mono">{entry.apisixVersion ?? "—"}</span>
           <small>{cardoAuthState(entry, t)}</small>
         </div>
@@ -70,7 +70,7 @@ export function RegistryTable({ rows, onSelect }: {
       key: "drift",
       label: t("gateway.registry.table.drift"),
       cell: (entry) => (
-        <div className="identity-record">
+        <div className="workspace-record">
           <StatusBadge tone={entry.hasOpenDrift ? "warning" : "neutral"}>
             {t(entry.hasOpenDrift ? "gateway.registry.drift.open" : "gateway.registry.drift.none")}
           </StatusBadge>

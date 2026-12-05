@@ -145,7 +145,7 @@ export function EnvironmentsPage() {
   ];
 
   return (
-    <div className="identity-workspace" ref={pane} tabIndex={-1}>
+    <div className="workspace-page" ref={pane} tabIndex={-1}>
       {view.kind === "environment" && environment ? (
         <EnvironmentDetailView
           key={environment.id}

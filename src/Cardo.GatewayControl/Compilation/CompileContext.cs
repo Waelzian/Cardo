@@ -1,4 +1,5 @@
 ﻿using System.Text.Json.Nodes;
+using Cardo.Certificates.Abstractions;
 using Cardo.Data.Entities;
 
 namespace Cardo.GatewayControl.Compilation;
@@ -13,8 +14,9 @@ public sealed class CompileContext
         Input = input;
         Applications = input.Applications.ToDictionary(x => x.Id);
         Clusters = input.Clusters.ToDictionary(x => x.Id);
-        Certificates = input.Certificates.ToDictionary(x => x.Id);
-        CertificatePairs = input.CertificatePairs;
+        CertificateBindings = input.CertificateBindings.ToDictionary(x => x.Id);
+        Certificates = input.Certificates;
+        CertificateMaterials = input.CertificateMaterials;
         CredentialSecrets = input.CredentialSecrets;
         Consumers = input.Consumers.ToDictionary(x => x.Id);
         Groups = input.ConsumerGroups.ToDictionary(x => x.Id);
@@ -33,9 +35,11 @@ public sealed class CompileContext
 
     public IReadOnlyDictionary<Guid, GatewayUpstreamCluster> Clusters { get; }
 
-    public IReadOnlyDictionary<Guid, GatewayCertificate> Certificates { get; }
+    public IReadOnlyDictionary<Guid, GatewayCertificateBinding> CertificateBindings { get; }
 
-    public IReadOnlyDictionary<Guid, IReadOnlyList<CertificatePair>> CertificatePairs { get; }
+    public IReadOnlyDictionary<Guid, CertificateDescriptor> Certificates { get; }
+
+    public IReadOnlyDictionary<Guid, IReadOnlyList<CertificatePairMaterial>> CertificateMaterials { get; }
 
     public IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, string>> CredentialSecrets { get; }
 
@@ -100,8 +104,6 @@ public sealed class CompileContext
         return resource;
     }
 }
-
-public sealed record CertificatePair(string Cert, string Key);
 
 public static class CompileJson
 {

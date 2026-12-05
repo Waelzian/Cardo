@@ -1,5 +1,6 @@
+import { Check, Fingerprint, Globe2, KeyRound, PlugZap } from "lucide-react";
 import type { GatewayConsumer, GatewayConsumerGroup } from "@/shared/api/types";
-import { Checkbox, FieldFrame, FormField, Select } from "@/shared/components/ui/FormControls";
+import { Checkbox, FieldFrame, Select } from "@/shared/components/ui/FormControls";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { unmappedScopeMethods, type RouteFormState } from "./routeFormModel";
 import "../RoutesWorkspace.css";
@@ -66,6 +67,41 @@ export function RouteProtectionFields({
     });
   };
 
+  const authOptions = [
+    identityMode !== "native" ? {
+      value: "bearer",
+      label: t("gateway.routes.form.bearer"),
+      scenario: t("gateway.routes.form.bearerScenario"),
+      icon: Fingerprint,
+    } : null,
+    identityMode !== "native" ? {
+      value: "api_key",
+      label: t("gateway.routes.form.apiKey"),
+      scenario: t("gateway.routes.form.apiKeyScenario"),
+      icon: KeyRound,
+    } : null,
+    identityMode !== "cardo" ? {
+      value: "native",
+      label: t("gateway.routes.form.native"),
+      scenario: t("gateway.routes.form.nativeScenario"),
+      icon: PlugZap,
+    } : null,
+    {
+      value: "anonymous",
+      label: t("gateway.routes.form.anonymous"),
+      scenario: t("gateway.routes.form.anonymousScenario"),
+      icon: Globe2,
+    },
+  ].filter((option): option is NonNullable<typeof option> => Boolean(option));
+
+  const protectionHint = state.protection === "bearer"
+    ? t("gateway.routes.form.bearerHint")
+    : state.protection === "api_key"
+      ? t("gateway.routes.form.apiKeyHint")
+      : state.protection === "native"
+        ? t("gateway.routes.form.nativeHint")
+        : t("gateway.routes.form.anonymousHint");
+
   return (
     <>
       <h3 className="routes-form-section">{t("gateway.routes.form.protectionSection")}</h3>
@@ -78,39 +114,30 @@ export function RouteProtectionFields({
       </div>
 
       <div className="f-form-grid">
-        <FormField
-          id="gateway-route-protection"
-          label={t("gateway.routes.form.protection")}
-          hint={
-            state.protection === "bearer"
-              ? t("gateway.routes.form.bearerHint")
-              : state.protection === "api_key"
-                ? t("gateway.routes.form.apiKeyHint")
-                : state.protection === "native"
-                  ? t("gateway.routes.form.nativeHint")
-                  : t("gateway.routes.form.anonymousHint")
-          }
-        >
-          <Select
-            value={state.protection}
-            onChange={(event) => setProtection(event.target.value)}
-          >
-            {identityMode !== "native" ? (
-              <optgroup label={t("gateway.routes.form.protectionGroupCardo")}>
-                <option value="bearer">{t("gateway.routes.form.bearer")}</option>
-                <option value="api_key">{t("gateway.routes.form.apiKey")}</option>
-              </optgroup>
-            ) : null}
-            <optgroup label={t("gateway.routes.form.protectionGroupNone")}>
-              <option value="anonymous">{t("gateway.routes.form.anonymous")}</option>
-            </optgroup>
-            {identityMode !== "cardo" ? (
-              <optgroup label={t("gateway.routes.form.protectionGroupNative")}>
-                <option value="native">{t("gateway.routes.form.native")}</option>
-              </optgroup>
-            ) : null}
-          </Select>
-        </FormField>
+        <fieldset className="f-span-2 routes-auth-field">
+          <legend className="f-field__label">{t("gateway.routes.form.protection")}</legend>
+          <div className="routes-auth-cards">
+            {authOptions.map(({ value, label, scenario, icon: Icon }) => (
+              <label key={value} className="routes-auth-card">
+                <input
+                  type="radio"
+                  name="route-protection"
+                  value={value}
+                  checked={state.protection === value}
+                  onChange={() => setProtection(value)}
+                  className="sr-only"
+                />
+                <Icon size={18} strokeWidth={1.75} aria-hidden="true" />
+                <span>
+                  <b>{label}</b>
+                  <small>{scenario}</small>
+                </span>
+                <Check className="routes-auth-check" size={16} aria-hidden="true" />
+              </label>
+            ))}
+          </div>
+          <p className="f-field__hint">{protectionHint}</p>
+        </fieldset>
 
         {state.protection === "bearer" ? (
           <FieldFrame

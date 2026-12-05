@@ -151,7 +151,7 @@ export function AlertRuleDialog({ rule, servers, onClose, onSaved }: Props) {
         </FormField>
       </div>
 
-      <div className="f-stack" style={{ marginBlockStart: "var(--f-space-4)" }}>
+      <div className="f-stack" style={{ marginBlockStart: "var(--c-space-4)" }}>
         <label className="f-check-option">
           <Checkbox checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
           <span>{t("alert.enabled")}</span>

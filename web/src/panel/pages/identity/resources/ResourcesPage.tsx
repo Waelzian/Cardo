@@ -106,7 +106,7 @@ export function ResourcesPage() {
   ];
 
   return (
-    <div className="identity-workspace" ref={pane} tabIndex={-1}>
+    <div className="workspace-page" ref={pane} tabIndex={-1}>
       {view.kind === "detail" ? (
         detail.isError ? (
           <div className="f-load-error" role="alert">
@@ -143,7 +143,7 @@ export function ResourcesPage() {
           <dl className="f-summary">
             {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
           </dl>
-          <div className="identity-toolbar">
+          <div className="workspace-toolbar">
             <Input
               type="search"
               value={search}
@@ -151,7 +151,7 @@ export function ResourcesPage() {
               aria-label={t("resources.searchPlaceholder")}
               onChange={(event) => setSearch(event.target.value)}
             />
-            <span className="identity-toolbar-count">{rows.length} {t("common.rows")}</span>
+            <span className="workspace-toolbar-count">{rows.length} {t("common.rows")}</span>
           </div>
           <ResourcesTable
             rows={rows}

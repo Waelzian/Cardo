@@ -20,6 +20,7 @@ $adminKeyB = $secrets['CARDO_ADMIN_KEY_B']
 $viewerKeyB = $secrets['CARDO_VIEWER_KEY_B']
 $etcdPassword = $secrets['CARDO_ETCD_ROOT_PASSWORD']
 $redisPassword = $secrets['CARDO_REDIS_PASSWORD']
+$clickhousePassword = $secrets['CARDO_CLICKHOUSE_PASSWORD']
 
 if ([string]::IsNullOrWhiteSpace($etcdPassword)) {
     throw '缺少 CARDO_ETCD_ROOT_PASSWORD；请运行 tools/dev-secrets.ps1 生成。'
@@ -27,6 +28,10 @@ if ([string]::IsNullOrWhiteSpace($etcdPassword)) {
 
 if ([string]::IsNullOrWhiteSpace($redisPassword)) {
     throw '缺少 CARDO_REDIS_PASSWORD；请运行 tools/dev-secrets.ps1 生成。'
+}
+
+if ([string]::IsNullOrWhiteSpace($clickhousePassword)) {
+    throw '缺少 CARDO_CLICKHOUSE_PASSWORD；请运行 tools/dev-secrets.ps1 生成。'
 }
 
 $machineRunning = (& $podman machine list --format '{{.Running}}' 2>$null) -contains 'true'
@@ -246,6 +251,7 @@ function Ensure-Apisix {
         [int]$AdminHostPort,
         [int]$SslPort,
         [int]$StreamPort,
+        [int]$MetricsHostPort,
         [string]$Ip,
         [string]$ConfigFile,
         [string]$HostGateway,
@@ -266,7 +272,7 @@ function Ensure-Apisix {
         $currentEnv = (& $podman inspect $Name --format '{{range .Config.Env}}{{println .}}{{end}}').Trim()
         $currentHosts = (& $podman inspect $Name --format '{{json .HostConfig.ExtraHosts}}').Trim()
         if ($current -ne $Ip `
-                -or $published -notmatch "${SslPort}|${StreamPort}" `
+                -or $published -notmatch "${SslPort}|${StreamPort}|${MetricsHostPort}" `
                 -or -not $currentEnv.Contains("CARDO_ADMIN_KEY=$instanceAdminKey") `
                 -or -not ($currentEnv -match 'CARDO_ETCD_ROOT_PASSWORD=') `
                 -or -not $currentHosts.Contains($HostGateway) `
@@ -289,6 +295,7 @@ function Ensure-Apisix {
                 -p "127.0.0.1:${AdminHostPort}:9180" `
                 -p "127.0.0.1:${SslPort}:${SslPort}" `
                 -p "127.0.0.1:${StreamPort}:${StreamPort}" `
+                -p "127.0.0.1:${MetricsHostPort}:9091" `
                 docker.io/apache/apisix:3.21.0-debian | Out-Null
         }
         finally {
@@ -300,16 +307,105 @@ function Ensure-Apisix {
     & $podman cp $ConfigFile "${Name}:/usr/local/apisix/conf/config.yaml"
     & $podman cp (Join-Path $repoRoot 'deploy\apisix\plugins\cardo-auth.lua') `
         "${Name}:/usr/local/apisix/apisix/plugins/cardo-auth.lua"
+    & $podman cp (Join-Path $repoRoot 'deploy\apisix\plugins\cardo-auth-logger.lua') `
+        "${Name}:/usr/local/apisix/apisix/plugins/cardo-auth-logger.lua"
     & $podman restart $Name | Out-Null
+}
+
+function Ensure-ClickHouse {
+    param(
+        [string]$Password
+    )
+
+    Ensure-LoopbackBinding 'cardo-clickhouse'
+
+    if (Test-ContainerExists 'cardo-clickhouse') {
+        Start-Existing 'cardo-clickhouse'
+        $memory = (& $podman inspect cardo-clickhouse --format '{{.HostConfig.Memory}}').Trim()
+        if ($memory -ne '1073741824') {
+            Write-Host '调整 ClickHouse 容器内存上限为 1g ...'
+            & $podman update --memory 1g cardo-clickhouse | Out-Null
+        }
+    }
+    else {
+        Write-Host '创建 ClickHouse 容器（网关日志，限制内存与后台线程）...'
+        $env:CLICKHOUSE_PASSWORD = $Password
+        try {
+            & $podman create --name cardo-clickhouse --network cardo --network-alias clickhouse `
+                -p "127.0.0.1:18123:8123" `
+                -p "127.0.0.1:19000:9000" `
+                --memory 1g --cpus 1.0 `
+                -e CLICKHOUSE_USER=cardo `
+                -e CLICKHOUSE_PASSWORD `
+                -e CLICKHOUSE_DB=cardo `
+                -e CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 `
+                -v cardo-clickhouse-data:/var/lib/clickhouse `
+                docker.io/clickhouse/clickhouse-server:24.8 | Out-Null
+        }
+        finally {
+            Remove-Item Env:CLICKHOUSE_PASSWORD -ErrorAction SilentlyContinue
+        }
+    }
+
+    # 配置与初始化脚本随仓库更新；每次启动重新写入，初始化 SQL 本身幂等。
+    & $podman cp (Join-Path $repoRoot 'deploy\clickhouse\limits.xml') `
+        'cardo-clickhouse:/etc/clickhouse-server/config.d/limits.xml'
+    & $podman cp (Join-Path $repoRoot 'deploy\clickhouse\init.sql') `
+        'cardo-clickhouse:/docker-entrypoint-initdb.d/init.sql'
+
+    Write-Host '启动 ClickHouse ...'
+    & $podman restart cardo-clickhouse | Out-Null
+
+    $ready = $false
+    for ($i = 0; $i -lt 90; $i++) {
+        $env:CLICKHOUSE_PASSWORD = $Password
+        $previousErrorAction = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            & $podman exec -e CLICKHOUSE_PASSWORD cardo-clickhouse `
+                sh -c 'clickhouse-client --user cardo --password "$CLICKHOUSE_PASSWORD" --query "SELECT 1"' *> $null
+            $probeExit = $LASTEXITCODE
+        }
+        finally {
+            $ErrorActionPreference = $previousErrorAction
+            Remove-Item Env:CLICKHOUSE_PASSWORD -ErrorAction SilentlyContinue
+        }
+
+        if ($probeExit -eq 0) {
+            $ready = $true
+            break
+        }
+
+        Start-Sleep -Seconds 1
+    }
+
+    if (-not $ready) {
+        throw 'ClickHouse 启动超时，请查看 podman logs cardo-clickhouse。'
+    }
+
+    # 已有数据卷不会重跑 docker-entrypoint-initdb.d；显式执行一次幂等建表。
+    $env:CLICKHOUSE_PASSWORD = $Password
+    try {
+        Get-Content -Raw (Join-Path $repoRoot 'deploy\clickhouse\init.sql') |
+            & $podman exec -i -e CLICKHOUSE_PASSWORD cardo-clickhouse `
+                sh -c 'clickhouse-client --user cardo --password "$CLICKHOUSE_PASSWORD" --multiquery'
+        if ($LASTEXITCODE -ne 0) {
+            throw 'ClickHouse 初始化 SQL 执行失败。'
+        }
+    }
+    finally {
+        Remove-Item Env:CLICKHOUSE_PASSWORD -ErrorAction SilentlyContinue
+    }
 }
 
 $hostGateway = Get-HostGatewayAddress
 Write-Host "宿主机网关（容器访问 IdP）：$hostGateway"
 $redisIp = Get-CardoAddress 210
 Ensure-Redis -Password $redisPassword -Ip $redisIp
+Ensure-ClickHouse -Password $clickhousePassword
 
 Ensure-Apisix -Name 'cardo-apisix' -HttpPort 9080 -AdminHostPort 9180 `
-    -SslPort 9443 -StreamPort 9100 `
+    -SslPort 9443 -StreamPort 9100 -MetricsHostPort 9091 `
     -Ip (Get-CardoAddress 200) -ConfigFile (Join-Path $repoRoot 'deploy\apisix\config.yaml') `
     -HostGateway $hostGateway -RedisIp $redisIp
 
@@ -333,7 +429,7 @@ else {
 Ensure-EtcdAuth 'cardo-etcd-b'
 
 Ensure-Apisix -Name 'cardo-apisix-b' -HttpPort 9081 -AdminHostPort 9181 `
-    -SslPort 9444 -StreamPort 9101 `
+    -SslPort 9444 -StreamPort 9101 -MetricsHostPort 9092 `
     -Ip (Get-CardoAddress 201) -ConfigFile (Join-Path $repoRoot 'deploy\apisix\config-b.yaml') `
     -HostGateway $hostGateway -RedisIp $redisIp
 

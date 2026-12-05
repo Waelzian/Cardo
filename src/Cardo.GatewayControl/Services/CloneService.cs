@@ -178,7 +178,7 @@ public sealed class CloneService(
         var hasConfiguration = await db.GatewayApplications.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
                                || await db.GatewayUpstreamClusters.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
                                || await db.GatewayRoutes.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
-                               || await db.GatewayCertificates.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
+                               || await db.GatewayCertificateBindings.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
                                || await db.GatewayConsumers.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
                                || await db.GatewayConsumerGroups.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
                                || await db.GatewayGlobalPlugins.AnyAsync(x => x.DeploymentId == targetId, cancellationToken)
@@ -256,7 +256,7 @@ public sealed class CloneService(
                 WarmUpSeconds = cluster.WarmUpSeconds,
                 WarmUpMinWeightPercent = cluster.WarmUpMinWeightPercent,
                 TlsVerify = cluster.TlsVerify,
-                TlsClientCertId = cluster.TlsClientCertId is { } certId
+                TlsClientCertBindingId = cluster.TlsClientCertBindingId is { } certId
                     ? certificateMap.GetValueOrDefault(certId)
                     : null,
                 TlsCaCerts = cluster.TlsCaCerts,
@@ -329,46 +329,31 @@ public sealed class CloneService(
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        var certificates = await db.GatewayCertificates
+        var bindings = await db.GatewayCertificateBindings
             .Where(x => x.DeploymentId == sourceId)
             .ToListAsync(cancellationToken);
 
         var map = new Dictionary<Guid, Guid>();
 
-        foreach (var certificate in certificates)
+        foreach (var binding in bindings)
         {
             var newId = Guid.CreateVersion7();
-            map[certificate.Id] = newId;
+            map[binding.Id] = newId;
 
-            var materials = CertificateMaterialJson.Parse(certificate.Pairs)
-                .Select(material => new CertificateMaterial(
-                    material.Cert,
-                    protector.ProtectCertificateKey(
-                        protector.UnprotectCertificateKey(material.KeyCiphertext)),
-                    material.KeyFingerprint))
-                .ToList();
-
-            db.GatewayCertificates.Add(new GatewayCertificate
+            db.GatewayCertificateBindings.Add(new GatewayCertificateBinding
             {
                 Id = newId,
                 DeploymentId = targetId,
-                Name = certificate.Name,
-                Usage = certificate.Usage,
-                Source = certificate.Source,
-                SystemManaged = certificate.SystemManaged,
-                Pairs = CertificateMaterialJson.Serialize(materials),
-                Snis = [.. certificate.Snis],
-                SslProtocols = [.. certificate.SslProtocols],
-                ClientCa = certificate.ClientCa,
-                ClientDepth = certificate.ClientDepth,
-                AcmeIssuerId = certificate.AcmeIssuerId,
-                AcmeDomains = [.. certificate.AcmeDomains],
-                AutoRenew = false,
-                Status = certificate.Status,
-                NotBefore = certificate.NotBefore,
-                ExpiresAt = certificate.ExpiresAt,
-                LastIssuedAt = certificate.LastIssuedAt,
-                LastError = certificate.LastError,
+                CertificateId = binding.CertificateId,
+                Name = binding.Name,
+                Usage = binding.Usage,
+                Snis = [.. binding.Snis],
+                SslProtocols = [.. binding.SslProtocols],
+                ClientCa = binding.ClientCa,
+                ClientDepth = binding.ClientDepth,
+                MaterialVersion = binding.MaterialVersion,
+                AppliedMaterialVersion = 0,
+                Status = CertificateBindingStatuses.Pending,
                 CreatedAt = now,
                 UpdatedAt = now,
                 CreatedBy = actor.Id,

@@ -39,7 +39,7 @@ export function PluginOverridesTable({ plugins, overrides, canWrite, onEdit, onR
       label: t("gateway.pluginPacks.plugin"),
       rowHeader: true,
       cell: (plugin) => (
-        <div className="identity-record">
+        <div className="workspace-record">
           <b className="mono">{plugin.name}</b>
           <small>{plugin.warning ?? plugin.source}</small>
         </div>
@@ -73,7 +73,7 @@ export function PluginOverridesTable({ plugins, overrides, canWrite, onEdit, onR
       key: "actions",
       label: "",
       cell: (plugin) => canWrite ? (
-        <span className="identity-inline-actions">
+        <span className="workspace-inline-actions">
           <Button size="small" variant="secondary"
             onClick={() => onEdit(plugin.name, overrides.get(plugin.name) ?? null)}>
             {t("common.edit")}

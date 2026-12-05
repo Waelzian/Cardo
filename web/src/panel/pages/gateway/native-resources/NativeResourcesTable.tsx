@@ -23,8 +23,8 @@ export function NativeResourcesTable({ rows, onSelect }: {
       label: t("gateway.nativeResources.table.resource"),
       rowHeader: true,
       cell: (resource) => (
-        <div className="identity-record">
-          <button type="button" className="identity-record-link" onClick={() => onSelect(resource)}>
+        <div className="workspace-record">
+          <button type="button" className="workspace-record-link" onClick={() => onSelect(resource)}>
             {resource.resourceId}<ChevronRight size={16} aria-hidden="true" />
           </button>
           <small>{resource.secretFields.length > 0

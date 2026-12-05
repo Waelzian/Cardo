@@ -134,7 +134,7 @@ public sealed class ChangesetService(
     private static readonly (string Kind, string Property, string NameProperty)[] Collections =
     [
         ("application", "applications", "name"),
-        ("certificate", "certificates", "name"),
+        ("certificateBinding", "certificates", "name"),
         ("consumerGroup", "consumerGroups", "name"),
         ("consumer", "consumers", "username"),
         ("credential", "credentials", "keyPrefix"),
@@ -151,7 +151,7 @@ public sealed class ChangesetService(
     private static int KindOrder(string kind) => kind switch
     {
         "application" => 0,
-        "certificate" => 1,
+        "certificateBinding" => 1,
         "consumerGroup" => 2,
         "consumer" => 3,
         "credential" => 4,

@@ -41,8 +41,8 @@ export function ServersTable({ rows, canWrite, canBatch, selected, onToggle, onO
       label: t("servers.table.name"),
       rowHeader: true,
       cell: (server) => (
-        <div className="identity-record">
-          <button type="button" className="identity-record-link" onClick={() => onOpen(server.id)}>
+        <div className="workspace-record">
+          <button type="button" className="workspace-record-link" onClick={() => onOpen(server.id)}>
             {server.name}<ChevronRight size={16} aria-hidden="true" />
           </button>
           {server.hostname ? <small className="servers-mono">{server.hostname}</small> : null}
@@ -53,7 +53,7 @@ export function ServersTable({ rows, canWrite, canBatch, selected, onToggle, onO
       key: "status",
       label: t("servers.table.status"),
       cell: (server) => (
-        <div className="identity-tags">
+        <div className="workspace-tags">
           <AgentStatusBadge server={server} />
           <ReadOnlyBadge readOnly={server.readOnly} />
           {server.status === "disabled"
@@ -83,7 +83,7 @@ export function ServersTable({ rows, canWrite, canBatch, selected, onToggle, onO
       label: t("servers.table.tags"),
       cell: (server) => (server.tags.length === 0
         ? <span className="servers-empty-hint">—</span>
-        : <div className="identity-tags">{server.tags.map((tag) => (
+        : <div className="workspace-tags">{server.tags.map((tag) => (
           <span className="servers-tag" key={tag}>{tag}</span>
         ))}</div>),
     },
@@ -91,7 +91,7 @@ export function ServersTable({ rows, canWrite, canBatch, selected, onToggle, onO
       key: "actions",
       label: t("servers.actions"),
       cell: (server) => (
-        <div className="identity-inline-actions">
+        <div className="workspace-inline-actions">
           <Button size="small" variant="quiet" onClick={() => onOpen(server.id)}>
             {t("servers.open")}
           </Button>

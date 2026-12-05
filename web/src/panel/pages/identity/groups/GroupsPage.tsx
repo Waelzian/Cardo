@@ -93,7 +93,7 @@ export function GroupsPage() {
   ];
 
   return (
-    <div className="identity-workspace" ref={pane} tabIndex={-1}>
+    <div className="workspace-page" ref={pane} tabIndex={-1}>
       {view.kind === "detail" && selected ? (
         <GroupDetailView
           key={selected.id}
@@ -120,7 +120,7 @@ export function GroupsPage() {
           <dl className="f-summary">
             {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
           </dl>
-          <div className="identity-toolbar">
+          <div className="workspace-toolbar">
             <Input
               type="search"
               value={search}
@@ -128,7 +128,7 @@ export function GroupsPage() {
               aria-label={t("groups.searchPlaceholder")}
               onChange={(event) => setSearch(event.target.value)}
             />
-            <span className="identity-toolbar-count">{rows.length} {t("common.rows")}</span>
+            <span className="workspace-toolbar-count">{rows.length} {t("common.rows")}</span>
           </div>
           <GroupsTable
             rows={rows}

@@ -2,11 +2,19 @@
     [switch]$SkipDeps,
     [switch]$SkipWebBuild,
     [switch]$SkipBuild,
+    [switch]$Fast,
+    [switch]$Restart,
     [int]$PostgresPort = 5432
 )
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
+# 日常重启：不碰容器、不重建门户，只增量构建 Host/IdP。
+if ($Fast) {
+    $SkipDeps = $true
+    $SkipWebBuild = $true
+}
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $shellExe = (Get-Process -Id $PID).Path
@@ -63,6 +71,11 @@ function Wait-Health([string]$Url, [int]$Seconds, [string]$LogPath) {
     throw "Health check failed: $Url"
 }
 
+if ($Restart) {
+    Write-Host '==> Stopping existing Cardo apps (-Restart)'
+    & $shellExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'dev-stop.ps1')
+}
+
 if (-not $SkipDeps) {
     Write-Host '==> Starting container dependencies (dev-up.ps1)'
     & $shellExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'dev-up.ps1') -PostgresPort $PostgresPort
@@ -97,10 +110,24 @@ else {
 }
 
 if (-not $SkipBuild) {
-    Write-Host '==> Building .NET solution'
-    & dotnet build (Join-Path $repoRoot 'Cardo.slnx') --nologo
-    if ($LASTEXITCODE -ne 0) {
-        throw "dotnet build failed with exit code $LASTEXITCODE."
+    if ($Fast) {
+        Write-Host '==> Building Host and IdP only (-Fast)'
+        & dotnet build (Join-Path $repoRoot 'src\Cardo.Host\Cardo.Host.csproj') --nologo --disable-build-servers
+        if ($LASTEXITCODE -ne 0) {
+            throw "dotnet build (Host) failed with exit code $LASTEXITCODE."
+        }
+
+        & dotnet build (Join-Path $repoRoot 'src\Cardo.IdpHost\Cardo.IdpHost.csproj') --nologo --disable-build-servers
+        if ($LASTEXITCODE -ne 0) {
+            throw "dotnet build (IdP) failed with exit code $LASTEXITCODE."
+        }
+    }
+    else {
+        Write-Host '==> Building .NET solution'
+        & dotnet build (Join-Path $repoRoot 'Cardo.slnx') --nologo --disable-build-servers
+        if ($LASTEXITCODE -ne 0) {
+            throw "dotnet build failed with exit code $LASTEXITCODE."
+        }
     }
 }
 else {
@@ -140,6 +167,11 @@ $env:Gateway__CardoAuth__Redis__Port = '6379'
 $env:Gateway__CardoAuth__Redis__Password = $secrets['CARDO_REDIS_PASSWORD']
 $env:Gateway__CardoAuth__ResolveUrl = 'http://cardo-host:5081/api/internal/tokens/resolve'
 $env:Gateway__CardoAuth__ServiceToken = $secrets['CARDO_IDP_INTERNAL_TOKEN']
+# 网关日志：APISIX 写容器内 clickhouse，控制面经宿主回环查询。
+$env:Gateway__LogPipeline__SinkUrl = 'http://clickhouse:8123'
+$env:Gateway__LogPipeline__Password = $secrets['CARDO_CLICKHOUSE_PASSWORD']
+$env:Observability__LogStore__Url = 'http://127.0.0.1:18123'
+$env:Observability__LogStore__Password = $secrets['CARDO_CLICKHOUSE_PASSWORD']
 $env:TokenMapping__ConnectionString = "127.0.0.1:6379,password=$($secrets['CARDO_REDIS_PASSWORD']),abortConnect=false"
 # 容器里的 APISIX 需要访问宿主机 IdP；只在本机开发时监听所有网卡。
 $env:Idp__ListenAddress = '0.0.0.0'

@@ -119,23 +119,23 @@ public static class UpstreamCompiler
                 cluster.Name);
         }
 
-        if (cluster.TlsClientCertId is { } certId)
+        if (cluster.TlsClientCertBindingId is { } bindingId)
         {
-            if (!context.Certificates.TryGetValue(certId, out var certificate)
-                || certificate.DeploymentId != cluster.DeploymentId)
+            if (!context.CertificateBindings.TryGetValue(bindingId, out var certificateBinding)
+                || certificateBinding.DeploymentId != cluster.DeploymentId)
             {
                 context.Block(
                     "invalid_client_certificate",
-                    $"上游 {cluster.Name} 引用的客户端证书不存在。",
+                    $"上游 {cluster.Name} 引用的客户端证书绑定不存在。",
                     "upstream",
                     cluster.Id.ToString(),
                     cluster.Name);
             }
-            else if (certificate.Usage != CertificateUsages.Client)
+            else if (certificateBinding.Usage != CertificateUsages.Client)
             {
                 context.Block(
                     "client_certificate_usage",
-                    $"上游 {cluster.Name} 引用的证书 {certificate.Name} 不是 client 用途。",
+                    $"上游 {cluster.Name} 引用的证书绑定 {certificateBinding.Name} 不是 client 用途。",
                     "upstream",
                     cluster.Id.ToString(),
                     cluster.Name);
@@ -293,7 +293,7 @@ public static class UpstreamCompiler
         }
 
         if (cluster.TlsVerify is not null
-            || cluster.TlsClientCertId is not null
+            || cluster.TlsClientCertBindingId is not null
             || !string.IsNullOrWhiteSpace(cluster.TlsCaCerts))
         {
             var tls = new JsonObject();
@@ -303,9 +303,9 @@ public static class UpstreamCompiler
                 tls["verify"] = verify;
             }
 
-            if (cluster.TlsClientCertId is { } certId)
+            if (cluster.TlsClientCertBindingId is { } bindingId)
             {
-                tls["client_cert_id"] = certId.ToString();
+                tls["client_cert_id"] = bindingId.ToString();
             }
 
             if (!string.IsNullOrWhiteSpace(cluster.TlsCaCerts))

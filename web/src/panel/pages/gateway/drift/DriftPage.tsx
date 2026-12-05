@@ -142,7 +142,7 @@ export function DriftPage() {
 
   if (!scope.depId) {
     return (
-      <div className="identity-workspace">
+      <div className="workspace-page">
         <WorkspaceHeading title={t("gateway.drift.title")} description={t("gateway.drift.subtitle")} />
         {scope.loading ? <SummarySkeleton label={t("common.loading")} cells={2} /> : <GatewayScopeEmpty />}
       </div>
@@ -161,7 +161,7 @@ export function DriftPage() {
   ];
 
   return (
-    <div className="identity-workspace" ref={pane} tabIndex={-1}>
+    <div className="workspace-page" ref={pane} tabIndex={-1}>
       {view.kind === "detail" && selected ? (
         <DriftDetailView
           key={selected.id}

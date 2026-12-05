@@ -37,6 +37,9 @@ export const PERMISSIONS = {
   appsWrite: "apps.write",
   appsDeploy: "apps.deploy",
   appsApprove: "apps.approve",
+  certificatesRead: "certificates.read",
+  certificatesWrite: "certificates.write",
+  auditRead: "audit.read",
 } as const;
 
 export function hasPermission(
@@ -68,6 +71,26 @@ export function homePathFor(user: SessionIdentity | null | undefined): string {
     return "/overview";
   }
 
+  if (hasPermission(user, PERMISSIONS.auditRead)) {
+    return "/audit";
+  }
+
+  if (hasPermission(user, PERMISSIONS.serversRead)) {
+    return "/nodes";
+  }
+
+  if (hasPermission(user, PERMISSIONS.appsRead)) {
+    return "/apps";
+  }
+
+  if (hasPermission(user, PERMISSIONS.gatewayRead)) {
+    return "/gateway/registry";
+  }
+
+  if (hasPermission(user, PERMISSIONS.certificatesRead)) {
+    return "/gateway/certificates";
+  }
+
   if (hasPermission(user, PERMISSIONS.usersRead)) {
     return "/identity/users";
   }
@@ -76,12 +99,24 @@ export function homePathFor(user: SessionIdentity | null | undefined): string {
     return "/identity/groups";
   }
 
-  if (hasPermission(user, PERMISSIONS.gatewayRead)) {
-    return "/gateway/environments";
+  if (hasPermission(user, PERMISSIONS.rolesRead)) {
+    return "/identity/roles";
   }
 
-  if (hasPermission(user, PERMISSIONS.serversRead)) {
-    return "/servers";
+  if (hasPermission(user, PERMISSIONS.clientsRead)) {
+    return "/identity/clients";
+  }
+
+  if (hasPermission(user, PERMISSIONS.resourcesRead)) {
+    return "/identity/resources";
+  }
+
+  if (hasPermission(user, PERMISSIONS.signingKeysRead)) {
+    return "/identity/signing-keys";
+  }
+
+  if (hasPermission(user, PERMISSIONS.platformSettingsRead)) {
+    return "/settings";
   }
 
   return "/login";

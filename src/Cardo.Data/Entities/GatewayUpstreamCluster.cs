@@ -166,8 +166,8 @@ public sealed class GatewayUpstreamCluster
     // ---- 上游 TLS ----
     public bool? TlsVerify { get; set; }
 
-    /// <summary>必须引用 usage=client 且同部署的证书。</summary>
-    public Guid? TlsClientCertId { get; set; }
+    /// <summary>必须引用 usage=client 且同部署的证书绑定。</summary>
+    public Guid? TlsClientCertBindingId { get; set; }
 
     /// <summary>PEM 形式的可信 CA；换行分隔多张证书。</summary>
     public string? TlsCaCerts { get; set; }
@@ -180,7 +180,7 @@ public sealed class GatewayUpstreamCluster
 
     public GatewayDeployment? Deployment { get; set; }
 
-    public GatewayCertificate? TlsClientCertificate { get; set; }
+    public GatewayCertificateBinding? TlsClientCertificateBinding { get; set; }
 
     public ICollection<GatewayDestination> Destinations { get; set; } = [];
 }

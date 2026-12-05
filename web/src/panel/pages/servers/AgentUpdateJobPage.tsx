@@ -65,7 +65,7 @@ export function AgentUpdateJobPage() {
   ];
 
   return (
-    <div className="identity-workspace servers-workspace">
+    <div className="workspace-page servers-workspace">
       <WorkspaceHeading
         title={t("servers.updates.jobTitle")}
         description={`${row.version} · ${row.platform}/${row.arch} · ${row.scopeValue ?? t("servers.updates.scopeAll")}`}
@@ -76,7 +76,7 @@ export function AgentUpdateJobPage() {
                 {t("servers.updates.resume")}
               </Button>
             ) : null}
-            <Button variant="quiet" onClick={() => navigate("/servers/agent-updates")}>
+            <Button variant="quiet" onClick={() => navigate("/nodes/agent-updates")}>
               {t("servers.tasks.back")}
             </Button>
           </>

@@ -7,7 +7,7 @@ import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
 import { Pagination } from "@/shared/components/layout/Pagination";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
-import { DetailSkeleton, SummarySkeleton } from "@/shared/components/ui/Feedback";
+import { DetailSkeleton, SummarySkeleton, TableSkeleton } from "@/shared/components/ui/Feedback";
 import { Input } from "@/shared/components/ui/FormControls";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
@@ -112,7 +112,7 @@ export function UpstreamsPage() {
 
   if (!scope.depId) {
     return (
-      <div className="identity-workspace">
+      <div className="workspace-page">
         <WorkspaceHeading title={t("gateway.upstreams.title")} description={t("gateway.upstreams.subtitle")} />
         {scope.loading ? <SummarySkeleton label={t("common.loading")} cells={2} /> : <GatewayScopeEmpty />}
       </div>
@@ -133,7 +133,7 @@ export function UpstreamsPage() {
   ];
 
   return (
-    <div className="identity-workspace" ref={pane} tabIndex={-1}>
+    <div className="workspace-page" ref={pane} tabIndex={-1}>
       {view.kind === "detail" ? (
         detail.isError ? (
           <div className="f-load-error" role="alert">
@@ -168,23 +168,26 @@ export function UpstreamsPage() {
           <dl className="f-summary">
             {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
           </dl>
-          <div className="identity-toolbar">
+          <div className="workspace-toolbar">
             <Input type="search" value={search} placeholder={t("common.search")}
               aria-label={t("common.search")}
               onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
-            <span className="identity-toolbar-count">{list.data?.total ?? 0} {t("gateway.upstreams.title")}</span>
+            <span className="workspace-toolbar-count">{list.data?.total ?? 0} {t("gateway.upstreams.title")}</span>
           </div>
           <section aria-label={t("gateway.upstreams.title")} aria-busy={list.isFetching}>
-            <UpstreamsTable rows={rows} onSelect={openDetail} />
-            {list.isError && rows.length === 0 ? (
+            {list.isLoading ? (
+              <TableSkeleton label={t("common.loading")} columns={4} />
+            ) : list.isError && rows.length === 0 ? (
               <div className="f-load-error" role="alert">
                 <h2>{t("gateway.upstreams.loadError")}</h2>
                 <p>{t("common.loadFailed")}</p>
                 <Button size="small" onClick={() => { void list.refetch(); }}>{t("common.retry")}</Button>
               </div>
-            ) : null}
+            ) : (
+              <UpstreamsTable rows={rows} onSelect={openDetail} />
+            )}
             {list.data && list.data.total > PAGE_SIZE && (
-              <div className="identity-list-foot">
+              <div className="workspace-list-foot">
                 <Pagination page={page} pageSize={PAGE_SIZE} total={list.data.total} onPage={setPage} />
               </div>
             )}

@@ -41,7 +41,7 @@ export function AppPackageDetailPage() {
     onError: (err) => notify("error", errorMessage(err)),
   });
 
-  if (detail.isLoading) return <div className="identity-workspace"><DetailSkeleton label={t("common.loading")} /></div>;
+  if (detail.isLoading) return <div className="workspace-page"><DetailSkeleton label={t("common.loading")} /></div>;
   if (!detail.data) return null;
 
   const { summary, versions, manifest } = detail.data;
@@ -78,7 +78,7 @@ export function AppPackageDetailPage() {
   ];
 
   return (
-    <div className="identity-workspace apps-workspace">
+    <div className="workspace-page apps-workspace">
       <Link className="apps-back" to="/apps">
         <ArrowLeft size={16} aria-hidden="true" /> {t("apps.detail.back")}
       </Link>

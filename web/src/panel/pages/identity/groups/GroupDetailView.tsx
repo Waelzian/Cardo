@@ -54,12 +54,12 @@ export function GroupDetailView({ group, roles, rolesLoading, canWrite, onBack, 
         </div>
       </dl>
 
-      <section className="identity-subsection" aria-labelledby="group-roles">
+      <section className="workspace-subsection" aria-labelledby="group-roles">
         <h2 id="group-roles">{t("groups.roleCount")}</h2>
         {rolesLoading ? (
           <ListSkeleton label={t("common.loading")} rows={2} />
         ) : roles && roles.length > 0 ? (
-          <ul className="identity-list">
+          <ul className="workspace-list">
             {roles.map((role) => (
               <li key={role.id}>
                 <span>{role.name}</span>

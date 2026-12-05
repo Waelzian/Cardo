@@ -50,8 +50,8 @@ export function PluginMetadataTable({ items, filtered, search, onSearch, loading
       label: t("gateway.pluginMetadata.colPlugin"),
       rowHeader: true,
       cell: (item) => (
-        <div className="identity-record">
-          <button type="button" className="identity-record-link" onClick={() => onSelect(item.plugin)}>
+        <div className="workspace-record">
+          <button type="button" className="workspace-record-link" onClick={() => onSelect(item.plugin)}>
             {copy.title({ name: item.plugin, displayName: item.displayName })}
             <ChevronRight size={16} aria-hidden="true" />
           </button>
@@ -82,11 +82,11 @@ export function PluginMetadataTable({ items, filtered, search, onSearch, loading
 
   return (
     <>
-      <div className="identity-toolbar">
+      <div className="workspace-toolbar">
         <Input type="search" value={search} placeholder={t("gateway.pluginMetadata.search")}
           aria-label={t("gateway.pluginMetadata.search")}
           onChange={(event) => onSearch(event.target.value)} />
-        <span className="identity-toolbar-count">{filtered.length} / {items.length}</span>
+        <span className="workspace-toolbar-count">{filtered.length} / {items.length}</span>
         <span className="f-muted">{t("gateway.pluginMetadata.summaryConfigured")} {configured}</span>
       </div>
       {filtered.length === 0 ? (

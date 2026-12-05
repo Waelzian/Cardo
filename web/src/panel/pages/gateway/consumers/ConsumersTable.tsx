@@ -20,8 +20,8 @@ export function ConsumersTable({ rows, onSelect }: {
       label: "username",
       rowHeader: true,
       cell: (consumer) => (
-        <div className="identity-record">
-          <button type="button" className="identity-record-link" onClick={() => onSelect(consumer.id)}>
+        <div className="workspace-record">
+          <button type="button" className="workspace-record-link" onClick={() => onSelect(consumer.id)}>
             {consumer.username}<ChevronRight size={16} aria-hidden="true" />
           </button>
           <small>{consumer.displayName} · {consumer.id.slice(0, 8)}</small>

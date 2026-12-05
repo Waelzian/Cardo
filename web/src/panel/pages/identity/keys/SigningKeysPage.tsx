@@ -76,7 +76,7 @@ export function SigningKeysPage() {
   ];
 
   return (
-    <div className="identity-workspace">
+    <div className="workspace-page">
       <WorkspaceHeading
         title={t("keys.title")}
         description={t("keys.subtitle")}

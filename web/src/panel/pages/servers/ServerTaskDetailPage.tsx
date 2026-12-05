@@ -91,12 +91,12 @@ export function ServerTaskDetailPage() {
   ];
 
   return (
-    <div className="identity-workspace servers-workspace">
+    <div className="workspace-page servers-workspace">
       <WorkspaceHeading
         title={t("servers.tasks.detailTitle")}
         description={`${t(actionKey(summary.action))} · ${summary.target}`}
         actions={
-          <Button variant="quiet" onClick={() => navigate("/servers/tasks")}>
+          <Button variant="quiet" onClick={() => navigate("/nodes/tasks")}>
             {t("servers.tasks.back")}
           </Button>
         }

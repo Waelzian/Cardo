@@ -8,7 +8,7 @@ public sealed class CertificateOrderConfiguration : IEntityTypeConfiguration<Cer
 {
     public void Configure(EntityTypeBuilder<CertificateOrder> entity)
     {
-        entity.ToTable("certificate_orders", "gateway", table =>
+        entity.ToTable("certificate_orders", "control", table =>
         {
             table.HasCheckConstraint(
                 "ck_certificate_orders_status",
@@ -31,21 +31,6 @@ public sealed class CertificateOrderConfiguration : IEntityTypeConfiguration<Cer
         entity.HasIndex(x => x.CertificateId)
             .IsUnique()
             .HasFilter("status NOT IN ('completed', 'failed')");
-
-        entity.HasOne(x => x.Certificate)
-            .WithMany()
-            .HasForeignKey(x => x.CertificateId)
-            .OnDelete(DeleteBehavior.Cascade);
-    }
-}
-
-public sealed class CertificateAlertStateConfiguration : IEntityTypeConfiguration<CertificateAlertState>
-{
-    public void Configure(EntityTypeBuilder<CertificateAlertState> entity)
-    {
-        entity.ToTable("certificate_alert_states", "gateway");
-        entity.HasKey(x => x.CertificateId);
-        entity.Property(x => x.AlertedStatus).HasMaxLength(20).IsRequired();
 
         entity.HasOne(x => x.Certificate)
             .WithMany()

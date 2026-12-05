@@ -76,7 +76,7 @@ export function PluginMetadataDetailView({
 
       <WorkspaceSection title={t("gateway.pluginMetadata.fields")}>
         {fields.length === 0 ? <p>{t("gateway.pluginMetadata.empty")}</p> : (
-          <ul className="identity-list">
+          <ul className="workspace-list">
             {fields.map((field) => (
               <li key={field.name}>
                 <span>{copy.fieldLabel(current.plugin, field.name).label}</span>

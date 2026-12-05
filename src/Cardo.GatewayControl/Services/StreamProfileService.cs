@@ -407,11 +407,11 @@ public sealed class StreamProfileService(
             return;
         }
 
-        var hasServer = await db.GatewayCertificates.AnyAsync(
+        var hasServer = await db.GatewayCertificateBindings.AnyAsync(
             x => x.DeploymentId == deploymentId
                  && x.Usage == CertificateUsages.Server
-                 && x.Status != CertificateStatuses.Failed
-                 && x.Status != CertificateStatuses.SyncFailed,
+                 && x.Status != CertificateBindingStatuses.Failed
+                 && x.Status != CertificateBindingStatuses.Blocked,
             cancellationToken);
 
         if (!hasServer)

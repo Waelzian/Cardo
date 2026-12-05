@@ -63,7 +63,7 @@ export type UpstreamFormState = {
   warmUpSeconds: number;
   warmUpMinWeightPercent: number;
   tlsVerify: "" | "true" | "false";
-  tlsClientCertId: string;
+  tlsClientCertBindingId: string;
   tlsCaCerts: string;
   clearTlsCa: boolean;
 };
@@ -110,7 +110,7 @@ export function initialUpstreamForm(cluster: UpstreamCluster | null): UpstreamFo
       : cluster.tlsVerify
         ? "true"
         : "false",
-    tlsClientCertId: cluster?.tlsClientCertId ?? "",
+    tlsClientCertBindingId: cluster?.tlsClientCertBindingId ?? "",
     tlsCaCerts: "",
     clearTlsCa: false,
   };
@@ -163,7 +163,7 @@ export function buildClusterPayload(state: UpstreamFormState): ClusterPayload {
     warmUpSeconds: state.warmUpSeconds,
     warmUpMinWeightPercent: state.warmUpMinWeightPercent,
     tlsVerify: state.tlsVerify === "" ? null : state.tlsVerify === "true",
-    tlsClientCertId: state.tlsClientCertId || null,
+    tlsClientCertBindingId: state.tlsClientCertBindingId || null,
     tlsCaCerts: state.clearTlsCa ? null : state.tlsCaCerts.trim() || null,
   };
 }

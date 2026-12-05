@@ -51,8 +51,8 @@ export function ClientsTable({ rows, loading, error, onRetry, onSelect, onCreate
       label: t("clients.clientId"),
       rowHeader: true,
       cell: (client) => (
-        <div className="identity-record">
-          <button type="button" className="identity-record-link" onClick={() => onSelect(client.id)}>
+        <div className="workspace-record">
+          <button type="button" className="workspace-record-link" onClick={() => onSelect(client.id)}>
             {client.displayName}<ChevronRight size={16} aria-hidden="true" />
           </button>
           <small className="mono">{client.clientId}</small>
@@ -92,7 +92,7 @@ export function ClientsToolbar({ search, type, enabled, total, onSearch, onType,
   const { t } = useI18n();
 
   return (
-    <div className="identity-toolbar">
+    <div className="workspace-toolbar">
       <Input
         type="search"
         value={search}
@@ -109,7 +109,7 @@ export function ClientsToolbar({ search, type, enabled, total, onSearch, onType,
         <option value="true">{t("common.enabled")}</option>
         <option value="false">{t("common.disabled")}</option>
       </Select>
-      <span className="identity-toolbar-count">{total} {t("common.rows")}</span>
+      <span className="workspace-toolbar-count">{total} {t("common.rows")}</span>
     </div>
   );
 }

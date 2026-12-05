@@ -19,7 +19,7 @@ export function PlatformSettingsPage() {
   });
 
   return (
-    <div className="identity-workspace">
+    <div className="workspace-page">
       <WorkspaceHeading
         title={t("settings.platformTitle")}
         description={t("settings.platformSubtitle")}

@@ -520,3 +520,11 @@ web/*.tsbuildinfo
 # M3 服务器代理运行产物（发行包与终端录制）
 agent-releases/
 recordings/
+
+# GeoIP 数据文件（负责人本地提供，不提交）
+deploy/geoip/*.mmdb
+deploy/geoip/*.xdb
+
+# Windows 保留设备名被重定向误创建的文件（例如 Git Bash 的 > NUL）
+NUL
+nul

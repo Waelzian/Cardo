@@ -67,7 +67,7 @@ export function AlertRulesPage() {
       cell: (row) => <StatusBadge tone={row.enabled ? "success" : "neutral"}>{t(enabledKey(row.enabled))}</StatusBadge> },
     { key: "actions", label: t("servers.actions"),
       cell: (row) => (
-        <div className="identity-inline-actions">
+        <div className="workspace-inline-actions">
           {canWrite ? (
             <>
               <Button size="small" variant="quiet" onClick={() => setForm({ rule: row })}>{t("common.edit")}</Button>
@@ -93,13 +93,13 @@ export function AlertRulesPage() {
   ];
 
   return (
-    <div className="identity-workspace servers-workspace">
+    <div className="workspace-page servers-workspace">
       <WorkspaceHeading
         title={t("alert.title")}
         description={t("alert.subtitle")}
         actions={
           <>
-            <Button variant="quiet" onClick={() => navigate("/servers")}>{t("alert.back")}</Button>
+            <Button variant="quiet" onClick={() => navigate("/nodes")}>{t("alert.back")}</Button>
             {canWrite ? (
               <Button variant="primary" onClick={() => setForm({ rule: null })}>{t("alert.create")}</Button>
             ) : null}
@@ -116,8 +116,8 @@ export function AlertRulesPage() {
         )}
       </section>
 
-      <section aria-label={t("alert.events")} style={{ marginBlockStart: "var(--f-space-8)" }}>
-        <div className="identity-toolbar">
+      <section aria-label={t("alert.events")} style={{ marginBlockStart: "var(--c-space-8)" }}>
+        <div className="workspace-toolbar">
           <h2>{t("alert.events")}</h2>
           <select
             className="f-control"

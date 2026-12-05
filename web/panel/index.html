@@ -3,9 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#131923" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#F5F7FA" />
     <meta name="cardo-surface" content="panel" />
+    <script>
+      (() => {
+        try {
+          const theme = localStorage.getItem("cardo.theme") === "night" ? "night" : "day";
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.style.colorScheme = theme === "night" ? "dark" : "light";
+        } catch {
+          document.documentElement.dataset.theme = "day";
+        }
+      })();
+    </script>
     <link rel="icon" href="/brand/cardo-favicon.svg" type="image/svg+xml" />
     <link rel="alternate icon" href="/brand/cardo-favicon.ico" />
     <link rel="apple-touch-icon" href="/brand/cardo-favicon-48.png" />

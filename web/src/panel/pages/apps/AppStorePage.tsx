@@ -56,7 +56,7 @@ export function AppStorePage() {
   }
 
   return (
-    <div className="identity-workspace apps-workspace">
+    <div className="workspace-page apps-workspace">
       <header className="f-workspace-heading">
         <div>
           <h1>{t("apps.title")}</h1>
@@ -89,7 +89,7 @@ export function AppStorePage() {
         </div>
       </dl>
 
-      <div className="identity-toolbar apps-toolbar">
+      <div className="workspace-toolbar apps-toolbar">
         <input
           className="f-control"
           type="search"
@@ -107,13 +107,18 @@ export function AppStorePage() {
           <option value="system">{t("apps.filter.system")}</option>
           <option value="regular">{t("apps.filter.regular")}</option>
         </Select>
-        <span className="identity-toolbar-count">
+        <span className="workspace-toolbar-count">
           {t("apps.summary.total")} · {list.data?.total ?? 0}
         </span>
       </div>
 
       {list.isLoading ? (
         <TableSkeleton rows={6} label={t("common.loading")} />
+      ) : list.isError && !list.data ? (
+        <div className="f-load-error" role="alert">
+          <h2>{t("common.loadFailed")}</h2>
+          <Button size="small" onClick={() => { void list.refetch(); }}>{t("common.retry")}</Button>
+        </div>
       ) : (
         <AppStoreTable
           rows={list.data?.items ?? []}

@@ -1,4 +1,5 @@
 using Cardo.Identity.Security;
+using Cardo.Observability.SecurityAudit;
 using Cardo.Platform;
 using Cardo.Shared;
 using Cardo.Platform.Http;
@@ -29,6 +30,7 @@ public static class PanelAuthModule
         services.AddScoped<ControlSetupService>();
         services.AddScoped<IIdentityOverviewProvider, IdpIdentityOverviewProvider>();
         services.AddScoped<IResourceCatalog, IdpResourceCatalog>();
+        services.AddScoped<IIdentityAuditSource, IdpAuditSource>();
         services.AddScoped<IAuthorizationHandler, PanelSensitiveOperationAuthorizationHandler>();
 
         // 会话校验不应被 IdP 的默认 HttpClient 超时拖住；超时由 SendAsync 转 503。

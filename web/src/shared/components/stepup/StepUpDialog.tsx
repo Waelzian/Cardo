@@ -246,13 +246,13 @@ export function StepUpDialog({ requirement, allowPasskey = true, onResolved }: P
       }
     >
       {error ? (
-        <p className="f-notice f-notice--danger" role="alert" style={{ marginBlockEnd: "var(--f-space-4)" }}>
+        <p className="f-notice f-notice--danger" role="alert" style={{ marginBlockEnd: "var(--c-space-4)" }}>
           {error}
         </p>
       ) : null}
 
       {phase === "verify" && requirement.windowSeconds ? (
-        <p className="f-field__hint" style={{ marginBlockEnd: "var(--f-space-3)" }}>
+        <p className="f-field__hint" style={{ marginBlockEnd: "var(--c-space-3)" }}>
           {t("stepUp.window", {
             minutes: Math.max(1, Math.ceil(requirement.windowSeconds / 60)),
           })}

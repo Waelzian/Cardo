@@ -7,6 +7,9 @@ export { overviewApi } from "./overview";
 export { serversApi, webSocketUrl } from "./servers";
 export { appsApi } from "./apps";
 export { panelAuthApi } from "./panelAuth";
+export { observabilityApi, securityAuditApi } from "./observability";
+export type { AlertQueryParams, SecurityAuditQueryParams } from "./observability";
+export { realtimeMapApi, realtimeMapStreamUrl } from "./realtime";
 export {
   environmentsApi,
   deploymentsApi,
@@ -14,8 +17,6 @@ export {
   applicationsApi,
   routesApi,
   clustersApi,
-  certificatesApi,
-  certificateIssuersApi,
   consumersApi,
   consumerGroupsApi,
   globalPluginsApi,
@@ -43,10 +44,20 @@ export {
   type RouteConsumerBindingPayload,
   type ClusterPayload,
   type DestinationPayload,
-  type CertificatePayload,
   type CreateConsumerPayload,
   type UpdateConsumerPayload,
   type CredentialPayload,
   type ConsumerGroupPayload,
   type GlobalPluginsPayload,
 } from "./gateway";
+
+export {
+  certificatesApi,
+  certificateIssuersApi,
+  certificateBindingsApi,
+} from "./certificates";
+export type { CertificateQuery, CertificateBindingQuery } from "./certificates";
+export type {
+  CertificatePayload,
+  CertificateIssuerPayload,
+} from "@/shared/api/types/certificates";

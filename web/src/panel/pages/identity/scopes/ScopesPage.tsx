@@ -70,7 +70,7 @@ export function ScopesPage() {
       label: t("resources.scopeName"),
       rowHeader: true,
       cell: (scope) => (
-        <div className="identity-record">
+        <div className="workspace-record">
           <b>{scope.name}</b>
           {scope.isBuiltin ? <StatusBadge>{t("scopes.builtin")}</StatusBadge> : null}
         </div>
@@ -84,7 +84,7 @@ export function ScopesPage() {
       key: "actions",
       label: "",
       cell: (scope: ScopeInfo) => (
-        <span className="identity-inline-actions">
+        <span className="workspace-inline-actions">
           <Button size="small" variant="quiet" onClick={() => setEditing(scope)}>{t("common.edit")}</Button>
           {!scope.isBuiltin ? (
             <Button size="small" variant="danger" onClick={() => setConfirmDelete(scope)}>{t("common.delete")}</Button>
@@ -95,12 +95,12 @@ export function ScopesPage() {
   ];
 
   return (
-    <div className="identity-workspace">
+    <div className="workspace-page">
       <WorkspaceHeading title={t("scopes.title")} description={t("scopes.subtitle")} />
       <dl className="f-summary">
         {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
       </dl>
-      <div className="identity-toolbar">
+      <div className="workspace-toolbar">
         <Input
           type="search"
           value={search}
@@ -108,7 +108,7 @@ export function ScopesPage() {
           aria-label={t("scopes.searchPlaceholder")}
           onChange={(event) => setSearch(event.target.value)}
         />
-        <span className="identity-toolbar-count">{rows.length} {t("common.rows")}</span>
+        <span className="workspace-toolbar-count">{rows.length} {t("common.rows")}</span>
       </div>
 
       {scopes.isError && !scopes.data ? (

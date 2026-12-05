@@ -17,74 +17,78 @@ public static class GatewayObjectCompiler
 
     private static void CompileCertificates(CompileContext context)
     {
-        foreach (var certificate in context.Input.Certificates)
+        foreach (var binding in context.Input.CertificateBindings)
         {
-            var pairs = context.CertificatePairs.GetValueOrDefault(certificate.Id) ?? [];
+            var pairs = context.CertificateMaterials.GetValueOrDefault(binding.Id) ?? [];
+            var certificate = context.Certificates.GetValueOrDefault(binding.CertificateId);
 
             if (pairs.Count == 0)
             {
-                if (certificate.Source == CertificateSources.Acme)
+                if (certificate?.Source == CertificateSources.Acme)
                 {
-                    context.Warn($"ACME 证书 {certificate.Name} 尚未签发，未生成运行时证书。");
+                    context.Warn($"ACME 证书 {binding.Name} 尚未签发，未生成运行时证书。");
                     continue;
                 }
 
                 context.Block(
                     "certificate_without_material",
-                    $"证书 {certificate.Name} 没有可用的证书与私钥。",
+                    $"证书绑定 {binding.Name} 没有可用的证书与私钥。",
                     SnapshotResourceKinds.Ssl,
-                    certificate.Id.ToString(),
-                    certificate.Name);
+                    binding.Id.ToString(),
+                    binding.Name);
                 continue;
             }
 
             var secrets = new List<CompiledSecret>();
             var first = pairs[0];
+            var labels = GatewayLabels.For(
+                SnapshotResourceKinds.Ssl,
+                binding.DeploymentId,
+                binding.Id);
+            labels["cardo-material-version"] = binding.MaterialVersion.ToString();
+
             var body = new JsonObject
             {
-                ["id"] = certificate.Id.ToString(),
-                ["type"] = certificate.Usage,
-                ["desc"] = certificate.Name,
+                ["id"] = binding.Id.ToString(),
+                ["type"] = binding.Usage,
+                ["desc"] = binding.Name,
                 ["status"] = 1,
                 ["cert"] = first.Cert,
-                ["labels"] = CompileJson.Labels(GatewayLabels.For(
-                    SnapshotResourceKinds.Ssl,
-                    certificate.DeploymentId,
-                    certificate.Id)),
+                ["labels"] = CompileJson.Labels(labels),
             };
 
             secrets.Add(new CompiledSecret(
                 SnapshotResourceKinds.Ssl,
-                certificate.Id.ToString(),
+                binding.Id.ToString(),
                 "key",
                 first.Key));
 
-            if (certificate.Usage == CertificateUsages.Server)
+            if (binding.Usage == CertificateUsages.Server)
             {
-                if (certificate.Snis.Count == 0)
+                if (binding.Snis.Count == 0)
                 {
                     context.Block(
                         "certificate_without_sni",
-                        $"server 证书 {certificate.Name} 至少需要一个 SNI。",
+                        $"server 证书绑定 {binding.Name} 至少需要一个 SNI。",
                         SnapshotResourceKinds.Ssl,
-                        certificate.Id.ToString(),
-                        certificate.Name);
+                        binding.Id.ToString(),
+                        binding.Name);
                     continue;
                 }
 
-                body["snis"] = CompileJson.Strings(certificate.Snis);
+                body["snis"] = CompileJson.Strings(binding.Snis);
 
-                if (certificate.SslProtocols.Count > 0)
+                if (binding.SslProtocols.Count > 0)
                 {
-                    body["ssl_protocols"] = CompileJson.Strings(certificate.SslProtocols);
+                    body["ssl_protocols"] = CompileJson.Strings(binding.SslProtocols);
                 }
 
-                if (!string.IsNullOrWhiteSpace(certificate.ClientCa))
+                if (!string.IsNullOrWhiteSpace(binding.ClientCa))
                 {
                     body["client"] = new JsonObject
                     {
-                        ["ca"] = certificate.ClientCa,
-                        ["depth"] = certificate.ClientDepth,
+                        ["ca"] = binding.ClientCa,
+                        ["depth"] = binding.ClientDepth,
                     };
                 }
             }
@@ -98,7 +102,7 @@ public static class GatewayObjectCompiler
                     certs.Add(pairs[i].Cert);
                     secrets.Add(new CompiledSecret(
                         SnapshotResourceKinds.Ssl,
-                        certificate.Id.ToString(),
+                        binding.Id.ToString(),
                         $"keys[{i - 1}]",
                         pairs[i].Key));
                 }
@@ -106,7 +110,7 @@ public static class GatewayObjectCompiler
                 body["certs"] = certs;
             }
 
-            context.Add(SnapshotResourceKinds.Ssl, certificate.Id.ToString(), body, secrets, []);
+            context.Add(SnapshotResourceKinds.Ssl, binding.Id.ToString(), body, secrets, []);
         }
     }
 

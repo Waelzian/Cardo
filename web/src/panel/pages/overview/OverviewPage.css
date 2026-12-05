@@ -1,17 +1,17 @@
 .overview-workspace {
-  inline-size: min(100%, 78rem);
+  inline-size: min(100%, var(--c-content-max));
   margin-inline: auto;
-  font-size: var(--f-text-control);
+  font-size: var(--c-text-base);
 }
 
-.overview-workspace .f-workspace-heading { margin-block: var(--f-space-4) var(--f-space-6); }
+.overview-workspace .f-workspace-heading { margin-block: 0 var(--c-space-5); }
 .overview-workspace .f-workspace-heading a { text-decoration: none; }
-.overview-workspace .f-workspace-section { padding-block: var(--f-space-6) var(--f-space-8); }
+.overview-workspace .f-workspace-section { padding-block: 28px; }
 
 .overview-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
-  gap: 0 var(--f-space-8);
+  gap: 0 var(--c-space-8);
 }
 
 .overview-rows { display: grid; }
@@ -19,72 +19,51 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--f-space-4);
-  min-block-size: var(--f-row);
-  padding-block: var(--f-space-3);
-  border-block-end: 1px solid var(--f-line);
-  color: var(--f-muted);
+  gap: var(--c-space-4);
+  min-block-size: var(--c-row-height);
+  padding-block: var(--c-space-3);
+  border-block-end: 1px solid var(--c-border-subtle);
+  color: var(--c-muted);
   text-decoration: none;
-  transition: background-color var(--f-duration-fast) var(--f-ease);
+  transition: background-color var(--c-duration-fast) var(--c-ease);
 }
-.overview-rows > :first-child { border-block-start: 1px solid var(--f-line); }
+.overview-rows > :first-child { border-block-start: 1px solid var(--c-border-subtle); }
 .overview-row span { min-inline-size: 0; overflow-wrap: anywhere; }
 .overview-row b {
   flex: none;
-  color: var(--f-ink);
-  font-size: var(--f-text-control);
-  font-weight: var(--f-weight-strong);
+  color: var(--c-ink);
+  font-size: var(--c-text-sm);
+  font-weight: var(--c-weight-strong);
   font-variant-numeric: tabular-nums;
 }
 .overview-row b em {
-  margin-inline-start: var(--f-space-1);
-  color: var(--f-muted);
-  font-size: var(--f-text-caption);
+  margin-inline-start: var(--c-space-1);
+  color: var(--c-muted);
+  font-size: var(--c-text-xs);
   font-style: normal;
-  font-weight: var(--f-weight-medium);
+  font-weight: var(--c-weight-medium);
 }
-a.overview-row:hover { color: var(--f-ink); background: var(--f-panel); }
+a.overview-row:hover { color: var(--c-ink); background: var(--c-surface-hover); }
 a.overview-row:hover span { text-decoration: underline; text-underline-offset: 3px; }
 
 .overview-meta {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: var(--f-space-4) var(--f-space-6);
+  gap: var(--c-space-4) var(--c-space-6);
   margin: 0;
 }
-.overview-meta dt { color: var(--f-muted); font-size: var(--f-text-dense); }
-.overview-meta dd { margin: var(--f-space-1) 0 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.overview-meta dt { color: var(--c-muted); font-size: var(--c-text-xs); }
+.overview-meta dd { margin: var(--c-space-1) 0 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 
-.overview-section-foot { display: flex; margin-block-start: var(--f-space-4); }
+.overview-section-foot { display: flex; margin-block-start: var(--c-space-4); }
 .overview-section-foot a { text-decoration: none; }
 
-.overview-links { display: flex; flex-wrap: wrap; gap: var(--f-space-2); }
-.overview-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--f-space-2);
-  min-block-size: var(--f-control);
-  padding: var(--f-space-2) var(--f-space-3);
-  border: 1px solid var(--f-edge);
-  border-radius: var(--f-radius);
-  color: var(--f-ink);
-  font-size: var(--f-text-dense);
-  text-decoration: none;
-  transition: border-color var(--f-duration-fast) var(--f-ease),
-    color var(--f-duration-fast) var(--f-ease);
-}
-.overview-chip:hover { border-color: var(--f-accent); color: var(--f-accent); }
-.overview-chip svg {
-  flex: none;
-  transition: transform var(--f-duration-fast) var(--f-ease);
-}
-.overview-chip:hover svg { transform: translate(1px, -1px); }
 
 .overview-skel-section {
   display: grid;
-  gap: var(--f-space-4);
+  gap: var(--c-space-4);
   align-content: start;
-  padding-block: var(--f-space-6) var(--f-space-8);
-  border-block-start: 1px solid var(--f-line);
+  padding-block: var(--c-space-6) var(--c-space-8);
+  border-block-start: 1px solid var(--c-border);
 }
 .overview-skel-section__title { block-size: 20px; max-inline-size: 8rem; }

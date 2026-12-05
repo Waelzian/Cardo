@@ -1091,30 +1091,115 @@ namespace Cardo.Data.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Cardo.Data.Entities.CertificateAlertState", b =>
+            modelBuilder.Entity("Cardo.Data.Entities.Certificate", b =>
                 {
-                    b.Property<Guid>("CertificateId")
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
-                        .HasColumnName("certificate_id");
+                        .HasColumnName("id");
 
-                    b.Property<DateTimeOffset>("AlertedAt")
+                    b.PrimitiveCollection<List<string>>("AcmeDomains")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("acme_domains");
+
+                    b.Property<Guid?>("AcmeIssuerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("acme_issuer_id");
+
+                    b.Property<bool>("AutoRenew")
+                        .HasColumnType("boolean")
+                        .HasColumnName("auto_renew");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
-                        .HasColumnName("alerted_at");
+                        .HasColumnName("created_at");
 
-                    b.Property<string>("AlertedStatus")
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<DateTimeOffset?>("LastAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_attempt_at");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateTimeOffset?>("LastIssuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_issued_at");
+
+                    b.Property<int>("MaterialVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("material_version");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset?>("NotBefore")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("not_before");
+
+                    b.Property<string>("Pairs")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("pairs");
+
+                    b.Property<int>("RenewalFailures")
+                        .HasColumnType("integer")
+                        .HasColumnName("renewal_failures");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
-                        .HasColumnName("alerted_status");
+                        .HasColumnName("status");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
-                    b.HasKey("CertificateId")
-                        .HasName("pk_certificate_alert_states");
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
-                    b.ToTable("certificate_alert_states", "gateway");
+                    b.HasKey("Id")
+                        .HasName("pk_certificates");
+
+                    b.HasIndex("AcmeIssuerId")
+                        .HasDatabaseName("ix_certificates_acme_issuer_id");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_certificates_name");
+
+                    b.HasIndex("Source", "AutoRenew", "ExpiresAt")
+                        .HasDatabaseName("ix_certificates_source_auto_renew_expires_at");
+
+                    b.ToTable("certificates", "control", t =>
+                        {
+                            t.HasCheckConstraint("ck_certificates_source", "source IN ('manual', 'acme')");
+
+                            t.HasCheckConstraint("ck_certificates_status", "status IN ('pending', 'issuing', 'issued', 'failed', 'expiring', 'expired')");
+                        });
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.CertificateIssuer", b =>
@@ -1221,10 +1306,6 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
-                    b.Property<Guid>("DeploymentId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("deployment_id");
-
                     b.Property<string>("DnsRecords")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -1281,7 +1362,7 @@ namespace Cardo.Data.Migrations
                     b.HasIndex("CertificateId", "CreatedAt")
                         .HasDatabaseName("ix_certificate_orders_certificate_id_created_at");
 
-                    b.ToTable("certificate_orders", "gateway", t =>
+                    b.ToTable("certificate_orders", "control", t =>
                         {
                             t.HasCheckConstraint("ck_certificate_orders_stage", "stage IN ('order_created', 'dns_created', 'dns_ready', 'challenge_valid', 'ready_to_finalize', 'finalized', 'downloading', 'completed', 'failed')");
 
@@ -2012,25 +2093,20 @@ namespace Cardo.Data.Migrations
                     b.ToTable("applications", "gateway");
                 });
 
-            modelBuilder.Entity("Cardo.Data.Entities.GatewayCertificate", b =>
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayCertificateBinding", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.PrimitiveCollection<List<string>>("AcmeDomains")
-                        .IsRequired()
-                        .HasColumnType("text[]")
-                        .HasColumnName("acme_domains");
+                    b.Property<int>("AppliedMaterialVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("applied_material_version");
 
-                    b.Property<Guid?>("AcmeIssuerId")
+                    b.Property<Guid>("CertificateId")
                         .HasColumnType("uuid")
-                        .HasColumnName("acme_issuer_id");
-
-                    b.Property<bool>("AutoRenew")
-                        .HasColumnType("boolean")
-                        .HasColumnName("auto_renew");
+                        .HasColumnName("certificate_id");
 
                     b.Property<string>("ClientCa")
                         .HasColumnType("text")
@@ -2052,22 +2128,14 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("deployment_id");
 
-                    b.Property<DateTimeOffset?>("ExpiresAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("expires_at");
-
-                    b.Property<DateTimeOffset?>("LastAttemptAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("last_attempt_at");
-
                     b.Property<string>("LastError")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("last_error");
 
-                    b.Property<DateTimeOffset?>("LastIssuedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("last_issued_at");
+                    b.Property<int>("MaterialVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("material_version");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -2075,29 +2143,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
-                    b.Property<DateTimeOffset?>("NotBefore")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("not_before");
-
-                    b.Property<string>("Pairs")
-                        .IsRequired()
-                        .HasColumnType("jsonb")
-                        .HasColumnName("pairs");
-
-                    b.Property<int>("RenewalFailures")
-                        .HasColumnType("integer")
-                        .HasColumnName("renewal_failures");
-
                     b.PrimitiveCollection<List<string>>("Snis")
                         .IsRequired()
                         .HasColumnType("text[]")
                         .HasColumnName("snis");
-
-                    b.Property<string>("Source")
-                        .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)")
-                        .HasColumnName("source");
 
                     b.PrimitiveCollection<List<string>>("SslProtocols")
                         .IsRequired()
@@ -2113,10 +2162,6 @@ namespace Cardo.Data.Migrations
                     b.Property<Guid?>("SyncReleaseId")
                         .HasColumnType("uuid")
                         .HasColumnName("sync_release_id");
-
-                    b.Property<bool>("SystemManaged")
-                        .HasColumnType("boolean")
-                        .HasColumnName("system_managed");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -2135,30 +2180,32 @@ namespace Cardo.Data.Migrations
                         .HasColumnName("xmin");
 
                     b.HasKey("Id")
-                        .HasName("pk_certificates");
+                        .HasName("pk_certificate_bindings");
 
-                    b.HasIndex("AcmeIssuerId")
-                        .HasDatabaseName("ix_certificates_acme_issuer_id");
+                    b.HasIndex("CertificateId")
+                        .HasDatabaseName("ix_certificate_bindings_certificate_id");
 
                     b.HasIndex("DeploymentId")
-                        .HasDatabaseName("ix_certificates_deployment_id");
+                        .HasDatabaseName("ix_certificate_bindings_deployment_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_certificate_bindings_status");
 
                     b.HasIndex("DeploymentId", "Name")
                         .IsUnique()
-                        .HasDatabaseName("ix_certificates_deployment_id_name");
+                        .HasDatabaseName("ix_certificate_bindings_deployment_id_name");
 
-                    b.HasIndex("Source", "AutoRenew", "ExpiresAt")
-                        .HasDatabaseName("ix_certificates_source_auto_renew_expires_at");
+                    b.HasIndex("DeploymentId", "CertificateId", "Usage")
+                        .IsUnique()
+                        .HasDatabaseName("ix_certificate_bindings_deployment_id_certificate_id_usage");
 
-                    b.ToTable("certificates", "gateway", t =>
+                    b.ToTable("certificate_bindings", "gateway", t =>
                         {
-                            t.HasCheckConstraint("ck_certificates_server_sni", "source <> 'manual' OR usage <> 'server' OR cardinality(snis) > 0");
+                            t.HasCheckConstraint("ck_certificate_bindings_server_sni", "usage <> 'server' OR cardinality(snis) > 0");
 
-                            t.HasCheckConstraint("ck_certificates_source", "source IN ('manual', 'acme')");
+                            t.HasCheckConstraint("ck_certificate_bindings_status", "status IN ('pending', 'syncing', 'applied', 'failed', 'blocked')");
 
-                            t.HasCheckConstraint("ck_certificates_status", "status IN ('pending', 'issuing', 'sync_pending', 'issued', 'failed', 'expiring', 'expired', 'sync_failed')");
-
-                            t.HasCheckConstraint("ck_certificates_usage", "usage IN ('server', 'client')");
+                            t.HasCheckConstraint("ck_certificate_bindings_usage", "usage IN ('server', 'client')");
                         });
                 });
 
@@ -2417,6 +2464,18 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("applied_release_id");
 
+                    b.Property<int>("AutoReconcileCooldownMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(10)
+                        .HasColumnName("auto_reconcile_cooldown_minutes");
+
+                    b.Property<bool>("AutoReconcileEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("auto_reconcile_enabled");
+
                     b.Property<string>("CardoAuthVersion")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
@@ -2463,6 +2522,10 @@ namespace Cardo.Data.Migrations
                         .HasDefaultValue("managed")
                         .HasColumnName("kind");
 
+                    b.Property<DateTimeOffset?>("LastAutoReconcileAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_auto_reconcile_at");
+
                     b.Property<DateTimeOffset?>("LastHealthAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_health_at");
@@ -2481,6 +2544,14 @@ namespace Cardo.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("last_health_status");
+
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("double precision")
+                        .HasColumnName("latitude");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("double precision")
+                        .HasColumnName("longitude");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -2509,6 +2580,11 @@ namespace Cardo.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("plugin_inventory_hash");
+
+                    b.Property<string>("RegionLabel")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("region_label");
 
                     b.Property<int>("SortOrder")
                         .HasColumnType("integer")
@@ -2665,6 +2741,79 @@ namespace Cardo.Data.Migrations
                         .HasName("pk_global_plugins");
 
                     b.ToTable("global_plugins", "gateway");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayMetricRollup", b =>
+                {
+                    b.Property<Guid>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<DateTimeOffset>("BucketAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("bucket_at");
+
+                    b.Property<long>("Allowed")
+                        .HasColumnType("bigint")
+                        .HasColumnName("allowed");
+
+                    b.Property<long>("BreakerOpen")
+                        .HasColumnType("bigint")
+                        .HasColumnName("breaker_open");
+
+                    b.Property<long>("Denied")
+                        .HasColumnType("bigint")
+                        .HasColumnName("denied");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("error");
+
+                    b.Property<long>("IdpUnavailable")
+                        .HasColumnType("bigint")
+                        .HasColumnName("idp_unavailable");
+
+                    b.Property<long>("MappingWriteFailed")
+                        .HasColumnType("bigint")
+                        .HasColumnName("mapping_write_failed");
+
+                    b.Property<string>("ReasonCounts")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("reason_counts");
+
+                    b.Property<long>("RedisUnavailable")
+                        .HasColumnType("bigint")
+                        .HasColumnName("redis_unavailable");
+
+                    b.Property<long>("RefreshFail")
+                        .HasColumnType("bigint")
+                        .HasColumnName("refresh_fail");
+
+                    b.Property<long>("RefreshLocked")
+                        .HasColumnType("bigint")
+                        .HasColumnName("refresh_locked");
+
+                    b.Property<long>("RefreshOk")
+                        .HasColumnType("bigint")
+                        .HasColumnName("refresh_ok");
+
+                    b.Property<long>("Requests")
+                        .HasColumnType("bigint")
+                        .HasColumnName("requests");
+
+                    b.Property<bool>("ScrapeOk")
+                        .HasColumnType("boolean")
+                        .HasColumnName("scrape_ok");
+
+                    b.HasKey("DeploymentId", "BucketAt")
+                        .HasName("pk_metric_rollups");
+
+                    b.HasIndex("BucketAt", "DeploymentId")
+                        .HasDatabaseName("ix_metric_rollups_bucket_at_deployment_id");
+
+                    b.ToTable("metric_rollups", "gateway");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.GatewayNativeResource", b =>
@@ -4095,9 +4244,9 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("tls_ca_certs");
 
-                    b.Property<Guid?>("TlsClientCertId")
+                    b.Property<Guid?>("TlsClientCertBindingId")
                         .HasColumnType("uuid")
-                        .HasColumnName("tls_client_cert_id");
+                        .HasColumnName("tls_client_cert_binding_id");
 
                     b.Property<bool?>("TlsVerify")
                         .HasColumnType("boolean")
@@ -4136,8 +4285,8 @@ namespace Cardo.Data.Migrations
                     b.HasIndex("DeploymentId")
                         .HasDatabaseName("ix_upstream_clusters_deployment_id");
 
-                    b.HasIndex("TlsClientCertId")
-                        .HasDatabaseName("ix_upstream_clusters_tls_client_cert_id");
+                    b.HasIndex("TlsClientCertBindingId")
+                        .HasDatabaseName("ix_upstream_clusters_tls_client_cert_binding_id");
 
                     b.HasIndex("DeploymentId", "Name")
                         .IsUnique()
@@ -4301,6 +4450,102 @@ namespace Cardo.Data.Migrations
                         .HasDatabaseName("ix_panel_sessions_user_id");
 
                     b.ToTable("panel_sessions", "control");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.PlatformAlertEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Detail")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("detail");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at");
+
+                    b.Property<DateTimeOffset?>("NotifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("notified_at");
+
+                    b.Property<string>("NotifyError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notify_error");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("severity");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.Property<string>("SubjectId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("subject_id");
+
+                    b.Property<string>("SubjectName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("subject_name");
+
+                    b.Property<string>("SubjectType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("subject_type");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("summary");
+
+                    b.HasKey("Id")
+                        .HasName("pk_observability_alerts");
+
+                    b.HasIndex("StartedAt")
+                        .HasDatabaseName("ix_observability_alerts_started_at");
+
+                    b.HasIndex("Kind", "SubjectType", "SubjectId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_observability_alerts_kind_subject_type_subject_id")
+                        .HasFilter("state = 'firing'");
+
+                    b.HasIndex("State", "Severity", "StartedAt")
+                        .HasDatabaseName("ix_observability_alerts_state_severity_started_at");
+
+                    b.ToTable("observability_alerts", "platform", t =>
+                        {
+                            t.HasCheckConstraint("ck_platform_alert_events_severity", "severity IN ('info', 'warning', 'critical')");
+
+                            t.HasCheckConstraint("ck_platform_alert_events_state", "state IN ('firing', 'resolved')");
+                        });
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.PlatformSetting", b =>
@@ -5341,26 +5586,25 @@ namespace Cardo.Data.Migrations
                     b.Navigation("Package");
                 });
 
-            modelBuilder.Entity("Cardo.Data.Entities.CertificateAlertState", b =>
+            modelBuilder.Entity("Cardo.Data.Entities.Certificate", b =>
                 {
-                    b.HasOne("Cardo.Data.Entities.GatewayCertificate", "Certificate")
+                    b.HasOne("Cardo.Data.Entities.CertificateIssuer", "AcmeIssuer")
                         .WithMany()
-                        .HasForeignKey("CertificateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_certificate_alert_states_gateway_certificates_certificate_id");
+                        .HasForeignKey("AcmeIssuerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_certificates_certificate_issuers_acme_issuer_id");
 
-                    b.Navigation("Certificate");
+                    b.Navigation("AcmeIssuer");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.CertificateOrder", b =>
                 {
-                    b.HasOne("Cardo.Data.Entities.GatewayCertificate", "Certificate")
+                    b.HasOne("Cardo.Data.Entities.Certificate", "Certificate")
                         .WithMany()
                         .HasForeignKey("CertificateId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_certificate_orders_gateway_certificates_certificate_id");
+                        .HasConstraintName("fk_certificate_orders_certificates_certificate_id");
 
                     b.Navigation("Certificate");
                 });
@@ -5462,22 +5706,23 @@ namespace Cardo.Data.Migrations
                     b.Navigation("Deployment");
                 });
 
-            modelBuilder.Entity("Cardo.Data.Entities.GatewayCertificate", b =>
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayCertificateBinding", b =>
                 {
-                    b.HasOne("Cardo.Data.Entities.CertificateIssuer", "AcmeIssuer")
+                    b.HasOne("Cardo.Data.Entities.Certificate", "Certificate")
                         .WithMany()
-                        .HasForeignKey("AcmeIssuerId")
+                        .HasForeignKey("CertificateId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_certificates_certificate_issuers_acme_issuer_id");
+                        .IsRequired()
+                        .HasConstraintName("fk_certificate_bindings_certificates_certificate_id");
 
                     b.HasOne("Cardo.Data.Entities.GatewayDeployment", "Deployment")
                         .WithMany()
                         .HasForeignKey("DeploymentId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_certificates_gateway_deployments_deployment_id");
+                        .HasConstraintName("fk_certificate_bindings_gateway_deployments_deployment_id");
 
-                    b.Navigation("AcmeIssuer");
+                    b.Navigation("Certificate");
 
                     b.Navigation("Deployment");
                 });
@@ -5803,15 +6048,15 @@ namespace Cardo.Data.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_upstream_clusters_gateway_deployments_deployment_id");
 
-                    b.HasOne("Cardo.Data.Entities.GatewayCertificate", "TlsClientCertificate")
+                    b.HasOne("Cardo.Data.Entities.GatewayCertificateBinding", "TlsClientCertificateBinding")
                         .WithMany()
-                        .HasForeignKey("TlsClientCertId")
+                        .HasForeignKey("TlsClientCertBindingId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_upstream_clusters_certificates_tls_client_cert_id");
+                        .HasConstraintName("fk_upstream_clusters_certificate_bindings_tls_client_cert_bind");
 
                     b.Navigation("Deployment");
 
-                    b.Navigation("TlsClientCertificate");
+                    b.Navigation("TlsClientCertificateBinding");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.ReleaseStep", b =>

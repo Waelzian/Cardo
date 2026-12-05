@@ -24,8 +24,8 @@ export function DriftTable({ rows, onSelect }: {
       label: t("gateway.drift.table.summary"),
       rowHeader: true,
       cell: (report) => (
-        <div className="identity-record">
-          <button type="button" className="identity-record-link" onClick={() => onSelect(report.id)}>
+        <div className="workspace-record">
+          <button type="button" className="workspace-record-link" onClick={() => onSelect(report.id)}>
             {report.summary ?? report.id.slice(0, 8)}<ChevronRight size={16} aria-hidden="true" />
           </button>
           <small className="mono">{report.releaseId?.slice(0, 8) ?? "—"}</small>

@@ -15,7 +15,7 @@ export function UsersToolbar({ search, groupId, groups, total, onSearch, onGroup
   const { t } = useI18n();
 
   return (
-    <div className="identity-toolbar">
+    <div className="workspace-toolbar">
       <Input
         type="search"
         value={search}
@@ -27,7 +27,7 @@ export function UsersToolbar({ search, groupId, groups, total, onSearch, onGroup
         <option value="all">{t("users.groupAll")}</option>
         {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
       </Select>
-      <span className="identity-toolbar-count">
+      <span className="workspace-toolbar-count">
         {total} {t(total === 1 ? "users.resultsOne" : "users.results")}
       </span>
       <Button size="small" variant="quiet" onClick={onExport} disabled={total === 0}>

@@ -1,21 +1,21 @@
 .focus-theme {
-  background: var(--f-bg);
-  color: var(--f-ink);
-  font-family: var(--f-font);
-  caret-color: var(--f-accent);
+  background: var(--c-canvas);
+  color: var(--c-ink);
+  font-family: var(--c-font-sans);
+  caret-color: var(--c-accent);
 }
 
 .focus-theme ::selection {
-  background: var(--f-accent);
-  color: var(--f-on-accent);
+  background: var(--c-accent);
+  color: var(--c-accent-ink);
 }
 
 .focus-theme :focus-visible {
-  outline: 2px solid var(--f-accent);
-  outline-offset: 3px;
+  outline: 2px solid var(--c-accent);
+  outline-offset: 2px;
 }
 
 .focus-theme,
 .focus-theme * {
-  scrollbar-color: var(--f-edge) transparent;
+  scrollbar-color: var(--c-border-strong) transparent;
 }

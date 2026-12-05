@@ -1,19 +1,34 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Moon, Sun } from "lucide-react";
 import { useId, type FormEventHandler, type ReactNode } from "react";
 import { BrandLogo } from "@/shared/components/brand/BrandLogo";
 import { LanguageToggle } from "@/shared/components/LanguageToggle";
 import { Button } from "@/shared/components/ui/Button";
 import { useI18n } from "@/shared/i18n/I18nProvider";
+import { toggleTheme, useTheme } from "@/shared/theme/theme";
 import "./FocusTask.css";
 
 export function FocusPortalShell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
-  const { lang } = useI18n();
+  const { lang, t } = useI18n();
+  const theme = useTheme();
 
   return (
     <div className={`focus-portal focus-theme${wide ? " focus-portal--wide" : ""}`}>
       <header className="focus-portal-header">
-        <BrandLogo lang={lang} height={28} />
-        <LanguageToggle />
+        <BrandLogo lang={lang} height={26} />
+        <div className="focus-portal-controls">
+          <button
+            type="button"
+            className="focus-portal-theme"
+            onClick={toggleTheme}
+            aria-label={t(theme === "day" ? "nav.themeToNight" : "nav.themeToDay")}
+            title={t(theme === "day" ? "nav.themeToNight" : "nav.themeToDay")}
+          >
+            {theme === "day"
+              ? <Moon size={18} strokeWidth={1.75} aria-hidden="true" />
+              : <Sun size={18} strokeWidth={1.75} aria-hidden="true" />}
+          </button>
+          <LanguageToggle />
+        </div>
       </header>
       <main className="focus-portal-main">{children}</main>
     </div>

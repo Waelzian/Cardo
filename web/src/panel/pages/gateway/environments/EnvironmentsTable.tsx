@@ -21,8 +21,8 @@ export function EnvironmentsTable({ rows, onSelect }: {
       label: t("gateway.environments.table.name"),
       rowHeader: true,
       cell: (environment) => (
-        <div className="identity-record">
-          <button type="button" className="identity-record-link" onClick={() => onSelect(environment.id)}>
+        <div className="workspace-record">
+          <button type="button" className="workspace-record-link" onClick={() => onSelect(environment.id)}>
             {environment.name}<ChevronRight size={16} aria-hidden="true" />
           </button>
           <small>{environment.description ?? "—"}</small>

@@ -42,7 +42,7 @@ export function UserSessionsDialog({ userId, userName, canRevoke, onClose }: Pro
       label: t("account.authMethod"),
       rowHeader: true,
       cell: (session) => (
-        <div className="identity-record">
+        <div className="workspace-record">
           <b>{[session.browser, session.os].filter(Boolean).join(" · ") || session.device || "—"}</b>
           <small>{session.amr.join(", ") || session.authMethod}</small>
         </div>

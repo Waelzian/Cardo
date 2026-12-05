@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Cardo.Certificates.Abstractions;
 using Cardo.Data;
 using Cardo.GatewayControl.Apisix;
 using Cardo.GatewayControl.Compilation;
@@ -18,8 +19,10 @@ public sealed class GatewayCompilationService(
     IResourceCatalog catalog,
     GatewayCompiler compiler,
     PluginPolicyService pluginPolicies,
+    ICertificateQuery certificates,
     GatewaySecretProtector protector,
     IOptions<CardoAuthOptions> options,
+    IOptions<GatewayLogOptions> logOptions,
     IClock clock)
 {
     public async Task<CompiledGateway> CompileAsync(Guid deploymentId, CancellationToken cancellationToken)
@@ -48,7 +51,7 @@ public sealed class GatewayCompilationService(
             .Where(x => x.DeploymentId == deploymentId)
             .ToListAsync(cancellationToken);
 
-        var certificates = await db.GatewayCertificates
+        var certificateBindings = await db.GatewayCertificateBindings
             .Where(x => x.DeploymentId == deploymentId)
             .ToListAsync(cancellationToken);
 
@@ -80,29 +83,18 @@ public sealed class GatewayCompilationService(
         var pluginSchemas = new PluginSchemaSet(policy.HttpSchemas, policy.StreamSchemas);
         var metadataSchemas = policy.MetadataSchemas;
 
-        var certificatePairs = new Dictionary<Guid, IReadOnlyList<CertificatePair>>();
+        var certificateIds = certificateBindings
+            .Select(x => x.CertificateId)
+            .Distinct()
+            .ToList();
+        var certificateDescriptors = await certificates.FindManyAsync(certificateIds, cancellationToken);
+        var materialsByCertificate = await certificates.GetMaterialsAsync(certificateIds, cancellationToken);
+        var certificateMaterials = new Dictionary<Guid, IReadOnlyList<CertificatePairMaterial>>();
 
-        foreach (var certificate in certificates)
+        foreach (var binding in certificateBindings)
         {
-            var pairs = new List<CertificatePair>();
-
-            foreach (var material in CertificateMaterialJson.Parse(certificate.Pairs))
-            {
-                try
-                {
-                    pairs.Add(new CertificatePair(
-                        material.Cert,
-                        protector.UnprotectCertificateKey(material.KeyCiphertext)));
-                }
-                catch (CryptographicException)
-                {
-                    throw BusinessErrorException.Conflict(
-                        "certificate_key_unreadable",
-                        $"证书 {certificate.Name} 的私钥无法解密；请检查 Data Protection 密钥环或重新上传证书。");
-                }
-            }
-
-            certificatePairs[certificate.Id] = pairs;
+            certificateMaterials[binding.Id] = materialsByCertificate
+                .GetValueOrDefault(binding.CertificateId) ?? [];
         }
 
         var credentialSecrets = new Dictionary<Guid, IReadOnlyDictionary<string, string>>();
@@ -189,12 +181,14 @@ public sealed class GatewayCompilationService(
             deployment.IdentityMode,
             deployment.UnsafePluginsEnabled,
             options.Value,
+            logOptions.Value,
             applications,
             routes,
             bindings,
             clusters,
-            certificates,
-            certificatePairs,
+            certificateBindings,
+            certificateDescriptors,
+            certificateMaterials,
             consumers,
             consumerGroups,
             credentials,

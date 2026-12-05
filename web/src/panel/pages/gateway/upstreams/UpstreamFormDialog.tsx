@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { certificatesApi, clustersApi, errorMessage, fieldError } from "@/panel/api";
+import { certificateBindingsApi, clustersApi, errorMessage, fieldError } from "@/panel/api";
 import type { UpstreamCluster } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
 import { Modal } from "@/shared/components/ui/Modal";
@@ -35,16 +35,16 @@ export function UpstreamFormDialog({
     setState((current) => ({ ...current, ...value }));
 
   const clientCertificates = useQuery({
-    queryKey: ["gateway-certificates", "client-options", deploymentId],
-    queryFn: () => certificatesApi.list(deploymentId, { usage: "client", pageSize: 100 }),
+    queryKey: ["certificate-bindings", "client-options", deploymentId],
+    queryFn: () => certificateBindingsApi.list(deploymentId, { usage: "client", pageSize: 100 }),
     enabled: Boolean(deploymentId),
     staleTime: 30_000,
   });
   const clientCertList = clientCertificates.data?.items ?? [];
   const clientCertInvalid =
-    Boolean(state.tlsClientCertId)
+    Boolean(state.tlsClientCertBindingId)
     && clientCertificates.isSuccess
-    && !clientCertList.some((item) => item.id === state.tlsClientCertId);
+    && !clientCertList.some((item) => item.id === state.tlsClientCertBindingId);
 
   const mutation = useMutation({
     mutationFn: () => {

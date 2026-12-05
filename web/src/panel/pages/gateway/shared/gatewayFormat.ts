@@ -5,17 +5,17 @@ import type { MessageKey } from "@/shared/i18n/messages";
 const health: Record<string, { status: MarkStatus; key: MessageKey }> = {
   healthy: { status: "active", key: "gateway.environments.health.healthy" },
   unknown: { status: "pending", key: "gateway.environments.health.unknown" },
-  unreachable: { status: "disabled", key: "gateway.environments.health.unreachable" },
-  unauthorized: { status: "disabled", key: "gateway.environments.health.unauthorized" },
+  unreachable: { status: "failed", key: "gateway.environments.health.unreachable" },
+  unauthorized: { status: "failed", key: "gateway.environments.health.unauthorized" },
 };
 
 const release: Record<string, { status: MarkStatus; key: MessageKey }> = {
   converged: { status: "active", key: "gateway.releases.status.converged" },
   queued: { status: "pending", key: "gateway.releases.status.queued" },
   applying: { status: "pending", key: "gateway.releases.status.applying" },
-  rolled_back: { status: "disabled", key: "gateway.releases.status.rolled_back" },
-  blocked: { status: "disabled", key: "gateway.releases.status.blocked" },
-  inconsistent: { status: "disabled", key: "gateway.releases.status.inconsistent" },
+  rolled_back: { status: "failed", key: "gateway.releases.status.rolled_back" },
+  blocked: { status: "failed", key: "gateway.releases.status.blocked" },
+  inconsistent: { status: "failed", key: "gateway.releases.status.inconsistent" },
 };
 
 const drift: Record<string, { status: MarkStatus; key: MessageKey }> = {
@@ -26,8 +26,8 @@ const drift: Record<string, { status: MarkStatus; key: MessageKey }> = {
 const run: Record<string, { status: MarkStatus; key: MessageKey }> = {
   running: { status: "pending", key: "gateway.drift.runs.status.running" },
   converged: { status: "active", key: "gateway.drift.runs.status.converged" },
-  failed: { status: "disabled", key: "gateway.drift.runs.status.failed" },
-  inconsistent: { status: "disabled", key: "gateway.drift.runs.status.inconsistent" },
+  failed: { status: "failed", key: "gateway.drift.runs.status.failed" },
+  inconsistent: { status: "failed", key: "gateway.drift.runs.status.inconsistent" },
 };
 
 const routeKindKeys: Record<string, MessageKey> = {

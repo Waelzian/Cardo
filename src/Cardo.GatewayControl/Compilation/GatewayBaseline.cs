@@ -1,6 +1,6 @@
 ﻿using System.Text.Json.Nodes;
+using Cardo.Certificates.Abstractions;
 using Cardo.Data.Entities;
-using Cardo.GatewayControl.Models;
 
 namespace Cardo.GatewayControl.Compilation;
 
@@ -103,7 +103,7 @@ public static class GatewayBaseline
                     ["warmUpSeconds"] = x.WarmUpSeconds,
                     ["warmUpMinWeightPercent"] = x.WarmUpMinWeightPercent,
                     ["tlsVerify"] = x.TlsVerify,
-                    ["tlsClientCertId"] = x.TlsClientCertId?.ToString(),
+                    ["tlsClientCertBindingId"] = x.TlsClientCertBindingId?.ToString(),
                     ["tlsCaCerts"] = x.TlsCaCerts,
                 })),
             ["destinations"] = Array(input.Clusters
@@ -118,24 +118,29 @@ public static class GatewayBaseline
                     ["weight"] = x.Weight,
                     ["enabled"] = x.Enabled,
                 })),
-            ["certificates"] = Array(input.Certificates
+            ["certificates"] = Array(input.CertificateBindings
                 .OrderBy(x => x.Id)
-                .Select(x => new JsonObject
+                .Select(binding =>
                 {
-                    ["id"] = x.Id.ToString(),
-                    ["name"] = x.Name,
-                    ["usage"] = x.Usage,
-                    ["source"] = x.Source,
-                    ["systemManaged"] = x.SystemManaged,
-                    ["snis"] = Strings(x.Snis),
-                    ["sslProtocols"] = Strings(x.SslProtocols),
-                    ["clientDepth"] = x.ClientDepth,
-                    ["hasClientCa"] = !string.IsNullOrWhiteSpace(x.ClientCa),
-                    ["acmeIssuerId"] = x.AcmeIssuerId?.ToString(),
-                    ["acmeDomains"] = Strings(x.AcmeDomains),
-                    ["autoRenew"] = x.AutoRenew,
-                    ["pairCount"] = PairCount(x.Pairs),
-                    ["pairFingerprints"] = PairFingerprints(x.Pairs),
+                    var certificate = input.Certificates.GetValueOrDefault(binding.CertificateId);
+                    var materials = input.CertificateMaterials
+                        .GetValueOrDefault(binding.Id) ?? [];
+
+                    return new JsonObject
+                    {
+                        ["id"] = binding.Id.ToString(),
+                        ["certificateId"] = binding.CertificateId.ToString(),
+                        ["name"] = binding.Name,
+                        ["usage"] = binding.Usage,
+                        ["source"] = certificate?.Source,
+                        ["snis"] = Strings(binding.Snis),
+                        ["sslProtocols"] = Strings(binding.SslProtocols),
+                        ["clientDepth"] = binding.ClientDepth,
+                        ["hasClientCa"] = !string.IsNullOrWhiteSpace(binding.ClientCa),
+                        ["materialVersion"] = binding.MaterialVersion,
+                        ["pairCount"] = materials.Count,
+                        ["pairFingerprints"] = PairFingerprints(materials),
+                    };
                 })),
             ["consumers"] = Array(input.Consumers
                 .OrderBy(x => x.Id)
@@ -236,29 +241,17 @@ public static class GatewayBaseline
         }
     }
 
-    private static int PairCount(string pairs)
-    {
-        try
-        {
-            return JsonNode.Parse(pairs) is JsonArray array ? array.Count : 0;
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            return 0;
-        }
-    }
-
-    /// <summary>证书材料指纹：证书 SHA-256 + 私钥密文长度；同数量替换也能在变更集体现。</summary>
-    private static JsonArray PairFingerprints(string pairs)
+    /// <summary>证书材料指纹：证书与私钥的 SHA-256；同数量替换也能在变更集体现。</summary>
+    private static JsonArray PairFingerprints(IReadOnlyList<CertificatePairMaterial> materials)
     {
         var result = new JsonArray();
 
-        foreach (var material in CertificateMaterialJson.Parse(pairs))
+        foreach (var material in materials)
         {
             result.Add(new JsonObject
             {
                 ["certHash"] = ResourceNormalizer.HashText(material.Cert),
-                ["keyLength"] = material.KeyCiphertext.Length,
+                ["keyHash"] = ResourceNormalizer.HashText(material.Key),
             });
         }
 

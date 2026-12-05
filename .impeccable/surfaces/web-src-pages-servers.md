@@ -4,6 +4,8 @@ slug: "web-src-pages-servers"
 primary_target: "web/src/pages/servers"
 related_targets: ["web/src/components/shell/Rail.tsx", "web/src/pages/overview/OverviewPage.tsx"]
 ---
+> 2026-12-06 方向已替换：Phase 6 采用「瑞士信号（日间默认）+ 精密海图（夜间）」，本文件仅作迁移对照；现行页面规范见 [docs/Phase6-页面细节设计规范.md](../../docs/Phase6-页面细节设计规范.md)。
+
 
 # M3 方向契约 — 服务器
 

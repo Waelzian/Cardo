@@ -25,8 +25,11 @@ export function ControlSettingsForm({ data, canWrite }: Props) {
   const [password, setPassword] = useState("");
   const [from, setFrom] = useState(data.smtp.from ?? "");
   const [startTls, setStartTls] = useState(data.smtp.useStartTls);
-  const [alertEnabled, setAlertEnabled] = useState(data.certificateAlerts.enabled);
-  const [alertRecipients, setAlertRecipients] = useState(data.certificateAlerts.recipients.join(", "));
+  const [platformAlertEnabled, setPlatformAlertEnabled] = useState(data.platformAlerts.enabled);
+  const [platformAlertRecipients, setPlatformAlertRecipients] = useState(
+    data.platformAlerts.recipients.join(", "),
+  );
+  const [platformAlertWebhook, setPlatformAlertWebhook] = useState(data.platformAlerts.webhookUrl ?? "");
   const [testTo, setTestTo] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [testResult, setTestResult] = useState<string | null>(null);
@@ -40,8 +43,9 @@ export function ControlSettingsForm({ data, canWrite }: Props) {
     setUser(data.smtp.user ?? "");
     setFrom(data.smtp.from ?? "");
     setStartTls(data.smtp.useStartTls);
-    setAlertEnabled(data.certificateAlerts.enabled);
-    setAlertRecipients(data.certificateAlerts.recipients.join(", "));
+    setPlatformAlertEnabled(data.platformAlerts.enabled);
+    setPlatformAlertRecipients(data.platformAlerts.recipients.join(", "));
+    setPlatformAlertWebhook(data.platformAlerts.webhookUrl ?? "");
     setPassword("");
   }, [data]);
 
@@ -61,12 +65,13 @@ export function ControlSettingsForm({ data, canWrite }: Props) {
               useStartTls: startTls,
             }
           : null,
-        certificateAlerts: {
-          enabled: alertEnabled,
-          recipients: alertRecipients
+        platformAlerts: {
+          enabled: platformAlertEnabled,
+          recipients: platformAlertRecipients
             .split(/[,;\n]/)
             .map((value) => value.trim())
             .filter(Boolean),
+          webhookUrl: platformAlertWebhook.trim() || null,
         },
       }),
     onSuccess: () => {
@@ -150,19 +155,30 @@ export function ControlSettingsForm({ data, canWrite }: Props) {
         ) : null}
       </WorkspaceSection>
 
-      <WorkspaceSection title={t("settings.certificateAlerts")}>
+      <WorkspaceSection title={t("settings.platformAlerts")}>
         <div className="f-form-grid">
-          <FormField id="certificate-alerts-enabled" label={t("settings.certificateAlertsEnabled")}>
-            <Checkbox checked={alertEnabled} onChange={(event) => setAlertEnabled(event.target.checked)}
+          <FormField id="platform-alerts-enabled" label={t("settings.platformAlertsEnabled")}>
+            <Checkbox checked={platformAlertEnabled}
+              onChange={(event) => setPlatformAlertEnabled(event.target.checked)}
               disabled={!canWrite} />
           </FormField>
-          <FormField id="certificate-alert-recipients" label={t("settings.certificateAlertRecipients")}
-            hint={t("settings.certificateAlertRecipientsHint")} className="f-span-2">
-            <Textarea rows={2} value={alertRecipients} onChange={(event) => setAlertRecipients(event.target.value)}
-              disabled={!canWrite || !alertEnabled} placeholder="ops@example.com, security@example.com" />
+          <FormField id="platform-alert-recipients" label={t("settings.platformAlertsRecipients")}
+            hint={t("settings.platformAlertsRecipientsHint")} className="f-span-2">
+            <Textarea rows={2} value={platformAlertRecipients}
+              onChange={(event) => setPlatformAlertRecipients(event.target.value)}
+              disabled={!canWrite || !platformAlertEnabled}
+              placeholder="ops@example.com, security@example.com" />
+          </FormField>
+          <FormField id="platform-alert-webhook" label={t("settings.platformAlertsWebhook")}
+            hint={t("settings.platformAlertsWebhookHint")} className="f-span-2">
+            <Input type="url" value={platformAlertWebhook}
+              onChange={(event) => setPlatformAlertWebhook(event.target.value)}
+              disabled={!canWrite || !platformAlertEnabled}
+              placeholder="https://hooks.example.com/cardo" />
           </FormField>
         </div>
-        {alertEnabled && !smtpEnabled ? <p className="f-field__hint">{t("settings.certificateAlertsSmtpHint")}</p> : null}
+        {platformAlertEnabled && !smtpEnabled && !platformAlertWebhook.trim()
+          ? <p className="f-field__hint">{t("settings.platformAlertsRequired")}</p> : null}
       </WorkspaceSection>
 
       {canWrite ? (

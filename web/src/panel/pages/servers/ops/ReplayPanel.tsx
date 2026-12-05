@@ -73,7 +73,7 @@ export function ReplayPanel({ server }: { server: Server }) {
                     }` : ""}
                   </small>
                 </div>
-                <div className="identity-inline-actions">
+                <div className="workspace-inline-actions">
                   {session.status === "closed" && session.bytesRecorded > 0 ? (
                     <Button size="small" variant="secondary" onClick={() => setPlaying(session)}>
                       {t("servers.ops.play")}

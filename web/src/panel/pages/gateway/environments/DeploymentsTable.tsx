@@ -25,8 +25,8 @@ export function DeploymentsTable({ rows, onSelect }: {
       label: t("gateway.environments.table.name"),
       rowHeader: true,
       cell: (deployment) => (
-        <div className="identity-record">
-          <button type="button" className="identity-record-link" onClick={() => onSelect(deployment.id)}>
+        <div className="workspace-record">
+          <button type="button" className="workspace-record-link" onClick={() => onSelect(deployment.id)}>
             {deployment.name}<ChevronRight size={16} aria-hidden="true" />
           </button>
           <small>{deployment.apisixVersion ? `APISIX ${deployment.apisixVersion}` : "—"}</small>

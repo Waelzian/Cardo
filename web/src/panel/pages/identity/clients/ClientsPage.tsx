@@ -142,7 +142,7 @@ export function ClientsPage() {
   ];
 
   return (
-    <div className="identity-workspace" ref={pane} tabIndex={-1}>
+    <div className="workspace-page" ref={pane} tabIndex={-1}>
       {view.kind === "detail" ? (
         detail.isError ? (
           <div className="f-load-error" role="alert">
@@ -197,7 +197,7 @@ export function ClientsPage() {
               onCreate={canWrite ? () => setForm({ client: null }) : undefined}
             />
             {total > PAGE_SIZE && (
-              <div className="identity-list-foot">
+              <div className="workspace-list-foot">
                 <Pagination page={page} pageSize={PAGE_SIZE} total={total} onPage={setPage} />
               </div>
             )}

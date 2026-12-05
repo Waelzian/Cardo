@@ -102,7 +102,7 @@ export function GlobalPluginsPage() {
   );
 
   return (
-    <div className="identity-workspace">
+    <div className="workspace-page">
       <WorkspaceHeading
         title={t("gateway.globalPlugins.title")}
         description={t("gateway.globalPlugins.subtitle")}
@@ -140,11 +140,11 @@ export function GlobalPluginsPage() {
         scope.loading ? <SummarySkeleton label={t("common.loading")} cells={2} /> : <GatewayScopeEmpty />
       ) : (
         <>
-          <div className="identity-toolbar">
+          <div className="workspace-toolbar">
             <span className="mono">{deploymentName}</span>
             <StatusBadge>{shortHash(catalog?.catalogHash)}</StatusBadge>
             <span className="f-muted">{t("gateway.globalPlugins.positionFilter")}</span>
-            <span className="identity-toolbar-count">{configured}</span>
+            <span className="workspace-toolbar-count">{configured}</span>
           </div>
 
           {global.isError ? (
@@ -175,7 +175,7 @@ export function GlobalPluginsPage() {
           ) : configured === 0 ? (
             <EmptyState title={t("gateway.globalPlugins.none")} description={t("gateway.globalPlugins.readOnly")} />
           ) : (
-            <ul className="identity-list">
+            <ul className="workspace-list">
               {Object.keys(value).map((plugin) => (
                 <li key={plugin}>
                   <span className="mono">{plugin}</span>

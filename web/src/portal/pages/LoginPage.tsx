@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { FocusPortalShell, FocusSubmit, FocusTask } from "@/shared/components/focus/FocusTask";
 import { RecoveryCodesPanel } from "@/shared/components/ui/RecoveryCodes";
@@ -11,6 +12,26 @@ import { useLoginFlow } from "./useLoginFlow";
 export function LoginPage() {
   const { t } = useI18n();
   const flow = useLoginFlow();
+  const autoSubmitted = useRef("");
+
+  useEffect(() => {
+    const totpStep = (flow.mode === "mfa" && flow.mfaMethod === "totp")
+      || (flow.mode === "enroll" && flow.enrollMethod === "totp");
+
+    if (!totpStep || flow.busy) {
+      return;
+    }
+
+    if (flow.code.length === 6) {
+      if (autoSubmitted.current !== flow.code) {
+        autoSubmitted.current = flow.code;
+        void flow.submitCode();
+      }
+      return;
+    }
+
+    autoSubmitted.current = "";
+  }, [flow.busy, flow.code, flow.enrollMethod, flow.mfaMethod, flow.mode, flow.submitCode]);
 
   if (flow.user && !flow.returnUrl && !flow.switching && !flow.reauth && !flow.recoveryCodes) {
     return <Navigate to="/account/profile" replace />;

@@ -12,6 +12,9 @@ public sealed record DeploymentSummary(
     string Name,
     string AdminUrl,
     string? DataPlaneUrl,
+    string? RegionLabel,
+    double? Longitude,
+    double? Latitude,
     string? ApisixVersion,
     string? PluginInventoryHash,
     string? PluginCatalogHash,
@@ -28,6 +31,9 @@ public sealed record DeploymentSummary(
     bool UnsafePluginsEnabled,
     bool NativeResourcesEnabled,
     bool PluginInstallationsEnabled,
+    bool AutoReconcileEnabled,
+    int AutoReconcileCooldownMinutes,
+    DateTimeOffset? LastAutoReconcileAt,
     string LastHealthStatus,
     int? LastHealthLatencyMs,
     string? LastHealthError,
@@ -58,14 +64,22 @@ public sealed record CreateDeploymentRequest(
     int SortOrder,
     string? Kind = null,
     bool? CertificatePushEnabled = null,
-    string? CardoAuthVersion = null);
+    string? CardoAuthVersion = null,
+    string? RegionLabel = null,
+    double? Longitude = null,
+    double? Latitude = null);
 
 public sealed record UpdateDeploymentRequest(
     string Name,
     string AdminUrl,
     string? DataPlaneUrl,
     int SortOrder,
-    string Version);
+    string Version,
+    string? RegionLabel,
+    double? Longitude,
+    double? Latitude,
+    bool? AutoReconcileEnabled = null,
+    int? AutoReconcileCooldownMinutes = null);
 
 public sealed record UpdateCredentialsRequest(
     string AdminKey,
