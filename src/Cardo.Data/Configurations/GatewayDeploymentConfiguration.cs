@@ -39,17 +39,18 @@ public sealed class GatewayDeploymentConfiguration : IEntityTypeConfiguration<Ga
         entity.Property(x => x.AutoReconcileEnabled).HasDefaultValue(false);
         entity.Property(x => x.AutoReconcileCooldownMinutes).HasDefaultValue(10);
 
-        entity.HasIndex(x => new { x.EnvironmentId, x.Name })
+        entity.HasIndex(x => x.Name)
             .IsUnique()
             .HasFilter("deleted_at IS NULL");
         entity.HasIndex(x => x.AdminUrl).IsUnique().HasFilter("deleted_at IS NULL");
-        entity.HasIndex(x => new { x.EnvironmentId, x.SortOrder });
+        entity.HasIndex(x => x.SortOrder);
         entity.HasIndex(x => x.DeletedAt);
+        entity.HasIndex(x => x.HostNodeId);
 
-        entity.HasOne(x => x.Environment)
-            .WithMany(x => x.Deployments)
-            .HasForeignKey(x => x.EnvironmentId)
-            .OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne(x => x.HostNode)
+            .WithMany()
+            .HasForeignKey(x => x.HostNodeId)
+            .OnDelete(DeleteBehavior.SetNull);
 
         entity.HasOne(x => x.Credential)
             .WithOne(x => x.Deployment)

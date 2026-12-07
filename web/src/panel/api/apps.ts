@@ -1,5 +1,6 @@
 import { queryString, request } from "@/shared/api/http";
 import type {
+  AppArtifactResponse,
   AppCheckResponse,
   AppDeploymentDetail,
   AppDeploymentListResponse,
@@ -43,8 +44,19 @@ export const appsApi = {
     signingKey: () => request<AppSigningKeyResponse>(`${base}/packages/signing-key`),
   },
 
-  placement: (query: { tags?: string; environmentId?: string } = {}) =>
+  placement: (query: { tags?: string; runtime?: "container" | "process" } = {}) =>
     request<AppPlacementResponse>(`${base}/placement-nodes${queryString(query)}`),
+
+  artifacts: {
+    upload: (file: File) => {
+      const body = new FormData();
+      body.append("file", file, file.name);
+      return request<AppArtifactResponse>(`${base}/artifacts`, {
+        method: "POST",
+        body,
+      }, { timeoutMs: 10 * 60 * 1000 });
+    },
+  },
 
   deployments: {
     list: (query: { nodeId?: string; status?: string; search?: string; page?: number; pageSize?: number } = {}) =>

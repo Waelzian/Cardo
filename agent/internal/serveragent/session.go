@@ -64,6 +64,9 @@ func (r *Runner) controlLoop(ctx context.Context, client agentv1.AgentControlCli
 	caps := []string{
 		"telemetry", "certificate-renew", "session-control", "inventory", "terminal", "files", "bulk",
 	}
+	if r.processDeployCapable() {
+		caps = append(caps, "process-deploy")
+	}
 	if r.appDeployCapable(runCtx) {
 		caps = append(caps, "app-deploy")
 	}
@@ -403,11 +406,17 @@ func (s *controlSession) pushInventory(requestID string) {
 	s.inventoryMu.Unlock()
 
 	for _, waiter := range waiters {
-		copy := *snapshot
-		copy.RequestId = waiter
+		// 只读快照：显式构造新消息并共享不可变切片，避免复制含 MessageState 锁的整棵树。
 		s.enqueue(&agentv1.AgentMessage{
 			ServerId: s.cfg.ServerID,
-			Payload:  &agentv1.AgentMessage_Inventory{Inventory: &copy},
+			Payload: &agentv1.AgentMessage_Inventory{Inventory: &agentv1.InventorySnapshot{
+				RequestId:       waiter,
+				CollectedAtUnix: snapshot.CollectedAtUnix,
+				Services:        snapshot.Services,
+				Containers:      snapshot.Containers,
+				Error:           snapshot.Error,
+				Truncated:       snapshot.Truncated,
+			}},
 		})
 	}
 }
@@ -452,6 +461,12 @@ func (s *controlSession) dispatch(message *agentv1.ServerMessage) bool {
 			ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
 			defer cancel()
 			if !acquireSlot(ctx, s.logSlots) {
+				// 不能静默丢弃：服务端在等这条流，必须回明确错误。
+				if bulk := s.currentBulk(); bulk != nil {
+					bulk.writeError(requestID, bulkStreamLogs, "quota_exceeded", "并发日志请求已达上限")
+				} else {
+					s.reportAgentError(requestID, "bulk_unavailable", "数据通道尚未就绪")
+				}
 				return
 			}
 			defer func() { <-s.logSlots }()
@@ -479,6 +494,12 @@ func (s *controlSession) dispatch(message *agentv1.ServerMessage) bool {
 			ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
 			defer cancel()
 			if !acquireSlot(ctx, s.listSlots) {
+				// 控制流请求没有独立流可关闭，用带错误码前缀的结果让服务端立即失败。
+				s.enqueue(fileListMessage(&agentv1.FileListResult{
+					RequestId: requestID,
+					Path:      payload.FileListRequest.Path,
+					Error:     "quota_exceeded: 并发文件请求已达上限",
+				}))
 				return
 			}
 			defer func() { <-s.listSlots }()
@@ -504,6 +525,11 @@ func (s *controlSession) dispatch(message *agentv1.ServerMessage) bool {
 			ctx, cancel := context.WithTimeout(s.ctx, 300*time.Second)
 			defer cancel()
 			if !acquireSlot(ctx, s.downloadSlots) {
+				if bulk := s.currentBulk(); bulk != nil {
+					bulk.writeError(transferID, bulkStreamDownload, "quota_exceeded", "并发下载请求已达上限")
+				} else {
+					s.reportAgentError(transferID, "bulk_unavailable", "数据通道尚未就绪")
+				}
 				return
 			}
 			defer func() { <-s.downloadSlots }()
@@ -689,8 +715,17 @@ func (s *controlSession) cachedCommand(commandID string) *agentv1.CommandResult 
 		return nil
 	}
 
-	copy := *cached.result
-	return &copy
+	// 显式复制标量与不可变字符串：不复制 MessageState 锁，也不复制大字符串底层内存。
+	return &agentv1.CommandResult{
+		CommandId:       cached.result.CommandId,
+		Success:         cached.result.Success,
+		Output:          cached.result.Output,
+		Error:           cached.result.Error,
+		ExitCode:        cached.result.ExitCode,
+		CompletedAtUnix: cached.result.CompletedAtUnix,
+		Truncated:       cached.result.Truncated,
+		ErrorCode:       cached.result.ErrorCode,
+	}
 }
 
 func (s *controlSession) enqueueCommandResult(result *agentv1.CommandResult) {
@@ -699,14 +734,27 @@ func (s *controlSession) enqueueCommandResult(result *agentv1.CommandResult) {
 	})
 }
 
+// reportAgentError 上报结构化错误；面板据此展示稳定错误码，而不是静默等待超时。
+func (s *controlSession) reportAgentError(requestID, code, message string) {
+	s.enqueue(&agentv1.AgentMessage{
+		Payload: &agentv1.AgentMessage_AgentError{AgentError: &agentv1.AgentError{
+			RequestId: requestID,
+			Code:      code,
+			Message:   message,
+			Retryable: code == "quota_exceeded" || code == "bulk_unavailable",
+		}},
+	})
+}
+
 func (s *controlSession) sendContainerLogs(ctx context.Context, request *agentv1.FetchContainerLogs) {
 	bulk := s.currentBulk()
 	if bulk == nil {
+		s.reportAgentError(request.RequestId, "bulk_unavailable", "数据通道尚未就绪")
 		return
 	}
 
 	requestID := request.RequestId
-	reader, err := startContainerLogs(ctx, request.ContainerId, int(request.TailLines))
+	reader, err := s.openTargetLogs(ctx, request.ContainerId, int(request.TailLines))
 	if err != nil {
 		bulk.writeError(requestID, bulkStreamLogs, agentErrorCode(err), err.Error())
 		return
@@ -761,4 +809,17 @@ func (s *controlSession) sendContainerLogs(ctx context.Context, request *agentv1
 			return
 		}
 	}
+}
+
+// openTargetLogs 先尝试原生程序守护单元日志，未命中再按容器读取。
+func (s *controlSession) openTargetLogs(
+	ctx context.Context,
+	target string,
+	tail int,
+) (io.ReadCloser, error) {
+	if reader, matched, err := s.runner.ensureExecutor(s.ctx).ProcessLogs(ctx, target, tail); matched {
+		return reader, err
+	}
+
+	return startContainerLogs(ctx, target, tail)
 }

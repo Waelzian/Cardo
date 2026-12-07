@@ -100,7 +100,7 @@ export function CertificateFormDialog({
         </>
       }
     >
-      <div className="f-form-stack">
+      <div className="f-stack">
         <FormField id="certificate-name" label={t("certificates.form.name")}>
           <Input id="certificate-name" value={name} onChange={(event) => setName(event.target.value)} />
         </FormField>
@@ -137,7 +137,7 @@ export function CertificateFormDialog({
             <FormField id="certificate-domains" label={t("certificates.form.domains")}>
               <textarea
                 id="certificate-domains"
-                className="f-textarea mono"
+                className="f-control f-control--multiline f-control--code"
                 rows={3}
                 value={domains}
                 onChange={(event) => setDomains(event.target.value)}
@@ -152,13 +152,25 @@ export function CertificateFormDialog({
             </FormField>
           </>
         ) : (
-          <div className="f-form-stack">
+          <div className="f-stack">
             {pairs.map((pair, index) => (
-              <div className="f-form-stack" key={index}>
+              <div className="f-stack" key={index}>
+                {pairs.length > 1 ? (
+                  <div className="f-form-tools">
+                    <Button
+                      size="small"
+                      variant="danger"
+                      onClick={() => setPairs((current) => current.filter((_, i) => i !== index))}
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                      {t("certificates.form.removePair")}
+                    </Button>
+                  </div>
+                ) : null}
                 <FormField id={`certificate-cert-${index}`} label={t("certificates.form.cert")}>
                   <textarea
                     id={`certificate-cert-${index}`}
-                    className="f-textarea mono"
+                    className="f-control f-control--multiline f-control--code"
                     rows={4}
                     value={pair.cert}
                     onChange={(event) => setPairs((current) =>
@@ -168,27 +180,17 @@ export function CertificateFormDialog({
                 <FormField id={`certificate-key-${index}`} label={t("certificates.form.key")}>
                   <textarea
                     id={`certificate-key-${index}`}
-                    className="f-textarea mono"
+                    className="f-control f-control--multiline f-control--code"
                     rows={4}
                     value={pair.key}
                     onChange={(event) => setPairs((current) =>
                       current.map((item, i) => i === index ? { ...item, key: event.target.value } : item))}
                   />
                 </FormField>
-                {pairs.length > 1 ? (
-                  <Button
-                    size="small"
-                    variant="quiet"
-                    onClick={() => setPairs((current) => current.filter((_, i) => i !== index))}
-                  >
-                    <Trash2 size={16} aria-hidden="true" />
-                  </Button>
-                ) : null}
               </div>
             ))}
             <Button
-              size="small"
-              variant="secondary"
+              variant="add"
               onClick={() => setPairs((current) => [...current, { cert: "", key: "" }])}
             >
               <Plus size={16} aria-hidden="true" />

@@ -1,10 +1,9 @@
 namespace Cardo.ServerControl.Contracts;
 
-/// <summary>批量任务目标：三选一，避免“手选 + 标签”语义含糊。</summary>
+/// <summary>批量任务目标：服务器列表与标签二选一，避免“手选 + 标签”语义含糊。</summary>
 public sealed record ServerTaskTarget(
     IReadOnlyList<Guid>? ServerIds,
-    string? Tag,
-    Guid? EnvironmentId);
+    string? Tag);
 
 public sealed record CreateServerTaskRequest(
     string Action,

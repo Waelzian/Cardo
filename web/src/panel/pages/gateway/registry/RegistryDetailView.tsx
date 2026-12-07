@@ -19,7 +19,10 @@ export function RegistryDetailView({
   onProbe,
   onCheckDrift,
   onEdit,
-  onOpenInEnvironment,
+  onEditRegistration,
+  onCredentials,
+  onOffline,
+  canPublish,
 }: {
   entry: GatewayRegistryEntry;
   canWrite: boolean;
@@ -30,7 +33,10 @@ export function RegistryDetailView({
   onProbe: () => void;
   onCheckDrift: () => void;
   onEdit: () => void;
-  onOpenInEnvironment: () => void;
+  onEditRegistration: () => void;
+  onCredentials: () => void;
+  onOffline: () => void;
+  canPublish: boolean;
 }) {
   const { t, lang } = useI18n();
   const labels = useGatewayLabels();
@@ -45,25 +51,30 @@ export function RegistryDetailView({
       </Button>
       <WorkspaceHeading
         title={entry.name}
-        description={`${entry.environmentName} · ${entry.adminUrl}`}
+        description={entry.hostNodeName ? `${entry.hostNodeName} · ${entry.adminUrl}` : entry.adminUrl}
         status={<GatewayStatusBadge status={health.status}>{health.label}</GatewayStatusBadge>}
         actions={
-          <>
-            <Button variant="quiet" onClick={onOpenInEnvironment}>
-              {t("gateway.registry.detail.openInEnvironment")}
-            </Button>
-            {canWrite ? (
-              <>
-                <Button variant="secondary" onClick={onProbe} busy={probing}>
-                  {probing ? t("gateway.environments.probing") : t("gateway.environments.probe")}
+          canWrite ? (
+            <>
+              <Button variant="secondary" onClick={onProbe} busy={probing}>
+                {probing ? t("gateway.environments.probing") : t("gateway.environments.probe")}
+              </Button>
+              <Button variant="secondary" onClick={onCheckDrift} busy={checking}>
+                {checking ? t("gateway.registry.detail.checking") : t("gateway.registry.detail.checkDrift")}
+              </Button>
+              <Button variant="quiet" onClick={onCredentials}>
+                {t("gateway.environments.credentialsTitle")}
+              </Button>
+              <Button variant="primary" onClick={onEdit}>{t("gateway.registry.detail.edit")}</Button>
+              {canPublish ? (
+                <Button variant="danger" onClick={onOffline}>
+                  {t(entry.kind === "external"
+                    ? "gateway.environments.deregister"
+                    : "gateway.environments.offline")}
                 </Button>
-                <Button variant="secondary" onClick={onCheckDrift} busy={checking}>
-                  {checking ? t("gateway.registry.detail.checking") : t("gateway.registry.detail.checkDrift")}
-                </Button>
-                <Button variant="primary" onClick={onEdit}>{t("gateway.registry.detail.edit")}</Button>
-              </>
-            ) : null}
-          </>
+              ) : null}
+            </>
+          ) : null
         }
       />
 
@@ -83,11 +94,22 @@ export function RegistryDetailView({
         </p>
       ) : null}
 
-      <WorkspaceSection title={t("gateway.registry.detail.section.registration")}>
+      <WorkspaceSection
+        title={t("gateway.registry.detail.section.registration")}
+        actions={canWrite ? (
+          <Button size="small" variant="quiet" onClick={onEditRegistration}>
+            {t("gateway.registry.form.title")}
+          </Button>
+        ) : null}
+      >
         <dl className="f-meta">
           <div>
             <dt>{t("gateway.registry.table.kind")}</dt>
             <dd><span className="registry-kind">{t(`gateway.registry.kind.${entry.kind}`)}</span></dd>
+          </div>
+          <div>
+            <dt>{t("gateway.environments.hostNode")}</dt>
+            <dd>{entry.hostNodeName ?? t("gateway.environments.hostNodeNone")}</dd>
           </div>
           <div><dt>{t("gateway.environments.table.adminUrl")}</dt><dd className="mono">{entry.adminUrl}</dd></div>
           <div><dt>{t("gateway.environments.dataPlaneUrl")}</dt><dd className="mono">{entry.dataPlaneUrl ?? "—"}</dd></div>

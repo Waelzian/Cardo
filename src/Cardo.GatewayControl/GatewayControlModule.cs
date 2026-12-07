@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Cardo.GatewayControl;
 
 /// <summary>
-/// 网关控制面：环境、部署、每部署业务模型、编译、发布、对账与漂移。
+/// 网关控制面：部署、每部署业务模型、编译、发布、对账与漂移。
 /// 配置与发布以部署为单位；APISIX/etcd 由外部预置，控制面板只经 Admin API 管理。
 /// </summary>
 public static class GatewayControlModule
@@ -64,7 +64,6 @@ public static class GatewayControlModule
         services.AddScoped<GatewaySchemaValidator>();
         services.AddSingleton<ClusterLeaseStore>();
 
-        services.AddScoped<EnvironmentService>();
         services.AddScoped<DeploymentService>();
         services.AddScoped<DeploymentProbeService>();
         services.AddScoped<GatewayRegistryQueryService>();
@@ -132,7 +131,6 @@ public static class GatewayControlModule
     {
         app.MapGatewayProbeEndpoints();
         app.MapRoutePolicyEndpoints();
-        app.MapEnvironmentEndpoints();
         app.MapDeploymentEndpoints();
         app.MapRegistryEndpoints();
         app.MapApplicationEndpoints();

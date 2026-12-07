@@ -43,25 +43,37 @@ public sealed class CredentialSyncService(
 
                 foreach (var deploymentId in deploymentIds)
                 {
-                    using var scope = scopeFactory.CreateScope();
-                    var db = scope.ServiceProvider.GetRequiredService<CardoDbContext>();
-
-                    if (await IsBackingOffAsync(db, deploymentId, stoppingToken))
+                    try
                     {
-                        continue;
+                        using var scope = scopeFactory.CreateScope();
+                        var db = scope.ServiceProvider.GetRequiredService<CardoDbContext>();
+
+                        if (await IsBackingOffAsync(db, deploymentId, stoppingToken))
+                        {
+                            continue;
+                        }
+
+                        var sync = scope.ServiceProvider
+                            .GetRequiredService<Services.CredentialSyncReleaseService>();
+
+                        var releaseId = await sync.TryCreateAsync(deploymentId, stoppingToken);
+
+                        if (releaseId is not null)
+                        {
+                            logger.LogInformation(
+                                "部署 {DeploymentId} 已创建凭据同步发布 {ReleaseId}。",
+                                deploymentId,
+                                releaseId);
+                        }
                     }
-
-                    var sync = scope.ServiceProvider
-                        .GetRequiredService<Services.CredentialSyncReleaseService>();
-
-                    var releaseId = await sync.TryCreateAsync(deploymentId, stoppingToken);
-
-                    if (releaseId is not null)
+                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                     {
-                        logger.LogInformation(
-                            "部署 {DeploymentId} 已创建凭据同步发布 {ReleaseId}。",
-                            deploymentId,
-                            releaseId);
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        // 单个部署失败不能丢弃本轮其余通知，20 秒扫描会兜底重试。
+                        logger.LogWarning(ex, "部署 {DeploymentId} 凭据同步失败，本轮跳过。", deploymentId);
                     }
                 }
             }

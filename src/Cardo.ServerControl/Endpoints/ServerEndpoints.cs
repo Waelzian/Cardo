@@ -41,13 +41,12 @@ public static class ServerEndpoints
         int? limit,
         string? cursor,
         string? status,
-        Guid? environmentId,
         string? tag,
         string? q,
         ServerManagementService servers,
         CancellationToken cancellationToken)
         => Results.Ok(await servers.ListAsync(
-            new ServerListQuery(limit, cursor, status, environmentId, tag, q),
+            new ServerListQuery(limit, cursor, status, tag, q),
             cancellationToken));
 
     private static async Task<IResult> CreateAsync(

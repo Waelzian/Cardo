@@ -1,0 +1,69 @@
+.f-empty-state__art {
+  display: flex;
+  justify-content: center;
+  margin-block-end: var(--c-space-2);
+}
+
+.f-empty-illustration {
+  inline-size: 148px;
+  block-size: 111px;
+  overflow: visible;
+}
+
+.f-empty-illustration__halo { opacity: 0.9; }
+
+.f-empty-illustration__orbit {
+  fill: none;
+  stroke: var(--c-border);
+  stroke-width: 1;
+  stroke-dasharray: 3 5;
+}
+
+.f-empty-illustration__orbit--inner {
+  stroke: var(--c-border-subtle);
+  stroke-dasharray: 2 4;
+}
+
+.f-empty-illustration__ink {
+  fill: none;
+  stroke: var(--c-border-strong);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.f-empty-illustration__thin { stroke: var(--c-border); stroke-width: 1.2; }
+
+.f-empty-illustration__arrow {
+  stroke: var(--c-accent);
+  stroke-width: 1.6;
+}
+
+.f-empty-illustration__dot {
+  fill: var(--c-accent);
+  stroke: none;
+}
+
+[data-theme="night"] .f-empty-illustration__orbit { stroke: var(--c-border-strong); }
+[data-theme="night"] .f-empty-illustration__ink { stroke: var(--c-muted); }
+
+/* 进出站：线稿描边画出，形块与轨道随后浮现，信号点最后弹出。 */
+.f-empty-illustration__ink path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: m-draw var(--c-duration-focal) var(--c-ease) both;
+}
+
+.f-empty-illustration__ink path:nth-child(n + 2) { animation-delay: 120ms; }
+.f-empty-illustration__ink path:nth-child(n + 3) { animation-delay: 240ms; }
+.f-empty-illustration__ink path:nth-child(n + 4) { animation-delay: 360ms; }
+
+.f-empty-illustration__ink rect,
+.f-empty-illustration__halo,
+.f-empty-illustration__orbit {
+  animation: m-fade-in var(--c-duration-slow) var(--c-ease) both;
+}
+
+.f-empty-illustration__dot {
+  animation: m-pop-in var(--c-duration) var(--c-ease) 360ms both;
+}

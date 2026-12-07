@@ -1,36 +1,23 @@
 .routes-workspace {
-  --c-canvas: var(--c-canvas);
-  --c-surface: var(--c-canvas);
-  --c-surface: var(--c-surface);
-  --c-surface-hover: var(--c-surface);
-  --c-surface-hover: var(--c-surface);
-  --c-ink: var(--c-ink);
-  --c-ink-secondary: var(--c-muted);
-  --c-muted: var(--c-muted);
-  --c-border: var(--c-border);
-  --c-border-strong: var(--c-border-strong);
-  --c-accent: var(--c-accent);
-  --c-radius-ctrl: var(--c-radius-ctrl);
   inline-size: min(100%, var(--c-content-max));
   margin-inline: auto;
   font-size: var(--c-text-base);
 }
 
-.routes-workspace .f-workspace-heading { margin-block: var(--c-space-4) var(--c-space-6); }
 .routes-workspace .f-workspace-heading a { text-decoration: none; }
-.routes-workspace .f-workspace-section h2 { margin-block-end: var(--c-space-4); }
 .routes-workspace .f-field { align-content: start; }
 
+/* 工具栏与其它列表页同一节奏：搜索 240–320px，筛选 160px。 */
 .routes-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--c-space-3);
-  margin-block-end: var(--c-space-4);
+  margin-block-end: var(--c-rhythm-body);
 }
 .routes-toolbar label { flex: 1 1 10rem; min-inline-size: 0; }
-.routes-toolbar label:first-child { flex-basis: 20rem; max-inline-size: 34rem; }
-.routes-toolbar label:not(:first-child) { flex: 0 1 18rem; }
+.routes-toolbar label:first-child { flex: 1 1 15rem; max-inline-size: 20rem; }
+.routes-toolbar label:not(:first-child) { flex: 0 1 10rem; }
 .routes-toolbar-count { margin-inline-start: auto; color: var(--c-muted); white-space: nowrap; }
 .routes-workspace .f-resource-table { min-inline-size: 36rem; }
 .routes-workspace .f-resource-table th, .routes-workspace .f-resource-table td { overflow-wrap: anywhere; }

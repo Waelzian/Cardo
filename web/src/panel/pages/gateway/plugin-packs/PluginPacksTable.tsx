@@ -58,7 +58,7 @@ export function PluginPacksTable({ rows, canWrite, onVersions, onEdit, onDelete 
       label: "",
       cell: (pack) => (
         <span className="workspace-inline-actions">
-          <Button size="small" variant="secondary" onClick={() => onVersions(pack)}>
+          <Button size="small" variant="quiet" onClick={() => onVersions(pack)}>
             {t("gateway.pluginPacks.versions")}
           </Button>
           {canWrite ? (

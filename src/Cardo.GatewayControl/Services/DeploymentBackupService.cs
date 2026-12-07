@@ -24,7 +24,6 @@ public sealed class DeploymentBackupService(
     public async Task<JsonObject> ExportAsync(Guid deploymentId, CancellationToken cancellationToken)
     {
         var deployment = await db.GatewayDeployments
-                             .Include(x => x.Environment)
                              .AsNoTracking()
                              .FirstOrDefaultAsync(x => x.Id == deploymentId && x.DeletedAt == null, cancellationToken)
                          ?? throw BusinessErrorException.NotFound("网关部署");
@@ -83,7 +82,6 @@ public sealed class DeploymentBackupService(
             {
                 ["deploymentId"] = deployment.Id.ToString(),
                 ["name"] = deployment.Name,
-                ["environment"] = deployment.Environment?.Name,
                 ["apisixVersion"] = deployment.ApisixVersion,
                 ["appliedReleaseId"] = deployment.AppliedReleaseId?.ToString(),
                 ["snapshotVersion"] = snapshotVersion,

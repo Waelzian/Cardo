@@ -26,6 +26,17 @@ public sealed class CertificateLookupService(
         return certificate is null ? null : ToDescriptor(certificate);
     }
 
+    public async Task<IReadOnlyList<CertificateDescriptor>> ListAsync(
+        CancellationToken cancellationToken)
+    {
+        var certificates = await db.Certificates
+            .Include(x => x.AcmeIssuer)
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+
+        return certificates.Select(ToDescriptor).ToList();
+    }
+
     public async Task<IReadOnlyDictionary<Guid, CertificateDescriptor>> FindManyAsync(
         IReadOnlyCollection<Guid> ids,
         CancellationToken cancellationToken)

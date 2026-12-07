@@ -1,13 +1,24 @@
 import type { CSSProperties, ReactNode } from "react";
+import { EmptyIllustration, type EmptyIllustrationVariant } from "./EmptyIllustration";
 import "./FocusControls.css";
+import "./EmptyIllustration.css";
+import "./StatusBadge.css";
 
 export type StatusBadgeProps = {
   tone?: "neutral" | "success" | "warning" | "danger" | "info";
+  /** 真正的实时状态（在线 / 运行中 / 录制）：圆点带 2.4s 外圈脉冲。 */
+  live?: boolean;
   children: ReactNode;
 };
 
-export function StatusBadge({ tone = "neutral", children }: StatusBadgeProps) {
-  return <span className={`f-status-badge f-status-badge--${tone}`}>{children}</span>;
+export function StatusBadge({ tone = "neutral", live = false, children }: StatusBadgeProps) {
+  return (
+    <span className={`f-status-badge f-status-badge--${tone}${live ? " f-status-badge--live" : ""}`}>
+      {/* key 绑定语义：语义变化时圆点重新挂载，播一次“点亮”。 */}
+      <i className="f-status-badge__dot" key={tone} aria-hidden="true" />
+      {children}
+    </span>
+  );
 }
 
 export type EmptyStateProps = {
@@ -15,13 +26,28 @@ export type EmptyStateProps = {
   description?: ReactNode;
   action?: ReactNode;
   headingLevel?: 1 | 2;
+  /** 展示矢量插画；传变体名使用内置线稿，传节点可完全自定义。 */
+  illustration?: EmptyIllustrationVariant | ReactNode;
+  /** 嵌在浮层或另一块内容板里时去掉板壳，只留文字。 */
+  plain?: boolean;
 };
 
-export function EmptyState({ title, description, action, headingLevel = 2 }: EmptyStateProps) {
+export function EmptyState({
+  title,
+  description,
+  action,
+  headingLevel = 2,
+  illustration,
+  plain = false,
+}: EmptyStateProps) {
   const Heading = headingLevel === 1 ? "h1" : "h2";
+  const art = typeof illustration === "string"
+    ? <EmptyIllustration variant={illustration as EmptyIllustrationVariant} />
+    : illustration ?? null;
 
   return (
-    <div className="f-empty-state">
+    <div className={plain ? "f-empty-state f-empty-state--plain m-enter" : "f-empty-state m-enter"}>
+      {art != null && <div className="f-empty-state__art">{art}</div>}
       <Heading className="f-empty-state__title">{title}</Heading>
       {description != null && <div className="f-empty-state__description">{description}</div>}
       {action != null && <div className="f-empty-state__action">{action}</div>}

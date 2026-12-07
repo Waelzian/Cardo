@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Services;
@@ -25,6 +26,9 @@ public sealed class ReleaseQueueService(
 
     private readonly SemaphoreSlim _slots = new(MaxConcurrentReleases, MaxConcurrentReleases);
 
+    // 在途发布任务：用于记录异常和停机等待，避免 Task.Run 异常被静默丢弃。
+    private readonly ConcurrentDictionary<Task, byte> _running = new();
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await RecoverStaleAsync(stoppingToken);
@@ -41,7 +45,18 @@ public sealed class ReleaseQueueService(
                 }
 
                 await _slots.WaitAsync(stoppingToken);
-                var claimed = await ClaimAsync(stoppingToken);
+
+                (Guid ReleaseId, Guid DeploymentId, string ExecutorId)? claimed;
+                try
+                {
+                    claimed = await ClaimAsync(stoppingToken);
+                }
+                catch
+                {
+                    // 领取失败不能泄漏并发槽，否则连续数据库错误会让队列永久停滞。
+                    _slots.Release();
+                    throw;
+                }
 
                 if (claimed is null)
                 {
@@ -51,7 +66,7 @@ public sealed class ReleaseQueueService(
                 }
 
                 var (releaseId, deploymentId, executorId) = claimed.Value;
-                _ = Task.Run(
+                var task = Task.Run(
                     async () =>
                     {
                         try
@@ -64,6 +79,23 @@ public sealed class ReleaseQueueService(
                         }
                     },
                     CancellationToken.None);
+
+                _running.TryAdd(task, 0);
+                _ = task.ContinueWith(
+                    completed =>
+                    {
+                        _running.TryRemove(completed, out _);
+                        if (completed.IsFaulted)
+                        {
+                            logger.LogError(
+                                completed.Exception,
+                                "发布 {ReleaseId} 执行任务异常退出，且未能写回状态。",
+                                releaseId);
+                        }
+                    },
+                    CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -74,6 +106,31 @@ public sealed class ReleaseQueueService(
                 logger.LogError(ex, "发布队列领取失败，2 秒后重试。");
                 await Task.Delay(PollInterval, stoppingToken);
             }
+        }
+    }
+
+    /// <summary>停机时等待在途发布结束，避免进程退出把发布留在 applying 状态。</summary>
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await base.StopAsync(cancellationToken);
+
+        var running = _running.Keys.ToArray();
+        if (running.Length == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await Task.WhenAll(running).WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            logger.LogWarning("停机等待超时：仍有 {Count} 个发布执行未结束。", running.Length);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "停机等待发布执行时出错。");
         }
     }
 
@@ -106,6 +163,22 @@ public sealed class ReleaseQueueService(
             return null;
         }
 
+        // 事务级咨询锁按 deployment_id 串行化领取：多控制面实例并发时，
+        // 同一部署最多只会有一条发布进入 applying，另一实例重查后放弃本次领取。
+        await AcquireDeploymentLockAsync(db, release.DeploymentId, cancellationToken);
+        await db.Entry(release).ReloadAsync(cancellationToken);
+
+        if (release.Status != ReleaseStatuses.Queued
+            || await db.GatewayReleases.AnyAsync(
+                x => x.DeploymentId == release.DeploymentId
+                     && x.Status == ReleaseStatuses.Applying
+                     && x.Id != release.Id,
+                cancellationToken))
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return null;
+        }
+
         var now = clock.UtcNow;
         var executorId = $"{Environment.MachineName}:{Environment.ProcessId}:{release.Id:N}";
         release.Status = ReleaseStatuses.Applying;
@@ -118,6 +191,19 @@ public sealed class ReleaseQueueService(
 
         return (release.Id, release.DeploymentId, executorId);
     }
+
+    /// <summary>
+    /// 取事务级 PostgreSQL 咨询锁（提交/回滚自动释放）。键取 deployment_id 的哈希，
+    /// 哈希碰撞只会带来额外串行，不影响正确性。
+    /// </summary>
+    private static Task AcquireDeploymentLockAsync(
+        CardoDbContext db,
+        Guid deploymentId,
+        CancellationToken cancellationToken)
+        => db.Database.ExecuteSqlRawAsync(
+            "SELECT pg_advisory_xact_lock(hashtext('cardo.gateway.release:' || {0}::text))",
+            new object[] { deploymentId },
+            cancellationToken);
 
     private async Task ExecuteReleaseAsync(Guid releaseId, Guid deploymentId, string executorId)
     {

@@ -6,16 +6,17 @@ import { applicationsApi, clustersApi, errorMessage, routesApi } from "@/panel/a
 import type { GatewayRoute } from "@/shared/api/types";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
 import { Pagination } from "@/shared/components/layout/Pagination";
+import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { DetailSkeleton, SummarySkeleton, TableSkeleton } from "@/shared/components/ui/Feedback";
+import { LoadError } from "@/shared/components/ui/LoadError";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
 import { useDeploymentScope } from "@/panel/hooks/deploymentScope";
 import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
-import { withViewTransition } from "@/shared/lib/motion";
 import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
 import { RouteFormWorkspace } from "./RouteFormWorkspace";
 import { RouteLeaf } from "./RouteLeaf";
@@ -44,7 +45,6 @@ export function RoutesPage() {
     <RoutesWorkspace
       key={scope.depId}
       deploymentId={scope.depId}
-      environmentId={scope.envId}
       identityMode={identityMode}
     />
   );
@@ -52,11 +52,9 @@ export function RoutesPage() {
 
 function RoutesWorkspace({
   deploymentId,
-  environmentId,
   identityMode,
 }: {
   deploymentId: string;
-  environmentId: string | null;
   identityMode: "cardo" | "native" | "hybrid";
 }) {
   const { t } = useI18n();
@@ -97,7 +95,7 @@ function RoutesWorkspace({
     const main = pane.current?.closest("main");
     if (view.kind === "list" && next.kind !== "list") listScroll.current = main?.scrollTop ?? 0;
     moveFocus.current = true;
-    withViewTransition(() => setView(next));
+    setView(next);
   }
 
   useLayoutEffect(() => {
@@ -131,9 +129,7 @@ function RoutesWorkspace({
   const rows = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
   const canCreate = canWrite && Boolean(applications.data?.items.length && clusters.data?.items.length);
-  const changesParams = new URLSearchParams({ dep: deploymentId });
-  if (environmentId) changesParams.set("env", environmentId);
-  const changes = `/gateway/releases?${changesParams.toString()}`;
+  const changes = `/gateway/releases?dep=${deploymentId}`;
   const counts = [
     [t("gateway.routes.title"), list.data ? total : "—"],
     [t("gateway.routes.summary.pageBearer"), rows.filter((row) => row.protection === "bearer").length],
@@ -168,9 +164,10 @@ function RoutesWorkspace({
               <Plus size={17} aria-hidden="true" />{t("gateway.routes.new")}
             </Button>}
           </>} />
-          <dl className="f-summary">
-            {counts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-          </dl>
+          <Summary
+            items={counts.map(([label, value]) => ({ label, value }))}
+            name="gateway-routes"
+          />
           <section aria-label={t("gateway.routes.title")} aria-busy={list.isFetching}>
             <RoutesToolbar search={search} onSearch={(value) => { setSearch(value); setPage(1); }}
               applicationId={applicationId} onApplicationId={(value) => { setApplicationId(value); setPage(1); }}
@@ -218,15 +215,6 @@ function RoutesWorkspace({
         <ConfirmDialog title={t("common.delete")} message={t("gateway.routes.deleteConfirm")} busy={remove.isPending}
           onConfirm={() => remove.mutate(confirm.id)} onClose={() => setConfirm(null)} />
       )}
-    </div>
-  );
-}
-
-function LoadError({ title, message, onRetry }: { title: string; message: string; onRetry: () => void }) {
-  const { t } = useI18n();
-  return (
-    <div className="f-load-error" role="alert">
-      <h2>{title}</h2><p>{message}</p><Button size="small" onClick={onRetry}>{t("common.retry")}</Button>
     </div>
   );
 }

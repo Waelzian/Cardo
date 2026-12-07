@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { errorMessage, resourcesApi, scopesApi } from "@/panel/api";
 import type { ResourceDetail, ScopeInfo } from "@/shared/api/types";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
+import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { DetailSkeleton } from "@/shared/components/ui/Feedback";
@@ -140,9 +141,7 @@ export function ResourcesPage() {
               </Button>
             )}
           />
-          <dl className="f-summary">
-            {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
-          </dl>
+          <Summary items={summary} name="resources" />
           <div className="workspace-toolbar">
             <Input
               type="search"

@@ -22,7 +22,6 @@ public sealed class DeclarativeExportService(CardoDbContext db, IClock clock)
         CancellationToken cancellationToken)
     {
         var deployment = await db.GatewayDeployments
-                             .Include(x => x.Environment)
                              .AsNoTracking()
                              .FirstOrDefaultAsync(x => x.Id == deploymentId && x.DeletedAt == null, cancellationToken)
                          ?? throw BusinessErrorException.NotFound("网关部署");
@@ -145,7 +144,6 @@ public sealed class DeclarativeExportService(CardoDbContext db, IClock clock)
                 {
                     ["id"] = deployment.Id.ToString(),
                     ["name"] = deployment.Name,
-                    ["environment"] = deployment.Environment?.Name,
                 },
                 ["source"] = new JsonObject
                 {

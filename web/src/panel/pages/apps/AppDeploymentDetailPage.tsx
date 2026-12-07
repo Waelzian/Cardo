@@ -6,6 +6,7 @@ import { appsApi, errorMessage } from "@/panel/api";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { DetailSkeleton, StatusBadge } from "@/shared/components/ui/Feedback";
+import { LoadError } from "@/shared/components/ui/LoadError";
 import { FocusTabs } from "@/shared/components/ui/FocusTabs";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useSession } from "@/panel/hooks/panelSession";
@@ -16,6 +17,7 @@ import { DeploymentContainers } from "./DeploymentContainers";
 import { DeploymentOperations } from "./DeploymentOperations";
 import { DeploymentOverview } from "./DeploymentOverview";
 import { DeploymentRevisions } from "./DeploymentRevisions";
+import { ExposeToGatewayDialog } from "./ExposeToGatewayDialog";
 import { useAppLabels } from "./appsFormat";
 import "../identity/shared/IdentityWorkspace.css";
 import "./AppStoreWorkspace.css";
@@ -31,6 +33,7 @@ export function AppDeploymentDetailPage() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("overview");
   const [action, setAction] = useState<DeploymentAction | null>(null);
+  const [exposeOpen, setExposeOpen] = useState(false);
   const [approval, setApproval] = useState<{ kind: "approve" | "reject"; operationId: string } | null>(null);
 
   const detail = useQuery({
@@ -70,16 +73,32 @@ export function AppDeploymentDetailPage() {
   });
 
   if (detail.isLoading) return <div className="workspace-page"><DetailSkeleton label={t("common.loading")} /></div>;
-  if (!detail.data) return null;
+
+  // 加载失败时给出可重试的错误板，而不是留一片空白画布。
+  if (!detail.data) {
+    return (
+      <div className="workspace-page apps-workspace">
+        <Link className="apps-back" to="/nodes/deployments">
+          <ArrowLeft size={16} aria-hidden="true" /> {t("apps.deployments.detail.back")}
+        </Link>
+        <LoadError
+          title={t("apps.deployments.loadError")}
+          message={errorMessage(detail.error)}
+          onRetry={() => { void detail.refetch(); }}
+        />
+      </div>
+    );
+  }
 
   const { summary } = detail.data;
   const canDeploy = hasPermission(user, "apps.deploy");
   const canApprove = hasPermission(user, "apps.approve");
+  const canGateway = hasPermission(user, "gateway.write");
   const hasApplied = summary.appliedRevisionNumber !== null;
 
   return (
     <div className="workspace-page apps-workspace">
-      <Link className="apps-back" to="/deployments">
+      <Link className="apps-back" to="/nodes/deployments">
         <ArrowLeft size={16} aria-hidden="true" /> {t("apps.deployments.detail.back")}
       </Link>
 
@@ -98,6 +117,11 @@ export function AppDeploymentDetailPage() {
         <Button variant="quiet" size="small" busy={check.isPending} onClick={() => check.mutate()}>
           {t("apps.deployments.detail.check")}
         </Button>
+        {canGateway ? (
+          <Button variant="secondary" size="small" onClick={() => setExposeOpen(true)}>
+            {t("apps.expose.action")}
+          </Button>
+        ) : null}
         {canDeploy && hasApplied && (
           <>
             <Button variant="quiet" size="small" onClick={() => setAction("upgrade")}>{t("apps.operation.upgrade")}</Button>
@@ -133,7 +157,13 @@ export function AppDeploymentDetailPage() {
       />
 
       <div className="apps-tab-panel" role="tabpanel">
-        {tab === "overview" && <DeploymentOverview detail={detail.data} />}
+        {tab === "overview" && (
+          <DeploymentOverview
+            detail={detail.data}
+            canExpose={canGateway}
+            onExpose={() => setExposeOpen(true)}
+          />
+        )}
         {tab === "revisions" && <DeploymentRevisions detail={detail.data} />}
         {tab === "operations" && (
           <DeploymentOperations
@@ -164,6 +194,13 @@ export function AppDeploymentDetailPage() {
           onClose={() => setApproval(null)}
         />
       )}
+
+      {exposeOpen ? (
+        <ExposeToGatewayDialog
+          deployment={summary}
+          onClose={() => setExposeOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

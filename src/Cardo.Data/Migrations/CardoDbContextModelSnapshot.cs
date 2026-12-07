@@ -1432,64 +1432,6 @@ namespace Cardo.Data.Migrations
                     b.ToTable("config_snapshots", "gateway");
                 });
 
-            modelBuilder.Entity("Cardo.Data.Entities.ControlEnvironment", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("created_by");
-
-                    b.Property<DateTimeOffset?>("DeletedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("deleted_at");
-
-                    b.Property<string>("Description")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
-                        .HasColumnName("description");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
-                        .HasColumnName("name");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("integer")
-                        .HasColumnName("sort_order");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.Property<uint>("xmin")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id")
-                        .HasName("pk_environments");
-
-                    b.HasIndex("Name")
-                        .IsUnique()
-                        .HasDatabaseName("ix_environments_name")
-                        .HasFilter("deleted_at IS NULL");
-
-                    b.HasIndex("SortOrder")
-                        .HasDatabaseName("ix_environments_sort_order");
-
-                    b.ToTable("environments", "control");
-                });
-
             modelBuilder.Entity("Cardo.Data.Entities.DeploymentCapability", b =>
                 {
                     b.Property<Guid>("DeploymentId")
@@ -2504,9 +2446,9 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
 
-                    b.Property<Guid>("EnvironmentId")
+                    b.Property<Guid?>("HostNodeId")
                         .HasColumnType("uuid")
-                        .HasColumnName("environment_id");
+                        .HasColumnName("host_node_id");
 
                     b.Property<string>("IdentityMode")
                         .IsRequired()
@@ -2632,13 +2574,16 @@ namespace Cardo.Data.Migrations
                     b.HasIndex("DeletedAt")
                         .HasDatabaseName("ix_gateway_deployments_deleted_at");
 
-                    b.HasIndex("EnvironmentId", "Name")
+                    b.HasIndex("HostNodeId")
+                        .HasDatabaseName("ix_gateway_deployments_host_node_id");
+
+                    b.HasIndex("Name")
                         .IsUnique()
-                        .HasDatabaseName("ix_gateway_deployments_environment_id_name")
+                        .HasDatabaseName("ix_gateway_deployments_name")
                         .HasFilter("deleted_at IS NULL");
 
-                    b.HasIndex("EnvironmentId", "SortOrder")
-                        .HasDatabaseName("ix_gateway_deployments_environment_id_sort_order");
+                    b.HasIndex("SortOrder")
+                        .HasDatabaseName("ix_gateway_deployments_sort_order");
 
                     b.ToTable("gateway_deployments", "control", t =>
                         {
@@ -5056,10 +5001,6 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("display_address");
 
-                    b.Property<Guid?>("EnvironmentId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("environment_id");
-
                     b.Property<bool>("FilesEnabled")
                         .HasColumnType("boolean")
                         .HasColumnName("files_enabled");
@@ -5081,6 +5022,16 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
+                    b.Property<string>("PrivateIp")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("private_ip");
+
+                    b.Property<string>("PublicIp")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("public_ip");
+
                     b.Property<bool>("ReadOnly")
                         .HasColumnType("boolean")
                         .HasColumnName("read_only");
@@ -5100,6 +5051,11 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("terminal_enabled");
 
+                    b.Property<string>("TunnelIp")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("tunnel_ip");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -5112,9 +5068,6 @@ namespace Cardo.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_servers");
-
-                    b.HasIndex("EnvironmentId")
-                        .HasDatabaseName("ix_servers_environment_id");
 
                     b.HasIndex("Name")
                         .IsUnique()
@@ -5785,14 +5738,13 @@ namespace Cardo.Data.Migrations
 
             modelBuilder.Entity("Cardo.Data.Entities.GatewayDeployment", b =>
                 {
-                    b.HasOne("Cardo.Data.Entities.ControlEnvironment", "Environment")
-                        .WithMany("Deployments")
-                        .HasForeignKey("EnvironmentId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_gateway_deployments_control_environments_environment_id");
+                    b.HasOne("Cardo.Data.Entities.ServerNode", "HostNode")
+                        .WithMany()
+                        .HasForeignKey("HostNodeId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_gateway_deployments_servers_host_node_id");
 
-                    b.Navigation("Environment");
+                    b.Navigation("HostNode");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.GatewayDestination", b =>
@@ -6125,17 +6077,6 @@ namespace Cardo.Data.Migrations
                     b.Navigation("Server");
                 });
 
-            modelBuilder.Entity("Cardo.Data.Entities.ServerNode", b =>
-                {
-                    b.HasOne("Cardo.Data.Entities.ControlEnvironment", "Environment")
-                        .WithMany()
-                        .HasForeignKey("EnvironmentId")
-                        .OnDelete(DeleteBehavior.SetNull)
-                        .HasConstraintName("fk_servers_control_environments_environment_id");
-
-                    b.Navigation("Environment");
-                });
-
             modelBuilder.Entity("Cardo.Data.Entities.ServerTerminalSession", b =>
                 {
                     b.HasOne("Cardo.Data.Entities.ServerNode", "Server")
@@ -6192,11 +6133,6 @@ namespace Cardo.Data.Migrations
             modelBuilder.Entity("Cardo.Data.Entities.ConfigSnapshot", b =>
                 {
                     b.Navigation("Resources");
-                });
-
-            modelBuilder.Entity("Cardo.Data.Entities.ControlEnvironment", b =>
-                {
-                    b.Navigation("Deployments");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.GatewayApplication", b =>

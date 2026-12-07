@@ -37,7 +37,7 @@ export function GatewayMetricsTable({ items, selectedId, onSelect }: {
             {item.name}
           </button>
           <small>
-            {item.environmentName} · {item.kind === "managed"
+            {item.kind === "managed"
               ? t("obs.kind.managed")
               : t("obs.kind.external")}
           </small>

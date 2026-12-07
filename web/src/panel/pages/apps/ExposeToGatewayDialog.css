@@ -1,0 +1,69 @@
+.expose-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--c-space-4);
+}
+
+.expose-modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--c-space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.expose-modes legend {
+  grid-column: 1 / -1;
+  margin-block-end: var(--c-space-2);
+  padding: 0;
+  color: var(--c-muted);
+  font-size: var(--c-text-xs);
+}
+
+.expose-mode {
+  display: flex;
+  gap: var(--c-space-2);
+  padding: var(--c-space-3);
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius-panel);
+  background: var(--c-surface);
+  cursor: pointer;
+  transition: border-color var(--c-duration-fast) var(--c-ease),
+    background-color var(--c-duration-fast) var(--c-ease);
+}
+
+.expose-mode:hover { border-color: var(--c-border-strong); }
+.expose-mode input { margin-block-start: 3px; accent-color: var(--c-accent); }
+.expose-mode input:disabled { cursor: not-allowed; }
+.expose-mode:has(input:disabled) { opacity: 0.55; cursor: not-allowed; }
+
+.expose-mode--active {
+  border-color: var(--c-accent);
+  background: var(--c-accent-subtle);
+}
+
+.expose-mode__body { display: grid; gap: 2px; min-inline-size: 0; }
+.expose-mode__body b { font-size: var(--c-text-sm); font-weight: var(--c-weight-strong); }
+.expose-mode__body small { color: var(--c-muted); font-size: var(--c-text-xs); line-height: 1.4; }
+.expose-mode__body code {
+  margin-block-start: var(--c-space-1);
+  color: var(--c-ink-secondary);
+  font-size: var(--c-text-xs);
+  overflow-wrap: anywhere;
+}
+
+.expose-warning {
+  margin: 0;
+  padding: var(--c-space-3) var(--c-space-4);
+  border: 1px solid var(--c-warn-border);
+  border-inline-start-width: 3px;
+  border-radius: var(--c-radius-ctrl);
+  background: var(--c-warn-bg);
+  color: var(--c-warn-ink);
+  font-size: var(--c-text-sm);
+  line-height: 1.5;
+}
+
+[data-theme="night"] .expose-mode code { color: var(--c-ink); }
+[data-theme="night"] .expose-warning { background: var(--c-warn-bg); color: var(--c-warn-ink); }

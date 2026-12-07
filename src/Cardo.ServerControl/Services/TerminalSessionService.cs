@@ -52,6 +52,32 @@ public sealed class TerminalSessionService(
         }
 
         var limit = Math.Max(1, options.Value.MaxTerminalSessionsPerServer);
+        var now = clock.UtcNow;
+
+        // 创建会话后从未连上 WebSocket 的记录会一直占用配额（reconciliation 只按 2×idle 收敛）。
+        // 在与终端空闲超时相同的窗口后，关闭“零字节”的 open 会话；真正连上的会话由桥接层空闲超时处理。
+        var idleCutoff = now.AddSeconds(
+            -Math.Clamp(options.Value.TerminalIdleTimeoutSeconds, 30, 86400));
+        var abandoned = await db.ServerTerminalSessions
+            .Where(x => x.ServerId == serverId
+                        && x.Status == ServerTerminalStatuses.Open
+                        && x.BytesRecorded == 0
+                        && x.OpenedAt < idleCutoff)
+            .ToListAsync(cancellationToken);
+
+        if (abandoned.Count > 0)
+        {
+            foreach (var stale in abandoned)
+            {
+                stale.Status = ServerTerminalStatuses.Closed;
+                stale.EndedAt = now;
+                stale.CloseReason = "never_connected";
+                stale.LastError ??= "终端会话未建立 WebSocket 连接，已自动关闭。";
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
         var open = await db.ServerTerminalSessions.CountAsync(
             x => x.ServerId == serverId && x.Status == ServerTerminalStatuses.Open,
             cancellationToken);
@@ -64,7 +90,6 @@ public sealed class TerminalSessionService(
                 $"服务器并发终端会话已达到上限（{limit}）。");
         }
 
-        var now = clock.UtcNow;
         var session = new ServerTerminalSession
         {
             Id = Guid.CreateVersion7(),

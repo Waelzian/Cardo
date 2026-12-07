@@ -19,7 +19,15 @@
 
 .shell-crumb a:hover { color: var(--c-accent); }
 
-.shell-crumb > span {
+/* 面包屑轨迹：换页时整条交叉淡入。 */
+.shell-crumb__trail {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--c-space-2);
+  min-inline-size: 0;
+}
+
+.shell-crumb__trail > span {
   flex: none;
   white-space: nowrap;
 }

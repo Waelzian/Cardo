@@ -66,18 +66,25 @@
   border-radius: var(--c-radius-panel);
   background: var(--c-surface);
   box-shadow: var(--c-shadow-overlay);
-  animation: shell-account-in var(--c-duration-fast) var(--c-ease) both;
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--c-duration-fast) var(--c-ease),
+    transform var(--c-duration-fast) var(--c-ease),
+    display var(--c-duration-fast) allow-discrete;
 }
 
-@keyframes shell-account-in {
-  from {
+/* hidden 只切换显示，淡出由 display 的离散过渡争取时间。 */
+.shell-account-popup[hidden] {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+@starting-style {
+  .shell-account-popup {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(4px);
   }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .shell-account-popup { animation: none; }
 }
 
 .shell-account-heading {
@@ -87,7 +94,7 @@
   margin-block-end: var(--c-space-1);
   border-block-end: 1px solid var(--c-border);
   color: var(--c-muted);
-  font-size: 0.75rem;
+  font-size: var(--c-text-xs);
 }
 
 .shell-account-heading b {
@@ -110,6 +117,9 @@
   color: var(--c-ink);
   text-align: start;
   text-decoration: none;
+  transition:
+    background-color var(--c-duration-fast) var(--c-ease),
+    color var(--c-duration-fast) var(--c-ease);
 }
 
 .shell-account-popup svg {

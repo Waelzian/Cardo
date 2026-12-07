@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Cardo.Apps.Contracts;
 using Cardo.Apps.Infrastructure;
@@ -15,7 +13,7 @@ using NuGet.Versioning;
 namespace Cardo.Apps.Services;
 
 /// <summary>应用包目录：发布不可变版本、校验签名、维护当前版本指针。</summary>
-public sealed class AppPackageService(
+public sealed partial class AppPackageService(
     CardoDbContext db,
     AppPackageValidator validator,
     AppPackageSigningKeyService signingKeys,
@@ -115,7 +113,9 @@ public sealed class AppPackageService(
                       ?? versions.FirstOrDefault();
         if (current is null)
         {
-            throw new InvalidOperationException("应用包没有可用版本。");
+            throw BusinessErrorException.Conflict(
+                "app_package_no_versions",
+                "应用包没有任何已发布版本，无法查看详情。");
         }
 
         await VerifyAsync(current, cancellationToken);
@@ -164,20 +164,6 @@ public sealed class AppPackageService(
 
         return await GetAsync(id, cancellationToken);
     }
-
-    /// <summary>内置包种子使用：允许写 builtin 来源，其余校验与上传完全一致。</summary>
-    public async Task<Guid> PublishBuiltinAsync(
-        string manifestText,
-        string? releaseNotes,
-        CancellationToken cancellationToken)
-        => await PublishCoreAsync(
-            manifestText,
-            releaseNotes,
-            AppPackageSources.Builtin,
-            "系统",
-            null,
-            "系统",
-            cancellationToken);
 
     public async Task<AppPackageDetail> UpdateAsync(
         Guid id,
@@ -262,20 +248,11 @@ public sealed class AppPackageService(
     public async Task<AppSigningKeyResponse> GetSigningKeyAsync(CancellationToken cancellationToken)
     {
         var signer = await signingKeys.GetAsync(cancellationToken);
-        return new AppSigningKeyResponse(signer.PublicKeyBase64);
+        using (signer)
+        {
+            return new AppSigningKeyResponse(signer.PublicKeyBase64);
+        }
     }
-
-    public async Task<bool> ExistsVersionAsync(
-        string slug,
-        string version,
-        CancellationToken cancellationToken)
-        => await db.AppPackageVersions
-            .AsNoTracking()
-            .AnyAsync(
-                x => x.Version == version
-                     && db.AppPackages.Any(p =>
-                         p.Id == x.PackageId && p.Slug == slug && p.DeletedAt == null),
-                cancellationToken);
 
     private async Task<Guid> PublishCoreAsync(
         string manifestText,
@@ -286,29 +263,27 @@ public sealed class AppPackageService(
         string? publishedByNameOverride,
         CancellationToken cancellationToken)
     {
-        if (Encoding.UTF8.GetByteCount(manifestText) > options.Value.MaxManifestBytes)
-        {
-            throw BusinessErrorException.Invalid("invalid_manifest", "manifest 超过大小上限。");
-        }
+        var prepared = await PrepareAsync(manifestText, cancellationToken);
+        return await InsertVersionAsync(
+            prepared,
+            releaseNotes,
+            source,
+            publishedByName,
+            publishedByUserId,
+            publishedByNameOverride,
+            cancellationToken);
+    }
 
-        AppPackageManifest manifest;
-        try
-        {
-            manifest = AppPackageManifestParser.Parse(manifestText);
-        }
-        catch (InvalidOperationException ex)
-        {
-            throw BusinessErrorException.Invalid("invalid_manifest", ex.Message);
-        }
-
-        manifest = validator.Validate(manifest);
-        var canonical = AppPackageManifestParser.Canonicalize(manifest);
-        var sha = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)))
-            .ToLowerInvariant();
-
-        var signer = await signingKeys.GetAsync(cancellationToken);
-        var signature = signer.Sign(canonical);
-
+    private async Task<Guid> InsertVersionAsync(
+        PreparedManifest prepared,
+        string? releaseNotes,
+        string source,
+        string? publishedByName,
+        Guid? publishedByUserId,
+        string? publishedByNameOverride,
+        CancellationToken cancellationToken)
+    {
+        var manifest = prepared.Manifest;
         var slug = manifest.Metadata.Slug;
         var package = await db.AppPackages.FirstOrDefaultAsync(
             x => x.Slug == slug && x.DeletedAt == null,
@@ -357,9 +332,9 @@ public sealed class AppPackageService(
             Id = Guid.CreateVersion7(),
             PackageId = package.Id,
             Version = manifest.Metadata.Version,
-            ManifestJson = canonical,
-            ManifestSha256 = sha,
-            Signature = signature,
+            ManifestJson = prepared.Canonical,
+            ManifestSha256 = prepared.Sha256,
+            Signature = prepared.Signature,
             ReleaseNotes = Trim(releaseNotes, 4000),
             PublishedByUserId = publishedByUserId,
             PublishedByName = publishedByNameOverride ?? publishedByName,
@@ -406,21 +381,41 @@ public sealed class AppPackageService(
     private async Task VerifyAsync(AppPackageVersion version, CancellationToken cancellationToken)
     {
         var signer = await signingKeys.GetAsync(cancellationToken);
-        var manifest = AppPackageManifestParser.Parse(version.ManifestJson);
-        var canonical = AppPackageManifestParser.Canonicalize(manifest);
-
-        if (!string.Equals(canonical, version.ManifestJson, StringComparison.Ordinal))
+        using (signer)
         {
-            logger.LogError("应用包 {PackageId} 版本 {Version} 的 manifest 不是规范化形式。",
-                version.PackageId, version.Version);
-            throw new InvalidOperationException("应用包 manifest 已损坏。");
-        }
+            AppPackageManifest manifest;
+            try
+            {
+                manifest = AppPackageManifestParser.Parse(version.ManifestJson);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or JsonException or YamlDotNet.Core.YamlException)
+            {
+                logger.LogError(ex, "应用包 {PackageId} 版本 {Version} 的 manifest 无法解析。",
+                    version.PackageId, version.Version);
+                throw BusinessErrorException.Conflict(
+                    "app_package_manifest_corrupted",
+                    "应用包 manifest 已损坏，无法校验；请重新发布该版本。");
+            }
 
-        if (!signer.Verify(canonical, version.Signature))
-        {
-            logger.LogError("应用包 {PackageId} 版本 {Version} 签名校验失败。",
-                version.PackageId, version.Version);
-            throw new InvalidOperationException("应用包签名校验失败。");
+            var canonical = AppPackageManifestParser.Canonicalize(manifest);
+
+            if (!string.Equals(canonical, version.ManifestJson, StringComparison.Ordinal))
+            {
+                logger.LogError("应用包 {PackageId} 版本 {Version} 的 manifest 不是规范化形式。",
+                    version.PackageId, version.Version);
+                throw BusinessErrorException.Conflict(
+                    "app_package_manifest_corrupted",
+                    "应用包 manifest 已损坏，无法校验；请重新发布该版本。");
+            }
+
+            if (!signer.Verify(canonical, version.Signature))
+            {
+                logger.LogError("应用包 {PackageId} 版本 {Version} 签名校验失败。",
+                    version.PackageId, version.Version);
+                throw BusinessErrorException.Conflict(
+                    "app_package_signature_invalid",
+                    "应用包签名校验失败；签名或密钥已变更，请重新发布该版本。");
+            }
         }
     }
 

@@ -48,8 +48,6 @@ export interface ComposeImportResult {
 export interface AppPlacementNode {
   id: string;
   name: string;
-  environmentId: string | null;
-  environmentName: string | null;
   online: boolean;
   maintenanceMode: boolean;
   os: string | null;
@@ -59,6 +57,7 @@ export interface AppPlacementNode {
   dockerAvailable: boolean;
   dockerVersion: string | null;
   appDeployCapable: boolean;
+  processDeployCapable?: boolean;
   tags: string[];
   deploymentCount: number;
   eligible: boolean;
@@ -199,6 +198,14 @@ export interface AppSigningKeyResponse {
   publicKey: string;
 }
 
+export interface AppArtifactResponse {
+  id: string;
+  url: string;
+  sha256: string;
+  size: number;
+  fileName: string;
+}
+
 export interface AppManifestPort {
   name: string;
   containerPort: number;
@@ -216,6 +223,58 @@ export interface AppManifestParameter {
   pattern: string | null;
 }
 
+export interface AppManifestEnv {
+  name: string;
+  value?: string | null;
+  fromParameter?: string | null;
+}
+
+export interface AppManifestVolumeView {
+  name: string;
+  containerPath: string;
+  readOnly: boolean;
+}
+
+export interface AppManifestFileView {
+  path: string;
+  content: string;
+  mode: number;
+}
+
+export interface AppManifestResourcesView {
+  cpus?: number | null;
+  memoryBytes?: number | null;
+}
+
+export interface AppManifestHealthCheckView {
+  command?: string[];
+  intervalSeconds?: number;
+  timeoutSeconds?: number;
+  retries?: number;
+  startPeriodSeconds?: number;
+}
+
+export interface AppManifestProcessFileView {
+  path: string;
+  content: string;
+  mode: number;
+}
+
+export interface AppManifestProcessView {
+  name: string;
+  artifactUrl?: string | null;
+  sha256?: string | null;
+  command?: string;
+  args?: string[];
+  workingDir?: string | null;
+  user?: string | null;
+  env?: AppManifestEnv[];
+  files?: AppManifestProcessFileView[];
+  ports: AppManifestPort[];
+  restartPolicy?: string;
+  healthCheck?: AppManifestHealthCheckView | null;
+}
+
 export interface AppManifestView {
   apiVersion: string;
   kind: string;
@@ -225,16 +284,27 @@ export interface AppManifestView {
     version: string;
     description: string | null;
     system: boolean;
+    vendor?: string | null;
+    iconUrl?: string | null;
   };
   spec: {
+    runtime?: "container" | "process";
     containers: Array<{
       name: string;
       image: string;
+      command?: string[];
+      args?: string[];
+      env?: AppManifestEnv[];
       ports: AppManifestPort[];
-      volumes: Array<{ name: string; containerPath: string; readOnly: boolean }>;
+      volumes: AppManifestVolumeView[];
+      files?: AppManifestFileView[];
+      resources?: AppManifestResourcesView | null;
+      healthCheck?: AppManifestHealthCheckView | null;
     }>;
+    processes?: AppManifestProcessView[];
     parameters: AppManifestParameter[];
     dependsOn: string[];
     constraints: { os: string; arch: string[]; tags: string[] };
+    hooks?: { postStart?: string[]; preStop?: string[] };
   };
 }

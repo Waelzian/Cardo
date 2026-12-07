@@ -59,7 +59,7 @@ public sealed class AppPackageVersion
 
     public string ManifestSha256 { get; set; } = string.Empty;
 
-    /// <summary>平台 Ed25519 签名（base64），载荷前缀 cardo-app-package-v1。</summary>
+    /// <summary>平台 ECDSA P-256 签名（base64），载荷前缀 cardo-app-package-v1。</summary>
     public string Signature { get; set; } = string.Empty;
 
     public string? ReleaseNotes { get; set; }

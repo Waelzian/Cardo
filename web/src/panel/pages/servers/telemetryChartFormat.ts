@@ -25,23 +25,6 @@ export const byteTick = (value: number) => {
   return `${rounded} ${BYTE_UNITS[unit]}`;
 };
 
-/** 以 1024 为步长取整，避免出现 1.91 MB 这类刻度。 */
-export function byteScale(maxValue: number) {
-  const max = Math.max(1, maxValue);
-  const steps = [1, 2, 5]
-    .flatMap((mult) => [0, 1, 2, 3, 4].map((power) => mult * 1024 ** power))
-    .sort((a, b) => a - b);
-  const step = steps.find((candidate) => max / candidate <= 3) ?? steps[steps.length - 1];
-  const top = Math.ceil(max / step) * step;
-  const ticks: number[] = [];
-
-  for (let value = 0; value <= top + step / 2; value += step) {
-    ticks.push(value);
-  }
-
-  return { domain: [0, top] as [number, number], ticks };
-}
-
 export function usageTone(value: number): Tone {
   if (value >= 90) {
     return "danger";

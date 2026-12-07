@@ -58,6 +58,12 @@ public sealed class GatewayMetricsOptions
     public int TimeoutMs { get; set; } = 3000;
 
     public int RetentionDays { get; set; } = 90;
+
+    /// <summary>
+    /// /metrics 抓取口令。为空时保持匿名（仅应在监听地址已限制为本机/内网时使用）；
+    /// 配置后 Prometheus 必须以 Authorization: Bearer 携带该值。
+    /// </summary>
+    public string ScrapeToken { get; set; } = string.Empty;
 }
 
 public sealed class PlatformAlertOptions

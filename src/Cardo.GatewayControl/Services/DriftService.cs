@@ -117,14 +117,53 @@ public sealed class DriftService(
 
         try
         {
-            var outcome = await PollCoreAsync(deploymentId, cancellationToken);
+            // 人工检查没有外部超时，可能超过 90 秒租约；期间必须持续续约，
+            // 否则后台轮询会认为租约已过期并并发进入同一部署。
+            using var renewalCts = new CancellationTokenSource();
+            var renewal = Task.Run(async () =>
+            {
+                while (!renewalCts.IsCancellationRequested)
+                {
+                    try
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(30), renewalCts.Token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return;
+                    }
 
-            return new DriftCheckResponse(
-                clock.UtcNow,
-                outcome.Ok,
-                outcome.HasDrift,
-                outcome.Summary,
-                outcome.Error);
+                    if (!await leases.RenewAsync(deploymentId, owner, CancellationToken.None))
+                    {
+                        return;
+                    }
+                }
+            }, CancellationToken.None);
+
+            try
+            {
+                var outcome = await PollCoreAsync(deploymentId, cancellationToken);
+
+                return new DriftCheckResponse(
+                    clock.UtcNow,
+                    outcome.Ok,
+                    outcome.HasDrift,
+                    outcome.Summary,
+                    outcome.Error);
+            }
+            finally
+            {
+                renewalCts.Cancel();
+
+                try
+                {
+                    await renewal;
+                }
+                catch (Exception)
+                {
+                    // 续约任务自身的异常不应掩盖检查结果。
+                }
+            }
         }
         finally
         {
@@ -531,8 +570,9 @@ public sealed class DriftService(
                     x["modifiedIndex"]?.GetValue<long>()))
                 .ToList();
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
         {
+            // 旧数据/损坏数据里的字段类型不符时按空列表降级，不能让列表接口 500。
             return [];
         }
     }

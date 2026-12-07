@@ -67,6 +67,11 @@ public sealed class ServerAgentSessionHub(IOptions<ServerRecordingOptions> optio
     /// <summary>注册代理的 bulk 数据通道；控制连接必须仍在线。</summary>
     public AgentBulkConnection RegisterBulk(Guid serverId, AgentConnection control)
     {
+        if (!_connections.TryGetValue(serverId, out var current) || !ReferenceEquals(current, control))
+        {
+            throw new BusinessErrorException(409, "agent_disconnected", "服务器代理控制连接已断开。");
+        }
+
         var bulk = new AgentBulkConnection(serverId, options.Value.AgentOutboundCapacity)
         {
             Control = control,
@@ -83,6 +88,16 @@ public sealed class ServerAgentSessionHub(IOptions<ServerRecordingOptions> optio
 
         _bulkConnections[serverId] = bulk;
         control.Bulk = bulk;
+
+        // 注册期间控制连接可能刚好断开；断开路径读到的 Bulk 还是旧值，需要在此回收。
+        if (!_connections.TryGetValue(serverId, out current) || !ReferenceEquals(current, control))
+        {
+            _bulkConnections.TryRemove(new KeyValuePair<Guid, AgentBulkConnection>(serverId, bulk));
+            bulk.FailAll(new BusinessErrorException(409, "agent_disconnected", "服务器代理控制连接已断开。"));
+            bulk.Abort();
+            throw new BusinessErrorException(409, "agent_disconnected", "服务器代理控制连接已断开。");
+        }
+
         return bulk;
     }
 
@@ -266,6 +281,21 @@ public sealed class ServerAgentSessionHub(IOptions<ServerRecordingOptions> optio
             ? connection
             : throw new BusinessErrorException(409, "agent_offline", "服务器代理不在线。");
 
+    /// <summary>在线时生成严格递增的配置版本；离线时直接返回候选值（重连后 Ack 会覆盖）。</summary>
+    public ulong NextConfigVersion(Guid serverId, ulong candidate)
+        => _connections.TryGetValue(serverId, out var connection)
+            ? connection.AdvanceConfigVersion(candidate)
+            : candidate;
+
+    /// <summary>取消一个尚未完成的挂起请求；用于发送/建立流失败后的清理。</summary>
+    public void RemovePending(Guid serverId, string key)
+    {
+        if (_connections.TryGetValue(serverId, out var connection))
+        {
+            connection.RemovePending(key);
+        }
+    }
+
     public Task SendAsync(Guid serverId, ServerMessage message, CancellationToken cancellationToken)
     {
         var connection = Require(serverId);
@@ -277,10 +307,22 @@ public sealed class ServerAgentSessionHub(IOptions<ServerRecordingOptions> optio
         => _connections.TryGetValue(serverId, out var connection) && connection.TrySend(message);
 
     /// <summary>发送单次请求并等待关联响应。</summary>
+    public Task<AgentMessage> RequestAsync(
+        Guid serverId,
+        string key,
+        ServerMessage message,
+        CancellationToken cancellationToken)
+        => RequestAsync(serverId, key, message, DefaultTimeout, cancellationToken);
+
+    /// <summary>
+    /// 发送单次请求并按调用方给出的超时等待响应。
+    /// 文件操作等长流程必须使用与代理执行上限一致的超时，不能沿用默认 30 秒。
+    /// </summary>
     public async Task<AgentMessage> RequestAsync(
         Guid serverId,
         string key,
         ServerMessage message,
+        TimeSpan timeout,
         CancellationToken cancellationToken)
     {
         var connection = Require(serverId);
@@ -296,7 +338,7 @@ public sealed class ServerAgentSessionHub(IOptions<ServerRecordingOptions> optio
             throw;
         }
 
-        return await AwaitResponseAsync(connection, key, pending, DefaultTimeout, cancellationToken);
+        return await AwaitResponseAsync(connection, key, pending, timeout, cancellationToken);
     }
 
     private TimeSpan DefaultTimeout

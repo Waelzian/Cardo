@@ -9,8 +9,6 @@ namespace Cardo.ServerControl.Contracts;
 public sealed record AppNodePlacement(
     Guid Id,
     string Name,
-    Guid? EnvironmentId,
-    string? EnvironmentName,
     bool Online,
     bool MaintenanceMode,
     string? Os,
@@ -28,7 +26,6 @@ public interface INodeDirectory
 {
     Task<IReadOnlyList<AppNodePlacement>> ListPlacementCandidatesAsync(
         IReadOnlyList<string> tags,
-        Guid? environmentId,
         CancellationToken cancellationToken);
 
     Task<AppNodePlacement?> GetNodeAsync(Guid nodeId, CancellationToken cancellationToken);

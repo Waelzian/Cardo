@@ -14,10 +14,9 @@ export function AppShell() {
   const { user, unavailable, logout } = useSession();
   const { t } = useI18n();
   const can = (permission: string) => hasPermission(user, permission);
-  const gatewayScope = pathname.startsWith("/gateway")
-    && pathname !== "/gateway/registry"
-    && pathname !== "/gateway/certificates"
-    && can("gateway.read");
+  const gatewayScope = can("gateway.read")
+    && ((pathname.startsWith("/gateway") && pathname !== "/gateway/registry")
+      || pathname === "/certificates/bindings");
   const subnav = hasSubnav(pathname, can);
   const module = modules.find((item) => item.match(pathname));
 

@@ -1,23 +1,43 @@
 import { flushSync } from "react-dom";
+import { prefersReducedMotion } from "@/shared/hooks/useReducedMotion";
 
 type ViewTransitionDocument = Document & {
-  startViewTransition?: (callback: () => void) => unknown;
+  startViewTransition?: (callback: () => void) => {
+    finished: Promise<void>;
+  };
 };
 
 /**
- * 在没有 View Transitions 或用户要求减少动效时直接更新；
- * 否则让列表与详情之间的切换由浏览器做一次短暂交叉淡化。
+ * 昼夜揭示：新主题从触发点像灯光一样铺开。
+ * data-motion 只在过渡期间存在，对应的 ::view-transition 规则见 motion.css。
+ * 页面路由与列表 / 详情切换不做过渡（0ms），内容自身的进场由骨架 → 内容的淡入承担。
  */
-export function withViewTransition(update: () => void) {
+export function withThemeReveal(update: () => void, origin?: { x: number; y: number }) {
   const doc = document as ViewTransitionDocument;
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const root = document.documentElement;
 
-  if (typeof doc.startViewTransition !== "function" || reduceMotion) {
+  if (typeof doc.startViewTransition !== "function" || prefersReducedMotion()) {
     update();
     return;
   }
 
-  doc.startViewTransition(() => {
-    flushSync(update);
-  });
+  if (origin) {
+    root.style.setProperty("--m-reveal-x", `${origin.x}px`);
+    root.style.setProperty("--m-reveal-y", `${origin.y}px`);
+  }
+
+  root.dataset.motion = "theme-reveal";
+
+  try {
+    const transition = doc.startViewTransition(() => {
+      flushSync(update);
+    });
+    transition.finished.finally(() => {
+      root.dataset.motion = "";
+    });
+  } catch {
+    // 快照失败（例如文档不可见）时退回即时切换。
+    root.dataset.motion = "";
+    update();
+  }
 }

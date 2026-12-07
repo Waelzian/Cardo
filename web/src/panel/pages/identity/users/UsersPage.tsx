@@ -8,7 +8,6 @@ import { DetailSkeleton } from "@/shared/components/ui/Feedback";
 import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
-import { withViewTransition } from "@/shared/lib/motion";
 import { InvitationDialog } from "./InvitationDialog";
 import { UserDetailView } from "./UserDetailView";
 import { UserFormDialog } from "./UserFormDialog";
@@ -67,7 +66,7 @@ export function UsersPage() {
     const main = pane.current?.closest("main");
     if (view.kind === "list" && next.kind !== "list") listScroll.current = main?.scrollTop ?? 0;
     moveFocus.current = true;
-    withViewTransition(() => setView(next));
+    setView(next);
   }
 
   function openDetail(id: string) {

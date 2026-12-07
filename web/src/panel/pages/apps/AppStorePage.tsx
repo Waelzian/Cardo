@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { appsApi } from "@/panel/api";
+import { Pagination } from "@/shared/components/layout/Pagination";
+import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
 import { Select } from "@/shared/components/ui/FormControls";
 import { TableSkeleton } from "@/shared/components/ui/Feedback";
@@ -9,9 +11,10 @@ import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
 import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
-import { AppStoreTable } from "./AppStoreTable";
+import { AppStoreGrid } from "./AppStoreGrid";
 import { PublishPackageDialog } from "./PublishPackageDialog";
 import { ComposeImportDialog } from "./ComposeImportDialog";
+import { QuickCreateAppDialog } from "./QuickCreateAppDialog";
 import "../identity/shared/IdentityWorkspace.css";
 import "./AppStoreWorkspace.css";
 
@@ -21,13 +24,18 @@ export function AppStorePage() {
   const { t } = useI18n();
   const { user } = useSession();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const nodeId = searchParams.get("nodeId");
   const [search, setSearch] = useState("");
   const [system, setSystem] = useState("");
   const [page, setPage] = useState(1);
   const [publishOpen, setPublishOpen] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
   const debounced = useDebouncedValue(search.trim(), 250);
   const canWrite = hasPermission(user, "apps.write");
+  const canDeploy = hasPermission(user, "apps.deploy");
+  const deployQuery = nodeId ? `?nodeId=${encodeURIComponent(nodeId)}` : "";
 
   const summary = useQuery({
     queryKey: ["app-store-summary"],
@@ -67,27 +75,27 @@ export function AppStorePage() {
             <Button variant="quiet" onClick={() => setComposeOpen(true)}>
               {t("apps.importCompose")}
             </Button>
-            <Button variant="primary" onClick={() => setPublishOpen(true)}>
+            <Button variant="quiet" onClick={() => setPublishOpen(true)}>
               {t("apps.upload")}
+            </Button>
+            <Button variant="primary" onClick={() => setQuickOpen(true)}>
+              {t("apps.newApp")}
             </Button>
           </div>
         )}
       </header>
 
-      <dl className="f-summary" aria-label={t("apps.summary.total")}>
-        <div>
-          <dt>{t("apps.summary.total")}</dt>
-          <dd>{summary.data?.total ?? "—"}</dd>
-        </div>
-        <div>
-          <dt>{t("apps.summary.system")}</dt>
-          <dd>{summary.data?.system ?? "—"}</dd>
-        </div>
-        <div>
-          <dt>{t("apps.summary.deployments")}</dt>
-          <dd>{summary.data?.deployments ?? "—"}</dd>
-        </div>
-      </dl>
+      <Summary
+        name="apps"
+        aria-label={t("apps.summary.total")}
+        items={[
+          { label: t("apps.summary.total"), value: summary.data?.total ?? "—" },
+          { label: t("apps.summary.system"), value: summary.data?.system ?? "—" },
+          { label: t("apps.summary.deployments"), value: summary.data?.deployments ?? "—" },
+        ]}
+      />
+
+      {nodeId ? <p className="apps-node-context" role="status">{t("apps.nodeContext")}</p> : null}
 
       <div className="workspace-toolbar apps-toolbar">
         <input
@@ -113,43 +121,34 @@ export function AppStorePage() {
       </div>
 
       {list.isLoading ? (
-        <TableSkeleton rows={6} label={t("common.loading")} />
+        <TableSkeleton rows={6} label={t("common.loading")} columns={4} />
       ) : list.isError && !list.data ? (
         <div className="f-load-error" role="alert">
           <h2>{t("common.loadFailed")}</h2>
           <Button size="small" onClick={() => { void list.refetch(); }}>{t("common.retry")}</Button>
         </div>
       ) : (
-        <AppStoreTable
+        <AppStoreGrid
           rows={list.data?.items ?? []}
+          canDeploy={canDeploy}
           onOpen={(id) => navigate(`/apps/packages/${id}`)}
+          onDeploy={(id) => navigate(`/apps/packages/${id}/deploy${deployQuery}`)}
         />
       )}
 
       {list.data && list.data.total > PAGE_SIZE && (
-        <nav className="f-pagination" aria-label={t("apps.title")}>
-          <Button
-            variant="quiet"
-            size="small"
-            disabled={page <= 1}
-            onClick={() => setPage((value) => Math.max(1, value - 1))}
-          >
-            ‹
-          </Button>
-          <span className="mono">
-            {page} / {Math.max(1, Math.ceil(list.data.total / PAGE_SIZE))}
-          </span>
-          <Button
-            variant="quiet"
-            size="small"
-            disabled={page >= Math.ceil(list.data.total / PAGE_SIZE)}
-            onClick={() => setPage((value) => value + 1)}
-          >
-            ›
-          </Button>
-        </nav>
+        <div className="workspace-list-foot">
+          <Pagination page={page} pageSize={PAGE_SIZE} total={list.data.total} onPage={setPage} />
+        </div>
       )}
 
+      {quickOpen && (
+        <QuickCreateAppDialog
+          nodeId={nodeId}
+          onClose={() => setQuickOpen(false)}
+          onSaved={refresh}
+        />
+      )}
       {publishOpen && (
         <PublishPackageDialog onClose={() => setPublishOpen(false)} onSaved={refresh} />
       )}

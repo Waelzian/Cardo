@@ -110,6 +110,16 @@ public sealed class AppDeploymentOperationsService(
 
                 break;
 
+            case AppOperationActions.Restart:
+                // 重启只对有运行实例的部署有意义；停止中的部署应先 start。
+                if (deployment.AppliedRevisionId is null
+                    || deployment.Status is AppDeploymentStatuses.Stopped or AppDeploymentStatuses.Removed)
+                {
+                    throw BusinessErrorException.Conflict("deployment_not_running", "部署没有可重启的运行实例。");
+                }
+
+                break;
+
             case AppOperationActions.Remove:
                 await planner.EnsureNotRequiredAsync(deployment, package.Slug, cancellationToken);
                 break;

@@ -172,7 +172,7 @@ export function CredentialsDialog({ consumer, canWrite, onClose }: {
         ) : (credentials.data ?? []).length === 0 ? (
           <p>{t("gateway.consumers.credentialsEmpty")}</p>
         ) : (
-          <ul className="workspace-list">
+          <ul className="workspace-list workspace-list--plain">
             {(credentials.data ?? []).map((credential) => {
               const expired = credential.expiresAt !== null
                 && new Date(credential.expiresAt).getTime() <= Date.now();

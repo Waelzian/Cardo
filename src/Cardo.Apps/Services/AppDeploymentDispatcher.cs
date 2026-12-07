@@ -20,6 +20,7 @@ namespace Cardo.Apps.Services;
 public sealed class AppDeploymentDispatcher(
     CardoDbContext db,
     AppDeploymentPlanner planner,
+    AppArtifactService artifacts,
     INodeAgentGateway gateway,
     AuditEventWriter audit,
     IClock clock,
@@ -85,7 +86,7 @@ public sealed class AppDeploymentDispatcher(
 
     public async Task TimeoutRunningAsync(CancellationToken cancellationToken)
     {
-        var cutoff = clock.UtcNow.AddMinutes(-Math.Clamp(options.Value.OperationTimeoutMinutes, 1, 1440));
+        var cutoff = clock.UtcNow.AddMinutes(-options.Value.EffectiveOperationTimeoutMinutes);
         var stale = await db.AppDeploymentOperations
             .Where(x => x.Status == AppOperationStatuses.Running
                         && x.StartedAt != null
@@ -159,7 +160,7 @@ public sealed class AppDeploymentDispatcher(
         }
 
         if (operation.Action is not (AppOperationActions.Start or AppOperationActions.Stop
-            or AppOperationActions.Remove))
+            or AppOperationActions.Restart or AppOperationActions.Remove))
         {
             deployment.Status = AppDeploymentStatuses.Deploying;
         }
@@ -182,11 +183,12 @@ public sealed class AppDeploymentDispatcher(
                 {
                     AppOperationActions.Start => "start",
                     AppOperationActions.Stop => "stop",
+                    AppOperationActions.Restart => "restart",
                     AppOperationActions.Remove => "remove",
                     _ => "apply",
                 },
                 PlanJson = planJson,
-                TimeoutSeconds = options.Value.OperationTimeoutMinutes * 60,
+                TimeoutSeconds = options.Value.EffectiveOperationTimeoutMinutes * 60,
                 PurgeVolumes = false,
             },
         };
@@ -216,7 +218,7 @@ public sealed class AppDeploymentDispatcher(
     private string BuildPlan(AppDeploymentOperation operation, AppDeployment deployment)
     {
         if (operation.Action is AppOperationActions.Start or AppOperationActions.Stop
-            or AppOperationActions.Remove)
+            or AppOperationActions.Restart or AppOperationActions.Remove)
         {
             return string.Empty;
         }
@@ -236,7 +238,7 @@ public sealed class AppDeploymentDispatcher(
             ? new Dictionary<string, string>()
             : planner.UnprotectSecrets(revision.SecretsCiphertext);
 
-        return AppPlanRenderer.Render(revision.PlanTemplateJson, config, secrets);
+        return AppPlanRenderer.Render(revision.PlanTemplateJson, config, secrets, artifacts.SignUrl);
     }
 
     private async Task FailLocalAsync(

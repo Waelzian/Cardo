@@ -1,6 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import type { PermissionInfo, Role } from "@/shared/api/types";
-import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
+import { WorkspaceHeading, WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
 import { StatusBadge } from "@/shared/components/ui/Feedback";
 import { useI18n } from "@/shared/i18n/I18nProvider";
@@ -60,8 +60,7 @@ export function RoleDetailView({ role, permissions, canWrite, onBack, onEdit, on
         </div>
       </dl>
 
-      <section className="workspace-subsection" aria-labelledby="role-permissions">
-        <h2 id="role-permissions">{t("common.permissions")}</h2>
+      <WorkspaceSection title={t("common.permissions")}>
         {role.permissions.length === 0 ? (
           <p>{t("common.none")}</p>
         ) : (
@@ -78,7 +77,7 @@ export function RoleDetailView({ role, permissions, canWrite, onBack, onEdit, on
             })}
           </ul>
         )}
-      </section>
+      </WorkspaceSection>
     </article>
   );
 }

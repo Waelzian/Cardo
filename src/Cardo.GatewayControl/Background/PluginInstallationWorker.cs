@@ -66,36 +66,48 @@ public sealed class PluginInstallationWorker(
 
                 foreach (var installation in running)
                 {
-                    var commands = await db.GatewayAgentCommands
-                        .Where(x => x.InstallationId == installation.Id)
-                        .ToListAsync(stoppingToken);
-
-                    if (installation.RequestedAt < now.AddSeconds(-agentOptions.CommandTimeoutSeconds * 3)
-                        && commands.Any(x => !AgentCommandStatuses.IsTerminal(x.Status)))
+                    try
                     {
-                        foreach (var command in commands.Where(x => !AgentCommandStatuses.IsTerminal(x.Status)))
+                        var commands = await db.GatewayAgentCommands
+                            .Where(x => x.InstallationId == installation.Id)
+                            .ToListAsync(stoppingToken);
+
+                        if (installation.RequestedAt < now.AddSeconds(-agentOptions.CommandTimeoutSeconds * 3)
+                            && commands.Any(x => !AgentCommandStatuses.IsTerminal(x.Status)))
                         {
-                            command.Status = AgentCommandStatuses.TimedOut;
-                            command.Error = "安装操作整体超时。";
-                            command.FinishedAt = now;
+                            foreach (var command in commands.Where(x => !AgentCommandStatuses.IsTerminal(x.Status)))
+                            {
+                                command.Status = AgentCommandStatuses.TimedOut;
+                                command.Error = "安装操作整体超时。";
+                                command.FinishedAt = now;
+                            }
+                            await db.SaveChangesAsync(stoppingToken);
+                            await installations.FinalizeAsync(installation, stoppingToken);
+                            continue;
                         }
-                        await db.SaveChangesAsync(stoppingToken);
-                        await installations.FinalizeAsync(installation, stoppingToken);
-                        continue;
-                    }
 
-                    if (commands.Count == 0)
-                    {
-                        installation.Status = PluginInstallationStatuses.Failed;
-                        installation.Error = "没有代理命令。";
-                        installation.FinishedAt = now;
-                        await db.SaveChangesAsync(stoppingToken);
-                        continue;
-                    }
+                        if (commands.Count == 0)
+                        {
+                            installation.Status = PluginInstallationStatuses.Failed;
+                            installation.Error = "没有代理命令。";
+                            installation.FinishedAt = now;
+                            await db.SaveChangesAsync(stoppingToken);
+                            continue;
+                        }
 
-                    if (commands.All(x => AgentCommandStatuses.IsTerminal(x.Status)))
+                        if (commands.All(x => AgentCommandStatuses.IsTerminal(x.Status)))
+                        {
+                            await installations.FinalizeAsync(installation, stoppingToken);
+                        }
+                    }
+                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                     {
-                        await installations.FinalizeAsync(installation, stoppingToken);
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        // 单个安装失败不能中断同一轮的其余安装。
+                        logger.LogWarning(ex, "收尾插件安装 {InstallationId} 失败，本轮跳过。", installation.Id);
                     }
                 }
 
@@ -105,24 +117,45 @@ public sealed class PluginInstallationWorker(
 
                 foreach (var installation in rolling)
                 {
-                    var commands = await db.GatewayAgentCommands
-                        .Where(x => x.InstallationId == installation.Id)
-                        .ToListAsync(stoppingToken);
-                    var rollbacks = commands
-                        .Where(x => x.Kind == AgentCommandKinds.PluginRollback)
-                        .ToList();
-
-                    if (rollbacks.Count == 0 || rollbacks.Any(x => !AgentCommandStatuses.IsTerminal(x.Status)))
+                    try
                     {
-                        continue;
-                    }
+                        var commands = await db.GatewayAgentCommands
+                            .Where(x => x.InstallationId == installation.Id)
+                            .ToListAsync(stoppingToken);
+                        var rollbacks = commands
+                            .Where(x => x.Kind == AgentCommandKinds.PluginRollback)
+                            .ToList();
 
-                    installation.Status = rollbacks.All(x => x.Status == AgentCommandStatuses.Succeeded)
-                        ? PluginInstallationStatuses.Failed
-                        : PluginInstallationStatuses.Inconsistent;
-                    installation.FinishedAt = now;
-                    installation.Error ??= "安装失败，已回滚。";
-                    await db.SaveChangesAsync(stoppingToken);
+                        if (rollbacks.Count == 0)
+                        {
+                            // 回滚命令缺失会让安装永久停在 RollingBack，必须终态化。
+                            installation.Status = PluginInstallationStatuses.Inconsistent;
+                            installation.Error ??= "安装失败且缺少回滚命令，状态未知。";
+                            installation.FinishedAt = now;
+                            await db.SaveChangesAsync(stoppingToken);
+                            continue;
+                        }
+
+                        if (rollbacks.Any(x => !AgentCommandStatuses.IsTerminal(x.Status)))
+                        {
+                            continue;
+                        }
+
+                        installation.Status = rollbacks.All(x => x.Status == AgentCommandStatuses.Succeeded)
+                            ? PluginInstallationStatuses.Failed
+                            : PluginInstallationStatuses.Inconsistent;
+                        installation.FinishedAt = now;
+                        installation.Error ??= "安装失败，已回滚。";
+                        await db.SaveChangesAsync(stoppingToken);
+                    }
+                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogWarning(ex, "收尾回滚中的安装 {InstallationId} 失败，本轮跳过。", installation.Id);
+                    }
                 }
 
                 var profileRows = await db.GatewayStreamProfiles
@@ -131,7 +164,18 @@ public sealed class PluginInstallationWorker(
 
                 foreach (var profile in profileRows)
                 {
-                    await profiles.FinalizeApplyAsync(profile, stoppingToken);
+                    try
+                    {
+                        await profiles.FinalizeApplyAsync(profile, stoppingToken);
+                    }
+                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogWarning(ex, "收尾流配置 {DeploymentId} 失败，本轮跳过。", profile.DeploymentId);
+                    }
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

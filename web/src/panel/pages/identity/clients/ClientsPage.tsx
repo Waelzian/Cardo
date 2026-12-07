@@ -5,6 +5,7 @@ import { clientsApi, errorMessage, resourcesApi, scopesApi } from "@/panel/api";
 import type { ClientDetail } from "@/shared/api/types";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
 import { Pagination } from "@/shared/components/layout/Pagination";
+import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { DetailSkeleton } from "@/shared/components/ui/Feedback";
@@ -175,9 +176,7 @@ export function ClientsPage() {
               </Button>
             )}
           />
-          <dl className="f-summary">
-            {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
-          </dl>
+          <Summary items={summary} name="clients" />
           <ClientsToolbar
             search={search}
             type={type}

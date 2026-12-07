@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { accountApi, errorMessage } from "@/portal/api";
 import type { AccountSecurity } from "@/shared/api/types";
+import { WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { RecoveryCodesPanel } from "@/shared/components/ui/RecoveryCodes";
@@ -43,17 +44,15 @@ export function RecoveryCodesCard({ security, onChanged }: Props) {
   const remaining = security.recoveryCodesRemaining;
 
   return (
-    <section className="f-workspace-section">
-      <header className="account-section-head">
-        <div>
-          <h2>{t("account.recoveryCodes")}</h2>
-          <p>{t("account.recoveryCodesHint")}</p>
-        </div>
+    <WorkspaceSection
+      title={t("account.recoveryCodes")}
+      description={t("account.recoveryCodesHint")}
+      actions={(
         <StatusBadge tone={remaining > 0 ? "success" : "neutral"}>
           {t("account.recoveryCodesRemaining", { count: remaining })}
         </StatusBadge>
-      </header>
-
+      )}
+    >
       <div className="account-section-body">
         {codes ? (
           <div className="f-stack">
@@ -88,6 +87,6 @@ export function RecoveryCodesCard({ security, onChanged }: Props) {
           onClose={() => setConfirm(false)}
         />
       ) : null}
-    </section>
+    </WorkspaceSection>
   );
 }

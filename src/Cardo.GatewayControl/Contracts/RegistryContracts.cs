@@ -17,12 +17,12 @@ public sealed record GatewayCapabilities(
     bool AgentEnroll,
     string DeregisterMode);
 
-/// <summary>跨环境注册表条目：注册信息、运行状态、能力与并发令牌。</summary>
+/// <summary>网关注册表条目：注册信息、运行状态、能力与并发令牌。</summary>
 public sealed record GatewayRegistryEntry(
     Guid Id,
     string Name,
-    Guid EnvironmentId,
-    string EnvironmentName,
+    Guid? HostNodeId,
+    string? HostNodeName,
     string Kind,
     string AdminUrl,
     string? DataPlaneUrl,

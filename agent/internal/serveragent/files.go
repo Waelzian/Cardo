@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"unicode/utf8"
 
 	agentv1 "cardo-agent/internal/proto/agentv1"
@@ -35,14 +37,23 @@ func (s *controlSession) handleFileList(ctx context.Context, request *agentv1.Fi
 		return
 	}
 
-	dir, err := resolveRead(request.Path)
+	dir, err := openRootedRead(request.Path)
 	if err != nil {
 		result.Error = err.Error()
 		s.enqueue(fileListMessage(result))
 		return
 	}
+	defer dir.Close()
 
-	entries, err := os.ReadDir(dir)
+	directory, err := dir.root.Open(dir.rel)
+	if err != nil {
+		result.Error = err.Error()
+		s.enqueue(fileListMessage(result))
+		return
+	}
+	defer directory.Close()
+
+	entries, err := directory.ReadDir(-1)
 	if err != nil {
 		result.Error = err.Error()
 		s.enqueue(fileListMessage(result))
@@ -54,7 +65,7 @@ func (s *controlSession) handleFileList(ctx context.Context, request *agentv1.Fi
 		result.Truncated = true
 	}
 
-	result.Path = dir
+	result.Path = dir.path
 	for _, entry := range entries {
 		info, err := entry.Info()
 		if err != nil {
@@ -63,7 +74,7 @@ func (s *controlSession) handleFileList(ctx context.Context, request *agentv1.Fi
 
 		result.Entries = append(result.Entries, &agentv1.FileEntry{
 			Name:           entry.Name(),
-			Path:           filepath.Join(dir, entry.Name()),
+			Path:           filepath.Join(dir.path, entry.Name()),
 			IsDirectory:    entry.IsDir(),
 			Size:           info.Size(),
 			ModifiedAtUnix: info.ModTime().Unix(),
@@ -89,15 +100,16 @@ func (s *controlSession) handleFileRead(ctx context.Context, request *agentv1.Fi
 		return
 	}
 
-	path, err := resolveRead(request.Path)
+	handle, err := openRootedRead(request.Path)
 	if err != nil {
 		result.Error = err.Error()
 		result.ErrorCode = agentErrorCode(err)
 		s.enqueue(fileReadMessage(result))
 		return
 	}
+	defer handle.Close()
 
-	info, err := os.Stat(path)
+	info, err := handle.root.Stat(handle.rel)
 	if err != nil {
 		result.Error = err.Error()
 		if os.IsNotExist(err) {
@@ -121,7 +133,7 @@ func (s *controlSession) handleFileRead(ctx context.Context, request *agentv1.Fi
 		maxBytes = maxReadBytes
 	}
 
-	result.Path = path
+	result.Path = handle.path
 	result.Size = info.Size()
 
 	if info.Size() > int64(maxBytes) {
@@ -139,7 +151,7 @@ func (s *controlSession) handleFileRead(ctx context.Context, request *agentv1.Fi
 	default:
 	}
 
-	data, err := os.ReadFile(path)
+	data, err := handle.root.ReadFile(handle.rel)
 	if err != nil {
 		result.Error = err.Error()
 		result.ErrorCode = "internal"
@@ -190,13 +202,14 @@ func (s *controlSession) handleFileDownload(ctx context.Context, request *agentv
 		return
 	}
 
-	path, err := resolveRead(request.Path)
+	handle, err := openRootedRead(request.Path)
 	if err != nil {
 		bulk.writeError(transferID, bulkStreamDownload, agentErrorCode(err), err.Error())
 		return
 	}
+	defer handle.Close()
 
-	file, err := os.Open(path)
+	file, err := handle.root.Open(handle.rel)
 	if err != nil {
 		bulk.writeError(transferID, bulkStreamDownload, "invalid_request", err.Error())
 		return
@@ -227,13 +240,14 @@ func (s *controlSession) handleFileDownload(ctx context.Context, request *agentv
 			hasher.Write(buffer[:read])
 			total += int64(read)
 
-			// 首帧携带文件总长提示，供面板提前设置 Content-Length。
+			// 不携带文件长度提示：文件可能在传输中被追加/截断，提前声明长度会让
+			// Content-Length 与最终字节数不一致。长度与哈希只在 END 帧声明。
 			if err := bulk.writeData(
 				ctx,
 				transferID,
 				bulkStreamDownload,
 				buffer[:read],
-				uint64(info.Size()),
+				0,
 			); err != nil {
 				bulk.writeError(transferID, bulkStreamDownload, agentErrorCode(err), err.Error())
 				return
@@ -289,37 +303,57 @@ func (s *controlSession) applyFileOp(ctx context.Context, request *agentv1.FileO
 
 	switch request.Operation {
 	case "mkdir":
-		path, err := resolveWrite(request.Path)
+		handle, err := openRootedWrite(request.Path)
 		if err != nil {
 			return err
 		}
-		return os.MkdirAll(path, 0o755)
+		defer handle.Close()
+		return handle.root.MkdirAll(handle.rel, 0o755)
 
 	case "rename":
-		source, err := resolveWrite(request.Path)
+		source, err := openRootedWrite(request.Path)
 		if err != nil {
 			return err
 		}
-		destination, err := resolveWrite(request.Destination)
+		defer source.Close()
+
+		destination, err := openRootedWrite(request.Destination)
 		if err != nil {
 			return err
 		}
-		if _, statErr := os.Stat(destination); statErr == nil {
+		defer destination.Close()
+
+		// 一个 os.Root 只能操作自己的目录树，跨根目录移动需要两次独立操作，不做。
+		if !sameRootBase(source.base, destination.base) {
+			return &agentError{code: "invalid_request", message: "不支持跨文件根目录重命名"}
+		}
+
+		if _, statErr := source.root.Stat(destination.rel); statErr == nil {
 			return &agentError{code: "file_exists", message: "目标路径已存在，未执行重命名"}
 		}
-		return os.Rename(source, destination)
+		return source.root.Rename(source.rel, destination.rel)
 
 	case "delete":
-		path, err := resolveWrite(request.Path)
+		handle, err := openRootedWrite(request.Path)
 		if err != nil {
 			return err
 		}
+		defer handle.Close()
+
 		if request.Recursive {
-			return os.RemoveAll(path)
+			return handle.root.RemoveAll(handle.rel)
 		}
-		return os.Remove(path)
+		return handle.root.Remove(handle.rel)
 
 	default:
 		return fmt.Errorf("不支持的文件操作: %s", request.Operation)
 	}
+}
+
+func sameRootBase(left, right string) bool {
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(left, right)
+	}
+
+	return left == right
 }

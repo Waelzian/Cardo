@@ -95,7 +95,20 @@ public sealed class AgentUpdateCoordinator(
                     continue;
                 }
 
-                await updates.DispatchAsync(job, job.Release, target, cancellationToken);
+                try
+                {
+                    await updates.DispatchAsync(job, job.Release, target, cancellationToken);
+                }
+                catch (BusinessErrorException ex)
+                {
+                    // 基址未配置等可预期错误：把目标记为失败并暂停本任务，避免每 10 秒重复报错。
+                    target.Status = AgentUpdateTargetStatuses.Failed;
+                    target.Error = ex.Message;
+                    target.CompletedAt = now;
+                    target.UpdatedAt = now;
+                    logger.LogWarning("代理更新任务 {JobId} 无法下发：{Message}", job.Id, ex.Message);
+                }
+
                 await db.SaveChangesAsync(cancellationToken);
             }
 

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { accountApi, errorMessage } from "@/portal/api";
+import { WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
 import { ListSkeleton, StatusBadge } from "@/shared/components/ui/Feedback";
 import { useI18n } from "@/shared/i18n/I18nProvider";
@@ -35,15 +36,12 @@ export function SecurityPage() {
 
   return (
     <>
-      <section className="f-workspace-section">
-        <header className="account-section-head">
-          <div>
-            <h2>{t("account.mfaTitle")}</h2>
-            <p>{t("account.sensitiveHint")}</p>
-          </div>
-          {data.mfaRequired ? <StatusBadge tone="warning">{t("account.mfaRequired")}</StatusBadge> : null}
-        </header>
-        <dl className="f-meta account-section-body">
+      <WorkspaceSection
+        title={t("account.mfaTitle")}
+        description={t("account.sensitiveHint")}
+        actions={data.mfaRequired ? <StatusBadge tone="warning">{t("account.mfaRequired")}</StatusBadge> : null}
+      >
+        <dl className="f-meta">
           <div>
             <dt>{t("account.mfaPolicy")}</dt>
             <dd>
@@ -63,7 +61,7 @@ export function SecurityPage() {
             </dd>
           </div>
         </dl>
-      </section>
+      </WorkspaceSection>
 
       <PasswordCard />
       <TotpCard security={data} onChanged={refresh} />

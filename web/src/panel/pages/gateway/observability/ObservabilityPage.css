@@ -1,5 +1,4 @@
 .obs-page { padding-block-end: var(--c-space-8); }
-.obs-page .f-summary { margin-block-end: var(--c-space-6); }
 
 .obs-muted { color: var(--c-muted); }
 .obs-danger { color: var(--c-err-ink); }

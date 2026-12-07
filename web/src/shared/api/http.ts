@@ -179,6 +179,7 @@ export function parseErrorBody(body: unknown): ParsedErrorBody {
   const message =
     (typeof nested?.message === "string" && nested.message)
     || (typeof payload.message === "string" && payload.message)
+    || (typeof payload.detail === "string" && payload.detail)
     || (typeof payload.title === "string" && payload.title)
     || undefined;
 

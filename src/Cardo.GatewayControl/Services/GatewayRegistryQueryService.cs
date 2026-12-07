@@ -8,14 +8,13 @@ using Microsoft.Extensions.Options;
 
 namespace Cardo.GatewayControl.Services;
 
-/// <summary>注册表读模型：跨环境列表、单台详情与摘要计数。</summary>
+/// <summary>注册表读模型：网关实例列表、单台详情与摘要计数。</summary>
 public sealed class GatewayRegistryQueryService(
     CardoDbContext db,
     IOptions<GatewayAgentOptions> agentOptions,
     IClock clock)
 {
     public async Task<PagedResponse<GatewayRegistryEntry>> ListAsync(
-        Guid? environmentId,
         string? kind,
         string? health,
         PageQuery query,
@@ -28,13 +27,8 @@ public sealed class GatewayRegistryQueryService(
         var search = query.NormalizedSearch;
 
         var source = db.GatewayDeployments
-            .Include(x => x.Environment)
+            .Include(x => x.HostNode)
             .Where(x => x.DeletedAt == null);
-
-        if (environmentId is { } envId)
-        {
-            source = source.Where(x => x.EnvironmentId == envId);
-        }
 
         if (kindFilter is not null)
         {
@@ -49,14 +43,12 @@ public sealed class GatewayRegistryQueryService(
         if (search is not null)
         {
             source = source.Where(x => EF.Functions.ILike(x.Name, $"%{search}%")
-                                       || EF.Functions.ILike(x.AdminUrl, $"%{search}%")
-                                       || EF.Functions.ILike(x.Environment!.Name, $"%{search}%"));
+                                       || EF.Functions.ILike(x.AdminUrl, $"%{search}%"));
         }
 
         var total = await source.CountAsync(cancellationToken);
         var rows = await source
-            .OrderBy(x => x.Environment!.SortOrder)
-            .ThenBy(x => x.SortOrder)
+            .OrderBy(x => x.SortOrder)
             .ThenBy(x => x.Name)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -90,7 +82,7 @@ public sealed class GatewayRegistryQueryService(
     public async Task<GatewayRegistryEntry> GetAsync(Guid id, CancellationToken cancellationToken)
     {
         var row = await db.GatewayDeployments
-                      .Include(x => x.Environment)
+                      .Include(x => x.HostNode)
                       .FirstOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, cancellationToken)
                   ?? throw BusinessErrorException.NotFound("网关实例");
 
@@ -148,8 +140,8 @@ public sealed class GatewayRegistryQueryService(
             return new GatewayRegistryEntry(
                 row.Id,
                 row.Name,
-                row.EnvironmentId,
-                row.Environment?.Name ?? string.Empty,
+                row.HostNodeId,
+                row.HostNode?.Name,
                 row.Kind,
                 row.AdminUrl,
                 row.DataPlaneUrl,

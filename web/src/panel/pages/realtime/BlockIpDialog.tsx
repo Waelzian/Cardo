@@ -50,15 +50,10 @@ export function BlockIpDialog({
   const canBlock = Boolean(attack.dstGatewayId);
 
   const goPublish = () => {
-    const params = new URLSearchParams();
-    if (attack.dstEnvironmentId) {
-      params.set("env", attack.dstEnvironmentId);
-    }
-    if (attack.dstGatewayId) {
-      params.set("dep", attack.dstGatewayId);
-    }
     onClose();
-    navigate(`/gateway/releases?${params.toString()}`);
+    navigate(attack.dstGatewayId
+      ? `/gateway/releases?dep=${attack.dstGatewayId}`
+      : "/gateway/releases");
   };
 
   return (

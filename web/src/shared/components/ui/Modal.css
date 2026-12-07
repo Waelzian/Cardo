@@ -21,7 +21,7 @@
   box-shadow: var(--c-shadow-overlay);
   color: var(--c-ink);
   font-family: var(--c-font-sans);
-  animation: f-modal-in var(--c-duration-slow) var(--c-ease) both;
+  animation: f-modal-in var(--c-duration-enter) var(--c-ease) both;
 }
 
 .f-modal:focus { outline: none; }
@@ -30,13 +30,14 @@
 .f-modal--xl { inline-size: min(960px, 100%); }
 .f-modal--tall { block-size: min(820px, calc(100dvh - 48px)); }
 
+/* 头部 48px、主体 24px、底部 64px。 */
 .f-modal-head {
   display: flex;
   flex: none;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--c-space-4);
-  padding: var(--c-space-4) var(--c-space-6);
+  padding: var(--c-space-3) var(--c-space-6);
   border-block-end: 1px solid var(--c-border);
 }
 
@@ -49,7 +50,7 @@
 }
 
 .f-modal-head p {
-  margin: var(--c-space-1) 0 0;
+  margin: var(--c-space-half) 0 0;
   color: var(--c-muted);
   font-size: var(--c-text-sm);
 }
@@ -60,11 +61,16 @@
   flex: none;
   inline-size: var(--c-control);
   block-size: var(--c-control);
+  /* 关闭按钮比 24px 的标题行高 8px，上移 4px 让它与标题对中。 */
+  margin-block-start: -4px;
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--c-radius-ctrl);
   background: transparent;
   color: var(--c-ink);
+  transition:
+    background-color var(--c-duration-fast) var(--c-ease),
+    color var(--c-duration-fast) var(--c-ease);
 }
 
 .f-modal-close:hover {
@@ -85,13 +91,15 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--c-space-2);
-  padding: var(--c-space-3) var(--c-space-6);
+  padding: var(--c-space-4) var(--c-space-6);
   border-block-start: 1px solid var(--c-border);
 }
 
 @keyframes f-modal-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 
 @keyframes f-modal-backdrop-in {

@@ -1,6 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import type { ResourceDetail, ScopeInfo } from "@/shared/api/types";
-import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
+import { WorkspaceHeading, WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
 import { StatusBadge } from "@/shared/components/ui/Feedback";
 import { useI18n } from "@/shared/i18n/I18nProvider";
@@ -58,8 +58,7 @@ export function ResourceDetailView({ resource, canWrite, onBack, onEdit, onCreat
         <div><dt>{t("common.id")}</dt><dd className="mono">{summary.id}</dd></div>
       </dl>
 
-      <section className="workspace-subsection" aria-labelledby="resource-scopes">
-        <h2 id="resource-scopes">{t("resources.scopes")}</h2>
+      <WorkspaceSection title={t("resources.scopes")}>
         {resource.scopes.length === 0 ? (
           <p>{t("resources.noScopes")}</p>
         ) : (
@@ -80,7 +79,7 @@ export function ResourceDetailView({ resource, canWrite, onBack, onEdit, onCreat
             ))}
           </ul>
         )}
-      </section>
+      </WorkspaceSection>
     </article>
   );
 }

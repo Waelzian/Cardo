@@ -24,6 +24,9 @@ public interface ICertificateQuery
 {
     Task<CertificateDescriptor?> FindAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>返回全部证书的只读摘要；概览类统计使用，不含私钥。</summary>
+    Task<IReadOnlyList<CertificateDescriptor>> ListAsync(CancellationToken cancellationToken);
+
     Task<IReadOnlyDictionary<Guid, CertificateDescriptor>> FindManyAsync(
         IReadOnlyCollection<Guid> ids,
         CancellationToken cancellationToken);

@@ -106,42 +106,38 @@ export function CertificateDetail({
 
   return (
     <>
+      <Button size="small" variant="quiet" onClick={onBack}>
+        <ArrowLeft size={16} aria-hidden="true" />
+        {t("common.back")}
+      </Button>
       <WorkspaceHeading
         title={certificate.name}
         description={`${certificateSourceLabel(certificate.source, t)} · v${certificate.materialVersion}`}
-        actions={
-          <div className="f-inline-actions">
-            <Button size="small" variant="quiet" onClick={onBack}>
-              <ArrowLeft size={16} aria-hidden="true" />
-              {t("common.back")}
+        actions={canWrite ? (
+          <>
+            <Button variant="primary" onClick={onEdit}>
+              {t("common.edit")}
             </Button>
-            {canWrite ? (
-              <>
-                <Button size="small" variant="secondary" onClick={onEdit}>
-                  {t("common.edit")}
-                </Button>
-                {certificate.source === "acme" && (
-                  <Button size="small" variant="secondary" onClick={onRenew} disabled={renewing}>
-                    <RefreshCw size={16} aria-hidden="true" />
-                    {t("gateway.certificates.renew")}
-                  </Button>
-                )}
-                <Button size="small" variant="secondary" onClick={onAttach}>
-                  <Link2 size={16} aria-hidden="true" />
-                  {t("certificates.attach")}
-                </Button>
-                <Button size="small" variant="danger" onClick={onDelete}>
-                  <Trash2 size={16} aria-hidden="true" />
-                  {t("common.delete")}
-                </Button>
-              </>
-            ) : null}
-          </div>
-        }
+            {certificate.source === "acme" && (
+              <Button variant="secondary" onClick={onRenew} disabled={renewing}>
+                <RefreshCw size={16} aria-hidden="true" />
+                {t("gateway.certificates.renew")}
+              </Button>
+            )}
+            <Button variant="secondary" onClick={onAttach}>
+              <Link2 size={16} aria-hidden="true" />
+              {t("certificates.attach")}
+            </Button>
+            <Button variant="danger" onClick={onDelete}>
+              <Trash2 size={16} aria-hidden="true" />
+              {t("common.delete")}
+            </Button>
+          </>
+        ) : null}
       />
 
       <WorkspaceSection title={t("certificates.detail.issuance")}>
-        <dl className="f-detail-grid">
+        <dl className="f-meta">
           <div>
             <dt>{t("certificates.table.status")}</dt>
             <dd>
@@ -194,11 +190,11 @@ export function CertificateDetail({
         {certificate.materials.length === 0 ? (
           <p className="f-muted">{t("certificates.detail.noMaterial")}</p>
         ) : (
-          <ul className="f-detail-list">
+          <ul className="workspace-list">
             {certificate.materials.map((material, index) => (
               <li key={`${material.keyFingerprint}-${index}`}>
                 <span className="mono">{material.keyFingerprint}</span>
-                <small className="f-muted"> · {material.cert.split("\n")[0]}</small>
+                <small className="mono">{material.cert.split("\n")[0]}</small>
               </li>
             ))}
           </ul>
@@ -210,7 +206,7 @@ export function CertificateDetail({
           <EmptyState
             title={t("certificates.detail.noBindings")}
             action={canWrite ? (
-              <Button size="small" variant="primary" onClick={onAttach}>
+              <Button size="small" variant="secondary" onClick={onAttach}>
                 {t("certificates.attach")}
               </Button>
             ) : undefined}

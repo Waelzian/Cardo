@@ -12,8 +12,7 @@ internal sealed record NormalizedSelector(
     string Mode,
     string Detail,
     IReadOnlyList<Guid>? ServerIds,
-    string? Tag,
-    Guid? EnvironmentId);
+    string? Tag);
 
 /// <summary>批量任务的目标解析、目标展开与子命令构造。</summary>
 internal static class ServerTaskTargeting
@@ -24,7 +23,7 @@ internal static class ServerTaskTargeting
     {
         if (selector is null)
         {
-            throw BusinessErrorException.Invalid("invalid_target", "必须提供服务器、标签或环境之一。");
+            throw BusinessErrorException.Invalid("invalid_target", "必须提供服务器列表或标签之一。");
         }
 
         var set = 0;
@@ -38,16 +37,11 @@ internal static class ServerTaskTargeting
             set++;
         }
 
-        if (selector.EnvironmentId is not null)
-        {
-            set++;
-        }
-
         if (set != 1)
         {
             throw BusinessErrorException.Invalid(
                 "invalid_target",
-                "服务器列表、标签与环境只能选择一种目标方式。");
+                "服务器列表与标签只能选择一种目标方式。");
         }
 
         if (selector.ServerIds is { Count: > 0 } ids)
@@ -64,27 +58,16 @@ internal static class ServerTaskTargeting
                 "servers",
                 JsonSerializer.Serialize(distinct),
                 distinct,
-                null,
                 null);
         }
 
-        if (!string.IsNullOrWhiteSpace(selector.Tag))
+        var tag = selector.Tag!.Trim();
+        if (tag.Length > 64)
         {
-            var tag = selector.Tag.Trim();
-            if (tag.Length > 64)
-            {
-                throw BusinessErrorException.InvalidField("invalid_target", "tag", "标签长度不能超过 64。");
-            }
-
-            return new NormalizedSelector("tag", tag, null, tag, null);
+            throw BusinessErrorException.InvalidField("invalid_target", "tag", "标签长度不能超过 64。");
         }
 
-        return new NormalizedSelector(
-            "environment",
-            selector.EnvironmentId!.Value.ToString(),
-            null,
-            null,
-            selector.EnvironmentId);
+        return new NormalizedSelector("tag", tag, null, tag);
     }
 
     public static async Task<List<ServerNode>> ExpandAsync(
@@ -112,59 +95,46 @@ internal static class ServerTaskTargeting
                 .ToList();
         }
 
-        if (selector.Tag is { } tag)
+        if (selector.Tag is not { } tag)
         {
-            var json = JsonSerializer.Serialize(new[] { tag });
-
-            // 用标量查询取 ID，避免 FromSql 对 Servers 的 xmin 影子属性抱怨缺列。
-            var taggedIds = await db.Database
-                .SqlQuery<Guid>($"""
-                    SELECT id AS "Value" FROM server.servers
-                    WHERE deleted_at IS NULL AND tags @> {json}::jsonb
-                    ORDER BY name
-                    LIMIT {MaxTargets + 1}
-                    """)
-                .ToListAsync(cancellationToken);
-
-            if (taggedIds.Count > MaxTargets)
-            {
-                throw BusinessErrorException.Invalid(
-                    "too_many_targets",
-                    $"单次批量最多 {MaxTargets} 台服务器。");
-            }
-
-            if (taggedIds.Count == 0)
-            {
-                return [];
-            }
-
-            var tagged = await query
-                .Where(x => taggedIds.Contains(x.Id))
-                .ToListAsync(cancellationToken);
-
-            var order = taggedIds
-                .Select((value, index) => (value, index))
-                .ToDictionary(x => x.value, x => x.index);
-
-            return tagged
-                .OrderBy(x => order.GetValueOrDefault(x.Id, int.MaxValue))
-                .ToList();
+            return [];
         }
 
-        var matched = await query
-            .Where(x => x.EnvironmentId == selector.EnvironmentId)
-            .OrderBy(x => x.Name)
-            .Take(MaxTargets + 1)
+        var json = JsonSerializer.Serialize(new[] { tag });
+
+        // 用标量查询取 ID，避免 FromSql 对 Servers 的 xmin 影子属性抱怨缺列。
+        var taggedIds = await db.Database
+            .SqlQuery<Guid>($"""
+                SELECT id AS "Value" FROM server.servers
+                WHERE deleted_at IS NULL AND tags @> {json}::jsonb
+                ORDER BY name
+                LIMIT {MaxTargets + 1}
+                """)
             .ToListAsync(cancellationToken);
 
-        if (matched.Count > MaxTargets)
+        if (taggedIds.Count > MaxTargets)
         {
             throw BusinessErrorException.Invalid(
                 "too_many_targets",
                 $"单次批量最多 {MaxTargets} 台服务器。");
         }
 
-        return matched;
+        if (taggedIds.Count == 0)
+        {
+            return [];
+        }
+
+        var tagged = await query
+            .Where(x => taggedIds.Contains(x.Id))
+            .ToListAsync(cancellationToken);
+
+        var tagOrder = taggedIds
+            .Select((value, index) => (value, index))
+            .ToDictionary(x => x.value, x => x.index);
+
+        return tagged
+            .OrderBy(x => tagOrder.GetValueOrDefault(x.Id, int.MaxValue))
+            .ToList();
     }
 
     public static ServerCommand BuildCommand(

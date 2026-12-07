@@ -38,20 +38,37 @@
 .f-button--primary {
   border-color: var(--c-accent);
   background-color: var(--c-accent);
+  background-image: var(--c-accent-grad);
   color: var(--c-accent-ink);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 1px 2px rgb(0 0 0 / 8%);
-  transition: background-color var(--c-duration) var(--c-ease),
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 18%),
+    0 1px 2px rgb(0 0 0 / 10%),
+    0 0 0 1px var(--c-accent-glow);
+  transition:
+    background-color var(--c-duration) var(--c-ease),
     border-color var(--c-duration) var(--c-ease),
-    transform 80ms ease-out;
+    box-shadow var(--c-duration-fast) var(--c-ease),
+    filter var(--c-duration-fast) var(--c-ease),
+    transform var(--c-duration-instant) var(--c-ease);
 }
 
 .f-button--quiet {
   border-color: transparent;
 }
 
+/* 危险动作只是触发器（随后必进确认框）：与 quiet 同级的文字重量，红色只给文字，悬停才浮出描边与底色。 */
 .f-button--danger {
-  border-color: color-mix(in srgb, var(--c-err-ink) 45%, var(--c-border-strong));
+  border-color: transparent;
+  background-color: transparent;
   color: var(--c-err-ink);
+}
+
+/* 追加一行：整行虚线描边，表示“往下再加一条”。 */
+.f-button--add {
+  border-style: dashed;
+  border-color: var(--c-border-strong);
+  background-color: transparent;
+  color: var(--c-ink);
 }
 
 .f-button:not(:disabled, [aria-disabled="true"]):hover { background-color: var(--c-surface); }
@@ -61,18 +78,30 @@
 .f-button--primary:not(:disabled, [aria-disabled="true"]):hover {
   background-color: var(--c-accent-hover);
   border-color: var(--c-accent-hover);
+  filter: brightness(1.08);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 22%),
+    0 2px 6px rgb(0 0 0 / 12%),
+    0 0 0 1px var(--c-accent-glow);
 }
 .f-button--primary:not(:disabled, [aria-disabled="true"]):active {
   transform: translateY(0.5px);
-  box-shadow: none;
+  filter: brightness(0.96);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%);
 }
 .f-button--quiet:not(:disabled, [aria-disabled="true"]):hover {
   background-color: var(--c-surface-hover);
   color: var(--c-ink);
 }
 .f-button--danger:not(:disabled, [aria-disabled="true"]):hover {
-  border-color: var(--c-err-ink);
+  border-color: color-mix(in srgb, var(--c-err-ink) 45%, var(--c-border-strong));
   background-color: var(--c-err-bg);
+}
+.f-button--add:not(:disabled, [aria-disabled="true"]):hover {
+  border-style: solid;
+  border-color: var(--c-accent);
+  background-color: var(--c-accent-subtle);
+  color: var(--c-accent);
 }
 .f-button:disabled,
 .f-button[aria-disabled="true"]:not([aria-busy="true"]) {
@@ -85,8 +114,10 @@
 .f-button--primary[aria-disabled="true"]:not([aria-busy="true"]) {
   border-color: var(--c-border);
   background-color: var(--c-surface-subtle);
+  background-image: none;
   color: var(--c-muted);
   box-shadow: none;
+  filter: none;
 }
 .f-button[aria-busy="true"]:not(:disabled) { cursor: progress; }
 .f-button__spinner { flex: none; animation: f-button-spin 900ms linear infinite; }
@@ -273,16 +304,17 @@
   overscroll-behavior: contain;
   padding: var(--c-space-1);
   border: 1px solid var(--c-border-strong);
-  border-radius: var(--c-radius-ctrl);
+  border-radius: var(--c-radius-panel);
   background: var(--c-surface);
   box-shadow: var(--c-shadow-overlay);
-  animation: f-select-in var(--c-duration-fast) var(--c-ease, ease-out) both;
+  transform-origin: var(--f-select-origin, top);
+  animation: f-select-in var(--c-duration-fast) var(--c-ease) both;
 }
 
 @keyframes f-select-in {
   from {
     opacity: 0;
-    transform: translateY(-3px);
+    transform: translateY(var(--f-select-shift, -3px)) scale(0.98);
   }
 }
 
@@ -305,6 +337,13 @@
   font-size: var(--c-text-sm);
   line-height: 1.4;
   cursor: pointer;
+  transition:
+    background-color var(--c-duration-instant) var(--c-ease-linear),
+    color var(--c-duration-fast) var(--c-ease);
+}
+
+.f-select__check {
+  animation: m-pop-in var(--c-duration) var(--c-ease) both;
 }
 
 .f-select__option[data-active="true"] {
@@ -340,7 +379,6 @@
   .f-select__chevron { transition: none; }
 }
 
-.f-control[aria-invalid]:not([aria-invalid="false"], :disabled) { border-color: var(--c-err-ink); }
 .f-choice[aria-invalid]:not([aria-invalid="false"], :disabled) { outline: 1px solid var(--c-err-ink); outline-offset: 1px; }
 
 .f-button:focus-visible,
@@ -350,10 +388,18 @@
   outline-offset: 2px;
 }
 
-/* 输入类控件的焦点画在边框内侧，避免外层光晕挤压相邻标签与控件。 */
+/* 输入类控件的焦点画在边框内侧，避免外层光晕挤压相邻标签与控件；外侧再加一圈同色淡光，形成双环。 */
 .f-control:focus-visible {
+  border-color: var(--c-accent);
   outline: 2px solid var(--c-accent);
   outline-offset: -2px;
+  box-shadow: 0 0 0 3px var(--c-accent-subtle);
+}
+
+/* 校验失败时边框向外脉冲一次，把注意力带到出错字段。 */
+.f-control[aria-invalid]:not([aria-invalid="false"], :disabled) {
+  border-color: var(--c-err-ink);
+  animation: m-invalid-pulse 600ms var(--c-ease);
 }
 
 .f-field {
@@ -380,7 +426,7 @@
 .f-field__code {
   color: var(--c-muted);
   font-family: var(--c-font-mono);
-  font-size: 0.75rem;
+  font-size: var(--c-text-xs);
   overflow-wrap: anywhere;
 }
 .f-field__trailing {
@@ -390,10 +436,17 @@
   gap: var(--c-space-1);
   margin-inline-start: auto;
 }
-.f-field__required { margin-inline-start: 0.25em; }
+.f-field__required {
+  margin-inline-start: var(--c-space-1);
+  color: var(--c-muted);
+  font-weight: var(--c-weight-regular);
+}
 .f-field__hint, .f-field__error { font-size: var(--c-text-xs); }
 .f-field__hint { color: var(--c-muted); }
-.f-field__error { color: var(--c-err-ink); }
+.f-field__error {
+  color: var(--c-err-ink);
+  animation: m-rise-in var(--c-duration-fast) var(--c-ease) both;
+}
 
 .f-dialog-message {
   margin: 0;
@@ -417,6 +470,9 @@
   gap: var(--c-space-4);
   min-inline-size: 0;
 }
+
+/* 表单里的工具行：靠右放次要操作，避免按钮被网格拉成整行。 */
+.f-form-tools { display: flex; justify-content: flex-end; }
 
 .f-dialog-section {
   display: grid;
@@ -537,7 +593,7 @@
   padding: var(--c-space-3) var(--c-space-4);
   border: 1px solid var(--c-border);
   border-block-start: 2px solid var(--c-accent);
-  border-radius: var(--c-radius-ctrl);
+  border-radius: var(--c-radius-panel);
   background: var(--c-surface);
   color: var(--c-ink);
   font-size: var(--c-text-base);
@@ -549,9 +605,9 @@
 .f-code-block {
   margin: 0;
   padding: var(--c-space-3);
-  border: 1px solid var(--c-border-strong);
-  border-radius: var(--c-radius-ctrl);
-  background: var(--c-canvas);
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius-panel);
+  background: var(--c-surface-subtle);
   color: var(--c-ink);
   font-family: var(--c-font-mono);
   font-size: var(--c-text-sm);
@@ -561,6 +617,7 @@
 /* Tabs */
 
 .f-tabs {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 0;
@@ -586,25 +643,24 @@
     background-color var(--c-duration) var(--c-ease, ease-out);
 }
 
-.f-tabs button::after {
-  content: "";
+/* 道岔：一根下划线从上一个页签滑到当前页签。纵向位置由 hook 写进 transform（落在页签下缘）。 */
+.f-tabs__indicator {
   position: absolute;
-  inset-inline: var(--c-space-2);
-  inset-block-end: -1px;
+  inset-block-start: 0;
+  inset-inline-start: 0;
   block-size: 2px;
   background: var(--c-accent);
-  transform: scaleX(0);
-  transform-origin: center;
-  transition: transform var(--c-duration) var(--c-ease, ease-out);
+  pointer-events: none;
+  transition:
+    transform var(--c-duration-slow) var(--c-ease-switch),
+    width var(--c-duration-slow) var(--c-ease-switch);
 }
 
-.f-tabs button:hover { background: var(--c-surface-hover); color: var(--c-ink); }
+.f-tabs button:hover { background-color: var(--c-surface-hover); color: var(--c-ink); }
 
 .f-tabs button[aria-selected="true"] {
   color: var(--c-ink);
 }
-
-.f-tabs button[aria-selected="true"]::after { transform: scaleX(1); }
 
 .f-tabs__count {
   color: var(--c-muted);
@@ -671,70 +727,31 @@
   .f-form-grid > .f-span-2 { grid-column: auto; }
 }
 
-
-
-.f-status-badge {
-  --badge-bg: var(--c-surface-subtle);
-  --badge-border: var(--c-border);
-  --badge-ink: var(--c-muted);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-inline-size: 100%;
-  padding: 2px 8px;
-  border: 1px solid var(--badge-border);
-  border-radius: var(--c-radius-ctrl);
-  background: var(--badge-bg);
-  color: var(--badge-ink);
-  font: 600 var(--c-text-2xs)/1.4 var(--c-font-sans, sans-serif);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-}
-
-.f-status-badge::before {
-  content: "";
-  flex: none;
-  inline-size: 6px;
-  block-size: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.f-status-badge--success {
-  --badge-bg: var(--c-ok-bg);
-  --badge-border: var(--c-ok-border);
-  --badge-ink: var(--c-ok-ink);
-}
-.f-status-badge--warning {
-  --badge-bg: var(--c-warn-bg);
-  --badge-border: var(--c-warn-border);
-  --badge-ink: var(--c-warn-ink);
-}
-.f-status-badge--danger {
-  --badge-bg: var(--c-err-bg);
-  --badge-border: var(--c-err-border);
-  --badge-ink: var(--c-err-ink);
-}
-.f-status-badge--info {
-  --badge-bg: var(--c-info-bg);
-  --badge-border: var(--c-info-border);
-  --badge-ink: var(--c-info-ink);
-}
-
-/* Empty state */
-
+/* 空态：落在画布上的内容板，与表格板同形，列表为空时版面不塌。 */
 .f-empty-state {
   display: grid;
   justify-items: center;
   gap: var(--c-space-2);
   min-inline-size: 0;
-  padding: var(--c-space-12) var(--c-space-6);
-  border-block: 1px solid var(--c-border);
+  padding: var(--c-space-10) var(--c-space-6);
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius-panel);
+  background: var(--c-surface);
+  box-shadow: var(--c-shadow-card), var(--c-edge-light);
   color: var(--c-ink);
   font-family: var(--c-font-sans, inherit);
   text-align: center;
   overflow-wrap: anywhere;
+}
+
+/* 嵌在浮层或另一块内容板里时去掉板壳，只留文字。 */
+.f-empty-state--plain,
+:is(.f-modal, .f-task, .f-workspace-section) > .f-empty-state {
+  padding: var(--c-space-8) var(--c-space-6);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .f-empty-state__title {
@@ -764,8 +781,10 @@
   padding: var(--c-space-4) var(--c-space-6);
   border: 1px solid var(--c-border);
   border-block-start: 2px solid var(--c-err-ink);
-  border-radius: var(--c-radius-ctrl);
+  border-radius: var(--c-radius-panel);
   background: var(--c-surface);
+  box-shadow: var(--c-shadow-card);
+  animation: m-fade-in var(--c-duration) var(--c-ease);
 }
 
 .f-load-error h2 {
@@ -785,11 +804,11 @@
 
 /* Skeleton */
 
+/* 骨架与真实布局同形、同位置，内容到达时不会跳动，只做一次淡入。 */
 .f-skeleton {
   display: grid;
   gap: var(--c-space-2);
   min-inline-size: 0;
-  padding: var(--c-space-6) 0;
   font-family: var(--c-font-sans, inherit);
 }
 
@@ -821,9 +840,16 @@
   to { background-position: -120% 0; }
 }
 
-/* Table skeleton mirrors the resource table: header band, 66px records. */
+/* 表格骨架：与表格板同形——表头带 + 44px 记录行。 */
 
-.f-skel-table { display: grid; }
+.f-skel-table {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius-panel);
+  background: var(--c-surface);
+  box-shadow: var(--c-shadow-card);
+}
 
 .f-skel-table__head,
 .f-skel-table__row {
@@ -837,29 +863,35 @@
 .f-skel-table__head {
   min-block-size: 36px;
   border-block-end: 1px solid var(--c-border);
-  background: var(--c-surface);
+  background: var(--c-surface-subtle);
 }
 
 .f-skel-table__head .f-skel-bar { block-size: 10px; max-inline-size: 60%; }
 
 .f-skel-table__row {
   min-block-size: var(--c-row-height);
-  border-block-end: 1px solid var(--c-border);
+  border-block-end: 1px solid var(--c-border-subtle);
 }
+
+.f-skel-table__row:last-child { border-block-end: 0; }
 
 .f-skel-table__cell { display: grid; gap: 7px; min-inline-size: 0; }
 .f-skel-table__cell .f-skel-bar { max-inline-size: 78%; }
 .f-skel-table__cell--record .f-skel-bar:first-child { max-inline-size: 52%; }
 .f-skel-table__cell--record .f-skel-bar:last-child { max-inline-size: 84%; block-size: 10px; }
 
-/* Summary skeleton mirrors the hairline summary strip. */
+/* 摘要骨架：与摘要仪表板同形。 */
 
 .f-skel-summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: 1px;
-  border-block: 1px solid var(--c-border);
+  margin: 0 0 var(--c-rhythm-block);
+  overflow: hidden;
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius-panel);
   background: var(--c-border);
+  box-shadow: var(--c-shadow-card);
 }
 
 .f-skel-summary__cell {
@@ -867,7 +899,7 @@
   gap: var(--c-space-2);
   min-inline-size: 0;
   padding: var(--c-space-3) var(--c-space-4);
-  background: var(--c-canvas);
+  background: var(--c-surface);
 }
 
 .f-skel-summary__cell .f-skel-bar:first-child { max-inline-size: 55%; block-size: 10px; }

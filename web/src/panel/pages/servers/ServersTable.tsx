@@ -21,7 +21,7 @@ export function ServersTable({ rows, canWrite, canBatch, selected, onToggle, onO
   const { t, lang } = useI18n();
 
   if (rows.length === 0) {
-    return <EmptyState title={t("servers.empty")} description={t("servers.emptyHint")} />;
+    return <EmptyState title={t("servers.empty")} description={t("servers.emptyHint")} illustration="nodes" />;
   }
 
   const columns: ResourceColumn<Server>[] = [

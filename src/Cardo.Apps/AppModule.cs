@@ -27,6 +27,8 @@ public static class AppModule
         services.AddScoped<AppPackageService>();
         services.AddScoped<AppPackageSeeder>();
         services.AddScoped<ComposeImportService>();
+        services.AddScoped<AppArtifactTokenService>();
+        services.AddScoped<AppArtifactService>();
 
         services.AddScoped<AppPlacementService>();
         services.AddScoped<AppDeploymentPlanner>();
@@ -44,6 +46,7 @@ public static class AppModule
     public static IEndpointRouteBuilder MapAppEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapAppPackageEndpoints();
+        app.MapAppArtifactEndpoints();
         app.MapAppDeploymentEndpoints();
         return app;
     }

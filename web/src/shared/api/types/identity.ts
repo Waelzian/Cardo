@@ -64,7 +64,8 @@ export interface InvitationInfo {
 
 export interface CreateUserResponse {
   user: UserDetail;
-  invitation: InvitationInfo;
+  /** 仅在发送邀请且生成成功时返回。 */
+  invitation: InvitationInfo | null;
 }
 
 export interface Group {

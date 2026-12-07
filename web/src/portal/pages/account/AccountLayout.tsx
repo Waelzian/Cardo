@@ -1,6 +1,8 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useRef } from "react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { FocusPortalShell } from "@/shared/components/focus/FocusTask";
 import { useSession } from "@/portal/hooks/session";
+import { useSlidingIndicator } from "@/shared/hooks/useSlidingIndicator";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { initials } from "@/shared/lib/format";
 import "./AccountWorkspace.css";
@@ -16,6 +18,9 @@ export function AccountLayout() {
   const { t } = useI18n();
   const { user, logout } = useSession();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const navRef = useRef<HTMLElement>(null);
+  const indicator = useSlidingIndicator(navRef, 'a[aria-current="page"]', [pathname]);
 
   async function signOut() {
     await logout();
@@ -36,7 +41,8 @@ export function AccountLayout() {
           </div>
         </header>
 
-        <nav className="account-nav" aria-label={t("account.title")}>
+        <nav className="account-nav" ref={navRef} aria-label={t("account.title")}>
+          {indicator ? <span className="account-nav__indicator" style={indicator.underline} aria-hidden="true" /> : null}
           {tabs.map((tab) => (
             <NavLink key={tab.to} to={tab.to}>
               {t(tab.key)}

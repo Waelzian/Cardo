@@ -1,11 +1,14 @@
 package serveragent
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"hash"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,6 +31,9 @@ type uploadItem struct {
 type uploadState struct {
 	transferID string
 	file       *os.File
+	root       *os.Root
+	rel        string
+	tempRel    string
 	path       string
 	hasher     hash.Hash
 	size       int64
@@ -36,12 +42,17 @@ type uploadState struct {
 	queue      chan uploadItem
 	done       chan struct{}
 	stopOnce   sync.Once
+	rootOnce   sync.Once
 	release    func()
 	bulk       *bulkSession
 }
 
 func (u *uploadState) stop() {
 	u.stopOnce.Do(func() { close(u.done) })
+}
+
+func (u *uploadState) closeRoot() {
+	u.rootOnce.Do(func() { _ = u.root.Close() })
 }
 
 // handleFileUpload 只处理控制流上的元数据帧（路径/覆盖），数据与 EOF 走 bulk。
@@ -147,14 +158,23 @@ const pendingUploadLimit = 64
 
 func (s *controlSession) bufferUploadItem(transferID string, item uploadItem) {
 	s.pendingMut.Lock()
-	defer s.pendingMut.Unlock()
 
 	items := s.pendingUploads[transferID]
 	if len(items) >= pendingUploadLimit {
+		s.pendingMut.Unlock()
 		return
 	}
 
 	s.pendingUploads[transferID] = append(items, item)
+	s.pendingMut.Unlock()
+
+	// 控制流可能在 lookup 与 buffer 之间完成注册并取走空列表；追加后必须再补一次，
+	// 否则该数据块会永久滞留在 pendingUploads 里，最终表现为长度/SHA 不一致。
+	if upload := s.lookupUpload(transferID); upload != nil {
+		for _, pending := range s.takePendingUpload(transferID) {
+			s.enqueueUploadItem(upload, pending)
+		}
+	}
 }
 
 func (s *controlSession) takePendingUpload(transferID string) []uploadItem {
@@ -210,8 +230,8 @@ func (s *controlSession) clearRejected(transferID string) {
 	s.rejectedMu.Unlock()
 }
 
-func ensureBaseHash(path, expected string) error {
-	file, err := os.Open(path)
+func ensureBaseHash(root *os.Root, rel, expected string) error {
+	file, err := root.Open(rel)
 	if err != nil {
 		return &agentError{code: "file_conflict", message: "目标文件已不存在，无法覆盖"}
 	}
@@ -231,32 +251,38 @@ func ensureBaseHash(path, expected string) error {
 }
 
 func (s *controlSession) startUpload(chunk *agentv1.FileUploadChunk, bulk *bulkSession) (*uploadState, error) {
-	path, err := resolveWrite(chunk.Path)
+	handle, err := openRootedWrite(chunk.Path)
 	if err != nil {
 		return nil, err
 	}
 
 	if !chunk.Overwrite {
-		if _, statErr := os.Stat(path); statErr == nil {
+		if _, statErr := handle.root.Stat(handle.rel); statErr == nil {
+			handle.Close()
 			return nil, &agentError{code: "file_exists", message: "目标文件已存在；如需覆盖请使用覆盖上传"}
 		}
 	} else if chunk.BaseSha256 != "" {
-		if err := ensureBaseHash(path, chunk.BaseSha256); err != nil {
+		if err := ensureBaseHash(handle.root, handle.rel, chunk.BaseSha256); err != nil {
+			handle.Close()
 			return nil, err
 		}
 	}
 
-	file, err := os.CreateTemp(filepath.Dir(path), ".cardo-upload-*")
+	file, tempRel, err := createUploadTemp(handle.root, filepath.Dir(handle.rel))
 	if err != nil {
+		handle.Close()
 		return nil, err
 	}
 
-	s.recordUploadJournal(file.Name())
+	s.recordUploadJournal(filepath.Join(handle.base, tempRel))
 
 	return &uploadState{
 		transferID: chunk.TransferId,
 		file:       file,
-		path:       path,
+		root:       handle.root,
+		rel:        handle.rel,
+		tempRel:    tempRel,
+		path:       handle.path,
 		hasher:     sha256.New(),
 		overwrite:  chunk.Overwrite,
 		baseSha256: chunk.BaseSha256,
@@ -264,6 +290,28 @@ func (s *controlSession) startUpload(chunk *agentv1.FileUploadChunk, bulk *bulkS
 		done:       make(chan struct{}),
 		bulk:       bulk,
 	}, nil
+}
+
+// createUploadTemp 在根目录句柄内创建临时文件，避免临时文件落在根目录之外。
+func createUploadTemp(root *os.Root, dir string) (*os.File, string, error) {
+	for attempt := 0; attempt < 16; attempt++ {
+		var random [8]byte
+		if _, err := rand.Read(random[:]); err != nil {
+			return nil, "", err
+		}
+
+		name := filepath.Join(dir, ".cardo-upload-"+hex.EncodeToString(random[:]))
+		file, err := root.OpenFile(name, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+		if err == nil {
+			return file, name, nil
+		}
+
+		if !errors.Is(err, fs.ErrExist) {
+			return nil, "", err
+		}
+	}
+
+	return nil, "", fmt.Errorf("创建上传临时文件失败")
 }
 
 func (s *controlSession) runUpload(transferID string, upload *uploadState) {
@@ -320,34 +368,35 @@ func (s *controlSession) finishUpload(transferID string, upload *uploadState, fa
 	s.removeUpload(transferID)
 	upload.bulk.removeStream(transferID)
 
-	tempName := upload.file.Name()
 	_ = upload.file.Close()
 
 	if failure == nil && !upload.overwrite {
-		if _, statErr := os.Stat(upload.path); statErr == nil {
+		if _, statErr := upload.root.Stat(upload.rel); statErr == nil {
 			failure = &agentError{code: "file_exists", message: "目标文件已存在；如需覆盖请使用覆盖上传"}
 		}
 	}
 
 	if failure == nil && upload.baseSha256 != "" {
-		if err := ensureBaseHash(upload.path, upload.baseSha256); err != nil {
+		if err := ensureBaseHash(upload.root, upload.rel, upload.baseSha256); err != nil {
 			failure = err
 		}
 	}
 
 	if failure == nil {
-		if err := os.Rename(tempName, upload.path); err != nil {
+		if err := upload.root.Rename(upload.tempRel, upload.rel); err != nil {
 			failure = err
 		}
 	}
 
 	if failure != nil {
-		_ = os.Remove(tempName)
+		_ = upload.root.Remove(upload.tempRel)
+		upload.closeRoot()
 		s.rememberRejected(transferID, failure.Error())
 		s.sendFileOp(transferID, false, failure.Error(), agentErrorCode(failure))
 		return
 	}
 
+	upload.closeRoot()
 	s.sendFileOp(transferID, true, "", "")
 }
 
@@ -366,9 +415,9 @@ func (s *controlSession) abortUpload(transferID string, upload *uploadState) {
 	s.removeUpload(transferID)
 	upload.bulk.removeStream(transferID)
 
-	tempName := upload.file.Name()
 	_ = upload.file.Close()
-	_ = os.Remove(tempName)
+	_ = upload.root.Remove(upload.tempRel)
+	upload.closeRoot()
 }
 
 func (s *controlSession) abortUploadsWithBulk(bulk *bulkSession) {
@@ -393,9 +442,9 @@ func (s *controlSession) abortUploadsWithBulk(bulk *bulkSession) {
 			upload.release()
 		}
 
-		tempName := upload.file.Name()
 		_ = upload.file.Close()
-		_ = os.Remove(tempName)
+		_ = upload.root.Remove(upload.tempRel)
+		upload.closeRoot()
 	}
 }
 

@@ -41,7 +41,6 @@ export interface ServerListParams extends Record<string, string | number | boole
   limit?: number;
   cursor?: string;
   status?: string;
-  environmentId?: string;
   tag?: string;
   q?: string;
 }

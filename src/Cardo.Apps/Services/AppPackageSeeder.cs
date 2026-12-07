@@ -1,5 +1,4 @@
 using System.Reflection;
-using Cardo.Apps.Infrastructure;
 using Microsoft.Extensions.Logging;
 
 namespace Cardo.Apps.Services;
@@ -26,46 +25,50 @@ public sealed class AppPackageSeeder(
                                  && x.EndsWith(".yaml", StringComparison.Ordinal))
                      .OrderBy(x => x, StringComparer.Ordinal))
         {
-            var text = ReadResource(assembly, resource);
-            if (text is null)
-            {
-                logger.LogWarning("内置应用包资源 {Resource} 为空。", resource);
-                continue;
-            }
-
-            if (lua is not null && text.Contains(LuaPlaceholder, StringComparison.Ordinal))
-            {
-                text = text.Replace(
-                    LuaPlaceholder,
-                    IndentForPlaceholder(text, lua),
-                    StringComparison.Ordinal);
-            }
-
-            var manifest = AppPackageManifestParser.Parse(text);
-            if (await packages.ExistsVersionAsync(
-                    manifest.Metadata.Slug,
-                    manifest.Metadata.Version,
-                    cancellationToken))
-            {
-                continue;
-            }
-
+            // 单个内置包损坏不能拖垮整个 Host：读取、解析、签名、写入全部收口到本循环内。
             try
             {
-                await packages.PublishBuiltinAsync(text, "内置应用包", cancellationToken);
-                logger.LogInformation(
-                    "已发布内置应用包 {Slug} {Version}。",
-                    manifest.Metadata.Slug,
-                    manifest.Metadata.Version);
+                await SeedResourceAsync(resource, lua, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {
-                logger.LogError(
-                    ex,
-                    "发布内置应用包 {Slug} {Version} 失败。",
-                    manifest.Metadata.Slug,
-                    manifest.Metadata.Version);
+                logger.LogError(ex, "内置应用包资源 {Resource} 处理失败，已跳过。", resource);
             }
+        }
+    }
+
+    private async Task SeedResourceAsync(
+        string resource,
+        string? lua,
+        CancellationToken cancellationToken)
+    {
+        var text = ReadResource(typeof(AppPackageSeeder).Assembly, resource);
+        if (text is null)
+        {
+            logger.LogWarning("内置应用包资源 {Resource} 为空。", resource);
+            return;
+        }
+
+        if (lua is not null && text.Contains(LuaPlaceholder, StringComparison.Ordinal))
+        {
+            text = text.Replace(
+                LuaPlaceholder,
+                IndentForPlaceholder(text, lua),
+                StringComparison.Ordinal);
+        }
+
+        var result = await packages.SeedBuiltinAsync(text, "内置应用包", cancellationToken);
+
+        if (result.Outcome == BuiltinSeedOutcome.Created)
+        {
+            logger.LogInformation(
+                "已发布内置应用包 {Slug} {Version}。",
+                result.Slug,
+                result.Version);
         }
     }
 

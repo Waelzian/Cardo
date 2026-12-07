@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { driftApi, errorMessage } from "@/panel/api";
 import type { DriftItem } from "@/shared/api/types";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
+import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { SummarySkeleton, TableSkeleton } from "@/shared/components/ui/Feedback";
@@ -181,9 +182,7 @@ export function DriftPage() {
         <>
           <WorkspaceHeading title={t("gateway.drift.title")} description={t("gateway.drift.subtitle")} />
           {external ? <p className="f-notice" role="note">{t("gateway.drift.externalNotice")}</p> : null}
-          <dl className="f-summary">
-            {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
-          </dl>
+          <Summary items={summary} name="gateway-drift" />
           <FocusTabs items={tabs} value={tab} onChange={changeTab} ariaLabel={t("gateway.drift.title")} />
 
           {tab === "reports" ? (

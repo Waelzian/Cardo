@@ -16,7 +16,6 @@ public sealed class GatewayMapNodeProvider(CardoDbContext db) : IGatewayMapNodeP
             .Select(x => new
             {
                 x.Id,
-                x.EnvironmentId,
                 x.Name,
                 x.RegionLabel,
                 x.Longitude,
@@ -27,7 +26,6 @@ public sealed class GatewayMapNodeProvider(CardoDbContext db) : IGatewayMapNodeP
         return rows
             .Select(x => new GatewayMapNode(
                 x.Id,
-                x.EnvironmentId,
                 x.Name,
                 x.RegionLabel,
                 x.Longitude,

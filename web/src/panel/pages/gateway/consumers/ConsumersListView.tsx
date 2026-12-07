@@ -2,6 +2,7 @@ import { Plus } from "lucide-react";
 import type { GatewayConsumer, GatewayConsumerGroup } from "@/shared/api/types";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
 import { Pagination } from "@/shared/components/layout/Pagination";
+import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
 import { FocusTabs } from "@/shared/components/ui/FocusTabs";
 import { Input } from "@/shared/components/ui/FormControls";
@@ -59,9 +60,7 @@ export function ConsumersListView({
           </Button>
         )}
       />
-      <dl className="f-summary">
-        {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
-      </dl>
+      <Summary items={summary} name="gateway-consumers" />
       <FocusTabs items={tabs} value={tab} onChange={onTab} ariaLabel={t("gateway.consumers.title")} />
       <div className="workspace-toolbar">
         <Input type="search" value={search} placeholder={t("common.search")}

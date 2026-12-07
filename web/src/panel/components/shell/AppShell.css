@@ -4,7 +4,8 @@
   block-size: 100dvh;
   min-inline-size: 0;
   overflow: hidden;
-  background: var(--c-canvas);
+  /* 只设底色，海图经纬线由 .chart-canvas 叠在上面。 */
+  background-color: var(--c-canvas);
   color: var(--c-ink);
   font-family: var(--c-font-sans);
 }
@@ -21,7 +22,7 @@
   display: flex;
   flex-direction: column;
   min-block-size: 0;
-  background: var(--c-rail-bg);
+  background: var(--c-rail-grad);
   border-inline-end: 1px solid var(--c-rail-border);
 }
 
@@ -83,7 +84,7 @@
   min-block-size: 0;
   min-inline-size: 0;
   overflow: auto;
-  padding: var(--c-space-6) var(--c-space-8) var(--c-space-8);
+  padding: var(--c-rhythm-heading) var(--c-space-8) var(--c-space-8);
   overscroll-behavior: contain;
 }
 
@@ -160,6 +161,25 @@
   border-radius: var(--c-radius-panel);
   background: var(--c-surface);
   box-shadow: var(--c-shadow-overlay);
+  opacity: 0;
+  transform: translateY(-4px) scale(0.98);
+  transform-origin: top;
+  transition:
+    opacity var(--c-duration-fast) var(--c-ease),
+    transform var(--c-duration-fast) var(--c-ease);
+}
+
+/* 模块菜单浮层随 <details> 开合淡入淡出。 */
+.shell-module-menu[open] .shell-module-menu-panel {
+  opacity: 1;
+  transform: none;
+}
+
+@starting-style {
+  .shell-module-menu[open] .shell-module-menu-panel {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
 }
 
 .shell-module-menu-panel .shell-subnav {
@@ -185,10 +205,42 @@
 }
 
 .shell-drawer::backdrop { background: rgb(0 0 0 / 45%); }
-.shell-drawer[open] { animation: shell-drawer-in var(--c-duration-slow) var(--c-ease) both; }
 
-@keyframes shell-drawer-in {
-  from { opacity: 0.5; transform: translateX(-14px); }
+/* 抽屉滑入滑出：display 与 overlay 参与离散过渡，关闭时先播完动画再消失。 */
+.shell-drawer,
+.shell-drawer::backdrop {
+  opacity: 0;
+  transition:
+    opacity var(--c-duration-slow) var(--c-ease),
+    display var(--c-duration-slow) var(--c-ease) allow-discrete,
+    overlay var(--c-duration-slow) var(--c-ease) allow-discrete;
+}
+
+.shell-drawer {
+  transform: translateX(-14px);
+  transition:
+    opacity var(--c-duration-slow) var(--c-ease),
+    transform var(--c-duration-slow) var(--c-ease),
+    display var(--c-duration-slow) var(--c-ease) allow-discrete,
+    overlay var(--c-duration-slow) var(--c-ease) allow-discrete;
+}
+
+.shell-drawer[open],
+.shell-drawer[open]::backdrop {
+  opacity: 1;
+}
+
+.shell-drawer[open] { transform: none; }
+
+@starting-style {
+  .shell-drawer[open] {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+
+  .shell-drawer[open]::backdrop {
+    opacity: 0;
+  }
 }
 
 .shell-drawer-plane {
@@ -267,7 +319,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .shell-drawer[open] { animation: none; }
+  .shell-drawer,
+  .shell-drawer::backdrop,
+  .shell-module-menu-panel { transition: none; }
 }
 
 .shell-drawer .shell-icon-button {

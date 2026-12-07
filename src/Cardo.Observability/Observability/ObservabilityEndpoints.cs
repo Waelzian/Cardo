@@ -1,7 +1,10 @@
+using System.Security.Cryptography;
+using System.Text;
 using Cardo.Observability.Alerts;
 using Cardo.Observability.Contracts;
 using Cardo.Observability.GatewayLogs;
 using Cardo.Observability.GatewayMetrics;
+using Cardo.Observability.Infrastructure;
 using Cardo.Observability.Observability;
 using Cardo.Platform.Observability;
 using Cardo.Platform.Security;
@@ -9,6 +12,7 @@ using Cardo.Shared;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Options;
 
 namespace Cardo.Observability.Observability;
 
@@ -27,11 +31,37 @@ public static class ObservabilityEndpoints
         group.MapPost("/gateways/collect", CollectAsync);
         group.MapPost("/alerts/evaluate", EvaluateAsync);
 
-        // Prometheus 抓取入口：低基数、无鉴权；Host 默认只监听回环/内网。
-        app.MapGet("/metrics", (CardoMetrics metrics) => Results.Text(
-            metrics.Render(),
-            "text/plain; version=0.0.4; charset=utf-8"));
+        // Prometheus 抓取入口：默认匿名；配置 Observability:Metrics:ScrapeToken 后要求 Bearer 口令。
+        app.MapGet("/metrics", GetMetricsAsync);
     }
+
+    private static IResult GetMetricsAsync(
+        CardoMetrics metrics,
+        IOptions<GatewayMetricsOptions> options,
+        HttpContext context)
+    {
+        var expected = options.Value.ScrapeToken?.Trim() ?? string.Empty;
+
+        if (expected.Length > 0)
+        {
+            var authorization = context.Request.Headers.Authorization.ToString();
+            var presented = authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+                ? authorization[7..].Trim()
+                : string.Empty;
+
+            if (!FixedTimeEquals(presented, expected))
+            {
+                return Results.Unauthorized();
+            }
+        }
+
+        return Results.Text(metrics.Render(), "text/plain; version=0.0.4; charset=utf-8");
+    }
+
+    private static bool FixedTimeEquals(string presented, string expected)
+        => CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(presented),
+            Encoding.UTF8.GetBytes(expected));
 
     private static async Task<IResult> GetOverviewAsync(
         ObservabilityQueryService service,
@@ -76,8 +106,8 @@ public static class ObservabilityEndpoints
         GatewayMetricCollector collector,
         CancellationToken cancellationToken)
     {
-        await collector.CollectOnceAsync(cancellationToken);
-        return Results.Ok(new { collected = true });
+        var collected = await collector.CollectOnceAsync(cancellationToken);
+        return Results.Ok(new { collected });
     }
 
     private static async Task<IResult> EvaluateAsync(

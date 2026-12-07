@@ -2,6 +2,7 @@ package serveragent
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -42,123 +43,135 @@ func SetAllowedRoots(roots []string) error {
 	return nil
 }
 
-// ensureWithinRoots 判定解析后的真实路径是否位于任一白名单根目录内。
-func ensureWithinRoots(resolved string) error {
-	if len(allowedRoots) == 0 {
-		return fmt.Errorf("未配置文件根目录，拒绝访问")
-	}
-
-	for _, root := range allowedRoots {
-		base := root
-		target := resolved
-
-		// Windows 路径大小写不敏感；避免同一目录因大小写差异被拒绝。
-		if runtime.GOOS == "windows" {
-			base = strings.ToLower(base)
-			target = strings.ToLower(target)
-		}
-
-		rel, err := filepath.Rel(base, target)
-		if err != nil {
-			continue
-		}
-
-		if rel == "." {
-			return nil
-		}
-
-		if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			continue
-		}
-
-		return nil
-	}
-
-	return fmt.Errorf("路径不在允许的文件根目录内")
+// rootHandle 把一次文件访问固定到某个允许根目录上。
+// 后续所有操作都通过 os.Root 完成，由操作系统保证路径不会在检查后被符号链接换出根目录。
+type rootHandle struct {
+	root *os.Root
+	rel  string
+	path string
+	base string
 }
 
-// resolveRead 规范化绝对路径并解析符号链接；是否允许访问由能力开关在调用方判定。
-func resolveRead(path string) (string, error) {
-	return resolve(path)
+func (h *rootHandle) Close() error { return h.root.Close() }
+
+// openRootedRead 打开只读访问句柄；路径必须位于允许根目录内。
+func openRootedRead(path string) (*rootHandle, error) {
+	return openRooted(path, false)
 }
 
-// resolveWrite 在读写共用的规范化之上，额外拒绝文件系统根与盘符根。
-func resolveWrite(path string) (string, error) {
-	clean, err := resolve(path)
-	if err != nil {
-		return "", err
-	}
-
-	if filepath.Dir(clean) == clean {
-		return "", fmt.Errorf("禁止对根目录本身执行写操作")
-	}
-
-	if filepath.Base(clean) == "." || filepath.Base(clean) == string(filepath.Separator) {
-		return "", fmt.Errorf("禁止对根目录本身执行写操作")
-	}
-
-	return clean, nil
+// openRootedWrite 打开写访问句柄，并拒绝根目录本身。
+func openRootedWrite(path string) (*rootHandle, error) {
+	return openRooted(path, true)
 }
 
-func resolve(path string) (string, error) {
+func openRooted(path string, write bool) (*rootHandle, error) {
 	if path == "" || strings.ContainsRune(path, 0) {
-		return "", fmt.Errorf("路径不合法")
+		return nil, fmt.Errorf("路径不合法")
 	}
 
-	path = normalizePlatformPath(path)
-	if !filepath.IsAbs(path) {
-		return "", fmt.Errorf("路径必须是绝对路径")
+	normalized := normalizePlatformPath(path)
+	if !filepath.IsAbs(normalized) {
+		return nil, fmt.Errorf("路径必须是绝对路径")
 	}
 
 	// Win32 会在 API 层剥离段尾空格与点；必须在 Clean 前后各校验一次。
-	if err := validatePlatformPath(path); err != nil {
-		return "", err
+	if err := validatePlatformPath(normalized); err != nil {
+		return nil, err
 	}
 
-	clean := filepath.Clean(path)
+	clean := filepath.Clean(normalized)
 	if err := validatePlatformPath(clean); err != nil {
-		return "", err
+		return nil, err
 	}
 
-	resolved, err := resolveLoose(clean)
+	base, rel, err := locateRoot(clean)
 	if err != nil {
-		return "", fmt.Errorf("解析路径失败: %w", err)
+		return nil, err
 	}
 
-	// 符号链接解析后再校验一次，避免链接目标落入 Win32 会重新解释的形态。
-	if err := validatePlatformPath(resolved); err != nil {
-		return "", err
+	if write && (rel == "." || rel == "") {
+		return nil, fmt.Errorf("禁止对根目录本身执行写操作")
 	}
 
-	if err := ensureWithinRoots(resolved); err != nil {
-		return "", err
+	root, err := os.OpenRoot(base)
+	if err != nil {
+		return nil, fmt.Errorf("打开文件根目录失败: %w", err)
 	}
 
-	return resolved, nil
+	return &rootHandle{root: root, rel: rel, path: clean, base: base}, nil
 }
 
-// resolveLoose 解析已存在部分的符号链接，并把尚不存在的尾部原样拼回。
-func resolveLoose(path string) (string, error) {
-	current := path
-	tail := ""
-
-	for {
-		resolved, err := filepath.EvalSymlinks(current)
-		if err == nil {
-			if tail == "" {
-				return resolved, nil
-			}
-			return filepath.Join(resolved, tail), nil
-		}
-
-		parent := filepath.Dir(current)
-		if parent == current {
-			return "", err
-		}
-
-		tail = filepath.Join(filepath.Base(current), tail)
-		current = parent
+// locateRoot 按词法前缀匹配允许根目录；符号链接逃逸由 os.Root 在每次操作时判定。
+func locateRoot(clean string) (string, string, error) {
+	if len(allowedRoots) == 0 {
+		return "", "", fmt.Errorf("未配置文件根目录，拒绝访问")
 	}
+
+	target := splitPathSegments(clean)
+	bestBase := ""
+	bestRel := ""
+
+	for _, base := range allowedRoots {
+		baseSegments := splitPathSegments(base)
+		if len(baseSegments) > len(target) {
+			continue
+		}
+
+		matched := true
+		for index := range baseSegments {
+			if !equalPathSegment(baseSegments[index], target[index]) {
+				matched = false
+				break
+			}
+		}
+
+		if !matched {
+			continue
+		}
+
+		// 多个根目录嵌套时选择最长前缀，避免误用外层目录。
+		if len(base) <= len(bestBase) {
+			continue
+		}
+
+		relSegments := target[len(baseSegments):]
+		rel := "."
+		if len(relSegments) > 0 {
+			rel = filepath.Join(relSegments...)
+		}
+
+		bestBase = base
+		bestRel = rel
+	}
+
+	if bestBase == "" {
+		return "", "", fmt.Errorf("路径不在允许的文件根目录内")
+	}
+
+	return bestBase, bestRel, nil
+}
+
+func splitPathSegments(path string) []string {
+	volume := filepath.VolumeName(path)
+	rest := strings.TrimPrefix(path, volume)
+
+	segments := strings.FieldsFunc(rest, func(r rune) bool {
+		return r == '\\' || r == '/'
+	})
+
+	if volume != "" {
+		return append([]string{volume}, segments...)
+	}
+
+	return segments
+}
+
+func equalPathSegment(left, right string) bool {
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(left, right)
+	}
+
+	return left == right
 }
 
 // isVirtualRoot 判断是否为平台虚拟根：Windows 的 "/" 映射为盘符列表，Unix 不是虚拟根。

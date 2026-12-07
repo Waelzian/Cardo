@@ -3560,16 +3560,18 @@ func (x *FileReadRequest) GetMaxBytes() int32 {
 }
 
 type AgentUpdate struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ReleaseId     string                 `protobuf:"bytes,1,opt,name=release_id,json=releaseId,proto3" json:"release_id,omitempty"`
-	Version       string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
-	Platform      string                 `protobuf:"bytes,3,opt,name=platform,proto3" json:"platform,omitempty"`
-	Arch          string                 `protobuf:"bytes,4,opt,name=arch,proto3" json:"arch,omitempty"`
-	Sha256        string                 `protobuf:"bytes,5,opt,name=sha256,proto3" json:"sha256,omitempty"`
-	Size          int64                  `protobuf:"varint,6,opt,name=size,proto3" json:"size,omitempty"`
-	DownloadUrl   string                 `protobuf:"bytes,7,opt,name=download_url,json=downloadUrl,proto3" json:"download_url,omitempty"`
-	Signature     string                 `protobuf:"bytes,8,opt,name=signature,proto3" json:"signature,omitempty"`
-	Manifest      string                 `protobuf:"bytes,9,opt,name=manifest,proto3" json:"manifest,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	ReleaseId   string                 `protobuf:"bytes,1,opt,name=release_id,json=releaseId,proto3" json:"release_id,omitempty"`
+	Version     string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	Platform    string                 `protobuf:"bytes,3,opt,name=platform,proto3" json:"platform,omitempty"`
+	Arch        string                 `protobuf:"bytes,4,opt,name=arch,proto3" json:"arch,omitempty"`
+	Sha256      string                 `protobuf:"bytes,5,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	Size        int64                  `protobuf:"varint,6,opt,name=size,proto3" json:"size,omitempty"`
+	DownloadUrl string                 `protobuf:"bytes,7,opt,name=download_url,json=downloadUrl,proto3" json:"download_url,omitempty"`
+	Signature   string                 `protobuf:"bytes,8,opt,name=signature,proto3" json:"signature,omitempty"`
+	Manifest    string                 `protobuf:"bytes,9,opt,name=manifest,proto3" json:"manifest,omitempty"`
+	// 下载凭证：代理通过 Authorization: Bearer 请求头携带，下载地址本身不包含凭证。
+	DownloadToken string `protobuf:"bytes,10,opt,name=download_token,json=downloadToken,proto3" json:"download_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3663,6 +3665,13 @@ func (x *AgentUpdate) GetSignature() string {
 func (x *AgentUpdate) GetManifest() string {
 	if x != nil {
 		return x.Manifest
+	}
+	return ""
+}
+
+func (x *AgentUpdate) GetDownloadToken() string {
+	if x != nil {
+		return x.DownloadToken
 	}
 	return ""
 }
@@ -4002,7 +4011,7 @@ type ApplyAppPlan struct {
 	DeploymentId string                 `protobuf:"bytes,1,opt,name=deployment_id,json=deploymentId,proto3" json:"deployment_id,omitempty"`
 	OperationId  string                 `protobuf:"bytes,2,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
 	RevisionId   string                 `protobuf:"bytes,3,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`
-	// apply / remove / stop / start
+	// apply / remove / stop / start / restart
 	Action         string `protobuf:"bytes,4,opt,name=action,proto3" json:"action,omitempty"`
 	PlanJson       string `protobuf:"bytes,5,opt,name=plan_json,json=planJson,proto3" json:"plan_json,omitempty"`
 	TimeoutSeconds int32  `protobuf:"varint,6,opt,name=timeout_seconds,json=timeoutSeconds,proto3" json:"timeout_seconds,omitempty"`
@@ -4816,7 +4825,7 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x1b\n" +
-	"\tmax_bytes\x18\x03 \x01(\x05R\bmaxBytes\"\xff\x01\n" +
+	"\tmax_bytes\x18\x03 \x01(\x05R\bmaxBytes\"\xa6\x02\n" +
 	"\vAgentUpdate\x12\x1d\n" +
 	"\n" +
 	"release_id\x18\x01 \x01(\tR\treleaseId\x12\x18\n" +
@@ -4827,7 +4836,9 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\x04size\x18\x06 \x01(\x03R\x04size\x12!\n" +
 	"\fdownload_url\x18\a \x01(\tR\vdownloadUrl\x12\x1c\n" +
 	"\tsignature\x18\b \x01(\tR\tsignature\x12\x1a\n" +
-	"\bmanifest\x18\t \x01(\tR\bmanifest\"\x81\x01\n" +
+	"\bmanifest\x18\t \x01(\tR\bmanifest\x12%\n" +
+	"\x0edownload_token\x18\n" +
+	" \x01(\tR\rdownloadToken\"\x81\x01\n" +
 	"\x11AgentUpdateResult\x12\x1d\n" +
 	"\n" +
 	"release_id\x18\x01 \x01(\tR\treleaseId\x12\x18\n" +

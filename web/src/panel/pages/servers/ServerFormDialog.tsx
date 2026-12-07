@@ -1,6 +1,6 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { environmentsApi, errorMessage, fieldError, serversApi } from "@/panel/api";
+import { errorMessage, fieldError, serversApi } from "@/panel/api";
 import type { Server, ServerStatus } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
 import {
@@ -13,9 +13,7 @@ import {
 } from "@/shared/components/ui/FormControls";
 import { Modal } from "@/shared/components/ui/Modal";
 import { useToast } from "@/shared/components/ui/Toast";
-import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
-import { hasPermission } from "@/shared/lib/permissions";
 import {
   RECOMMENDED_APPROVALS,
   SERVER_ACTIONS,
@@ -27,7 +25,9 @@ type FormState = {
   name: string;
   hostname: string;
   address: string;
-  environmentId: string;
+  privateIp: string;
+  tunnelIp: string;
+  publicIp: string;
   tags: string;
   readOnly: boolean;
   maintenanceMode: boolean;
@@ -42,7 +42,9 @@ function initialState(server: Server | null): FormState {
     name: server?.name ?? "",
     hostname: server?.hostname ?? "",
     address: server?.displayAddress ?? "",
-    environmentId: server?.environmentId ?? "",
+    privateIp: server?.privateIp ?? "",
+    tunnelIp: server?.tunnelIp ?? "",
+    publicIp: server?.publicIp ?? "",
     tags: server?.tags.join(", ") ?? "",
     readOnly: server?.readOnly ?? false,
     maintenanceMode: server?.maintenanceMode ?? false,
@@ -60,17 +62,8 @@ export function ServerFormDialog({ server, onClose, onSaved }: {
 }) {
   const { t } = useI18n();
   const { notify } = useToast();
-  const { user } = useSession();
   const [state, setState] = useState<FormState>(() => initialState(server));
   const [error, setError] = useState<unknown>(null);
-  const canEnvironments = hasPermission(user, "gateway.read");
-
-  const environments = useQuery({
-    queryKey: ["gateway-environments", "server-options"],
-    queryFn: () => environmentsApi.list({ pageSize: 100 }),
-    enabled: canEnvironments,
-    staleTime: 60_000,
-  });
 
   const patch = (value: Partial<FormState>) => setState((current) => ({ ...current, ...value }));
 
@@ -80,7 +73,9 @@ export function ServerFormDialog({ server, onClose, onSaved }: {
         name: state.name.trim(),
         hostname: state.hostname.trim() || null,
         displayAddress: state.address.trim() || null,
-        environmentId: state.environmentId || null,
+        privateIp: state.privateIp.trim() || null,
+        tunnelIp: state.tunnelIp.trim() || null,
+        publicIp: state.publicIp.trim() || null,
         tags: splitCommas(state.tags),
         readOnly: state.readOnly,
         maintenanceMode: state.maintenanceMode,
@@ -139,20 +134,33 @@ export function ServerFormDialog({ server, onClose, onSaved }: {
         </FormField>
 
         <FormField
-          id="server-environment"
-          label={t("servers.form.environment")}
-          hint={canEnvironments ? undefined : t("servers.form.environmentUnavailable")}
+          id="server-private-ip"
+          label={t("servers.form.privateIp")}
+          hint={t("servers.form.privateIpHint")}
+          className="f-span-2"
         >
-          <Select
-            value={state.environmentId}
-            disabled={!canEnvironments}
-            onChange={(event) => patch({ environmentId: event.target.value })}
-          >
-            <option value="">{t("servers.form.environmentNone")}</option>
-            {(environments.data?.items ?? []).map((environment) => (
-              <option key={environment.id} value={environment.id}>{environment.name}</option>
-            ))}
-          </Select>
+          <Input value={state.privateIp} placeholder="10.0.0.12"
+            onChange={(event) => patch({ privateIp: event.target.value })} />
+        </FormField>
+
+        <FormField
+          id="server-tunnel-ip"
+          label={t("servers.form.tunnelIp")}
+          hint={t("servers.form.tunnelIpHint")}
+          className="f-span-2"
+        >
+          <Input value={state.tunnelIp} placeholder="100.64.0.12"
+            onChange={(event) => patch({ tunnelIp: event.target.value })} />
+        </FormField>
+
+        <FormField
+          id="server-public-ip"
+          label={t("servers.form.publicIp")}
+          hint={t("servers.form.publicIpHint")}
+          className="f-span-2"
+        >
+          <Input value={state.publicIp} placeholder="203.0.113.12"
+            onChange={(event) => patch({ publicIp: event.target.value })} />
         </FormField>
 
         <FormField id="server-tags" label={t("servers.form.tags")} hint={t("servers.form.tagsHint")}>

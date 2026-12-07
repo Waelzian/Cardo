@@ -26,7 +26,6 @@ public sealed class ObservabilityQueryService(
     {
         var deployments = await db.GatewayDeployments
             .AsNoTracking()
-            .Include(x => x.Environment)
             .Where(x => x.DeletedAt == null)
             .OrderBy(x => x.SortOrder)
             .ThenBy(x => x.Name)
@@ -74,7 +73,6 @@ public sealed class ObservabilityQueryService(
             return new GatewayObservabilityItem(
                 deployment.Id,
                 deployment.Name,
-                deployment.Environment?.Name ?? string.Empty,
                 deployment.Kind,
                 deployment.LastHealthStatus,
                 deployment.LastHealthAt,

@@ -13,6 +13,8 @@
   gap: var(--c-space-1);
 }
 
+.shell-rail-items { position: relative; }
+
 .shell-rail-foot {
   margin-block-start: auto;
   padding-block-start: var(--c-space-2);
@@ -20,6 +22,8 @@
 }
 
 .shell-rail-link {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -32,13 +36,14 @@
   background: transparent;
   color: var(--c-rail-ink);
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: var(--c-text-2xs);
   font-weight: var(--c-weight-medium);
   line-height: 1.1;
   white-space: nowrap;
   text-align: center;
   text-decoration: none;
-  transition: background-color var(--c-duration) var(--c-ease),
+  transition:
+    background-color var(--c-duration) var(--c-ease),
     color var(--c-duration) var(--c-ease);
 }
 
@@ -49,13 +54,41 @@
   color: var(--c-rail-ink-hover);
 }
 
+/* 道岔：活动指示条从上一个模块滑到当前模块；左缘信号条自上而下渐弱。 */
+.shell-rail-blade {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  border-inline-start: 3px solid transparent;
+  border-radius: var(--c-radius-ctrl);
+  background:
+    linear-gradient(var(--c-rail-active-bg), var(--c-rail-active-bg)) padding-box,
+    linear-gradient(
+        180deg,
+        var(--c-rail-active-indicator) 0%,
+        color-mix(in srgb, var(--c-rail-active-indicator) 30%, transparent) 100%
+      )
+      border-box;
+  pointer-events: none;
+  transition: transform var(--c-duration-slow) var(--c-ease-switch);
+}
+
+/* 文字即时变色，底色由指示条滑过来接上。 */
 .shell-rail-link[aria-current="page"] {
+  background: transparent;
+  color: var(--c-rail-active-ink);
+  box-shadow: none;
+}
+
+/* 不在活动条范围内的轨道项（平台设置）保留静态活动态。 */
+.shell-rail-link--static[aria-current="page"] {
   background: var(--c-rail-active-bg);
   color: var(--c-rail-active-ink);
   box-shadow: inset 3px 0 0 var(--c-rail-active-indicator);
 }
 
 .shell-rail-theme { cursor: pointer; }
+.shell-rail-theme > span { display: grid; place-items: center; }
 
 .shell-rail .shell-account { inline-size: 100%; }
 .shell-rail .shell-account-trigger {
@@ -118,6 +151,7 @@
   .shell-rail-link { min-block-size: var(--c-control-touch); }
 }
 
+/* 抽屉里轨道落在浅色画布上，活动条改用二级导航的配色。 */
 .shell-drawer .shell-rail-link {
   color: var(--c-subnav-ink);
 }
@@ -127,10 +161,15 @@
   color: var(--c-ink);
 }
 
+.shell-drawer .shell-rail-blade {
+  background:
+    linear-gradient(var(--c-subnav-active-bg), var(--c-subnav-active-bg)) padding-box,
+    linear-gradient(180deg, var(--c-accent), color-mix(in srgb, var(--c-accent) 30%, transparent)) border-box;
+  box-shadow: var(--c-shadow-card);
+}
+
 .shell-drawer .shell-rail-link[aria-current="page"] {
-  background: var(--c-subnav-active-bg);
   color: var(--c-subnav-active-ink);
-  box-shadow: inset 2px 0 0 var(--c-accent);
 }
 
 .shell-drawer .shell-account-trigger {

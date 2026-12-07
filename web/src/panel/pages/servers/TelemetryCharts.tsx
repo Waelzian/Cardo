@@ -1,16 +1,16 @@
 import { useMemo } from "react";
 import type { ServerMetricSample, ServerTelemetry } from "@/shared/api/types";
 import { EmptyState, StatusBadge } from "@/shared/components/ui/Feedback";
-import { TimeSeriesChart } from "@/shared/components/ui/TimeSeriesChart";
 import type { ChartSeries } from "@/shared/components/ui/chartTypes";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatClock, formatRelative } from "@/shared/lib/format";
 import { formatBytes, formatPercent, formatRate } from "./serverFormat";
 import { TelemetryDiskChart } from "./TelemetryDiskChart";
+import { TelemetryGauges } from "./TelemetryGauges";
 import { TelemetryMetricPanel } from "./TelemetryMetricPanel";
+import { TelemetryTrendChart } from "./TelemetryTrendChart";
 import { TelemetryWindowTabs } from "./TelemetryWindowTabs";
 import {
-  byteScale,
   byteTick,
   loadTick,
   medianCadence,
@@ -46,14 +46,6 @@ export function TelemetryCharts({ data, cores, windowKey, onWindowChange }: {
   const fromMs = data ? Date.parse(data.from) : Date.now() - windowMinutes * 60_000;
   const toMs = data ? Date.parse(data.to) : Date.now();
   const bucketSeconds = Math.max(1, data?.bucketSeconds ?? reportInterval);
-  const axisLabel = (minutes: number) => minutes >= 60 && minutes % 60 === 0
-    ? t("servers.telemetry.axis.hoursAgo", { hours: minutes / 60 })
-    : t("servers.telemetry.axis.ago", { minutes });
-  const axisLabels = [
-    axisLabel(windowMinutes),
-    axisLabel(Math.max(1, Math.round(windowMinutes / 2))),
-    t("servers.telemetry.axis.now"),
-  ] as const;
   const windowLabel = t(
     TELEMETRY_WINDOWS.find((option) => option.key === windowKey)?.labelKey
       ?? "servers.telemetry.window.10m",
@@ -156,15 +148,28 @@ export function TelemetryCharts({ data, cores, windowKey, onWindowChange }: {
     fill: true,
     format: (value) => value.toFixed(2),
   }];
-  const networkScale = byteScale(
-    Math.max(1, ...samples.map((sample) => Math.max(sample.netRxBytesSec, sample.netTxBytesSec))),
-  );
   const chartLabel = (title: string, value: string) =>
     `${title}。${t("servers.telemetry.chart.current")} ${value}。${t("servers.telemetry.chart.hint")}`;
+  const trendProps = {
+    times,
+    timeDomain: [fromMs, toMs] as const,
+    formatTime,
+    gapMs,
+  };
 
   return (
     <div className="telemetry-charts">
       {header}
+
+      <TelemetryGauges
+        cpuPercent={latest.cpuUsedPercent}
+        cpuTone={cpuTone}
+        cores={cores}
+        memoryPercent={latestMemory}
+        memoryTone={memoryTone}
+        memoryUsedBytes={latest.memoryUsedBytes}
+        memoryTotalBytes={latest.memoryTotalBytes}
+      />
 
       <div className="telemetry-grid">
         <TelemetryMetricPanel
@@ -173,16 +178,12 @@ export function TelemetryCharts({ data, cores, windowKey, onWindowChange }: {
           tone={cpuTone}
           badge={cpuTone === "danger" ? t("servers.telemetry.chart.high") : undefined}
         >
-          <TimeSeriesChart
-            times={times}
+          <TelemetryTrendChart
+            {...trendProps}
             series={cpuSeries}
             domain={[0, 100]}
-            timeDomain={[fromMs, toMs]}
-            maxGapMs={gapMs}
-            ariaLabel={chartLabel(t("servers.telemetry.chart.cpu"), formatPercent(latest.cpuUsedPercent))}
-            axisLabels={axisLabels}
-            formatTime={formatTime}
             formatTick={percentTick}
+            ariaLabel={chartLabel(t("servers.telemetry.chart.cpu"), formatPercent(latest.cpuUsedPercent))}
           />
         </TelemetryMetricPanel>
 
@@ -193,16 +194,12 @@ export function TelemetryCharts({ data, cores, windowKey, onWindowChange }: {
           tone={memoryTone}
           badge={memoryTone === "danger" ? t("servers.telemetry.chart.high") : undefined}
         >
-          <TimeSeriesChart
-            times={times}
+          <TelemetryTrendChart
+            {...trendProps}
             series={memorySeries}
             domain={[0, 100]}
-            timeDomain={[fromMs, toMs]}
-            maxGapMs={gapMs}
-            ariaLabel={chartLabel(t("servers.telemetry.chart.memory"), formatPercent(latestMemory))}
-            axisLabels={axisLabels}
-            formatTime={formatTime}
             formatTick={percentTick}
+            ariaLabel={chartLabel(t("servers.telemetry.chart.memory"), formatPercent(latestMemory))}
           />
         </TelemetryMetricPanel>
 
@@ -215,20 +212,14 @@ export function TelemetryCharts({ data, cores, windowKey, onWindowChange }: {
             { label: t("servers.telemetry.chart.out"), tone: "muted", dashed: true },
           ]}
         >
-          <TimeSeriesChart
-            times={times}
+          <TelemetryTrendChart
+            {...trendProps}
             series={networkSeries}
-            domain={networkScale.domain}
-            ticks={networkScale.ticks}
-            timeDomain={[fromMs, toMs]}
-            maxGapMs={gapMs}
+            formatTick={byteTick}
             ariaLabel={chartLabel(
               t("servers.telemetry.chart.network"),
               `↓ ${formatRate(latest.netRxBytesSec)} / ↑ ${formatRate(latest.netTxBytesSec)}`,
             )}
-            axisLabels={axisLabels}
-            formatTime={formatTime}
-            formatTick={byteTick}
           />
         </TelemetryMetricPanel>
 
@@ -239,18 +230,12 @@ export function TelemetryCharts({ data, cores, windowKey, onWindowChange }: {
           tone={loadTone}
           badge={loadTone === "danger" ? t("servers.telemetry.chart.overCore") : undefined}
         >
-          <TimeSeriesChart
-            times={times}
+          <TelemetryTrendChart
+            {...trendProps}
             series={loadSeries}
-            timeDomain={[fromMs, toMs]}
-            maxGapMs={gapMs}
-            reference={coreLabel && cores
-              ? { value: cores, label: coreLabel }
-              : undefined}
-            ariaLabel={chartLabel(t("servers.telemetry.chart.load"), latest.load1.toFixed(2))}
-            axisLabels={axisLabels}
-            formatTime={formatTime}
             formatTick={loadTick}
+            reference={coreLabel && cores ? { value: cores, label: coreLabel } : undefined}
+            ariaLabel={chartLabel(t("servers.telemetry.chart.load"), latest.load1.toFixed(2))}
           />
         </TelemetryMetricPanel>
       </div>

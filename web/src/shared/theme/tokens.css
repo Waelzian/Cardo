@@ -13,6 +13,7 @@
   --c-text-lg: 1.125rem;
   --c-text-xl: 1.375rem;
   --c-text-2xl: 1.5rem;
+  --c-text-3xl: 1.75rem;
 
   --c-leading-tight: 1.25;
   --c-leading-normal: 1.5;
@@ -23,15 +24,26 @@
   --c-tracking-heading: -0.01em;
   --c-tracking-display: -0.02em;
 
-  /* 空间与尺寸 */
+  /* 空间与尺寸：1 = 4px */
+  --c-space-half: 2px;
   --c-space-1: 4px;
   --c-space-2: 8px;
   --c-space-3: 12px;
   --c-space-4: 16px;
   --c-space-5: 20px;
   --c-space-6: 24px;
+  --c-space-7: 28px;
   --c-space-8: 32px;
+  --c-space-10: 40px;
   --c-space-12: 48px;
+  --c-space-14: 56px;
+  --c-space-16: 64px;
+
+  /* 垂直节奏：顶栏→标题、标题→摘要→工具栏、工具栏→正文、分区之间 */
+  --c-rhythm-heading: 24px;
+  --c-rhythm-block: 20px;
+  --c-rhythm-body: 12px;
+  --c-rhythm-section: 28px;
 
   --c-rail-width: 68px;
   --c-subnav-width: 200px;
@@ -42,14 +54,24 @@
   --c-control-touch: 44px;
   --c-content-max: 1600px;
 
+  --c-radius-ctrl-xs: 2px;
   --c-radius-ctrl: 2px;
+  --c-radius-ctrl-sm: 4px;
   --c-radius-panel: 4px;
   --c-radius-modal: 6px;
 
+  /* 动效：按压 80 / 行 100 / 退场 120 / 状态 150 / 进场 180 / 位移 200 / 焦点 480 */
+  --c-duration-instant: 80ms;
   --c-duration-fast: 100ms;
+  --c-duration-exit: 120ms;
   --c-duration: 150ms;
+  --c-duration-enter: 180ms;
   --c-duration-slow: 200ms;
+  --c-duration-focal: 480ms;
   --c-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --c-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --c-ease-switch: cubic-bezier(0.2, 0.9, 0.2, 1);
+  --c-ease-linear: linear;
 }
 
 /* 日间：瑞士信号 */
@@ -111,6 +133,22 @@
   --c-info-dot: #0969da;
 
   --c-shadow-overlay: 0 0 0 1px #d2d8e0, 0 12px 28px rgb(15 20 28 / 14%);
+
+  /* 画布底图：联锁图网格与左上角的冷光 */
+  --c-grid-line: rgb(15 20 28 / 3.4%);
+  --c-grid-line-major: rgb(15 20 28 / 6%);
+  --c-canvas-glow: rgb(9 105 218 / 5.5%);
+
+  /* 渐变强调：信号灯点亮 */
+  --c-accent-grad: linear-gradient(180deg, #2a84ec 0%, #0969da 100%);
+  --c-accent-glow: rgb(9 105 218 / 22%);
+  --c-rail-grad: linear-gradient(180deg, #171c25 0%, #11151c 100%);
+
+  /* 层高：内容板 / 抬升板 / 浮层 */
+  --c-shadow-card: 0 1px 2px rgb(15 20 28 / 4%), 0 2px 8px rgb(15 20 28 / 4%);
+  --c-shadow-raise: 0 2px 4px rgb(15 20 28 / 5%), 0 8px 20px rgb(15 20 28 / 8%);
+  --c-shadow-sticky: 0 1px 0 var(--c-border), 0 8px 10px -8px rgb(15 20 28 / 18%);
+  --c-edge-light: inset 0 1px 0 rgb(255 255 255 / 70%);
 }
 
 /* 夜间：精密海图 */
@@ -172,4 +210,17 @@
   --c-info-dot: #38bdf8;
 
   --c-shadow-overlay: 0 0 0 1px #253d63, 0 16px 36px rgb(2 6 14 / 65%);
+
+  --c-grid-line: rgb(56 189 248 / 3.8%);
+  --c-grid-line-major: rgb(56 189 248 / 7%);
+  --c-canvas-glow: rgb(56 189 248 / 6%);
+
+  --c-accent-grad: linear-gradient(180deg, #52c8f8 0%, #27aee2 100%);
+  --c-accent-glow: rgb(56 189 248 / 20%);
+  --c-rail-grad: linear-gradient(180deg, #0a1120 0%, #060b13 100%);
+
+  --c-shadow-card: 0 1px 2px rgb(0 0 0 / 30%), 0 2px 10px rgb(0 0 0 / 22%);
+  --c-shadow-raise: 0 2px 6px rgb(0 0 0 / 34%), 0 10px 24px rgb(0 0 0 / 36%);
+  --c-shadow-sticky: 0 1px 0 var(--c-border), 0 8px 10px -8px rgb(0 0 0 / 60%);
+  --c-edge-light: inset 0 1px 0 rgb(125 211 252 / 7%);
 }

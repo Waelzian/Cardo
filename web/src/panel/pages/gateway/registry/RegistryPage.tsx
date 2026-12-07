@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { deploymentsApi, driftApi, environmentsApi, errorMessage, registryApi } from "@/panel/api";
+import { deploymentsApi, driftApi, errorMessage, registryApi } from "@/panel/api";
 import type { DriftCheck, GatewayRegistryEntry } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
+import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { DetailSkeleton } from "@/shared/components/ui/Feedback";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useSession } from "@/panel/hooks/panelSession";
@@ -13,6 +13,8 @@ import { hasPermission } from "@/shared/lib/permissions";
 import { RegistryDetailView } from "./RegistryDetailView";
 import { RegistryFormDialog } from "./RegistryFormDialog";
 import { RegistryListView } from "./RegistryListView";
+import { CredentialsDialog } from "./CredentialsDialog";
+import { DeploymentFormDialog } from "./DeploymentFormDialog";
 import "../../identity/shared/IdentityWorkspace.css";
 import "./RegistryPage.css";
 
@@ -24,36 +26,33 @@ export function RegistryPage() {
   const { notify } = useToast();
   const { user } = useSession();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const [search, setSearch] = useState("");
-  const [environmentId, setEnvironmentId] = useState("");
   const [kind, setKind] = useState("");
   const [health, setHealth] = useState("");
   const [page, setPage] = useState(1);
   const [view, setView] = useState<View>({ kind: "list" });
   const [formOpen, setFormOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [credentialsId, setCredentialsId] = useState<string | null>(null);
+  const [offlineTarget, setOfflineTarget] = useState<GatewayRegistryEntry | null>(null);
   const [checkResult, setCheckResult] = useState<DriftCheck | null>(null);
   const pane = useRef<HTMLDivElement>(null);
   const listScroll = useRef(0);
   const moveFocus = useRef(false);
   const debounced = useDebouncedValue(search.trim(), 250);
   const canWrite = hasPermission(user, "gateway.write");
+  const canPublish = hasPermission(user, "gateway.publish");
   const detailId = view.kind === "detail" ? view.id : null;
 
-  const environments = useQuery({
-    queryKey: ["gateway-environments", "registry"],
-    queryFn: () => environmentsApi.list({ pageSize: 100 }),
-    staleTime: 30_000,
-  });
   const summary = useQuery({
     queryKey: ["gateway-registry-summary"],
     queryFn: registryApi.summary,
     staleTime: 15_000,
   });
   const list = useQuery({
-    queryKey: ["gateway-registry", environmentId, kind, health, debounced, page],
+    queryKey: ["gateway-registry", kind, health, debounced, page],
     queryFn: () => registryApi.list({
-      environmentId: environmentId || undefined,
       kind: kind || undefined,
       health: health || undefined,
       search: debounced || undefined,
@@ -69,13 +68,32 @@ export function RegistryPage() {
     staleTime: 10_000,
   });
 
+  const editDetail = useQuery({
+    queryKey: ["gateway-deployment-edit", editId],
+    queryFn: () => deploymentsApi.get(editId!),
+    enabled: Boolean(editId),
+  });
+
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["gateway-registry"] });
     queryClient.invalidateQueries({ queryKey: ["gateway-registry-summary"] });
     queryClient.invalidateQueries({ queryKey: ["gateway-registry-item"] });
     queryClient.invalidateQueries({ queryKey: ["gateway-deployments"] });
-    queryClient.invalidateQueries({ queryKey: ["gateway-environments"] });
+    queryClient.invalidateQueries({ queryKey: ["gateway-deployment-edit"] });
   };
+
+  const offline = useMutation({
+    mutationFn: (id: string) => deploymentsApi.offline(id),
+    onSuccess: () => {
+      notify("success", t(offlineTarget?.kind === "external"
+        ? "gateway.environments.deregisterDone"
+        : "gateway.environments.offlineDone"));
+      setOfflineTarget(null);
+      setView({ kind: "list" });
+      invalidate();
+    },
+    onError: (err) => notify("error", errorMessage(err)),
+  });
 
   const probe = useMutation({
     mutationFn: (id: string) => deploymentsApi.probe(id),
@@ -120,10 +138,6 @@ export function RegistryPage() {
     setView({ kind: "list" });
   }
 
-  function openInEnvironment(entry: GatewayRegistryEntry) {
-    navigate(`/gateway/environments?env=${entry.environmentId}&dep=${entry.id}&open=deployment`);
-  }
-
   const rows = list.data?.items ?? [];
   const selected = detail.data ?? null;
 
@@ -147,8 +161,11 @@ export function RegistryPage() {
             onBack={() => move({ kind: "list" })}
             onProbe={() => probe.mutate(selected.id)}
             onCheckDrift={() => check.mutate(selected.id)}
-            onEdit={() => setFormOpen(true)}
-            onOpenInEnvironment={() => openInEnvironment(selected)}
+            onEdit={() => setEditId(selected.id)}
+            onEditRegistration={() => setFormOpen(true)}
+            onCredentials={() => setCredentialsId(selected.id)}
+            onOffline={() => setOfflineTarget(selected)}
+            canPublish={canPublish}
           />
         ) : <DetailSkeleton label={t("common.loading")} />
       ) : (
@@ -160,20 +177,19 @@ export function RegistryPage() {
           error={list.isError}
           refreshing={list.isFetching || summary.isFetching}
           search={search}
-          environmentId={environmentId}
           kind={kind}
           health={health}
-          environments={environments.data?.items ?? []}
           page={page}
           pageSize={PAGE_SIZE}
           onSearch={(value) => changeFilter(setSearch, value)}
-          onEnvironment={(value) => changeFilter(setEnvironmentId, value)}
           onKind={(value) => changeFilter(setKind, value)}
           onHealth={(value) => changeFilter(setHealth, value)}
           onRefresh={() => { void list.refetch(); void summary.refetch(); }}
           onRetry={() => { void list.refetch(); }}
           onSelect={(id) => move({ kind: "detail", id })}
           onPage={setPage}
+          canWrite={canWrite}
+          onCreate={() => setCreateOpen(true)}
         />
       )}
 
@@ -188,6 +204,59 @@ export function RegistryPage() {
           }}
         />
       ) : null}
+
+      {createOpen ? (
+        <DeploymentFormDialog
+          deployment={null}
+          onClose={() => setCreateOpen(false)}
+          onSaved={() => {
+            setCreateOpen(false);
+            invalidate();
+          }}
+        />
+      ) : null}
+
+      {editId && editDetail.data ? (
+        <DeploymentFormDialog
+          key={editDetail.data.summary.id}
+          deployment={editDetail.data.summary}
+          onClose={() => setEditId(null)}
+          onSaved={() => {
+            setEditId(null);
+            invalidate();
+            void detail.refetch();
+          }}
+        />
+      ) : null}
+
+      {credentialsId ? (
+        <CredentialsDialog
+          deploymentId={credentialsId}
+          onClose={() => setCredentialsId(null)}
+          onSaved={() => {
+            setCredentialsId(null);
+            invalidate();
+          }}
+        />
+      ) : null}
+
+      {offlineTarget ? (
+        <ConfirmDialog
+          title={t(offlineTarget.kind === "external"
+            ? "gateway.environments.deregister"
+            : "gateway.environments.offline")}
+          message={t(offlineTarget.kind === "external"
+            ? "gateway.environments.deregisterConfirm"
+            : "gateway.environments.offlineConfirm")}
+          confirmLabel={t(offlineTarget.kind === "external"
+            ? "gateway.environments.deregister"
+            : "gateway.environments.offline")}
+          busy={offline.isPending}
+          onConfirm={() => offline.mutate(offlineTarget.id)}
+          onClose={() => setOfflineTarget(null)}
+        />
+      ) : null}
+
     </div>
   );
 }

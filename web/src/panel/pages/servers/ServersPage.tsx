@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { overviewApi, serversApi } from "@/panel/api";
 import type { Server } from "@/shared/api/types";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
+import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
 import { SummarySkeleton, TableSkeleton } from "@/shared/components/ui/Feedback";
 import { Checkbox, Input, Select } from "@/shared/components/ui/FormControls";
@@ -114,11 +115,7 @@ export function ServersPage() {
       {list.isLoading ? (
         <SummarySkeleton label={t("common.loading")} />
       ) : (
-        <dl className="f-summary">
-          {summary.map((item) => (
-            <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>
-          ))}
-        </dl>
+        <Summary items={summary} name="servers" />
       )}
 
       <div className="workspace-toolbar">

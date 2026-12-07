@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 import { appsApi, errorMessage } from "@/panel/api";
 import type {
@@ -25,6 +25,9 @@ export function useDeployWizard(detail: AppPackageDetail) {
   const { t } = useI18n();
   const { notify } = useToast();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // 从节点详情跳转过来时直接锁定该节点，避免再次手动寻找。
+  const preselectNodeId = searchParams.get("nodeId") ?? "";
   const manifest = useMemo(
     () => JSON.parse(detail.manifest) as AppManifestView,
     [detail.manifest],
@@ -39,20 +42,36 @@ export function useDeployWizard(detail: AppPackageDetail) {
   const [config, setConfig] = useState<Record<string, string>>({});
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   const [mode, setMode] = useState<"node" | "labels">("node");
-  const [nodeId, setNodeId] = useState("");
+  const [nodeId, setNodeId] = useState(preselectNodeId);
   const [tags, setTags] = useState("");
   const [ports, setPorts] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
 
-  const portEntries = useMemo<PortEntry[]>(() => manifest.spec.containers.flatMap((container) =>
-    container.ports.map((port) => ({
-      key: `${container.name}/${port.name}`,
-      containerName: container.name,
-      portName: port.name,
-      containerPort: port.containerPort,
-      protocol: port.protocol,
-      defaultHostPort: port.defaultHostPort,
-    }))), [manifest]);
+  const runtime = manifest.spec.runtime ?? "container";
+  const portEntries = useMemo<PortEntry[]>(() => {
+    const containers = manifest.spec.containers ?? [];
+    const processes = manifest.spec.processes ?? [];
+    return [
+      ...containers.flatMap((container) =>
+        (container.ports ?? []).map((port) => ({
+          key: `${container.name}/${port.name}`,
+          containerName: container.name,
+          portName: port.name,
+          containerPort: port.containerPort,
+          protocol: port.protocol,
+          defaultHostPort: port.defaultHostPort,
+        }))),
+      ...processes.flatMap((process) =>
+        (process.ports ?? []).map((port) => ({
+          key: `${process.name}/${port.name}`,
+          containerName: process.name,
+          portName: port.name,
+          containerPort: port.containerPort,
+          protocol: port.protocol,
+          defaultHostPort: port.defaultHostPort,
+        }))),
+    ];
+  }, [manifest]);
 
   const parameters = manifest.spec.parameters;
 
@@ -111,7 +130,7 @@ export function useDeployWizard(detail: AppPackageDetail) {
     },
     onSuccess: (deployment) => {
       notify("success", t("apps.wizard.created"));
-      navigate(`/deployments/${deployment.summary.id}`);
+      navigate(`/nodes/deployments/${deployment.summary.id}`);
     },
     onError: (err) => {
       setError(errorMessage(err));
@@ -136,6 +155,7 @@ export function useDeployWizard(detail: AppPackageDetail) {
 
   return {
     manifest,
+    runtime,
     parameters,
     portEntries,
     step,

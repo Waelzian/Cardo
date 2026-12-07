@@ -114,25 +114,6 @@ public static class ServerTerminalEndpoints
             return;
         }
 
-        // 浏览器 WebSocket 不能自定义 header，ticket 走子协议避免进入访问日志。
-        var protocol = context.WebSockets.WebSocketRequestedProtocols
-            .FirstOrDefault(item => item.StartsWith(TicketProtocolPrefix, StringComparison.Ordinal));
-
-        var value = tickets.Consume(ticket ?? protocol?[TicketProtocolPrefix.Length..]);
-        if (value is null || value.ServerId != id || value.SessionId != sid)
-        {
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return;
-        }
-
-        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (value.UserId is not null
-            && (!Guid.TryParse(userId, out var current) || current != value.UserId))
-        {
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            return;
-        }
-
         if (!context.WebSockets.IsWebSocketRequest)
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
@@ -154,6 +135,26 @@ public static class ServerTerminalEndpoints
         if (session.Status != ServerTerminalStatuses.Open)
         {
             context.Response.StatusCode = StatusCodes.Status409Conflict;
+            return;
+        }
+
+        // 浏览器 WebSocket 不能自定义 header，ticket 走子协议避免进入访问日志。
+        // 只有在确认是 WebSocket 且会话有效后才消费一次性 ticket，探测请求不会烧掉它。
+        var protocol = context.WebSockets.WebSocketRequestedProtocols
+            .FirstOrDefault(item => item.StartsWith(TicketProtocolPrefix, StringComparison.Ordinal));
+
+        var value = tickets.Consume(ticket ?? protocol?[TicketProtocolPrefix.Length..]);
+        if (value is null || value.ServerId != id || value.SessionId != sid)
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (value.UserId is not null
+            && (!Guid.TryParse(userId, out var current) || current != value.UserId))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
         }
 

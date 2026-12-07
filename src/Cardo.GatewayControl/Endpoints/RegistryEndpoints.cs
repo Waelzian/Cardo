@@ -25,7 +25,6 @@ public static class RegistryEndpoints
     }
 
     private static async Task<IResult> ListAsync(
-        Guid? environmentId,
         string? kind,
         string? health,
         int? page,
@@ -34,7 +33,6 @@ public static class RegistryEndpoints
         GatewayRegistryQueryService registry,
         CancellationToken cancellationToken)
         => Results.Ok(await registry.ListAsync(
-            environmentId,
             kind,
             health,
             new PageQuery(page ?? 1, pageSize ?? 25, search),

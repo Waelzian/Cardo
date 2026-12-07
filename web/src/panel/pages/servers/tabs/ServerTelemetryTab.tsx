@@ -63,6 +63,9 @@ export function ServerTelemetryTab({ server }: { server: Server }) {
       <WorkspaceSection title={t("servers.telemetry.specs")}>
         <dl className="servers-spec-grid">
           <Spec label={t("servers.telemetry.hostname")} value={server.hostname ?? "—"} />
+          <Spec label={t("servers.telemetry.privateIp")} value={server.privateIp ?? "—"} />
+          <Spec label={t("servers.telemetry.tunnelIp")} value={server.tunnelIp ?? "—"} />
+          <Spec label={t("servers.telemetry.publicIp")} value={server.publicIp ?? "—"} />
           <Spec label={t("servers.telemetry.instance")} value={agent?.hostInstance ?? "—"} />
           <Spec label={t("servers.telemetry.os")} value={agent ? `${agent.os ?? "—"} · ${agent.arch ?? "—"}` : "—"} />
           <Spec label={t("servers.telemetry.kernel")} value={agent?.kernel ?? "—"} />

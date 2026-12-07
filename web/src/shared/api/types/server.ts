@@ -25,7 +25,12 @@ export interface Server {
   name: string;
   hostname: string | null;
   displayAddress: string | null;
-  environmentId: string | null;
+  /** 内网 / VPC 地址，同网段网关与节点互访使用。 */
+  privateIp: string | null;
+  /** 隧道地址（WireGuard 等），跨网络互联使用。 */
+  tunnelIp: string | null;
+  /** 公网地址，暴露到公网网关时使用。 */
+  publicIp: string | null;
   tags: string[];
   readOnly: boolean;
   maintenanceMode: boolean;
@@ -47,7 +52,9 @@ export interface ServerPayload {
   name: string;
   hostname: string | null;
   displayAddress: string | null;
-  environmentId: string | null;
+  privateIp: string | null;
+  tunnelIp: string | null;
+  publicIp: string | null;
   tags: string[];
   readOnly: boolean;
   maintenanceMode: boolean;
@@ -232,7 +239,6 @@ export interface TerminalTicket {
 export interface ServerTaskTarget {
   serverIds: string[] | null;
   tag: string | null;
-  environmentId: string | null;
 }
 
 export interface CreateServerTaskPayload {

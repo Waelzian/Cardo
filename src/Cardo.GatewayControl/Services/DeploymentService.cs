@@ -25,7 +25,6 @@ public sealed class DeploymentService(
     IClock clock)
 {
     public async Task<PagedResponse<DeploymentSummary>> ListAsync(
-        Guid? environmentId,
         PageQuery query,
         CancellationToken cancellationToken)
     {
@@ -34,14 +33,9 @@ public sealed class DeploymentService(
         var search = query.NormalizedSearch;
 
         var source = db.GatewayDeployments
-            .Include(x => x.Environment)
+            .Include(x => x.HostNode)
             .Include(x => x.Credential)
             .Where(x => x.DeletedAt == null);
-
-        if (environmentId is { } envId)
-        {
-            source = source.Where(x => x.EnvironmentId == envId);
-        }
 
         if (search is not null)
         {
@@ -51,8 +45,7 @@ public sealed class DeploymentService(
 
         var total = await source.CountAsync(cancellationToken);
         var deployments = await source
-            .OrderBy(x => x.Environment!.SortOrder)
-            .ThenBy(x => x.SortOrder)
+            .OrderBy(x => x.SortOrder)
             .ThenBy(x => x.Name)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -89,22 +82,19 @@ public sealed class DeploymentService(
             latestReleaseStatus);
     }
 
+    /// <summary>新建网关部署；部署是配置与发布的唯一分组单位。</summary>
     public async Task<DeploymentSummary> CreateAsync(
-        Guid environmentId,
         CreateDeploymentRequest request,
         Actor actor,
         CancellationToken cancellationToken)
     {
-        var environment = await db.ControlEnvironments
-            .FirstOrDefaultAsync(x => x.Id == environmentId && x.DeletedAt == null, cancellationToken)
-            ?? throw BusinessErrorException.NotFound("环境");
-
         var name = GatewayValidation.RequiredText(request.Name, 100, "部署名称");
         var adminUrl = GatewayValidation.NormalizeAdminUrl(request.AdminUrl);
         var dataPlaneUrl = GatewayValidation.NormalizeDataPlaneUrl(request.DataPlaneUrl);
         var adminKey = GatewayValidation.RequiredKey(request.AdminKey, "Admin key");
         var viewerKey = GatewayValidation.RequiredKey(request.ViewerKey, "Viewer key");
         var kind = GatewayRegistryRules.RequireKind(request.Kind);
+        var hostNodeId = await RequireHostNodeAsync(request.HostNodeId, cancellationToken);
         var certificatePush = request.CertificatePushEnabled
                               ?? GatewayRegistryRules.DefaultCertificatePush(kind);
         var cardoAuthVersion = GatewayRegistryRules.NormalizeCardoAuthVersion(request.CardoAuthVersion)
@@ -114,14 +104,14 @@ public sealed class DeploymentService(
             request.Longitude,
             request.Latitude);
 
-        await EnsureNameAvailableAsync(environmentId, null, name, cancellationToken);
+        await EnsureNameAvailableAsync(null, name, cancellationToken);
         await EnsureAdminUrlAvailableAsync(null, adminUrl, cancellationToken);
 
         var now = clock.UtcNow;
         var deployment = new GatewayDeployment
         {
             Id = Guid.CreateVersion7(),
-            EnvironmentId = environment.Id,
+            HostNodeId = hostNodeId,
             Name = name,
             Kind = kind,
             CertificatePushEnabled = certificatePush,
@@ -161,7 +151,7 @@ public sealed class DeploymentService(
             {
                 not null when constraint.Contains("admin_url", StringComparison.Ordinal) =>
                     BusinessErrorException.Conflict("duplicate_admin_url", "该 Admin URL 已被其他部署使用。"),
-                _ => BusinessErrorException.Conflict("duplicate_deployment", "该环境下已存在同名部署。"),
+                _ => BusinessErrorException.Conflict("duplicate_deployment", "已存在同名部署。"),
             };
         }
 
@@ -184,7 +174,7 @@ public sealed class DeploymentService(
             request.Longitude,
             request.Latitude);
 
-        await EnsureNameAvailableAsync(deployment.EnvironmentId, id, name, cancellationToken);
+        await EnsureNameAvailableAsync(id, name, cancellationToken);
         await EnsureAdminUrlAvailableAsync(id, adminUrl, cancellationToken);
         await EnsureAdminUrlChangeAllowedAsync(deployment, adminUrl, cancellationToken);
 
@@ -196,6 +186,16 @@ public sealed class DeploymentService(
         deployment.Longitude = longitude;
         deployment.Latitude = latitude;
         deployment.SortOrder = request.SortOrder;
+
+        // ClearHostNode 显式解绑；否则省略 HostNodeId 表示保持原关联，传入才改绑定。
+        if (request.ClearHostNode)
+        {
+            deployment.HostNodeId = null;
+        }
+        else if (request.HostNodeId is { } hostNodeId)
+        {
+            deployment.HostNodeId = await RequireHostNodeAsync(hostNodeId, cancellationToken);
+        }
 
         if (request.AutoReconcileEnabled is { } autoReconcile)
         {
@@ -333,25 +333,10 @@ public sealed class DeploymentService(
 
     internal async Task<GatewayDeployment> FindAsync(Guid id, CancellationToken cancellationToken)
         => await db.GatewayDeployments
-               .Include(x => x.Environment)
+               .Include(x => x.HostNode)
                .Include(x => x.Credential)
                .FirstOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, cancellationToken)
            ?? throw BusinessErrorException.NotFound("网关部署");
-
-    internal async Task<GatewayDeployment> FindInEnvironmentAsync(
-        Guid environmentId,
-        Guid deploymentId,
-        CancellationToken cancellationToken)
-    {
-        var deployment = await FindAsync(deploymentId, cancellationToken);
-
-        if (deployment.EnvironmentId != environmentId)
-        {
-            throw BusinessErrorException.NotFound("网关部署");
-        }
-
-        return deployment;
-    }
 
     private async Task<Dictionary<Guid, DeploymentCounts>> GetCountsAsync(
         IReadOnlyList<Guid> ids,
@@ -400,8 +385,8 @@ public sealed class DeploymentService(
         DeploymentCounts counts)
         => new(
             deployment.Id,
-            deployment.EnvironmentId,
-            deployment.Environment?.Name ?? string.Empty,
+            deployment.HostNodeId,
+            deployment.HostNode?.Name,
             deployment.Name,
             deployment.AdminUrl,
             deployment.DataPlaneUrl,
@@ -474,22 +459,42 @@ public sealed class DeploymentService(
         return (label, longitude, latitude);
     }
 
+    /// <summary>校验宿主节点存在且未删除；空值原样返回。</summary>
+    private async Task<Guid?> RequireHostNodeAsync(
+        Guid? hostNodeId,
+        CancellationToken cancellationToken)
+    {
+        if (hostNodeId is null)
+        {
+            return null;
+        }
+
+        var exists = await db.Servers.AnyAsync(
+            x => x.Id == hostNodeId && x.DeletedAt == null,
+            cancellationToken);
+
+        if (!exists)
+        {
+            throw BusinessErrorException.NotFound("服务器节点");
+        }
+
+        return hostNodeId;
+    }
+
     private async Task EnsureNameAvailableAsync(
-        Guid environmentId,
         Guid? excludeId,
         string name,
         CancellationToken cancellationToken)
     {
         var exists = await db.GatewayDeployments.AnyAsync(
-            x => x.EnvironmentId == environmentId
-                 && x.DeletedAt == null
+            x => x.DeletedAt == null
                  && x.Name == name
                  && (excludeId == null || x.Id != excludeId),
             cancellationToken);
 
         if (exists)
         {
-            throw BusinessErrorException.Conflict("duplicate_deployment", "该环境下已存在同名部署。");
+            throw BusinessErrorException.Conflict("duplicate_deployment", "已存在同名部署。");
         }
     }
 

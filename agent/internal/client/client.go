@@ -16,8 +16,10 @@ import (
 )
 
 type Client struct {
-	base string
-	http *http.Client
+	base     string
+	http     *http.Client
+	stream   *http.Client
+	external *http.Client
 }
 
 func New(panelURL, fingerprint, certFile, keyFile string) (*Client, error) {
@@ -54,14 +56,22 @@ func New(panelURL, fingerprint, certFile, keyFile string) (*Client, error) {
 		tlsConfig.Certificates = []tls.Certificate{certificate}
 	}
 
+	transport := &http.Transport{
+		TLSClientConfig: tlsConfig,
+		Proxy:           http.ProxyFromEnvironment,
+	}
+
 	return &Client{
 		base: strings.TrimRight(panelURL, "/"),
 		http: &http.Client{
-			Timeout: 70 * time.Second,
-			Transport: &http.Transport{
-				TLSClientConfig: tlsConfig,
-				Proxy:           http.ProxyFromEnvironment,
-			},
+			Timeout:   70 * time.Second,
+			Transport: transport,
+		},
+		// 制品下载可能持续数分钟，不能套用 70s 的总超时。
+		stream: &http.Client{Transport: transport},
+		// 外部制品 URL 使用标准系统信任链，不能套用面板证书指纹。
+		external: &http.Client{
+			Transport: &http.Transport{Proxy: http.ProxyFromEnvironment},
 		},
 	}, nil
 }
@@ -124,6 +134,46 @@ func (c *Client) GetBytes(ctx context.Context, path string) ([]byte, error) {
 	}
 
 	return payload, nil
+}
+
+// OpenArtifact 拉取控制面相对路径或完整 URL 的制品，返回流与声明长度。
+// 调用方负责关闭返回的流并限制读取大小。
+func (c *Client) OpenArtifact(ctx context.Context, rawURL string) (io.ReadCloser, int64, error) {
+	target := strings.TrimSpace(rawURL)
+	isExternal := strings.HasPrefix(target, "http://") || strings.HasPrefix(target, "https://")
+	if !isExternal {
+		if !strings.HasPrefix(target, "/") {
+			target = "/" + target
+		}
+		target = c.base + target
+	}
+
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	request.Header.Set("X-Cardo-Agent-Protocol", "1")
+
+	httpClient := c.stream
+	if isExternal {
+		httpClient = c.external
+	}
+
+	response, err := httpClient.Do(request)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	if response.StatusCode != http.StatusOK {
+		defer response.Body.Close()
+		payload, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
+		return nil, 0, fmt.Errorf(
+			"面板返回 %d: %s",
+			response.StatusCode,
+			strings.TrimSpace(string(payload)))
+	}
+
+	return response.Body, response.ContentLength, nil
 }
 
 func normalizeFingerprint(value string) ([]byte, error) {

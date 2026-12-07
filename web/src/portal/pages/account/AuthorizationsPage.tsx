@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { accountApi, errorMessage } from "@/portal/api";
 import type { AuthorizedClient } from "@/shared/api/types";
+import { WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { EmptyState, ListSkeleton, StatusBadge } from "@/shared/components/ui/Feedback";
@@ -54,13 +55,7 @@ export function AuthorizationsPage() {
 
   return (
     <>
-      <section className="f-workspace-section">
-        <header className="account-section-head">
-          <div>
-            <h2>{t("account.authorizationsTitle")}</h2>
-            <p>{t("account.authorizationsSubtitle")}</p>
-          </div>
-        </header>
+      <WorkspaceSection title={t("account.authorizationsTitle")} description={t("account.authorizationsSubtitle")}>
         <div className="account-section-body">
           {rows.length === 0 ? (
             <EmptyState title={t("account.noAuthorizations")} />
@@ -118,7 +113,7 @@ export function AuthorizationsPage() {
             </div>
           )}
         </div>
-      </section>
+      </WorkspaceSection>
 
       {target ? (
         <ConfirmDialog

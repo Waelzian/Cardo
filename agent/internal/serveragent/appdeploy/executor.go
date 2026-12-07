@@ -21,10 +21,11 @@ const (
 type Executor struct {
 	docker   *dockerapi.Client
 	dataRoot string
+	source   ArtifactSource
 }
 
-func New(docker *dockerapi.Client, dataRoot string) *Executor {
-	return &Executor{docker: docker, dataRoot: dataRoot}
+func New(docker *dockerapi.Client, dataRoot string, source ArtifactSource) *Executor {
+	return &Executor{docker: docker, dataRoot: dataRoot, source: source}
 }
 
 type recorder struct {
@@ -58,11 +59,39 @@ func (e *Executor) Apply(ctx context.Context, planJSON string) (Result, error) {
 	}
 
 	step := rec.start("validate")
-	if plan.ApiVersion != "cardo.dev/plan/v1" || plan.DeploymentID == "" || len(plan.Containers) == 0 {
+	if plan.ApiVersion != "cardo.dev/plan/v1" || plan.DeploymentID == "" {
 		rec.finish(step, "failed", "计划版本或内容不合法")
 		return Result{Steps: rec.steps}, fmt.Errorf("plan_invalid: 计划版本或内容不合法")
 	}
+
+	if plan.Runtime == "" {
+		plan.Runtime = "container"
+	}
+
+	if plan.Runtime != "container" && plan.Runtime != "process" {
+		rec.finish(step, "failed", "运行时类型不合法")
+		return Result{Steps: rec.steps}, fmt.Errorf("plan_invalid: 运行时类型不合法")
+	}
+
+	if len(plan.Containers) == 0 && len(plan.Processes) == 0 {
+		rec.finish(step, "failed", "计划缺少组件")
+		return Result{Steps: rec.steps}, fmt.Errorf("plan_invalid: 计划缺少组件")
+	}
 	rec.finish(step, "succeeded", "")
+
+	if plan.Runtime == "process" {
+		if err := e.applyProcesses(ctx, &plan, rec); err != nil {
+			states, _ := e.inspect(ctx, plan.DeploymentID)
+			return Result{Containers: states, Steps: rec.steps}, err
+		}
+
+		states, err := e.inspect(ctx, plan.DeploymentID)
+		return Result{Containers: states, Steps: rec.steps}, err
+	}
+
+	if e.docker == nil {
+		return Result{Steps: rec.steps}, fmt.Errorf("docker_unavailable: 未连接 Docker Engine")
+	}
 
 	if err := e.apply(ctx, &plan, rec); err != nil {
 		states, _ := e.inspectStates(ctx, plan.DeploymentID)
@@ -188,6 +217,14 @@ func (e *Executor) apply(ctx context.Context, plan *Plan, rec *recorder) error {
 }
 
 func (e *Executor) Remove(ctx context.Context, deploymentID string, purgeVolumes bool) (Result, error) {
+	if e.isProcessDeployment(deploymentID) {
+		return e.removeProcesses(ctx, deploymentID)
+	}
+
+	if e.docker == nil {
+		return Result{}, fmt.Errorf("docker_unavailable: 未连接 Docker Engine")
+	}
+
 	rec := &recorder{}
 	step := rec.start("stop")
 	existing, err := e.docker.ListByLabel(ctx, deploymentLabel, deploymentID)
@@ -251,15 +288,62 @@ func (e *Executor) Remove(ctx context.Context, deploymentID string, purgeVolumes
 }
 
 func (e *Executor) Stop(ctx context.Context, deploymentID string) (Result, error) {
+	if e.isProcessDeployment(deploymentID) {
+		return e.stopProcesses(ctx, deploymentID)
+	}
+
 	return e.simple(ctx, deploymentID, "stop", func(id string) error {
 		return e.docker.StopContainer(ctx, id, 10)
 	})
 }
 
 func (e *Executor) Start(ctx context.Context, deploymentID string) (Result, error) {
+	if e.isProcessDeployment(deploymentID) {
+		return e.startProcesses(ctx, deploymentID)
+	}
+
 	return e.simple(ctx, deploymentID, "start", func(id string) error {
 		return e.docker.StartContainer(ctx, id)
 	})
+}
+
+func (e *Executor) Restart(ctx context.Context, deploymentID string) (Result, error) {
+	if e.isProcessDeployment(deploymentID) {
+		return e.processAction(ctx, deploymentID, "process/restart", restartUnit)
+	}
+
+	if e.docker == nil {
+		return Result{}, fmt.Errorf("docker_unavailable: 未连接 Docker Engine")
+	}
+
+	rec := &recorder{}
+	step := rec.start("restart")
+	existing, err := e.docker.ListByLabel(ctx, deploymentLabel, deploymentID)
+	if err != nil {
+		rec.finish(step, "failed", err.Error())
+		return Result{Steps: rec.steps}, err
+	}
+
+	for _, item := range existing {
+		if err := e.docker.StopContainer(ctx, item.ID, 10); err != nil {
+			rec.finish(step, "failed", err.Error())
+			return Result{Steps: rec.steps}, err
+		}
+		if err := e.docker.StartContainer(ctx, item.ID); err != nil {
+			rec.finish(step, "failed", err.Error())
+			return Result{Steps: rec.steps}, err
+		}
+	}
+	rec.finish(step, "succeeded", "")
+
+	states, err := e.inspectStates(ctx, deploymentID)
+	return Result{Containers: states, Steps: rec.steps}, err
+}
+
+// isProcessDeployment 通过本机 meta.json 判定运行时；没有记录时按容器处理。
+func (e *Executor) isProcessDeployment(deploymentID string) bool {
+	meta, err := loadMeta(e.dataRoot, deploymentID)
+	return err == nil && meta.Runtime == processRuntime
 }
 
 func (e *Executor) simple(
@@ -267,6 +351,10 @@ func (e *Executor) simple(
 	deploymentID string,
 	phase string,
 	action func(id string) error) (Result, error) {
+	if e.docker == nil {
+		return Result{}, fmt.Errorf("docker_unavailable: 未连接 Docker Engine")
+	}
+
 	rec := &recorder{}
 	step := rec.start(phase)
 	existing, err := e.docker.ListByLabel(ctx, deploymentLabel, deploymentID)
@@ -287,8 +375,22 @@ func (e *Executor) simple(
 }
 
 func (e *Executor) Inspect(ctx context.Context, deploymentID string) (Result, error) {
-	states, err := e.inspectStates(ctx, deploymentID)
+	states, err := e.inspect(ctx, deploymentID)
 	return Result{Containers: states}, err
+}
+
+// inspect 按 meta.json 路由到进程或容器状态查询。
+func (e *Executor) inspect(ctx context.Context, deploymentID string) ([]ContainerState, error) {
+	if e.isProcessDeployment(deploymentID) {
+		result, err := e.inspectProcesses(ctx, deploymentID)
+		return result.Containers, err
+	}
+
+	if e.docker == nil {
+		return nil, fmt.Errorf("docker_unavailable: 未连接 Docker Engine")
+	}
+
+	return e.inspectStates(ctx, deploymentID)
 }
 
 func (e *Executor) inspectStates(ctx context.Context, deploymentID string) ([]ContainerState, error) {

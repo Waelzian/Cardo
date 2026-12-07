@@ -4,7 +4,7 @@ metadata:
   slug: apisix
   name: APISIX
   version: 0.1.1
-  description: Cardo 第一方网关运行时：APISIX 3.21 + etcd + cardo-auth 插件。
+  description: Cardo 第一方网关运行时：APISIX 3.21、etcd 与 cardo-auth 插件，承担路由、鉴权与上游管理。
   system: true
   vendor: Cardo
 spec:

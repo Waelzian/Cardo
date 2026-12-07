@@ -80,7 +80,7 @@ public sealed class AppDeploymentResultService(
                 2000);
 
             if (operation.Action is not (AppOperationActions.Stop or AppOperationActions.Start
-                or AppOperationActions.Remove))
+                or AppOperationActions.Restart or AppOperationActions.Remove))
             {
                 deployment.Status = AppDeploymentStatuses.Failed;
                 deployment.Health = AppDeploymentHealths.Unknown;
@@ -152,6 +152,11 @@ public sealed class AppDeploymentResultService(
                 break;
 
             case AppOperationActions.Start:
+                deployment.Status = AppDeploymentStatuses.Running;
+                break;
+
+            case AppOperationActions.Restart:
+                // 重启不改变目标修订，只刷新运行状态与容器观测时间。
                 deployment.Status = AppDeploymentStatuses.Running;
                 break;
 

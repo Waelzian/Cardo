@@ -16,16 +16,16 @@ public sealed class AppPlacementService(
 {
     public async Task<AppPlacementResponse> ListAsync(
         IReadOnlyList<string> tags,
-        Guid? environmentId,
+        string runtime,
         CancellationToken cancellationToken)
     {
-        var candidates = await nodes.ListPlacementCandidatesAsync(tags, environmentId, cancellationToken);
+        var candidates = await nodes.ListPlacementCandidatesAsync(tags, cancellationToken);
         var counts = await DeploymentCountsAsync(cancellationToken);
 
         var items = candidates
             .Select(node =>
             {
-                var reasons = Evaluate(node, tags);
+                var reasons = Evaluate(node, tags, runtime);
                 return ToContract(node, counts.GetValueOrDefault(node.Id), reasons);
             })
             .ToList();
@@ -41,6 +41,7 @@ public sealed class AppPlacementService(
         string mode,
         Guid? nodeId,
         IReadOnlyList<string> tags,
+        string runtime,
         CancellationToken cancellationToken)
     {
         if (string.Equals(mode, AppPlacementModes.Node, StringComparison.Ordinal))
@@ -52,7 +53,7 @@ public sealed class AppPlacementService(
 
             var node = await nodes.GetNodeAsync(nodeId.Value, cancellationToken)
                        ?? throw BusinessErrorException.NotFound("节点");
-            var reasons = Evaluate(node, tags);
+            var reasons = Evaluate(node, tags, runtime);
             if (reasons.Count > 0)
             {
                 throw BusinessErrorException.ConflictWithDetails(
@@ -69,10 +70,10 @@ public sealed class AppPlacementService(
             throw BusinessErrorException.Invalid("invalid_placement_mode", "放置方式只能是 node 或 labels。");
         }
 
-        var candidates = await nodes.ListPlacementCandidatesAsync(tags, null, cancellationToken);
+        var candidates = await nodes.ListPlacementCandidatesAsync(tags, cancellationToken);
         var counts = await DeploymentCountsAsync(cancellationToken);
         var eligible = candidates
-            .Where(x => Evaluate(x, tags).Count == 0)
+            .Where(x => Evaluate(x, tags, runtime).Count == 0)
             .OrderBy(x => counts.GetValueOrDefault(x.Id))
             .ThenBy(x => x.Name, StringComparer.Ordinal)
             .FirstOrDefault();
@@ -81,7 +82,7 @@ public sealed class AppPlacementService(
         {
             throw BusinessErrorException.Conflict(
                 "node_not_eligible",
-                "没有满足标签与运行时条件的 Linux 节点。");
+                "没有满足标签与运行时条件的节点。");
         }
 
         return eligible;
@@ -89,8 +90,10 @@ public sealed class AppPlacementService(
 
     public static IReadOnlyList<string> Evaluate(
         AppNodePlacement node,
-        IReadOnlyList<string> requiredTags)
+        IReadOnlyList<string> requiredTags,
+        string runtime = "container")
     {
+        var isProcess = string.Equals(runtime, "process", StringComparison.OrdinalIgnoreCase);
         var reasons = new List<string>();
 
         if (!node.Online)
@@ -103,19 +106,27 @@ public sealed class AppPlacementService(
             reasons.Add("节点处于维护状态");
         }
 
-        if (!string.Equals(node.Os, "linux", StringComparison.OrdinalIgnoreCase))
+        if (isProcess)
         {
-            reasons.Add("只支持 Linux 节点");
+            if (node.Os is not ("linux" or "windows"))
+            {
+                reasons.Add("原生程序只支持 Linux 或 Windows 节点");
+            }
+        }
+        else if (!string.Equals(node.Os, "linux", StringComparison.OrdinalIgnoreCase))
+        {
+            reasons.Add("容器运行时只支持 Linux 节点");
         }
 
-        if (!node.DockerAvailable)
+        if (!isProcess && !node.DockerAvailable)
         {
             reasons.Add("Docker Engine API 不可用");
         }
 
-        if (!ReadStringArray(node.Capabilities).Contains("app-deploy", StringComparer.OrdinalIgnoreCase))
+        var capability = isProcess ? "process-deploy" : "app-deploy";
+        if (!ReadStringArray(node.Capabilities).Contains(capability, StringComparer.OrdinalIgnoreCase))
         {
-            reasons.Add("Agent 未声明 app-deploy 能力");
+            reasons.Add($"Agent 未声明 {capability} 能力");
         }
 
         var nodeTags = ReadStringArray(node.Tags);
@@ -162,8 +173,6 @@ public sealed class AppPlacementService(
         => new(
             node.Id,
             node.Name,
-            node.EnvironmentId,
-            node.EnvironmentName,
             node.Online,
             node.MaintenanceMode,
             node.Os,
@@ -173,6 +182,7 @@ public sealed class AppPlacementService(
             node.DockerAvailable,
             node.DockerVersion,
             ReadStringArray(node.Capabilities).Contains("app-deploy", StringComparer.OrdinalIgnoreCase),
+            ReadStringArray(node.Capabilities).Contains("process-deploy", StringComparer.OrdinalIgnoreCase),
             ReadStringArray(node.Tags),
             deploymentCount,
             reasons.Count == 0,

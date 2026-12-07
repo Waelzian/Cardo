@@ -71,7 +71,7 @@ export function VerifyEmailPage() {
         ) : verify.isSuccess ? (
           <p className="f-notice" role="status">{t("auth.verifyEmailSuccess")}</p>
         ) : (
-          <p className="f-task-alert" role="alert">{t("auth.verifyEmailFailed")}</p>
+          <p className="f-task-alert" role="alert">{errorMessage(verify.error)}</p>
         )}
       </FocusTask>
     </FocusPortalShell>

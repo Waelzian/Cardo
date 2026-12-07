@@ -5,6 +5,7 @@ import { errorMessage, serversApi } from "@/panel/api";
 import type { ServerTaskItem } from "@/shared/api/types";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
 import { ResourceTable, type ResourceColumn } from "@/shared/components/layout/ResourceTable";
+import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
 import { FormField, Input } from "@/shared/components/ui/FormControls";
 import { FormSkeleton } from "@/shared/components/ui/Feedback";
@@ -102,12 +103,15 @@ export function ServerTaskDetailPage() {
         }
       />
 
-      <dl className="f-summary">
-        <div><dt>{t("servers.ops.status")}</dt><dd><CommandStatusBadge status={summary.status} /></dd></div>
-        <div><dt>{t("servers.tasks.total")}</dt><dd>{summary.total}</dd></div>
-        <div><dt>{t("servers.tasks.succeeded")}</dt><dd>{summary.succeeded}</dd></div>
-        <div><dt>{t("servers.tasks.pending")}</dt><dd>{summary.failed + summary.rejected}</dd></div>
-      </dl>
+      <Summary
+        name="server-task"
+        items={[
+          { label: t("servers.ops.status"), value: <CommandStatusBadge status={summary.status} /> },
+          { label: t("servers.tasks.total"), value: summary.total },
+          { label: t("servers.tasks.succeeded"), value: summary.succeeded },
+          { label: t("servers.tasks.pending"), value: summary.failed + summary.rejected },
+        ]}
+      />
 
       {summary.pendingApproval > 0 && canApprove ? (
         <div className="f-inline-form">

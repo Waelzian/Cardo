@@ -283,11 +283,9 @@ public sealed class GatewayCertificateBindingService(
                                  && deployment.CertificatePushEnabled
                                  && binding.AppliedMaterialVersion > 0;
 
-        if (needsSystemRemoval)
-        {
-            await push.RemoveAsync(binding.Id, cancellationToken);
-        }
-
+        // 先删本地再删远端：本地提交失败时线上 TLS 仍完整；反过来会出现
+        // “远端已删、DB 仍 Applied”的线上不一致。远端清理失败会留下孤儿资源，
+        // 后续发布快照差异或漂移处置可以回收。
         db.GatewayCertificateBindings.Remove(binding);
         await ResourcePatchCleanup.RemoveAsync(
             db,
@@ -297,6 +295,26 @@ public sealed class GatewayCertificateBindingService(
             cancellationToken);
 
         await db.SaveChangesAsync(cancellationToken);
+
+        if (needsSystemRemoval)
+        {
+            try
+            {
+                await push.RemoveAsync(binding.Id, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                throw new BusinessErrorException(
+                    502,
+                    "certificate_remote_cleanup_failed",
+                    $"证书绑定已从控制面删除，但数据面清理失败：{ex.Message}；将在下一次发布或漂移收敛时重试。");
+            }
+        }
+
         await WriteAuditAsync("gateway.certificate_binding.deleted", id, actor, cancellationToken);
     }
 

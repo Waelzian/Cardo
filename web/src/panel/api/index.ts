@@ -11,7 +11,6 @@ export { observabilityApi, securityAuditApi } from "./observability";
 export type { AlertQueryParams, SecurityAuditQueryParams } from "./observability";
 export { realtimeMapApi, realtimeMapStreamUrl } from "./realtime";
 export {
-  environmentsApi,
   deploymentsApi,
   registryApi,
   applicationsApi,
@@ -36,7 +35,6 @@ export {
   resourcePatchesApi,
   gatewayResourcesApi,
   type PagedQuery,
-  type EnvironmentPayload,
   type DeploymentPayload,
   type DeploymentCreatePayload,
   type ApplicationPayload,

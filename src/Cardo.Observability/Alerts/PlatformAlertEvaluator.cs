@@ -39,6 +39,21 @@ public sealed class PlatformAlertEvaluator(
         var clock = scope.ServiceProvider.GetRequiredService<IClock>();
         var now = clock.UtcNow;
 
+        // 多实例会同时评估：firing 唯一索引让后提交方整批回滚。事务级 advisory lock
+        // 把评估收敛为单执行者，未抢到锁的实例跳过本轮，由下一轮定时器自然重试。
+        await using var evaluationLock = await db.Database.BeginTransactionAsync(cancellationToken);
+        var lockAcquired = await db.Database
+            .SqlQueryRaw<bool>(
+                """SELECT pg_try_advisory_xact_lock(hashtext('cardo.platform_alert_evaluator')) AS "Value" """)
+            .SingleAsync(cancellationToken);
+
+        if (!lockAcquired)
+        {
+            logger.LogDebug("另一个实例正在评估平台告警，本轮跳过。");
+            await evaluationLock.RollbackAsync(cancellationToken);
+            return;
+        }
+
         var (collected, evaluatedKinds) = await candidates.CollectAsync(db, now, cancellationToken);
 
         var open = await db.PlatformAlertEvents
@@ -147,6 +162,8 @@ public sealed class PlatformAlertEvaluator(
         }
 
         await RefreshGaugesAsync(db, cancellationToken);
+
+        await evaluationLock.CommitAsync(cancellationToken);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

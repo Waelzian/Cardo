@@ -127,7 +127,7 @@ export function PluginInstallationsPanel({ deploymentId, canWrite }: {
         <span className="workspace-inline-actions">
           {item.status === "installed" ? (
             <>
-              <Button size="small" variant="secondary" disabled={action.isPending}
+              <Button size="small" variant="quiet" disabled={action.isPending}
                 onClick={() => action.mutate({ kind: "verify", id: item.id })}>
                 {t("gateway.pluginPacks.verify")}
               </Button>
@@ -144,7 +144,7 @@ export function PluginInstallationsPanel({ deploymentId, canWrite }: {
           ) : null}
           {item.status === "failed" ? (
             <>
-              <Button size="small" variant="secondary" disabled={action.isPending}
+              <Button size="small" variant="quiet" disabled={action.isPending}
                 onClick={() => action.mutate({ kind: "retry", id: item.id })}>
                 {t("gateway.pluginPacks.retry")}
               </Button>

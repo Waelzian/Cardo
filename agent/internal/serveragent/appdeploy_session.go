@@ -2,6 +2,8 @@ package serveragent
 
 import (
 	"context"
+	"encoding/json"
+	"log"
 	"strings"
 	"time"
 
@@ -9,22 +11,36 @@ import (
 	"cardo-agent/internal/serveragent/appdeploy"
 )
 
+// maxAppPlanTimeout 是单次应用部署计划的执行上限；控制面下发更大值时按上限执行并记录。
+const maxAppPlanTimeout = time.Hour
+
 func (s *controlSession) handleApplyAppPlan(payload *agentv1.ApplyAppPlan) {
 	result := appdeploy.Result{}
 	var err error
 
-	_, executor, ensureErr := s.runner.ensureDocker(s.ctx)
-	if ensureErr != nil {
-		err = ensureErr
-	} else {
-		timeout := time.Duration(payload.TimeoutSeconds) * time.Second
-		if timeout <= 0 || timeout > time.Hour {
-			timeout = 30 * time.Minute
+	timeout := time.Duration(payload.TimeoutSeconds) * time.Second
+	if timeout <= 0 {
+		timeout = 30 * time.Minute
+	} else if timeout > maxAppPlanTimeout {
+		log.Printf("应用部署 %s 下发超时 %s 超过上限，按 %s 执行", payload.DeploymentId, timeout, maxAppPlanTimeout)
+		timeout = maxAppPlanTimeout
+	}
+
+	ctx, cancel := context.WithTimeout(s.ctx, timeout)
+	defer cancel()
+
+	isApply := payload.Action == "" || payload.Action == "apply"
+	if isApply && planRuntime(payload.PlanJson) == "process" {
+		result, err = s.runner.ensureExecutor(s.ctx).Apply(ctx, payload.PlanJson)
+	} else if isApply {
+		executor, ensureErr := s.runner.ensureDockerExecutor(s.ctx)
+		if ensureErr != nil {
+			err = ensureErr
+		} else {
+			result, err = executor.Apply(ctx, payload.PlanJson)
 		}
-
-		ctx, cancel := context.WithTimeout(s.ctx, timeout)
-		defer cancel()
-
+	} else {
+		executor := s.runner.ensureExecutor(s.ctx)
 		switch payload.Action {
 		case "remove":
 			result, err = executor.Remove(ctx, payload.DeploymentId, payload.PurgeVolumes)
@@ -32,17 +48,19 @@ func (s *controlSession) handleApplyAppPlan(payload *agentv1.ApplyAppPlan) {
 			result, err = executor.Stop(ctx, payload.DeploymentId)
 		case "start":
 			result, err = executor.Start(ctx, payload.DeploymentId)
+		case "restart":
+			result, err = executor.Restart(ctx, payload.DeploymentId)
 		default:
 			result, err = executor.Apply(ctx, payload.PlanJson)
 		}
 	}
 
 	message := &agentv1.AppPlanResult{
-		DeploymentId: payload.DeploymentId,
-		OperationId:  payload.OperationId,
-		RevisionId:   payload.RevisionId,
-		Action:       payload.Action,
-		Success:      err == nil,
+		DeploymentId:   payload.DeploymentId,
+		OperationId:    payload.OperationId,
+		RevisionId:     payload.RevisionId,
+		Action:         payload.Action,
+		Success:        err == nil,
 		ObservedAtUnix: time.Now().Unix(),
 	}
 
@@ -64,11 +82,11 @@ func (s *controlSession) handleApplyAppPlan(payload *agentv1.ApplyAppPlan) {
 
 	for _, step := range result.Steps {
 		message.Steps = append(message.Steps, &agentv1.AppStepResult{
-			Sequence:      int32(step.Sequence),
-			Phase:         step.Phase,
-			Status:        step.Status,
-			Message:       truncate(step.Message, 2000),
-			StartedAtUnix: step.StartedAt,
+			Sequence:        int32(step.Sequence),
+			Phase:           step.Phase,
+			Status:          step.Status,
+			Message:         truncate(step.Message, 2000),
+			StartedAtUnix:   step.StartedAt,
 			CompletedAtUnix: step.CompletedAt,
 		})
 	}
@@ -86,28 +104,22 @@ func (s *controlSession) handleInspectAppDeployment(payload *agentv1.InspectAppD
 		RequestId:    payload.RequestId,
 	}
 
-	_, executor, err := s.runner.ensureDocker(s.ctx)
-	if err != nil {
-		response.Error = truncate(err.Error(), 1000)
+	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
+	result, inspectErr := s.runner.ensureExecutor(s.ctx).Inspect(ctx, payload.DeploymentId)
+	cancel()
+	if inspectErr != nil {
+		response.Error = truncate(inspectErr.Error(), 1000)
 	} else {
-		ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
-		result, inspectErr := executor.Inspect(ctx, payload.DeploymentId)
-		cancel()
-
-		if inspectErr != nil {
-			response.Error = truncate(inspectErr.Error(), 1000)
-		} else {
-			response.Ok = true
-			for _, state := range result.Containers {
-				response.Containers = append(response.Containers, &agentv1.AppContainerState{
-					Name:          state.Name,
-					ContainerId:   state.ID,
-					State:         state.State,
-					Health:        state.Health,
-					Image:         state.Image,
-					StartedAtUnix: state.StartedAt,
-				})
-			}
+		response.Ok = true
+		for _, state := range result.Containers {
+			response.Containers = append(response.Containers, &agentv1.AppContainerState{
+				Name:          state.Name,
+				ContainerId:   state.ID,
+				State:         state.State,
+				Health:        state.Health,
+				Image:         state.Image,
+				StartedAtUnix: state.StartedAt,
+			})
 		}
 	}
 
@@ -116,6 +128,23 @@ func (s *controlSession) handleInspectAppDeployment(payload *agentv1.InspectAppD
 		SentAtUnix: time.Now().Unix(),
 		Payload:    &agentv1.AgentMessage_AppInspectionResult{AppInspectionResult: response},
 	})
+}
+
+// planRuntime 读取计划运行时；缺省或解析失败按容器处理。
+func planRuntime(planJSON string) string {
+	var probe struct {
+		Runtime string `json:"runtime"`
+	}
+
+	if err := json.Unmarshal([]byte(planJSON), &probe); err != nil {
+		return "container"
+	}
+
+	if probe.Runtime == "process" {
+		return "process"
+	}
+
+	return "container"
 }
 
 func classifyAppError(err error) string {

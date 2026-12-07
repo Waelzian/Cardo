@@ -115,12 +115,18 @@ public static class AgentUpdateEndpoints
 
     private static async Task<IResult> DownloadAsync(
         Guid id,
-        string? token,
+        HttpContext context,
         AgentReleaseService releases,
         AgentUpdateTokenService tokens,
         CancellationToken cancellationToken)
     {
-        if (!tokens.Validate(token, id))
+        // 令牌只从请求头读取，下载地址里不携带任何凭证。
+        var authorization = context.Request.Headers.Authorization.ToString();
+        var presented = authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            ? authorization[7..].Trim()
+            : string.Empty;
+
+        if (!tokens.Validate(presented, id))
         {
             return Results.NotFound();
         }
@@ -131,6 +137,9 @@ public static class AgentUpdateEndpoints
         {
             return Results.NotFound();
         }
+
+        // 下载凭证有时效，禁止任何中间缓存留存。
+        context.Response.Headers.CacheControl = "no-store";
 
         return Results.File(file.Value.Path, "application/octet-stream", release.FileName);
     }

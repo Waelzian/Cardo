@@ -93,7 +93,7 @@ export function ShellFrame({
   const subnavColumn = hasSubnav && !compact;
 
   return (
-    <div className={`shell${subnavColumn ? " shell--with-subnav" : ""}${mobile ? " shell--mobile" : ""}`}>
+    <div className={`shell chart-canvas${subnavColumn ? " shell--with-subnav" : ""}${mobile ? " shell--mobile" : ""}`}>
       <a
         href="#shell-main"
         className="shell-skip"
@@ -109,7 +109,7 @@ export function ShellFrame({
         <>
           <aside className="shell-primary">
             <div className="shell-brand">
-              <BrandLogo lang={lang} iconOnly height={24} />
+              <BrandLogo lang={lang} iconOnly height={28} />
               <span className="shell-brand-word">CARDO</span>
             </div>
             {navigation}

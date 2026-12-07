@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { errorMessage, observabilityApi } from "@/panel/api";
 import { WorkspaceHeading, WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
+import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
 import { SummarySkeleton, TableSkeleton } from "@/shared/components/ui/Feedback";
 import { TimeSeriesChart } from "@/shared/components/ui/TimeSeriesChart";
@@ -100,14 +101,17 @@ export function ObservabilityPage() {
           <Button size="small" onClick={() => { void overview.refetch(); }}>{t("common.retry")}</Button>
         </div>
       ) : counts ? (
-        <dl className="f-summary">
-          <div><dt>{t("obs.summary.gateways")}</dt><dd>{counts.gateways}</dd></div>
-          <div><dt>{t("obs.summary.healthy")}</dt><dd>{counts.gatewaysHealthy}</dd></div>
-          <div><dt>{t("obs.summary.critical")}</dt><dd>{counts.openCritical}</dd></div>
-          <div><dt>{t("obs.summary.warning")}</dt><dd>{counts.openWarning}</dd></div>
-          <div><dt>{t("obs.summary.certificates")}</dt><dd>{counts.certificatesAttention}</dd></div>
-          <div><dt>{t("obs.summary.agentsOffline")}</dt><dd>{counts.agentsOffline}</dd></div>
-        </dl>
+        <Summary
+          name="observability"
+          items={[
+            { label: t("obs.summary.gateways"), value: counts.gateways },
+            { label: t("obs.summary.healthy"), value: counts.gatewaysHealthy },
+            { label: t("obs.summary.critical"), value: counts.openCritical },
+            { label: t("obs.summary.warning"), value: counts.openWarning },
+            { label: t("obs.summary.certificates"), value: counts.certificatesAttention },
+            { label: t("obs.summary.agentsOffline"), value: counts.agentsOffline },
+          ]}
+        />
       ) : (
         <SummarySkeleton label={t("common.loading")} cells={6} />
       )}

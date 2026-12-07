@@ -4,17 +4,6 @@ export interface CredentialSummary {
   updatedAt: string;
 }
 
-export interface GatewayEnvironment {
-  id: string;
-  name: string;
-  description: string | null;
-  sortOrder: number;
-  deploymentCount: number;
-  createdAt: string;
-  updatedAt: string;
-  version: string | null;
-}
-
 export type GatewayKind = "managed" | "external";
 
 export interface GatewayCapabilities {
@@ -30,8 +19,9 @@ export interface GatewayCapabilities {
 export interface GatewayRegistryEntry {
   id: string;
   name: string;
-  environmentId: string;
-  environmentName: string;
+  /** 宿主节点；用于判断应用与网关是否同物理机。 */
+  hostNodeId: string | null;
+  hostNodeName: string | null;
   kind: GatewayKind;
   adminUrl: string;
   dataPlaneUrl: string | null;
@@ -77,8 +67,8 @@ export interface DriftCheck {
 
 export interface DeploymentSummary {
   id: string;
-  environmentId: string;
-  environmentName: string;
+  hostNodeId: string | null;
+  hostNodeName: string | null;
   name: string;
   adminUrl: string;
   dataPlaneUrl: string | null;

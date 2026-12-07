@@ -40,13 +40,6 @@ public sealed class CloneService(
         var source = await deployments.FindAsync(sourceDeploymentId, cancellationToken);
         var target = await deployments.FindAsync(request.TargetDeploymentId, cancellationToken);
 
-        if (source.EnvironmentId != target.EnvironmentId)
-        {
-            throw BusinessErrorException.Conflict(
-                "cross_environment_clone",
-                "只允许在同一个环境内克隆部署。");
-        }
-
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         await db.Database.ExecuteSqlRawAsync(

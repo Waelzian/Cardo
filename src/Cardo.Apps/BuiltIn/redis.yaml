@@ -4,7 +4,7 @@ metadata:
   slug: redis
   name: Redis
   version: 0.1.0
-  description: Cardo IdP 与 cardo-auth 共用的令牌映射 Redis；noeviction + AOF。
+  description: Cardo IdP 与 cardo-auth 共用的令牌映射 Redis；noeviction + AOF，保证会话与令牌映射不丢。
   system: true
   vendor: Cardo
 spec:

@@ -25,7 +25,7 @@
 .f-chart__tick {
   fill: var(--c-muted);
   font-family: var(--c-font-sans);
-  font-size: 10px;
+  font-size: var(--c-text-2xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -92,7 +92,7 @@
 .f-chart__ref-label {
   fill: var(--c-muted);
   font-family: var(--c-font-sans);
-  font-size: 10px;
+  font-size: var(--c-text-2xs);
   font-variant-numeric: tabular-nums;
 }
 

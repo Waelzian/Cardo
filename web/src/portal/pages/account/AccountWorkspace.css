@@ -37,6 +37,7 @@
 }
 
 .account-nav {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -65,7 +66,19 @@
 
 .account-nav a[aria-current="page"] {
   color: var(--c-ink);
-  box-shadow: inset 0 -2px var(--c-accent);
+}
+
+/* 道岔：一条下划线从旧页签滑到新页签，压住页签栏底部的分隔线。 */
+.account-nav__indicator {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  block-size: 2px;
+  background: var(--c-accent);
+  pointer-events: none;
+  transition:
+    transform var(--c-duration-slow) var(--c-ease-switch),
+    width var(--c-duration-slow) var(--c-ease-switch);
 }
 
 .account-nav__back {
@@ -80,27 +93,13 @@
   text-underline-offset: 4px;
 }
 
-.account-page .f-workspace-section:first-of-type {
-  border-block-start: 0;
-  padding-block-start: 0;
+/* 分区里的内容块：顺序排列，块间 16px。 */
+.account-section-body {
+  display: grid;
+  gap: var(--c-space-4);
+  min-inline-size: 0;
 }
-
-.account-section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: start;
-  justify-content: space-between;
-  gap: var(--c-space-2) var(--c-space-4);
-}
-
-.account-section-head p {
-  margin: var(--c-space-2) 0 0;
-  max-inline-size: 70ch;
-  color: var(--c-muted);
-  font-size: var(--c-text-base);
-}
-
-.account-section-body { margin-block-start: var(--c-space-4); }
+.account-section-body > .f-inline-form { margin-block-start: 0; }
 
 .account-email-notice { margin: var(--c-space-2) 0 0; }
 
@@ -162,7 +161,7 @@
 
 .account-page .f-task-code {
   font-family: var(--c-font-mono);
-  font-size: 1.125rem;
+  font-size: var(--c-text-lg);
   letter-spacing: 0.33em;
   font-variant-numeric: tabular-nums;
 }
@@ -174,7 +173,7 @@
   gap: var(--c-space-3);
 }
 
-.account-email-row .f-field { flex: 1 1 16rem; }
+.account-email-row .f-field { flex: 1 1 16rem; max-inline-size: 32rem; }
 .account-email-row > .f-button {
   flex: none;
   margin-block-start: calc(1.5em + var(--c-space-2));
@@ -193,16 +192,23 @@
   gap: var(--c-space-1);
 }
 
-.account-subsection { margin-block-start: var(--c-space-8); }
+/* 分区内的下级分组：一道发丝线隔开，标题与内容都比分区标题低一档。 */
+.account-subsection {
+  margin-block-start: var(--c-space-1);
+  padding-block-start: var(--c-space-4);
+  border-block-start: 1px solid var(--c-border-subtle);
+}
 
 .account-subsection > h2 {
   margin: 0 0 var(--c-space-1);
-  font-size: var(--c-text-md);
+  font-size: var(--c-text-base);
+  font-weight: var(--c-weight-strong);
 }
 
 .account-subsection > p {
   margin: 0 0 var(--c-space-3);
   color: var(--c-muted);
+  font-size: var(--c-text-sm);
 }
 
 @media (max-width: 720px) {

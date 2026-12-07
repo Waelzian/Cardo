@@ -74,7 +74,9 @@ public sealed class GatewayAuthAlertCandidates(IOptions<PlatformAlertOptions> op
                 }
             }
 
-            if (requests >= _options.DenyRateMinRequests
+            // requests=0 时比例无定义，必须显式跳过，避免未来把阈值配置为 0 时出现除零。
+            if (requests > 0
+                && requests >= _options.DenyRateMinRequests
                 && denied / (double)requests >= _options.DenyRateThreshold)
             {
                 candidates.Add(new PlatformAlertCandidate(
@@ -83,7 +85,7 @@ public sealed class GatewayAuthAlertCandidates(IOptions<PlatformAlertOptions> op
                     group.Key.ToString(),
                     name,
                     PlatformAlertSeverities.Warning,
-                    $"网关 {name} 拒绝率 {denied * 100 / requests:0.#}%（{denied}/{requests}）",
+                    $"网关 {name} 拒绝率 {denied * 100d / requests:0.#}%（{denied}/{requests}）",
                     AlertCandidateDetail.From(new
                     {
                         deployment_id = group.Key,

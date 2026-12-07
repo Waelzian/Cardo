@@ -70,7 +70,21 @@ public sealed class TerminalSocketBridge(
         var timeout = TimeSpan.FromSeconds(
             Math.Clamp(options.Value.TerminalIdleTimeoutSeconds, 30, 86400));
 
-        await using var recording = recordings.Start(session.ServerId, session.Id, session.Cols, session.Rows);
+        TerminalRecordingWriter recording;
+        try
+        {
+            recording = recordings.Start(session.ServerId, session.Id, session.Cols, session.Rows);
+        }
+        catch (Exception ex)
+        {
+            // 磁盘满等异常发生在 try 之外会把已注册的 bulk 流泄漏到连接断开。
+            logger.LogError(ex, "启动终端录制失败：{SessionId}", session.Id);
+            hub.CloseStream(session.ServerId, key, stream);
+            await CloseQuietlyAsync(socket, WebSocketCloseStatus.InternalServerError, "recording unavailable");
+            return;
+        }
+
+        await using var recordingScope = recording;
         using var idle = new CancellationTokenSource();
         idle.CancelAfter(timeout);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, idle.Token);

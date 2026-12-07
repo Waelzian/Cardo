@@ -395,9 +395,11 @@ public sealed class ReleaseExecutor(
         ReleaseControl control,
         CancellationToken cancellationToken)
     {
-        try
+        var failures = 0;
+
+        while (!cancellationToken.IsCancellationRequested)
         {
-            while (!cancellationToken.IsCancellationRequested)
+            try
             {
                 using var scope = scopeFactory.CreateScope();
                 var heartbeatDb = scope.ServiceProvider.GetRequiredService<CardoDbContext>();
@@ -430,16 +432,39 @@ public sealed class ReleaseExecutor(
                         setters => setters.SetProperty(x => x.HeartbeatAt, clock.UtcNow),
                         cancellationToken);
 
+                failures = 0;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                // 一次瞬时数据库错误不能让心跳永久退出：租约过期后其他实例会接管，
+                // 本执行器若继续写 APISIX 就会双写。累计失败超过租约窗口即主动放弃。
+                failures++;
+                logger.LogWarning(
+                    ex,
+                    "发布 {ReleaseId} 心跳更新失败（连续 {Failures} 次）。",
+                    releaseId,
+                    failures);
+
+                if (failures >= 4)
+                {
+                    control.MarkLeaseLost();
+                    logger.LogError("发布 {ReleaseId} 心跳连续失败，租约可能已过期，停止执行。", releaseId);
+                    return;
+                }
+            }
+
+            try
+            {
                 await Task.Delay(TimeSpan.FromSeconds(15), cancellationToken);
             }
-        }
-        catch (OperationCanceledException)
-        {
-            // 执行结束或宿主停机。
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "发布 {ReleaseId} 心跳更新失败。", releaseId);
+            catch (OperationCanceledException)
+            {
+                return;
+            }
         }
     }
 

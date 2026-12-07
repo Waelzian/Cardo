@@ -74,7 +74,7 @@ export function PluginOverridesTable({ plugins, overrides, canWrite, onEdit, onR
       label: "",
       cell: (plugin) => canWrite ? (
         <span className="workspace-inline-actions">
-          <Button size="small" variant="secondary"
+          <Button size="small" variant="quiet"
             onClick={() => onEdit(plugin.name, overrides.get(plugin.name) ?? null)}>
             {t("common.edit")}
           </Button>

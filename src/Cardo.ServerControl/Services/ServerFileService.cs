@@ -46,7 +46,7 @@ public sealed class ServerFileService(
         var result = response.FileList;
         if (!string.IsNullOrWhiteSpace(result.Error))
         {
-            throw new BusinessErrorException(502, "agent_file_error", result.Error);
+            throw MapListError(result.Error);
         }
 
         if (options.Value.AuditFileBrowsing)
@@ -325,7 +325,10 @@ public sealed class ServerFileService(
             },
         };
 
-        var response = await hub.RequestAsync(serverId, requestId, message, cancellationToken);
+        // 代理侧同一操作的上限是 300s（递归 600s）；这里留 15s 传输余量，
+        // 保证代理自己的超时结果先到达，避免“面板已 504、代理仍在执行”。
+        var timeout = TimeSpan.FromSeconds(recursive ? 615 : 315);
+        var response = await hub.RequestAsync(serverId, requestId, message, timeout, cancellationToken);
         if (response.PayloadCase != AgentMessage.PayloadOneofCase.FileOp)
         {
             throw new BusinessErrorException(502, "agent_response_invalid", "代理返回了非预期的文件操作结果。");
@@ -363,10 +366,35 @@ public sealed class ServerFileService(
                 throw BusinessErrorException.Conflict("file_exists", "目标路径已存在，未执行重命名。");
             }
 
-            throw new BusinessErrorException(502, "agent_file_error", error);
+            throw MapFileError(result.ErrorCode, error);
         }
 
         return new ServerFileOpResponse(true, path, null);
+    }
+
+    private static BusinessErrorException MapListError(string error)
+    {
+        // FileListResult 没有独立错误码字段，代理用 "code: message" 前缀传递可映射码。
+        var separator = error.IndexOf(':');
+        if (separator > 0
+            && error[..separator] is "quota_exceeded" or "read_only" or "files_disabled"
+                or "path_not_allowed" or "timeout" or "cancelled")
+        {
+            var code = error[..separator];
+            var message = error[(separator + 1)..].Trim();
+
+            return code switch
+            {
+                "quota_exceeded" => new BusinessErrorException(429, "quota_exceeded", message),
+                "read_only" => BusinessErrorException.Conflict("read_only", message),
+                "files_disabled" => BusinessErrorException.Forbidden("files_disabled", message),
+                "path_not_allowed" => BusinessErrorException.Forbidden("path_not_allowed", message),
+                "timeout" => new BusinessErrorException(504, "agent_timeout", message),
+                _ => new BusinessErrorException(409, "cancelled", message),
+            };
+        }
+
+        return new BusinessErrorException(502, "agent_file_error", error);
     }
 
     private static BusinessErrorException MapFileError(string? code, string message)
@@ -374,8 +402,14 @@ public sealed class ServerFileService(
         {
             "path_not_allowed" => BusinessErrorException.Forbidden("path_not_allowed", message),
             "files_disabled" => BusinessErrorException.Forbidden("files_disabled", message),
+            "read_only" => BusinessErrorException.Conflict("read_only", message),
             "not_found" => BusinessErrorException.NotFound("文件"),
             "invalid_request" => BusinessErrorException.Invalid("invalid_request", message),
+            "file_conflict" => BusinessErrorException.Conflict("file_conflict", message),
+            "quota_exceeded" => new BusinessErrorException(429, "quota_exceeded", message),
+            "bulk_unavailable" => new BusinessErrorException(409, "bulk_unavailable", message),
+            "timeout" => new BusinessErrorException(504, "agent_timeout", message),
+            "cancelled" => new BusinessErrorException(409, "cancelled", message),
             _ => new BusinessErrorException(502, "agent_file_error", message),
         };
 }

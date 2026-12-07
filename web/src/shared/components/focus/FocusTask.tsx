@@ -1,9 +1,10 @@
 import { ArrowRight, Moon, Sun } from "lucide-react";
-import { useId, type FormEventHandler, type ReactNode } from "react";
+import { useId, type FormEventHandler, type MouseEvent, type ReactNode } from "react";
 import { BrandLogo } from "@/shared/components/brand/BrandLogo";
 import { LanguageToggle } from "@/shared/components/LanguageToggle";
 import { Button } from "@/shared/components/ui/Button";
 import { useI18n } from "@/shared/i18n/I18nProvider";
+import { withThemeReveal } from "@/shared/lib/motion";
 import { toggleTheme, useTheme } from "@/shared/theme/theme";
 import "./FocusTask.css";
 
@@ -11,21 +12,29 @@ export function FocusPortalShell({ children, wide = false }: { children: ReactNo
   const { lang, t } = useI18n();
   const theme = useTheme();
 
+  function switchTheme(event: MouseEvent<HTMLButtonElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    withThemeReveal(toggleTheme, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+  }
+
   return (
-    <div className={`focus-portal focus-theme${wide ? " focus-portal--wide" : ""}`}>
+    <div className={`focus-portal focus-theme chart-canvas${wide ? " focus-portal--wide" : ""}`}>
       <header className="focus-portal-header">
         <BrandLogo lang={lang} height={26} />
         <div className="focus-portal-controls">
           <button
             type="button"
             className="focus-portal-theme"
-            onClick={toggleTheme}
+            onClick={switchTheme}
             aria-label={t(theme === "day" ? "nav.themeToNight" : "nav.themeToDay")}
             title={t(theme === "day" ? "nav.themeToNight" : "nav.themeToDay")}
           >
-            {theme === "day"
-              ? <Moon size={18} strokeWidth={1.75} aria-hidden="true" />
-              : <Sun size={18} strokeWidth={1.75} aria-hidden="true" />}
+            {/* 枢：日月图标绕轴转进来。 */}
+            <span className="m-pivot-in" key={theme}>
+              {theme === "day"
+                ? <Moon size={18} strokeWidth={1.75} aria-hidden="true" />
+                : <Sun size={18} strokeWidth={1.75} aria-hidden="true" />}
+            </span>
           </button>
           <LanguageToggle />
         </div>

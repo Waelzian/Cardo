@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { authApi, errorMessage } from "@/portal/api";
+import { ApiError, authApi, errorMessage } from "@/portal/api";
 import { FocusPortalShell, FocusSubmit, FocusTask } from "@/shared/components/focus/FocusTask";
 import { FormField, Input } from "@/shared/components/ui/FormControls";
 import { useI18n } from "@/shared/i18n/I18nProvider";
@@ -37,11 +37,27 @@ export function InvitationPage() {
 
   const signIn = <Link className="f-task-quiet" to="/login">{t("auth.signIn")}</Link>;
 
-  if (!token || preview.isError) {
+  if (!token) {
     return (
       <FocusPortalShell>
         <FocusTask title={t("auth.invitationTitle")} actions={signIn}>
           <p className="f-task-alert" role="alert">{t("auth.invalidInvitation")}</p>
+        </FocusTask>
+      </FocusPortalShell>
+    );
+  }
+
+  if (preview.isError) {
+    // 只有 404/410 才是“邀请无效”；网络错误或服务端故障必须如实展示。
+    const invalid = preview.error instanceof ApiError
+      && (preview.error.status === 404 || preview.error.status === 410);
+
+    return (
+      <FocusPortalShell>
+        <FocusTask title={t("auth.invitationTitle")} actions={signIn}>
+          <p className="f-task-alert" role="alert">
+            {invalid ? t("auth.invalidInvitation") : errorMessage(preview.error)}
+          </p>
         </FocusTask>
       </FocusPortalShell>
     );

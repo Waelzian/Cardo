@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Cardo.Data;
 using Cardo.Data.Entities;
@@ -138,14 +139,19 @@ public sealed class PlatformAlertNotifier(
         var state = resolved ? "已恢复" : "触发中";
         var color = resolved ? "#2f7d4f" : alert.Severity == PlatformAlertSeverities.Critical ? "#b3261e" : "#9a6700";
 
+        // 网关/服务器名称等可能来自用户输入，写进 HTML 前统一编码。
+        var summary = HtmlEncoder.Default.Encode(alert.Summary);
+        var subjectName = HtmlEncoder.Default.Encode(alert.SubjectName ?? alert.SubjectId);
+        var kind = HtmlEncoder.Default.Encode(alert.Kind);
+
         return $"""
             <div style="font-family:system-ui,-apple-system,'Segoe UI',sans-serif;line-height:1.6">
-              <h2 style="margin:0 0 12px;color:{color}">{alert.Summary}</h2>
+              <h2 style="margin:0 0 12px;color:{color}">{summary}</h2>
               <p style="margin:0 0 8px">状态：<strong>{state}</strong>　严重级：<strong>{alert.Severity}</strong></p>
-              <p style="margin:0 0 8px">对象：{alert.SubjectType} / {alert.SubjectName ?? alert.SubjectId}</p>
+              <p style="margin:0 0 8px">对象：{HtmlEncoder.Default.Encode(alert.SubjectType)} / {subjectName}</p>
               <p style="margin:0 0 8px">首次出现：{alert.StartedAt:u}</p>
               <p style="margin:0 0 8px">最近观察：{alert.LastSeenAt:u}</p>
-              <p style="margin:0 0 8px">告警类型：<code>{alert.Kind}</code></p>
+              <p style="margin:0 0 8px">告警类型：<code>{kind}</code></p>
               <p style="margin:0">请到控制面「安全审计中心」按对应过滤条件查看上下文。</p>
             </div>
             """;

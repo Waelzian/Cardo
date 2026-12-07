@@ -1,0 +1,65 @@
+/* 状态四件套：6px 圆点 + 语义文字 + 低饱和底色 + 1px 细框 */
+
+.f-status-badge {
+  --badge-bg: var(--c-surface-subtle);
+  --badge-border: var(--c-border);
+  --badge-ink: var(--c-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-inline-size: 100%;
+  padding: 2px 8px;
+  border: 1px solid var(--badge-border);
+  border-radius: var(--c-radius-ctrl);
+  background: var(--badge-bg);
+  color: var(--badge-ink);
+  font: 600 var(--c-text-2xs)/1.4 var(--c-font-sans, sans-serif);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  transition:
+    background-color var(--c-duration) var(--c-ease),
+    border-color var(--c-duration) var(--c-ease),
+    color var(--c-duration) var(--c-ease);
+}
+
+/* 信号灯：语义变化时圆点重新点亮一次。 */
+.f-status-badge__dot {
+  flex: none;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: m-lamp 360ms var(--c-ease) both;
+}
+
+/* 实时脉冲：只给真正在线 / 运行中 / 录制的状态，静止状态保持实心圆点。 */
+.f-status-badge--live .f-status-badge__dot {
+  animation:
+    m-lamp 360ms var(--c-ease) both,
+    m-signal-pulse 2.4s ease-in-out 360ms infinite;
+}
+
+.f-status-badge--success {
+  --badge-bg: var(--c-ok-bg);
+  --badge-border: var(--c-ok-border);
+  --badge-ink: var(--c-ok-ink);
+}
+
+.f-status-badge--warning {
+  --badge-bg: var(--c-warn-bg);
+  --badge-border: var(--c-warn-border);
+  --badge-ink: var(--c-warn-ink);
+}
+
+.f-status-badge--danger {
+  --badge-bg: var(--c-err-bg);
+  --badge-border: var(--c-err-border);
+  --badge-ink: var(--c-err-ink);
+}
+
+.f-status-badge--info {
+  --badge-bg: var(--c-info-bg);
+  --badge-border: var(--c-info-border);
+  --badge-ink: var(--c-info-ink);
+}

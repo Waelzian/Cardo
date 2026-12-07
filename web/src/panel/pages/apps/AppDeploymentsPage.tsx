@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { appsApi } from "@/panel/api";
 import type { AppDeploymentSummary } from "@/shared/api/types";
 import { ResourceTable, type ResourceColumn } from "@/shared/components/layout/ResourceTable";
+import { Pagination } from "@/shared/components/layout/Pagination";
 import { Select } from "@/shared/components/ui/FormControls";
 import { Button } from "@/shared/components/ui/Button";
 import { EmptyState, StatusBadge, TableSkeleton } from "@/shared/components/ui/Feedback";
@@ -44,7 +45,7 @@ export function AppDeploymentsPage() {
       rowHeader: true,
       cell: (row) => (
         <div className="workspace-record">
-          <button type="button" className="workspace-record-link" onClick={() => navigate(`/deployments/${row.id}`)}>
+          <button type="button" className="workspace-record-link" onClick={() => navigate(`/nodes/deployments/${row.id}`)}>
             {row.name}
             <ChevronRight size={16} aria-hidden="true" />
           </button>
@@ -92,7 +93,7 @@ export function AppDeploymentsPage() {
       <Button size="small" onClick={() => { void list.refetch(); }}>{t("common.retry")}</Button>
     </div>
   ) : items.length === 0 ? (
-    <EmptyState title={t("apps.deployments.empty")} description={t("apps.deployments.emptyHint")} />
+    <EmptyState title={t("apps.deployments.empty")} description={t("apps.deployments.emptyHint")} illustration="apps" />
   ) : (
     <ResourceTable
       caption={t("apps.deployments.title")}
@@ -136,13 +137,9 @@ export function AppDeploymentsPage() {
       {body}
 
       {list.data && list.data.total > PAGE_SIZE && (
-        <nav className="f-pagination" aria-label={t("apps.deployments.title")}>
-          <button className="f-button f-button--quiet" type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>‹</button>
-          <span className="mono">{page} / {Math.max(1, Math.ceil(list.data.total / PAGE_SIZE))}</span>
-          <button className="f-button f-button--quiet" type="button"
-            disabled={page >= Math.ceil(list.data.total / PAGE_SIZE)}
-            onClick={() => setPage((value) => value + 1)}>›</button>
-        </nav>
+        <div className="workspace-list-foot">
+          <Pagination page={page} pageSize={PAGE_SIZE} total={list.data.total} onPage={setPage} />
+        </div>
       )}
     </div>
   );

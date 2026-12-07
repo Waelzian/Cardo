@@ -18,6 +18,8 @@ public static class BulkErrorMapper
             "file_conflict" => BusinessErrorException.Conflict("file_conflict", text),
             "read_only" => new BusinessErrorException(409, "server_read_only", text),
             "bulk_unavailable" => new BusinessErrorException(409, "agent_bulk_unavailable", text),
+            "quota_exceeded" => new BusinessErrorException(429, "quota_exceeded", text),
+            "cancelled" => new BusinessErrorException(409, "cancelled", text),
             "file_too_large" => new BusinessErrorException(413, "file_too_large", text),
             "timeout" => new BusinessErrorException(504, "agent_timeout", text),
             "credit_exceeded" => new BusinessErrorException(502, "agent_protocol_error", text),

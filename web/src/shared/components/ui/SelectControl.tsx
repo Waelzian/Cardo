@@ -8,11 +8,14 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { useExitRef } from "@/shared/hooks/useExitRef";
 import { collectSelectOptions } from "./selectOptions";
+import { computePopupPosition, type PopupPosition } from "./selectPosition";
 import "./FocusControls.css";
 
 export type SelectChangeEvent = {
@@ -36,19 +39,6 @@ export type SelectProps = {
   "aria-describedby"?: string;
   "aria-invalid"?: boolean | "true" | "false";
 };
-
-type PopupPosition = {
-  left: number;
-  width: number;
-  maxHeight: number;
-  below: boolean;
-  top?: number;
-  bottom?: number;
-};
-
-const POPUP_GAP = 6;
-const POPUP_MIN_WIDTH = 192;
-const POPUP_MAX_HEIGHT = 320;
 
 /**
  * Select-only combobox: a native-feeling select with a themed listbox.
@@ -77,12 +67,14 @@ export function Select({
   const selected = options.find((option) => option.value === currentValue);
   const listId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const popupRef = useRef<HTMLDivElement>(null);
   const optionRefs = useRef<Array<HTMLDivElement | null>>([]);
   const typeahead = useRef({ text: "", at: 0 });
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [position, setPosition] = useState<PopupPosition | null>(null);
+  // 关闭时浮层直接卸载，由退场残影补上淡出。
+  const popupNode = useRef<HTMLDivElement>(null);
+  const popupRef = useExitRef(popupNode);
 
   const firstEnabled = useCallback(
     () => options.findIndex((option) => !option.disabled),
@@ -98,23 +90,9 @@ export function Select({
 
   const place = useCallback(() => {
     const trigger = triggerRef.current;
-    if (!trigger) return;
-
-    const rect = trigger.getBoundingClientRect();
-    const width = Math.max(POPUP_MIN_WIDTH, Math.min(rect.width, window.innerWidth - 16));
-    const spaceBelow = window.innerHeight - rect.bottom - 8;
-    const spaceAbove = rect.top - 8;
-    const below = spaceBelow >= 240 || spaceBelow >= spaceAbove;
-    const available = Math.max(120, (below ? spaceBelow : spaceAbove) - POPUP_GAP);
-
-    setPosition({
-      left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
-      width,
-      maxHeight: Math.min(POPUP_MAX_HEIGHT, available),
-      below,
-      top: below ? rect.bottom + POPUP_GAP : undefined,
-      bottom: below ? undefined : window.innerHeight - rect.top + POPUP_GAP,
-    });
+    if (trigger) {
+      setPosition(computePopupPosition(trigger));
+    }
   }, []);
 
   const openList = useCallback((preferLast = false) => {
@@ -240,12 +218,12 @@ export function Select({
 
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
-      if (triggerRef.current?.contains(target) || popupRef.current?.contains(target)) return;
+      if (triggerRef.current?.contains(target) || popupNode.current?.contains(target)) return;
       setOpen(false);
       setActive(-1);
     };
     const onViewportChange = (event: Event) => {
-      if (event.target instanceof Node && popupRef.current?.contains(event.target)) return;
+      if (event.target instanceof Node && popupNode.current?.contains(event.target)) return;
       place();
     };
 
@@ -258,6 +236,19 @@ export function Select({
       window.removeEventListener("scroll", onViewportChange, true);
     };
   }, [open, place]);
+
+  const popupStyle = position
+    ? {
+        left: position.left,
+        width: position.width,
+        maxHeight: position.maxHeight,
+        top: position.top,
+        bottom: position.bottom,
+        // 入场方向跟随翻开方向：向下则从上方收拢，向上则从下方收拢。
+        "--f-select-origin": position.below ? "top" : "bottom",
+        "--f-select-shift": position.below ? "-3px" : "3px",
+      } as CSSProperties
+    : undefined;
 
   return (
     <>
@@ -297,13 +288,7 @@ export function Select({
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledby}
           className="f-select__popup"
-          style={{
-            left: position.left,
-            width: position.width,
-            maxHeight: position.maxHeight,
-            top: position.top,
-            bottom: position.bottom,
-          }}
+          style={popupStyle}
           onMouseDown={(event) => event.preventDefault()}
         >
           {options.map((option, index) => (
@@ -323,7 +308,7 @@ export function Select({
                 onClick={() => choose(index)}
               >
                 <span className="f-select__option-label">{option.label}</span>
-                {option.value === currentValue && <Check size={14} aria-hidden="true" />}
+                {option.value === currentValue && <Check className="f-select__check" size={14} aria-hidden="true" />}
               </div>
             </Fragment>
           ))}

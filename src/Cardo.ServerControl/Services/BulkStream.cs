@@ -63,6 +63,7 @@ public sealed class BulkStream
     private long _inboundAllowed = InitialWindowBytes;
     private long _consumedSinceGrant;
     private long _sequence;
+    private ulong _inboundSequence;
     private int _closed;
 
     internal BulkStream(
@@ -140,6 +141,18 @@ public sealed class BulkStream
 
     /// <summary>对端授予本流可继续发送的字节数。</summary>
     public void Grant(long bytes) => _outbound.Grant(bytes);
+
+    /// <summary>校验代理数据帧序号严格连续；乱序或重放帧直接判协议错误。</summary>
+    internal bool AcceptInboundSequence(ulong sequence)
+    {
+        if (sequence != _inboundSequence)
+        {
+            return false;
+        }
+
+        _inboundSequence++;
+        return true;
+    }
 
     /// <summary>投递一帧数据；信用按消费补授，不在这里放行。</summary>
     internal void DeliverData(ReadOnlyMemory<byte> data, ulong totalHint)

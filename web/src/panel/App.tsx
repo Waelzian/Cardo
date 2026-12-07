@@ -18,7 +18,6 @@ import { ApplicationsPage } from "@/panel/pages/gateway/applications/Application
 import { CertificateBindingsPage } from "@/panel/pages/gateway/certificate-bindings/CertificateBindingsPage";
 import { ConsumersPage } from "@/panel/pages/gateway/consumers/ConsumersPage";
 import { DriftPage } from "@/panel/pages/gateway/drift/DriftPage";
-import { EnvironmentsPage } from "@/panel/pages/gateway/environments/EnvironmentsPage";
 import { GlobalPluginsPage } from "@/panel/pages/gateway/global-plugins/GlobalPluginsPage";
 import { RegistryPage } from "@/panel/pages/gateway/registry/RegistryPage";
 import { ObservabilityPage } from "@/panel/pages/gateway/observability/ObservabilityPage";
@@ -134,6 +133,12 @@ function Guard({ permission, children }: { permission: string; children: React.R
   return hasPermission(user, permission) ? children : <ForbiddenPage />;
 }
 
+/** Route guard that accepts any one of several permissions. */
+function GuardAny({ permissions, children }: { permissions: string[]; children: React.ReactNode }) {
+  const { user } = useSession();
+  return permissions.some((permission) => hasPermission(user, permission)) ? children : <ForbiddenPage />;
+}
+
 function LegacyRedirect({ from, to, keepQuery = true }: { from: string; to: string; keepQuery?: boolean }) {
   const { pathname, search } = useLocation();
   const suffix = pathname.slice(from.length);
@@ -216,6 +221,22 @@ export default function App() {
               }
             />
             <Route
+              path="/nodes/deployments"
+              element={
+                <Guard permission="apps.read">
+                  <AppDeploymentsPage />
+                </Guard>
+              }
+            />
+            <Route
+              path="/nodes/deployments/:id"
+              element={
+                <Guard permission="apps.read">
+                  <AppDeploymentDetailPage />
+                </Guard>
+              }
+            />
+            <Route
               path="/nodes/:serverId"
               element={
                 <Guard permission="servers.read">
@@ -248,34 +269,10 @@ export default function App() {
               }
             />
             <Route
-              path="/deployments"
-              element={
-                <Guard permission="apps.read">
-                  <AppDeploymentsPage />
-                </Guard>
-              }
-            />
-            <Route
-              path="/deployments/:id"
-              element={
-                <Guard permission="apps.read">
-                  <AppDeploymentDetailPage />
-                </Guard>
-              }
-            />
-            <Route
               path="/gateway/registry"
               element={
                 <Guard permission="gateway.read">
                   <RegistryPage />
-                </Guard>
-              }
-            />
-            <Route
-              path="/gateway/environments"
-              element={
-                <Guard permission="gateway.read">
-                  <EnvironmentsPage />
                 </Guard>
               }
             />
@@ -304,7 +301,7 @@ export default function App() {
               }
             />
             <Route
-              path="/gateway/certificates"
+              path="/certificates"
               element={
                 <Guard permission="certificates.read">
                   <CertificatesPage />
@@ -312,11 +309,11 @@ export default function App() {
               }
             />
             <Route
-              path="/gateway/certificate-bindings"
+              path="/certificates/bindings"
               element={
-                <Guard permission="gateway.read">
+                <GuardAny permissions={["certificates.read", "gateway.read"]}>
                   <CertificateBindingsPage />
-                </Guard>
+                </GuardAny>
               }
             />
             <Route
@@ -459,18 +456,29 @@ export default function App() {
             <Route path="/servers/*" element={<LegacyRedirect from="/servers" to="/nodes" />} />
             <Route
               path="/apps/deployments/*"
-              element={<LegacyRedirect from="/apps/deployments" to="/deployments" />}
+              element={<LegacyRedirect from="/apps/deployments" to="/nodes/deployments" />}
+            />
+            <Route
+              path="/deployments/*"
+              element={<LegacyRedirect from="/deployments" to="/nodes/deployments" />}
             />
             <Route path="/realtime" element={<Navigate to="/audit/realtime" replace />} />
             <Route path="/security-audit" element={<Navigate to="/audit" replace />} />
             <Route
-              path="/gateway/observability"
-              element={<Navigate to="/audit/observability" replace />}
+              path="/gateway/observability/*"
+              element={<LegacyRedirect from="/gateway/observability" to="/audit/observability" />}
             />
-            <Route path="/certificates" element={<Navigate to="/gateway/certificates" replace />} />
+            <Route
+              path="/gateway/certificates/*"
+              element={<LegacyRedirect from="/gateway/certificates" to="/certificates" />}
+            />
+            <Route
+              path="/gateway/certificate-bindings/*"
+              element={<LegacyRedirect from="/gateway/certificate-bindings" to="/certificates/bindings" />}
+            />
             <Route
               path="/identity/certificate-issuers"
-              element={<Navigate to="/gateway/certificates?tab=issuers" replace />}
+              element={<Navigate to="/certificates?tab=issuers" replace />}
             />
             <Route path="/platform/settings" element={<Navigate to="/settings" replace />} />
             <Route path="*" element={<NotFoundPage />} />

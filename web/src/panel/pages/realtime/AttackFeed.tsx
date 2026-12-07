@@ -1,4 +1,4 @@
-import { Ban } from "lucide-react";
+import { Ban, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { Button } from "@/shared/components/ui/Button";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatClock, reasonKey } from "./mapTheme";
@@ -8,24 +8,42 @@ export function AttackFeed({
   attacks,
   canWrite,
   onBlock,
+  collapsed = false,
+  onToggle,
 }: {
   attacks: RealtimeAttackEntry[];
   canWrite: boolean;
   onBlock: (attack: RealtimeAttackEntry) => void;
+  collapsed?: boolean;
+  onToggle?: () => void;
 }) {
   const { t, lang } = useI18n();
 
   return (
-    <aside className="rtm-feed" aria-label={t("realtime.aria.feed")}>
+    <aside className={`rtm-feed${collapsed ? " rtm-feed--collapsed" : ""}`} aria-label={t("realtime.aria.feed")}>
       <header className="rtm-feed__head">
-        <div>
+        <div className="rtm-feed__title">
           <h2>{t("realtime.feed.title")}</h2>
           <p>{t("realtime.feed.subtitle")}</p>
         </div>
-        <span className="rtm-feed__count" aria-hidden="true">{attacks.length}</span>
+        <div className="rtm-feed__tools">
+          <span className="rtm-feed__count" aria-hidden="true">{attacks.length}</span>
+          {onToggle ? (
+            <button
+              type="button"
+              className="rtm-feed__toggle"
+              aria-expanded={!collapsed}
+              aria-label={collapsed ? t("realtime.hud.expandFeed") : t("realtime.hud.collapseFeed")}
+              title={collapsed ? t("realtime.hud.expandFeed") : t("realtime.hud.collapseFeed")}
+              onClick={onToggle}
+            >
+              {collapsed ? <ChevronsRight size={14} aria-hidden="true" /> : <ChevronsLeft size={14} aria-hidden="true" />}
+            </button>
+          ) : null}
+        </div>
       </header>
 
-      {attacks.length === 0 ? (
+      {collapsed ? null : attacks.length === 0 ? (
         <p className="rtm-feed__empty">{t("realtime.feed.empty")}</p>
       ) : (
         <ol className="rtm-feed__list">

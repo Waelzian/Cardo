@@ -16,7 +16,7 @@ export function RegistryTable({ rows, onSelect }: {
   const labels = useGatewayLabels();
 
   if (rows.length === 0) {
-    return <EmptyState title={t("gateway.registry.empty")} description={t("gateway.registry.emptyHint")} />;
+    return <EmptyState title={t("gateway.registry.empty")} description={t("gateway.registry.emptyHint")} illustration="gateway" />;
   }
 
   const columns: ResourceColumn<GatewayRegistryEntry>[] = [
@@ -29,7 +29,7 @@ export function RegistryTable({ rows, onSelect }: {
           <button type="button" className="workspace-record-link" onClick={() => onSelect(entry.id)}>
             {entry.name}<ChevronRight size={16} aria-hidden="true" />
           </button>
-          <small>{entry.environmentName} · {entry.adminUrl}</small>
+          <small>{entry.hostNodeName ? `${entry.hostNodeName} · ${entry.adminUrl}` : entry.adminUrl}</small>
         </div>
       ),
     },

@@ -8,26 +8,23 @@ import {
   type ReactNode,
 } from "react";
 import { useSearchParams } from "react-router-dom";
-import { deploymentsApi, environmentsApi } from "@/panel/api";
-import type { DeploymentSummary, GatewayEnvironment } from "@/shared/api/types";
+import { deploymentsApi } from "@/panel/api";
+import type { DeploymentSummary } from "@/shared/api/types";
 
 type DeploymentScopeValue = {
-  environments: GatewayEnvironment[];
   deployments: DeploymentSummary[];
-  envId: string | null;
   depId: string | null;
   loading: boolean;
   error: unknown;
-  setEnv: (id: string) => void;
   setDep: (id: string) => void;
 };
 
 const DeploymentScopeContext = createContext<DeploymentScopeValue | null>(null);
 
 /**
- * Environment + deployment scope for every gateway page. The URL is the source
- * of truth (`?env=&dep=`), so a gateway view is always shareable and the top-bar
- * selector never invents a second, hidden scope.
+ * Gateway instance scope for every gateway page. The URL is the source of truth
+ * (`?dep=`), so a gateway view is always shareable and the top-bar selector never
+ * invents a second, hidden scope.
  */
 export function DeploymentScopeProvider({
   enabled,
@@ -38,23 +35,10 @@ export function DeploymentScopeProvider({
 }) {
   const [params, setParams] = useSearchParams();
 
-  const environments = useQuery({
-    queryKey: ["gateway-environments", "scope"],
-    queryFn: () => environmentsApi.list({ pageSize: 100 }),
-    enabled,
-    staleTime: 30_000,
-  });
-
-  const environmentList = environments.data?.items ?? [];
-  const envParam = params.get("env");
-  const envId = environmentList.some((item) => item.id === envParam)
-    ? envParam
-    : (environmentList[0]?.id ?? null);
-
   const deployments = useQuery({
-    queryKey: ["gateway-deployments", "scope", envId],
-    queryFn: () => deploymentsApi.list(envId!, { pageSize: 100 }),
-    enabled: enabled && Boolean(envId),
+    queryKey: ["gateway-deployments", "scope"],
+    queryFn: () => deploymentsApi.list({ pageSize: 100 }),
+    enabled,
     staleTime: 15_000,
   });
 
@@ -65,42 +49,33 @@ export function DeploymentScopeProvider({
     : (deploymentList[0]?.id ?? null);
 
   useEffect(() => {
-    if (!enabled || !envId) {
+    if (!enabled || !depId) {
       return;
     }
 
     const next = new URLSearchParams(params);
     let changed = false;
 
-    if (next.get("env") !== envId) {
-      next.set("env", envId);
+    if (next.get("dep") !== depId) {
+      next.set("dep", depId);
       changed = true;
     }
 
-    if (depId && next.get("dep") !== depId) {
-      next.set("dep", depId);
+    if (next.has("env")) {
+      next.delete("env");
       changed = true;
     }
 
     if (changed) {
       setParams(next, { replace: true });
     }
-  }, [depId, enabled, envId, params, setParams]);
-
-  const setEnv = useCallback(
-    (id: string) => {
-      const next = new URLSearchParams(params);
-      next.set("env", id);
-      next.delete("dep");
-      setParams(next, { replace: true });
-    },
-    [params, setParams],
-  );
+  }, [depId, enabled, params, setParams]);
 
   const setDep = useCallback(
     (id: string) => {
       const next = new URLSearchParams(params);
       next.set("dep", id);
+      next.delete("env");
       setParams(next, { replace: true });
     },
     [params, setParams],
@@ -108,27 +83,13 @@ export function DeploymentScopeProvider({
 
   const value = useMemo<DeploymentScopeValue>(
     () => ({
-      environments: environmentList,
       deployments: deploymentList,
-      envId,
       depId,
-      loading: environments.isLoading || deployments.isLoading,
-      error: environments.error ?? deployments.error,
-      setEnv,
+      loading: deployments.isLoading,
+      error: deployments.error,
       setDep,
     }),
-    [
-      deploymentList,
-      deployments.error,
-      deployments.isLoading,
-      depId,
-      envId,
-      environmentList,
-      environments.error,
-      environments.isLoading,
-      setEnv,
-      setDep,
-    ],
+    [deploymentList, deployments.error, deployments.isLoading, depId, setDep],
   );
 
   return (

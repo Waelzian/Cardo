@@ -26,7 +26,6 @@ public sealed record PlatformAlertPage(
 public sealed record GatewayObservabilityItem(
     Guid DeploymentId,
     string Name,
-    string EnvironmentName,
     string Kind,
     string HealthStatus,
     DateTimeOffset? LastHealthAt,

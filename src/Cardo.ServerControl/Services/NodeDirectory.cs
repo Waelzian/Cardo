@@ -8,9 +8,8 @@ public sealed class NodeDirectory(NodePlacementStore store) : INodeDirectory
 {
     public Task<IReadOnlyList<AppNodePlacement>> ListPlacementCandidatesAsync(
         IReadOnlyList<string> tags,
-        Guid? environmentId,
         CancellationToken cancellationToken)
-        => store.ListAsync(tags, environmentId, cancellationToken);
+        => store.ListAsync(tags, cancellationToken);
 
     public Task<AppNodePlacement?> GetNodeAsync(Guid nodeId, CancellationToken cancellationToken)
         => store.GetAsync(nodeId, cancellationToken);

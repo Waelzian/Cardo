@@ -5,6 +5,7 @@ import { clustersApi, errorMessage } from "@/panel/api";
 import type { Destination, UpstreamCluster } from "@/shared/api/types";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
 import { Pagination } from "@/shared/components/layout/Pagination";
+import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { DetailSkeleton, SummarySkeleton, TableSkeleton } from "@/shared/components/ui/Feedback";
@@ -165,9 +166,7 @@ export function UpstreamsPage() {
               </Button>
             )}
           />
-          <dl className="f-summary">
-            {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
-          </dl>
+          <Summary items={summary} name="gateway-upstreams" />
           <div className="workspace-toolbar">
             <Input type="search" value={search} placeholder={t("common.search")}
               aria-label={t("common.search")}

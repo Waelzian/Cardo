@@ -80,12 +80,12 @@ public sealed class GatewayMetricRollupStore(
             cancellationToken: cancellationToken));
     }
 
-    public async Task CleanupAsync(CancellationToken cancellationToken)
+    public async Task CleanupAsync(int retentionDays, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await connection.ExecuteAsync(new CommandDefinition(
             "DELETE FROM gateway.metric_rollups WHERE bucket_at < @cutoff",
-            new { cutoff = clock.UtcNow.AddDays(-90) },
+            new { cutoff = clock.UtcNow.AddDays(-Math.Clamp(retentionDays, 1, 3650)) },
             cancellationToken: cancellationToken));
     }
 }

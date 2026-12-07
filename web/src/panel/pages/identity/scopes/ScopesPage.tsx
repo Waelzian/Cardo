@@ -4,6 +4,7 @@ import { errorMessage, resourcesApi, scopesApi } from "@/panel/api";
 import type { ScopeInfo } from "@/shared/api/types";
 import { ResourceTable, type ResourceColumn } from "@/shared/components/layout/ResourceTable";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
+import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { EmptyState, StatusBadge, TableSkeleton } from "@/shared/components/ui/Feedback";
@@ -97,9 +98,7 @@ export function ScopesPage() {
   return (
     <div className="workspace-page">
       <WorkspaceHeading title={t("scopes.title")} description={t("scopes.subtitle")} />
-      <dl className="f-summary">
-        {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
-      </dl>
+      <Summary items={summary} name="scopes" />
       <div className="workspace-toolbar">
         <Input
           type="search"

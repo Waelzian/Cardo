@@ -9,17 +9,20 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace Cardo.Observability.GatewayMetrics;
 
 /// <summary>
 /// 每 60 秒抓取 managed 网关的 APISIX prometheus export server，按部署写入分钟 rollup。
 /// 只解析 cardo-auth 低基数计数器；外部网关与不可达网关不阻塞其他部署。
+/// 通过 PostgreSQL 会话级 advisory lock 保证多实例部署下只有一个采集者。
 /// </summary>
 public sealed class GatewayMetricCollector(
     IServiceScopeFactory scopeFactory,
     IHttpClientFactory httpClientFactory,
     GatewayMetricRollupStore store,
+    NpgsqlDataSource dataSource,
     CardoMetrics metrics,
     IClock clock,
     IOptions<GatewayMetricsOptions> options,
@@ -29,63 +32,83 @@ public sealed class GatewayMetricCollector(
 
     private readonly GatewayMetricsOptions _options = options.Value;
     private readonly ConcurrentDictionary<Guid, GatewayCounters> _lastCounters = new();
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private NpgsqlConnection? _leaderConnection;
     private DateTimeOffset _lastCleanupAt = DateTimeOffset.MinValue;
 
-    public async Task CollectOnceAsync(CancellationToken cancellationToken)
+    /// <summary>采集一轮；返回 false 表示本实例不是采集者（多实例）或功能未启用。</summary>
+    public async Task<bool> CollectOnceAsync(CancellationToken cancellationToken)
     {
         if (!_options.Enabled)
         {
-            return;
+            return false;
         }
 
-        List<GatewayTarget> targets;
-        using (var scope = scopeFactory.CreateScope())
+        // 定时器与手动 POST /collect 不能并发进入：基线的“读旧值→写新值”不是原子操作。
+        await _gate.WaitAsync(cancellationToken);
+
+        try
         {
-            var db = scope.ServiceProvider.GetRequiredService<CardoDbContext>();
-            targets = await db.GatewayDeployments
-                .AsNoTracking()
-                .Where(x => x.DeletedAt == null && x.Kind == GatewayKinds.Managed)
-                .Select(x => new GatewayTarget(x.Id, x.Name, x.AdminUrl))
-                .ToListAsync(cancellationToken);
-        }
-
-        var bucketAt = TruncateToMinute(clock.UtcNow);
-
-        await Parallel.ForEachAsync(
-            targets,
-            new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken },
-            async (target, token) =>
+            if (!await EnsureLeadershipAsync(cancellationToken))
             {
+                return false;
+            }
+
+            List<GatewayTarget> targets;
+            using (var scope = scopeFactory.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<CardoDbContext>();
+                targets = await db.GatewayDeployments
+                    .AsNoTracking()
+                    .Where(x => x.DeletedAt == null && x.Kind == GatewayKinds.Managed)
+                    .Select(x => new GatewayTarget(x.Id, x.Name, x.AdminUrl))
+                    .ToListAsync(cancellationToken);
+            }
+
+            var bucketAt = TruncateToMinute(clock.UtcNow);
+
+            await Parallel.ForEachAsync(
+                targets,
+                new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken },
+                async (target, token) =>
+                {
+                    try
+                    {
+                        await CollectTargetAsync(target, bucketAt, token);
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogWarning(ex, "抓取网关指标失败：{DeploymentId}", target.Id);
+                        metrics.Increment(
+                            "cardo_gateway_metric_scrapes_total",
+                            "Gateway metric scrapes",
+                            ("result", "error"));
+                    }
+                });
+
+            if (clock.UtcNow - _lastCleanupAt >= CleanupInterval)
+            {
+                _lastCleanupAt = clock.UtcNow;
+
                 try
                 {
-                    await CollectTargetAsync(target, bucketAt, token);
-                }
-                catch (OperationCanceledException) when (token.IsCancellationRequested)
-                {
-                    throw;
+                    await store.CleanupAsync(_options.RetentionDays, cancellationToken);
                 }
                 catch (Exception ex)
                 {
-                    logger.LogWarning(ex, "抓取网关指标失败：{DeploymentId}", target.Id);
-                    metrics.Increment(
-                        "cardo_gateway_metric_scrapes_total",
-                        "Gateway metric scrapes",
-                        ("result", "error"));
+                    logger.LogWarning(ex, "清理网关指标 rollup 失败。");
                 }
-            });
+            }
 
-        if (clock.UtcNow - _lastCleanupAt >= CleanupInterval)
+            return true;
+        }
+        finally
         {
-            _lastCleanupAt = clock.UtcNow;
-
-            try
-            {
-                await store.CleanupAsync(cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "清理网关指标 rollup 失败。");
-            }
+            _gate.Release();
         }
     }
 
@@ -114,6 +137,64 @@ public sealed class GatewayMetricCollector(
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+
+    public override void Dispose()
+    {
+        _gate.Dispose();
+        _leaderConnection?.Dispose();
+        _leaderConnection = null;
+        base.Dispose();
+    }
+
+    /// <summary>
+    /// 会话级 advisory lock 由专用连接持有；连接断开即释放，其他实例下一轮可接管。
+    /// </summary>
+    private async Task<bool> EnsureLeadershipAsync(CancellationToken cancellationToken)
+    {
+        if (_leaderConnection is { } existing)
+        {
+            try
+            {
+                await using var probe = new NpgsqlCommand("SELECT 1", existing);
+                await probe.ExecuteScalarAsync(cancellationToken);
+                return true;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "网关指标采集领导连接失效，尝试重新获取。");
+                existing.Dispose();
+                _leaderConnection = null;
+            }
+        }
+
+        try
+        {
+            var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+            await using var command = new NpgsqlCommand(
+                "SELECT pg_try_advisory_lock(hashtext('cardo.gateway.metric_collector'))",
+                connection);
+
+            var acquired = (bool)(await command.ExecuteScalarAsync(cancellationToken) ?? false);
+
+            if (!acquired)
+            {
+                await connection.DisposeAsync();
+                return false;
+            }
+
+            _leaderConnection = connection;
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "获取网关指标采集领导锁失败，本轮跳过。");
+            return false;
+        }
     }
 
     private async Task CollectTargetAsync(
@@ -164,10 +245,31 @@ public sealed class GatewayMetricCollector(
                 return;
             }
 
-            var counters = PrometheusGatewayParser.Parse(body);
-            var delta = ComputeDelta(target.Id, counters);
+            // 空响应/HTML 错误页不能当真实计数器：否则基线被归零，下一次成功抓取
+            // 会把全部累计值当成单轮增量，产生巨幅尖峰和误告警。
+            if (!PrometheusGatewayParser.TryParse(body, out var counters))
+            {
+                await store.AddAsync(
+                    target.Id,
+                    bucketAt,
+                    GatewayMetricDelta.Zero,
+                    false,
+                    "invalid_body",
+                    cancellationToken);
+                metrics.Increment(
+                    "cardo_gateway_metric_scrapes_total",
+                    "Gateway metric scrapes",
+                    ("result", "error"));
+                return;
+            }
+
+            var hasPrevious = _lastCounters.TryGetValue(target.Id, out var previous);
+            var delta = hasPrevious ? ComputeDelta(previous!, counters) : GatewayMetricDelta.Zero;
 
             await store.AddAsync(target.Id, bucketAt, delta, true, null, cancellationToken);
+
+            // 基线只在落库成功后推进；写入失败时保留旧基线，下一轮增量不会丢失。
+            _lastCounters[target.Id] = counters;
             metrics.Increment(
                 "cardo_gateway_metric_scrapes_total",
                 "Gateway metric scrapes",
@@ -203,16 +305,8 @@ public sealed class GatewayMetricCollector(
         }
     }
 
-    private GatewayMetricDelta ComputeDelta(Guid deploymentId, GatewayCounters current)
+    private static GatewayMetricDelta ComputeDelta(GatewayCounters previous, GatewayCounters current)
     {
-        if (!_lastCounters.TryGetValue(deploymentId, out var previous))
-        {
-            _lastCounters[deploymentId] = current;
-            return GatewayMetricDelta.Zero;
-        }
-
-        _lastCounters[deploymentId] = current;
-
         var reasons = new Dictionary<string, long>(StringComparer.Ordinal);
 
         foreach (var (reason, value) in current.Reasons)

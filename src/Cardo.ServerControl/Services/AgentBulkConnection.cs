@@ -123,6 +123,12 @@ public sealed class AgentBulkConnection(Guid serverId, int outboundCapacity)
             case BulkFrame.Types.Kind.Credit:
                 if (_streams.TryGetValue(frame.StreamId, out var credited))
                 {
+                    if (credited.StreamType != frame.StreamType)
+                    {
+                        FailProtocol(frame.StreamId, "信用帧的数据流类型与注册类型不一致。");
+                        break;
+                    }
+
                     credited.Grant((long)frame.CreditBytes);
                 }
 
@@ -131,6 +137,18 @@ public sealed class AgentBulkConnection(Guid serverId, int outboundCapacity)
             case BulkFrame.Types.Kind.Data:
                 if (_streams.TryGetValue(frame.StreamId, out var receiving))
                 {
+                    if (receiving.StreamType != frame.StreamType)
+                    {
+                        FailProtocol(frame.StreamId, "数据帧的数据流类型与注册类型不一致。");
+                        break;
+                    }
+
+                    if (!receiving.AcceptInboundSequence(frame.Seq))
+                    {
+                        FailProtocol(frame.StreamId, "代理数据帧序号不连续。");
+                        break;
+                    }
+
                     receiving.DeliverData(frame.Payload.Memory, frame.TotalBytes);
                 }
 
@@ -139,6 +157,12 @@ public sealed class AgentBulkConnection(Guid serverId, int outboundCapacity)
             case BulkFrame.Types.Kind.End:
                 if (_streams.TryGetValue(frame.StreamId, out var ending))
                 {
+                    if (ending.StreamType != frame.StreamType)
+                    {
+                        FailProtocol(frame.StreamId, "结束帧的数据流类型与注册类型不一致。");
+                        break;
+                    }
+
                     ending.DeliverEnd(frame.Sha256, frame.TotalBytes);
                     RemoveStream(frame.StreamId);
                 }
@@ -148,6 +172,12 @@ public sealed class AgentBulkConnection(Guid serverId, int outboundCapacity)
             case BulkFrame.Types.Kind.Error:
                 if (_streams.TryGetValue(frame.StreamId, out var failed))
                 {
+                    if (failed.StreamType != frame.StreamType)
+                    {
+                        FailProtocol(frame.StreamId, "错误帧的数据流类型与注册类型不一致。");
+                        break;
+                    }
+
                     failed.DeliverError(frame.ErrorCode, frame.ErrorMessage);
                     RemoveStream(frame.StreamId);
                 }
@@ -158,9 +188,31 @@ public sealed class AgentBulkConnection(Guid serverId, int outboundCapacity)
         return ValueTask.CompletedTask;
     }
 
+    private void FailProtocol(string streamId, string message)
+    {
+        if (_streams.TryGetValue(streamId, out var stream))
+        {
+            stream.DeliverError("agent_protocol_error", message);
+            RemoveStream(streamId);
+        }
+    }
+
     /// <summary>投递控制流上与某条 bulk 流关联的消息（如终端关闭）。</summary>
     public bool DeliverControl(string streamId, AgentMessage message)
         => _streams.TryGetValue(streamId, out var stream) && stream.DeliverControl(message);
+
+    /// <summary>用控制流上的结构化错误立即终止对应的 bulk 流，避免调用方等到空闲超时。</summary>
+    public bool FailStream(string streamId, string code, string message)
+    {
+        if (!_streams.TryGetValue(streamId, out var stream))
+        {
+            return false;
+        }
+
+        stream.DeliverError(code, message);
+        RemoveStream(streamId);
+        return true;
+    }
 
     public void FailAll(Exception error)
     {

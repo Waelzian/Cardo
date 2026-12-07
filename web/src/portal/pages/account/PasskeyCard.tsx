@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { accountApi, errorMessage } from "@/portal/api";
 import type { AccountSecurity, PasskeyInfo } from "@/shared/api/types";
+import { WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { StatusBadge } from "@/shared/components/ui/Feedback";
@@ -71,17 +72,15 @@ export function PasskeyCard({ security, onChanged }: Props) {
   const supported = isPasskeySupported() && security.passkeyEnabled;
 
   return (
-    <section className="f-workspace-section">
-      <header className="account-section-head">
-        <div>
-          <h2>{t("account.passkeys")}</h2>
-          <p>{t("account.mfaSubtitle")}</p>
-        </div>
+    <WorkspaceSection
+      title={t("account.passkeys")}
+      description={t("account.mfaSubtitle")}
+      actions={(
         <StatusBadge tone={security.passkeys.length > 0 ? "success" : "neutral"}>
           {security.passkeys.length}
         </StatusBadge>
-      </header>
-
+      )}
+    >
       <div className="account-section-body">
         {recoveryCodes ? (
           <div className="f-stack">
@@ -182,6 +181,6 @@ export function PasskeyCard({ security, onChanged }: Props) {
           onClose={() => setRemoveTarget(null)}
         />
       ) : null}
-    </section>
+    </WorkspaceSection>
   );
 }

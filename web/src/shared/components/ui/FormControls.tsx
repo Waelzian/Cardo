@@ -1,5 +1,6 @@
 import { cloneElement } from "react";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
+import { useI18n } from "@/shared/i18n/I18nProvider";
 import { Select } from "./SelectControl";
 import "./FocusControls.css";
 
@@ -46,8 +47,14 @@ export type FormFieldProps = {
   children: ReactElement<FieldChildProps>;
 };
 
+/** 必填用文字说明而不是星号；控件自身带 required，标记对读屏隐藏以免重复。 */
+function RequiredMark({ label }: { label: string }) {
+  return <span className="f-field__required" aria-hidden="true">{label}</span>;
+}
+
 /** Wrap one direct control. The field owns its id and preserves existing description references. */
 export function FormField({ id, label, hint, error, required, className, children }: FormFieldProps) {
+  const { t } = useI18n();
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const descriptionIds = new Set(children.props["aria-describedby"]?.match(/\S+/g));
@@ -65,7 +72,7 @@ export function FormField({ id, label, hint, error, required, className, childre
     || children.props.type === "checkbox" || children.props.type === "radio";
   const fieldLabel = (
     <label className="f-field__label" htmlFor={id}>
-      {label}{isRequired && <span className="f-field__required" aria-hidden="true"> *</span>}
+      {label}{isRequired && <RequiredMark label={t("common.required")} />}
     </label>
   );
 
@@ -120,6 +127,7 @@ export function FieldFrame({
   className?: string;
   children: ReactNode;
 }) {
+  const { t } = useI18n();
   const controlId = htmlFor ?? id;
   const hintId = hint && controlId ? `${controlId}-hint` : undefined;
   const errorId = error && controlId ? `${controlId}-error` : undefined;
@@ -131,7 +139,7 @@ export function FieldFrame({
           ? <label className="f-field__label" htmlFor={controlId}>{label}</label>
           : <span className="f-field__label">{label}</span>}
         {labelCode && <code className="f-field__code">{labelCode}</code>}
-        {required && <span className="f-field__required" aria-hidden="true"> *</span>}
+        {required && <RequiredMark label={t("common.required")} />}
         {trailing && <span className="f-field__trailing">{trailing}</span>}
       </div>
       {children}

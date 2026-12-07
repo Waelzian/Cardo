@@ -82,7 +82,7 @@ export function UserSessionsDialog({ userId, userName, canRevoke, onClose }: Pro
         <ResourceTable caption={t("users.sessionsTitle")} rows={sessions.data} columns={columns}
           rowKey={(session) => session.id} />
       ) : (
-        <EmptyState title={t("common.noResults")} />
+        <EmptyState title={t("common.noResults")} plain />
       )}
     </Modal>
   );

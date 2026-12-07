@@ -18,11 +18,61 @@ public sealed class AppPlan
 
     public string Action { get; set; } = "apply";
 
+    /// <summary>运行时：container 或 process；决定 agent 选择哪个执行器。</summary>
+    public string Runtime { get; set; } = "container";
+
     public string Network { get; set; } = string.Empty;
 
     public List<AppPlanContainer> Containers { get; set; } = [];
 
+    public List<AppPlanProcess> Processes { get; set; } = [];
+
     public AppPlanHooks Hooks { get; set; } = new();
+}
+
+/// <summary>原生程序运行计划：制品、启动命令、工作目录与守护信息。</summary>
+public sealed class AppPlanProcess
+{
+    public string Name { get; set; } = string.Empty;
+
+    public string Alias { get; set; } = string.Empty;
+
+    /// <summary>systemd unit 名或 Windows 服务名。</summary>
+    public string Unit { get; set; } = string.Empty;
+
+    public string? ArtifactUrl { get; set; }
+
+    public string? Sha256 { get; set; }
+
+    public string Command { get; set; } = string.Empty;
+
+    public List<string> Args { get; set; } = [];
+
+    public string? WorkingDir { get; set; }
+
+    public string? User { get; set; }
+
+    public Dictionary<string, string> Env { get; set; } = new(StringComparer.Ordinal);
+
+    public List<AppPlanPort> Ports { get; set; } = [];
+
+    public List<AppPlanProcessFile> Files { get; set; } = [];
+
+    public string RestartPolicy { get; set; } = "always";
+
+    public AppPlanHealthCheck? HealthCheck { get; set; }
+
+    public Dictionary<string, string> Labels { get; set; } = new(StringComparer.Ordinal);
+}
+
+public sealed class AppPlanProcessFile
+{
+    public string Path { get; set; } = string.Empty;
+
+    public string Content { get; set; } = string.Empty;
+
+    /// <summary>八进制权限。</summary>
+    public int Mode { get; set; } = 0x1A4;
 }
 
 public sealed class AppPlanContainer
@@ -139,6 +189,7 @@ public static class AppPlanBuilder
             DeploymentId = deploymentId,
             RevisionId = revisionId,
             RevisionNumber = revisionNumber,
+            Runtime = manifest.Spec.Runtime,
             Network = $"cardo-app-{shortId}",
             Hooks = new AppPlanHooks
             {
@@ -221,6 +272,67 @@ public static class AppPlanBuilder
             plan.Containers.Add(planContainer);
         }
 
+        foreach (var process in manifest.Spec.Processes)
+        {
+            var unit = $"cardo-app-{shortId}-{process.Name}";
+            var assigned = ports
+                .Where(x => string.Equals(x.ContainerName, process.Name, StringComparison.Ordinal))
+                .ToList();
+
+            plan.Processes.Add(new AppPlanProcess
+            {
+                Name = unit,
+                Alias = process.Name,
+                Unit = unit,
+                ArtifactUrl = process.ArtifactUrl,
+                Sha256 = process.Sha256,
+                Command = process.Command,
+                Args = [.. process.Args],
+                WorkingDir = process.WorkingDir,
+                User = process.User,
+                Env = process.Env.ToDictionary(
+                    x => x.Name,
+                    x => x.Value ?? string.Empty,
+                    StringComparer.Ordinal),
+                Ports = assigned
+                    .Select(x => new AppPlanPort
+                    {
+                        Name = x.PortName,
+                        ContainerPort = x.ContainerPort,
+                        HostPort = x.HostPort,
+                        Protocol = x.Protocol,
+                    })
+                    .ToList(),
+                Files = process.Files
+                    .Select(x => new AppPlanProcessFile
+                    {
+                        Path = x.Path,
+                        Content = x.Content,
+                        Mode = x.Mode,
+                    })
+                    .ToList(),
+                RestartPolicy = process.RestartPolicy,
+                HealthCheck = process.HealthCheck is null
+                    ? null
+                    : new AppPlanHealthCheck
+                    {
+                        Command = [.. process.HealthCheck.Command],
+                        IntervalSeconds = process.HealthCheck.IntervalSeconds,
+                        TimeoutSeconds = process.HealthCheck.TimeoutSeconds,
+                        Retries = process.HealthCheck.Retries,
+                        StartPeriodSeconds = process.HealthCheck.StartPeriodSeconds,
+                    },
+                Labels = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["cardo.app.deployment"] = deploymentId.ToString(),
+                    ["cardo.app.revision"] = revisionId.ToString(),
+                    ["cardo.app.revision_number"] = revisionNumber.ToString(),
+                    ["cardo.app.package"] = packageSlug,
+                    ["cardo.app.process"] = process.Name,
+                },
+            });
+        }
+
         return plan;
     }
 
@@ -239,7 +351,8 @@ public static class AppPlanRenderer
     public static string Render(
         string planTemplateJson,
         IReadOnlyDictionary<string, string> config,
-        IReadOnlyDictionary<string, string> secrets)
+        IReadOnlyDictionary<string, string> secrets,
+        Func<string, string>? artifactUrlSigner = null)
     {
         var plan = System.Text.Json.JsonSerializer.Deserialize<AppPlan>(
                        planTemplateJson, AppPackageManifestParser.JsonOptions)
@@ -268,11 +381,48 @@ public static class AppPlanRenderer
             }
         }
 
+        foreach (var process in plan.Processes)
+        {
+            process.Command = Replace(process.Command, config, secrets);
+            process.Args = process.Args.Select(x => Replace(x, config, secrets)).ToList();
+            process.Env = process.Env.ToDictionary(
+                x => x.Key,
+                x => Replace(x.Value, config, secrets),
+                StringComparer.Ordinal);
+            process.WorkingDir = ReplaceOptional(process.WorkingDir, config, secrets);
+            process.User = ReplaceOptional(process.User, config, secrets);
+            process.Files = process.Files
+                .Select(x => new AppPlanProcessFile
+                {
+                    Path = x.Path,
+                    Content = Replace(x.Content, config, secrets),
+                    Mode = x.Mode,
+                })
+                .ToList();
+
+            if (process.ArtifactUrl is { } artifactUrl)
+            {
+                var rendered = Replace(artifactUrl, config, secrets);
+                process.ArtifactUrl = artifactUrlSigner?.Invoke(rendered) ?? rendered;
+            }
+
+            if (process.HealthCheck is { } health)
+            {
+                health.Command = health.Command.Select(x => Replace(x, config, secrets)).ToList();
+            }
+        }
+
         plan.Hooks.PostStart = plan.Hooks.PostStart.Select(x => Replace(x, config, secrets)).ToList();
         plan.Hooks.PreStop = plan.Hooks.PreStop.Select(x => Replace(x, config, secrets)).ToList();
 
         return System.Text.Json.JsonSerializer.Serialize(plan, AppPackageManifestParser.JsonOptions);
     }
+
+    private static string? ReplaceOptional(
+        string? value,
+        IReadOnlyDictionary<string, string> config,
+        IReadOnlyDictionary<string, string> secrets)
+        => value is null ? null : Replace(value, config, secrets);
 
     private static string Replace(
         string value,

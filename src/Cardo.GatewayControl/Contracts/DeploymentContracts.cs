@@ -7,8 +7,8 @@ public sealed record CredentialSummary(
 
 public sealed record DeploymentSummary(
     Guid Id,
-    Guid EnvironmentId,
-    string EnvironmentName,
+    Guid? HostNodeId,
+    string? HostNodeName,
     string Name,
     string AdminUrl,
     string? DataPlaneUrl,
@@ -67,7 +67,8 @@ public sealed record CreateDeploymentRequest(
     string? CardoAuthVersion = null,
     string? RegionLabel = null,
     double? Longitude = null,
-    double? Latitude = null);
+    double? Latitude = null,
+    Guid? HostNodeId = null);
 
 public sealed record UpdateDeploymentRequest(
     string Name,
@@ -79,7 +80,11 @@ public sealed record UpdateDeploymentRequest(
     double? Longitude,
     double? Latitude,
     bool? AutoReconcileEnabled = null,
-    int? AutoReconcileCooldownMinutes = null);
+    int? AutoReconcileCooldownMinutes = null,
+    // 关联宿主节点；省略表示保持不变。
+    Guid? HostNodeId = null,
+    // 显式解绑宿主节点；为 true 时忽略 HostNodeId。
+    bool ClearHostNode = false);
 
 public sealed record UpdateCredentialsRequest(
     string AdminKey,

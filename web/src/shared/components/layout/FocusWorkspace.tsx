@@ -18,16 +18,23 @@ export function WorkspaceHeading({ title, description, status, actions }: {
   );
 }
 
-export function WorkspaceSection({ title, description, children }: {
+export function WorkspaceSection({ title, description, actions, className, children }: {
   title: string;
   description?: ReactNode;
+  /** 放在分区标题同一行右侧的操作。 */
+  actions?: ReactNode;
+  className?: string;
   children: ReactNode;
 }) {
   const id = useId();
+  const heading = <h2 id={id}>{title}</h2>;
+
   return (
-    <section className="f-workspace-section" aria-labelledby={id}>
-      <h2 id={id}>{title}</h2>
-      {description && <p>{description}</p>}
+    <section className={className ? `f-workspace-section ${className}` : "f-workspace-section"} aria-labelledby={id}>
+      {actions
+        ? <div className="f-workspace-section__head">{heading}<div className="f-workspace-actions">{actions}</div></div>
+        : heading}
+      {description && <p className="f-workspace-section__description">{description}</p>}
       {children}
     </section>
   );

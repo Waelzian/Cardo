@@ -9,17 +9,19 @@ import { DeploymentScopeSelect } from "./DeploymentScopeSelect";
 import "./TopBar.css";
 
 const scopePaths = new Set([
-  "/gateway/environments",
   "/gateway/applications",
   "/gateway/routes",
   "/gateway/upstreams",
-  "/gateway/certificate-bindings",
   "/gateway/consumers",
   "/gateway/global-plugins",
   "/gateway/plugin-packs",
   "/gateway/native-resources",
   "/gateway/releases",
   "/gateway/drift",
+]);
+
+const scopedPaths = new Set([
+  "/certificates/bindings",
 ]);
 
 export function TopBar() {
@@ -35,30 +37,34 @@ export function TopBar() {
   return (
     <>
       <nav className="shell-crumb" aria-label={t("nav.breadcrumb")}>
-        {module ? (
-          module.id === "overview" ? (
-            <span aria-current="page">{t(module.labelKey)}</span>
+        {/* key 绑定路径：换页时面包屑交叉淡入，而不是硬切。 */}
+        <span className="shell-crumb__trail m-enter" key={pathname}>
+          {module ? (
+            module.groups.length === 0 ? (
+              <span aria-current="page">{t(module.labelKey)}</span>
+            ) : (
+              <>
+                <Link to={moduleHome(module, can)}>{t(module.labelKey)}</Link>
+                {group?.labelKey ? (
+                  <>
+                    <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
+                    <span>{t(group.labelKey)}</span>
+                  </>
+                ) : null}
+                <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
+                <span aria-current="page">{t(item?.labelKey ?? module.labelKey)}</span>
+              </>
+            )
+          ) : settingsActive ? (
+            <span aria-current="page">{t(settingsItem.labelKey)}</span>
           ) : (
-            <>
-              <Link to={moduleHome(module, can)}>{t(module.labelKey)}</Link>
-              {group?.labelKey ? (
-                <>
-                  <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
-                  <span>{t(group.labelKey)}</span>
-                </>
-              ) : null}
-              <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
-              <span aria-current="page">{t(item?.labelKey ?? module.labelKey)}</span>
-            </>
-          )
-        ) : settingsActive ? (
-          <span aria-current="page">{t(settingsItem.labelKey)}</span>
-        ) : (
-          <span aria-current="page">{t("notFound.title")}</span>
-        )}
+            <span aria-current="page">{t("notFound.title")}</span>
+          )}
+        </span>
       </nav>
 
-      {module?.id === "gateway" && scopePaths.has(pathname) ? (
+      {(module?.id === "gateway" && scopePaths.has(pathname))
+        || scopedPaths.has(pathname) ? (
         <div className="shell-toolbar-context"><DeploymentScopeSelect /></div>
       ) : null}
 

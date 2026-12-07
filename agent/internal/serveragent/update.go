@@ -124,8 +124,9 @@ func (s *controlSession) handleAgentUpdate(update *agentv1.AgentUpdate) {
 		s.state.finishUpdate()
 	}
 
-	if update.Version == "" || update.Sha256 == "" || update.DownloadUrl == "" || update.Manifest == "" {
-		fail("invalid_request", "更新消息缺少版本、哈希、地址或清单")
+	if update.Version == "" || update.Sha256 == "" || update.DownloadUrl == "" ||
+		update.DownloadToken == "" || update.Manifest == "" {
+		fail("invalid_request", "更新消息缺少版本、哈希、地址、令牌或清单")
 		return
 	}
 
@@ -171,7 +172,7 @@ func (s *controlSession) handleAgentUpdate(update *agentv1.AgentUpdate) {
 
 	exe, _ = filepath.Abs(exe)
 	newPath := exe + ".new"
-	if err := downloadUpdate(update.DownloadUrl, newPath, update.Sha256, update.Size); err != nil {
+	if err := downloadUpdate(update.DownloadUrl, update.DownloadToken, newPath, update.Sha256, update.Size); err != nil {
 		_ = os.Remove(newPath)
 		fail("download_failed", err.Error())
 		return
@@ -245,9 +246,20 @@ func (s *controlSession) handleAgentUpdate(update *agentv1.AgentUpdate) {
 	os.Exit(0)
 }
 
-func downloadUpdate(url, target, expectedSha string, expectedSize int64) error {
+func downloadUpdate(url, token, target, expectedSha string, expectedSize int64) error {
 	client := &http.Client{Timeout: 5 * time.Minute}
-	response, err := client.Get(url)
+
+	request, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return fmt.Errorf("更新下载地址不合法: %w", err)
+	}
+
+	// 新协议把令牌放在请求头，避免完整下载地址进入反向代理访问日志。
+	if token != "" {
+		request.Header.Set("Authorization", "Bearer "+token)
+	}
+
+	response, err := client.Do(request)
 	if err != nil {
 		return fmt.Errorf("下载更新包失败: %w", err)
 	}

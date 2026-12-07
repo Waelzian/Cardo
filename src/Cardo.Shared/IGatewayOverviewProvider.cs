@@ -4,14 +4,12 @@ namespace Cardo.Shared;
 public sealed record GatewayDeploymentOverview(
     Guid Id,
     string Name,
-    string EnvironmentName,
     string HealthStatus,
     string? AppliedReleaseStatus,
     long? AppliedVersion,
     bool DriftOpen);
 
 public sealed record GatewayOverview(
-    int Environments,
     int Deployments,
     int Healthy,
     int Unreachable,

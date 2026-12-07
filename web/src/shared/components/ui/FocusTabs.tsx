@@ -1,4 +1,5 @@
 import { useRef, type KeyboardEvent } from "react";
+import { useSlidingIndicator } from "@/shared/hooks/useSlidingIndicator";
 import "./FocusControls.css";
 
 export type FocusTabItem<T extends string> = {
@@ -6,6 +7,9 @@ export type FocusTabItem<T extends string> = {
   label: string;
   count?: number;
 };
+
+/** 下划线两端各留的空隙，与页签内边距一致。 */
+const INDICATOR_INSET = 8;
 
 /** Roving-tabindex tab list in the focus world. Panels stay page-owned. */
 export function FocusTabs<T extends string>({ items, value, onChange, ariaLabel }: {
@@ -15,6 +19,8 @@ export function FocusTabs<T extends string>({ items, value, onChange, ariaLabel 
   ariaLabel?: string;
 }) {
   const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const list = useRef<HTMLDivElement>(null);
+  const indicator = useSlidingIndicator(list, `[data-tab="${value}"]`, [items, value], { inset: INDICATOR_INSET });
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const index = items.findIndex((item) => item.key === value);
@@ -36,10 +42,11 @@ export function FocusTabs<T extends string>({ items, value, onChange, ariaLabel 
   }
 
   return (
-    <div className="f-tabs" role="tablist" aria-label={ariaLabel} onKeyDown={onKeyDown}>
+    <div className="f-tabs" role="tablist" aria-label={ariaLabel} onKeyDown={onKeyDown} ref={list}>
       {items.map((item) => (
         <button
           key={item.key}
+          data-tab={item.key}
           ref={(node) => {
             if (node) buttons.current.set(item.key, node);
             else buttons.current.delete(item.key);
@@ -54,6 +61,7 @@ export function FocusTabs<T extends string>({ items, value, onChange, ariaLabel 
           {item.count !== undefined && <span className="f-tabs__count">{item.count}</span>}
         </button>
       ))}
+      {indicator ? <span className="f-tabs__indicator" aria-hidden="true" style={indicator.underline} /> : null}
     </div>
   );
 }

@@ -21,10 +21,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	agentclient "cardo-agent/internal/client"
 	"cardo-agent/internal/config"
 	"cardo-agent/internal/dockerapi"
 	agentv1 "cardo-agent/internal/proto/agentv1"
-	"cardo-agent/internal/serveragent/appdeploy"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
@@ -45,10 +45,10 @@ type Runner struct {
 	telemetryMu        sync.Mutex
 	telemetryLastError string
 
-	dockerMu   sync.Mutex
-	docker     *dockerapi.Client
-	appDeploy  *appdeploy.Executor
-	dockerInit bool
+	dockerMu       sync.Mutex
+	docker         *dockerapi.Client
+	artifactMu     sync.Mutex
+	artifactClient *agentclient.Client
 }
 
 func New(cfg *config.Config, dataDir string) *Runner {

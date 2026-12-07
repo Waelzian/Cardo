@@ -39,8 +39,8 @@ export function BatchCommandDialog({ serverIds, tag, onClose, onCreated }: Props
       target: target.trim() || "host",
       reason: reason.trim() || null,
       selector: mode === "selected"
-        ? { serverIds, tag: null, environmentId: null }
-        : { serverIds: null, tag, environmentId: null },
+        ? { serverIds, tag: null }
+        : { serverIds: null, tag },
     };
 
     setBusy(true);

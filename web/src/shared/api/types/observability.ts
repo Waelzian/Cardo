@@ -75,7 +75,6 @@ export interface PlatformAlertPage {
 export interface GatewayObservabilityItem {
   deploymentId: string;
   name: string;
-  environmentName: string;
   kind: string;
   healthStatus: string;
   lastHealthAt: string | null;

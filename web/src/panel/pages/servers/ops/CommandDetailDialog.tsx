@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { errorMessage, serversApi } from "@/panel/api";
 import { Button } from "@/shared/components/ui/Button";
 import { FormSkeleton } from "@/shared/components/ui/Feedback";
+import { LoadError } from "@/shared/components/ui/LoadError";
 import { Modal } from "@/shared/components/ui/Modal";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatDateTime } from "@/shared/lib/format";
@@ -33,12 +34,14 @@ export function CommandDetailDialog({ serverId, commandId, onClose }: {
       {command.isLoading ? (
         <FormSkeleton label={t("common.loading")} fields={3} columns={1} />
       ) : command.isError || !row ? (
-        <div className="f-load-error" role="alert">
-          <p>{errorMessage(command.error)}</p>
-        </div>
+        <LoadError
+          title={t("common.loadFailed")}
+          message={errorMessage(command.error)}
+          onRetry={() => { void command.refetch(); }}
+        />
       ) : (
         <div className="servers-command-detail">
-          <dl className="servers-command-meta">
+          <dl className="f-meta">
             <div><dt>{t("servers.ops.action")}</dt><dd>{t(actionKey(row.action))}</dd></div>
             <div><dt>{t("servers.ops.target")}</dt><dd className="servers-mono">{row.target}</dd></div>
             <div><dt>{t("servers.ops.status")}</dt><dd><CommandStatusBadge status={row.status} /></dd></div>

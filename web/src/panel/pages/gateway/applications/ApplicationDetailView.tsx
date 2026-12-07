@@ -1,6 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import type { GatewayApplication } from "@/shared/api/types";
-import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
+import { WorkspaceHeading, WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
 import { StatusBadge } from "@/shared/components/ui/Feedback";
 import { useI18n } from "@/shared/i18n/I18nProvider";
@@ -63,15 +63,14 @@ export function ApplicationDetailView({ application, canWrite, onBack, onEdit, o
         </div>
       </dl>
 
-      <section className="workspace-subsection" aria-labelledby="application-routes">
-        <h2 id="application-routes">{t("gateway.applications.routesHint")}</h2>
+      <WorkspaceSection title={t("gateway.applications.routesHint")}>
         <ul className="workspace-list">
           <li>
             <span>{t("gateway.routes.title")}</span>
             <b>{application.routeCount}</b>
           </li>
         </ul>
-      </section>
+      </WorkspaceSection>
     </article>
   );
 }

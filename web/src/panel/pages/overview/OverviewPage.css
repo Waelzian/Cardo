@@ -4,15 +4,131 @@
   font-size: var(--c-text-base);
 }
 
-.overview-workspace .f-workspace-heading { margin-block: 0 var(--c-space-5); }
 .overview-workspace .f-workspace-heading a { text-decoration: none; }
-.overview-workspace .f-workspace-section { padding-block: 28px; }
 
+/* 态势卡：画布上的四块信号牌，按 24ms 错帧进场。
+   左缘信号条自上而下渐弱，左上角带一圈同色微光，悬停时整牌抬起。 */
+.overview-situation {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--c-space-4);
+  margin-block-end: var(--c-rhythm-section);
+}
+
+/* 拓扑区直接落在画布上，靠内容板自身分隔，不包成板。 */
+.overview-topology-section {
+  margin-block-start: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+}
+.overview-topology-section > .overview-topology { margin-block-start: var(--c-space-4); }
+
+.overview-situation__card {
+  --c-signal: var(--c-border-strong);
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--c-space-1);
+  padding: var(--c-space-4) var(--c-space-5);
+  border: 1px solid var(--c-border);
+  border-inline-start: 3px solid transparent;
+  border-radius: var(--c-radius-panel);
+  background:
+    radial-gradient(130% 110% at 0% 0%, color-mix(in srgb, var(--c-signal) 10%, transparent), transparent 58%) padding-box,
+    linear-gradient(var(--c-surface), var(--c-surface)) padding-box,
+    linear-gradient(180deg, var(--c-signal), color-mix(in srgb, var(--c-signal) 22%, transparent)) border-box;
+  box-shadow: var(--c-shadow-card), var(--c-edge-light);
+  color: var(--c-ink);
+  text-decoration: none;
+  transition:
+    transform var(--c-duration-fast) var(--c-ease),
+    box-shadow var(--c-duration) var(--c-ease);
+}
+
+.overview-situation__card[data-tone="ok"] { --c-signal: var(--c-ok-dot); }
+.overview-situation__card[data-tone="warn"] { --c-signal: var(--c-warn-dot); }
+.overview-situation__card[data-tone="danger"] { --c-signal: var(--c-err-dot); }
+
+a.overview-situation__card:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--c-shadow-raise), var(--c-edge-light);
+}
+
+a.overview-situation__card:active {
+  transform: translateY(0);
+  transition-duration: var(--c-duration-instant);
+}
+
+.overview-situation__label {
+  padding-inline-end: var(--c-space-6);
+  color: var(--c-muted);
+  font-size: var(--c-text-xs);
+  font-weight: var(--c-weight-medium);
+  letter-spacing: 0.02em;
+}
+
+.overview-situation__value {
+  font-size: var(--c-text-2xl);
+  font-weight: var(--c-weight-strong);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--c-tracking-heading);
+  line-height: var(--c-leading-tight);
+}
+
+.overview-situation__hint {
+  color: var(--c-muted);
+  font-size: var(--c-text-xs);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* 右上角跳转箭头：悬停时点亮并向右上挪一格。 */
+.overview-situation__arrow {
+  position: absolute;
+  inset-block-start: var(--c-space-3);
+  inset-inline-end: var(--c-space-3);
+  color: var(--c-muted);
+  transition:
+    color var(--c-duration-fast) var(--c-ease),
+    transform var(--c-duration-fast) var(--c-ease);
+}
+
+a.overview-situation__card:hover .overview-situation__arrow {
+  color: var(--c-accent);
+  transform: translate(1px, -1px);
+}
+
+/* 明细板：身份概况 / 节点 / 网关 三块并排，平台信息横贯整行落在下面。 */
 .overview-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
-  gap: 0 var(--c-space-8);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  align-items: start;
+  gap: var(--c-space-4);
+  margin-block-start: var(--c-rhythm-section);
 }
+
+.overview-panel {
+  min-inline-size: 0;
+  margin-block-start: 0;
+  padding: var(--c-space-4) var(--c-space-5) var(--c-space-1);
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius-panel);
+  background: var(--c-surface);
+  box-shadow: var(--c-shadow-card), var(--c-edge-light);
+  animation: m-fade-in var(--c-duration) var(--c-ease);
+}
+
+.overview-panel--wide {
+  grid-column: 1 / -1;
+  padding-block-end: var(--c-space-4);
+}
+
+.overview-panel > h2 { font-size: var(--c-text-base); }
+.overview-panel > .overview-rows,
+.overview-panel > .overview-meta { margin-block-start: var(--c-space-3); }
 
 .overview-rows { display: grid; }
 .overview-row {
@@ -21,13 +137,18 @@
   justify-content: space-between;
   gap: var(--c-space-4);
   min-block-size: var(--c-row-height);
-  padding-block: var(--c-space-3);
+  margin-inline: calc(var(--c-space-2) * -1);
+  padding: var(--c-space-3) var(--c-space-2);
   border-block-end: 1px solid var(--c-border-subtle);
+  border-radius: var(--c-radius-ctrl-sm);
   color: var(--c-muted);
   text-decoration: none;
-  transition: background-color var(--c-duration-fast) var(--c-ease);
+  transition:
+    background-color var(--c-duration-fast) var(--c-ease),
+    color var(--c-duration-fast) var(--c-ease);
 }
-.overview-rows > :first-child { border-block-start: 1px solid var(--c-border-subtle); }
+.overview-row:last-child { border-block-end: 0; }
+
 .overview-row span { min-inline-size: 0; overflow-wrap: anywhere; }
 .overview-row b {
   flex: none;
@@ -43,27 +164,44 @@
   font-style: normal;
   font-weight: var(--c-weight-medium);
 }
-a.overview-row:hover { color: var(--c-ink); background: var(--c-surface-hover); }
+
+a.overview-row:hover {
+  background: var(--c-surface-hover);
+  color: var(--c-ink);
+}
 a.overview-row:hover span { text-decoration: underline; text-underline-offset: 3px; }
 
 .overview-meta {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: var(--c-space-4) var(--c-space-6);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: var(--c-space-4) var(--c-space-8);
   margin: 0;
 }
 .overview-meta dt { color: var(--c-muted); font-size: var(--c-text-xs); }
-.overview-meta dd { margin: var(--c-space-1) 0 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.overview-meta dd { margin: var(--c-space-half) 0 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.overview-version code {
+  margin-inline-start: var(--c-space-half);
+  color: var(--c-muted);
+  font-family: var(--c-font-mono);
+  font-size: var(--c-text-xs);
+}
 
-.overview-section-foot { display: flex; margin-block-start: var(--c-space-4); }
+.overview-section-foot { display: flex; margin-block-start: var(--c-space-3); }
 .overview-section-foot a { text-decoration: none; }
-
 
 .overview-skel-section {
   display: grid;
   gap: var(--c-space-4);
   align-content: start;
-  padding-block: var(--c-space-6) var(--c-space-8);
-  border-block-start: 1px solid var(--c-border);
+  padding: var(--c-space-4) var(--c-space-5);
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius-panel);
+  background: var(--c-surface);
+  box-shadow: var(--c-shadow-card);
 }
-.overview-skel-section__title { block-size: 20px; max-inline-size: 8rem; }
+
+.overview-skel-section__title { block-size: 14px; max-inline-size: 8rem; }
+
+@media (max-width: 720px) {
+  .overview-row span, .overview-row b { white-space: nowrap; }
+}

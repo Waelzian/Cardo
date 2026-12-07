@@ -23,7 +23,7 @@ public static class BackupEndpoints
             .RequireAuthorization(PermissionPolicies.For(CardoPermissions.GatewayWrite))
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
 
-        app.MapPost("/api/gateway/environments/{environmentId:guid}/deployments/restore", RestoreAsync)
+        app.MapPost("/api/gateway/deployments/restore", RestoreAsync)
             .RequireAuthorization(PermissionPolicies.For(CardoPermissions.GatewayWrite))
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
     }
@@ -59,7 +59,6 @@ public static class BackupEndpoints
     }
 
     private static async Task<IResult> RestoreAsync(
-        Guid environmentId,
         RestoreDeploymentRequest request,
         HttpContext context,
         DeploymentRestoreService restores,
@@ -69,9 +68,9 @@ public static class BackupEndpoints
 
         if (request.DryRun)
         {
-            return Results.Ok(await restores.PreviewAsync(environmentId, request, cancellationToken));
+            return Results.Ok(await restores.PreviewAsync(request, cancellationToken));
         }
 
-        return Results.Ok(await restores.RestoreAsync(environmentId, request, actor, cancellationToken));
+        return Results.Ok(await restores.RestoreAsync(request, actor, cancellationToken));
     }
 }

@@ -141,7 +141,7 @@ export function NativeResourcesPage() {
             <EmptyState
               title={t("gateway.nativeResources.disabledTitle")}
               description={t("gateway.nativeResources.disabledHint")}
-              action={<Link className="f-button f-button--small f-button--secondary" to="/gateway/environments">
+              action={<Link className="f-button f-button--small f-button--secondary" to="/gateway/registry">
                 {t("gateway.nativeResources.goToInstances")}
               </Link>}
             />
@@ -162,7 +162,9 @@ export function NativeResourcesPage() {
             </div>
           ) : null}
 
-          <p className="f-field__hint">{t("gateway.nativeResources.subtitle")} · {items.filter((item) => item.enabled).length}</p>
+          <p className="f-field__hint">
+            {t("gateway.nativeResources.enabledCount", { count: items.filter((item) => item.enabled).length })}
+          </p>
         </>
       )}
 

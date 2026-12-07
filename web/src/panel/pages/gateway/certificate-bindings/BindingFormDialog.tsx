@@ -92,7 +92,7 @@ export function BindingFormDialog({
         </>
       }
     >
-      <div className="f-form-stack">
+      <div className="f-stack">
         <FormField id="binding-certificate" label={t("certificates.table.name")}>
           <Select
             id="binding-certificate"
@@ -132,7 +132,7 @@ export function BindingFormDialog({
             <FormField id="binding-snis" label={t("certificates.form.bindingSnis")}>
               <textarea
                 id="binding-snis"
-                className="f-textarea mono"
+                className="f-control f-control--multiline f-control--code"
                 rows={3}
                 value={snis}
                 onChange={(event) => setSnis(event.target.value)}
@@ -157,7 +157,7 @@ export function BindingFormDialog({
             <FormField id="binding-client-ca" label={t("certificates.form.bindingClientCa")}>
               <textarea
                 id="binding-client-ca"
-                className="f-textarea mono"
+                className="f-control f-control--multiline f-control--code"
                 rows={3}
                 value={clientCa}
                 onChange={(event) => setClientCa(event.target.value)}

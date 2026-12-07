@@ -22,7 +22,14 @@ public sealed class ServerNode
     /// <summary>面板展示用的连接地址，可为空。</summary>
     public string? DisplayAddress { get; set; }
 
-    public Guid? EnvironmentId { get; set; }
+    /// <summary>内网地址；网关与应用同内网时优先使用。</summary>
+    public string? PrivateIp { get; set; }
+
+    /// <summary>隧道地址（例如 WireGuard/Tailscale）；跨机架互通时使用。</summary>
+    public string? TunnelIp { get; set; }
+
+    /// <summary>公网地址；跨地域或外部访问时使用。</summary>
+    public string? PublicIp { get; set; }
 
     /// <summary>标签 JSON 数组。</summary>
     public string Tags { get; set; } = "[]";
@@ -50,8 +57,6 @@ public sealed class ServerNode
     public DateTimeOffset UpdatedAt { get; set; }
 
     public DateTimeOffset? DeletedAt { get; set; }
-
-    public ControlEnvironment? Environment { get; set; }
 }
 
 /// <summary>服务器代理一次性入网 token；只存 SHA-256，默认 15 分钟有效。</summary>

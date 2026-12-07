@@ -86,10 +86,18 @@ public sealed class ServerFileDownloadService(
         var agentSha = (string?)null;
         long agentTotal = -1;
 
+        // 代理槽位满/断流时可能不发任何帧；空闲超时保证请求不会永久悬挂。
+        var idleTimeout = TimeSpan.FromSeconds(
+            Math.Clamp(options.Value.StreamIdleTimeoutSeconds, 5, 600));
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        idle.CancelAfter(idleTimeout);
+
         try
         {
-            await foreach (var chunk in stream.ReadAsync(cancellationToken))
+            await foreach (var chunk in stream.ReadAsync(idle.Token))
             {
+                idle.CancelAfter(idleTimeout);
+
                 if (chunk.Kind == BulkEventKind.Error)
                 {
                     throw BulkErrorMapper.ToException(chunk.ErrorCode, chunk.ErrorMessage);
@@ -97,10 +105,11 @@ public sealed class ServerFileDownloadService(
 
                 if (!started)
                 {
-                    // 首帧或 END 携带文件总长提示，用于提前设置 Content-Length。
+                    // 只有 END 首帧（空文件）能给出可信总长；数据帧不声明长度，
+                    // 避免源文件在传输中变化导致 Content-Length 与实际字节数不一致。
                     var contentLength = chunk.Kind == BulkEventKind.End
                         ? (long)chunk.TotalBytes
-                        : chunk.TotalBytes > 0 ? (long)chunk.TotalBytes : (long?)null;
+                        : (long?)null;
                     ApplyHeaders(context.Response, normalized, contentLength);
                     started = true;
                 }
@@ -153,6 +162,10 @@ public sealed class ServerFileDownloadService(
                 logger.LogWarning("下载 {Path} 校验失败，已中断响应。", normalized);
                 context.Abort();
             }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new BusinessErrorException(504, "agent_timeout", "等待代理文件数据超时。");
         }
         catch (Exception ex)
         {

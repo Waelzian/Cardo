@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { errorMessage, groupsApi } from "@/panel/api";
 import type { Group } from "@/shared/api/types";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
+import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { Input } from "@/shared/components/ui/FormControls";
@@ -117,9 +118,7 @@ export function GroupsPage() {
               </Button>
             )}
           />
-          <dl className="f-summary">
-            {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
-          </dl>
+          <Summary items={summary} name="groups" />
           <div className="workspace-toolbar">
             <Input
               type="search"

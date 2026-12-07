@@ -1,5 +1,4 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -9,12 +8,9 @@ import {
   errorMessage,
 } from "@/panel/api";
 import type { Certificate } from "@/shared/api/types";
-import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
-import { DetailSkeleton, TableSkeleton } from "@/shared/components/ui/Feedback";
-import { FocusTabs } from "@/shared/components/ui/FocusTabs";
-import { Input, Select } from "@/shared/components/ui/FormControls";
+import { DetailSkeleton } from "@/shared/components/ui/Feedback";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
 import { useSession } from "@/panel/hooks/panelSession";
@@ -23,12 +19,12 @@ import { hasPermission } from "@/shared/lib/permissions";
 import { CertificateBindingDialog } from "./CertificateBindingDialog";
 import { CertificateDetail } from "./CertificateDetail";
 import { CertificateFormDialog } from "./CertificateFormDialog";
-import { CertificateList } from "./CertificateList";
+import { CertificateTabs, type CertificateTab } from "./CertificateTabs";
+import { CertificatesListView } from "./CertificatesListView";
 import { CertificateIssuersPage } from "./issuers/CertificateIssuersPage";
 import "../identity/shared/IdentityWorkspace.css";
 
 const PAGE_SIZE = 25;
-type Tab = "certificates" | "issuers";
 type View = { kind: "list" } | { kind: "detail"; id: string };
 
 export function CertificatesPage() {
@@ -36,8 +32,7 @@ export function CertificatesPage() {
   const { notify } = useToast();
   const { user } = useSession();
   const queryClient = useQueryClient();
-  const [params] = useSearchParams();
-  const [tab, setTab] = useState<Tab>(params.get("tab") === "issuers" ? "issuers" : "certificates");
+  const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState("");
   const [source, setSource] = useState("all");
   const [status, setStatus] = useState("all");
@@ -51,6 +46,23 @@ export function CertificatesPage() {
   const canWrite = hasPermission(user, "certificates.write");
   const canManageIssuers = hasPermission(user, "platform.settings.read");
   const detailId = view.kind === "detail" ? view.id : null;
+  const tab: CertificateTab = canManageIssuers && params.get("tab") === "issuers"
+    ? "issuers"
+    : "certificates";
+
+  function setTab(next: CertificateTab) {
+    if (next === "issuers" && !canManageIssuers) {
+      return;
+    }
+
+    const nextParams = new URLSearchParams(params);
+    if (next === "issuers") {
+      nextParams.set("tab", "issuers");
+    } else {
+      nextParams.delete("tab");
+    }
+    setParams(nextParams, { replace: true });
+  }
 
   const issuers = useQuery({
     queryKey: ["certificate-issuers"],
@@ -137,142 +149,66 @@ export function CertificatesPage() {
   if (tab === "issuers") {
     return (
       <div className="workspace-page">
-        <CertificateTabs tab={tab} onTab={setTab} />
-        <CertificateIssuersPage />
+        <CertificateIssuersPage
+          tabs={<CertificateTabs tab={tab} showIssuers={canManageIssuers} onTab={setTab} />}
+        />
       </div>
     );
   }
 
-  const rows = list.data?.items ?? [];
-  const summaryItems = [
-    { label: t("certificates.summary.total"), value: summary.data?.total ?? list.data?.total ?? "—" },
-    { label: t("certificates.summary.attention"), value: summary.data?.attention ?? "—" },
-    { label: t("certificates.summary.bindings"), value: summary.data?.bindings ?? "—" },
-    { label: t("certificates.summary.bindingFailed"), value: summary.data?.bindingFailed ?? "—" },
-  ];
-  const statusOptions = [
-    ["attention", t("certificates.status.attention")],
-    ["expiring", t("certificates.status.expiring")],
-    ["expired", t("certificates.status.expired")],
-    ["failed", t("certificates.status.failed")],
-    ["issuing", t("certificates.status.issuing")],
-  ] as const;
-
   return (
     <div className="workspace-page">
-      <CertificateTabs tab={tab} onTab={setTab} />
-
       {view.kind === "detail" ? (
-        detail.isError ? (
-          <div className="f-load-error" role="alert">
-            <h2>{t("certificates.loadError")}</h2>
-            <p>{t("common.loadFailed")}</p>
-            <Button size="small" onClick={() => { void detail.refetch(); }}>{t("common.retry")}</Button>
-          </div>
-        ) : detail.data ? (
-          <CertificateDetail
-            key={detail.data.id}
-            certificate={detail.data}
-            issuerName={issuers.data?.find((issuer) => issuer.id === detail.data.acmeIssuerId)?.name}
-            canWrite={canWrite}
-            renewing={renew.isPending && renew.variables === detail.data.id}
-            detachingId={detachingId}
-            onBack={() => setView({ kind: "list" })}
-            onEdit={() => setForm({ certificate: detail.data })}
-            onRenew={() => renew.mutate(detail.data.id)}
-            onAttach={() => setAttaching(detail.data)}
-            onDelete={() => setConfirmDelete(detail.data)}
-            onDetach={(bindingId) => detach.mutate(bindingId)}
-          />
-        ) : <DetailSkeleton label={t("common.loading")} />
-      ) : (
         <>
-          <WorkspaceHeading
-            title={t("certificates.title")}
-            description={t("certificates.subtitle")}
-            actions={canWrite && (
-              <Button variant="primary" onClick={() => setForm({ certificate: null })}>
-                <Plus size={17} aria-hidden="true" />
-                {t("certificates.new")}
-              </Button>
-            )}
-          />
-
-          <dl className="f-summary">
-            {summaryItems.map((item) => (
-              <div key={item.label}>
-                <dt>{item.label}</dt>
-                <dd>{item.value}</dd>
-              </div>
-            ))}
-          </dl>
-
-          <div className="workspace-toolbar">
-            <Input
-              placeholder={t("certificates.search")}
-              value={search}
-              onChange={(event) => { setSearch(event.target.value); setPage(1); }}
-            />
-            <Select
-              value={source}
-              onChange={(event) => { setSource(event.target.value); setPage(1); }}
-            >
-              <option value="all">{t("certificates.allSources")}</option>
-              <option value="manual">{t("certificates.source.manual")}</option>
-              <option value="acme">{t("certificates.source.acme")}</option>
-            </Select>
-            <Select
-              value={status}
-              onChange={(event) => { setStatus(event.target.value); setPage(1); }}
-            >
-              <option value="all">{t("certificates.allStatuses")}</option>
-              {statusOptions.map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </Select>
-            <Button
-              size="small"
-              variant="quiet"
-              onClick={() => { void list.refetch(); void summary.refetch(); }}
-              busy={list.isFetching || summary.isFetching}
-            >
-              {t("certificates.refresh")}
-            </Button>
-          </div>
-
-          {list.isError ? (
+          <CertificateTabs tab={tab} showIssuers={canManageIssuers} onTab={setTab} />
+          {detail.isError ? (
             <div className="f-load-error" role="alert">
               <h2>{t("certificates.loadError")}</h2>
-              <p>{errorMessage(list.error)}</p>
-              <Button size="small" onClick={() => { void list.refetch(); }}>{t("common.retry")}</Button>
+              <p>{t("common.loadFailed")}</p>
+              <Button size="small" onClick={() => { void detail.refetch(); }}>{t("common.retry")}</Button>
             </div>
-          ) : list.isLoading ? (
-            <TableSkeleton label={t("common.loading")} columns={6} rows={5} />
-          ) : (
-            <>
-              <CertificateList rows={rows} onSelect={(id) => setView({ kind: "detail", id })} />
-              <div className="f-pagination">
-                <Button
-                  size="small"
-                  variant="quiet"
-                  disabled={page <= 1}
-                  onClick={() => setPage((value) => Math.max(1, value - 1))}
-                >
-                  {t("common.previous")}
-                </Button>
-                <span>{page} / {Math.max(1, Math.ceil((list.data?.total ?? 0) / PAGE_SIZE))}</span>
-                <Button
-                  size="small"
-                  variant="quiet"
-                  disabled={page * PAGE_SIZE >= (list.data?.total ?? 0)}
-                  onClick={() => setPage((value) => value + 1)}
-                >
-                  {t("common.next")}
-                </Button>
-              </div>
-            </>
-          )}
+          ) : detail.data ? (
+            <CertificateDetail
+              key={detail.data.id}
+              certificate={detail.data}
+              issuerName={issuers.data?.find((issuer) => issuer.id === detail.data.acmeIssuerId)?.name}
+              canWrite={canWrite}
+              renewing={renew.isPending && renew.variables === detail.data.id}
+              detachingId={detachingId}
+              onBack={() => setView({ kind: "list" })}
+              onEdit={() => setForm({ certificate: detail.data })}
+              onRenew={() => renew.mutate(detail.data.id)}
+              onAttach={() => setAttaching(detail.data)}
+              onDelete={() => setConfirmDelete(detail.data)}
+              onDetach={(bindingId) => detach.mutate(bindingId)}
+            />
+          ) : <DetailSkeleton label={t("common.loading")} />}
         </>
+      ) : (
+        <CertificatesListView
+          tab={tab}
+          showIssuers={canManageIssuers}
+          onTab={setTab}
+          canWrite={canWrite}
+          summary={summary.data}
+          rows={list.data?.items ?? []}
+          total={list.data?.total}
+          loading={list.isLoading}
+          fetching={list.isFetching || summary.isFetching}
+          error={list.error}
+          isError={list.isError}
+          search={search}
+          source={source}
+          status={status}
+          page={page}
+          onSearch={(value) => { setSearch(value); setPage(1); }}
+          onSource={(value) => { setSource(value); setPage(1); }}
+          onStatus={(value) => { setStatus(value); setPage(1); }}
+          onPage={setPage}
+          onRefresh={() => { void list.refetch(); void summary.refetch(); }}
+          onCreate={() => setForm({ certificate: null })}
+          onSelect={(id) => setView({ kind: "detail", id })}
+        />
       )}
 
       {form ? (
@@ -309,21 +245,5 @@ export function CertificatesPage() {
         />
       ) : null}
     </div>
-  );
-}
-
-function CertificateTabs({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) {
-  const { t } = useI18n();
-
-  return (
-    <FocusTabs
-      items={[
-        { key: "certificates", label: t("certificates.tabCertificates") },
-        { key: "issuers", label: t("certificates.tabIssuers") },
-      ]}
-      value={tab}
-      onChange={onTab}
-      ariaLabel={t("certificates.title")}
-    />
   );
 }

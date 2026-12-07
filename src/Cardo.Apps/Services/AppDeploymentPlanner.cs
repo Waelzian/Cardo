@@ -203,11 +203,18 @@ public sealed class AppDeploymentPlanner(
 
         return plan.Containers
             .SelectMany(container => container.Ports.Select(port => new AppPortAssignment(
-                container.Labels["cardo.app.container"],
+                container.Alias,
                 port.Name,
                 port.ContainerPort,
                 port.Protocol,
                 port.HostPort)))
+            .Concat(plan.Processes
+                .SelectMany(process => process.Ports.Select(port => new AppPortAssignment(
+                    process.Alias,
+                    port.Name,
+                    port.ContainerPort,
+                    port.Protocol,
+                    port.HostPort))))
             .ToList();
     }
 
@@ -392,58 +399,55 @@ public sealed class AppDeploymentPlanner(
             .GroupBy(x => (x.ContainerName, x.PortName))
             .ToDictionary(x => x.Key, x => x.First());
 
-        foreach (var container in manifest.Spec.Containers)
+        foreach (var (componentName, port) in EnumeratePorts(manifest))
         {
-            foreach (var port in container.Ports)
+            var key = (componentName, port.Name);
+            int hostPort;
+            if (requests is not null || previous is null)
             {
-                var key = (container.Name, port.Name);
-                int hostPort;
-                if (requests is not null || previous is null)
+                if (requested.TryGetValue(key, out var request))
                 {
-                    if (requested.TryGetValue(key, out var request))
-                    {
-                        hostPort = request.HostPort;
-                    }
-                    else if (port.DefaultHostPort is { } fallback)
-                    {
-                        hostPort = fallback;
-                    }
-                    else
-                    {
-                        errors[$"ports.{container.Name}.{port.Name}"] = ["必须指定 host 端口。"];
-                        continue;
-                    }
+                    hostPort = request.HostPort;
                 }
-                else if (previousMap.TryGetValue(key, out var carried))
+                else if (port.DefaultHostPort is { } fallback)
                 {
-                    hostPort = carried.HostPort;
+                    hostPort = fallback;
                 }
                 else
                 {
-                    errors[$"ports.{container.Name}.{port.Name}"] = ["上一个修订没有该端口，必须重新指定。"];
+                    errors[$"ports.{componentName}.{port.Name}"] = ["必须指定 host 端口。"];
                     continue;
                 }
-
-                if (hostPort is < 1 or > 65535)
-                {
-                    errors[$"ports.{container.Name}.{port.Name}"] = ["host 端口必须在 1-65535。"];
-                    continue;
-                }
-
-                assignments.Add(new AppPortAssignment(
-                    container.Name,
-                    port.Name,
-                    port.ContainerPort,
-                    port.Protocol,
-                    hostPort));
             }
+            else if (previousMap.TryGetValue(key, out var carried))
+            {
+                hostPort = carried.HostPort;
+            }
+            else
+            {
+                errors[$"ports.{componentName}.{port.Name}"] = ["上一个修订没有该端口，必须重新指定。"];
+                continue;
+            }
+
+            if (hostPort is < 1 or > 65535)
+            {
+                errors[$"ports.{componentName}.{port.Name}"] = ["host 端口必须在 1-65535。"];
+                continue;
+            }
+
+            assignments.Add(new AppPortAssignment(
+                componentName,
+                port.Name,
+                port.ContainerPort,
+                port.Protocol,
+                hostPort));
         }
 
         foreach (var request in requested.Keys)
         {
-            var exists = manifest.Spec.Containers.Any(c =>
-                string.Equals(c.Name, request.ContainerName, StringComparison.Ordinal)
-                && c.Ports.Any(p => string.Equals(p.Name, request.PortName, StringComparison.Ordinal)));
+            var exists = EnumeratePorts(manifest).Any(x =>
+                string.Equals(x.Name, request.ContainerName, StringComparison.Ordinal)
+                && string.Equals(x.Port.Name, request.PortName, StringComparison.Ordinal));
             if (!exists)
             {
                 errors[$"ports.{request.ContainerName}.{request.PortName}"] = ["manifest 中没有该端口。"];
@@ -470,6 +474,26 @@ public sealed class AppDeploymentPlanner(
         }
 
         return assignments;
+    }
+
+    private static IEnumerable<(string Name, AppManifestPort Port)> EnumeratePorts(
+        AppPackageManifest manifest)
+    {
+        foreach (var container in manifest.Spec.Containers)
+        {
+            foreach (var port in container.Ports)
+            {
+                yield return (container.Name, port);
+            }
+        }
+
+        foreach (var process in manifest.Spec.Processes)
+        {
+            foreach (var port in process.Ports)
+            {
+                yield return (process.Name, port);
+            }
+        }
     }
 
     private async Task<AppPackageVersion?> CurrentVersionAsync(

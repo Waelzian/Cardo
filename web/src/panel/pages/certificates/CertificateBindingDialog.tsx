@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { certificateBindingsApi, deploymentsApi, environmentsApi, errorMessage } from "@/panel/api";
+import { certificateBindingsApi, deploymentsApi, errorMessage } from "@/panel/api";
 import type { Certificate } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
 import { Checkbox, CheckboxGroup, FormField, Input, Select } from "@/shared/components/ui/FormControls";
@@ -21,7 +21,6 @@ export function CertificateBindingDialog({
 }) {
   const { t } = useI18n();
   const { notify } = useToast();
-  const [environmentId, setEnvironmentId] = useState("");
   const [deploymentId, setDeploymentId] = useState("");
   const [name, setName] = useState(certificate.name);
   const [usage, setUsage] = useState("server");
@@ -31,14 +30,9 @@ export function CertificateBindingDialog({
   const [clientDepth, setClientDepth] = useState("1");
   const [error, setError] = useState<string | null>(null);
 
-  const environments = useQuery({
-    queryKey: ["gateway-environments", "certificate-binding"],
-    queryFn: () => environmentsApi.list({ pageSize: 100 }),
-  });
   const deployments = useQuery({
-    queryKey: ["gateway-deployments", "certificate-binding", environmentId],
-    queryFn: () => deploymentsApi.list(environmentId, { pageSize: 100 }),
-    enabled: Boolean(environmentId),
+    queryKey: ["gateway-deployments", "certificate-binding"],
+    queryFn: () => deploymentsApi.list({ pageSize: 100 }),
   });
 
   const selected = deployments.data?.items.find((item) => item.id === deploymentId);
@@ -98,29 +92,12 @@ export function CertificateBindingDialog({
         </>
       }
     >
-      <div className="f-form-stack">
-        <FormField id="binding-environment" label={t("gateway.environments.title")}>
-          <Select
-            id="binding-environment"
-            value={environmentId}
-            onChange={(event) => {
-              setEnvironmentId(event.target.value);
-              setDeploymentId("");
-            }}
-          >
-            <option value="">—</option>
-            {(environments.data?.items ?? []).map((environment) => (
-              <option key={environment.id} value={environment.id}>{environment.name}</option>
-            ))}
-          </Select>
-        </FormField>
-
-        <FormField id="binding-deployment" label={t("certificates.form.target")}>
+      <div className="f-stack">
+        <FormField id="binding-deployment" label={t("gateway.deployment")}>
           <Select
             id="binding-deployment"
             value={deploymentId}
             onChange={(event) => setDeploymentId(event.target.value)}
-            disabled={!environmentId}
           >
             <option value="">{t("certificates.form.targetPlaceholder")}</option>
             {(deployments.data?.items ?? []).map((deployment) => (
@@ -149,7 +126,7 @@ export function CertificateBindingDialog({
             <FormField id="binding-snis" label={t("certificates.form.bindingSnis")}>
               <textarea
                 id="binding-snis"
-                className="f-textarea mono"
+                className="f-control f-control--multiline f-control--code"
                 rows={3}
                 value={snis}
                 onChange={(event) => setSnis(event.target.value)}
@@ -174,7 +151,7 @@ export function CertificateBindingDialog({
             <FormField id="binding-client-ca" label={t("certificates.form.bindingClientCa")}>
               <textarea
                 id="binding-client-ca"
-                className="f-textarea mono"
+                className="f-control f-control--multiline f-control--code"
                 rows={3}
                 value={clientCa}
                 onChange={(event) => setClientCa(event.target.value)}

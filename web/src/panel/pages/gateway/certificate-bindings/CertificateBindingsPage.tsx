@@ -6,6 +6,8 @@ import { certificateBindingsApi, errorMessage } from "@/panel/api";
 import type { GatewayCertificateBinding } from "@/shared/api/types";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
 import { ResourceTable, type ResourceColumn } from "@/shared/components/layout/ResourceTable";
+import { Pagination } from "@/shared/components/layout/Pagination";
+import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { EmptyState, StatusBadge, SummarySkeleton, TableSkeleton } from "@/shared/components/ui/Feedback";
@@ -154,8 +156,8 @@ export function CertificateBindingsPage() {
         title={t("certificates.detail.bindings")}
         description={t("certificates.subtitle")}
         actions={
-          <div className="f-inline-actions">
-            <Link className="f-button f-button--quiet f-button--small" to="/gateway/certificates">
+          <>
+            <Link className="f-button f-button--quiet f-button--small" to="/certificates">
               <ExternalLink size={16} aria-hidden="true" />
               {t("nav.certificateCenter")}
             </Link>
@@ -165,18 +167,11 @@ export function CertificateBindingsPage() {
                 {t("certificates.attach")}
               </Button>
             ) : null}
-          </div>
+          </>
         }
       />
 
-      <dl className="f-summary">
-        {summaryItems.map((item) => (
-          <div key={item.label}>
-            <dt>{item.label}</dt>
-            <dd>{item.value}</dd>
-          </div>
-        ))}
-      </dl>
+      <Summary items={summaryItems} name="certificate-bindings" />
 
       <div className="workspace-toolbar">
         <select
@@ -222,7 +217,7 @@ export function CertificateBindingsPage() {
         <EmptyState
           title={t("certificates.detail.noBindings")}
           action={canWrite ? (
-            <Button size="small" variant="primary" onClick={() => setCreating(true)}>
+            <Button size="small" variant="secondary" onClick={() => setCreating(true)}>
               {t("certificates.attach")}
             </Button>
           ) : undefined}
@@ -236,24 +231,8 @@ export function CertificateBindingsPage() {
         />
       )}
 
-      <div className="f-pagination">
-        <Button
-          size="small"
-          variant="quiet"
-          disabled={page <= 1}
-          onClick={() => setPage((value) => Math.max(1, value - 1))}
-        >
-          {t("common.previous")}
-        </Button>
-        <span>{page} / {Math.max(1, Math.ceil((list.data?.total ?? 0) / PAGE_SIZE))}</span>
-        <Button
-          size="small"
-          variant="quiet"
-          disabled={page * PAGE_SIZE >= (list.data?.total ?? 0)}
-          onClick={() => setPage((value) => value + 1)}
-        >
-          {t("common.next")}
-        </Button>
+      <div className="workspace-list-foot">
+        <Pagination page={page} pageSize={PAGE_SIZE} total={list.data?.total ?? 0} onPage={setPage} />
       </div>
 
       {creating ? (

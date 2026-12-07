@@ -17,6 +17,9 @@ public sealed class ServerRecordingOptions
     /// <summary>等待代理响应的默认超时（秒）。</summary>
     public int AgentRequestTimeoutSeconds { get; set; } = 30;
 
+    /// <summary>下载/日志流相邻数据帧的最大空闲时间（秒）；超时终止并记失败。</summary>
+    public int StreamIdleTimeoutSeconds { get; set; } = 60;
+
     /// <summary>文件分块大小（字节）。</summary>
     public int FileChunkBytes { get; set; } = 262144;
 

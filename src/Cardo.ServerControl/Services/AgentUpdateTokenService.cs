@@ -6,7 +6,8 @@ namespace Cardo.ServerControl.Services;
 /// <summary>更新包下载令牌：Data Protection 保护 releaseId + 过期时间，无需落库。</summary>
 public sealed class AgentUpdateTokenService(IDataProtectionProvider provider)
 {
-    private static readonly TimeSpan Ttl = TimeSpan.FromMinutes(30);
+    // 令牌通过 Authorization 请求头传递；短 TTL 作为凭证泄露时的兜底。
+    private static readonly TimeSpan Ttl = TimeSpan.FromMinutes(10);
 
     private readonly IDataProtector protector = provider.CreateProtector("Cardo.ServerControl.AgentUpdateDownload.v1");
 

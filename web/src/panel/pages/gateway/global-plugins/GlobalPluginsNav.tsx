@@ -1,3 +1,4 @@
+import { Summary } from "@/shared/components/layout/Summary";
 import { FocusTabs } from "@/shared/components/ui/FocusTabs";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatDate } from "@/shared/lib/format";
@@ -45,9 +46,7 @@ export function GlobalPluginsNav({
 
   return (
     <>
-      <dl className="f-summary">
-        {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
-      </dl>
+      <Summary items={summary} name="gateway-global-plugins" />
       <FocusTabs
         items={[
           { key: "plugins", label: t("gateway.globalPlugins.title"), count: pluginConfigured },

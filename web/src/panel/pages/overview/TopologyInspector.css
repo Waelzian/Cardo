@@ -1,0 +1,211 @@
+/* 拓扑节点检视浮层：落在画布内侧边缘，展示点击节点的真实指标。 */
+.topo-inspector {
+  position: absolute;
+  z-index: 5;
+  inset-block-start: var(--c-space-3);
+  inset-inline-end: var(--c-space-3);
+  inline-size: min(296px, calc(100% - 2 * var(--c-space-3)));
+  max-block-size: calc(100% - 2 * var(--c-space-3));
+  padding: var(--c-space-3) var(--c-space-4) var(--c-space-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius-panel);
+  background: var(--c-surface);
+  box-shadow: var(--c-shadow-raise), var(--c-edge-light);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--c-border-strong) transparent;
+  animation: topo-inspector-in var(--c-duration-enter) var(--c-ease);
+}
+
+@keyframes topo-inspector-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.topo-inspector__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--c-space-2);
+}
+
+.topo-inspector__glyph {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 42px;
+  block-size: 42px;
+  border: 1px solid var(--c-border-subtle);
+  border-radius: 50%;
+  background: var(--c-surface-subtle);
+  color: var(--c-ink-secondary);
+}
+
+.topo-inspector__glyph .topo-glyph { inline-size: 28px; block-size: 28px; }
+
+.topo-inspector__title { min-inline-size: 0; }
+
+.topo-inspector__kind {
+  color: var(--c-muted);
+  font-size: var(--c-text-2xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.topo-inspector__title h3 {
+  margin: 1px 0 0;
+  overflow: hidden;
+  color: var(--c-ink);
+  font-size: var(--c-text-sm);
+  font-weight: var(--c-weight-strong);
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topo-inspector__close {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 26px;
+  block-size: 26px;
+  margin-inline-start: auto;
+  padding: 0;
+  border: 1px solid var(--c-border-subtle);
+  border-radius: var(--c-radius-ctrl-sm);
+  background: transparent;
+  color: var(--c-muted);
+  cursor: pointer;
+}
+
+.topo-inspector__close:hover {
+  background: var(--c-surface-hover);
+  color: var(--c-ink);
+}
+
+.topo-inspector__subtitle {
+  margin: var(--c-space-2) 0 0;
+  overflow: hidden;
+  color: var(--c-muted);
+  font-size: var(--c-text-2xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topo-inspector__details {
+  display: grid;
+  margin: var(--c-space-3) 0 0;
+}
+
+.topo-inspector__details > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--c-space-3);
+  padding: 5px 0;
+  border-block-end: 1px solid var(--c-border-subtle);
+}
+
+.topo-inspector__details > div:last-child { border-block-end: 0; }
+
+.topo-inspector__details dt {
+  flex: none;
+  color: var(--c-muted);
+  font-size: var(--c-text-2xs);
+}
+
+.topo-inspector__details dd {
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--c-ink-secondary);
+  font-size: var(--c-text-xs);
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+
+.topo-inspector__details dd.is-mono {
+  font-family: var(--c-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.topo-inspector__split {
+  margin-block-start: var(--c-space-3);
+  padding-block-start: var(--c-space-3);
+  border-block-start: 1px solid var(--c-border-subtle);
+}
+
+.topo-inspector__split-head {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  color: var(--c-ink-secondary);
+  font-size: var(--c-text-2xs);
+  font-weight: var(--c-weight-strong);
+}
+
+.topo-inspector__split-head small {
+  color: var(--c-muted);
+  font-size: 10px;
+  font-weight: var(--c-weight-medium);
+}
+
+.topo-inspector__bar {
+  display: flex;
+  block-size: 5px;
+  margin-block: 6px;
+  border-radius: 2px;
+  background: var(--c-surface-subtle);
+  overflow: hidden;
+}
+
+.topo-inspector__bar span { block-size: 100%; }
+
+.topo-inspector__legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 10px;
+  margin: 0;
+}
+
+.topo-inspector__legend > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  color: var(--c-muted);
+  font-size: 10px;
+}
+
+.topo-inspector__legend dt { display: flex; align-items: center; gap: 4px; }
+.topo-inspector__legend i { inline-size: 6px; block-size: 6px; border-radius: 50%; }
+.topo-inspector__legend dd {
+  margin: 0;
+  color: var(--c-ink-secondary);
+  font-family: var(--c-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.topo-inspector [data-key="status2xx"] { background: var(--c-ok-dot); }
+.topo-inspector [data-key="status3xx"] { background: var(--c-info-dot); }
+.topo-inspector [data-key="status4xx"] { background: var(--c-warn-dot); }
+.topo-inspector [data-key="status5xx"] { background: var(--c-err-dot); }
+
+.topo-inspector__foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-start: var(--c-space-3);
+}
+
+.topo-inspector__foot a { text-decoration: none; }
+
+@media (max-width: 720px) {
+  .topo-inspector {
+    inset: auto var(--c-space-2) var(--c-space-2);
+    inline-size: auto;
+    max-block-size: 62%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topo-inspector { animation: none; }
+}

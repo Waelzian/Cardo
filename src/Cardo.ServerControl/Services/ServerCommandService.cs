@@ -402,9 +402,16 @@ public sealed class ServerCommandService(
         command.Status = result.Success
             ? ServerCommandStatuses.Succeeded
             : ServerCommandStatuses.Failed;
+        var errorCode = result.ErrorCode?.Trim();
         command.ExitCode = result.ExitCode;
         command.Output = Trim(result.Output, MaxOutputLength);
-        command.Error = Trim(result.Error, MaxOutputLength);
+        command.Error = Trim(
+            string.IsNullOrEmpty(errorCode)
+                ? result.Error
+                : string.IsNullOrWhiteSpace(result.Error)
+                    ? errorCode
+                    : $"[{errorCode}] {result.Error}",
+            MaxOutputLength);
         command.CompletedAt = completedAt;
         command.UpdatedAt = now;
 

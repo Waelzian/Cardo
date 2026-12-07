@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using Cardo.Shared;
+using Cardo.Shared.Abstractions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -41,8 +42,18 @@ public static class IdentityProxyEndpoints
             || HttpMethods.IsPatch(context.Request.Method))
         {
             content = new StreamContent(context.Request.Body);
-            content.Headers.ContentType = MediaTypeHeaderValue.Parse(
-                context.Request.ContentType ?? "application/octet-stream");
+
+            if (!MediaTypeHeaderValue.TryParse(
+                    context.Request.ContentType ?? "application/octet-stream",
+                    out var contentType))
+            {
+                throw new BusinessErrorException(
+                    StatusCodes.Status415UnsupportedMediaType,
+                    "unsupported_media_type",
+                    "请求 Content-Type 不合法。");
+            }
+
+            content.Headers.ContentType = contentType;
         }
 
         using var response = await idp.SendUserAsync(
@@ -64,10 +75,16 @@ public static class IdentityProxyEndpoints
         await body.CopyToAsync(context.Response.Body, context.RequestAborted);
 
         // Step-up 或因子变更后立即刷新 observation，避免面板缓存继续返回旧的 elevated_at。
+        // 用路径段精确匹配，避免查询参数里出现同名字样时误触发刷新。
+        var credentialChanged =
+            context.Request.Path.StartsWithSegments(
+                "/api/account/step-up", StringComparison.OrdinalIgnoreCase)
+            || context.Request.Path.StartsWithSegments(
+                "/api/account/mfa", StringComparison.OrdinalIgnoreCase);
+
         var stepUpSucceeded = response.IsSuccessStatusCode
                               && HttpMethods.IsPost(context.Request.Method)
-                              && (target.Contains("/step-up", StringComparison.OrdinalIgnoreCase)
-                                  || target.Contains("/mfa/", StringComparison.OrdinalIgnoreCase));
+                              && credentialChanged;
 
         if (stepUpSucceeded)
         {

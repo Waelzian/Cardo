@@ -1,9 +1,9 @@
-import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
-import { clustersApi, errorMessage, fieldError } from "@/panel/api";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { appsApi, clustersApi, errorMessage, fieldError, serversApi } from "@/panel/api";
 import type { Destination } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
-import { Checkbox, FormField, Input } from "@/shared/components/ui/FormControls";
+import { Checkbox, FormField, Input, Select } from "@/shared/components/ui/FormControls";
 import { Modal } from "@/shared/components/ui/Modal";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
@@ -20,7 +20,36 @@ export function DestinationDialog({ clusterId, destination, onClose, onSaved }: 
   const [port, setPort] = useState(destination?.port ?? 8080);
   const [weight, setWeight] = useState(destination?.weight ?? 1);
   const [enabled, setEnabled] = useState(destination?.enabled ?? true);
+  const [quickFill, setQuickFill] = useState("");
   const [error, setError] = useState<unknown>(null);
+
+  // 已部署应用端口 → 上游目的地：省去手工抄 hostPort 与节点地址。
+  const deployments = useQuery({
+    queryKey: ["app-deployments", "destination-options"],
+    queryFn: () => appsApi.deployments.list({ pageSize: 100 }),
+    staleTime: 30_000,
+    enabled: !destination,
+  });
+  const servers = useQuery({
+    queryKey: ["servers", "destination-options"],
+    queryFn: () => serversApi.list({ limit: 100 }),
+    staleTime: 60_000,
+    retry: false,
+    enabled: !destination,
+  });
+  const quickOptions = useMemo(() => {
+    const byId = new Map((servers.data?.items ?? []).map((item) => [item.id, item]));
+    return (deployments.data?.items ?? []).flatMap((item) => {
+      const node = byId.get(item.nodeId);
+      const address = node?.privateIp ?? node?.displayAddress ?? "";
+      return item.ports.map((port) => ({
+        key: `${item.id}:${port.hostPort}:${port.portName}`,
+        label: `${item.name} · ${port.portName || port.containerName} :${port.hostPort}`,
+        host: address,
+        port: port.hostPort,
+      }));
+    });
+  }, [deployments.data, servers.data]);
 
   const mutation = useMutation({
     mutationFn: () => {
@@ -56,6 +85,30 @@ export function DestinationDialog({ clusterId, destination, onClose, onSaved }: 
       }
     >
       <div className="f-form-grid">
+        {!destination && quickOptions.length > 0 ? (
+          <FormField
+            id="gateway-destination-quick-fill"
+            label={t("gateway.upstreams.destinations.quickFill")}
+            hint={t("gateway.upstreams.destinations.quickFillHint")}
+            className="f-span-2"
+          >
+            <Select value={quickFill} onChange={(event) => {
+              const next = event.target.value;
+              setQuickFill(next);
+              const option = quickOptions.find((item) => item.key === next);
+              if (option) {
+                if (option.host) setHost(option.host);
+                setPort(option.port);
+              }
+            }}>
+              <option value="">{t("gateway.upstreams.destinations.quickFillNone")}</option>
+              {quickOptions.map((item) => (
+                <option key={item.key} value={item.key}>{item.label}</option>
+              ))}
+            </Select>
+          </FormField>
+        ) : null}
+
         <FormField id="gateway-destination-host" label={t("gateway.upstreams.destinations.host")}
           required error={fieldError(error, "host")}>
           <Input value={host} onChange={(event) => setHost(event.target.value)}

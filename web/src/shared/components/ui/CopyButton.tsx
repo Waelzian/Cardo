@@ -19,9 +19,12 @@ export function CopyButton({ value, label }: { value: string; label?: string }) 
 
   return (
     <Button size="small" variant="quiet" onClick={copy}>
-      {copied
-        ? <Check size={16} strokeWidth={1.8} aria-hidden="true" />
-        : <Copy size={16} strokeWidth={1.5} aria-hidden="true" />}
+      {/* key 绑定状态：复制成功时对勾重新挂载，弹一下作为确认。 */}
+      <span className="m-pop-in" key={copied ? "copied" : "idle"}>
+        {copied
+          ? <Check size={16} strokeWidth={1.8} aria-hidden="true" />
+          : <Copy size={16} strokeWidth={1.5} aria-hidden="true" />}
+      </span>
       {copied ? t("common.copied") : (label ?? t("common.copy"))}
     </Button>
   );

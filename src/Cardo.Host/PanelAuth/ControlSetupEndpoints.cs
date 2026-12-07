@@ -1,3 +1,4 @@
+using Cardo.Platform;
 using Cardo.Shared;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -13,7 +14,29 @@ public static class ControlSetupEndpoints
         var group = app.MapGroup("/api/setup");
 
         group.MapGet("/status", GetStatusAsync);
+        group.MapPost("/test-database", TestDatabaseAsync);
         group.MapPost("/complete", CompleteAsync);
+    }
+
+    /// <summary>初始化第一步的连通性探测；只读，不创建或迁移任何结构。</summary>
+    private static async Task<IResult> TestDatabaseAsync(
+        HttpContext context,
+        DatabaseProbe probe,
+        CancellationToken cancellationToken)
+    {
+        if (!NetworkAddresses.IsPrivateOrLoopback(context.Connection.RemoteIpAddress))
+        {
+            return PrivateOnly();
+        }
+
+        var (success, version, error) = await probe.TestAsync(cancellationToken);
+
+        return Results.Ok(new
+        {
+            success,
+            serverVersion = version,
+            error = success ? null : error ?? "数据库连接失败。",
+        });
     }
 
     private static async Task<IResult> GetStatusAsync(

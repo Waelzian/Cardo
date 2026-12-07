@@ -106,7 +106,7 @@ func (r *Runner) listContainers(ctx context.Context) ([]containerEntry, bool, er
 		return nil, false, fmt.Errorf("not_supported: Windows 不支持容器管理")
 	}
 
-	if client, _, err := r.ensureDocker(ctx); err == nil {
+	if client, err := r.ensureDocker(ctx); err == nil {
 		items, listErr := client.ListAll(ctx)
 		if listErr == nil {
 			truncated := len(items) > 300

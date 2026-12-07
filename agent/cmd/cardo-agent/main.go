@@ -55,6 +55,11 @@ func main() {
 			fmt.Fprintln(os.Stderr, "更新观察失败:", err)
 			os.Exit(1)
 		}
+	case "app-shim":
+		if err := runAppShim(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "应用服务宿主退出:", err)
+			os.Exit(1)
+		}
 	case "version":
 		fmt.Println(agent.Version)
 	default:
@@ -67,6 +72,7 @@ func usage() {
 	fmt.Println("cardo-agent enroll|run|version")
 	fmt.Println("  enroll --role gateway|server --panel <url> [--token <token>|--token-stdin] [--name <name>]")
 	fmt.Println("  也可用环境变量 CARDO_ENROLL_TOKEN 提供 token，避免出现在进程列表与 shell 历史中。")
+	fmt.Println("  app-shim 为 Windows 原生程序服务宿主，由 cardo-agent 自动注册，无需手工调用。")
 }
 
 func enroll(args []string) error {

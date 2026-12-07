@@ -4,7 +4,7 @@
   justify-content: space-between;
   align-items: end;
   gap: var(--c-space-3) var(--c-space-4);
-  margin-block: 0 var(--c-space-5);
+  margin-block: 0 var(--c-rhythm-block);
 }
 
 .f-workspace-heading > div { min-inline-size: 0; }
@@ -17,7 +17,7 @@
   text-wrap: balance;
 }
 
-.f-workspace-heading p, .f-workspace-section > p {
+.f-workspace-heading p, .f-workspace-section > .f-workspace-section__description {
   margin: var(--c-space-1) 0 0;
   max-inline-size: 80ch;
   color: var(--c-muted);
@@ -28,17 +28,57 @@
 }
 
 .f-workspace-actions { display: flex; align-items: center; gap: var(--c-space-2); flex-wrap: wrap; }
+
+/* 分区：落在画布上的内容板。详情页与设置页的分区、表格板、摘要板是同一套“板”。
+   紧跟在页头后的第一块不再额外留白，其余块之间隔 16px。 */
 .f-workspace-section {
-  padding-block: 28px;
-  border-block-start: 1px solid var(--c-border-subtle);
+  min-inline-size: 0;
+  margin-block-start: var(--c-space-4);
+  padding: var(--c-space-5) var(--c-space-6) var(--c-space-6);
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius-panel);
+  background: var(--c-surface);
+  box-shadow: var(--c-shadow-card), var(--c-edge-light);
+  animation: m-fade-in var(--c-duration) var(--c-ease);
 }
 
-.f-workspace-section h2 {
-  font-size: var(--c-text-md);
+.f-workspace-heading + .f-workspace-section,
+.f-workspace-heading + :not(.f-workspace-section) + .f-workspace-section { margin-block-start: 0; }
+
+/* 板内已有层高：嵌在里面的表格板与骨架板不再叠投影。 */
+.f-workspace-section :is(.f-resource-scroll, .f-skel-table) { box-shadow: none; }
+
+/* 已经在浮层或任务卡里的分区去掉板壳。 */
+:is(.f-modal, .f-task, .f-empty-state) .f-workspace-section {
+  margin-block-start: 0;
+  padding: var(--c-rhythm-section) 0 0;
+  border: 0;
+  border-block-start: 1px solid var(--c-border-subtle);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+}
+
+.f-workspace-section > h2 {
+  font-size: var(--c-text-base);
   font-weight: var(--c-weight-strong);
   line-height: 1.3;
   text-wrap: balance;
 }
+
+/* 分区头：标题在左，操作在右。 */
+.f-workspace-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--c-space-2) var(--c-space-4);
+}
+
+/* 标题（或说明）与内容之间留一行。 */
+.f-workspace-section > :is(h2, .f-workspace-section__head) + *:not(.f-workspace-section__description),
+.f-workspace-section > .f-workspace-section__description + * { margin-block-start: var(--c-space-4); }
 
 .f-workspace-fields {
   display: grid;
@@ -61,13 +101,17 @@
   font-size: var(--c-text-sm);
 }
 
+/* 表格板：画布上的一块白色内容板，骨架换成内容时淡入。 */
 .f-resource-scroll {
   overflow-x: auto;
   max-inline-size: 100%;
   border: 1px solid var(--c-border);
   border-radius: var(--c-radius-panel);
   background: var(--c-surface);
+  box-shadow: var(--c-shadow-card);
+  animation: m-fade-in var(--c-duration) var(--c-ease);
 }
+
 .f-resource-table {
   inline-size: 100%;
   border-collapse: collapse;
@@ -80,6 +124,7 @@
   padding: 10px var(--c-space-3);
   border-block-end: 1px solid var(--c-border-subtle);
   text-align: start;
+  vertical-align: middle;
 }
 
 .f-resource-table :is(th, td):first-child { padding-inline-start: var(--c-space-4); }
@@ -90,12 +135,16 @@
   position: sticky;
   inset-block-start: 0;
   z-index: 1;
-  padding-block: var(--c-space-2);
+  padding-block: 10px;
   font-size: var(--c-text-2xs);
   font-weight: var(--c-weight-strong);
   letter-spacing: 0.01em;
+  line-height: 1.4;
   white-space: nowrap;
 }
+
+/* 内容从吸顶表头下滚过时，表头落下一道投影，说明上方还有被遮住的内容。 */
+.f-resource-scroll[data-scrolled="true"] thead th { box-shadow: var(--c-shadow-sticky); }
 
 .f-resource-table tbody tr {
   block-size: var(--c-row-height);
@@ -106,6 +155,15 @@
   background: var(--c-accent-subtle);
   box-shadow: inset 2px 0 0 var(--c-accent);
 }
+
+/* 信号灯：轮询后内容发生变化的行高亮一次；两个类等价，轮流使用以重播动画。 */
+.f-resource-table tbody tr:is(.f-row-flash-a, .f-row-flash-b) {
+  animation: m-flash 1200ms var(--c-ease);
+}
+
+/* 浮层里已经有自己的层高，表格板与骨架板不再叠投影。 */
+.f-modal :is(.f-resource-scroll, .f-skel-table) { box-shadow: none; }
+
 .f-resource-table code {
   font-family: var(--c-font-mono);
   font-size: var(--c-text-sm);
@@ -113,20 +171,25 @@
 }
 .f-resource-table small { display: block; color: var(--c-muted); font-size: var(--c-text-2xs); line-height: 1.4; }
 
-/* 摘要条：1px 发丝网格，换行后也不会出现悬空边框。 */
+/* 摘要仪表板：白色内容板上的 1px 发丝网格，换行后也不会出现悬空边框。 */
 .f-summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: 1px;
-  margin: 0 0 var(--c-space-5);
-  border-block: 1px solid var(--c-border);
+  margin: 0 0 var(--c-rhythm-block);
+  overflow: hidden;
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius-panel);
   background: var(--c-border);
+  box-shadow: var(--c-shadow-card);
+  animation: m-fade-in var(--c-duration) var(--c-ease);
 }
 .f-summary > div {
   position: relative;
   min-inline-size: 0;
   padding: var(--c-space-3) var(--c-space-4);
-  background: var(--c-canvas);
+  background: var(--c-surface);
+  box-shadow: var(--c-edge-light);
 }
 .f-summary > div::before {
   content: "";
@@ -137,7 +200,7 @@
   background: transparent;
   transition: background-color var(--c-duration) var(--c-ease);
 }
-.f-summary > div:hover::before { background: var(--c-border-strong); }
+.f-summary > div:hover::before { background: var(--c-accent); }
 .f-summary dt { color: var(--c-muted); font-size: var(--c-text-xs); overflow-wrap: anywhere; }
 .f-summary dd {
   margin: var(--c-space-1) 0 0;
@@ -153,6 +216,16 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   gap: var(--c-space-4) var(--c-space-6);
   margin: 0;
+}
+/* 直接落在画布上的元信息（详情页页头之下）自己就是一块内容板。 */
+.f-meta:not(.f-workspace-section .f-meta, .f-modal .f-meta, .f-task .f-meta) {
+  margin-block-start: var(--c-space-4);
+  padding: var(--c-space-5) var(--c-space-6) var(--c-space-6);
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius-panel);
+  background: var(--c-surface);
+  box-shadow: var(--c-shadow-card), var(--c-edge-light);
+  animation: m-fade-in var(--c-duration) var(--c-ease);
 }
 .f-meta dt { color: var(--c-muted); font-size: var(--c-text-xs); }
 .f-meta dd { margin: var(--c-space-1) 0 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
@@ -192,25 +265,26 @@
 .f-pagination button {
   display: inline-grid;
   place-items: center;
-  inline-size: var(--c-control);
+  min-inline-size: var(--c-control);
   block-size: var(--c-control);
-  padding: 0;
+  padding: 0 var(--c-space-2);
   border: 1px solid var(--c-border-strong);
   border-radius: var(--c-radius-ctrl);
   background: transparent;
   color: var(--c-ink);
-  transition: background-color var(--c-duration-fast) var(--c-ease),
+  white-space: nowrap;
+  transition:
+    background-color var(--c-duration-fast) var(--c-ease),
     border-color var(--c-duration-fast) var(--c-ease);
 }
 .f-pagination button:enabled:hover { background: var(--c-surface-hover); border-color: var(--c-muted); }
 .f-pagination button:disabled { border-color: var(--c-border); color: var(--c-muted); cursor: not-allowed; }
 
 @media (pointer: coarse) {
-  .f-pagination button { inline-size: var(--c-control-touch); block-size: var(--c-control-touch); }
+  .f-pagination button { min-inline-size: var(--c-control-touch); block-size: var(--c-control-touch); }
 }
 
 @media (max-width: 720px) {
-  .f-workspace-heading { margin-block: 0 var(--c-space-4); }
   .f-workspace-heading h1 { font-size: var(--c-text-lg); }
   .f-workspace-fields { grid-template-columns: minmax(0, 1fr); }
   /* 奇数格在窄屏占满整行，避免发丝网格的空白格显示成色块。 */

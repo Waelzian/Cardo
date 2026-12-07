@@ -298,9 +298,15 @@ public sealed class AgentUpdateService(
         }
 
         var snapshot = await settingsStore.GetAsync(cancellationToken);
-        var baseUrl = string.IsNullOrWhiteSpace(snapshot.PublicBaseUrl)
-            ? "http://localhost:5080"
-            : snapshot.PublicBaseUrl.TrimEnd('/');
+        var baseUrl = (snapshot.PublicBaseUrl ?? string.Empty).Trim().TrimEnd('/');
+
+        if (baseUrl.Length == 0)
+        {
+            // localhost 对远程节点不可达，下载必然失败；提前拒绝并提示管理员配置。
+            throw BusinessErrorException.Conflict(
+                "public_base_url_missing",
+                "平台公网访问地址未配置，无法生成代理更新下载链接；请先在平台设置中配置公网访问地址。");
+        }
 
         var token = tokens.Create(release.Id, out _);
         var manifest = AgentReleaseManifest.Build(
@@ -310,6 +316,7 @@ public sealed class AgentUpdateService(
             release.Sha256,
             release.SizeBytes);
 
+        // 令牌只随 gRPC 消息下发、由代理放进请求头；下载地址本身保持干净。
         await hub.SendAsync(target.ServerId, new ServerMessage
         {
             AgentUpdate = new AgentUpdate
@@ -320,7 +327,8 @@ public sealed class AgentUpdateService(
                 Arch = release.Arch,
                 Sha256 = release.Sha256,
                 Size = release.SizeBytes,
-                DownloadUrl = $"{baseUrl}/server-agent/updates/{release.Id:N}?token={token}",
+                DownloadUrl = $"{baseUrl}/server-agent/updates/{release.Id:N}",
+                DownloadToken = token,
                 Signature = release.Signature,
                 Manifest = manifest,
             },

@@ -13,7 +13,6 @@ import type {
   GatewayApplication,
   GatewayConsumer,
   GatewayConsumerGroup,
-  GatewayEnvironment,
   GatewayRoute,
   GlobalPlugins,
   PagedResponse,
@@ -74,12 +73,6 @@ export interface PagedQuery {
   search?: string;
 }
 
-export interface EnvironmentPayload {
-  name: string;
-  description: string | null;
-  sortOrder: number;
-}
-
 export interface DeploymentPayload {
   name: string;
   adminUrl: string;
@@ -90,6 +83,10 @@ export interface DeploymentPayload {
   sortOrder: number;
   autoReconcileEnabled?: boolean;
   autoReconcileCooldownMinutes?: number;
+  /** 宿主节点；更新时省略表示保持原关联。 */
+  hostNodeId?: string | null;
+  /** 显式解绑宿主节点；为 true 时忽略 hostNodeId。 */
+  clearHostNode?: boolean;
 }
 
 export interface BlocklistResult {
@@ -230,28 +227,8 @@ export interface GlobalPluginsPayload {
   version: string | null;
 }
 
-export const environmentsApi = {
-  list: (query: PagedQuery = {}) =>
-    request<PagedResponse<GatewayEnvironment>>(
-      `/api/gateway/environments${queryString({ ...query })}`,
-    ),
-  get: (id: string) => request<GatewayEnvironment>(`/api/gateway/environments/${id}`),
-  create: (payload: EnvironmentPayload) =>
-    request<GatewayEnvironment>("/api/gateway/environments", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
-  update: (id: string, payload: EnvironmentPayload & { version: string }) =>
-    request<GatewayEnvironment>(`/api/gateway/environments/${id}`, {
-      method: "PUT",
-      body: JSON.stringify(payload),
-    }),
-  remove: (id: string) =>
-    request<void>(`/api/gateway/environments/${id}`, { method: "DELETE" }),
-};
-
 export const registryApi = {
-  list: (query: PagedQuery & { environmentId?: string; kind?: string; health?: string } = {}) =>
+  list: (query: PagedQuery & { kind?: string; health?: string } = {}) =>
     request<PagedResponse<GatewayRegistryEntry>>(
       `/api/gateway/registry${queryString({ ...query })}`,
     ),
@@ -265,13 +242,13 @@ export const registryApi = {
 };
 
 export const deploymentsApi = {
-  list: (environmentId: string, query: PagedQuery = {}) =>
+  list: (query: PagedQuery = {}) =>
     request<PagedResponse<DeploymentSummary>>(
-      `/api/gateway/environments/${environmentId}/deployments${queryString({ ...query })}`,
+      `/api/gateway/deployments${queryString({ ...query })}`,
     ),
   get: (id: string) => request<DeploymentDetail>(`/api/gateway/deployments/${id}`),
-  create: (environmentId: string, payload: DeploymentCreatePayload) =>
-    request<DeploymentSummary>(`/api/gateway/environments/${environmentId}/deployments`, {
+  create: (payload: DeploymentCreatePayload) =>
+    request<DeploymentSummary>("/api/gateway/deployments", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
@@ -325,22 +302,19 @@ export const deploymentsApi = {
     request<UpgradeCheck>(`/api/gateway/deployments/${id}/upgrade-check`),
   exportBackup: (id: string) =>
     request<Record<string, unknown>>(`/api/gateway/deployments/${id}/backup`),
-  restore: (
-    environmentId: string,
-    payload: {
-      backup: string;
-      name: string;
-      adminUrl: string;
-      dataPlaneUrl: string | null;
-      adminKey: string;
-      viewerKey: string;
-      dryRun: boolean;
-    },
-  ) =>
-    request<RestorePreview | RestoreResult>(
-      `/api/gateway/environments/${environmentId}/deployments/restore`,
-      { method: "POST", body: JSON.stringify(payload) },
-    ),
+  restore: (payload: {
+    backup: string;
+    name: string;
+    adminUrl: string;
+    dataPlaneUrl: string | null;
+    adminKey: string;
+    viewerKey: string;
+    dryRun: boolean;
+  }) =>
+    request<RestorePreview | RestoreResult>("/api/gateway/deployments/restore", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   exportDeclarative: (
     id: string,
     format: "json" | "yaml",

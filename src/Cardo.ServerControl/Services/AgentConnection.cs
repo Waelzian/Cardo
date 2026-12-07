@@ -48,16 +48,52 @@ public sealed class AgentConnection(Guid serverId, AgentConnectionOptions option
 
     public Guid ServerId { get; } = serverId;
 
-    public ServerAgentPeer? Peer { get; set; }
+    private ServerAgentPeer? _peer;
+    private AgentBulkConnection? _bulk;
+    private ulong _configVersion;
+    private Action? _requestAbort;
+    private readonly object _configGate = new();
+
+    // 以下状态分别由读循环、会话收尾与后台任务跨线程读写，统一用 Volatile 保证可见性。
+    public ServerAgentPeer? Peer
+    {
+        get => Volatile.Read(ref _peer);
+        set => Volatile.Write(ref _peer, value);
+    }
 
     /// <summary>与该控制连接配对的 bulk 数据通道；未建立时为 <c>null</c>。</summary>
-    public AgentBulkConnection? Bulk { get; set; }
+    public AgentBulkConnection? Bulk
+    {
+        get => Volatile.Read(ref _bulk);
+        set => Volatile.Write(ref _bulk, value);
+    }
 
     /// <summary>最近一次下发给代理的配置版本；用于增量更新与避免回退。</summary>
-    public ulong ConfigVersion { get; set; }
+    public ulong ConfigVersion
+    {
+        get => Volatile.Read(ref _configVersion);
+        set => Volatile.Write(ref _configVersion, value);
+    }
 
     /// <summary>关闭底层 gRPC 流的兜底回调；由 <c>Session</c> 设置。</summary>
-    public Action? RequestAbort { get; set; }
+    public Action? RequestAbort
+    {
+        get => Volatile.Read(ref _requestAbort);
+        set => Volatile.Write(ref _requestAbort, value);
+    }
+
+    /// <summary>
+    /// 生成严格递增的配置版本。以 UpdatedAt 毫秒为基准，但绝不小于“当前版本 + 1”，
+    /// 避免同一毫秒内的多次修改被代理按“版本未增长”忽略。
+    /// </summary>
+    public ulong AdvanceConfigVersion(ulong candidate)
+    {
+        lock (_configGate)
+        {
+            _configVersion = Math.Max(candidate, _configVersion + 1);
+            return _configVersion;
+        }
+    }
 
     public ChannelReader<ServerMessage> Outbound => _outbound.Reader;
 

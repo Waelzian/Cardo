@@ -4,7 +4,7 @@ metadata:
   slug: postgresql
   name: PostgreSQL
   version: 0.1.0
-  description: Cardo 运行栈使用的 PostgreSQL；单节点部署，数据放在本地命名卷。
+  description: Cardo 运行栈使用的 PostgreSQL 17；单节点部署，数据保存在本地命名卷，供 IdP 与控制面共用。
   system: true
   vendor: Cardo
 spec:

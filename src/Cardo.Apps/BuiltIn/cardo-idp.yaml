@@ -4,7 +4,7 @@ metadata:
   slug: cardo-idp
   name: Cardo IdP
   version: 0.1.2
-  description: Cardo 独立身份服务；依赖同节点已运行的 PostgreSQL 与 Redis。
+  description: Cardo 独立身份服务：提供登录、会话与通行密钥；依赖同节点已运行的 PostgreSQL 与 Redis。
   system: true
   vendor: Cardo
 spec:

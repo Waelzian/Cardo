@@ -210,10 +210,11 @@ public sealed class ClickHouseLogStore(
 
             if (!response.IsSuccessStatusCode)
             {
+                // 失败响应体可能回显 SQL 与过滤参数；只记录状态与长度，避免日志泄露查询细节。
                 logger.LogWarning(
-                    "ClickHouse 查询失败：status={Status} body={Body}",
+                    "ClickHouse 查询失败：status={Status} bodyLength={BodyLength}",
                     (int)response.StatusCode,
-                    body);
+                    body.Length);
 
                 throw new BusinessErrorException(
                     503,

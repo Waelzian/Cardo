@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cardo.Data;
@@ -39,31 +40,37 @@ public sealed class DeclarativeImportService(
                          ?? throw BusinessErrorException.NotFound("网关部署");
 
         var mode = request.Mode == "adopt-native" ? "adopt-native" : "validate";
-        var document = ParseDocument(request.Document);
 
-        if (document["_cardo"] is not JsonObject metadata
-            || metadata["format"]?.GetValue<string>() != DeclarativeFormat.Format
-            || metadata["formatVersion"]?.GetValue<int>() != DeclarativeFormat.Version)
-        {
-            throw BusinessErrorException.Invalid("declarative_invalid", "文档格式或版本不支持。");
-        }
-
-        if (!string.Equals(
-                metadata["checksum"]?.GetValue<string>(),
-                DeclarativeCodec.ComputeChecksum(document),
-                StringComparison.Ordinal))
-        {
-            throw BusinessErrorException.Invalid("declarative_invalid", "校验和不匹配，文件可能被修改。");
-        }
-
-        if (request.Document.Length > DeclarativeFormat.MaxBytes)
+        // 先按字节判大小再解析，避免为超大文档分配 JsonNode 树。
+        if (Encoding.UTF8.GetByteCount(request.Document) > DeclarativeFormat.MaxBytes)
         {
             throw BusinessErrorException.Invalid("declarative_too_large", "文档超过 8 MB。");
         }
 
+        var document = ParseDocument(request.Document);
+
+        if (document["_cardo"] is not JsonObject metadata
+            || !TryReadString(metadata["format"], out var format)
+            || format != DeclarativeFormat.Format
+            || !TryReadInt(metadata["formatVersion"], out var formatVersion)
+            || formatVersion != DeclarativeFormat.Version)
+        {
+            throw BusinessErrorException.Invalid("declarative_invalid", "文档格式或版本不支持。");
+        }
+
+        var checksum = TryReadString(metadata["checksum"], out var value) ? value : null;
+
+        if (!string.Equals(checksum, DeclarativeCodec.ComputeChecksum(document), StringComparison.Ordinal))
+        {
+            throw BusinessErrorException.Invalid("declarative_invalid", "校验和不匹配，文件可能被修改。");
+        }
+
         var warnings = new List<string>();
         var items = new List<DeclarativeItemResult>();
-        var converged = metadata["source"]?["converged"]?.GetValue<bool>() ?? true;
+        var source = metadata["source"] as JsonObject;
+        var converged = source is not null && TryReadBool(source["converged"], out var convergedValue)
+            ? convergedValue
+            : true;
 
         if (!converged && !request.AllowUnconverged)
         {
@@ -245,7 +252,7 @@ public sealed class DeclarativeImportService(
                 adopted = applied,
                 unchanged = counts.Unchanged,
                 conflicts = counts.Conflict,
-                checksum = metadata["checksum"]?.GetValue<string>(),
+                checksum,
             }),
             actor.IpAddress,
             cancellationToken);
@@ -434,15 +441,13 @@ public sealed class DeclarativeImportService(
                      ("consumer_group_id", sets.ConsumerGroups, "consumer_group"),
                  })
         {
-            if (plan.Body[field]?.GetValue<string>() is not { } value)
+            if (TryReadString(plan.Body[field], out var value) && value.Length > 0)
             {
-                continue;
-            }
-
-            if (!set.Contains(value))
-            {
-                SetItem(items, plan.Section, plan.ResourceId, "invalid", $"missing_reference:{label}:{value}");
-                return;
+                if (!set.Contains(value))
+                {
+                    SetItem(items, plan.Section, plan.ResourceId, "invalid", $"missing_reference:{label}:{value}");
+                    return;
+                }
             }
         }
     }
@@ -643,7 +648,36 @@ public sealed class DeclarativeImportService(
     private static string? ReadId(string section, JsonObject body)
     {
         var field = section == "consumers" ? "username" : "id";
-        return body[field]?.GetValue<string>() is { Length: > 0 } value ? value : null;
+        return TryReadString(body[field], out var value) && value.Length > 0 ? value : null;
+    }
+
+    /// <summary>类型安全的字符串读取：非字符串值按缺失处理，不抛异常。</summary>
+    private static bool TryReadString(JsonNode? node, out string value)
+    {
+        if (node is JsonValue jsonValue
+            && jsonValue.TryGetValue<string>(out var text)
+            && text is not null)
+        {
+            value = text;
+            return true;
+        }
+
+        value = string.Empty;
+        return false;
+    }
+
+    private static bool TryReadInt(JsonNode? node, out int value)
+    {
+        value = 0;
+
+        return node is JsonValue jsonValue && jsonValue.TryGetValue(out value);
+    }
+
+    private static bool TryReadBool(JsonNode? node, out bool value)
+    {
+        value = false;
+
+        return node is JsonValue jsonValue && jsonValue.TryGetValue(out value);
     }
 
     private static IEnumerable<KeyValuePair<string, JsonObject>> ReadCredentials(
@@ -658,7 +692,7 @@ public sealed class DeclarativeImportService(
 
         foreach (var node in credentials.OfType<JsonObject>())
         {
-            if (node["id"]?.GetValue<string>() is { Length: > 0 } id)
+            if (TryReadString(node["id"], out var id) && id.Length > 0)
             {
                 yield return new KeyValuePair<string, JsonObject>($"{username}/{id}", node);
             }

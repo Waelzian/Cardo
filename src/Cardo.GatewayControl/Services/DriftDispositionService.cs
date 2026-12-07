@@ -21,6 +21,7 @@ public sealed class DriftDispositionService(
     ReconcileService reconcile,
     DeploymentCredentialStore credentials,
     IGatewayDataPlane apisix,
+    ClusterLeaseStore leases,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -196,18 +197,35 @@ public sealed class DriftDispositionService(
             var keys = await credentials.FindAsync(deploymentId, cancellationToken)
                        ?? throw BusinessErrorException.Conflict("credential_missing", "该部署缺少可用凭据。");
 
-            var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
-            var result = await apisix.DeleteResourceAsync(
-                connection,
-                item.Kind,
-                item.ResourceId,
-                cancellationToken);
+            // 删除远端资源必须与发布/收敛互斥，否则可能删掉在途发布刚写入的资源。
+            var leaseOwner = $"drift-fix:{Guid.CreateVersion7()}";
 
-            if (!result.Ok)
+            if (!await leases.TryAcquireAsync(deploymentId, leaseOwner, cancellationToken))
             {
                 throw BusinessErrorException.Conflict(
-                    "delete_failed",
-                    result.Error ?? "删除外部资源失败。");
+                    "deployment_busy",
+                    "该网关正在发布、收敛或检查漂移，请稍后重试。");
+            }
+
+            try
+            {
+                var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+                var result = await apisix.DeleteResourceAsync(
+                    connection,
+                    item.Kind,
+                    item.ResourceId,
+                    cancellationToken);
+
+                if (!result.Ok)
+                {
+                    throw BusinessErrorException.Conflict(
+                        "delete_failed",
+                        result.Error ?? "删除外部资源失败。");
+                }
+            }
+            finally
+            {
+                await leases.ReleaseAsync(deploymentId, leaseOwner, CancellationToken.None);
             }
 
             await audit.WriteAsync(

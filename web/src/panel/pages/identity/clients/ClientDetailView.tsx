@@ -1,6 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import type { ClientDetail } from "@/shared/api/types";
-import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
+import { WorkspaceHeading, WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
 import { StatusBadge } from "@/shared/components/ui/Feedback";
 import { useI18n } from "@/shared/i18n/I18nProvider";
@@ -61,26 +61,23 @@ export function ClientDetailView({ client, canWrite, onBack, onEdit, onCreateSec
         <div><dt>{t("common.id")}</dt><dd className="mono">{summary.id}</dd></div>
       </dl>
 
-      <section className="workspace-subsection" aria-labelledby="client-redirects">
-        <h2 id="client-redirects">{t("clients.redirectUris")}</h2>
+      <WorkspaceSection title={t("clients.redirectUris")}>
         {client.redirectUris.length === 0 ? <p>{t("common.none")}</p> : (
           <ul className="workspace-list">
             {client.redirectUris.map((uri) => <li key={uri}><span className="mono">{uri}</span></li>)}
           </ul>
         )}
-      </section>
+      </WorkspaceSection>
 
-      <section className="workspace-subsection" aria-labelledby="client-scopes">
-        <h2 id="client-scopes">{t("clients.allowedScopes")}</h2>
+      <WorkspaceSection title={t("clients.allowedScopes")}>
         {client.allowedScopes.length === 0 ? <p>{t("common.none")}</p> : (
           <div className="workspace-tags">
             {client.allowedScopes.map((scope) => <StatusBadge key={scope.id}>{scope.name}</StatusBadge>)}
           </div>
         )}
-      </section>
+      </WorkspaceSection>
 
-      <section className="workspace-subsection" aria-labelledby="client-secrets">
-        <h2 id="client-secrets">{t("clients.secrets")}</h2>
+      <WorkspaceSection title={t("clients.secrets")}>
         {client.secrets.length === 0 ? <p>{t("clients.noSecrets")}</p> : (
           <ul className="workspace-list">
             {client.secrets.map((secret) => (
@@ -98,24 +95,22 @@ export function ClientDetailView({ client, canWrite, onBack, onEdit, onCreateSec
             ))}
           </ul>
         )}
-      </section>
+      </WorkspaceSection>
 
       {client.allowedResources.length > 0 ? (
-        <section className="workspace-subsection" aria-labelledby="client-resources">
-          <h2 id="client-resources">{t("clients.allowedResources")}</h2>
+        <WorkspaceSection title={t("clients.allowedResources")}>
           <div className="workspace-tags">
             {client.allowedResources.map((resource) => <StatusBadge key={resource.id}>{resource.identifier}</StatusBadge>)}
           </div>
-        </section>
+        </WorkspaceSection>
       ) : null}
 
       {client.postLogoutRedirectUris.length > 0 ? (
-        <section className="workspace-subsection" aria-labelledby="client-post-logout">
-          <h2 id="client-post-logout">{t("clients.postLogoutRedirectUris")}</h2>
+        <WorkspaceSection title={t("clients.postLogoutRedirectUris")}>
           <ul className="workspace-list">
             {client.postLogoutRedirectUris.map((uri) => <li key={uri}><span className="mono">{uri}</span></li>)}
           </ul>
-        </section>
+        </WorkspaceSection>
       ) : null}
     </article>
   );

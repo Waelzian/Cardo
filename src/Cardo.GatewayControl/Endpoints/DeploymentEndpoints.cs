@@ -17,12 +17,9 @@ public static class DeploymentEndpoints
 
     public static void MapDeploymentEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/gateway/environments/{envId:guid}/deployments", ListAsync)
-            .RequireAuthorization(Read);
-        app.MapPost("/api/gateway/environments/{envId:guid}/deployments", CreateAsync)
-            .RequireAuthorization(Write);
-
         var deployments = app.MapGroup("/api/gateway/deployments");
+        deployments.MapGet("", ListAsync).RequireAuthorization(Read);
+        deployments.MapPost("", CreateAsync).RequireAuthorization(Write);
         deployments.MapGet("/{id:guid}", GetAsync).RequireAuthorization(Read);
         deployments.MapPut("/{id:guid}", UpdateAsync).RequireAuthorization(Write);
         deployments.MapDelete("/{id:guid}", OfflineAsync)
@@ -43,14 +40,12 @@ public static class DeploymentEndpoints
     }
 
     private static async Task<IResult> ListAsync(
-        Guid envId,
         int? page,
         int? pageSize,
         string? search,
         DeploymentService deployments,
         CancellationToken cancellationToken)
         => Results.Ok(await deployments.ListAsync(
-            envId,
             new PageQuery(page ?? 1, pageSize ?? 25, search),
             cancellationToken));
 
@@ -61,13 +56,11 @@ public static class DeploymentEndpoints
         => Results.Ok(await deployments.GetAsync(id, cancellationToken));
 
     private static async Task<IResult> CreateAsync(
-        Guid envId,
         CreateDeploymentRequest request,
         HttpContext context,
         DeploymentService deployments,
         CancellationToken cancellationToken)
         => Results.Ok(await deployments.CreateAsync(
-            envId,
             request,
             ActorContext.From(context),
             cancellationToken));

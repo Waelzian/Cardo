@@ -1,15 +1,17 @@
 .shell-language {
+  position: relative;
   display: flex;
   flex: none;
   border: 1px solid var(--c-border-strong);
   border-radius: var(--c-radius-ctrl);
-  background: var(--c-canvas);
+  background: var(--c-surface);
   color: var(--c-ink);
   transition: border-color var(--c-duration) var(--c-ease);
 }
 
 .shell-language button {
   position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
   min-inline-size: var(--c-control);
@@ -18,16 +20,28 @@
   border: 0;
   background: transparent;
   font-size: var(--c-text-sm);
-  transition: background-color var(--c-duration) var(--c-ease),
-    color var(--c-duration) var(--c-ease);
+  transition: color var(--c-duration) var(--c-ease);
 }
 
 .shell-language button:hover {
-  background: var(--c-surface);
+  color: var(--c-ink);
+}
+
+/* 道岔：滑块从一种语言滑到另一种。 */
+.shell-language__thumb {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  border-radius: 1px;
+  background: var(--c-accent-grad);
+  box-shadow: 0 0 0 1px var(--c-accent-glow);
+  pointer-events: none;
+  transition:
+    transform var(--c-duration-slow) var(--c-ease-switch),
+    width var(--c-duration-slow) var(--c-ease-switch);
 }
 
 .shell-language button[aria-pressed="true"] {
-  background: var(--c-accent);
   color: var(--c-accent-ink);
   font-weight: 600;
 }

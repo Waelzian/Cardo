@@ -1,4 +1,4 @@
-/* 插件工作台：左侧货架、右侧积木堆叠，聚焦操作世界。 */
+/* 插件工作台：左侧货架、右侧积木堆叠。两块都是落在画布上的内容板。 */
 
 .f-plugin-workbench {
   display: grid;
@@ -18,9 +18,11 @@
   display: grid;
   align-content: start;
   min-inline-size: 0;
+  overflow: hidden;
   border: 1px solid var(--c-border);
   border-radius: var(--c-radius-panel);
-  background: var(--c-canvas);
+  background: var(--c-surface);
+  box-shadow: var(--c-shadow-card), var(--c-edge-light);
 }
 
 .f-plugin-pane-head {
@@ -30,10 +32,12 @@
   justify-content: space-between;
   gap: var(--c-space-2);
   padding: var(--c-space-3) var(--c-space-4);
-  border-block-end: 1px solid var(--c-border);
+  border-block-end: 1px solid var(--c-border-subtle);
+  background: var(--c-surface-subtle);
+  color: var(--c-muted);
 }
 
-.f-plugin-pane-title { font-weight: var(--c-weight-strong); }
+.f-plugin-pane-title { color: var(--c-ink); font-weight: var(--c-weight-strong); }
 .f-plugin-count { color: var(--c-muted); font-size: var(--c-text-sm); font-variant-numeric: tabular-nums; }
 
 .f-plugin-shelf { align-content: start; }
@@ -59,7 +63,7 @@
 
 .f-plugin-scope button[aria-pressed="true"] {
   border-color: var(--c-border-strong);
-  background: var(--c-surface);
+  background: var(--c-surface-hover);
   color: var(--c-ink);
   box-shadow: inset 0 -2px var(--c-accent);
 }
@@ -101,7 +105,7 @@
   text-align: start;
 }
 
-.f-plugin-group-head:hover { background: var(--c-surface); color: var(--c-ink); }
+.f-plugin-group-head:hover { background: var(--c-surface-hover); color: var(--c-ink); }
 .f-plugin-group-title { flex: 1 1 auto; min-inline-size: 0; }
 .f-plugin-caret { inline-size: 1ch; text-align: center; }
 
@@ -122,7 +126,11 @@
 }
 
 .f-plugin-shelf-item:hover { border-color: var(--c-border); }
-.f-plugin-shelf-item.is-enabled { border-color: var(--c-border); background: var(--c-surface); }
+/* 已加入堆叠的插件：信号色浅底 + 同色描边。 */
+.f-plugin-shelf-item.is-enabled {
+  border-color: color-mix(in srgb, var(--c-accent) 35%, transparent);
+  background: var(--c-accent-subtle);
+}
 
 .f-plugin-shelf-main {
   display: grid;
@@ -139,7 +147,7 @@
   text-align: start;
 }
 
-.f-plugin-shelf-main:not([aria-disabled="true"]):hover { background: var(--c-surface); }
+.f-plugin-shelf-main:not([aria-disabled="true"]):hover { background: var(--c-surface-hover); }
 .f-plugin-shelf-main[aria-disabled="true"] { cursor: default; color: var(--c-muted); }
 .f-plugin-shelf-main[aria-disabled="true"] .f-plugin-shelf-title { font-weight: 600; }
 
@@ -204,7 +212,7 @@
 
 .f-plugin-block { border-block-start: 1px solid var(--c-border); }
 .f-plugin-block:first-child { border-block-start: 0; }
-.f-plugin-block.is-open { background: color-mix(in srgb, var(--c-surface) 42%, var(--c-canvas)); }
+.f-plugin-block.is-open { background: color-mix(in srgb, var(--c-surface-subtle) 55%, var(--c-surface)); }
 
 .f-plugin-block-head {
   display: flex;
@@ -230,7 +238,7 @@
   text-align: start;
 }
 
-.f-plugin-block-toggle:hover { background: var(--c-surface); }
+.f-plugin-block-toggle:hover { background: var(--c-surface-hover); }
 
 .f-plugin-pivot {
   flex: none;
@@ -268,7 +276,7 @@
 }
 
 .f-plugin-mode button[aria-pressed="true"] {
-  background: var(--c-surface);
+  background: var(--c-surface-hover);
   color: var(--c-ink);
   box-shadow: inset 0 -2px var(--c-accent);
 }
@@ -285,7 +293,7 @@
   color: var(--c-muted);
 }
 
-.f-plugin-remove:hover { background: var(--c-surface); color: var(--c-err-ink); }
+.f-plugin-remove:hover { background: var(--c-surface-hover); color: var(--c-err-ink); }
 
 .f-plugin-block-body {
   display: grid;

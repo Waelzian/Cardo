@@ -7,9 +7,36 @@ type Plan struct {
 	RevisionID     string      `json:"revisionId"`
 	RevisionNumber int         `json:"revisionNumber"`
 	Action         string      `json:"action"`
+	Runtime        string      `json:"runtime"`
 	Network        string      `json:"network"`
 	Containers     []Container `json:"containers"`
+	Processes      []Process   `json:"processes"`
 	Hooks          Hooks       `json:"hooks"`
+}
+
+// Process 是原生程序组件；Unit 为 systemd unit 名或 Windows 服务名。
+type Process struct {
+	Name          string            `json:"name"`
+	Alias         string            `json:"alias"`
+	Unit          string            `json:"unit"`
+	ArtifactURL   string            `json:"artifactUrl"`
+	Sha256        string            `json:"sha256"`
+	Command       string            `json:"command"`
+	Args          []string          `json:"args"`
+	WorkingDir    string            `json:"workingDir"`
+	User          string            `json:"user"`
+	Env           map[string]string `json:"env"`
+	Ports         []Port            `json:"ports"`
+	Files         []ProcessFile     `json:"files"`
+	RestartPolicy string            `json:"restartPolicy"`
+	HealthCheck   *HealthCheck      `json:"healthCheck"`
+	Labels        map[string]string `json:"labels"`
+}
+
+type ProcessFile struct {
+	Path    string `json:"path"`
+	Content string `json:"content"`
+	Mode    int    `json:"mode"`
 }
 
 type Container struct {
@@ -21,10 +48,10 @@ type Container struct {
 	Args        []string          `json:"args"`
 	Env         map[string]string `json:"env"`
 	Ports       []Port            `json:"ports"`
-	Mounts      []Mount          `json:"mounts"`
-	Files       []File           `json:"files"`
-	Resources   *Resources       `json:"resources"`
-	HealthCheck *HealthCheck     `json:"healthCheck"`
+	Mounts      []Mount           `json:"mounts"`
+	Files       []File            `json:"files"`
+	Resources   *Resources        `json:"resources"`
+	HealthCheck *HealthCheck      `json:"healthCheck"`
 	Labels      map[string]string `json:"labels"`
 }
 

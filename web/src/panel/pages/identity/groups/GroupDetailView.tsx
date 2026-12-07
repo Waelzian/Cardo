@@ -1,6 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import type { Group, RoleRef } from "@/shared/api/types";
-import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
+import { WorkspaceHeading, WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
 import { ListSkeleton } from "@/shared/components/ui/Feedback";
 import { useI18n } from "@/shared/i18n/I18nProvider";
@@ -54,8 +54,7 @@ export function GroupDetailView({ group, roles, rolesLoading, canWrite, onBack, 
         </div>
       </dl>
 
-      <section className="workspace-subsection" aria-labelledby="group-roles">
-        <h2 id="group-roles">{t("groups.roleCount")}</h2>
+      <WorkspaceSection title={t("groups.roleCount")}>
         {rolesLoading ? (
           <ListSkeleton label={t("common.loading")} rows={2} />
         ) : roles && roles.length > 0 ? (
@@ -70,7 +69,7 @@ export function GroupDetailView({ group, roles, rolesLoading, canWrite, onBack, 
         ) : (
           <p>{t("common.none")}</p>
         )}
-      </section>
+      </WorkspaceSection>
     </article>
   );
 }

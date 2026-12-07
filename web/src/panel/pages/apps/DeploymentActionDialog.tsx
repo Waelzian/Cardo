@@ -139,7 +139,7 @@ export function DeploymentActionDialog({ kind, detail, onClose, onDone }: {
         {kind === "remove" && (
           <>
             <p className="f-field__hint">{t("apps.deployments.detail.deleteHint")}</p>
-            <label className="f-choice-field">
+            <label className="f-check-option">
               <Checkbox checked={purgeVolumes} onChange={(event) => setPurgeVolumes(event.target.checked)} />
               <span>{t("apps.operation.purgeVolumes")}</span>
             </label>

@@ -95,8 +95,6 @@ function describeScope(row: ServerTaskSummary, t: ReturnType<typeof useI18n>["t"
   switch (row.targetMode) {
     case "tag":
       return t("servers.tasks.scopeTag", { tag: row.targetDetail });
-    case "environment":
-      return t("servers.tasks.scopeEnvironment");
     default:
       return t("servers.tasks.scopeServers", { count: row.total });
   }

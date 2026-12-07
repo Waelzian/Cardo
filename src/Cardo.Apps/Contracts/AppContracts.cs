@@ -49,11 +49,17 @@ public sealed record AppPackageVersionSummary(
 
 public sealed record AppSigningKeyResponse(string PublicKey);
 
+/// <summary>制品上传结果；Url 为控制面相对地址，agent 下载时由控制面追加短期令牌。</summary>
+public sealed record AppArtifactResponse(
+    Guid Id,
+    string Url,
+    string Sha256,
+    long Size,
+    string FileName);
+
 public sealed record AppPlacementNode(
     Guid Id,
     string Name,
-    Guid? EnvironmentId,
-    string? EnvironmentName,
     bool Online,
     bool MaintenanceMode,
     string? Os,
@@ -63,6 +69,7 @@ public sealed record AppPlacementNode(
     bool DockerAvailable,
     string? DockerVersion,
     bool AppDeployCapable,
+    bool ProcessDeployCapable,
     IReadOnlyList<string> Tags,
     int DeploymentCount,
     bool Eligible,

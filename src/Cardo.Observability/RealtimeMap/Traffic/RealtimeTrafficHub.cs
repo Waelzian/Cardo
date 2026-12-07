@@ -131,8 +131,15 @@ public sealed class RealtimeTrafficHub(
                     var to = now.AddSeconds(-1);
                     var from = to.AddSeconds(-1);
 
-                    var (rows, totals) = await store.QueryAsync(from, to, cancellationToken);
-                    frame = RealtimeTrafficFrameBuilder.Build(now, rows, totals, nodes, _options, geo);
+                    var (rows, totals, routeRows) = await store.QueryAsync(from, to, cancellationToken);
+                    frame = RealtimeTrafficFrameBuilder.Build(
+                        now,
+                        rows,
+                        totals,
+                        routeRows,
+                        nodes,
+                        _options,
+                        geo);
 
                     lock (_gate)
                     {

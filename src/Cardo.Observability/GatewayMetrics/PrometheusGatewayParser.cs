@@ -15,7 +15,11 @@ public sealed record GatewayCounters(
 
 public static class PrometheusGatewayParser
 {
-    public static GatewayCounters Parse(string body)
+    /// <summary>
+    /// 解析 APISIX Prometheus 文本。返回 false 表示响应不像指标数据（空响应、HTML 错误页等），
+    /// 调用方必须保留上一次基线，不能把全 0 当成真实计数器重置。
+    /// </summary>
+    public static bool TryParse(string body, out GatewayCounters counters)
     {
         double requests = 0;
         double allowed = 0;
@@ -26,32 +30,29 @@ public static class PrometheusGatewayParser
         double breakerOpen = 0;
         double mappingWriteFailed = 0;
         var reasons = new Dictionary<string, double>(StringComparer.Ordinal);
+        var sawMetric = false;
+        var sawType = false;
 
         foreach (var rawLine in body.Split('\n'))
         {
             var line = rawLine.Trim();
-            if (line.Length == 0 || line[0] == '#')
+            if (line.Length == 0)
             {
                 continue;
             }
 
-            var separator = line.LastIndexOf(' ');
-            if (separator <= 0
-                || !double.TryParse(
-                    line[(separator + 1)..],
-                    NumberStyles.Float,
-                    CultureInfo.InvariantCulture,
-                    out var value))
+            if (line[0] == '#')
+            {
+                sawType |= line.StartsWith("# TYPE ", StringComparison.Ordinal);
+                continue;
+            }
+
+            if (!TryParseSample(line, out var name, out var labels, out var value))
             {
                 continue;
             }
 
-            var sample = line[..separator];
-            var brace = sample.IndexOf('{');
-            var name = brace >= 0 ? sample[..brace] : sample;
-            var labels = brace >= 0
-                ? ParseLabels(sample[(brace + 1)..].TrimEnd('}'))
-                : new Dictionary<string, string>(StringComparer.Ordinal);
+            sawMetric = true;
 
             switch (name)
             {
@@ -101,7 +102,7 @@ public static class PrometheusGatewayParser
             }
         }
 
-        return new GatewayCounters(
+        counters = new GatewayCounters(
             requests,
             allowed,
             denied,
@@ -111,6 +112,56 @@ public static class PrometheusGatewayParser
             refreshLocked,
             breakerOpen,
             mappingWriteFailed);
+
+        return sawMetric || sawType;
+    }
+
+    /// <summary>
+    /// Prometheus 行格式为 <c>name{labels} value [timestamp]</c> 或 <c>name value [timestamp]</c>。
+    /// 只取紧跟样本后的数值字段，忽略可选时间戳；标签值内的空格不影响解析。
+    /// </summary>
+    private static bool TryParseSample(
+        string line,
+        out string name,
+        out Dictionary<string, string> labels,
+        out double value)
+    {
+        name = string.Empty;
+        labels = new Dictionary<string, string>(StringComparer.Ordinal);
+        value = 0;
+
+        var brace = line.IndexOf('{');
+
+        if (brace >= 0)
+        {
+            var close = line.LastIndexOf('}');
+            if (close <= brace)
+            {
+                return false;
+            }
+
+            name = line[..brace];
+            labels = ParseLabels(line[(brace + 1)..close]);
+
+            var rest = line[(close + 1)..].TrimStart();
+            if (rest.Length == 0)
+            {
+                return false;
+            }
+
+            var end = rest.IndexOf(' ');
+            var token = end < 0 ? rest : rest[..end];
+            return double.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+        }
+
+        var fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (fields.Length < 2)
+        {
+            return false;
+        }
+
+        name = fields[0];
+        return double.TryParse(fields[1], NumberStyles.Float, CultureInfo.InvariantCulture, out value);
     }
 
     private static Dictionary<string, string> ParseLabels(string input)

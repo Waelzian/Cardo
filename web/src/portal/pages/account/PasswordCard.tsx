@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { accountApi, errorMessage, fieldError } from "@/portal/api";
+import { WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
 import { FormField, Input } from "@/shared/components/ui/FormControls";
 import { useToast } from "@/shared/components/ui/Toast";
@@ -35,15 +36,9 @@ export function PasswordCard() {
   const nextError = fieldError(error, "newPassword");
 
   return (
-    <section className="f-workspace-section">
-      <header className="account-section-head">
-        <div>
-          <h2>{t("account.passwordTitle")}</h2>
-          <p>{t("account.passwordSubtitle")}</p>
-        </div>
-      </header>
+    <WorkspaceSection title={t("account.passwordTitle")} description={t("account.passwordSubtitle")}>
       <form
-        className="f-form-grid account-section-body"
+        className="f-form-grid"
         onSubmit={(event) => {
           event.preventDefault();
           setMismatch(false);
@@ -57,7 +52,6 @@ export function PasswordCard() {
         <FormField
           id="password-current"
           label={t("account.currentPassword")}
-          className="f-span-2"
           error={currentError}
         >
           <Input
@@ -103,6 +97,6 @@ export function PasswordCard() {
           </Button>
         </div>
       </form>
-    </section>
+    </WorkspaceSection>
   );
 }

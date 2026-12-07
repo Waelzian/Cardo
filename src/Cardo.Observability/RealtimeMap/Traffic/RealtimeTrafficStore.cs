@@ -25,14 +25,22 @@ public sealed class RealtimeTrafficStore(
     private readonly RealtimeMapOptions _map = mapOptions.Value;
     private readonly GatewayLogStoreOptions _log = logOptions.Value;
 
-    internal async Task<(IReadOnlyList<RealtimeTrafficRow> Rows, RealtimeTrafficTotals Totals)> QueryAsync(
+    internal async Task<(
+        IReadOnlyList<RealtimeTrafficRow> Rows,
+        RealtimeTrafficTotals Totals,
+        IReadOnlyList<RealtimeRouteRow> Routes)> QueryAsync(
         DateTimeOffset from,
         DateTimeOffset to,
         CancellationToken cancellationToken)
     {
-        var rows = await QueryRowsAsync(from, to, cancellationToken);
-        var totals = await QueryTotalsAsync(from, to, cancellationToken);
-        return (rows, totals);
+        // 三个只读查询互相独立，并行下发以压缩单帧延迟。
+        var rowsTask = QueryRowsAsync(from, to, cancellationToken);
+        var totalsTask = QueryTotalsAsync(from, to, cancellationToken);
+        var routesTask = QueryTopRoutesAsync(from, to, cancellationToken);
+
+        await Task.WhenAll(rowsTask, totalsTask, routesTask);
+
+        return (rowsTask.Result, totalsTask.Result, routesTask.Result);
     }
 
     private async Task<IReadOnlyList<RealtimeTrafficRow>> QueryRowsAsync(
@@ -96,7 +104,11 @@ public sealed class RealtimeTrafficStore(
         var sql = $$"""
             SELECT sum(1 / greatest(sample_rate, 0.0001)) AS total,
                    sumIf(1 / greatest(sample_rate, 0.0001), status >= 400) AS blocked,
-                   min(sample_rate) AS min_rate
+                   min(sample_rate) AS min_rate,
+                   sumIf(1 / greatest(sample_rate, 0.0001), status >= 200 AND status < 300) AS s2xx,
+                   sumIf(1 / greatest(sample_rate, 0.0001), status >= 300 AND status < 400) AS s3xx,
+                   sumIf(1 / greatest(sample_rate, 0.0001), status >= 400 AND status < 500) AS s4xx,
+                   sumIf(1 / greatest(sample_rate, 0.0001), status >= 500) AS s5xx
             FROM {{Database}}.{{Table}}
             WHERE occurred_at >= {p_from:DateTime64(3)}
               AND occurred_at <  {p_to:DateTime64(3)}
@@ -123,7 +135,64 @@ public sealed class RealtimeTrafficStore(
         var row = JsonSerializer.Deserialize<SummaryRow>(line);
         return row is null
             ? RealtimeTrafficTotals.Empty
-            : new RealtimeTrafficTotals(row.Total, row.Blocked, row.MinRate);
+            : new RealtimeTrafficTotals(
+                row.Total,
+                row.Blocked,
+                row.MinRate,
+                row.S2xx,
+                row.S3xx,
+                row.S4xx,
+                row.S5xx);
+    }
+
+    private async Task<IReadOnlyList<RealtimeRouteRow>> QueryTopRoutesAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken)
+    {
+        var sql = $$"""
+            SELECT request_path AS path,
+                   anyLast(route_id) AS route_id,
+                   gateway_id,
+                   sum(1 / greatest(sample_rate, 0.0001)) AS req_count,
+                   sumIf(1 / greatest(sample_rate, 0.0001), status >= 400) AS blocked_count
+            FROM {{Database}}.{{Table}}
+            WHERE occurred_at >= {p_from:DateTime64(3)}
+              AND occurred_at <  {p_to:DateTime64(3)}
+              AND request_path != ''
+            GROUP BY request_path, gateway_id
+            ORDER BY req_count DESC
+            LIMIT 6
+            FORMAT JSONEachRow
+            """;
+
+        var body = await PostAsync(
+            sql,
+            new Dictionary<string, string?>
+            {
+                ["param_p_from"] = FormatDateTime(from),
+                ["param_p_to"] = FormatDateTime(to),
+            },
+            cancellationToken);
+
+        var result = new List<RealtimeRouteRow>();
+        foreach (var line in body.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var row = JsonSerializer.Deserialize<RouteRow>(line);
+            if (row is null || string.IsNullOrWhiteSpace(row.Path))
+            {
+                continue;
+            }
+
+            result.Add(new RealtimeRouteRow(
+                row.Path,
+                row.RouteId ?? string.Empty,
+                row.GatewayId ?? string.Empty,
+                row.ReqCount,
+                row.BlockedCount));
+        }
+
+        return result;
     }
 
     private async Task<string> PostAsync(
@@ -239,5 +308,35 @@ public sealed class RealtimeTrafficStore(
 
         [JsonPropertyName("min_rate")]
         public double MinRate { get; set; }
+
+        [JsonPropertyName("s2xx")]
+        public double S2xx { get; set; }
+
+        [JsonPropertyName("s3xx")]
+        public double S3xx { get; set; }
+
+        [JsonPropertyName("s4xx")]
+        public double S4xx { get; set; }
+
+        [JsonPropertyName("s5xx")]
+        public double S5xx { get; set; }
+    }
+
+    private sealed class RouteRow
+    {
+        [JsonPropertyName("path")]
+        public string? Path { get; set; }
+
+        [JsonPropertyName("route_id")]
+        public string? RouteId { get; set; }
+
+        [JsonPropertyName("gateway_id")]
+        public string? GatewayId { get; set; }
+
+        [JsonPropertyName("req_count")]
+        public double ReqCount { get; set; }
+
+        [JsonPropertyName("blocked_count")]
+        public double BlockedCount { get; set; }
     }
 }

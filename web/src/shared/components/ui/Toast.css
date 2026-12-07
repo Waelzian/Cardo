@@ -11,20 +11,29 @@
 }
 
 .toast {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: var(--c-space-3);
-  padding: var(--c-space-3);
+  /* 底部留出一行倒计时细条的位置。 */
+  padding: var(--c-space-3) var(--c-space-3) var(--c-space-4);
   border: 1px solid var(--c-border-strong);
-  border-radius: var(--c-radius-ctrl);
+  border-radius: var(--c-radius-panel);
   background: var(--c-surface);
+  box-shadow: var(--c-shadow-raise);
   color: var(--c-ink);
   font-family: var(--c-font-sans);
   font-size: var(--c-text-sm);
   line-height: var(--c-leading-normal);
-  box-shadow: var(--c-shadow-overlay);
+  overflow: hidden;
   pointer-events: auto;
   animation: toast-in var(--c-duration) var(--c-ease) both;
+}
+
+/* 退场中的提示脱离文档流停在原位淡出，其余提示顺势滑上来补位。 */
+.toast[data-leaving] {
+  pointer-events: none;
+  animation: toast-out var(--c-duration-exit) var(--c-ease-in) both;
 }
 
 @keyframes toast-in {
@@ -32,10 +41,12 @@
     opacity: 0;
     transform: translateY(8px);
   }
+}
 
+@keyframes toast-out {
   to {
-    opacity: 1;
-    transform: none;
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
   }
 }
 
@@ -48,13 +59,36 @@
   margin-block-start: 1px;
   border: 1px solid var(--c-border-strong);
   border-radius: var(--c-radius-ctrl);
+  background: var(--c-surface-subtle);
   color: var(--c-muted);
 }
 
-.toast--success .toast-mark { border-color: var(--c-ok-ink); color: var(--c-ok-ink); }
-.toast--error .toast-mark { border-color: var(--c-err-ink); color: var(--c-err-ink); }
-.toast--info .toast-mark { border-color: var(--c-info-ink); color: var(--c-info-ink); }
+.toast--success .toast-mark {
+  border-color: var(--c-ok-border);
+  background: var(--c-ok-bg);
+  color: var(--c-ok-ink);
+}
+
+.toast--error .toast-mark {
+  border-color: var(--c-err-border);
+  background: var(--c-err-bg);
+  color: var(--c-err-ink);
+}
+
+.toast--info .toast-mark {
+  border-color: var(--c-info-border);
+  background: var(--c-info-bg);
+  color: var(--c-info-ink);
+}
+
 .toast--error { border-color: color-mix(in srgb, var(--c-err-ink) 55%, var(--c-border)); }
+
+/* 对勾描边画出：成功被确认。 */
+.toast--success .toast-mark svg {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: m-draw 260ms var(--c-ease) 80ms both;
+}
 
 .toast > span {
   flex: 1;
@@ -62,19 +96,27 @@
   overflow-wrap: anywhere;
 }
 
-.toast > button:last-child {
+.toast-close {
   display: grid;
   place-items: center;
   flex: none;
   inline-size: 24px;
   block-size: 24px;
+  margin-block-start: -2px;
   padding: 0;
   border: 0;
+  border-radius: var(--c-radius-ctrl-sm);
   background: transparent;
   color: var(--c-muted);
+  transition:
+    color var(--c-duration-fast) var(--c-ease),
+    background-color var(--c-duration-fast) var(--c-ease);
 }
 
-.toast > button:last-child:hover { color: var(--c-ink); }
+.toast-close:hover {
+  background: var(--c-surface-subtle);
+  color: var(--c-ink);
+}
 
 .toast-action {
   align-self: center;
@@ -90,6 +132,28 @@
 
 .toast-action:hover { text-decoration: underline; }
 
+/* 倒计时细条：还剩多久自动消失；悬停与聚焦时暂停。 */
+.toast__timer {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: 2px;
+  background: var(--c-accent);
+  transform-origin: left;
+  animation: m-toast-timer var(--toast-delay, 4000ms) linear both;
+}
+
+.toast--success .toast__timer { background: var(--c-ok-dot); }
+.toast--error .toast__timer { background: var(--c-err-dot); }
+.toast[data-paused] .toast__timer { animation-play-state: paused; }
+.toast[data-leaving] .toast__timer { display: none; }
+
+@keyframes m-toast-timer {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .toast { animation: none; }
+  .toast__timer { display: none; }
 }

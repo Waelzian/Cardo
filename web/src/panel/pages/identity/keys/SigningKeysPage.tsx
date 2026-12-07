@@ -5,6 +5,7 @@ import { errorMessage, signingKeysApi } from "@/panel/api";
 import type { SigningKeyInfo } from "@/shared/api/types";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
 import { ResourceTable, type ResourceColumn } from "@/shared/components/layout/ResourceTable";
+import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { EmptyState, StatusBadge, TableSkeleton } from "@/shared/components/ui/Feedback";
@@ -86,9 +87,7 @@ export function SigningKeysPage() {
           </Button>
         )}
       />
-      <dl className="f-summary">
-        {summary.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
-      </dl>
+      <Summary items={summary} name="signing-keys" />
 
       {keys.isError && !keys.data ? (
         <div className="f-load-error" role="alert">

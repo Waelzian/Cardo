@@ -119,6 +119,11 @@ public sealed class DeploymentHealthService(
                 {
                     logger.LogWarning("部署 {DeploymentId} 健康探测超时，本轮跳过。", deployment.Id);
                 }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // 单个部署的凭据解密/数据库异常不能中止整轮探测。
+                    logger.LogWarning(ex, "部署 {DeploymentId} 健康探测失败，本轮跳过。", deployment.Id);
+                }
             });
     }
 

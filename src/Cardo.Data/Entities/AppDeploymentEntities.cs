@@ -41,15 +41,17 @@ public static class AppOperationActions
     public const string Rollback = "rollback";
     public const string Start = "start";
     public const string Stop = "stop";
+    public const string Restart = "restart";
     public const string Remove = "remove";
     public const string Check = "check";
 
     public static bool IsValid(string value)
-        => value is Install or Upgrade or Reconfigure or Rollback or Start or Stop or Remove or Check;
+        => value is Install or Upgrade or Reconfigure or Rollback or Start or Stop or Restart
+            or Remove or Check;
 
     /// <summary>会改变容器/卷或需要下发计划的动作。</summary>
     public static bool IsLifecycle(string value)
-        => value is Install or Upgrade or Reconfigure or Rollback or Start or Stop or Remove;
+        => value is Install or Upgrade or Reconfigure or Rollback or Start or Stop or Restart or Remove;
 }
 
 public static class AppOperationStatuses

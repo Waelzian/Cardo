@@ -17,6 +17,9 @@ public sealed class ServerNodeConfiguration : IEntityTypeConfiguration<ServerNod
         entity.Property(x => x.Name).HasMaxLength(100).IsRequired();
         entity.Property(x => x.Hostname).HasMaxLength(255);
         entity.Property(x => x.DisplayAddress).HasMaxLength(255);
+        entity.Property(x => x.PrivateIp).HasMaxLength(256);
+        entity.Property(x => x.TunnelIp).HasMaxLength(256);
+        entity.Property(x => x.PublicIp).HasMaxLength(256);
         entity.Property(x => x.Tags).HasColumnType("jsonb").IsRequired();
         entity.Property(x => x.ApprovalActions).HasColumnType("jsonb").IsRequired();
         entity.Property(x => x.Status).HasMaxLength(20).IsRequired();
@@ -25,13 +28,7 @@ public sealed class ServerNodeConfiguration : IEntityTypeConfiguration<ServerNod
         entity.HasIndex(x => x.Name)
             .IsUnique()
             .HasFilter("deleted_at IS NULL");
-        entity.HasIndex(x => x.EnvironmentId);
         entity.HasIndex(x => x.Status);
-
-        entity.HasOne(x => x.Environment)
-            .WithMany()
-            .HasForeignKey(x => x.EnvironmentId)
-            .OnDelete(DeleteBehavior.SetNull);
 
         entity.Property<uint>("xmin").IsRowVersion();
     }

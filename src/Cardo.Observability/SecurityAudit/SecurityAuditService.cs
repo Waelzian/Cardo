@@ -8,6 +8,7 @@ using Cardo.Observability.Infrastructure;
 using Cardo.Platform;
 using Cardo.Platform.Observability;
 using Cardo.Shared.Abstractions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Cardo.Observability.SecurityAudit;
@@ -22,7 +23,8 @@ public sealed class SecurityAuditService(
     ClickHouseLogStore gateway,
     AuditEventWriter audit,
     CardoMetrics metrics,
-    IOptions<SecurityAuditOptions> options)
+    IOptions<SecurityAuditOptions> options,
+    ILogger<SecurityAuditService> logger)
 {
     private readonly SecurityAuditOptions _options = options.Value;
 
@@ -37,7 +39,7 @@ public sealed class SecurityAuditService(
         try
         {
             var page = await QueryCoreAsync(normalized, cancellationToken);
-            await WriteQueryAuditAsync(
+            await TryWriteQueryAuditAsync(
                 normalized,
                 actor,
                 page.Items.Count,
@@ -51,9 +53,14 @@ public sealed class SecurityAuditService(
                 ("result", "success"));
             return page;
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
-            await WriteQueryAuditAsync(
+            // 源库与审计库可能是同一个实例；审计写入失败不能掩盖原始错误。
+            await TryWriteQueryAuditAsync(
                 normalized,
                 actor,
                 0,
@@ -80,14 +87,53 @@ public sealed class SecurityAuditService(
 
     public async Task<SecurityAuditSourcesResponse> GetSourcesAsync(CancellationToken cancellationToken)
     {
-        var operationsStatus = operations.ProbeAsync(cancellationToken);
-        var identityStatus = ProbeIdentityAsync(cancellationToken);
-        var gatewayStatus = gateway.ProbeAsync(cancellationToken);
+        var operationsStatus = ProbeAsync(
+            SecurityAuditSources.Operations,
+            SecurityAuditCoverage.Complete,
+            () => operations.ProbeAsync(cancellationToken),
+            cancellationToken);
+        var identityStatus = ProbeAsync(
+            SecurityAuditSources.Identity,
+            SecurityAuditCoverage.Complete,
+            () => ProbeIdentityAsync(cancellationToken),
+            cancellationToken);
+        var gatewayStatus = ProbeAsync(
+            SecurityAuditSources.Gateway,
+            SecurityAuditCoverage.Sampled,
+            () => gateway.ProbeAsync(cancellationToken),
+            cancellationToken);
 
         await Task.WhenAll(operationsStatus, identityStatus, gatewayStatus);
 
         return new SecurityAuditSourcesResponse(
             [operationsStatus.Result, identityStatus.Result, gatewayStatus.Result]);
+    }
+
+    private async Task<SecurityAuditSourceStatus> ProbeAsync(
+        string source,
+        string coverage,
+        Func<Task<SecurityAuditSourceStatus>> probe,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await probe();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "探测审计来源 {Source} 失败。", source);
+
+            return new SecurityAuditSourceStatus(
+                source,
+                false,
+                coverage,
+                _options.OperationsRetentionDays,
+                "probe_failed");
+        }
     }
 
     public async Task<string> ExportCsvAsync(
@@ -117,6 +163,15 @@ public sealed class SecurityAuditService(
             if (!page.HasMore || page.NextCursor is null)
             {
                 break;
+            }
+
+            // 防御：来源返回 hasMore 但游标不前进时不能无限循环。
+            if (string.Equals(page.NextCursor, cursor, StringComparison.Ordinal))
+            {
+                throw new BusinessErrorException(
+                    503,
+                    $"{normalized.Source}_cursor_stalled",
+                    "审计来源分页游标未推进，已中止导出。");
             }
 
             cursor = page.NextCursor;
@@ -246,6 +301,28 @@ public sealed class SecurityAuditService(
         }
     }
 
+    private async Task TryWriteQueryAuditAsync(
+        SecurityAuditQuery query,
+        AuditActor actor,
+        int returned,
+        TimeSpan duration,
+        string result,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await WriteQueryAuditAsync(query, actor, returned, duration, result, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "写入安全审计查询记录失败：source={Source}", query.Source);
+        }
+    }
+
     private static string Csv(string? value)
     {
         if (string.IsNullOrEmpty(value))
@@ -253,11 +330,18 @@ public sealed class SecurityAuditService(
             return string.Empty;
         }
 
-        if (value.IndexOfAny([',', '"', '\r', '\n']) < 0)
+        // 防 CSV 公式注入：Excel 会执行以 = + - @ 或控制字符开头的单元格。
+        var safe = value;
+        if (safe[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
         {
-            return value;
+            safe = "'" + safe;
         }
 
-        return "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+        if (safe.IndexOfAny([',', '"', '\r', '\n']) < 0)
+        {
+            return safe;
+        }
+
+        return "\"" + safe.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
     }
 }

@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
-import { appsApi } from "@/panel/api";
+import { appsApi, errorMessage } from "@/panel/api";
 import type { AppPackageDetail } from "@/shared/api/types";
 import { DetailSkeleton } from "@/shared/components/ui/Feedback";
+import { LoadError } from "@/shared/components/ui/LoadError";
 import { Button } from "@/shared/components/ui/Button";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { useDeployWizard } from "./wizard/useDeployWizard";
@@ -20,14 +21,30 @@ const STEPS = [
 
 export function AppDeployWizardPage() {
   const { id } = useParams();
+  const { t } = useI18n();
   const detail = useQuery({
     queryKey: ["app-package", id],
     queryFn: () => appsApi.packages.get(id!),
     enabled: Boolean(id),
   });
 
-  if (detail.isLoading) return <div className="workspace-page"><DetailSkeleton label="…" /></div>;
-  if (!detail.data) return null;
+  if (detail.isLoading) return <div className="workspace-page"><DetailSkeleton label={t("common.loading")} /></div>;
+
+  // 加载失败时给出可重试的错误板，而不是留一片空白画布。
+  if (!detail.data) {
+    return (
+      <div className="workspace-page apps-workspace">
+        <Link className="apps-back" to="/apps">
+          <ArrowLeft size={16} aria-hidden="true" /> {t("apps.detail.back")}
+        </Link>
+        <LoadError
+          title={t("apps.detail.loadError")}
+          message={errorMessage(detail.error)}
+          onRetry={() => { void detail.refetch(); }}
+        />
+      </div>
+    );
+  }
 
   return <DeployWizard detail={detail.data} />;
 }
@@ -57,15 +74,20 @@ function DeployWizard({ detail }: { detail: AppPackageDetail }) {
 
       <ol className="apps-steps" aria-label={t("apps.wizard.title")}>
         {STEPS.map((step, index) => (
-          <li key={step} aria-current={index === wizard.step ? "step" : undefined}>
+          <li
+            key={step}
+            className={index < wizard.step ? "is-done" : undefined}
+            aria-current={index === wizard.step ? "step" : undefined}
+          >
             <span className="mono">{String(index + 1).padStart(2, "0")}</span>
             <span>{t(step)}</span>
           </li>
         ))}
       </ol>
 
+      {/* key 绑定步序：换步时面板整体淡入，避免内容原地跳变。 */}
       <section className="apps-wizard-panel" aria-live="polite">
-        {panel}
+        <div className="m-enter" key={wizard.step}>{panel}</div>
       </section>
 
       {wizard.error && <p className="apps-notice apps-notice--error" role="alert">{wizard.error}</p>}

@@ -1,10 +1,15 @@
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatDateTime } from "@/shared/lib/format";
 import type { AppDeploymentDetail } from "@/shared/api/types";
+import { Button } from "@/shared/components/ui/Button";
 import { StatusBadge } from "@/shared/components/ui/Feedback";
 import { useAppLabels } from "./appsFormat";
 
-export function DeploymentOverview({ detail }: { detail: AppDeploymentDetail }) {
+export function DeploymentOverview({ detail, canExpose, onExpose }: {
+  detail: AppDeploymentDetail;
+  canExpose: boolean;
+  onExpose: () => void;
+}) {
   const { t, lang } = useI18n();
   const labels = useAppLabels();
   const { summary, config, secretKeys, lastCheck } = detail;
@@ -27,6 +32,14 @@ export function DeploymentOverview({ detail }: { detail: AppDeploymentDetail }) 
             ? "—"
             : summary.ports.map((port) => `${port.containerName}/${port.portName} ${port.hostPort}→${port.containerPort}/${port.protocol}`).join(" · ")}
         </p>
+        {canExpose && summary.ports.length > 0 ? (
+          <div className="apps-section-foot">
+            <Button size="small" variant="secondary" onClick={onExpose}>
+              {t("apps.expose.action")}
+            </Button>
+            <span className="f-field__hint">{t("apps.expose.portsHint")}</span>
+          </div>
+        ) : null}
       </section>
 
       <section className="apps-section" aria-labelledby="deployment-config">

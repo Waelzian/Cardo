@@ -1,5 +1,5 @@
 .focus-theme {
-  background: var(--c-canvas);
+  background-color: var(--c-canvas);
   color: var(--c-ink);
   font-family: var(--c-font-sans);
   caret-color: var(--c-accent);

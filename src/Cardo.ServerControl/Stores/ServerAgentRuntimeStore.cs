@@ -164,6 +164,7 @@ public sealed class ServerAgentRuntimeStore(
         WHERE EXISTS (
             SELECT 1 FROM server.servers s
             WHERE s.id = @serverId AND s.deleted_at IS NULL AND s.status = 'active')
+        ON CONFLICT (server_id, sampled_at) DO NOTHING
         """;
 
     private const string MarkOfflineSql = """

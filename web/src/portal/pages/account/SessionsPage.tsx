@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { accountApi, errorMessage } from "@/portal/api";
 import type { AccountSessionInfo } from "@/shared/api/types";
+import { WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { StatusBadge, TableSkeleton } from "@/shared/components/ui/Feedback";
@@ -105,13 +106,7 @@ export function SessionsPage() {
 
   return (
     <>
-      <section className="f-workspace-section">
-        <header className="account-section-head">
-          <div>
-            <h2>{t("account.sessionsTitle")}</h2>
-            <p>{t("account.sessionsSubtitle")}</p>
-          </div>
-        </header>
+      <WorkspaceSection title={t("account.sessionsTitle")} description={t("account.sessionsSubtitle")}>
         <div className="account-section-body">
           {sessions.isError ? (
             <div className="f-form-error" role="alert">
@@ -137,7 +132,7 @@ export function SessionsPage() {
             </>
           )}
         </div>
-      </section>
+      </WorkspaceSection>
 
       {target ? (
         <ConfirmDialog

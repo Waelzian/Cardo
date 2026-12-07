@@ -7,6 +7,7 @@ using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Infrastructure;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Cardo.ServerControl.Services;
 
@@ -14,6 +15,7 @@ namespace Cardo.ServerControl.Services;
 public sealed class ServerContainerLogService(
     CardoDbContext db,
     ServerAgentSessionHub hub,
+    IOptions<ServerRecordingOptions> options,
     AuditEventWriter audit)
 {
     private const int MaxTotalBytes = 1024 * 1024;
@@ -64,10 +66,17 @@ public sealed class ServerContainerLogService(
         using var buffer = new MemoryStream();
         long total = 0;
 
+        var idleTimeout = TimeSpan.FromSeconds(
+            Math.Clamp(options.Value.StreamIdleTimeoutSeconds, 5, 600));
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        idle.CancelAfter(idleTimeout);
+
         try
         {
-            await foreach (var chunk in stream.ReadAsync(cancellationToken))
+            await foreach (var chunk in stream.ReadAsync(idle.Token))
             {
+                idle.CancelAfter(idleTimeout);
+
                 if (chunk.Kind == BulkEventKind.Error)
                 {
                     throw BulkErrorMapper.ToException(chunk.ErrorCode, chunk.ErrorMessage);
@@ -89,6 +98,10 @@ public sealed class ServerContainerLogService(
                     break;
                 }
             }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new BusinessErrorException(504, "agent_timeout", "等待代理日志数据超时。");
         }
         finally
         {

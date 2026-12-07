@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { realtimeMapStreamUrl } from "@/panel/api";
 import type {
+  RealtimeGatewayLoad,
+  RealtimeTopIp,
+  RealtimeTopRoute,
   RealtimeTrafficArc,
   RealtimeTrafficFrame,
   RealtimeTrafficSummary,
@@ -17,10 +20,24 @@ export interface RealtimeAttackEntry extends RealtimeTrafficArc {
   lastSeen: number;
 }
 
+export interface RealtimeHistoryPoint {
+  timestamp: number;
+  totalQps: number;
+  blockedQps: number;
+  status2xx: number;
+  status3xx: number;
+  status4xx: number;
+  status5xx: number;
+}
+
 export interface RealtimeMapState {
   summary: RealtimeTrafficSummary;
   arcs: RealtimeTrafficArc[];
   attacks: RealtimeAttackEntry[];
+  topRoutes: RealtimeTopRoute[];
+  topIps: RealtimeTopIp[];
+  gateways: RealtimeGatewayLoad[];
+  history: RealtimeHistoryPoint[];
   sampled: boolean;
   degraded: boolean;
   connection: RealtimeConnection;
@@ -32,16 +49,26 @@ const EMPTY_SUMMARY: RealtimeTrafficSummary = {
   blockedQps: 0,
   arcs: 0,
   unresolved: 0,
+  status2xx: 0,
+  status3xx: 0,
+  status4xx: 0,
+  status5xx: 0,
 };
 
 const ARC_WINDOW_SECONDS = 5;
 const ATTACK_WINDOW_SECONDS = 10 * 60;
+/** 60 秒趋势窗口：SSE 每帧一个点，约 1Hz。 */
+export const HISTORY_WINDOW_POINTS = 60;
 
 export function useRealtimeMapStream(enabled: boolean): RealtimeMapState {
   const [state, setState] = useState<RealtimeMapState>({
     summary: EMPTY_SUMMARY,
     arcs: [],
     attacks: [],
+    topRoutes: [],
+    topIps: [],
+    gateways: [],
+    history: [],
     sampled: false,
     degraded: false,
     connection: "connecting",
@@ -50,6 +77,7 @@ export function useRealtimeMapStream(enabled: boolean): RealtimeMapState {
 
   const arcsRef = useRef(new Map<string, { arc: RealtimeTrafficArc; lastSeen: number }>());
   const attacksRef = useRef(new Map<string, RealtimeAttackEntry>());
+  const historyRef = useRef<RealtimeHistoryPoint[]>([]);
 
   useEffect(() => {
     if (!enabled) {
@@ -105,10 +133,26 @@ export function useRealtimeMapStream(enabled: boolean): RealtimeMapState {
         .sort((left, right) => right.lastSeen - left.lastSeen)
         .slice(0, 60);
 
+      const summary = frame.summary;
+      const point: RealtimeHistoryPoint = {
+        timestamp: now,
+        totalQps: summary.totalQps,
+        blockedQps: summary.blockedQps,
+        status2xx: summary.status2xx ?? 0,
+        status3xx: summary.status3xx ?? 0,
+        status4xx: summary.status4xx ?? 0,
+        status5xx: summary.status5xx ?? 0,
+      };
+      historyRef.current = [...historyRef.current, point].slice(-HISTORY_WINDOW_POINTS);
+
       setState({
-        summary: frame.summary,
+        summary,
         arcs: [...arcsRef.current.values()].map((item) => item.arc),
         attacks,
+        topRoutes: frame.topRoutes ?? [],
+        topIps: frame.topIps ?? [],
+        gateways: frame.gateways ?? [],
+        history: historyRef.current,
         sampled: frame.sampled,
         degraded: frame.degraded,
         connection: "connected",

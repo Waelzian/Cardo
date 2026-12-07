@@ -269,6 +269,9 @@ public sealed class ServerFileUploadService(
         }
         finally
         {
+            // 提前失败或建立流失败时，挂起项不能留到响应超时，否则同 Id 重试会 409。
+            hub.RemovePending(serverId, transferId);
+
             if (stream is not null)
             {
                 hub.CloseStream(serverId, transferId, stream);

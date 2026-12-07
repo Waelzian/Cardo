@@ -19,8 +19,6 @@ public sealed class NodePlacementStore(
         SELECT
             s.id AS id,
             s.name AS name,
-            s.environment_id AS environment_id,
-            e.name AS environment_name,
             COALESCE(a.last_heartbeat_at > now() - make_interval(secs => GREATEST(@offlineSeconds, COALESCE(a.report_interval_seconds, 5) * 3)::double precision), false) AS online,
             s.maintenance_mode AS maintenance_mode,
             a.os AS os,
@@ -34,20 +32,16 @@ public sealed class NodePlacementStore(
             COALESCE(a.capabilities::text, '[]') AS capabilities
         FROM server.servers s
         LEFT JOIN server.server_agents a ON a.server_id = s.id
-        LEFT JOIN control.environments e ON e.id = s.environment_id
         WHERE s.deleted_at IS NULL
           AND s.status = 'active'
-          AND (@environmentId::uuid IS NULL OR s.environment_id = @environmentId::uuid)
           AND (@tags::jsonb = '[]'::jsonb OR s.tags @> @tags::jsonb)
-        ORDER BY e.sort_order NULLS FIRST, s.name
+        ORDER BY s.name
         """;
 
     private const string SelectOneSql = """
         SELECT
             s.id AS id,
             s.name AS name,
-            s.environment_id AS environment_id,
-            e.name AS environment_name,
             COALESCE(a.last_heartbeat_at > now() - make_interval(secs => GREATEST(@offlineSeconds, COALESCE(a.report_interval_seconds, 5) * 3)::double precision), false) AS online,
             s.maintenance_mode AS maintenance_mode,
             a.os AS os,
@@ -61,13 +55,11 @@ public sealed class NodePlacementStore(
             COALESCE(a.capabilities::text, '[]') AS capabilities
         FROM server.servers s
         LEFT JOIN server.server_agents a ON a.server_id = s.id
-        LEFT JOIN control.environments e ON e.id = s.environment_id
         WHERE s.deleted_at IS NULL AND s.id = @nodeId
         """;
 
     public async Task<IReadOnlyList<AppNodePlacement>> ListAsync(
         IReadOnlyList<string> tags,
-        Guid? environmentId,
         CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
@@ -76,7 +68,6 @@ public sealed class NodePlacementStore(
             new
             {
                 tags = System.Text.Json.JsonSerializer.Serialize(tags),
-                environmentId,
                 offlineSeconds = OfflineAfterSeconds,
             },
             cancellationToken: cancellationToken));

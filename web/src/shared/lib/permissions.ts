@@ -88,15 +88,11 @@ export function homePathFor(user: SessionIdentity | null | undefined): string {
   }
 
   if (hasPermission(user, PERMISSIONS.certificatesRead)) {
-    return "/gateway/certificates";
+    return "/certificates";
   }
 
   if (hasPermission(user, PERMISSIONS.usersRead)) {
     return "/identity/users";
-  }
-
-  if (hasPermission(user, PERMISSIONS.groupsRead)) {
-    return "/identity/groups";
   }
 
   if (hasPermission(user, PERMISSIONS.rolesRead)) {

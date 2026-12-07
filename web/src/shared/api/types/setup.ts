@@ -31,8 +31,3 @@ export interface CompleteSetupResponse {
   displayName: string;
   issuer: string;
 }
-
-export interface SetupTestEmailResult {
-  success: boolean;
-  error: string | null;
-}

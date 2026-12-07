@@ -1,11 +1,11 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  Container,
   Fingerprint,
   LayoutDashboard,
   Network,
   ScrollText,
   Server,
+  ShieldCheck,
   Store,
 } from "lucide-react";
 import type { MessageKey } from "@/shared/i18n/messages";
@@ -13,6 +13,8 @@ import type { MessageKey } from "@/shared/i18n/messages";
 export type NavItem = {
   to: string;
   labelKey: MessageKey;
+  /** Any one of these permissions makes the item visible (takes precedence). */
+  permissions?: string[];
   permission?: string;
   match?: (pathname: string) => boolean;
 };
@@ -23,7 +25,7 @@ export type NavGroup = {
 };
 
 export type NavModule = {
-  id: "overview" | "nodes" | "store" | "deployments" | "gateway" | "identity" | "audit";
+  id: "overview" | "nodes" | "store" | "gateway" | "certificates" | "identity" | "audit";
   to: string;
   labelKey: MessageKey;
   shortLabelKey?: MessageKey;
@@ -40,7 +42,8 @@ const prefix = (to: string) => (pathname: string) => pathname === to || pathname
 const nodeDetail = (pathname: string) =>
   pathname === "/nodes"
   || (pathname.startsWith("/nodes/")
-    && !["/nodes/tasks", "/nodes/alerts", "/nodes/agent-updates"].some((path) => pathname.startsWith(path)));
+    && !["/nodes/deployments", "/nodes/tasks", "/nodes/alerts", "/nodes/agent-updates"]
+      .some((path) => pathname === path || pathname.startsWith(`${path}/`)));
 
 export const modules: NavModule[] = [
   {
@@ -57,12 +60,18 @@ export const modules: NavModule[] = [
     to: "/nodes",
     labelKey: "nav.nodes",
     icon: Server,
-    permissions: ["servers.read"],
+    permissions: ["servers.read", "apps.read"],
     match: prefix("/nodes"),
     groups: [
       {
         items: [
           { to: "/nodes", labelKey: "nav.nodeList", permission: "servers.read", match: nodeDetail },
+          {
+            to: "/nodes/deployments",
+            labelKey: "nav.nodeDeployments",
+            permission: "apps.read",
+            match: prefix("/nodes/deployments"),
+          },
           { to: "/nodes/tasks", labelKey: "nav.nodeTasks", permission: "servers.read" },
           { to: "/nodes/alerts", labelKey: "nav.nodeAlerts", permission: "servers.read" },
           { to: "/nodes/agent-updates", labelKey: "nav.nodeAgentUpdates", permission: "servers.read" },
@@ -78,42 +87,20 @@ export const modules: NavModule[] = [
     icon: Store,
     permissions: ["apps.read"],
     match: prefix("/apps"),
-    groups: [
-      {
-        items: [
-          { to: "/apps", labelKey: "nav.apps", permission: "apps.read", match: prefix("/apps") },
-        ],
-      },
-    ],
-  },
-  {
-    id: "deployments",
-    to: "/deployments",
-    labelKey: "nav.deployments",
-    icon: Container,
-    permissions: ["apps.read"],
-    match: prefix("/deployments"),
-    groups: [
-      {
-        items: [
-          { to: "/deployments", labelKey: "nav.deploymentList", permission: "apps.read", match: prefix("/deployments") },
-        ],
-      },
-    ],
+    groups: [],
   },
   {
     id: "gateway",
     to: "/gateway/registry",
     labelKey: "nav.gateway",
     icon: Network,
-    permissions: ["gateway.read", "certificates.read"],
+    permissions: ["gateway.read"],
     match: prefix("/gateway"),
     groups: [
       {
         labelKey: "nav.gatewayGroupInstances",
         items: [
           { to: "/gateway/registry", labelKey: "nav.gatewayRegistry", permission: "gateway.read" },
-          { to: "/gateway/environments", labelKey: "nav.gatewayEnvironments", permission: "gateway.read" },
           { to: "/gateway/releases", labelKey: "nav.gatewayReleases", permission: "gateway.read" },
           { to: "/gateway/drift", labelKey: "nav.gatewayDrift", permission: "gateway.read" },
         ],
@@ -135,14 +122,29 @@ export const modules: NavModule[] = [
           { to: "/gateway/native-resources", labelKey: "nav.gatewayNativeResources", permission: "gateway.read" },
         ],
       },
+    ],
+  },
+  {
+    id: "certificates",
+    to: "/certificates",
+    labelKey: "nav.certificates",
+    icon: ShieldCheck,
+    permissions: ["certificates.read"],
+    match: prefix("/certificates"),
+    groups: [
       {
-        labelKey: "nav.gatewayGroupTls",
         items: [
-          { to: "/gateway/certificates", labelKey: "nav.certificateCenter", permission: "certificates.read" },
           {
-            to: "/gateway/certificate-bindings",
+            to: "/certificates",
+            labelKey: "nav.certificateCenter",
+            permission: "certificates.read",
+            match: exact("/certificates"),
+          },
+          {
+            to: "/certificates/bindings",
             labelKey: "nav.gatewayCertificateBindings",
-            permission: "gateway.read",
+            permissions: ["certificates.read", "gateway.read"],
+            match: prefix("/certificates/bindings"),
           },
         ],
       },
@@ -155,11 +157,8 @@ export const modules: NavModule[] = [
     icon: Fingerprint,
     permissions: [
       "users.read",
-      "groups.read",
       "roles.read",
       "clients.read",
-      "resources.read",
-      "signing_keys.read",
       "platform.settings.read",
     ],
     match: prefix("/identity"),
@@ -167,12 +166,8 @@ export const modules: NavModule[] = [
       {
         items: [
           { to: "/identity/users", labelKey: "nav.users", permission: "users.read" },
-          { to: "/identity/groups", labelKey: "nav.groups", permission: "groups.read" },
           { to: "/identity/roles", labelKey: "nav.roles", permission: "roles.read" },
           { to: "/identity/clients", labelKey: "nav.clients", permission: "clients.read" },
-          { to: "/identity/resources", labelKey: "nav.resources", permission: "resources.read" },
-          { to: "/identity/scopes", labelKey: "nav.scopes", permission: "resources.read" },
-          { to: "/identity/signing-keys", labelKey: "nav.keys", permission: "signing_keys.read" },
           { to: "/identity/settings", labelKey: "nav.identitySettings", permission: "platform.settings.read" },
         ],
       },
@@ -183,17 +178,13 @@ export const modules: NavModule[] = [
     to: "/audit",
     labelKey: "nav.auditModule",
     icon: ScrollText,
-    permissions: ["audit.read", "platform.read", "gateway.read"],
+    permissions: ["audit.read", "gateway.read", "platform.read"],
     match: prefix("/audit"),
     groups: [
       {
         items: [
           { to: "/audit", labelKey: "nav.audit", permission: "audit.read", match: exact("/audit") },
-          {
-            to: "/audit/observability",
-            labelKey: "nav.gatewayObservability",
-            permission: "platform.read",
-          },
+          { to: "/audit/observability", labelKey: "nav.gatewayObservability", permission: "platform.read" },
           { to: "/audit/realtime", labelKey: "nav.realtimeMap", permission: "gateway.read" },
         ],
       },
@@ -209,6 +200,15 @@ export const settingsItem: NavItem = {
 
 export function itemMatches(item: NavItem, pathname: string): boolean {
   return item.match ? item.match(pathname) : pathname === item.to;
+}
+
+/** Item-level gate: `permissions` is any-of, `permission` is a single requirement. */
+export function itemVisible(item: NavItem, can: (permission: string) => boolean): boolean {
+  if (item.permissions) {
+    return item.permissions.some(can);
+  }
+
+  return !item.permission || can(item.permission);
 }
 
 export function findModule(pathname: string): NavModule | undefined {
@@ -244,13 +244,13 @@ export function findActiveGroup(pathname: string): NavGroup | undefined {
 export function moduleVisible(module: NavModule, can: (permission: string) => boolean): boolean {
   return module.permissions.some(can)
     && (module.groups.length === 0
-      || module.groups.some((group) => group.items.some((item) => !item.permission || can(item.permission))));
+      || module.groups.some((group) => group.items.some((item) => itemVisible(item, can))));
 }
 
 export function moduleHome(module: NavModule, can: (permission: string) => boolean): string {
   for (const group of module.groups) {
     for (const item of group.items) {
-      if (!item.permission || can(item.permission)) {
+      if (itemVisible(item, can)) {
         return item.to;
       }
     }
@@ -261,7 +261,7 @@ export function moduleHome(module: NavModule, can: (permission: string) => boole
 
 export function moduleSubnavCount(module: NavModule, can: (permission: string) => boolean): number {
   return module.groups.reduce(
-    (count, group) => count + group.items.filter((item) => !item.permission || can(item.permission)).length,
+    (count, group) => count + group.items.filter((item) => itemVisible(item, can)).length,
     0,
   );
 }

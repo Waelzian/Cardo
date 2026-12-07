@@ -58,6 +58,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       const result = await authApi.logout();
       activeUser = result.activeUser;
+    } catch {
+      // 网络故障或会话已失效时，本地状态仍要清空；调用方不应因退出失败卡在页面上。
     } finally {
       queryClient.clear();
       setUser(activeUser);

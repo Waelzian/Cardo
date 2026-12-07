@@ -43,14 +43,17 @@ public static class AppDeploymentEndpoints
 
     private static async Task<IResult> ListPlacementAsync(
         string? tags,
-        Guid? environmentId,
+        string? runtime,
         AppPlacementService service,
         CancellationToken cancellationToken)
     {
         var parsed = string.IsNullOrWhiteSpace(tags)
             ? []
             : tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return Results.Ok(await service.ListAsync(parsed, environmentId, cancellationToken));
+        return Results.Ok(await service.ListAsync(
+            parsed,
+            string.IsNullOrWhiteSpace(runtime) ? "container" : runtime,
+            cancellationToken));
     }
 
     private static async Task<IResult> ListAsync(

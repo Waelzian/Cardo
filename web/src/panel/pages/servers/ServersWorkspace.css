@@ -4,8 +4,7 @@
   font-size: var(--c-text-base);
 }
 
-.servers-workspace .f-summary { margin-block-end: var(--c-space-6); }
-.servers-workspace .f-tabs { margin-block-end: var(--c-space-4); }
+.servers-workspace .f-tabs { margin-block-end: var(--c-rhythm-body); }
 
 .servers-back {
   display: inline-flex;
@@ -70,16 +69,30 @@
   overflow-wrap: anywhere;
 }
 
+/* 命令详情：元信息在上，输出与错误各占一块代码板，错误块用错误色文字。 */
+.servers-command-detail { display: grid; gap: var(--c-space-4); }
+.servers-command-detail h4 {
+  margin: 0;
+  font-size: var(--c-text-sm);
+  font-weight: var(--c-weight-strong);
+}
+/* 标题紧贴它下面的代码板：网格间距 16px 收回 8px。 */
+.servers-command-detail h4 + .servers-command-output { margin-block-start: calc(var(--c-space-2) - var(--c-space-4)); }
 .servers-command-output {
-  margin: var(--c-space-2) 0 0;
+  margin: 0;
+  padding: var(--c-space-3);
   max-block-size: 20rem;
   overflow: auto;
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius-panel);
+  background: var(--c-surface-subtle);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-family: var(--c-font-mono);
   font-size: var(--c-text-sm);
-  color: var(--c-muted);
+  color: var(--c-ink);
 }
+.servers-command-output.is-error { color: var(--c-err-ink); }
 
 .servers-breadcrumb {
   display: flex;

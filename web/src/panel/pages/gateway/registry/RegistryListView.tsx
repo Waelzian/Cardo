@@ -1,11 +1,11 @@
-import { RefreshCw } from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import type {
-  GatewayEnvironment,
   GatewayRegistryEntry,
   GatewayRegistrySummary,
 } from "@/shared/api/types";
 import { Pagination } from "@/shared/components/layout/Pagination";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
+import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
 import { TableSkeleton } from "@/shared/components/ui/Feedback";
 import { Input, Select } from "@/shared/components/ui/FormControls";
@@ -20,20 +20,19 @@ export function RegistryListView({
   error,
   refreshing,
   search,
-  environmentId,
   kind,
   health,
-  environments,
   page,
   pageSize,
   onSearch,
-  onEnvironment,
   onKind,
   onHealth,
   onRefresh,
   onRetry,
   onSelect,
   onPage,
+  canWrite,
+  onCreate,
 }: {
   summary: GatewayRegistrySummary;
   rows: GatewayRegistryEntry[];
@@ -42,20 +41,19 @@ export function RegistryListView({
   error: boolean;
   refreshing: boolean;
   search: string;
-  environmentId: string;
   kind: string;
   health: string;
-  environments: GatewayEnvironment[];
   page: number;
   pageSize: number;
   onSearch: (value: string) => void;
-  onEnvironment: (value: string) => void;
   onKind: (value: string) => void;
   onHealth: (value: string) => void;
   onRefresh: () => void;
   onRetry: () => void;
   onSelect: (id: string) => void;
   onPage: (page: number) => void;
+  canWrite: boolean;
+  onCreate: () => void;
 }) {
   const { t } = useI18n();
   const summaryItems = [
@@ -71,26 +69,24 @@ export function RegistryListView({
         title={t("gateway.registry.title")}
         description={t("gateway.registry.subtitle")}
         actions={
-          <Button variant="quiet" onClick={onRefresh} busy={refreshing}>
-            <RefreshCw size={17} aria-hidden="true" />{t("gateway.registry.refresh")}
-          </Button>
+          <>
+            <Button variant="quiet" onClick={onRefresh} busy={refreshing}>
+              <RefreshCw size={17} aria-hidden="true" />{t("gateway.registry.refresh")}
+            </Button>
+            {canWrite ? (
+              <Button variant="primary" onClick={onCreate}>
+                <Plus size={17} aria-hidden="true" />{t("gateway.registry.create")}
+              </Button>
+            ) : null}
+          </>
         }
       />
-      <dl className="f-summary">
-        {summaryItems.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
-      </dl>
+      <Summary items={summaryItems} name="gateway-registry" />
 
       <div className="workspace-toolbar registry-toolbar">
         <Input type="search" value={search} placeholder={t("gateway.registry.searchPlaceholder")}
           aria-label={t("gateway.registry.searchPlaceholder")}
           onChange={(event) => onSearch(event.target.value)} />
-        <Select value={environmentId} aria-label={t("gateway.registry.filter.environment")}
-          onChange={(event) => onEnvironment(event.target.value)}>
-          <option value="">{t("gateway.registry.filter.allEnvironments")}</option>
-          {environments.map((environment) => (
-            <option key={environment.id} value={environment.id}>{environment.name}</option>
-          ))}
-        </Select>
         <Select value={kind} aria-label={t("gateway.registry.filter.kind")}
           onChange={(event) => onKind(event.target.value)}>
           <option value="">{t("gateway.registry.filter.allKinds")}</option>

@@ -9,7 +9,6 @@ export interface IdentityOverview {
 export interface GatewayDeploymentOverview {
   id: string;
   name: string;
-  environmentName: string;
   healthStatus: string;
   appliedReleaseStatus: string | null;
   appliedVersion: number | null;
@@ -17,7 +16,6 @@ export interface GatewayDeploymentOverview {
 }
 
 export interface GatewayOverview {
-  environments: number;
   deployments: number;
   healthy: number;
   unreachable: number;

@@ -378,6 +378,8 @@ message AgentUpdate {
   string download_url = 7;
   string signature = 8;
   string manifest = 9;
+  // 下载凭证：代理通过 Authorization: Bearer 请求头携带，下载地址本身不包含凭证。
+  string download_token = 10;
 }
 
 message AgentUpdateResult {
@@ -434,7 +436,7 @@ message ApplyAppPlan {
   string deployment_id = 1;
   string operation_id = 2;
   string revision_id = 3;
-  // apply / remove / stop / start
+  // apply / remove / stop / start / restart
   string action = 4;
   string plan_json = 5;
   int32 timeout_seconds = 6;

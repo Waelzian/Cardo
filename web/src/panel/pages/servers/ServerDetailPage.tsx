@@ -7,6 +7,7 @@ import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { DetailSkeleton } from "@/shared/components/ui/Feedback";
+import { LoadError } from "@/shared/components/ui/LoadError";
 import { FocusTabs, type FocusTabItem } from "@/shared/components/ui/FocusTabs";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useSession } from "@/panel/hooks/panelSession";
@@ -15,6 +16,7 @@ import { hasPermission } from "@/shared/lib/permissions";
 import { AgentStatusBadge, ReadOnlyBadge } from "./ServerBits";
 import { ServerEnrollDialog } from "./ServerEnrollDialog";
 import { ServerFormDialog } from "./ServerFormDialog";
+import { ServerAppsTab } from "./tabs/ServerAppsTab";
 import { ServerFilesTab } from "./tabs/ServerFilesTab";
 import { ServerInventoryTab } from "./tabs/ServerInventoryTab";
 import { ServerOpsTab } from "./tabs/ServerOpsTab";
@@ -24,7 +26,7 @@ import { ServerTerminalTab } from "./tabs/ServerTerminalTab";
 import "../identity/shared/IdentityWorkspace.css";
 import "./ServersWorkspace.css";
 
-type ServerTab = "telemetry" | "inventory" | "files" | "terminal" | "ops" | "security";
+type ServerTab = "telemetry" | "apps" | "inventory" | "files" | "terminal" | "ops" | "security";
 
 export function ServerDetailPage() {
   const { t } = useI18n();
@@ -66,10 +68,7 @@ export function ServerDetailPage() {
   if (detail.isError) {
     return (
       <div className="workspace-page servers-workspace">
-        <div className="f-load-error" role="alert">
-          <h2>{t("servers.detail.notFound")}</h2>
-          <Button size="small" onClick={() => { void detail.refetch(); }}>{t("common.retry")}</Button>
-        </div>
+        <LoadError title={t("servers.detail.notFound")} onRetry={() => { void detail.refetch(); }} />
       </div>
     );
   }
@@ -85,6 +84,7 @@ export function ServerDetailPage() {
   const server = detail.data;
   const tabs: FocusTabItem<ServerTab>[] = [
     { key: "telemetry", label: t("servers.tabs.telemetry") },
+    { key: "apps", label: t("servers.tabs.apps") },
     { key: "inventory", label: t("servers.tabs.inventory") },
     { key: "files", label: t("servers.tabs.files") },
     { key: "terminal", label: t("servers.tabs.terminal") },
@@ -120,20 +120,27 @@ export function ServerDetailPage() {
         )}
         actions={canWrite ? (
           <>
-            <Button size="small" variant="quiet" onClick={() => setForm(true)}>{t("common.edit")}</Button>
-            <Button size="small" variant="primary" onClick={() => setEnroll(true)}>
+            <Button variant="secondary" onClick={() => setForm(true)}>{t("common.edit")}</Button>
+            <Button variant="primary" onClick={() => setEnroll(true)}>
               {t("servers.enroll.create")}
             </Button>
-            <Button size="small" variant="danger" onClick={() => setConfirmDelete(true)}>
+            <Button variant="danger" onClick={() => setConfirmDelete(true)}>
               {t("common.delete")}
             </Button>
           </>
         ) : null}
       />
 
+      <dl className="f-meta" aria-label={t("servers.detail.networks")}>
+        <NetworkSpec label={t("servers.form.privateIp")} value={server.privateIp} />
+        <NetworkSpec label={t("servers.form.tunnelIp")} value={server.tunnelIp} />
+        <NetworkSpec label={t("servers.form.publicIp")} value={server.publicIp} />
+      </dl>
+
       <FocusTabs items={tabs} value={tab} onChange={setTab} ariaLabel={t("servers.title")} />
 
       {tab === "telemetry" ? <ServerTelemetryTab server={server} /> : null}
+      {tab === "apps" ? <ServerAppsTab server={server} /> : null}
       {tab === "inventory" ? <ServerInventoryTab server={server} /> : null}
       {tab === "files" ? <ServerFilesTab server={server} /> : null}
       {tab === "terminal" ? <ServerTerminalTab server={server} /> : null}
@@ -177,6 +184,19 @@ function NotFound() {
           {t("servers.detail.back")}
         </Link>
       </div>
+    </div>
+  );
+}
+
+function NetworkSpec({ label, value }: { label: string; value: string | null }) {
+  const { t } = useI18n();
+
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd className={value ? "servers-mono" : "servers-empty-hint"}>
+        {value ?? t("servers.notConfigured")}
+      </dd>
     </div>
   );
 }

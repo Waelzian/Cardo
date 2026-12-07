@@ -7,6 +7,7 @@ import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { TableSkeleton } from "@/shared/components/ui/Feedback";
+import { LoadError } from "@/shared/components/ui/LoadError";
 import { FocusTabs } from "@/shared/components/ui/FocusTabs";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useDeploymentScope } from "@/panel/hooks/deploymentScope";
@@ -125,7 +126,7 @@ export function PluginPacksPage() {
         )
       ) : tab === "packs" ? (
         packs.isError && !packs.data ? (
-          <LoadError message={errorMessage(packs.error)} onRetry={() => { void packs.refetch(); }} />
+          <LoadError title={t("gateway.pluginPacks.loadError")} message={errorMessage(packs.error)} onRetry={() => { void packs.refetch(); }} />
         ) : packs.isLoading ? <TableSkeleton label={t("common.loading")} columns={6} rows={4} /> : (
           <PluginPacksTable
             rows={packItems}
@@ -138,7 +139,7 @@ export function PluginPacksPage() {
       ) : !scope.depId ? (
         <GatewayScopeEmpty />
       ) : catalog.isError && !catalog.data ? (
-        <LoadError message={errorMessage(catalog.error)} onRetry={() => { void catalog.refetch(); }} />
+        <LoadError title={t("gateway.pluginPacks.loadError")} message={errorMessage(catalog.error)} onRetry={() => { void catalog.refetch(); }} />
       ) : catalog.isLoading || overrides.isLoading ? (
         <TableSkeleton label={t("common.loading")} columns={4} rows={4} />
       ) : (
@@ -212,17 +213,6 @@ export function PluginPacksPage() {
           onClose={() => setClearOverride(null)}
         />
       ) : null}
-    </div>
-  );
-}
-
-function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
-  const { t } = useI18n();
-  return (
-    <div className="f-load-error" role="alert">
-      <h2>{t("gateway.pluginPacks.loadError")}</h2>
-      <p>{message}</p>
-      <Button size="small" onClick={onRetry}>{t("common.retry")}</Button>
     </div>
   );
 }

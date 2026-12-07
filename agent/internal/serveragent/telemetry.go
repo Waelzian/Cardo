@@ -58,6 +58,22 @@ func (b *sampleBuffer) drop(count int) {
 	b.items = b.items[count:]
 }
 
+// dropSent 只移除已成功上报的样点。RPC 期间新采集的样点仍保留在缓冲，
+// 不能按发送时的长度整体截断，否则重连补发期间会丢掉新样点。
+func (b *sampleBuffer) dropSent(sent []*agentv1.TelemetrySample) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	for _, sample := range sent {
+		if len(b.items) == 0 || b.items[0] != sample {
+			// 环形缓冲可能已裁掉部分旧样点；继续按顺序找仍在前缀中的已上报样点。
+			continue
+		}
+
+		b.items = b.items[1:]
+	}
+}
+
 type hostSpecs struct {
 	agentVersion     string
 	os               string
@@ -106,6 +122,9 @@ func collectSpecs() hostSpecs {
 // 证书续期成功时返回 nil，让外层用新证书重新握手。
 func (r *Runner) telemetryLoop(ctx context.Context, client agentv1.AgentControlClient) error {
 	specs := collectSpecs()
+	if r.processDeployCapable() {
+		specs.capabilities = append(specs.capabilities, "process-deploy")
+	}
 	if r.appDeployCapable(ctx) {
 		specs.capabilities = append(specs.capabilities, "app-deploy")
 	}
@@ -171,7 +190,7 @@ func (r *Runner) telemetryLoop(ctx context.Context, client agentv1.AgentControlC
 				continue
 			}
 
-			r.telemetry.drop(len(samples))
+			r.telemetry.dropSent(samples)
 			r.clearTelemetryError()
 
 			renewed, err := r.maybeRenew(ctx, client)

@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { accountApi, errorMessage } from "@/portal/api";
 import type { AccountSecurity } from "@/shared/api/types";
+import { WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { StatusBadge } from "@/shared/components/ui/Feedback";
@@ -62,19 +63,17 @@ export function TotpCard({ security, onChanged }: Props) {
   });
 
   return (
-    <section className="f-workspace-section">
-      <header className="account-section-head">
-        <div>
-          <h2>{t("account.totp")}</h2>
-          <p>{t("account.mfaSubtitle")}</p>
-        </div>
+    <WorkspaceSection
+      title={t("account.totp")}
+      description={t("account.mfaSubtitle")}
+      actions={(
         <StatusBadge tone={bound ? "success" : "neutral"}>
           {bound
             ? t(security.totpEnabled ? "account.totpBound" : "account.totpDisabledBound")
             : t("account.totpNotBound")}
         </StatusBadge>
-      </header>
-
+      )}
+    >
       <div className="account-section-body">
         {recoveryCodes ? (
           <div className="f-stack">
@@ -153,6 +152,6 @@ export function TotpCard({ security, onChanged }: Props) {
           onClose={() => setConfirmRemove(false)}
         />
       ) : null}
-    </section>
+    </WorkspaceSection>
   );
 }

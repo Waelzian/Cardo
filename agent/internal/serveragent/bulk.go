@@ -147,6 +147,7 @@ type bulkStream struct {
 	credit         int64
 	waiters        []*bulkWaiter
 	seq            uint64
+	inboundSeq     uint64
 	inboundAllowed int64
 	inboundUsed    int64
 }
@@ -260,6 +261,16 @@ func (b *bulkSession) dispatch(frame *agentv1.BulkFrame) {
 			}
 		}
 
+		if stream.typ != frame.StreamType {
+			b.writeError(frame.StreamId, frame.StreamType, "invalid_request", "数据流类型与注册类型不一致。")
+			return
+		}
+
+		if !stream.acceptInboundSeq(frame.Seq) {
+			b.writeError(frame.StreamId, frame.StreamType, "invalid_request", "数据帧序号不连续。")
+			return
+		}
+
 		if !stream.reserveInbound(int64(len(frame.Payload))) {
 			b.writeError(frame.StreamId, frame.StreamType, "credit_exceeded", "面板发送的数据超过信用窗口。")
 			return
@@ -281,6 +292,8 @@ func (b *bulkSession) dispatch(frame *agentv1.BulkFrame) {
 
 	case agentv1.BulkFrame_ERROR:
 		b.control.cancelOperation(frame.StreamId)
+		// 服务端主动中止后必须清掉 rejected，否则同一会话内该 ID 的拒绝记录永远累积。
+		b.control.clearRejected(frame.StreamId)
 
 		switch frame.StreamType {
 		case bulkStreamUpload:
@@ -439,6 +452,19 @@ func (s *bulkStream) reserveInbound(bytes int64) bool {
 	}
 
 	s.inboundAllowed -= bytes
+	return true
+}
+
+// acceptInboundSeq 校验面板数据帧序号严格连续，拒绝错序/重放帧。
+func (s *bulkStream) acceptInboundSeq(seq uint64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if seq != s.inboundSeq {
+		return false
+	}
+
+	s.inboundSeq++
 	return true
 }
 

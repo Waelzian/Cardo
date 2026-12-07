@@ -6,11 +6,22 @@ export const MAP_COLORS = {
   land: "#182230",
   landHover: "#223044",
   border: "#4A5C70",
+  coast: "rgba(56, 189, 248, 0.36)",
   label: "#AFC1D2",
   ground: "#131923",
   ink: "#E8F2FA",
   muted: "#AFC1D2",
+  gateway: "#34D399",
+  gatewayBusy: "#F59E0B",
 } as const;
+
+/** 状态码分桶配色；与 HUD 图例保持同一来源。 */
+export const STATUS_COLORS = [
+  { key: "status2xx", color: "#10B981" },
+  { key: "status3xx", color: "#38BDF8" },
+  { key: "status4xx", color: "#F59E0B" },
+  { key: "status5xx", color: "#F43F5E" },
+] as const;
 
 /** 线宽随 count 对数增长；1 条也给可见的 1px。 */
 export function arcWidth(count: number): number {

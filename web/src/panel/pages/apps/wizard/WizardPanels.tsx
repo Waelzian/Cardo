@@ -93,8 +93,8 @@ export function PlacementPanel({ wizard }: { wizard: Wizard }) {
   const { t } = useI18n();
   const tagList = wizard.tags.split(",").map((item) => item.trim()).filter(Boolean);
   const nodes = useQuery({
-    queryKey: ["app-placement", tagList.join(",")],
-    queryFn: () => appsApi.placement({ tags: tagList.join(",") || undefined }),
+    queryKey: ["app-placement", wizard.runtime, tagList.join(",")],
+    queryFn: () => appsApi.placement({ tags: tagList.join(",") || undefined, runtime: wizard.runtime }),
     staleTime: 15_000,
   });
 

@@ -39,7 +39,8 @@ public sealed class GatewayDeployment
 {
     public Guid Id { get; set; }
 
-    public Guid EnvironmentId { get; set; }
+    /// <summary>网关实例所在宿主节点；为空表示外部/未登记节点。</summary>
+    public Guid? HostNodeId { get; set; }
 
     public string Name { get; set; } = string.Empty;
 
@@ -131,7 +132,8 @@ public sealed class GatewayDeployment
 
     public DateTimeOffset? DeletedAt { get; set; }
 
-    public ControlEnvironment? Environment { get; set; }
+    /// <summary>宿主节点导航；节点删除仅置空 <see cref="HostNodeId"/>。</summary>
+    public ServerNode? HostNode { get; set; }
 
     public DeploymentCredential? Credential { get; set; }
 }

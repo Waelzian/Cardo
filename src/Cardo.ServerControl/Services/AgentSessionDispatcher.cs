@@ -119,6 +119,17 @@ public sealed class AgentSessionDispatcher(
                     message.AgentError.Code,
                     message.AgentError.RequestId,
                     message.AgentError.Message);
+
+                // 下载/日志等 bulk 流没有挂起请求，按 requestId 立即终止对应流。
+                connection.Bulk?.FailStream(
+                    message.AgentError.RequestId,
+                    string.IsNullOrWhiteSpace(message.AgentError.Code)
+                        ? "agent_error"
+                        : message.AgentError.Code,
+                    string.IsNullOrWhiteSpace(message.AgentError.Message)
+                        ? "服务器代理上报错误。"
+                        : message.AgentError.Message);
+
                 connection.CompletePending(
                     message.AgentError.RequestId,
                     message);

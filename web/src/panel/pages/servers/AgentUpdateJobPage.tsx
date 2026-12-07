@@ -4,6 +4,7 @@ import { errorMessage, serversApi } from "@/panel/api";
 import type { AgentUpdateTarget } from "@/shared/api/types";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
 import { ResourceTable, type ResourceColumn } from "@/shared/components/layout/ResourceTable";
+import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
 import { StatusBadge } from "@/shared/components/ui/Feedback";
 import { useToast } from "@/shared/components/ui/Toast";
@@ -83,12 +84,15 @@ export function AgentUpdateJobPage() {
         }
       />
 
-      <dl className="f-summary">
-        <div><dt>{t("servers.ops.status")}</dt><dd><StatusBadge tone={jobTone(row.status)}>{t(jobKey(row.status))}</StatusBadge></dd></div>
-        <div><dt>{t("servers.updates.stage")}</dt><dd>{row.stage}</dd></div>
-        <div><dt>{t("servers.tasks.total")}</dt><dd>{row.targets.length}</dd></div>
-        <div><dt>{t("servers.tasks.succeeded")}</dt><dd>{row.targets.filter((x) => x.status === "succeeded").length}</dd></div>
-      </dl>
+      <Summary
+        name="agent-update-job"
+        items={[
+          { label: t("servers.ops.status"), value: <StatusBadge tone={jobTone(row.status)}>{t(jobKey(row.status))}</StatusBadge> },
+          { label: t("servers.updates.stage"), value: row.stage },
+          { label: t("servers.tasks.total"), value: row.targets.length },
+          { label: t("servers.tasks.succeeded"), value: row.targets.filter((x) => x.status === "succeeded").length },
+        ]}
+      />
 
       <ResourceTable
         caption={t("servers.updates.jobTitle")}

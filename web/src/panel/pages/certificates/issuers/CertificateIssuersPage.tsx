@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { certificateIssuersApi, errorMessage } from "@/panel/api";
 import type { CertificateIssuer } from "@/shared/api/types";
 import { WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
@@ -16,7 +16,7 @@ import { CertificateIssuerFormDialog } from "./CertificateIssuerFormDialog";
 import { CertificateIssuersTable } from "./CertificateIssuersTable";
 import "../../identity/shared/IdentityWorkspace.css";
 
-export function CertificateIssuersPage() {
+export function CertificateIssuersPage({ tabs }: { tabs?: ReactNode }) {
   const { t } = useI18n();
   const { notify } = useToast();
   const { user } = useSession();
@@ -53,7 +53,7 @@ export function CertificateIssuersPage() {
   const rows = issuers.data ?? [];
 
   return (
-    <div className="workspace-page">
+    <>
       <WorkspaceHeading
         title={t("settings.certificateIssuers.title")}
         description={t("settings.certificateIssuers.subtitle")}
@@ -63,6 +63,9 @@ export function CertificateIssuersPage() {
           </Button>
         )}
       />
+
+      {/* 页签由证书中心统一提供，落在标题之下、内容之上。 */}
+      {tabs}
 
       <WorkspaceSection
         title={t("settings.certificateIssuers.listTitle")}
@@ -109,6 +112,6 @@ export function CertificateIssuersPage() {
           onClose={() => setConfirm(null)}
         />
       ) : null}
-    </div>
+    </>
   );
 }

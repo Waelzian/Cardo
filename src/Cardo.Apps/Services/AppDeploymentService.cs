@@ -192,6 +192,7 @@ public sealed class AppDeploymentService(
             request.PlacementMode,
             request.NodeId,
             tags,
+            manifest.Spec.Runtime,
             cancellationToken);
         EnsureConstraints(manifest, node);
 
@@ -373,6 +374,18 @@ public sealed class AppDeploymentService(
 
     public static void EnsureConstraints(AppPackageManifest manifest, AppNodePlacement node)
     {
+        if (!string.Equals(manifest.Spec.Constraints.Os, node.Os, StringComparison.OrdinalIgnoreCase))
+        {
+            throw BusinessErrorException.ConflictWithDetails(
+                "node_unsupported",
+                $"节点操作系统 {node.Os ?? "未知"} 与应用要求的 {manifest.Spec.Constraints.Os} 不一致。",
+                new Dictionary<string, object?>
+                {
+                    ["os"] = node.Os,
+                    ["required"] = manifest.Spec.Constraints.Os,
+                });
+        }
+
         if (string.IsNullOrWhiteSpace(node.Arch)
             || !manifest.Spec.Constraints.Arch.Contains(node.Arch, StringComparer.OrdinalIgnoreCase))
         {

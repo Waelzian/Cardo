@@ -3,7 +3,7 @@ import { LoaderCircle } from "lucide-react";
 import "./FocusControls.css";
 
 export type ButtonProps = Omit<ComponentPropsWithRef<"button">, "size"> & {
-  variant?: "primary" | "secondary" | "quiet" | "danger";
+  variant?: "primary" | "secondary" | "quiet" | "danger" | "add";
   size?: "default" | "small";
   busy?: boolean;
 };

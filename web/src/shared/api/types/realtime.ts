@@ -29,7 +29,6 @@ export interface RealtimeTrafficArc {
   srcIsCn: boolean;
   srcIsPrivate: boolean;
   dstGatewayId: string | null;
-  dstEnvironmentId: string | null;
   dstLabel: string;
   dstCoords: [number, number];
   isAttack: boolean;
@@ -43,6 +42,39 @@ export interface RealtimeTrafficSummary {
   blockedQps: number;
   arcs: number;
   unresolved: number;
+  /** Phase 4A 起提供；旧帧或降级帧可能缺失。 */
+  status2xx?: number;
+  status3xx?: number;
+  status4xx?: number;
+  status5xx?: number;
+}
+
+export interface RealtimeTopRoute {
+  path: string;
+  routeId: string | null;
+  gatewayId: string | null;
+  gatewayLabel: string;
+  qps: number;
+  blockedQps: number;
+}
+
+export interface RealtimeTopIp {
+  ip: string;
+  label: string;
+  country: string;
+  isCn: boolean;
+  isPrivate: boolean;
+  qps: number;
+  blockedQps: number;
+  isAttack: boolean;
+}
+
+export interface RealtimeGatewayLoad {
+  gatewayId: string;
+  label: string;
+  coords: [number, number];
+  qps: number;
+  blockedQps: number;
 }
 
 export interface RealtimeTrafficFrame {
@@ -52,4 +84,7 @@ export interface RealtimeTrafficFrame {
   degraded: boolean;
   summary: RealtimeTrafficSummary;
   arcs: RealtimeTrafficArc[];
+  topRoutes?: RealtimeTopRoute[];
+  topIps?: RealtimeTopIp[];
+  gateways?: RealtimeGatewayLoad[];
 }
