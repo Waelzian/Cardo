@@ -22,6 +22,7 @@
 | [0049](0049-audit-federation-and-gateway-log-pipeline.md) | 控制面联邦审计三源；ClickHouse 网关日志 + APISIX 采样；Prometheus 低基数 rollup；内置平台告警；自动漂移收敛 opt-in | accepted；契约见[Phase 5](../重构-Phase5-审计与可观测契约.md) |
 | [0050](0050-realtime-traffic-map.md) | 实时大屏：24h `gateway_access_stream`、边缘分层采样、按需 1s SSE 聚合、GeoLite2 + ip2region 双引擎、24h IP 例外、拉黑保存后发布 | accepted；见[任务书](../cardo实时请求大屏.md) |
 | [0051](0051-certificate-center-and-gateway-tls-binding.md) | 证书中心独立为 `Cardo.Certificates`；网关只保留 TLS 绑定与推送适配器；证书状态与绑定推送状态分离 | accepted；契约见[证书中心与网关绑定](../证书中心与网关绑定契约.md) |
+| [0052](0052-server-telemetry-clickhouse-ingest.md) | 10k 节点目标：服务器遥测原样与 1min rollup 迁 ClickHouse，批量摄取 + 背压，80 GiB 容量守卫，告警按指标批量查询；PostgreSQL 只留台账与心跳 | accepted（2026-12-07）；方案见[服务器遥测 ClickHouse 迁移方案](../服务器遥测-ClickHouse迁移方案.md) |
 
 ## 产品、基线与进程拓扑
 

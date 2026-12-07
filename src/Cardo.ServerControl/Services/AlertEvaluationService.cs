@@ -4,12 +4,10 @@ using Cardo.Data.Entities;
 using Cardo.Platform;
 using Cardo.ServerControl.Infrastructure;
 using Cardo.Shared.Abstractions;
-using Dapper;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Npgsql;
 
 namespace Cardo.ServerControl.Services;
 
@@ -19,7 +17,6 @@ namespace Cardo.ServerControl.Services;
 /// </summary>
 public sealed class AlertEvaluationService(
     IServiceScopeFactory scopeFactory,
-    NpgsqlDataSource dataSource,
     AlertNotificationQueue notifications,
     ILogger<AlertEvaluationService> logger) : BackgroundService
 {
@@ -54,6 +51,7 @@ public sealed class AlertEvaluationService(
         var db = scope.ServiceProvider.GetRequiredService<CardoDbContext>();
         var clock = scope.ServiceProvider.GetRequiredService<IClock>();
         var audit = scope.ServiceProvider.GetRequiredService<AuditEventWriter>();
+        var metrics = scope.ServiceProvider.GetRequiredService<IServerMetricReader>();
 
         // 关闭的规则也要参与收尾（事件需要恢复并通知），但不参与评估。
         var allRules = await db.AlertRules.AsNoTracking().ToListAsync(cancellationToken);
@@ -92,12 +90,13 @@ public sealed class AlertEvaluationService(
                 continue;
             }
 
-            var pointsByServer = await ReadPointsAsync(
+            var from = now.UtcDateTime.AddSeconds(-(Math.Max(rule.DurationSeconds, 60) + 180));
+            var pointsByServer = await metrics.QueryRollupPointsAsync(
                 targets.Select(x => x.Id).ToList(),
                 metric,
                 expected,
-                rule.DurationSeconds,
-                now,
+                from,
+                now.UtcDateTime,
                 cancellationToken);
 
             foreach (var server in targets)
@@ -220,13 +219,15 @@ public sealed class AlertEvaluationService(
 
             if (rule is not null && server is not null)
             {
-                notifications.TryEnqueue(new AlertNotificationWork(open.Id, rule.Id, server.Id, true));
+                await notifications.EnqueueAsync(
+                    new AlertNotificationWork(open.Id, rule.Id, server.Id, true),
+                    cancellationToken);
             }
         }
     }
 
     private static (bool HasData, bool Breached, double Value) Evaluate(
-        IReadOnlyList<AlertMetricPoint> points,
+        IReadOnlyList<ServerMetricPointValue> points,
         int expected,
         AlertRule rule,
         DateTimeOffset now)
@@ -262,46 +263,6 @@ public sealed class AlertEvaluationService(
                 .Contains(rule.ScopeValue ?? string.Empty, StringComparer.Ordinal)),
             _ => servers,
         };
-
-    private async Task<Dictionary<Guid, List<AlertMetricPoint>>> ReadPointsAsync(
-        IReadOnlyList<Guid> serverIds,
-        AlertMetricDefinition metric,
-        int limit,
-        int durationSeconds,
-        DateTimeOffset now,
-        CancellationToken cancellationToken)
-    {
-        var from = now.UtcDateTime.AddSeconds(-(Math.Max(durationSeconds, 60) + 180));
-        var sql = metric.IsDiskPercent
-            ? """
-              SELECT r.server_id, r.bucket_at, MAX(
-                  (disk->>'usedBytes')::double precision * 100.0
-                  / NULLIF((disk->>'totalBytes')::double precision, 0)) AS value
-              FROM server.server_metric_rollups r
-              CROSS JOIN LATERAL jsonb_array_elements(r.disks) AS disk
-              WHERE r.server_id = ANY(@serverIds) AND r.bucket_at >= @from AND r.bucket_at <= @now
-              GROUP BY r.server_id, r.bucket_at
-              ORDER BY r.server_id, r.bucket_at DESC
-              """
-            : $"""
-              SELECT server_id, bucket_at, {metric.Column}::double precision AS value
-              FROM server.server_metric_rollups
-              WHERE server_id = ANY(@serverIds) AND bucket_at >= @from AND bucket_at <= @now
-              ORDER BY server_id, bucket_at DESC
-              """;
-
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        var rows = await connection.QueryAsync<AlertServerMetricPoint>(new CommandDefinition(
-            sql,
-            new { serverIds = serverIds.ToArray(), from, now = now.UtcDateTime },
-            cancellationToken: cancellationToken));
-
-        return rows
-            .GroupBy(x => x.ServerId)
-            .ToDictionary(
-                x => x.Key,
-                x => x.Take(limit).Select(point => new AlertMetricPoint(point.BucketAt, point.Value)).ToList());
-    }
 
     private async Task ResolveAsync(
         CardoDbContext db,
@@ -342,7 +303,10 @@ public sealed class AlertEvaluationService(
         await EnqueueAsync(db, open, rule, server, resolved: true, now, cancellationToken);
     }
 
-    /// <summary>入队前先落 LastNotifiedAt，避免多轮评估重复派发；投递失败由 worker 清空以允许重试。</summary>
+    /// <summary>
+    /// 先确认入队再落 LastNotifiedAt：队列满时等待空位而不是静默丢弃；
+    /// 投递失败仍由 worker 清空时间戳，让下一轮评估重试。
+    /// </summary>
     private async Task EnqueueAsync(
         CardoDbContext db,
         AlertEvent alert,
@@ -352,15 +316,12 @@ public sealed class AlertEvaluationService(
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
+        await notifications.EnqueueAsync(
+            new AlertNotificationWork(alert.Id, rule.Id, server.Id, resolved),
+            cancellationToken);
+
         alert.LastNotifiedAt = now;
         await db.SaveChangesAsync(cancellationToken);
-
-        if (!notifications.TryEnqueue(new AlertNotificationWork(alert.Id, rule.Id, server.Id, resolved)))
-        {
-            alert.LastNotifiedAt = null;
-            await db.SaveChangesAsync(cancellationToken);
-            logger.LogWarning("告警通知队列已满，丢弃通知：rule={RuleId} server={ServerId}", rule.Id, server.Id);
-        }
     }
 
     private static bool Compare(double value, string comparator, double threshold)
@@ -384,7 +345,4 @@ public sealed class AlertEvaluationService(
         return now - baseline >= TimeSpan.FromMinutes(rule.SilenceMinutes);
     }
 
-    public sealed record AlertMetricPoint(DateTime BucketAt, double Value);
-
-    public sealed record AlertServerMetricPoint(Guid ServerId, DateTime BucketAt, double Value);
 }

@@ -130,8 +130,8 @@ public sealed class ServerCommandDispatcher(
 
         if (!hub.IsOnline(command.ServerId))
         {
+            // 状态本身表达“排队等待重连”，不要覆盖申请原因。
             command.Status = ServerCommandStatuses.Queued;
-            command.Reason = "代理离线，命令已排队等待重连。";
             command.UpdatedAt = clock.UtcNow;
             await db.SaveChangesAsync(cancellationToken);
             return false;
@@ -181,8 +181,7 @@ public sealed class ServerCommandDispatcher(
                     setters => setters
                         .SetProperty(x => x.Status, ServerCommandStatuses.Running)
                         .SetProperty(x => x.StartedAt, now)
-                        .SetProperty(x => x.UpdatedAt, now)
-                        .SetProperty(x => x.Reason, (string?)null),
+                        .SetProperty(x => x.UpdatedAt, now),
                     cancellationToken);
 
             if (claimed == 0)
@@ -195,7 +194,6 @@ public sealed class ServerCommandDispatcher(
             command.Status = ServerCommandStatuses.Running;
             command.StartedAt = now;
             command.UpdatedAt = now;
-            command.Reason = null;
             db.Entry(command).State = EntityState.Detached;
         }
         finally
@@ -224,7 +222,6 @@ public sealed class ServerCommandDispatcher(
                 .ExecuteUpdateAsync(
                     setters => setters
                         .SetProperty(x => x.Status, ServerCommandStatuses.Queued)
-                        .SetProperty(x => x.Reason, "下发时连接已断开，等待重连补发。")
                         .SetProperty(x => x.UpdatedAt, clock.UtcNow),
                     CancellationToken.None);
 
@@ -235,7 +232,7 @@ public sealed class ServerCommandDispatcher(
     private async Task FailAsync(ServerCommand command, string reason, CancellationToken cancellationToken)
     {
         command.Status = ServerCommandStatuses.Failed;
-        command.Reason = reason;
+        command.Reason = ServerCommandSupport.WithDecisionNote(command.Reason, reason);
         command.CompletedAt = clock.UtcNow;
         command.UpdatedAt = clock.UtcNow;
 

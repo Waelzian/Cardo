@@ -20,6 +20,7 @@ public static class ServerEndpoints
         var servers = app.MapGroup("/api/servers");
 
         servers.MapGet("", ListAsync).RequireAuthorization(Read);
+        servers.MapGet("/summary", SummaryAsync).RequireAuthorization(Read);
         servers.MapPost("", CreateAsync).RequireAuthorization(Write);
         servers.MapGet("/{id:guid}", GetAsync).RequireAuthorization(Read);
         servers.MapPut("/{id:guid}", UpdateAsync).RequireAuthorization(Write);
@@ -48,6 +49,11 @@ public static class ServerEndpoints
         => Results.Ok(await servers.ListAsync(
             new ServerListQuery(limit, cursor, status, tag, q),
             cancellationToken));
+
+    private static async Task<IResult> SummaryAsync(
+        ServerManagementService servers,
+        CancellationToken cancellationToken)
+        => Results.Ok(await servers.GetSummaryAsync(cancellationToken));
 
     private static async Task<IResult> CreateAsync(
         CreateServerRequest request,

@@ -6,6 +6,7 @@ using Cardo.Shared;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 
@@ -28,10 +29,13 @@ public static class ServerFileEndpoints
         servers.MapPut("/{id:guid}/files/content", SaveContentAsync)
             .RequireAuthorization(Files)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
-        servers.MapPost("/{id:guid}/files/upload", UploadAsync).RequireAuthorization(Files);
+        servers.MapPost("/{id:guid}/files/upload", UploadAsync)
+            .RequireAuthorization(Files)
+            .RequireRateLimiting(ServerRateLimitPolicies.FileUpload);
         servers.MapPost("/{id:guid}/files/overwrite", OverwriteAsync)
             .RequireAuthorization(Files)
-            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa)
+            .RequireRateLimiting(ServerRateLimitPolicies.FileUpload);
         servers.MapPost("/{id:guid}/files/mkdir", MkdirAsync).RequireAuthorization(Files);
         servers.MapPost("/{id:guid}/files/rename", RenameAsync).RequireAuthorization(Files);
         servers.MapPost("/{id:guid}/files/delete", DeleteAsync)

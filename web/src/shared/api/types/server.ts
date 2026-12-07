@@ -48,6 +48,15 @@ export interface ServerListResponse {
   nextCursor: string | null;
 }
 
+/** 服务端聚合的节点状态摘要，不受分页与筛选影响。 */
+export interface ServerSummary {
+  total: number;
+  online: number;
+  offline: number;
+  degraded: number;
+  pendingApprovals: number;
+}
+
 export interface ServerPayload {
   name: string;
   hostname: string | null;
@@ -112,6 +121,8 @@ export interface ServerAgentCertificate {
   previousSerial: string | null;
   issuedAt: string;
   expiresAt: string;
+  /** 非空表示该证书已吊销，节点需要重新入网。 */
+  revokedAt: string | null;
 }
 
 export interface ServerEnrollmentToken {

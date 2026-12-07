@@ -85,6 +85,18 @@ export function ServerSecurityTab({ server }: { server: Server }) {
           <p className="servers-note">{t("common.loading")}</p>
         ) : !cert ? (
           <p className="servers-note" role="status">{t("servers.security.notEnrolled")}</p>
+        ) : cert.revokedAt ? (
+          <div role="status">
+            <p className="servers-note">{t("servers.security.revokedState")}</p>
+            <dl className="servers-spec-grid">
+              <div><dt>{t("servers.security.serial")}</dt><dd className="servers-mono">{cert.serial}</dd></div>
+              <div>
+                <dt>{t("servers.security.revokedAt")}</dt>
+                <dd>{formatDateTime(cert.revokedAt, lang)}</dd>
+              </div>
+            </dl>
+            <p className="servers-note">{t("servers.security.revokedHint")}</p>
+          </div>
         ) : (
           <dl className="servers-spec-grid">
             <div><dt>{t("servers.security.serial")}</dt><dd className="servers-mono">{cert.serial}</dd></div>
@@ -105,7 +117,11 @@ export function ServerSecurityTab({ server }: { server: Server }) {
           <Button variant="secondary" disabled={!canWrite} onClick={() => setEnroll(true)}>
             {t("servers.security.reissue")}
           </Button>
-          <Button variant="danger" disabled={!canWrite} onClick={() => setRevoking(true)}>
+          <Button
+            variant="danger"
+            disabled={!canWrite || !cert || cert.revokedAt !== null}
+            onClick={() => setRevoking(true)}
+          >
             {t("servers.security.revoke")}
           </Button>
         </div>

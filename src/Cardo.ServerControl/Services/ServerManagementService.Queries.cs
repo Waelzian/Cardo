@@ -80,6 +80,9 @@ public sealed partial class ServerManagementService
             nextCursor);
     }
 
+    public Task<ServerSummaryResponse> GetSummaryAsync(CancellationToken cancellationToken)
+        => runtime.GetSummaryAsync(cancellationToken);
+
     public async Task<ServerResponse> GetAsync(Guid id, CancellationToken cancellationToken)
     {
         var row = await GetEntityAsync(id, cancellationToken);

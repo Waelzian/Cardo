@@ -77,9 +77,6 @@ public sealed class ServerRetentionOptions
     /// <summary>1min 聚合遥测保留天数。</summary>
     public int RollupDays { get; set; } = 90;
 
-    /// <summary>审计事件保留天数。</summary>
-    public int AuditDays { get; set; } = 365;
-
     /// <summary>已恢复告警事件保留天数；未恢复事件始终保留。</summary>
     public int AlertEventDays { get; set; } = 365;
 

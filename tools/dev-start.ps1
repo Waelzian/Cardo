@@ -172,6 +172,7 @@ $env:Gateway__LogPipeline__SinkUrl = 'http://clickhouse:8123'
 $env:Gateway__LogPipeline__Password = $secrets['CARDO_CLICKHOUSE_PASSWORD']
 $env:Observability__LogStore__Url = 'http://127.0.0.1:18123'
 $env:Observability__LogStore__Password = $secrets['CARDO_CLICKHOUSE_PASSWORD']
+$env:Server__Telemetry__ClickHouse__Password = $secrets['CARDO_CLICKHOUSE_PASSWORD']
 $env:TokenMapping__ConnectionString = "127.0.0.1:6379,password=$($secrets['CARDO_REDIS_PASSWORD']),abortConnect=false"
 # 容器里的 APISIX 需要访问宿主机 IdP；只在本机开发时监听所有网卡。
 $env:Idp__ListenAddress = '0.0.0.0'

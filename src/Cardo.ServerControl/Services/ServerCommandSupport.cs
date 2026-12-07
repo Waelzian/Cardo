@@ -69,6 +69,22 @@ internal static class ServerCommandSupport
         return trimmed.Length <= maxLength ? trimmed : trimmed[..maxLength];
     }
 
+    /// <summary>
+    /// 保留原始申请原因，把审批/执行说明作为独立段落追加。
+    /// 命令的 Reason 列没有长度约束，拒绝理由不会再覆盖申请人填写的依据。
+    /// </summary>
+    public static string? WithDecisionNote(string? reason, string? note)
+    {
+        var appended = Trim(note, 500);
+
+        if (appended is null)
+        {
+            return reason;
+        }
+
+        return string.IsNullOrWhiteSpace(reason) ? appended : $"{reason}\n---\n{appended}";
+    }
+
     public static ServerCommandResponse ToResponse(ServerCommand command)
         => new(
             command.Id,

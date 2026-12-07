@@ -8,6 +8,7 @@ using Cardo.ServerControl.Services;
 using Cardo.Shared;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -27,7 +28,8 @@ public static class ServerTerminalEndpoints
 
         servers.MapPost("/{id:guid}/terminal-sessions", CreateAsync)
             .RequireAuthorization(Terminal)
-            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa)
+            .RequireRateLimiting(ServerRateLimitPolicies.TerminalTicket);
 
         servers.MapGet("/{id:guid}/terminal-sessions", ListAsync).RequireAuthorization(Terminal);
 

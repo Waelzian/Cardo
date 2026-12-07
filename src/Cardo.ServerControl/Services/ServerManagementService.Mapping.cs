@@ -19,7 +19,7 @@ public sealed partial class ServerManagementService
         var status = agent is null
             ? null
             : new ServerAgentStatusResponse(
-                !agent.IsOnline
+                !agent.IsOnline || server.Status != ServerStatuses.Active
                     ? "offline"
                     : string.IsNullOrWhiteSpace(agent.LastError) ? "online" : "degraded",
                 agent.AgentVersion,

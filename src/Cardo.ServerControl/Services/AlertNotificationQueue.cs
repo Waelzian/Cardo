@@ -12,7 +12,10 @@ namespace Cardo.ServerControl.Services;
 /// <summary>一条待投递的告警通知；只携带 ID，worker 自行加载最新状态。</summary>
 public sealed record AlertNotificationWork(Guid AlertId, Guid RuleId, Guid ServerId, bool Resolved);
 
-/// <summary>有界通知队列：评估只入队，SMTP/webhook 由独立 worker 串行投递。</summary>
+/// <summary>
+/// 有界通知队列：评估只入队，SMTP/webhook 由独立 worker 串行投递。
+/// 队列满时阻塞等待而不是丢弃，确保每条告警都有投递机会。
+/// </summary>
 public sealed class AlertNotificationQueue
 {
     private readonly Channel<AlertNotificationWork> _channel =
@@ -20,12 +23,16 @@ public sealed class AlertNotificationQueue
         {
             SingleReader = true,
             SingleWriter = false,
-            FullMode = BoundedChannelFullMode.DropWrite,
+            FullMode = BoundedChannelFullMode.Wait,
         });
 
     public ChannelReader<AlertNotificationWork> Reader => _channel.Reader;
 
-    public bool TryEnqueue(AlertNotificationWork work) => _channel.Writer.TryWrite(work);
+    /// <summary>等待队列空位后入队；仅在确认写入后返回。</summary>
+    public ValueTask EnqueueAsync(
+        AlertNotificationWork work,
+        CancellationToken cancellationToken)
+        => _channel.Writer.WriteAsync(work, cancellationToken);
 }
 
 /// <summary>告警通知投递：单 worker 串行发送，失败清空 LastNotifiedAt 让下一轮评估重试。</summary>

@@ -60,6 +60,14 @@ public sealed record ServerResponse(
 
 public sealed record ServerListResponse(IReadOnlyList<ServerResponse> Items, string? NextCursor);
 
+/// <summary>全局服务器状态摘要；由数据库聚合，避免前端只统计当前页。</summary>
+public sealed record ServerSummaryResponse(
+    long Total,
+    long Online,
+    long Offline,
+    long Degraded,
+    long PendingApprovals);
+
 public sealed record ServerListQuery(
     int? Limit,
     string? Cursor,
@@ -100,7 +108,8 @@ public sealed record ServerAgentCertificateResponse(
     string Serial,
     string? PreviousSerial,
     DateTimeOffset IssuedAt,
-    DateTimeOffset ExpiresAt);
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset? RevokedAt);
 
 public sealed record ServerEnrollmentTokenResponse(
     string Token,

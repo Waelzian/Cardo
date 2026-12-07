@@ -79,6 +79,8 @@ public sealed class ServerFileDownloadService(
             cancellationToken);
 
         var started = false;
+        var completed = false;
+        var abortReason = "user_cancelled";
         var failure = (string?)null;
 
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -100,6 +102,7 @@ public sealed class ServerFileDownloadService(
 
                 if (chunk.Kind == BulkEventKind.Error)
                 {
+                    completed = true;
                     throw BulkErrorMapper.ToException(chunk.ErrorCode, chunk.ErrorMessage);
                 }
 
@@ -126,6 +129,7 @@ public sealed class ServerFileDownloadService(
                 {
                     agentSha = chunk.Sha256;
                     agentTotal = (long)chunk.TotalBytes;
+                    completed = true;
                     break;
                 }
             }
@@ -165,6 +169,7 @@ public sealed class ServerFileDownloadService(
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            abortReason = "timeout";
             throw new BusinessErrorException(504, "agent_timeout", "等待代理文件数据超时。");
         }
         catch (Exception ex)
@@ -211,6 +216,19 @@ public sealed class ServerFileDownloadService(
         }
         finally
         {
+            // 客户端断开、空闲超时或异常中止时通知代理停止读取，避免代理继续占用下载槽位。
+            if (!completed)
+            {
+                hub.TrySend(serverId, new ServerMessage
+                {
+                    CancelRequest = new CancelRequest
+                    {
+                        RequestId = transferId,
+                        Reason = abortReason,
+                    },
+                });
+            }
+
             hub.CloseStream(serverId, transferId, stream);
         }
     }

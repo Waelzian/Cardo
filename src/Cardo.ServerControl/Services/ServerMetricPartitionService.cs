@@ -1,6 +1,8 @@
+using Cardo.ServerControl.Contracts;
 using Cardo.Shared.Abstractions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace Cardo.ServerControl.Services;
@@ -11,6 +13,7 @@ namespace Cardo.ServerControl.Services;
 /// </summary>
 public sealed class ServerMetricPartitionService(
     NpgsqlDataSource dataSource,
+    IOptionsMonitor<ServerTelemetryOptions> telemetry,
     IClock clock,
     ILogger<ServerMetricPartitionService> logger) : BackgroundService
 {
@@ -42,6 +45,11 @@ public sealed class ServerMetricPartitionService(
 
     private async Task EnsureAsync(CancellationToken cancellationToken)
     {
+        if (!telemetry.CurrentValue.WritesPostgresSamples)
+        {
+            return;
+        }
+
         var today = clock.UtcNow.UtcDateTime.Date;
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);

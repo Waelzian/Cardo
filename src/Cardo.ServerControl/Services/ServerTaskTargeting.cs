@@ -164,7 +164,9 @@ internal static class ServerTaskTargeting
         if (server.Status != ServerStatuses.Active)
         {
             command.Status = ServerCommandStatuses.Failed;
-            command.Reason = "服务器已停用，批量命令未下发。";
+            command.Reason = ServerCommandSupport.WithDecisionNote(
+                reason,
+                "服务器已停用，批量命令未下发。");
             command.CompletedAt = now;
             return command;
         }
@@ -172,7 +174,9 @@ internal static class ServerTaskTargeting
         if (!ServerActions.IsReadOnlyAllowed(action) && server.ReadOnly)
         {
             command.Status = ServerCommandStatuses.Failed;
-            command.Reason = "服务器处于只读模式，批量命令未下发。";
+            command.Reason = ServerCommandSupport.WithDecisionNote(
+                reason,
+                "服务器处于只读模式，批量命令未下发。");
             command.CompletedAt = now;
             return command;
         }

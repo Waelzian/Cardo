@@ -1,24 +1,26 @@
 using System.Text.Json;
 using Cardo.Agent.V1;
 using Cardo.Data;
+using Cardo.Data.Entities;
 using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Infrastructure;
 using Cardo.ServerControl.Stores;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace Cardo.ServerControl.Services;
 
-/// <summary>服务器代理遥测：批量写入运行态与采样表，并维护 1s 实时内存窗口。</summary>
+/// <summary>服务器代理遥测：校验/派生样本后入队，由 worker 批量落库；读取按配置切换 PG/CH。</summary>
 public sealed class ServerTelemetryService(
     CardoDbContext db,
     ServerAgentRuntimeStore runtime,
     ServerLiveTelemetryBuffer live,
+    IServerMetricReader metrics,
+    ServerTelemetryIngestQueue ingest,
+    ServerAgentStateBuffer agentStates,
+    ServerMetricRateBaselineStore rateBaselines,
     IClock clock)
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
     public async Task ReportAsync(
         Guid serverId,
         TelemetryBatch batch,
@@ -46,10 +48,12 @@ public sealed class ServerTelemetryService(
         var rows = new List<ServerMetricRow>(batch.Samples.Count);
         var persist = new List<ServerMetricReport>();
 
-        // 落库的 15s 样点需要「间隔平均吞吐」，用上一次落库样点的累计计数器推导。
-        var previous = await runtime.GetLatestSampleAsync(serverId, cancellationToken);
+        // 落库的 15s 样点需要「间隔平均吞吐」，用内存中的上一落库样点推导。
+        rateBaselines.TryGet(serverId, out var previous);
         var previousAt = previous?.SampledAt;
-        var previousCounters = previous is null ? (Rx: 0L, Tx: 0L) : SumNetworks(previous.Networks);
+        var previousCounters = previous is null
+            ? (Rx: 0L, Tx: 0L)
+            : (Rx: previous.RxBytes, Tx: previous.TxBytes);
         var hasPrevious = previous is not null;
 
         foreach (var sample in batch.Samples)
@@ -96,7 +100,7 @@ public sealed class ServerTelemetryService(
             // 1s 样本只进内存；每 15 秒对齐的样本落库为原始分辨率。
             if (sampledAt.Second % 15 == 0)
             {
-                var (rx, tx) = SumNetworks(networks);
+                var (rx, tx) = ServerMetricMapping.SumNetworks(networks);
                 var rxRate = 0d;
                 var txRate = 0d;
 
@@ -134,7 +138,12 @@ public sealed class ServerTelemetryService(
                     row.Networks,
                     row.Disks,
                     row.UptimeSeconds,
-                    row.ProcessCount));
+                    row.ProcessCount)
+                {
+                    NetRxBytesTotal = rx,
+                    NetTxBytesTotal = tx,
+                    DiskMaxUsedPercent = MaxDiskPercent(sample),
+                });
 
                 previousAt = sampledAt;
                 previousCounters = (rx, tx);
@@ -142,23 +151,42 @@ public sealed class ServerTelemetryService(
             }
         }
 
-        live.Append(serverId, rows);
-        await runtime.ReportAsync(serverId, agent, persist, cancellationToken);
+        // 实时窗口只服务正在查看详情的服务器；无人查看时 1s 样本直接丢弃。
+        if (live.IsWatched(serverId))
+        {
+            live.Append(serverId, rows);
+        }
+
+        agentStates.Set(serverId, agent);
+
+        if (persist.Count > 0)
+        {
+            await ingest.EnqueueAsync(new ServerTelemetrySampleBatch(serverId, persist), cancellationToken);
+            rateBaselines.Set(serverId, previousAt!.Value, previousCounters.Rx, previousCounters.Tx);
+        }
     }
 
     /// <summary>NaN/Infinity 能写入 double precision，但序列化会失败；入站统一归零。</summary>
     private static double Finite(double value) => double.IsFinite(value) ? value : 0;
+
+    private static double MaxDiskPercent(TelemetrySample sample)
+        => sample.Disks.Count == 0
+            ? 0
+            : sample.Disks.Max(disk => disk.TotalBytes > 0
+                ? (double)disk.UsedBytes / disk.TotalBytes * 100
+                : 0);
 
     public async Task<ServerTelemetryResponse> GetAsync(
         Guid serverId,
         string? windowKey,
         CancellationToken cancellationToken)
     {
-        var exists = await db.Servers.AnyAsync(
-            x => x.Id == serverId && x.DeletedAt == null,
-            cancellationToken);
+        var serverStatus = await db.Servers
+            .Where(x => x.Id == serverId && x.DeletedAt == null)
+            .Select(x => x.Status)
+            .FirstOrDefaultAsync(cancellationToken);
 
-        if (!exists)
+        if (serverStatus is null)
         {
             throw BusinessErrorException.NotFound("服务器");
         }
@@ -168,18 +196,18 @@ public sealed class ServerTelemetryService(
         var from = to - window.Span;
 
         var agent = await runtime.GetAsync(serverId, cancellationToken);
-        var samples = await runtime.GetSamplesAsync(
+        var samples = await metrics.GetSamplesAsync(
             serverId,
             from,
             to,
             window.Key is "6h" or "24h",
             cancellationToken);
-        var latest = await runtime.GetLatestSampleAsync(serverId, cancellationToken);
+        var latest = await metrics.GetLatestAsync(serverId, cancellationToken);
 
         var status = agent is null
             ? null
             : new ServerAgentStatusResponse(
-                !agent.IsOnline
+                !agent.IsOnline || serverStatus != ServerStatuses.Active
                     ? "offline"
                     : string.IsNullOrWhiteSpace(agent.LastError) ? "online" : "degraded",
                 agent.AgentVersion,
@@ -223,11 +251,14 @@ public sealed class ServerTelemetryService(
     /// <summary>最近 15 分钟的 1s 实时序列；没有数据时返回空数组。</summary>
     public IReadOnlyList<ServerMetricSampleResponse> GetLive(Guid serverId)
     {
+        // 轮询即视为“正在查看”，续约后 ReportAsync 才会继续写入实时窗口。
+        live.TouchViewer(serverId);
+
         // 重连补发可能带来重复/乱序样点；先按时间排序去重，再做 15s 滑动窗口。
         var rows = live.Snapshot(serverId)
             .GroupBy(x => x.SampledAt)
             .OrderBy(group => group.Key)
-            .Select(group => group.Last())
+            .Select(group => ServerMetricMapping.FromRow(group.Last()))
             .ToList();
 
         // 实时网络吞吐用 15s 滑动窗口：1s 间隔对心跳/遥测批量这类突发流量会呈现锯齿尖刺。
@@ -239,7 +270,7 @@ public sealed class ServerTelemetryService(
     /// 历史窗口只有 15s/1min 样点，瞬时值会大量为 0；按间隔求平均才与图表含义一致。
     /// </summary>
     private static List<ServerMetricSampleResponse> ApplyDerivedNetworkRates(
-        IReadOnlyList<ServerMetricRow> rows,
+        IReadOnlyList<ServerMetricPoint> rows,
         int smoothingSamples = 1)
     {
         var result = new List<ServerMetricSampleResponse>(rows.Count);
@@ -258,8 +289,8 @@ public sealed class ServerTelemetryService(
     }
 
     private static ServerMetricSampleResponse DeriveNetworkRates(
-        ServerMetricRow row,
-        ServerMetricRow? previous)
+        ServerMetricPoint row,
+        ServerMetricPoint? previous)
     {
         var sample = ToSample(row);
 
@@ -276,27 +307,22 @@ public sealed class ServerTelemetryService(
             return sample with { NetRxBytesSec = 0, NetTxBytesSec = 0 };
         }
 
-        var (rx, tx) = SumNetworks(row.Networks);
-        var (previousRx, previousTx) = SumNetworks(previous.Networks);
-
         // 代理重启或计数器回绕时差值为负：无法得知该区间吞吐，记 0 而不是沿用瞬时值。
-        if (rx < previousRx || tx < previousTx)
+        if (row.NetRxBytesTotal < previous.NetRxBytesTotal
+            || row.NetTxBytesTotal < previous.NetTxBytesTotal)
         {
             return sample with { NetRxBytesSec = 0, NetTxBytesSec = 0 };
         }
 
         return sample with
         {
-            NetRxBytesSec = (rx - previousRx) / seconds,
-            NetTxBytesSec = (tx - previousTx) / seconds,
+            NetRxBytesSec = (row.NetRxBytesTotal - previous.NetRxBytesTotal) / seconds,
+            NetTxBytesSec = (row.NetTxBytesTotal - previous.NetTxBytesTotal) / seconds,
         };
     }
 
-    private static ServerMetricSampleResponse ToSample(ServerMetricRow row)
-    {
-        var (rx, tx) = SumNetworks(row.Networks);
-
-        return new(
+    private static ServerMetricSampleResponse ToSample(ServerMetricPoint row)
+        => new(
             ServerTime.ToOffset(row.SampledAt),
             row.CpuPercent,
             row.MemoryUsedBytes,
@@ -306,67 +332,15 @@ public sealed class ServerTelemetryService(
             row.Load1m,
             row.Load5m,
             row.Load15m,
-            ParseDisks(row.Disks),
+            row.Disks,
             row.DiskIoReadBytes,
             row.DiskIoWriteBytes,
-            rx,
-            tx,
+            row.NetRxBytesTotal,
+            row.NetTxBytesTotal,
             row.NetRxBytesSec,
             row.NetTxBytesSec,
             row.UptimeSeconds,
             row.ProcessCount);
-    }
-
-    private static IReadOnlyList<ServerDiskUsageResponse> ParseDisks(string json)
-    {
-        try
-        {
-            var items = JsonSerializer.Deserialize<List<DiskPayload>>(json, JsonOptions) ?? [];
-            return items
-                .Select(item => new ServerDiskUsageResponse(
-                    item.Mount ?? string.Empty,
-                    item.Device ?? string.Empty,
-                    item.TotalBytes,
-                    item.UsedBytes,
-                    item.TotalBytes > 0 ? (double)item.UsedBytes / item.TotalBytes * 100 : 0))
-                .ToList();
-        }
-        catch (JsonException)
-        {
-            return [];
-        }
-    }
-
-    private static (long Rx, long Tx) SumNetworks(string json)
-    {
-        try
-        {
-            var networks = JsonSerializer.Deserialize<Dictionary<string, NetworkPayload>>(json, JsonOptions);
-            if (networks is null)
-            {
-                return (0, 0);
-            }
-
-            ulong rx = 0;
-            ulong tx = 0;
-
-            foreach (var item in networks.Values)
-            {
-                rx += item.RxBytes;
-                tx += item.TxBytes;
-            }
-
-            return ((long)Math.Min(rx, long.MaxValue), (long)Math.Min(tx, long.MaxValue));
-        }
-        catch (JsonException)
-        {
-            return (0, 0);
-        }
-    }
-
-    private sealed record DiskPayload(string? Mount, string? Device, long TotalBytes, long UsedBytes);
-
-    private sealed record NetworkPayload(ulong RxBytes, ulong TxBytes);
 
     private static string? Trim(string? value, int maxLength)
     {

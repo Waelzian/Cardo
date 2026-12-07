@@ -28,6 +28,18 @@ public static class ServerControlModule
             configuration.GetSection(ServerRecordingOptions.SectionName));
         services.Configure<ServerRetentionOptions>(
             configuration.GetSection(ServerRetentionOptions.SectionName));
+        services.Configure<ServerTelemetryOptions>(
+            configuration.GetSection(ServerTelemetryOptions.SectionName));
+        services.AddHttpClient(
+            ServerMetricClickHouseStore.HttpClientName,
+            client => client.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddSingleton<ServerMetricClickHouseStore>();
+        services.AddSingleton<ServerTelemetryIngestQueue>();
+        services.AddSingleton<ServerAgentStateBuffer>();
+        services.AddSingleton<ServerMetricRateBaselineStore>();
+        services.AddScoped<PostgresServerMetricReader>();
+        services.AddScoped<ClickHouseServerMetricReader>();
+        services.AddScoped<IServerMetricReader, ServerMetricReaderRouter>();
 
         services.AddScoped<ServerAgentRuntimeStore>();
         services.AddScoped<ServerInventoryStore>();
@@ -78,6 +90,8 @@ public static class ServerControlModule
 
         services.AddHostedService<ServerOpsReconciliationService>();
         services.AddHostedService<ServerCommandPumpService>();
+        services.AddHostedService<ServerTelemetryIngestWorker>();
+        services.AddHostedService<ServerMetricStorageGuardService>();
         services.AddHostedService<AlertEvaluationService>();
         services.AddHostedService<AlertNotificationWorker>();
         services.AddHostedService<AgentUpdateCoordinator>();

@@ -15,7 +15,7 @@ public static class ServerPathPolicy
     {
         var value = (path ?? string.Empty).Trim();
 
-        if (value.Length == 0 || value == "/" || value == ".")
+        if (value.Length == 0 || value == "/" || value == "." || value == "\\")
         {
             return "/";
         }
@@ -28,14 +28,25 @@ public static class ServerPathPolicy
                 $"路径长度不能超过 {MaxPathLength} 个字符。");
         }
 
+        // Windows UNC（\\server\share）的网络前缀必须在统一分隔符后保留，
+        // 否则 \\server\share 会被折叠成 /server/share，代理无法访问。
+        var isUnc = value.Length >= 2
+                    && IsSeparator(value[0])
+                    && IsSeparator(value[1]);
+
         var unified = value.Replace('\\', '/');
         var segments = unified.Split('/', StringSplitOptions.RemoveEmptyEntries);
 
+        if (segments.Length == 0)
+        {
+            return "/";
+        }
+
         // 盘符前缀（C:）单独保留，其余段按逐段规则校验。
         var drivePrefix = string.Empty;
-        var start = 1;
+        var start = 0;
 
-        if (segments.Length > 0 && IsDrive(segments[0]))
+        if (!isUnc && IsDrive(segments[0]))
         {
             drivePrefix = segments[0].ToUpperInvariant();
             start = 1;
@@ -52,7 +63,7 @@ public static class ServerPathPolicy
             return tail.Length == 0 ? drivePrefix : drivePrefix + "/" + string.Join('/', tail);
         }
 
-        var prefix = unified.StartsWith('/') ? "/" : string.Empty;
+        var prefix = isUnc ? "//" : unified.StartsWith('/') ? "/" : string.Empty;
         return prefix + string.Join('/', segments);
     }
 
@@ -82,6 +93,8 @@ public static class ServerPathPolicy
 
     private static bool IsDrive(string segment)
         => segment.Length == 2 && char.IsAsciiLetter(segment[0]) && segment[1] == ':';
+
+    private static bool IsSeparator(char value) => value is '\\' or '/';
 
     /// <summary>
     /// 拒绝 Win32 会重新解释的写法：尾随空格/点、段内冒号、保留设备名。

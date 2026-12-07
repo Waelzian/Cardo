@@ -224,17 +224,30 @@ public sealed class ServerTaskService(
         EnsureCanApprove(task, actor);
         var pending = await PendingCommandsAsync(id, cancellationToken);
         var approved = new List<ServerCommand>(pending.Count);
+        var failed = 0;
 
         // 整个任务的审批与审计放在一个事务里，避免中途失败留下部分已审批。
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
             foreach (var pendingCommand in pending)
             {
-                approved.Add(await commands.PrepareApproveAsync(
-                    pendingCommand.ServerId,
-                    pendingCommand.Id,
-                    actor,
-                    cancellationToken));
+                try
+                {
+                    approved.Add(await commands.PrepareApproveAsync(
+                        pendingCommand.ServerId,
+                        pendingCommand.Id,
+                        actor,
+                        cancellationToken));
+                }
+                catch (BusinessErrorException ex) when (IsTargetUnavailable(ex))
+                {
+                    // 审批瞬间目标已停用/只读/删除：只失败这一条，不让整批任务回滚。
+                    failed += await MarkUnavailableAsync(
+                        pendingCommand.Id,
+                        pendingCommand.ServerId,
+                        ex.Message,
+                        cancellationToken);
+                }
             }
 
             await db.SaveChangesAsync(cancellationToken);
@@ -250,7 +263,7 @@ public sealed class ServerTaskService(
                 actor.Name,
                 "server_task",
                 task.Id.ToString(),
-                JsonSerializer.Serialize(new { commands = approved.Count }),
+                JsonSerializer.Serialize(new { commands = approved.Count, failed }),
                 actor.IpAddress,
                 cancellationToken);
 
@@ -310,6 +323,33 @@ public sealed class ServerTaskService(
         }
 
         return await GetAsync(id, cancellationToken);
+    }
+
+    private static bool IsTargetUnavailable(BusinessErrorException exception)
+        => exception.Code is "server_disabled" or "server_read_only" or "not_found";
+
+    /// <summary>把因目标状态变化无法审批的子命令收敛为 failed，并保留申请原因。</summary>
+    private async Task<int> MarkUnavailableAsync(
+        Guid commandId,
+        Guid serverId,
+        string reason,
+        CancellationToken cancellationToken)
+    {
+        var command = await db.ServerCommands.FirstOrDefaultAsync(
+            x => x.Id == commandId && x.ServerId == serverId,
+            cancellationToken);
+
+        if (command is null)
+        {
+            return 0;
+        }
+
+        var now = clock.UtcNow;
+        command.Status = ServerCommandStatuses.Failed;
+        command.Reason = ServerCommandSupport.WithDecisionNote(command.Reason, reason);
+        command.CompletedAt = now;
+        command.UpdatedAt = now;
+        return 1;
     }
 
     private static void EnsureCanApprove(ServerTask task, Actor actor)

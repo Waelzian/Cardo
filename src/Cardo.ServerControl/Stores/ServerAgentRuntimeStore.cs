@@ -39,7 +39,15 @@ public sealed record ServerMetricReport(
     string Networks,
     string Disks,
     long UptimeSeconds,
-    int ProcessCount);
+    int ProcessCount)
+{
+    /// <summary>网络累计计数器总和；ClickHouse 原始表使用扁平列，PostgreSQL 仍存 JSON。</summary>
+    public long NetRxBytesTotal { get; init; }
+
+    public long NetTxBytesTotal { get; init; }
+
+    public double DiskMaxUsedPercent { get; init; }
+}
 
 public sealed record ServerAgentSnapshot(
     Guid ServerId,
@@ -89,87 +97,18 @@ public sealed record ServerMetricRow(
 /// 在线状态完全由心跳新鲜度派生，不再持久化 status 列。
 /// 采样按批写入，避免逐样本事务。
 /// </summary>
-public sealed class ServerAgentRuntimeStore(
+public sealed partial class ServerAgentRuntimeStore(
     NpgsqlDataSource dataSource,
     IOptions<ServerOptions> options)
 {
     private int OfflineAfterSeconds => Math.Clamp(options.Value.OfflineAfterSeconds, 5, 3600);
 
-    private const string UpsertAgentSql = """
-        INSERT INTO server.server_agents (
-            server_id, agent_version, os, arch, kernel, cpu_cores,
-            memory_total_bytes, capabilities, files_roots, host_instance, connected_at,
-            last_heartbeat_at, last_error, report_interval_seconds,
-            docker_available, docker_version, docker_api_version, docker_os)
-        SELECT
-            @serverId, @agentVersion, @os, @arch, @kernel, @cpuCores,
-            @memoryTotalBytes, @capabilities::jsonb, @filesRoots::jsonb, @hostInstance, now(),
-            now(), @lastError, @reportIntervalSeconds,
-            @dockerAvailable, @dockerVersion, @dockerApiVersion, @dockerOs
-        WHERE EXISTS (
-            SELECT 1 FROM server.servers s
-            WHERE s.id = @serverId AND s.deleted_at IS NULL AND s.status = 'active')
-        ON CONFLICT (server_id) DO UPDATE SET
-            agent_version = EXCLUDED.agent_version,
-            os = EXCLUDED.os,
-            arch = EXCLUDED.arch,
-            kernel = EXCLUDED.kernel,
-            cpu_cores = EXCLUDED.cpu_cores,
-            memory_total_bytes = EXCLUDED.memory_total_bytes,
-            capabilities = EXCLUDED.capabilities,
-            files_roots = EXCLUDED.files_roots,
-            host_instance = EXCLUDED.host_instance,
-            connected_at = CASE
-                WHEN server.server_agents.last_heartbeat_at > now() - make_interval(secs => GREATEST(@offlineSeconds, server.server_agents.report_interval_seconds * 3)::double precision)
-                    THEN server.server_agents.connected_at
-                ELSE now()
-            END,
-            last_heartbeat_at = now(),
-            last_error = EXCLUDED.last_error,
-            report_interval_seconds = EXCLUDED.report_interval_seconds,
-            docker_available = EXCLUDED.docker_available,
-            docker_version = EXCLUDED.docker_version,
-            docker_api_version = EXCLUDED.docker_api_version,
-            docker_os = EXCLUDED.docker_os
-        """;
-
-    private const string InsertSamplesSql = """
-        INSERT INTO server.server_metric_samples (
-            server_id, sampled_at, cpu_percent, memory_used_bytes, memory_total_bytes,
-            memory_available_bytes, swap_used_bytes, load_1m, load_5m, load_15m,
-            net_rx_bytes_sec, net_tx_bytes_sec, disk_io_read_bytes, disk_io_write_bytes,
-            networks, disks, uptime_seconds, process_count)
-        SELECT
-            @serverId, sample.sampled_at, sample.cpu_percent, sample.memory_used_bytes,
-            sample.memory_total_bytes, sample.memory_available_bytes, sample.swap_used_bytes,
-            sample.load_1m, sample.load_5m, sample.load_15m,
-            sample.net_rx_bytes_sec, sample.net_tx_bytes_sec,
-            sample.disk_io_read_bytes, sample.disk_io_write_bytes,
-            sample.networks::jsonb, sample.disks::jsonb,
-            sample.uptime_seconds, sample.process_count
-        FROM UNNEST(
-            @sampledAt::timestamptz[], @cpuPercent::double precision[],
-            @memoryUsedBytes::bigint[], @memoryTotalBytes::bigint[],
-            @memoryAvailableBytes::bigint[], @swapUsedBytes::bigint[],
-            @load1m::double precision[], @load5m::double precision[], @load15m::double precision[],
-            @netRxBytesSec::double precision[], @netTxBytesSec::double precision[],
-            @diskIoReadBytes::bigint[], @diskIoWriteBytes::bigint[],
-            @networks::text[], @disks::text[],
-            @uptimeSeconds::bigint[], @processCount::integer[]
-        ) AS sample(
-            sampled_at, cpu_percent, memory_used_bytes, memory_total_bytes,
-            memory_available_bytes, swap_used_bytes, load_1m, load_5m, load_15m,
-            net_rx_bytes_sec, net_tx_bytes_sec, disk_io_read_bytes, disk_io_write_bytes,
-            networks, disks, uptime_seconds, process_count)
-        WHERE EXISTS (
-            SELECT 1 FROM server.servers s
-            WHERE s.id = @serverId AND s.deleted_at IS NULL AND s.status = 'active')
-        ON CONFLICT (server_id, sampled_at) DO NOTHING
-        """;
-
+    // 心跳直接压到离线阈值之前，派生状态立即变为 offline；否则停用后仍会显示在线最多一个离线窗口。
     private const string MarkOfflineSql = """
         UPDATE server.server_agents
-        SET last_error = @reason
+        SET last_error = @reason,
+            last_heartbeat_at = now() - make_interval(secs =>
+                (GREATEST(@offlineSeconds, COALESCE(report_interval_seconds, 5) * 3) + 1)::double precision)
         WHERE server_id = @serverId
         """;
 
@@ -222,85 +161,28 @@ public sealed class ServerAgentRuntimeStore(
         "\nORDER BY sampled_at DESC" +
         "\nLIMIT 1";
 
-    public async Task ReportAsync(
-        Guid serverId,
-        ServerAgentReport agent,
-        IReadOnlyList<ServerMetricReport> samples,
-        CancellationToken cancellationToken)
-    {
-        if (samples.Count == 0)
-        {
-            await using var heartbeat = await dataSource.OpenConnectionAsync(cancellationToken);
-            await UpsertAgentAsync(heartbeat, null, serverId, agent, cancellationToken);
-            return;
-        }
-
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-
-        await UpsertAgentAsync(connection, transaction, serverId, agent, cancellationToken);
-
-        await connection.ExecuteAsync(new CommandDefinition(
-            InsertSamplesSql,
-            new
-            {
-                serverId,
-                sampledAt = samples.Select(x => x.SampledAt).ToArray(),
-                cpuPercent = samples.Select(x => x.CpuPercent).ToArray(),
-                memoryUsedBytes = samples.Select(x => x.MemoryUsedBytes).ToArray(),
-                memoryTotalBytes = samples.Select(x => x.MemoryTotalBytes).ToArray(),
-                memoryAvailableBytes = samples.Select(x => x.MemoryAvailableBytes).ToArray(),
-                swapUsedBytes = samples.Select(x => x.SwapUsedBytes).ToArray(),
-                load1m = samples.Select(x => x.Load1m).ToArray(),
-                load5m = samples.Select(x => x.Load5m).ToArray(),
-                load15m = samples.Select(x => x.Load15m).ToArray(),
-                netRxBytesSec = samples.Select(x => x.NetRxBytesSec).ToArray(),
-                netTxBytesSec = samples.Select(x => x.NetTxBytesSec).ToArray(),
-                diskIoReadBytes = samples.Select(x => x.DiskIoReadBytes).ToArray(),
-                diskIoWriteBytes = samples.Select(x => x.DiskIoWriteBytes).ToArray(),
-                networks = samples.Select(x => x.Networks).ToArray(),
-                disks = samples.Select(x => x.Disks).ToArray(),
-                uptimeSeconds = samples.Select(x => x.UptimeSeconds).ToArray(),
-                processCount = samples.Select(x => x.ProcessCount).ToArray(),
-            },
-            transaction,
-            cancellationToken: cancellationToken));
-
-        await transaction.CommitAsync(cancellationToken);
-    }
-
-    private async Task UpsertAgentAsync(
-        NpgsqlConnection connection,
-        NpgsqlTransaction? transaction,
-        Guid serverId,
-        ServerAgentReport agent,
-        CancellationToken cancellationToken)
-    {
-        await connection.ExecuteAsync(new CommandDefinition(
-            UpsertAgentSql,
-            new
-            {
-                serverId,
-                agent.AgentVersion,
-                agent.Os,
-                agent.Arch,
-                agent.Kernel,
-                agent.CpuCores,
-                agent.MemoryTotalBytes,
-                agent.Capabilities,
-                agent.FilesRoots,
-                agent.HostInstance,
-                agent.LastError,
-                agent.ReportIntervalSeconds,
-                offlineSeconds = OfflineAfterSeconds,
-                agent.DockerAvailable,
-                agent.DockerVersion,
-                agent.DockerApiVersion,
-                agent.DockerOs,
-            },
-            transaction,
-            cancellationToken: cancellationToken));
-    }
+    // 一条聚合查询同时给出总数/在线/离线/降级；停用与心跳过期的服务器都算离线。
+    private const string SelectSummarySql = """
+        SELECT
+            count(*)::bigint AS total,
+            count(*) FILTER (WHERE online)::bigint AS online,
+            count(*) FILTER (WHERE online AND COALESCE(last_error, '') <> '')::bigint AS degraded,
+            count(*) FILTER (WHERE NOT online)::bigint AS offline,
+            (SELECT count(*)::bigint FROM server.server_commands WHERE status = 'pending_approval')
+                AS pending_approvals
+        FROM (
+            SELECT
+                COALESCE(
+                    s.status = 'active'
+                    AND a.last_heartbeat_at > now() - make_interval(secs =>
+                        GREATEST(@offlineSeconds, COALESCE(a.report_interval_seconds, 5) * 3)::double precision),
+                    false) AS online,
+                a.last_error
+            FROM server.servers s
+            LEFT JOIN server.server_agents a ON a.server_id = s.id
+            WHERE s.deleted_at IS NULL
+        ) AS state
+        """;
 
     public async Task MarkOfflineAsync(
         Guid serverId,
@@ -310,7 +192,7 @@ public sealed class ServerAgentRuntimeStore(
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await connection.ExecuteAsync(new CommandDefinition(
             MarkOfflineSql,
-            new { serverId, reason },
+            new { serverId, reason, offlineSeconds = OfflineAfterSeconds },
             cancellationToken: cancellationToken));
     }
 
@@ -320,6 +202,15 @@ public sealed class ServerAgentRuntimeStore(
     {
         var rows = await GetManyAsync([serverId], cancellationToken);
         return rows.TryGetValue(serverId, out var agent) ? agent : null;
+    }
+
+    public async Task<ServerSummaryResponse> GetSummaryAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await connection.QuerySingleAsync<ServerSummaryResponse>(new CommandDefinition(
+            SelectSummarySql,
+            new { offlineSeconds = OfflineAfterSeconds },
+            cancellationToken: cancellationToken));
     }
 
     public async Task<IReadOnlyDictionary<Guid, ServerAgentSnapshot>> GetManyAsync(

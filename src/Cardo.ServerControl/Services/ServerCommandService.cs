@@ -280,8 +280,8 @@ public sealed class ServerCommandService(
         command.ApprovedByName = Trim(actor.Name, 128);
         command.ApprovedAt = now;
         command.UpdatedAt = now;
-        command.Reason = null;
 
+        // 审批通过不清空 Reason：申请原因要一直保留在命令记录里。
         return command;
     }
 
@@ -346,7 +346,9 @@ public sealed class ServerCommandService(
         command.ApprovedByUserId = actor.Id;
         command.ApprovedByName = Trim(actor.Name, 128);
         command.ApprovedAt = now;
-        command.Reason = Trim(reason, 500) ?? "审批被拒绝。";
+        command.Reason = WithDecisionNote(
+            command.Reason,
+            Trim(reason, 500) ?? "审批被拒绝。");
         command.UpdatedAt = now;
 
         return command;

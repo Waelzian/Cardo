@@ -53,14 +53,19 @@ public sealed class ServerOpsReconciliationService(
             var transferCutoff = startup ? now : now - transferTimeout;
             var terminalCutoff = startup ? now : now - terminalTimeout;
 
+            var convergenceNote = startup
+                ? "面板重启，运行中的命令已收敛为失败。"
+                : "命令运行超时，已由对账任务收敛。";
+
             var running = await db.ServerCommands
                 .Where(x => x.Status == ServerCommandStatuses.Running && x.StartedAt < commandCutoff)
                 .ExecuteUpdateAsync(
                     setters => setters
                         .SetProperty(x => x.Status, ServerCommandStatuses.Failed)
-                        .SetProperty(x => x.Reason, startup
-                            ? "面板重启，运行中的命令已收敛为失败。"
-                            : "命令运行超时，已由对账任务收敛。")
+                        // 收敛说明追加在申请原因之后，不覆盖申请人填写的依据。
+                        .SetProperty(x => x.Reason, x => x.Reason == null || x.Reason == ""
+                            ? convergenceNote
+                            : x.Reason + "\n---\n" + convergenceNote)
                         .SetProperty(x => x.CompletedAt, now)
                         .SetProperty(x => x.UpdatedAt, now),
                     cancellationToken);

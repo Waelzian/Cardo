@@ -9,7 +9,10 @@ namespace Cardo.ServerControl.Services;
 /// <summary>代理客户端证书查询。</summary>
 public sealed partial class ServerManagementService
 {
-    /// <summary>当前有效的代理客户端证书；尚未入网时返回 <c>null</c>。</summary>
+    /// <summary>
+    /// 最近一条代理客户端证书记录；尚未入网时返回 <c>null</c>。
+    /// 已吊销的证书也要返回，前端据此区分“未入网”与“已吊销”并给出重新入网引导。
+    /// </summary>
     public async Task<ServerAgentCertificateResponse?> GetCertificateAsync(
         Guid id,
         Actor actor,
@@ -19,8 +22,9 @@ public sealed partial class ServerManagementService
 
         var row = await db.ServerAgentCertificates
             .AsNoTracking()
-            .Where(x => x.ServerId == id && x.RevokedAt == null)
+            .Where(x => x.ServerId == id)
             .OrderByDescending(x => x.IssuedAt)
+            .ThenByDescending(x => x.Id)
             .FirstOrDefaultAsync(cancellationToken);
 
         if (row is null)
@@ -34,7 +38,7 @@ public sealed partial class ServerManagementService
             actor.Name,
             "server",
             id.ToString(),
-            JsonSerializer.Serialize(new { row.Serial, row.ExpiresAt }),
+            JsonSerializer.Serialize(new { row.Serial, row.ExpiresAt, row.RevokedAt }),
             actor.IpAddress,
             cancellationToken);
 
@@ -42,6 +46,7 @@ public sealed partial class ServerManagementService
             row.Serial,
             row.PreviousSerial,
             row.IssuedAt,
-            row.ExpiresAt);
+            row.ExpiresAt,
+            row.RevokedAt);
     }
 }

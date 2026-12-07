@@ -68,6 +68,18 @@ public static class RateLimiting
             options.AddPolicy(OidcRateLimitPolicies.Revocation, context =>
                 FixedWindow(context, permitLimit: 60, window: TimeSpan.FromMinutes(1)));
 
+            options.AddPolicy(ServerRateLimitPolicies.CommandCreate, context =>
+                FixedWindow(context, permitLimit: 30, window: TimeSpan.FromMinutes(1)));
+
+            options.AddPolicy(ServerRateLimitPolicies.TaskCreate, context =>
+                FixedWindow(context, permitLimit: 10, window: TimeSpan.FromMinutes(1)));
+
+            options.AddPolicy(ServerRateLimitPolicies.FileUpload, context =>
+                FixedWindow(context, permitLimit: 20, window: TimeSpan.FromMinutes(1)));
+
+            options.AddPolicy(ServerRateLimitPolicies.TerminalTicket, context =>
+                FixedWindow(context, permitLimit: 30, window: TimeSpan.FromMinutes(1)));
+
             options.OnRejected = async (context, cancellationToken) =>
             {
                 context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;

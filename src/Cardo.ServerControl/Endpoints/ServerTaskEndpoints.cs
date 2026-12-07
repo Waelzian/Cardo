@@ -5,6 +5,7 @@ using Cardo.ServerControl.Services;
 using Cardo.Shared;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 
 namespace Cardo.ServerControl.Endpoints;
@@ -22,7 +23,9 @@ public static class ServerTaskEndpoints
 
         tasks.MapGet(string.Empty, ListAsync).RequireAuthorization(Read);
         tasks.MapGet("/{id:guid}", GetAsync).RequireAuthorization(Read);
-        tasks.MapPost(string.Empty, CreateAsync).RequireAuthorization(Operate);
+        tasks.MapPost(string.Empty, CreateAsync)
+            .RequireAuthorization(Operate)
+            .RequireRateLimiting(ServerRateLimitPolicies.TaskCreate);
         tasks.MapPost("/{id:guid}/approve", ApproveAsync)
             .RequireAuthorization(Approve)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);

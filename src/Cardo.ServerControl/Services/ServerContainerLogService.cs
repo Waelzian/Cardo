@@ -65,6 +65,8 @@ public sealed class ServerContainerLogService(
 
         using var buffer = new MemoryStream();
         long total = 0;
+        var completed = false;
+        var abortReason = "user_cancelled";
 
         var idleTimeout = TimeSpan.FromSeconds(
             Math.Clamp(options.Value.StreamIdleTimeoutSeconds, 5, 600));
@@ -79,6 +81,7 @@ public sealed class ServerContainerLogService(
 
                 if (chunk.Kind == BulkEventKind.Error)
                 {
+                    completed = true;
                     throw BulkErrorMapper.ToException(chunk.ErrorCode, chunk.ErrorMessage);
                 }
 
@@ -95,16 +98,31 @@ public sealed class ServerContainerLogService(
 
                 if (chunk.Kind == BulkEventKind.End)
                 {
+                    completed = true;
                     break;
                 }
             }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            abortReason = "timeout";
             throw new BusinessErrorException(504, "agent_timeout", "等待代理日志数据超时。");
         }
         finally
         {
+            // 客户端断开或空闲超时：通知代理停止采集并释放日志槽位。
+            if (!completed)
+            {
+                hub.TrySend(serverId, new ServerMessage
+                {
+                    CancelRequest = new CancelRequest
+                    {
+                        RequestId = requestId,
+                        Reason = abortReason,
+                    },
+                });
+            }
+
             hub.CloseStream(serverId, requestId, stream);
         }
 

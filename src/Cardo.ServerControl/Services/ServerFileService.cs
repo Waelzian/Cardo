@@ -406,6 +406,7 @@ public sealed class ServerFileService(
             "not_found" => BusinessErrorException.NotFound("文件"),
             "invalid_request" => BusinessErrorException.Invalid("invalid_request", message),
             "file_conflict" => BusinessErrorException.Conflict("file_conflict", message),
+            "file_exists" => BusinessErrorException.Conflict("file_exists", message),
             "quota_exceeded" => new BusinessErrorException(429, "quota_exceeded", message),
             "bulk_unavailable" => new BusinessErrorException(409, "bulk_unavailable", message),
             "timeout" => new BusinessErrorException(504, "agent_timeout", message),

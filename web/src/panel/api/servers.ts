@@ -23,6 +23,7 @@ import type {
   AlertRulePayload,
   CreateServerTaskPayload,
   ServerPayload,
+  ServerSummary,
   ServerTask,
   ServerTaskListResponse,
   ServerTelemetry,
@@ -48,6 +49,7 @@ export interface ServerListParams extends Record<string, string | number | boole
 export const serversApi = {
   list: (params: ServerListParams = {}) =>
     request<ServerListResponse>(`/api/servers${queryString(params)}`),
+  summary: () => request<ServerSummary>("/api/servers/summary"),
   /** 选择器/名称解析需要完整列表：按 100 条一页翻到结束。 */
   listAll: async (params: ServerListParams = {}) => {
     const items: Server[] = [];
