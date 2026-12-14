@@ -26,7 +26,8 @@ mono_crash.*
 [Dd]ebug/
 [Dd]ebugPublic/
 [Rr]elease/
-[Rr]eleases/
+# 只忽略仓库根的发布产物；web/src/**/releases/ 是源码目录
+/[Rr]eleases/
 x64/
 x86/
 [Ww][Ii][Nn]32/
@@ -36,7 +37,8 @@ bld/
 [Bb]in/
 [Oo]bj/
 [Ll]og/
-[Ll]ogs/
+# 只忽略仓库根的日志目录；web/src/**/logs/ 是源码目录
+/[Ll]ogs/
 
 # Visual Studio 2015/2017 cache/options directory
 .vs/

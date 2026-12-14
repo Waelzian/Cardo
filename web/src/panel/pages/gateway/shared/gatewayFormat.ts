@@ -16,6 +16,58 @@ const release: Record<string, { status: MarkStatus; key: MessageKey }> = {
   rolled_back: { status: "failed", key: "gateway.releases.status.rolled_back" },
   blocked: { status: "failed", key: "gateway.releases.status.blocked" },
   inconsistent: { status: "failed", key: "gateway.releases.status.inconsistent" },
+  cancelled: { status: "disabled", key: "gateway.releases.status.cancelled" },
+};
+
+const releaseSourceKeys: Record<string, MessageKey> = {
+  publish: "gateway.releases.source.publish",
+  rollback: "gateway.releases.source.rollback",
+  acme: "gateway.releases.source.acme",
+  credential_sync: "gateway.releases.source.credential_sync",
+};
+
+const releaseScopeKeys: Record<string, MessageKey> = {
+  full: "gateway.releases.scope.full",
+  certificates: "gateway.releases.scope.certificates",
+  credentials: "gateway.releases.scope.credentials",
+};
+
+const releasePhaseKeys: Record<string, MessageKey> = {
+  precheck: "gateway.releases.phase.precheck",
+  apply: "gateway.releases.phase.apply",
+  verify: "gateway.releases.phase.verify",
+  compensate: "gateway.releases.phase.compensate",
+  finalize: "gateway.releases.phase.finalize",
+};
+
+const releaseActionKeys: Record<string, MessageKey> = {
+  create: "gateway.releases.action.create",
+  update: "gateway.releases.action.update",
+  delete: "gateway.releases.action.delete",
+  verify: "gateway.releases.action.verify",
+  finalize: "gateway.releases.action.finalize",
+};
+
+const compensationKeys: Record<string, MessageKey> = {
+  not_needed: "gateway.releases.compensation.notNeeded",
+  succeeded: "gateway.releases.compensation.succeeded",
+  failed: "gateway.releases.compensation.failed",
+};
+
+const changeKindKeys: Record<string, MessageKey> = {
+  application: "gateway.releases.changeKind.application",
+  certificateBinding: "gateway.releases.changeKind.certificateBinding",
+  consumerGroup: "gateway.releases.changeKind.consumerGroup",
+  consumer: "gateway.releases.changeKind.consumer",
+  credential: "gateway.releases.changeKind.credential",
+  upstream: "gateway.releases.changeKind.upstream",
+  destination: "gateway.releases.changeKind.destination",
+  route: "gateway.releases.changeKind.route",
+  routeBinding: "gateway.releases.changeKind.routeBinding",
+  globalPlugin: "gateway.releases.changeKind.globalPlugin",
+  pluginMetadata: "gateway.releases.changeKind.pluginMetadata",
+  nativeResource: "gateway.releases.changeKind.nativeResource",
+  resourcePatch: "gateway.releases.changeKind.resourcePatch",
 };
 
 const drift: Record<string, { status: MarkStatus; key: MessageKey }> = {
@@ -93,6 +145,34 @@ export function useGatewayLabels() {
       const action =
         value === "added" ? "create" : value === "removed" ? "delete" : "update";
       return t(`gateway.releases.action.${action}` as MessageKey);
+    },
+    releaseSource: (value: string) => {
+      const key = releaseSourceKeys[value];
+      return key ? t(key) : value;
+    },
+    releaseScope: (value: string) => {
+      const key = releaseScopeKeys[value];
+      return key ? t(key) : value;
+    },
+    phase: (value: string) => {
+      const key = releasePhaseKeys[value];
+      return key ? t(key) : value;
+    },
+    stepAction: (value: string) => {
+      const key = releaseActionKeys[value];
+      return key ? t(key) : value;
+    },
+    compensation: (value: string | null) => {
+      if (!value) {
+        return "—";
+      }
+
+      const key = compensationKeys[value];
+      return key ? t(key) : value;
+    },
+    changeKind: (value: string) => {
+      const key = changeKindKeys[value];
+      return key ? t(key) : value;
     },
     itemType: (value: string) => {
       const key = `gateway.drift.item.${value}` as MessageKey;

@@ -305,6 +305,8 @@
 .servers-log-panel .servers-toolbar { margin-block-end: 0; }
 .servers-log-title { font-size: var(--c-text-base); }
 .servers-log-tail { inline-size: 6rem; }
+.servers-log-filter { inline-size: 14rem; max-inline-size: 100%; }
+.servers-log-line { display: block; min-block-size: 1.2em; }
 .servers-log-stream {
   min-block-size: 16rem;
   max-block-size: 46vh;
