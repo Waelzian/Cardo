@@ -79,11 +79,13 @@ public static class ObservabilityEndpoints
     private static async Task<IResult> GetSeriesAsync(
         Guid deploymentId,
         int? hours,
+        Guid? instanceId,
         ObservabilityQueryService service,
         CancellationToken cancellationToken)
         => Results.Ok(await service.GetSeriesAsync(
             deploymentId,
             hours ?? 24,
+            instanceId,
             cancellationToken));
 
     private static async Task<IResult> ListAlertsAsync(

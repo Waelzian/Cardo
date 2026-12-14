@@ -57,6 +57,7 @@ public static class GatewayControlModule
 
         services.AddSingleton<DeploymentCredentialProtector>();
         services.AddScoped<IGatewayDataPlane, ApisixDataPlane>();
+        services.AddScoped<IGatewayAdminEndpointSelector, GatewayAdminEndpointSelector>();
         services.AddSingleton<Security.GatewaySecretProtector>();
         services.AddScoped<DeploymentCredentialStore>();
         services.AddScoped<Stores.PluginSchemaStore>();
@@ -84,6 +85,7 @@ public static class GatewayControlModule
         services.AddSingleton<ClusterLeaseStore>();
 
         services.AddScoped<DeploymentService>();
+        services.AddScoped<GatewayInstanceService>();
         services.AddScoped<DeploymentProbeService>();
         services.AddScoped<GatewayRegistryQueryService>();
         services.AddScoped<GatewayRegistryService>();
@@ -155,6 +157,7 @@ public static class GatewayControlModule
         app.MapGatewayProbeEndpoints();
         app.MapRoutePolicyEndpoints();
         app.MapDeploymentEndpoints();
+        app.MapInstanceEndpoints();
         app.MapRegistryEndpoints();
         app.MapApplicationEndpoints();
         app.MapRouteEndpoints();

@@ -22,6 +22,7 @@ public sealed class ReconcileService(
     CardoDbContext db,
     DeploymentService deployments,
     DeploymentCredentialStore credentials,
+    IGatewayAdminEndpointSelector adminEndpoints,
     ApisixObservedReader observedReader,
     ApisixPrecheckService precheck,
     IGatewayDataPlane apisix,
@@ -133,7 +134,10 @@ public sealed class ReconcileService(
                 return await FinishAsync(run, ReconcileRunStatuses.Failed, "快照资源无法解析。", steps, actor, cancellationToken);
             }
 
-            var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+            var connection = new ApisixConnection(
+                await adminEndpoints.ResolveAsync(deployment, cancellationToken),
+                keys.AdminKey,
+                keys.ViewerKey);
             var schemas = await pluginPolicies.GetSchemaSetAsync(deploymentId, cancellationToken);
             var priorSecrets = await LoadPriorSecretsAsync(deployment, cancellationToken);
             var remote = await precheck.CheckAsync(

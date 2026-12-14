@@ -12,16 +12,16 @@ public sealed class GatewayMetricRollupStore(
 {
     private const string UpsertSql = """
         INSERT INTO gateway.metric_rollups (
-            deployment_id, bucket_at, requests, allowed, denied,
+            deployment_id, instance_id, bucket_at, requests, allowed, denied,
             redis_unavailable, idp_unavailable,
             refresh_ok, refresh_fail, refresh_locked,
             breaker_open, mapping_write_failed, reason_counts, scrape_ok, error)
         VALUES (
-            @deploymentId, @bucketAt, @requests, @allowed, @denied,
+            @deploymentId, @instanceId, @bucketAt, @requests, @allowed, @denied,
             @redisUnavailable, @idpUnavailable,
             @refreshOk, @refreshFail, @refreshLocked,
             @breakerOpen, @mappingWriteFailed, CAST(@reasonCounts AS jsonb), @scrapeOk, @error)
-        ON CONFLICT (deployment_id, bucket_at) DO UPDATE SET
+        ON CONFLICT (deployment_id, instance_id, bucket_at) DO UPDATE SET
             requests = gateway.metric_rollups.requests + EXCLUDED.requests,
             allowed = gateway.metric_rollups.allowed + EXCLUDED.allowed,
             denied = gateway.metric_rollups.denied + EXCLUDED.denied,
@@ -50,6 +50,7 @@ public sealed class GatewayMetricRollupStore(
 
     public async Task AddAsync(
         Guid deploymentId,
+        Guid instanceId,
         DateTimeOffset bucketAt,
         GatewayMetricDelta delta,
         bool scrapeOk,
@@ -62,6 +63,7 @@ public sealed class GatewayMetricRollupStore(
             new
             {
                 deploymentId,
+                instanceId,
                 bucketAt,
                 delta.Requests,
                 delta.Allowed,

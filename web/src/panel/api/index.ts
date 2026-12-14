@@ -16,6 +16,7 @@ export { realtimeMapApi, realtimeMapStreamUrl } from "./realtime";
 export {
   deploymentsApi,
   registryApi,
+  instancesApi,
   applicationsApi,
   routesApi,
   clustersApi,

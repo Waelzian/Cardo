@@ -1,4 +1,5 @@
 using Cardo.Data;
+using Cardo.Data.Entities;
 using Cardo.Shared;
 using Microsoft.EntityFrameworkCore;
 
@@ -49,16 +50,37 @@ internal static class GatewayAppRegistryNaming
         return null;
     }
 
-    public static Task<bool> AdminUrlTakenAsync(
+    public static async Task<bool> AdminUrlTakenAsync(
         CardoDbContext db,
         string adminUrl,
         Guid? excludeId,
         CancellationToken cancellationToken)
-        => db.GatewayDeployments.AnyAsync(
+    {
+        var deploymentTaken = await db.GatewayDeployments.AnyAsync(
             x => x.DeletedAt == null
                  && x.AdminUrl == adminUrl
                  && (excludeId == null || x.Id != excludeId),
             cancellationToken);
+
+        if (deploymentTaken
+            || !Uri.TryCreate(adminUrl, UriKind.Absolute, out var uri)
+            || uri.Scheme is not ("http" or "https"))
+        {
+            return deploymentTaken;
+        }
+
+        var path = uri.AbsolutePath is "" or "/" ? string.Empty : uri.AbsolutePath;
+
+        return await db.GatewayEndpoints.AnyAsync(
+            x => x.Role == GatewayEndpointRoles.Admin
+                 && x.DeletedAt == null
+                 && x.Scheme == uri.Scheme
+                 && x.Host == uri.Host
+                 && x.Port == uri.Port
+                 && x.Path == path
+                 && (excludeId == null || x.DeploymentId != excludeId),
+            cancellationToken);
+    }
 
     private static async Task<bool> NameAvailableAsync(
         CardoDbContext db,

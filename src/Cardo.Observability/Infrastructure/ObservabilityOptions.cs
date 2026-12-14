@@ -48,9 +48,7 @@ public sealed class GatewayMetricsOptions
 
     public bool Enabled { get; set; } = true;
 
-    public int Port { get; set; } = 9091;
-
-    /// <summary>APISIX prometheus export server 路径。</summary>
+    /// <summary>APISIX prometheus export server 路径；地址与端口来自实例端点。</summary>
     public string Path { get; set; } = "/apisix/prometheus/metrics";
 
     public int IntervalSeconds { get; set; } = 60;

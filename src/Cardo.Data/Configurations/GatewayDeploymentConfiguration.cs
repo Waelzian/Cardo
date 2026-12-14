@@ -12,7 +12,7 @@ public sealed class GatewayDeploymentConfiguration : IEntityTypeConfiguration<Ga
         {
             table.HasCheckConstraint(
                 "ck_gateway_deployments_health",
-                "last_health_status IN ('unknown', 'healthy', 'unreachable', 'unauthorized')");
+                "last_health_status IN ('unknown', 'healthy', 'degraded', 'unreachable', 'unauthorized')");
             table.HasCheckConstraint(
                 "ck_gateway_deployments_identity_mode",
                 "identity_mode IN ('cardo', 'native', 'hybrid')");
@@ -42,7 +42,9 @@ public sealed class GatewayDeploymentConfiguration : IEntityTypeConfiguration<Ga
         entity.HasIndex(x => x.Name)
             .IsUnique()
             .HasFilter("deleted_at IS NULL");
-        entity.HasIndex(x => x.AdminUrl).IsUnique().HasFilter("deleted_at IS NULL");
+        // Admin URL 的唯一性已迁移到 gateway_endpoints（role=admin）：
+        // 一个部署可以有多个实例，但同一个 Admin 端点只能属于一个部署。
+        entity.HasIndex(x => x.AdminUrl);
         entity.HasIndex(x => x.SortOrder);
         entity.HasIndex(x => x.DeletedAt);
         entity.HasIndex(x => x.HostNodeId);

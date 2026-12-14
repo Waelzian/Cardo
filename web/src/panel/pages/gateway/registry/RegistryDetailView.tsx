@@ -8,6 +8,7 @@ import type { MessageKey } from "@/shared/i18n/messages";
 import { formatDateTime } from "@/shared/lib/format";
 import { GatewayStatusBadge } from "../shared/GatewayBadges";
 import { shortHash, useGatewayLabels } from "../shared/gatewayFormat";
+import { InstancesSection } from "./InstancesSection";
 import "./RegistryPage.css";
 
 export function RegistryDetailView({
@@ -148,6 +149,8 @@ export function RegistryDetailView({
           </div>
         </dl>
       </WorkspaceSection>
+
+      <InstancesSection deploymentId={entry.id} canWrite={canWrite} />
 
       <WorkspaceSection title={t("gateway.registry.detail.section.capabilities")}>
         <dl className="f-meta">

@@ -981,3 +981,68 @@ export interface DeclarativeSecretInput {
   fieldPath: string;
   value: string;
 }
+
+export type GatewayInstanceRole = "primary" | "member";
+export type GatewayAgentMode = "external" | "sidecar" | "none";
+
+export interface GatewayEndpoint {
+  id: string;
+  role: "admin" | "metrics" | "http" | "https" | "tcp" | "udp";
+  scheme: "http" | "https" | "tcp" | "udp";
+  host: string;
+  port: number;
+  path: string;
+  scope: "loopback" | "internal" | "public";
+  source: "declared" | "observed" | "legacy";
+  tlsVerify: boolean;
+  enabled: boolean;
+}
+
+export interface GatewayEndpointInput {
+  role: GatewayEndpoint["role"];
+  scheme: GatewayEndpoint["scheme"];
+  host: string;
+  port: number;
+  path?: string;
+  scope?: GatewayEndpoint["scope"];
+  tlsVerify?: boolean;
+  enabled?: boolean;
+}
+
+export interface GatewayInstance {
+  id: string;
+  deploymentId: string;
+  name: string;
+  role: GatewayInstanceRole;
+  enabled: boolean;
+  agentMode: GatewayAgentMode;
+  agentId: string | null;
+  hostNodeId: string | null;
+  runtimeProvider: string | null;
+  runtimeResourceRef: string | null;
+  streamPortRangeStart: number | null;
+  streamPortRangeEnd: number | null;
+  apisixVersion: string | null;
+  lastHealthStatus: string;
+  lastHealthError: string | null;
+  lastHealthAt: string | null;
+  observedAt: string | null;
+  endpoints: GatewayEndpoint[];
+}
+
+export interface GatewayInstanceInput {
+  name: string;
+  role?: GatewayInstanceRole;
+  enabled?: boolean;
+  agentMode?: GatewayAgentMode;
+  runtimeProvider?: string | null;
+  runtimeResourceRef?: string | null;
+  streamPortRangeStart?: number | null;
+  streamPortRangeEnd?: number | null;
+  endpoints?: GatewayEndpointInput[];
+}
+
+export interface GatewayInstanceList {
+  deploymentId: string;
+  items: GatewayInstance[];
+}

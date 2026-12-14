@@ -23,6 +23,7 @@ public sealed class StreamProfileService(
     CardoDbContext db,
     IGatewayDataPlane apisix,
     DeploymentCredentialStore credentials,
+    Apisix.IGatewayAdminEndpointSelector adminEndpoints,
     AuditEventWriter audit,
     IOptions<GatewayAgentOptions> agentOptions,
     IClock clock)
@@ -369,7 +370,10 @@ public sealed class StreamProfileService(
 
         try
         {
-            var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+            var connection = new ApisixConnection(
+                await adminEndpoints.ResolveAsync(deployment, cancellationToken),
+                keys.AdminKey,
+                keys.ViewerKey);
             var routes = await apisix.ListResourcesAsync(connection, ApisixResourceKinds.StreamRoute, cancellationToken);
             var ports = listeners
                 .Where(x => x.Protocol == "tcp")
@@ -428,7 +432,10 @@ public sealed class StreamProfileService(
         var keys = await credentials.FindAsync(deploymentId, cancellationToken)
                    ?? throw BusinessErrorException.Conflict("deployment_credential_missing", "部署缺少 Admin 凭据。");
 
-        var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+        var connection = new ApisixConnection(
+            await adminEndpoints.ResolveAsync(deployment, cancellationToken),
+            keys.AdminKey,
+            keys.ViewerKey);
         await apisix.ListResourcesAsync(connection, ApisixResourceKinds.StreamRoute, cancellationToken);
     }
 

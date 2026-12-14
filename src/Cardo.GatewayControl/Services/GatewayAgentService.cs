@@ -121,6 +121,23 @@ public sealed class GatewayAgentService(
         agent.CertificateSerial = signed.Serial;
         agent.CertificateExpiresAt = signed.ExpiresAt;
 
+        // 目标模型是 1 代理 1 实例；部署只有一个实例时自动绑定，多个实例等后续显式指定。
+        var instances = await db.GatewayInstances
+            .Where(x => x.DeploymentId == deployment.Id && x.DeletedAt == null)
+            .OrderBy(x => x.CreatedAt)
+            .Take(2)
+            .ToListAsync(cancellationToken);
+
+        if (instances.Count == 1
+            && await db.GatewayAgents.AllAsync(
+                x => x.InstanceId != instances[0].Id,
+                cancellationToken))
+        {
+            agent.InstanceId = instances[0].Id;
+            instances[0].AgentMode = GatewayAgentModes.External;
+            instances[0].UpdatedAt = now;
+        }
+
         db.GatewayAgents.Add(agent);
         row.UsedAt = now;
         await db.SaveChangesAsync(cancellationToken);
@@ -131,7 +148,12 @@ public sealed class GatewayAgentService(
             "agent-enrollment",
             "gateway_agent",
             agent.Id.ToString(),
-            JsonSerializer.Serialize(new { name = agent.Name, deploymentId = deployment.Id }),
+            JsonSerializer.Serialize(new
+            {
+                name = agent.Name,
+                deploymentId = deployment.Id,
+                instanceId = agent.InstanceId,
+            }),
             null,
             cancellationToken);
 

@@ -22,6 +22,10 @@ public sealed class CardoDbContext(DbContextOptions<CardoDbContext> options) : D
 
     public DbSet<GatewayDeployment> GatewayDeployments => Set<GatewayDeployment>();
 
+    public DbSet<GatewayInstance> GatewayInstances => Set<GatewayInstance>();
+
+    public DbSet<GatewayEndpoint> GatewayEndpoints => Set<GatewayEndpoint>();
+
     public DbSet<DeploymentCredential> DeploymentCredentials => Set<DeploymentCredential>();
 
     public DbSet<GatewayApplication> GatewayApplications => Set<GatewayApplication>();

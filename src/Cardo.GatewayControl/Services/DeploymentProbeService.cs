@@ -16,6 +16,7 @@ public sealed class DeploymentProbeService(
     CardoDbContext db,
     DeploymentService deployments,
     DeploymentCredentialStore credentialStore,
+    IGatewayAdminEndpointSelector adminEndpoints,
     IGatewayDataPlane apisix,
     PluginCatalogService pluginCatalog,
     IClock clock)
@@ -30,7 +31,10 @@ public sealed class DeploymentProbeService(
                        "credential_missing",
                        "该部署尚未配置可用的 Admin/Viewer 凭据。");
 
-        var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+        var connection = new ApisixConnection(
+            await adminEndpoints.ResolveAsync(deployment, cancellationToken),
+            keys.AdminKey,
+            keys.ViewerKey);
         var admin = await apisix.ProbeAsync(connection, DataPlaneKey.Admin, cancellationToken);
         var viewerOk = false;
         var pluginCount = 0;

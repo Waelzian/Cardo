@@ -115,17 +115,21 @@ public sealed class ObservabilityQueryService(
     public async Task<GatewaySeriesResponse> GetSeriesAsync(
         Guid deploymentId,
         int hours,
+        Guid? instanceId,
         CancellationToken cancellationToken)
     {
         hours = Math.Clamp(hours, 1, 168);
         var now = clock.UtcNow;
         var from = now.AddHours(-hours);
 
-        var rows = await db.GatewayMetricRollups
+        var raw = await db.GatewayMetricRollups
             .AsNoTracking()
-            .Where(x => x.DeploymentId == deploymentId && x.BucketAt >= from && x.BucketAt <= now)
-            .OrderBy(x => x.BucketAt)
-            .Select(x => new GatewaySeriesPoint(
+            .Where(x => x.DeploymentId == deploymentId
+                        && (instanceId == null || x.InstanceId == instanceId)
+                        && x.BucketAt >= from
+                        && x.BucketAt <= now)
+            .Select(x => new
+            {
                 x.BucketAt,
                 x.Requests,
                 x.Allowed,
@@ -133,8 +137,24 @@ public sealed class ObservabilityQueryService(
                 x.RedisUnavailable,
                 x.IdpUnavailable,
                 x.RefreshFail,
-                x.BreakerOpen))
+                x.BreakerOpen,
+            })
             .ToListAsync(cancellationToken);
+
+        // 一个部署可能有多个实例；序列按分钟聚合，避免同一时间点出现多条。
+        var rows = raw
+            .GroupBy(x => x.BucketAt)
+            .OrderBy(x => x.Key)
+            .Select(group => new GatewaySeriesPoint(
+                group.Key,
+                group.Sum(x => x.Requests),
+                group.Sum(x => x.Allowed),
+                group.Sum(x => x.Denied),
+                group.Sum(x => x.RedisUnavailable),
+                group.Sum(x => x.IdpUnavailable),
+                group.Sum(x => x.RefreshFail),
+                group.Sum(x => x.BreakerOpen)))
+            .ToList();
 
         return new GatewaySeriesResponse(deploymentId, rows);
     }

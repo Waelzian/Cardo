@@ -25,10 +25,12 @@ public static class DeploymentHealthStatuses
 {
     public const string Unknown = "unknown";
     public const string Healthy = "healthy";
+    public const string Degraded = "degraded";
     public const string Unreachable = "unreachable";
     public const string Unauthorized = "unauthorized";
 
-    public static bool IsValid(string value) => value is Unknown or Healthy or Unreachable or Unauthorized;
+    public static bool IsValid(string value)
+        => value is Unknown or Healthy or Degraded or Unreachable or Unauthorized;
 }
 
 /// <summary>
@@ -137,6 +139,8 @@ public sealed class GatewayDeployment
 
     /// <summary>宿主节点导航；节点删除仅置空 <see cref="HostNodeId"/>。</summary>
     public ServerNode? HostNode { get; set; }
+
+    public List<GatewayInstance> Instances { get; set; } = [];
 
     public DeploymentCredential? Credential { get; set; }
 }

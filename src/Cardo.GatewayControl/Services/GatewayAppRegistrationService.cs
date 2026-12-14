@@ -124,6 +124,17 @@ public sealed class GatewayAppRegistrationService(
         deployment.LastHealthError = SourceStoppedError;
         deployment.LastHealthAt = now;
         deployment.UpdatedAt = now;
+
+        await db.GatewayInstances
+            .Where(x => x.DeploymentId == deployment.Id && x.DeletedAt == null)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.LastHealthStatus, DeploymentHealthStatuses.Unreachable)
+                    .SetProperty(x => x.LastHealthLatencyMs, (int?)null)
+                    .SetProperty(x => x.LastHealthError, SourceStoppedError)
+                    .SetProperty(x => x.LastHealthAt, now),
+                cancellationToken);
+
         await db.SaveChangesAsync(cancellationToken);
 
         if (wasUnreachable)

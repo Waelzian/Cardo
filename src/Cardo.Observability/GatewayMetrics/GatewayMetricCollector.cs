@@ -58,11 +58,52 @@ public sealed class GatewayMetricCollector(
             using (var scope = scopeFactory.CreateScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<CardoDbContext>();
-                targets = await db.GatewayDeployments
+
+                var instances = await db.GatewayInstances
                     .AsNoTracking()
-                    .Where(x => x.DeletedAt == null && x.Kind == GatewayKinds.Managed)
-                    .Select(x => new GatewayTarget(x.Id, x.Name, x.AdminUrl))
+                    .Where(x => x.Enabled
+                                && x.DeletedAt == null
+                                && x.Deployment != null
+                                && x.Deployment.DeletedAt == null)
+                    .Select(x => new { x.Id, x.DeploymentId, x.Name })
                     .ToListAsync(cancellationToken);
+
+                var endpoints = await db.GatewayEndpoints
+                    .AsNoTracking()
+                    .Where(x => x.Role == GatewayEndpointRoles.Metrics
+                                && x.Enabled
+                                && x.DeletedAt == null
+                                && x.Instance != null
+                                && x.Instance.Enabled
+                                && x.Instance.DeletedAt == null
+                                && x.Instance.Deployment != null
+                                && x.Instance.Deployment.DeletedAt == null)
+                    .Select(x => new { x.InstanceId, x.Scheme, x.Host, x.Port, x.Path })
+                    .ToListAsync(cancellationToken);
+
+                var metricsByInstance = endpoints
+                    .GroupBy(x => x.InstanceId)
+                    .ToDictionary(x => x.Key, x => x.First());
+
+                targets = instances
+                    .Where(x => metricsByInstance.ContainsKey(x.Id))
+                    .Select(x =>
+                    {
+                        var endpoint = metricsByInstance[x.Id];
+                        var path = string.IsNullOrWhiteSpace(endpoint.Path)
+                            ? _options.Path
+                            : endpoint.Path;
+
+                        var url = new UriBuilder(
+                            endpoint.Scheme,
+                            endpoint.Host,
+                            endpoint.Port,
+                            path.StartsWith('/') ? path : "/" + path).Uri.ToString();
+
+                        return new GatewayTarget(x.DeploymentId, x.Id, x.Name, url);
+                    })
+                    .Where(x => x.MetricsUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
             }
 
             var bucketAt = TruncateToMinute(clock.UtcNow);
@@ -82,7 +123,7 @@ public sealed class GatewayMetricCollector(
                     }
                     catch (Exception ex)
                     {
-                        logger.LogWarning(ex, "抓取网关指标失败：{DeploymentId}", target.Id);
+                        logger.LogWarning(ex, "抓取网关指标失败：{InstanceId}", target.InstanceId);
                         metrics.Increment(
                             "cardo_gateway_metric_scrapes_total",
                             "Gateway metric scrapes",
@@ -202,14 +243,16 @@ public sealed class GatewayMetricCollector(
         DateTimeOffset bucketAt,
         CancellationToken cancellationToken)
     {
-        if (!Uri.TryCreate(target.AdminUrl, UriKind.Absolute, out var admin))
+        if (!Uri.TryCreate(target.MetricsUrl, UriKind.Absolute, out var url)
+            || url.Scheme is not ("http" or "https"))
         {
             await store.AddAsync(
-                target.Id,
+                target.DeploymentId,
+                target.InstanceId,
                 bucketAt,
                 GatewayMetricDelta.Zero,
                 false,
-                "invalid_admin_url",
+                "invalid_metrics_url",
                 cancellationToken);
             metrics.Increment(
                 "cardo_gateway_metric_scrapes_total",
@@ -218,7 +261,6 @@ public sealed class GatewayMetricCollector(
             return;
         }
 
-        var url = new UriBuilder("http", admin.Host, _options.Port, _options.Path).Uri;
         var client = httpClientFactory.CreateClient("observability-gateway-metrics");
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -232,7 +274,8 @@ public sealed class GatewayMetricCollector(
             if (!response.IsSuccessStatusCode)
             {
                 await store.AddAsync(
-                    target.Id,
+                    target.DeploymentId,
+                    target.InstanceId,
                     bucketAt,
                     GatewayMetricDelta.Zero,
                     false,
@@ -250,7 +293,8 @@ public sealed class GatewayMetricCollector(
             if (!PrometheusGatewayParser.TryParse(body, out var counters))
             {
                 await store.AddAsync(
-                    target.Id,
+                    target.DeploymentId,
+                    target.InstanceId,
                     bucketAt,
                     GatewayMetricDelta.Zero,
                     false,
@@ -263,13 +307,13 @@ public sealed class GatewayMetricCollector(
                 return;
             }
 
-            var hasPrevious = _lastCounters.TryGetValue(target.Id, out var previous);
+            var hasPrevious = _lastCounters.TryGetValue(target.InstanceId, out var previous);
             var delta = hasPrevious ? ComputeDelta(previous!, counters) : GatewayMetricDelta.Zero;
 
-            await store.AddAsync(target.Id, bucketAt, delta, true, null, cancellationToken);
+            await store.AddAsync(target.DeploymentId, target.InstanceId, bucketAt, delta, true, null, cancellationToken);
 
             // 基线只在落库成功后推进；写入失败时保留旧基线，下一轮增量不会丢失。
-            _lastCounters[target.Id] = counters;
+            _lastCounters[target.InstanceId] = counters;
             metrics.Increment(
                 "cardo_gateway_metric_scrapes_total",
                 "Gateway metric scrapes",
@@ -278,7 +322,8 @@ public sealed class GatewayMetricCollector(
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             await store.AddAsync(
-                target.Id,
+                target.DeploymentId,
+                target.InstanceId,
                 bucketAt,
                 GatewayMetricDelta.Zero,
                 false,
@@ -292,7 +337,8 @@ public sealed class GatewayMetricCollector(
         catch (HttpRequestException)
         {
             await store.AddAsync(
-                target.Id,
+                target.DeploymentId,
+                target.InstanceId,
                 bucketAt,
                 GatewayMetricDelta.Zero,
                 false,
@@ -349,5 +395,5 @@ public sealed class GatewayMetricCollector(
             0,
             TimeSpan.Zero);
 
-    private sealed record GatewayTarget(Guid Id, string Name, string AdminUrl);
+    private sealed record GatewayTarget(Guid DeploymentId, Guid InstanceId, string Name, string MetricsUrl);
 }

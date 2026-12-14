@@ -27,11 +27,19 @@ public sealed class GatewayAgentConfiguration : IEntityTypeConfiguration<Gateway
         entity.HasIndex(x => new { x.DeploymentId, x.Name }).IsUnique();
         entity.HasIndex(x => new { x.DeploymentId, x.Status });
         entity.HasIndex(x => x.LastSeenAt);
+        entity.HasIndex(x => x.InstanceId)
+            .IsUnique()
+            .HasFilter("instance_id IS NOT NULL");
 
         entity.HasOne(x => x.Deployment)
             .WithMany()
             .HasForeignKey(x => x.DeploymentId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        entity.HasOne(x => x.Instance)
+            .WithOne(x => x.Agent)
+            .HasForeignKey<GatewayAgent>(x => x.InstanceId)
+            .OnDelete(DeleteBehavior.SetNull);
 
         entity.Property<uint>("xmin").IsRowVersion();
     }

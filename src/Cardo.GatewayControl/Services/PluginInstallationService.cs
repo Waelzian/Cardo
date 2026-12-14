@@ -18,6 +18,7 @@ public sealed class PluginInstallationService(
     PluginPackReferenceService references,
     PluginCatalogService catalog,
     DeploymentCredentialStore credentials,
+    Apisix.IGatewayAdminEndpointSelector adminEndpoints,
     AuditEventWriter audit,
     IOptions<GatewayAgentOptions> agentOptions,
     IOptions<PluginPackageOptions> packageOptions,
@@ -758,7 +759,10 @@ public sealed class PluginInstallationService(
         var keys = await credentials.FindAsync(deployment.Id, cancellationToken)
             ?? throw BusinessErrorException.Conflict("deployment_credential_missing", "部署缺少 Admin 凭据。");
 
-        return new Apisix.ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+        return new Apisix.ApisixConnection(
+            await adminEndpoints.ResolveAsync(deployment, cancellationToken),
+            keys.AdminKey,
+            keys.ViewerKey);
     }
 
     private async Task PersistStepsAsync(

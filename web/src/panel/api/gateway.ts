@@ -13,6 +13,9 @@ import type {
   GatewayApplication,
   GatewayConsumer,
   GatewayConsumerGroup,
+  GatewayInstance,
+  GatewayInstanceInput,
+  GatewayInstanceList,
   GatewayRoute,
   GlobalPlugins,
   PagedResponse,
@@ -239,6 +242,23 @@ export const registryApi = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
+};
+
+export const instancesApi = {
+  list: (deploymentId: string) =>
+    request<GatewayInstanceList>(`/api/gateway/deployments/${deploymentId}/instances`),
+  create: (deploymentId: string, payload: GatewayInstanceInput) =>
+    request<GatewayInstance>(`/api/gateway/deployments/${deploymentId}/instances`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  update: (instanceId: string, payload: GatewayInstanceInput) =>
+    request<GatewayInstance>(`/api/gateway/instances/${instanceId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  remove: (instanceId: string) =>
+    request<void>(`/api/gateway/instances/${instanceId}`, { method: "DELETE" }),
 };
 
 export const deploymentsApi = {

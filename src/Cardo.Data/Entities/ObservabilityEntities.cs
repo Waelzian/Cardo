@@ -87,6 +87,9 @@ public sealed class GatewayMetricRollup
 {
     public Guid DeploymentId { get; set; }
 
+    /// <summary>实例 ID；历史回填行为 <see cref="Guid.Empty"/>，表示旧部署级数据。</summary>
+    public Guid InstanceId { get; set; }
+
     public DateTimeOffset BucketAt { get; set; }
 
     public long Requests { get; set; }

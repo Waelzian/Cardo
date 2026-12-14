@@ -23,6 +23,7 @@ namespace Cardo.GatewayControl.Services;
 public sealed class ReleaseExecutor(
     CardoDbContext db,
     DeploymentCredentialStore credentials,
+    IGatewayAdminEndpointSelector adminEndpoints,
     ApisixObservedReader observedReader,
     ApisixPrecheckService precheck,
     ReleaseApplier applier,
@@ -73,7 +74,10 @@ public sealed class ReleaseExecutor(
 
         var schemas = await pluginPolicies.GetSchemaSetAsync(release.DeploymentId, cancellationToken);
         var priorSecrets = await loader.LoadPriorSecretsAsync(deployment.AppliedReleaseId, cancellationToken);
-        var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+        var connection = new ApisixConnection(
+            await adminEndpoints.ResolveAsync(deployment, cancellationToken),
+            keys.AdminKey,
+            keys.ViewerKey);
 
         var remote = await precheck.CheckAsync(
             deployment,

@@ -42,10 +42,11 @@ public sealed class GatewayMetricRollupConfiguration : IEntityTypeConfiguration<
     public void Configure(EntityTypeBuilder<GatewayMetricRollup> entity)
     {
         entity.ToTable("metric_rollups", "gateway");
-        entity.HasKey(x => new { x.DeploymentId, x.BucketAt });
+        entity.HasKey(x => new { x.DeploymentId, x.InstanceId, x.BucketAt });
         entity.Property(x => x.ReasonCounts).HasColumnType("jsonb").IsRequired();
         entity.Property(x => x.Error).HasMaxLength(500);
 
         entity.HasIndex(x => new { x.BucketAt, x.DeploymentId });
+        entity.HasIndex(x => new { x.InstanceId, x.BucketAt });
     }
 }

@@ -1737,6 +1737,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("enrolled_at");
 
+                    b.Property<Guid?>("InstanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instance_id");
+
                     b.Property<string>("LastError")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")
@@ -1788,6 +1792,11 @@ namespace Cardo.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_gateway_agents");
+
+                    b.HasIndex("InstanceId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_gateway_agents_instance_id")
+                        .HasFilter("instance_id IS NOT NULL");
 
                     b.HasIndex("LastSeenAt")
                         .HasDatabaseName("ix_gateway_agents_last_seen_at");
@@ -2571,9 +2580,7 @@ namespace Cardo.Data.Migrations
                         .HasName("pk_gateway_deployments");
 
                     b.HasIndex("AdminUrl")
-                        .IsUnique()
-                        .HasDatabaseName("ix_gateway_deployments_admin_url")
-                        .HasFilter("deleted_at IS NULL");
+                        .HasDatabaseName("ix_gateway_deployments_admin_url");
 
                     b.HasIndex("DeletedAt")
                         .HasDatabaseName("ix_gateway_deployments_deleted_at");
@@ -2599,7 +2606,7 @@ namespace Cardo.Data.Migrations
 
                     b.ToTable("gateway_deployments", "control", t =>
                         {
-                            t.HasCheckConstraint("ck_gateway_deployments_health", "last_health_status IN ('unknown', 'healthy', 'unreachable', 'unauthorized')");
+                            t.HasCheckConstraint("ck_gateway_deployments_health", "last_health_status IN ('unknown', 'healthy', 'degraded', 'unreachable', 'unauthorized')");
 
                             t.HasCheckConstraint("ck_gateway_deployments_identity_mode", "identity_mode IN ('cardo', 'native', 'hybrid')");
 
@@ -2665,6 +2672,116 @@ namespace Cardo.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayEndpoint", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CredentialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("credential_id");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("Host")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("host");
+
+                    b.Property<Guid>("InstanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instance_id");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("path");
+
+                    b.Property<int>("Port")
+                        .HasColumnType("integer")
+                        .HasColumnName("port");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("role");
+
+                    b.Property<string>("Scheme")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("scheme");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("scope");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("source");
+
+                    b.Property<bool>("TlsVerify")
+                        .HasColumnType("boolean")
+                        .HasColumnName("tls_verify");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_gateway_endpoints");
+
+                    b.HasIndex("InstanceId")
+                        .HasDatabaseName("ix_gateway_endpoints_instance_id");
+
+                    b.HasIndex("DeploymentId", "Role")
+                        .HasDatabaseName("ix_gateway_endpoints_deployment_id_role");
+
+                    b.HasIndex("Scheme", "Host", "Port", "Path")
+                        .IsUnique()
+                        .HasDatabaseName("ix_gateway_endpoints_scheme_host_port_path")
+                        .HasFilter("role = 'admin' AND deleted_at IS NULL");
+
+                    b.HasIndex("InstanceId", "Role", "Scheme", "Host", "Port", "Path")
+                        .IsUnique()
+                        .HasDatabaseName("ix_gateway_endpoints_instance_id_role_scheme_host_port_path")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("gateway_endpoints", "gateway", t =>
+                        {
+                            t.HasCheckConstraint("ck_gateway_endpoints_role", "role IN ('admin', 'metrics', 'http', 'https', 'tcp', 'udp')");
+
+                            t.HasCheckConstraint("ck_gateway_endpoints_scheme", "scheme IN ('http', 'https', 'tcp', 'udp')");
+
+                            t.HasCheckConstraint("ck_gateway_endpoints_scope", "scope IN ('loopback', 'internal', 'public')");
+
+                            t.HasCheckConstraint("ck_gateway_endpoints_source", "source IN ('declared', 'observed', 'legacy')");
+                        });
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.GatewayGlobalPlugin", b =>
                 {
                     b.Property<Guid>("DeploymentId")
@@ -2700,11 +2817,157 @@ namespace Cardo.Data.Migrations
                     b.ToTable("global_plugins", "gateway");
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayInstance", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AgentMode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("agent_mode");
+
+                    b.Property<string>("ApisixVersion")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("apisix_version");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<Guid?>("HostNodeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("host_node_id");
+
+                    b.Property<DateTimeOffset?>("LastHealthAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_health_at");
+
+                    b.Property<string>("LastHealthError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("last_health_error");
+
+                    b.Property<int?>("LastHealthLatencyMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_health_latency_ms");
+
+                    b.Property<string>("LastHealthStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("last_health_status");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset?>("ObservedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("observed_at");
+
+                    b.Property<string>("ObservedPortMappings")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("observed_port_mappings");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("role");
+
+                    b.Property<string>("RuntimeConfigHash")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("runtime_config_hash");
+
+                    b.Property<string>("RuntimeLimits")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("runtime_limits");
+
+                    b.Property<string>("RuntimeProvider")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("runtime_provider");
+
+                    b.Property<string>("RuntimeResourceRef")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("runtime_resource_ref");
+
+                    b.Property<int?>("StreamPortRangeEnd")
+                        .HasColumnType("integer")
+                        .HasColumnName("stream_port_range_end");
+
+                    b.Property<string>("StreamPortRangeSource")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("stream_port_range_source");
+
+                    b.Property<int?>("StreamPortRangeStart")
+                        .HasColumnType("integer")
+                        .HasColumnName("stream_port_range_start");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_gateway_instances");
+
+                    b.HasIndex("DeploymentId")
+                        .HasDatabaseName("ix_gateway_instances_deployment_id");
+
+                    b.HasIndex("HostNodeId")
+                        .HasDatabaseName("ix_gateway_instances_host_node_id");
+
+                    b.HasIndex("LastHealthStatus")
+                        .HasDatabaseName("ix_gateway_instances_last_health_status");
+
+                    b.HasIndex("DeploymentId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_gateway_instances_deployment_id_name")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("gateway_instances", "gateway", t =>
+                        {
+                            t.HasCheckConstraint("ck_gateway_instances_agent_mode", "agent_mode IN ('external', 'sidecar', 'none')");
+
+                            t.HasCheckConstraint("ck_gateway_instances_health", "last_health_status IN ('unknown', 'healthy', 'unreachable', 'unauthorized', 'degraded', 'disabled')");
+
+                            t.HasCheckConstraint("ck_gateway_instances_role", "role IN ('primary', 'member')");
+                        });
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.GatewayMetricRollup", b =>
                 {
                     b.Property<Guid>("DeploymentId")
                         .HasColumnType("uuid")
                         .HasColumnName("deployment_id");
+
+                    b.Property<Guid>("InstanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instance_id");
 
                     b.Property<DateTimeOffset>("BucketAt")
                         .HasColumnType("timestamp with time zone")
@@ -2764,11 +3027,14 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("scrape_ok");
 
-                    b.HasKey("DeploymentId", "BucketAt")
+                    b.HasKey("DeploymentId", "InstanceId", "BucketAt")
                         .HasName("pk_metric_rollups");
 
                     b.HasIndex("BucketAt", "DeploymentId")
                         .HasDatabaseName("ix_metric_rollups_bucket_at_deployment_id");
+
+                    b.HasIndex("InstanceId", "BucketAt")
+                        .HasDatabaseName("ix_metric_rollups_instance_id_bucket_at");
 
                     b.ToTable("metric_rollups", "gateway");
                 });
@@ -5708,7 +5974,15 @@ namespace Cardo.Data.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_gateway_agents_gateway_deployments_deployment_id");
 
+                    b.HasOne("Cardo.Data.Entities.GatewayInstance", "Instance")
+                        .WithOne("Agent")
+                        .HasForeignKey("Cardo.Data.Entities.GatewayAgent", "InstanceId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_gateway_agents_gateway_instances_instance_id");
+
                     b.Navigation("Deployment");
+
+                    b.Navigation("Instance");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.GatewayAgentCommand", b =>
@@ -5864,6 +6138,27 @@ namespace Cardo.Data.Migrations
                     b.Navigation("Cluster");
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayEndpoint", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.GatewayDeployment", "Deployment")
+                        .WithMany()
+                        .HasForeignKey("DeploymentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_gateway_endpoints_gateway_deployments_deployment_id");
+
+                    b.HasOne("Cardo.Data.Entities.GatewayInstance", "Instance")
+                        .WithMany("Endpoints")
+                        .HasForeignKey("InstanceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_gateway_endpoints_gateway_instances_instance_id");
+
+                    b.Navigation("Deployment");
+
+                    b.Navigation("Instance");
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.GatewayGlobalPlugin", b =>
                 {
                     b.HasOne("Cardo.Data.Entities.GatewayDeployment", "Deployment")
@@ -5874,6 +6169,26 @@ namespace Cardo.Data.Migrations
                         .HasConstraintName("fk_global_plugins_gateway_deployments_deployment_id");
 
                     b.Navigation("Deployment");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayInstance", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.GatewayDeployment", "Deployment")
+                        .WithMany("Instances")
+                        .HasForeignKey("DeploymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_gateway_instances_gateway_deployments_deployment_id");
+
+                    b.HasOne("Cardo.Data.Entities.ServerNode", "HostNode")
+                        .WithMany()
+                        .HasForeignKey("HostNodeId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_gateway_instances_servers_host_node_id");
+
+                    b.Navigation("Deployment");
+
+                    b.Navigation("HostNode");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.GatewayNativeResource", b =>
@@ -6263,6 +6578,15 @@ namespace Cardo.Data.Migrations
             modelBuilder.Entity("Cardo.Data.Entities.GatewayDeployment", b =>
                 {
                     b.Navigation("Credential");
+
+                    b.Navigation("Instances");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayInstance", b =>
+                {
+                    b.Navigation("Agent");
+
+                    b.Navigation("Endpoints");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.GatewayNativeResource", b =>

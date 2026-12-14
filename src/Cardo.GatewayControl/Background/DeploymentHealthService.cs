@@ -1,6 +1,7 @@
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Apisix;
+using Cardo.GatewayControl.Infrastructure;
 using Cardo.GatewayControl.Stores;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,7 @@ using Microsoft.Extensions.Logging;
 namespace Cardo.GatewayControl.Background;
 
 /// <summary>
-/// 每 30 秒用 Viewer key 探测 Admin API，记录健康状态、延迟与版本。
+/// 每 30 秒按实例探测 Admin API，记录实例健康并聚合部署健康。
 /// 不可达/未授权不阻止查看配置，但发布与 reconcile 的预检会阻断。
 /// </summary>
 public sealed class DeploymentHealthService(
@@ -20,8 +21,8 @@ public sealed class DeploymentHealthService(
     ILogger<DeploymentHealthService> logger) : BackgroundService
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan PerDeploymentTimeout = TimeSpan.FromSeconds(15);
-    private static readonly TimeSpan RoundBudget = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan PerDeploymentTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan RoundBudget = TimeSpan.FromSeconds(90);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -60,6 +61,8 @@ public sealed class DeploymentHealthService(
             var db = scope.ServiceProvider.GetRequiredService<CardoDbContext>();
             deployments = await db.GatewayDeployments
                 .AsNoTracking()
+                .Include(x => x.Instances.Where(i => i.DeletedAt == null))
+                .ThenInclude(i => i.Endpoints.Where(e => e.DeletedAt == null))
                 .Where(x => x.DeletedAt == null)
                 .ToListAsync(cancellationToken);
         }
@@ -86,33 +89,96 @@ public sealed class DeploymentHealthService(
 
                     if (keys is null)
                     {
-                        await UpdateHealthAsync(
+                        await MarkAllAsync(
                             db,
-                            deployment.Id,
+                            deployment,
                             DeploymentHealthStatuses.Unauthorized,
-                            null,
                             "凭据缺失或无法解密。",
-                            deployment.ApisixVersion,
                             timeout.Token);
                         return;
                     }
 
-                    var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
-                    var probe = await apisix.ProbeAsync(connection, DataPlaneKey.Viewer, timeout.Token);
-                    var status = probe.Reachable
-                        ? DeploymentHealthStatuses.Healthy
-                        : probe.ErrorKind == ApisixProbeErrorKind.Unauthorized
-                            ? DeploymentHealthStatuses.Unauthorized
-                            : DeploymentHealthStatuses.Unreachable;
+                    if (deployment.Instances.Count == 0)
+                    {
+                        await ProbeLegacyDeploymentAsync(
+                            db,
+                            apisix,
+                            deployment,
+                            keys,
+                            timeout.Token);
+                        return;
+                    }
 
-                    // 健康元数据高频写入，走 ExecuteUpdate 避开部署行的 xmin 并发令牌。
-                    await UpdateHealthAsync(
+                    var results = new List<InstanceProbeResult>(deployment.Instances.Count);
+
+                    foreach (var instance in deployment.Instances.OrderBy(x => x.CreatedAt))
+                    {
+                        if (!instance.Enabled)
+                        {
+                            continue;
+                        }
+
+                        var admin = instance.Endpoints.FirstOrDefault(x =>
+                            x.Role == GatewayEndpointRoles.Admin && x.Enabled);
+
+                        if (admin is null)
+                        {
+                            results.Add(new InstanceProbeResult(
+                                instance.Id,
+                                DeploymentHealthStatuses.Unreachable,
+                                "admin_endpoint_missing",
+                                "admin_endpoint_missing",
+                                instance.ApisixVersion));
+                            continue;
+                        }
+
+                        var url = GatewayEndpointUrl.Build(
+                            admin.Scheme,
+                            admin.Host,
+                            admin.Port,
+                            admin.Path);
+
+                        var connection = new ApisixConnection(url, keys.AdminKey, keys.ViewerKey);
+                        var probe = await apisix.ProbeAsync(connection, DataPlaneKey.Viewer, timeout.Token);
+                        var status = probe.Reachable
+                            ? DeploymentHealthStatuses.Healthy
+                            : probe.ErrorKind == ApisixProbeErrorKind.Unauthorized
+                                ? DeploymentHealthStatuses.Unauthorized
+                                : DeploymentHealthStatuses.Unreachable;
+
+                        results.Add(new InstanceProbeResult(
+                            instance.Id,
+                            status,
+                            probe.Reachable ? null : probe.Error,
+                            null,
+                            string.IsNullOrWhiteSpace(probe.Version) ? instance.ApisixVersion : probe.Version,
+                            (int)Math.Min(probe.LatencyMs, int.MaxValue)));
+                    }
+
+                    foreach (var result in results)
+                    {
+                        await UpdateInstanceHealthAsync(db, result, timeout.Token);
+                    }
+
+                    var aggregate = InstanceHealthAggregator.Aggregate(results);
+                    var latency = results
+                        .Where(x => x.LatencyMs is not null)
+                        .Select(x => x.LatencyMs)
+                        .Max();
+                    var error = results
+                        .FirstOrDefault(x => x.Status != DeploymentHealthStatuses.Healthy)?.Error;
+                    var version = results
+                        .Select(x => x.Version)
+                        .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))
+                        ?? deployment.ApisixVersion;
+
+                    await UpdateDeploymentHealthAsync(
                         db,
                         deployment.Id,
-                        status,
-                        (int)Math.Min(probe.LatencyMs, int.MaxValue),
-                        probe.Reachable ? null : probe.Error,
-                        string.IsNullOrWhiteSpace(probe.Version) ? deployment.ApisixVersion : probe.Version,
+                        aggregate,
+                        latency,
+                        error,
+                        version,
                         timeout.Token);
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -127,7 +193,77 @@ public sealed class DeploymentHealthService(
             });
     }
 
-    private async Task UpdateHealthAsync(
+    private async Task ProbeLegacyDeploymentAsync(
+        CardoDbContext db,
+        IGatewayDataPlane apisix,
+        GatewayDeployment deployment,
+        DeploymentKeys keys,
+        CancellationToken cancellationToken)
+    {
+        var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+        var probe = await apisix.ProbeAsync(connection, DataPlaneKey.Viewer, cancellationToken);
+        var status = probe.Reachable
+            ? DeploymentHealthStatuses.Healthy
+            : probe.ErrorKind == ApisixProbeErrorKind.Unauthorized
+                ? DeploymentHealthStatuses.Unauthorized
+                : DeploymentHealthStatuses.Unreachable;
+
+        await UpdateDeploymentHealthAsync(
+            db,
+            deployment.Id,
+            status,
+            (int)Math.Min(probe.LatencyMs, int.MaxValue),
+            probe.Reachable ? null : probe.Error,
+            string.IsNullOrWhiteSpace(probe.Version) ? deployment.ApisixVersion : probe.Version,
+            cancellationToken);
+    }
+
+    private async Task MarkAllAsync(
+        CardoDbContext db,
+        GatewayDeployment deployment,
+        string status,
+        string error,
+        CancellationToken cancellationToken)
+    {
+        var now = clock.UtcNow;
+
+        await db.GatewayInstances
+            .Where(x => x.DeploymentId == deployment.Id
+                        && x.DeletedAt == null
+                        && x.Enabled)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.LastHealthStatus, status)
+                    .SetProperty(x => x.LastHealthError, error)
+                    .SetProperty(x => x.LastHealthAt, now),
+                cancellationToken);
+
+        await UpdateDeploymentHealthAsync(
+            db,
+            deployment.Id,
+            status,
+            null,
+            error,
+            deployment.ApisixVersion,
+            cancellationToken);
+    }
+
+    private async Task UpdateInstanceHealthAsync(
+        CardoDbContext db,
+        InstanceProbeResult result,
+        CancellationToken cancellationToken)
+        => await db.GatewayInstances
+            .Where(x => x.Id == result.InstanceId)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.LastHealthStatus, result.Status)
+                    .SetProperty(x => x.LastHealthLatencyMs, result.LatencyMs)
+                    .SetProperty(x => x.LastHealthError, result.Error)
+                    .SetProperty(x => x.LastHealthAt, clock.UtcNow)
+                    .SetProperty(x => x.ApisixVersion, result.Version),
+                cancellationToken);
+
+    private async Task UpdateDeploymentHealthAsync(
         CardoDbContext db,
         Guid deploymentId,
         string status,

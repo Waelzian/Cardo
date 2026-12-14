@@ -22,6 +22,7 @@ public sealed record PrecheckOutcome(
 /// </summary>
 public sealed class ApisixPrecheckService(
     DeploymentCredentialStore credentials,
+    IGatewayAdminEndpointSelector adminEndpoints,
     IGatewayDataPlane apisix,
     Security.SecretScrubber scrubber)
 {
@@ -40,7 +41,10 @@ public sealed class ApisixPrecheckService(
             return new PrecheckOutcome(false, issues, warnings, deployment.ApisixVersion, 0, false, false);
         }
 
-        var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+        var connection = new ApisixConnection(
+            await adminEndpoints.ResolveAsync(deployment, cancellationToken),
+            keys.AdminKey,
+            keys.ViewerKey);
         var probe = await apisix.ProbeAsync(connection, DataPlaneKey.Admin, cancellationToken);
         var adminOk = probe.Reachable;
 

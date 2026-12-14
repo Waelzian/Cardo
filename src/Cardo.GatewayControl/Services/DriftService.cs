@@ -21,6 +21,7 @@ namespace Cardo.GatewayControl.Services;
 public sealed class DriftService(
     CardoDbContext db,
     DeploymentCredentialStore credentials,
+    IGatewayAdminEndpointSelector adminEndpoints,
     ApisixObservedReader observedReader,
     PluginPolicyService pluginPolicies,
     ClusterLeaseStore leases,
@@ -216,7 +217,10 @@ public sealed class DriftService(
             return new DriftPollOutcome(false, false, null, "凭据缺失或无法解密。");
         }
 
-        var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+        var connection = new ApisixConnection(
+            await adminEndpoints.ResolveAsync(deployment, cancellationToken),
+            keys.AdminKey,
+            keys.ViewerKey);
         Dictionary<string, ObservedState> observed;
 
         try

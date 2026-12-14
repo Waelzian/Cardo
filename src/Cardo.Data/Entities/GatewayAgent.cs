@@ -18,6 +18,9 @@ public sealed class GatewayAgent
 
     public Guid DeploymentId { get; set; }
 
+    /// <summary>绑定的网关实例；1 个代理只管理 1 个实例。</summary>
+    public Guid? InstanceId { get; set; }
+
     public string Name { get; set; } = string.Empty;
 
     /// <summary>取值见 <see cref="GatewayAgentStatuses"/>。</summary>
@@ -54,6 +57,8 @@ public sealed class GatewayAgent
     public DateTimeOffset UpdatedAt { get; set; }
 
     public GatewayDeployment? Deployment { get; set; }
+
+    public GatewayInstance? Instance { get; set; }
 }
 
 /// <summary>一次性入网 token；只存 SHA-256，15 分钟有效。</summary>
