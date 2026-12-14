@@ -10,8 +10,11 @@ public sealed class CardoAuthOptions
 
     public CardoAuthRedisOptions Redis { get; set; } = new();
 
-    /// <summary>IdP 内部 resolve 地址；容器内 APISIX 必须能访问。</summary>
-    public string ResolveUrl { get; set; } = "http://127.0.0.1:5081/api/internal/tokens/resolve";
+    /// <summary>
+    /// IdP 内部 resolve 地址；容器内 APISIX 必须能访问。
+    /// 不设默认值：回环地址在容器内指向 APISIX 自身，必须由部署显式提供。
+    /// </summary>
+    public string ResolveUrl { get; set; } = string.Empty;
 
     /// <summary>IdP 内部 API 服务令牌；与 Idp:InternalApiToken 一致。</summary>
     public string ServiceToken { get; set; } = string.Empty;

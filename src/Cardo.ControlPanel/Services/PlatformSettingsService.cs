@@ -30,10 +30,25 @@ public sealed class PlatformSettingsService(
         string? ip,
         CancellationToken cancellationToken)
     {
+        var current = await store.GetAsync(cancellationToken);
+        var requestedBaseUrl = request.PublicBaseUrl.Trim().TrimEnd('/');
+
+        // 对外地址是部署配置（Panel:PublicBaseUrl）的投影；界面修改会让 OIDC 回调与配置分叉。
+        if (!string.IsNullOrWhiteSpace(current.PublicBaseUrl)
+            && !string.Equals(
+                current.PublicBaseUrl.TrimEnd('/'),
+                requestedBaseUrl,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            throw BusinessErrorException.Invalid(
+                "public_base_url_managed",
+                "面板访问地址由部署配置 Panel:PublicBaseUrl 决定；请修改配置并重启面板，不能在界面修改。");
+        }
+
         var values = new Dictionary<string, string?>
         {
             [PlatformSettingKeys.PlatformName] = request.PlatformName.Trim(),
-            [PlatformSettingKeys.PublicBaseUrl] = request.PublicBaseUrl.Trim().TrimEnd('/'),
+            [PlatformSettingKeys.PublicBaseUrl] = requestedBaseUrl,
         };
 
         if (request.Smtp is null || !request.Smtp.Enabled)

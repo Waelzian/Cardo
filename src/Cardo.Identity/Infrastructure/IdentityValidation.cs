@@ -22,6 +22,9 @@ public static class IdentityValidation
         Add(errors, "userName", ValidateUserName(request.UserName));
         Add(errors, "email", ValidateOptionalEmail(request.Email));
         Add(errors, "password", PasswordPolicy.Validate(request.Password, new PasswordPolicySettings()));
+        Add(errors, "panelClientId", ValidatePanelClientId(request.PanelClientId));
+        Add(errors, "panelClientSecret", ValidatePanelClientSecret(request.PanelClientSecret));
+        Add(errors, "panelPublicBaseUrl", ValidateIssuerUrl(request.PanelPublicBaseUrl));
 
         if (request.Smtp is { Enabled: true })
         {
@@ -30,6 +33,20 @@ public static class IdentityValidation
 
         return errors;
     }
+
+    private static string? ValidatePanelClientId(string? value)
+    {
+        var clientId = value?.Trim() ?? string.Empty;
+
+        return clientId.Length is 0 or > 100
+            ? "面板 OIDC 客户端 ID 不能为空且不能超过 100 个字符。"
+            : null;
+    }
+
+    private static string? ValidatePanelClientSecret(string? value)
+        => (value ?? string.Empty).Length < 16
+            ? "面板 OIDC 客户端密钥不能少于 16 个字符。"
+            : null;
 
     public static Dictionary<string, string[]> ValidateBrandingSettings(UpdateIdentityBrandingSettingsRequest request)
     {

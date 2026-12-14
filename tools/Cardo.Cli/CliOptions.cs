@@ -14,7 +14,7 @@ public sealed record CliOptions(
 
     public static CliOptions Parse(string[] args)
     {
-        if (args.Length < 2)
+        if (args.Length < 1)
         {
             throw new CliUsageException(Usage);
         }
@@ -22,7 +22,14 @@ public sealed record CliOptions(
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         var flags = new HashSet<string>(StringComparer.Ordinal);
 
-        for (var index = 2; index < args.Length; index++)
+        // 单段命令（bootstrap/doctor）没有子命令；admin/security 使用 <组> <命令>。
+        var hasCommand = args.Length >= 2
+                         && !args[1].StartsWith("--", StringComparison.Ordinal);
+        var group = args[0].ToLowerInvariant();
+        var command = hasCommand ? args[1].ToLowerInvariant() : group;
+        var startIndex = hasCommand ? 2 : 1;
+
+        for (var index = startIndex; index < args.Length; index++)
         {
             var token = args[index];
             if (!token.StartsWith("--", StringComparison.Ordinal) || token.Length == 2)
@@ -41,11 +48,14 @@ public sealed record CliOptions(
             }
         }
 
-        return new CliOptions(args[0].ToLowerInvariant(), args[1].ToLowerInvariant(), values, flags);
+        return new CliOptions(group, command, values, flags);
     }
 
     public const string Usage = """
         用法：
+          cardo bootstrap [--out <目录>] [--control-url <origin>] [--idp-url <origin>]
+                          [--idp-internal-url <origin>] [--gateway-resolve-url <url>] [--force]
+          cardo doctor [--file <env 文件>] [--online] [--production] [--allow-loopback-resolve]
           cardo admin reset-mfa --user <登录名> [--connection <连接串>]
           cardo admin create-user --user <登录名> --password <口令> [--display <显示名>] [--role <角色名,...>] [--connection <连接串>]
           cardo admin unlock --user <登录名> [--connection <连接串>]

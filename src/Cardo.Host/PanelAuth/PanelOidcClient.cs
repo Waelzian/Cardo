@@ -69,7 +69,7 @@ public sealed class PanelOidcClient(
         {
             ["response_type"] = "code",
             ["client_id"] = _panel.Oidc.ClientId,
-            ["redirect_uri"] = _panel.Oidc.RedirectUri,
+            ["redirect_uri"] = _panel.RedirectUri(),
             ["scope"] = _panel.Oidc.Scope,
             ["state"] = state.State,
             ["nonce"] = state.Nonce,
@@ -115,7 +115,7 @@ public sealed class PanelOidcClient(
     {
         var query = new Dictionary<string, string?>
         {
-            ["post_logout_redirect_uri"] = _panel.Oidc.PostLogoutRedirectUri,
+            ["post_logout_redirect_uri"] = _panel.PostLogoutRedirectUri(),
         };
 
         if (!string.IsNullOrWhiteSpace(idTokenHint))
@@ -135,7 +135,7 @@ public sealed class PanelOidcClient(
             {
                 ["grant_type"] = "authorization_code",
                 ["code"] = code,
-                ["redirect_uri"] = _panel.Oidc.RedirectUri,
+                ["redirect_uri"] = _panel.RedirectUri(),
                 ["code_verifier"] = codeVerifier,
             },
             cancellationToken);

@@ -100,3 +100,25 @@
 @media (prefers-reduced-motion: reduce) {
   .f-steps * { transition: none; }
 }
+
+.setup-breakglass {
+  display: grid;
+  gap: var(--c-space-2);
+  margin-block-start: var(--c-space-5);
+  padding: var(--c-space-4);
+  border: 1px solid var(--c-accent);
+  border-radius: var(--c-radius-panel);
+  background: var(--c-surface-subtle);
+}
+
+.setup-breakglass h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.setup-breakglass code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.95rem;
+  word-break: break-all;
+  user-select: all;
+}

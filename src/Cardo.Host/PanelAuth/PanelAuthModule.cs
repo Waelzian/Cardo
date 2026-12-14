@@ -23,6 +23,7 @@ public static class PanelAuthModule
         services.AddSingleton<Argon2PasswordHasher>();
         services.AddSingleton<PanelTokenProtector>();
         services.AddSingleton<PanelOidcStateProtector>();
+        services.AddSingleton<PanelClientRegistrationState>();
 
         services.AddScoped<PanelSessionStore>();
         services.AddScoped<PanelSessionService>();
@@ -37,6 +38,7 @@ public static class PanelAuthModule
         services.AddHttpClient<PanelOidcClient>(client => client.Timeout = TimeSpan.FromSeconds(5));
         services.AddHttpClient<IdpProxyClient>(client => client.Timeout = TimeSpan.FromSeconds(30));
         services.AddHostedService<PanelSessionCleanupService>();
+        services.AddHostedService<PanelClientRegistrationService>();
 
         return services;
     }

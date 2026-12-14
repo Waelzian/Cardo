@@ -3,7 +3,7 @@ kind: Application
 metadata:
   slug: cardo-idp
   name: Cardo IdP
-  version: 0.1.2
+  version: 0.1.3
   description: Cardo 独立身份服务：提供登录、会话与通行密钥；依赖同节点已运行的 PostgreSQL 与 Redis。
   system: true
   vendor: Cardo
@@ -24,8 +24,6 @@ spec:
           fromParameter: issuer
         - name: Idp__InternalApiToken
           fromParameter: internalApiToken
-        - name: Idp__Panel__ClientSecret
-          fromParameter: panelClientSecret
         - name: ConnectionStrings__Idp
           fromParameter: postgresConnectionString
         - name: TokenMapping__ConnectionString
@@ -51,10 +49,6 @@ spec:
   parameters:
     - key: internalApiToken
       label: 内部 API 令牌
-      type: secret
-      required: true
-    - key: panelClientSecret
-      label: 面板客户端密钥
       type: secret
       required: true
     - key: issuer

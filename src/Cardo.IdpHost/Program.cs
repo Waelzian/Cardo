@@ -119,18 +119,12 @@ var app = builder.Build();
 var portalRoot = ResolvePortalRoot(app);
 
 var idpOptions = app.Services.GetRequiredService<IOptions<IdpOptions>>().Value;
-idpOptions.NormalizedIssuer();
+idpOptions.NormalizedIssuer(requireHttps: !app.Environment.IsDevelopment());
 
 if (string.IsNullOrWhiteSpace(idpOptions.InternalApiToken))
 {
     throw new InvalidOperationException(
         "Idp:InternalApiToken 未配置；请通过环境变量 Idp__InternalApiToken 注入内部 API 服务令牌。");
-}
-
-if (string.IsNullOrWhiteSpace(idpOptions.Panel.ClientSecret))
-{
-    throw new InvalidOperationException(
-        "Idp:Panel:ClientSecret 未配置；请与 Control Plane 使用同一值。");
 }
 
 await ApplyMigrationsAsync(app);

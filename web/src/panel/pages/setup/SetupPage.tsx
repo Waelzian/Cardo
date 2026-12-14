@@ -141,6 +141,13 @@ export function SetupPage() {
                 ? t("setup.idpIncomplete")
                 : t("setup.alreadyInitialized")}
           </p>
+          {done && complete.data?.breakGlassPassword ? (
+            <section className="setup-breakglass" aria-labelledby="setup-breakglass-title">
+              <h2 id="setup-breakglass-title">{t("setup.breakGlassTitle")}</h2>
+              <code>{complete.data.breakGlassPassword}</code>
+              <p className="f-task-note">{t("setup.breakGlassHint")}</p>
+            </section>
+          ) : null}
         </FocusTask>
       </FocusPortalShell>
     );

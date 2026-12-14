@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Cardo.Data.Entities;
+using Cardo.Shared.Endpoints;
 
 namespace Cardo.GatewayControl.Compilation;
 
@@ -29,6 +30,13 @@ public static class CardoAuthCompiler
                 route.Id.ToString(),
                 route.Name);
             return;
+        }
+
+        if (CardoUrl.IsLoopback(auth.ResolveUrl))
+        {
+            context.Warn(
+                "Gateway:CardoAuth:ResolveUrl 是回环地址；容器内 APISIX 会解析到自身。"
+                + "只有宿主机原生 APISIX 可使用回环地址，容器部署请改为容器可达的服务名。");
         }
 
         var redis = new JsonObject

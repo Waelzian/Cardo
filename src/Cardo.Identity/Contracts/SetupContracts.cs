@@ -17,7 +17,10 @@ public sealed record IdpSetupCompleteRequest(
     string? Email,
     string? DisplayName,
     string Password,
-    SmtpSettingsInput? Smtp);
+    SmtpSettingsInput? Smtp,
+    string PanelClientId,
+    string PanelClientSecret,
+    string PanelPublicBaseUrl);
 
 public sealed record IdpSetupCompleteResponse(Guid UserId, string UserName, string DisplayName);
 

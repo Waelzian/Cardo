@@ -10,7 +10,6 @@ using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace Cardo.Identity.Services;
 
@@ -28,9 +27,9 @@ public sealed class IdpSetupService(
     IEmailSender emailSender,
     IdpAuditEventWriter audit,
     SigningKeyService signingKeys,
+    IdpPanelClientService panelClients,
     IClock clock,
     SmtpSecretProtector smtpSecrets,
-    IOptions<IdpOptions> idpOptions,
     ILogger<IdpSetupService> logger)
 {
     // "CARDOSET" 的 ASCII 十六进制，用作初始化写入的事务级 advisory lock。
@@ -161,7 +160,14 @@ public sealed class IdpSetupService(
 
         // 初始化即生成第一把签名密钥，避免首次登录时再走惰性创建。
         await signingKeys.GetActiveAsync(cancellationToken);
-        await EnsurePanelClientAsync(user.Id, cancellationToken);
+        await panelClients.EnsureAsync(
+            new PanelClientRegistration(
+                request.PanelClientId,
+                request.PanelClientSecret,
+                request.PanelPublicBaseUrl),
+            user.Id,
+            allowSecretUpdate: true,
+            cancellationToken);
 
         var values = new Dictionary<string, string?>
         {
@@ -199,95 +205,6 @@ public sealed class IdpSetupService(
         await transaction.CommitAsync(cancellationToken);
 
         return new IdpSetupCompleteResponse(user.Id, user.UserName, user.DisplayName);
-    }
-
-    /// <summary>
-    /// 创建/补齐控制面板 OIDC 客户端。密钥来自部署配置，库里只存哈希；
-    /// 客户端固定为 preauthorized + web，避免首方面板每次登录都走同意页。
-    /// </summary>
-    private async Task EnsurePanelClientAsync(Guid actorId, CancellationToken cancellationToken)
-    {
-        var panel = idpOptions.Value.Panel;
-
-        if (string.IsNullOrWhiteSpace(panel.ClientId)
-            || string.IsNullOrWhiteSpace(panel.ClientSecret)
-            || string.IsNullOrWhiteSpace(panel.RedirectUri))
-        {
-            throw new InvalidOperationException(
-                "Idp:Panel 配置不完整：ClientId、ClientSecret、RedirectUri 均为必填。");
-        }
-
-        var existing = await db.OidcClients
-            .Include(x => x.RedirectUris)
-            .Include(x => x.Secrets)
-            .Include(x => x.AllowedScopes)
-            .FirstOrDefaultAsync(x => x.ClientId == panel.ClientId, cancellationToken);
-
-        if (existing is not null)
-        {
-            return;
-        }
-
-        var now = clock.UtcNow;
-        var client = new OidcClient
-        {
-            Id = Guid.CreateVersion7(),
-            ClientId = panel.ClientId,
-            DisplayName = "Cardo Control Plane",
-            Description = "Cardo 控制面板；首方 OIDC 客户端，由初始化向导创建。",
-            Type = OidcClientTypes.Web,
-            Enabled = true,
-            ConsentMode = OidcConsentModes.Preauthorized,
-            AllowOfflineAccess = true,
-            CreatedAt = now,
-            UpdatedAt = now,
-        };
-
-        client.RedirectUris.Add(new OidcClientRedirectUri
-        {
-            Id = Guid.CreateVersion7(),
-            Uri = panel.RedirectUri.Trim(),
-            Kind = OidcRedirectUriKinds.Redirect,
-            CreatedAt = now,
-        });
-
-        if (!string.IsNullOrWhiteSpace(panel.PostLogoutRedirectUri))
-        {
-            client.RedirectUris.Add(new OidcClientRedirectUri
-            {
-                Id = Guid.CreateVersion7(),
-                Uri = panel.PostLogoutRedirectUri.Trim(),
-                Kind = OidcRedirectUriKinds.PostLogout,
-                CreatedAt = now,
-            });
-        }
-
-        client.Secrets.Add(new OidcClientSecret
-        {
-            Id = Guid.CreateVersion7(),
-            SecretHash = SecureTokens.Hash(panel.ClientSecret),
-            Hint = panel.ClientSecret[..Math.Min(16, panel.ClientSecret.Length)],
-            CreatedAt = now,
-            CreatedBy = actorId,
-        });
-
-        var scopeNames = new[] { CardoScopes.OpenId, CardoScopes.Profile, CardoScopes.Email, CardoScopes.OfflineAccess, CardoScopes.Panel };
-        var scopes = await db.OidcScopes
-            .Where(x => scopeNames.Contains(x.Name))
-            .ToListAsync(cancellationToken);
-
-        foreach (var scope in scopes)
-        {
-            client.AllowedScopes.Add(new OidcClientAllowedScope
-            {
-                ClientId = client.Id,
-                ScopeId = scope.Id,
-                CreatedAt = now,
-            });
-        }
-
-        db.OidcClients.Add(client);
-        await db.SaveChangesAsync(cancellationToken);
     }
 
     private static SmtpSettings ToSmtpSettings(SmtpSettingsInput smtp)

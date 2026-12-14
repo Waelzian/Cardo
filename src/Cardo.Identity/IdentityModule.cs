@@ -27,6 +27,7 @@ public static class IdentityModule
     {
         // IdP 自有设置、审计与基础设施
         services.AddScoped<IdpSettingsStore>();
+        services.AddScoped<IdpPanelClientService>();
         services.AddScoped<IdpAuditEventWriter>();
         services.AddScoped<IIdpInitializationState, IdpInitializationState>();
         services.AddSingleton<SmtpSecretProtector>();
@@ -187,6 +188,7 @@ public static class IdentityModule
         app.MapInvitationEndpoints();
         app.MapPublicEndpoints();
         app.MapInternalSetupEndpoints();
+        app.MapInternalPanelClientEndpoints();
         app.MapInternalAuditEndpoints();
         app.MapInternalOverviewEndpoints();
         app.MapInternalResourceCatalogEndpoints();

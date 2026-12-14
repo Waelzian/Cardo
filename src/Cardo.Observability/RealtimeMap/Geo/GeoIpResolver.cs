@@ -126,6 +126,7 @@ public sealed class GeoIpResolver : IDisposable
         _lock.EnterReadLock();
         try
         {
+            var enabled = _options.GeoIp.Enabled;
             var provider = (_geoLite is not null, _ip2Region is not null) switch
             {
                 (true, true) => "GeoLite2 + ip2region",
@@ -135,15 +136,17 @@ public sealed class GeoIpResolver : IDisposable
             };
 
             return new GeoIpStatus(
-                _geoLite is not null || _ip2Region is not null,
-                _geoLite is not null,
-                _ip2Region is not null,
+                enabled && (_geoLite is not null || _ip2Region is not null),
+                enabled && _geoLite is not null,
+                enabled && _ip2Region is not null,
                 _geoLite2Path,
                 _ip2RegionPath,
-                _lastError,
+                enabled
+                    ? _lastError
+                    : "GeoIP 未启用；设置 Observability:RealtimeMap:GeoIp:Enabled=true 并准备数据文件后重启。",
                 _loadedAt,
                 _cache.Count,
-                provider);
+                enabled ? provider : null);
         }
         finally
         {

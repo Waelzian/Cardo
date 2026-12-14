@@ -108,7 +108,9 @@ builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(optio
 
 builder.Services.AddGrpc();
 builder.Services.AddCardoRateLimiting();
-builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"])
+    .AddCheck<PanelClientRegistrationHealthCheck>("panel-client", tags: ["ready"]);
 
 builder.Services
     .AddAuthentication(CardoDefaults.PanelSessionScheme)
@@ -164,17 +166,44 @@ builder.Services.AddAuthorization(options =>
 var app = builder.Build();
 
 var panelOptions = app.Services.GetRequiredService<IOptions<PanelOptions>>().Value;
-panelOptions.NormalizedPublicBaseUrl();
+var requireHttps = !app.Environment.IsDevelopment();
+panelOptions.NormalizedPublicBaseUrl(requireHttps);
 var idpOptions = app.Services.GetRequiredService<IOptions<IdpConnectionOptions>>().Value;
-idpOptions.NormalizedIssuer();
+idpOptions.NormalizedIssuer(requireHttps);
+idpOptions.NormalizedInternalUrl();
 
-if (string.IsNullOrWhiteSpace(panelOptions.Oidc.ClientSecret))
+if (string.IsNullOrWhiteSpace(panelOptions.Oidc.ClientId))
+{
+    throw new InvalidOperationException("Panel:Oidc:ClientId 未配置；面板拒绝启动。");
+}
+
+if (string.IsNullOrWhiteSpace(panelOptions.Oidc.ClientSecret)
+    || panelOptions.Oidc.ClientSecret.Length < 16)
 {
     throw new InvalidOperationException(
-        "Panel:Oidc:ClientSecret 未配置；请与 IdP 使用同一值。");
+        "Panel:Oidc:ClientSecret 未配置或少于 16 个字符；请与控制面 OIDC 客户端使用同一值。");
 }
 
 await ApplyMigrationsAsync(app);
+
+using (var consistencyScope = app.Services.CreateScope())
+{
+    var platformSettings = consistencyScope.ServiceProvider.GetRequiredService<PlatformSettingsStore>();
+    var snapshot = await platformSettings.GetAsync(CancellationToken.None);
+
+    if (!string.IsNullOrWhiteSpace(snapshot.PublicBaseUrl)
+        && !string.Equals(
+            snapshot.PublicBaseUrl.TrimEnd('/'),
+            panelOptions.NormalizedPublicBaseUrl(),
+            StringComparison.OrdinalIgnoreCase))
+    {
+        app.Logger.LogWarning(
+            "PlatformSettings.PublicBaseUrl={Stored} 与 Panel:PublicBaseUrl={Configured} 不一致；"
+            + "OIDC 回调与 Agent 下载地址以配置为准，请同步修改平台设置或配置后重启。",
+            snapshot.PublicBaseUrl,
+            panelOptions.NormalizedPublicBaseUrl());
+    }
+}
 
 using (var seedScope = app.Services.CreateScope())
 {

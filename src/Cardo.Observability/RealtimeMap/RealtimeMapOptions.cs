@@ -7,6 +7,9 @@ public sealed class RealtimeMapOptions
 
     public bool Enabled { get; set; } = true;
 
+    /// <summary>地理定位默认关闭；未准备数据文件时地图明确提示，而不是静默回退坐标。</summary>
+    public GeoIpOptions GeoIp { get; set; } = new();
+
     /// <summary>ClickHouse 实时流表；与 <c>Observability:LogStore</c> 共用连接与账号。</summary>
     public string Table { get; set; } = "gateway_access_stream";
 
@@ -39,4 +42,10 @@ public sealed class RealtimeMapOptions
 
     /// <summary>网关坐标缓存时长；避免每秒查询 PostgreSQL。</summary>
     public int GatewayCacheSeconds { get; set; } = 30;
+}
+
+public sealed class GeoIpOptions
+{
+    /// <summary>启用后启动时必须能加载至少一个数据文件，否则控制面拒绝启动。</summary>
+    public bool Enabled { get; set; }
 }

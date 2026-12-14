@@ -3,10 +3,12 @@ using Cardo.GatewayControl.Endpoints;
 using Cardo.GatewayControl.Security;
 using Cardo.GatewayControl.Services;
 using Cardo.GatewayControl.Stores;
+using Cardo.Shared.Endpoints;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Cardo.GatewayControl;
 
@@ -21,7 +23,24 @@ public static class GatewayControlModule
         IConfiguration configuration)
     {
         services.Configure<ApisixOptions>(configuration.GetSection(ApisixOptions.SectionName));
-        services.Configure<CardoAuthOptions>(configuration.GetSection(CardoAuthOptions.SectionName));
+        services.AddOptions<CardoAuthOptions>()
+            .Bind(configuration.GetSection(CardoAuthOptions.SectionName))
+            .Validate(
+                options => string.IsNullOrWhiteSpace(options.ResolveUrl)
+                           || CardoUrl.IsAbsoluteHttpUrl(options.ResolveUrl),
+                "Gateway:CardoAuth:ResolveUrl 必须是绝对 http/https URL。")
+            .Validate(
+                options => string.IsNullOrWhiteSpace(options.ResolveUrl)
+                           || !string.IsNullOrWhiteSpace(options.ServiceToken),
+                "Gateway:CardoAuth:ResolveUrl 配置后必须配置 Gateway:CardoAuth:ServiceToken。")
+            .Validate(
+                options => string.IsNullOrWhiteSpace(options.ServiceToken)
+                           || string.Equals(
+                               options.ServiceToken,
+                               configuration["Idp:InternalApiToken"],
+                               StringComparison.Ordinal),
+                "Gateway:CardoAuth:ServiceToken 必须与 Idp:InternalApiToken 一致。")
+            .ValidateOnStart();
         services.Configure<GatewayLogOptions>(configuration.GetSection(GatewayLogOptions.SectionName));
         services.Configure<PluginPackageOptions>(configuration.GetSection(PluginPackageOptions.SectionName));
         services.Configure<Contracts.GatewayAgentOptions>(configuration.GetSection(Contracts.GatewayAgentOptions.SectionName));

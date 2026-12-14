@@ -26,6 +26,10 @@ try
 
     return options switch
     {
+        { Group: "bootstrap", Command: "bootstrap" } =>
+            CliBootstrap.Run(options),
+        { Group: "doctor", Command: "doctor" } =>
+            await CliDoctor.RunAsync(options),
         { Group: "admin", Command: "reset-mfa" } =>
             await CliCommands.ResetMfaAsync(scope.ServiceProvider, options),
         { Group: "admin", Command: "create-user" } =>

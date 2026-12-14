@@ -104,7 +104,7 @@ export function ControlSettingsForm({ data, canWrite }: Props) {
           <FormField id="platform-base-url" label={t("settings.publicBaseUrl")}
             hint={t("settings.publicBaseUrlHint")} error={fieldError(error, "publicBaseUrl")}>
             <Input value={publicBaseUrl} onChange={(event) => setPublicBaseUrl(event.target.value)}
-              disabled={!canWrite} placeholder="https://cardo.example.com" />
+              disabled placeholder="https://cardo.example.com" />
           </FormField>
         </div>
       </WorkspaceSection>

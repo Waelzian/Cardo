@@ -2,11 +2,14 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Cardo.Identity.Contracts;
+using Cardo.Identity.Security;
 using Cardo.Platform;
 using Cardo.Platform.Security;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
+using Cardo.Shared.Endpoints;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Options;
 
 namespace Cardo.Host.PanelAuth;
 
@@ -25,13 +28,15 @@ public sealed record ControlSetupCompleteRequest(
     string? Email,
     string? DisplayName,
     string Password,
-    SmtpSettingsInput? Smtp);
+    SmtpSettingsInput? Smtp,
+    string? BreakGlassPassword);
 
 public sealed record ControlSetupCompleteResponse(
     Guid UserId,
     string UserName,
     string DisplayName,
-    string Issuer);
+    string Issuer,
+    string? BreakGlassPassword);
 
 /// <summary>
 /// 初始化编排：控制面设置写控制库，管理员/签名密钥/面板客户端与身份设置写 IdP。
@@ -44,6 +49,7 @@ public sealed class ControlSetupService(
     BreakGlassService breakGlass,
     AuditEventWriter audit,
     SmtpSecretProtector smtpSecrets,
+    IOptions<PanelOptions> panelOptions,
     IClock clock,
     ILogger<ControlSetupService> logger)
 {
@@ -104,6 +110,20 @@ public sealed class ControlSetupService(
             throw new SetupValidationException(errors);
         }
 
+        var configuredBaseUrl = panelOptions.Value.NormalizedPublicBaseUrl();
+        var requestedBaseUrl = CardoUrl.RequireOrigin(request.PublicBaseUrl, "publicBaseUrl");
+
+        if (!string.Equals(configuredBaseUrl, requestedBaseUrl, StringComparison.Ordinal))
+        {
+            throw new SetupValidationException(new Dictionary<string, string[]>
+            {
+                ["publicBaseUrl"] =
+                [
+                    "访问地址必须与部署配置 Panel:PublicBaseUrl 一致；如需更换地址，请先修改配置并重启面板。",
+                ],
+            });
+        }
+
         if (await initialization.IsInitializedAsync(cancellationToken))
         {
             throw BusinessErrorException.Conflict("already_initialized", "控制面已完成初始化。");
@@ -115,7 +135,10 @@ public sealed class ControlSetupService(
             request.Email?.Trim(),
             request.DisplayName?.Trim(),
             request.Password,
-            request.Smtp);
+            request.Smtp,
+            panelOptions.Value.Oidc.ClientId,
+            panelOptions.Value.Oidc.ClientSecret,
+            configuredBaseUrl);
 
         var payload = JsonSerializer.Serialize(idpRequest);
         using var content = new StringContent(payload, Encoding.UTF8, "application/json");
@@ -152,7 +175,7 @@ public sealed class ControlSetupService(
         var values = new Dictionary<string, string?>
         {
             [PlatformSettingKeys.PlatformName] = request.PlatformName.Trim(),
-            [PlatformSettingKeys.PublicBaseUrl] = request.PublicBaseUrl.Trim().TrimEnd('/'),
+            [PlatformSettingKeys.PublicBaseUrl] = configuredBaseUrl,
             [PlatformSettingKeys.InitializedAt] = clock.UtcNow.ToString("O"),
         };
 
@@ -172,7 +195,15 @@ public sealed class ControlSetupService(
         }
 
         await settings.SaveAsync(values, identity?.UserId, cancellationToken);
-        await breakGlass.EnsureInitializedAsync(cancellationToken);
+
+        // 初始化时必留本地恢复入口：未指定则生成一次性口令，只在本次响应中返回。
+        var generatedBreakGlass = string.IsNullOrWhiteSpace(request.BreakGlassPassword)
+            ? SecureTokens.Create(24)
+            : null;
+        await breakGlass.RotateAsync(
+            request.BreakGlassPassword ?? generatedBreakGlass!,
+            identity?.UserId,
+            cancellationToken);
 
         await audit.WriteAsync(
             "platform.initialized",
@@ -188,7 +219,8 @@ public sealed class ControlSetupService(
             identity?.UserId ?? Guid.Empty,
             identity?.UserName ?? request.UserName.Trim(),
             identity?.DisplayName ?? request.DisplayName?.Trim() ?? request.UserName.Trim(),
-            idp.Issuer);
+            idp.Issuer,
+            generatedBreakGlass);
     }
 
     private static Dictionary<string, string[]> Validate(ControlSetupCompleteRequest request)
@@ -202,9 +234,12 @@ public sealed class ControlSetupService(
         }
 
         if (!Uri.TryCreate(request.PublicBaseUrl?.Trim(), UriKind.Absolute, out var uri)
-            || uri.Scheme is not ("http" or "https"))
+            || uri.Scheme is not ("http" or "https")
+            || uri.AbsolutePath is not ("" or "/")
+            || !string.IsNullOrEmpty(uri.Query)
+            || !string.IsNullOrEmpty(uri.Fragment))
         {
-            errors["publicBaseUrl"] = ["控制面访问地址必须是完整的 http/https URL。"];
+            errors["publicBaseUrl"] = ["控制面访问地址必须是纯 http/https origin，不能包含路径、查询或片段。"];
         }
 
         if (string.IsNullOrWhiteSpace(request.UserName)
@@ -216,6 +251,12 @@ public sealed class ControlSetupService(
         if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 8)
         {
             errors["password"] = ["初始密码不能少于 8 个字符。"];
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.BreakGlassPassword)
+            && request.BreakGlassPassword.Length < 12)
+        {
+            errors["breakGlassPassword"] = ["本地恢复口令不能少于 12 个字符。"];
         }
 
         if (request.Smtp is { Enabled: true }

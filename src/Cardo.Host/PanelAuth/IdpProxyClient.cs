@@ -12,7 +12,10 @@ public sealed class IdpProxyClient(
 {
     private readonly IdpConnectionOptions _options = idpOptions.Value;
 
+    /// <summary>浏览器使用的 issuer；内部 API 调用使用 <see cref="InternalBaseUrl"/>。</summary>
     public string Issuer => _options.NormalizedIssuer();
+
+    public string InternalBaseUrl => _options.NormalizedInternalUrl();
 
     public async Task<HttpResponseMessage> SendUserAsync(
         HttpMethod method,
@@ -66,7 +69,7 @@ public sealed class IdpProxyClient(
         HttpContent? content,
         HttpRequest? source)
     {
-        var request = new HttpRequestMessage(method, Issuer + pathAndQuery)
+        var request = new HttpRequestMessage(method, InternalBaseUrl + pathAndQuery)
         {
             Content = content,
         };

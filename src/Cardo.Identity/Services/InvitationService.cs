@@ -7,6 +7,7 @@ using Cardo.Identity.Stores;
 using Cardo.Platform;
 using Cardo.Platform.Email;
 using Cardo.Shared.Abstractions;
+using Cardo.Shared.Endpoints;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -191,8 +192,8 @@ public sealed class InvitationService(
 
     internal static string BuildUrl(string? publicBaseUrl, string path)
     {
-        var baseUrl = string.IsNullOrWhiteSpace(publicBaseUrl) ? "http://localhost:5080" : publicBaseUrl.TrimEnd('/');
-        return baseUrl + path;
+        var baseUrl = CardoUrl.RequireOrigin(publicBaseUrl, "Idp:Issuer");
+        return CardoUrl.Combine(baseUrl, path);
     }
 
     private static string BuildInvitationBody(

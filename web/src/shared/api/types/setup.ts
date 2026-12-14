@@ -23,6 +23,7 @@ export interface CompleteSetupRequest {
   displayName: string | null;
   password: string;
   smtp: SmtpSettingsInput | null;
+  breakGlassPassword?: string | null;
 }
 
 export interface CompleteSetupResponse {
@@ -30,4 +31,5 @@ export interface CompleteSetupResponse {
   userName: string;
   displayName: string;
   issuer: string;
+  breakGlassPassword: string | null;
 }

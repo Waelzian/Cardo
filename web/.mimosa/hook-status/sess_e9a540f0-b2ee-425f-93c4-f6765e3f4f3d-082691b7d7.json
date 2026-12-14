@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "mimosa-hook-status/v1",
+  "recordedAt": "2026-12-14T12:07:42.659Z",
+  "sessionId": "sess_e9a540f0-b2ee-425f-93c4-f6765e3f4f3d",
+  "event": "PostToolUse",
+  "toolName": "Edit",
+  "file": "/home/waelzian/Documents/Infrastructure Hosting Platform/Cardo/README.md",
+  "outcome": "clear",
+  "coverage": "complete",
+  "findingCount": 0,
+  "durationMs": 2,
+  "hostState": "hook_complete",
+  "reportHint": ".mimosa/reports/"
+}
