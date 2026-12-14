@@ -1,0 +1,16 @@
+# 文本文件统一按 LF 检出，保证 Windows 与 Linux 协作一致
+* text=auto eol=lf
+
+# 二进制文件显式声明，避免换行转换破坏内容
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.7z binary
+*.mmdb binary
+*.xdb binary

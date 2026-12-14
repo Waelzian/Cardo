@@ -498,16 +498,8 @@ deploy/secrets/
 # ZCode 会话产物
 .zcode/
 
-# Impeccable 运行时产物（评审快照、草稿、临时注入）；DESIGN.md、design.json 与 surfaces/ 需要入库
-.impeccable/mocks/
-.impeccable/review/
-.impeccable/build/
-.impeccable/questions/
-.impeccable/critique/
-.impeccable/config.local.json
-.impeccable/*.txt
-.impeccable/options-payload.json
-.impeccable/surface-brief-body.md
+# Impeccable 本地设计产物（不入库）
+/.impeccable/
 
 # 身份边缘与示例上游的本地发布输出
 deploy/out/
@@ -524,6 +516,20 @@ recordings/
 # GeoIP 数据文件（负责人本地提供，不提交）
 deploy/geoip/*.mmdb
 deploy/geoip/*.xdb
+
+# Agent 本地构建产物
+agent/deploy/out/
+
+# 内部设计、过程与运维文档（仅本地维护，不入库）
+/docs/
+/PRODUCT.md
+/DESIGN.md
+/GLOSSARY.md
+
+# 本机 Windows 开发与验收脚本（仅本地维护，不入库；C# 工具项目仍入库）
+/tools/*.ps1
+/tools/lib/
+/tools/migrate/
 
 # Windows 保留设备名被重定向误创建的文件（例如 Git Bash 的 > NUL）
 NUL
