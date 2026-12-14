@@ -13,10 +13,11 @@ import (
 )
 
 const (
-	bulkStreamDownload uint32 = 1
-	bulkStreamUpload   uint32 = 2
-	bulkStreamTerminal uint32 = 3
-	bulkStreamLogs     uint32 = 4
+	bulkStreamDownload  uint32 = 1
+	bulkStreamUpload    uint32 = 2
+	bulkStreamTerminal  uint32 = 3
+	bulkStreamLogs      uint32 = 4
+	bulkStreamLogFollow uint32 = 5
 )
 
 const (
@@ -54,6 +55,8 @@ func agentErrorCode(err error) string {
 	text := err.Error()
 
 	switch {
+	case strings.Contains(text, "not_supported"):
+		return "not_supported"
 	case strings.Contains(text, "根目录") || strings.Contains(text, "路径不在"):
 		return "path_not_allowed"
 	case strings.Contains(text, "路径"):

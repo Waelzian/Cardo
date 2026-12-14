@@ -1,4 +1,4 @@
-import { queryString, request, requestText } from "@/shared/api/http";
+import { ApiError, queryString, request, requestText } from "@/shared/api/http";
 import type {
   Changeset,
   CloneResult,
@@ -247,6 +247,19 @@ export const deploymentsApi = {
       `/api/gateway/deployments${queryString({ ...query })}`,
     ),
   get: (id: string) => request<DeploymentDetail>(`/api/gateway/deployments/${id}`),
+  /** 按应用商店部署查找自动注册的网关；未注册时返回 null。 */
+  bySourceApp: async (appDeploymentId: string): Promise<DeploymentSummary | null> => {
+    try {
+      return await request<DeploymentSummary>(
+        `/api/gateway/deployments/by-source-app/${encodeURIComponent(appDeploymentId)}`,
+      );
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        return null;
+      }
+      throw error;
+    }
+  },
   create: (payload: DeploymentCreatePayload) =>
     request<DeploymentSummary>("/api/gateway/deployments", {
       method: "POST",

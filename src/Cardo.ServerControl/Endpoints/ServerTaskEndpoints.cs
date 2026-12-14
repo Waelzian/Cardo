@@ -32,6 +32,9 @@ public static class ServerTaskEndpoints
         tasks.MapPost("/{id:guid}/reject", RejectAsync)
             .RequireAuthorization(Approve)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+        tasks.MapPost("/{id:guid}/retry-failed", RetryFailedAsync)
+            .RequireAuthorization(Operate)
+            .RequireRateLimiting(ServerRateLimitPolicies.TaskCreate);
     }
 
     private static async Task<IResult> ListAsync(
@@ -77,6 +80,17 @@ public static class ServerTaskEndpoints
         => Results.Ok(await service.RejectAsync(
             id,
             request?.Reason,
+            ActorContext.From(context),
+            cancellationToken));
+
+    private static async Task<IResult> RetryFailedAsync(
+        Guid id,
+        HttpContext context,
+        ServerTaskRetryService retries,
+        CancellationToken cancellationToken)
+        => Results.Ok(await retries.RetryFailedAsync(
+            id,
+            context.Request.Headers["Idempotency-Key"].ToString(),
             ActorContext.From(context),
             cancellationToken));
 }

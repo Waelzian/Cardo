@@ -82,6 +82,23 @@ public sealed class DeploymentService(
             latestReleaseStatus);
     }
 
+    /// <summary>按来源应用部署查找自动注册的网关；不存在时返回 404。</summary>
+    public async Task<DeploymentSummary> GetBySourceAppAsync(
+        Guid appDeploymentId,
+        CancellationToken cancellationToken)
+    {
+        var deployment = await db.GatewayDeployments
+                             .Include(x => x.HostNode)
+                             .Include(x => x.Credential)
+                             .FirstOrDefaultAsync(
+                                 x => x.SourceAppDeploymentId == appDeploymentId && x.DeletedAt == null,
+                                 cancellationToken)
+                         ?? throw BusinessErrorException.NotFound("网关部署");
+
+        var counts = await GetCountsAsync([deployment.Id], cancellationToken);
+        return ToSummary(db, deployment, counts.GetValueOrDefault(deployment.Id) ?? EmptyCounts);
+    }
+
     /// <summary>新建网关部署；部署是配置与发布的唯一分组单位。</summary>
     public async Task<DeploymentSummary> CreateAsync(
         CreateDeploymentRequest request,
@@ -430,7 +447,8 @@ public sealed class DeploymentService(
                 : null,
             deployment.CreatedAt,
             deployment.UpdatedAt,
-            RowVersion.Read(db, deployment));
+            RowVersion.Read(db, deployment),
+            deployment.SourceAppDeploymentId);
 
     private static (string? RegionLabel, double? Longitude, double? Latitude) NormalizeMapCoordinates(
         string? regionLabel,

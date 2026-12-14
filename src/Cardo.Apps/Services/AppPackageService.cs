@@ -32,7 +32,10 @@ public sealed partial class AppPackageService(
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
-        var query = db.AppPackages.AsNoTracking().Where(x => x.DeletedAt == null);
+        // 自由部署生成的包只在部署详情中出现，不进入商店货架。
+        var query = db.AppPackages
+            .AsNoTracking()
+            .Where(x => x.DeletedAt == null && x.Source != AppPackageSources.Freeform);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim();
@@ -159,6 +162,35 @@ public sealed partial class AppPackageService(
             "app_package",
             id.ToString(),
             JsonSerializer.Serialize(new { source = AppPackageSources.Uploaded }),
+            actor.IpAddress,
+            cancellationToken);
+
+        return await GetAsync(id, cancellationToken);
+    }
+
+    /// <summary>自由部署：登记一个不进入商店货架的包版本，供部署引用。</summary>
+    public async Task<AppPackageDetail> PublishFreeformAsync(
+        string manifest,
+        string? releaseNotes,
+        AppActor actor,
+        CancellationToken cancellationToken)
+    {
+        var id = await PublishCoreAsync(
+            manifest,
+            releaseNotes,
+            AppPackageSources.Freeform,
+            null,
+            actor.Id,
+            actor.Name,
+            cancellationToken);
+
+        await audit.WriteAsync(
+            "app.package.published",
+            actor.Id,
+            actor.Name,
+            "app_package",
+            id.ToString(),
+            JsonSerializer.Serialize(new { source = AppPackageSources.Freeform }),
             actor.IpAddress,
             cancellationToken);
 

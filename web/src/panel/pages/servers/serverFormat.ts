@@ -40,27 +40,38 @@ export function isOnline(server: Server | null | undefined): boolean {
   return status === "online" || status === "degraded";
 }
 
-/** 推荐初始审批动作：停止类动作默认需要双人审批。 */
-export const RECOMMENDED_APPROVALS = ["service.stop", "container.stop"] as const;
+/** 推荐初始审批动作：停止类与信号类动作默认需要双人审批。 */
+export const RECOMMENDED_APPROVALS = ["service.stop", "container.stop", "process.signal"] as const;
 
 /** 与服务端 `ServerActions.All` 保持一致。 */
 export const SERVER_ACTIONS = [
   "service.start",
   "service.stop",
   "service.restart",
+  "service.reload",
+  "service.enable",
+  "service.disable",
   "container.start",
   "container.stop",
   "container.restart",
+  "process.signal",
   "host.sync_inventory",
 ] as const;
+
+/** process.signal 参数；与服务端 AllowedSignals 一致。 */
+export const PROCESS_SIGNALS = ["SIGTERM", "SIGKILL", "SIGHUP", "SIGINT"] as const;
 
 const ACTION_KEYS: Record<string, MessageKey> = {
   "service.start": "servers.action.service.start",
   "service.stop": "servers.action.service.stop",
   "service.restart": "servers.action.service.restart",
+  "service.reload": "servers.action.service.reload",
+  "service.enable": "servers.action.service.enable",
+  "service.disable": "servers.action.service.disable",
   "container.start": "servers.action.container.start",
   "container.stop": "servers.action.container.stop",
   "container.restart": "servers.action.container.restart",
+  "process.signal": "servers.action.process.signal",
   "host.sync_inventory": "servers.action.host.sync_inventory",
 };
 

@@ -130,6 +130,8 @@ public sealed class CardoDbContext(DbContextOptions<CardoDbContext> options) : D
 
     public DbSet<ServerFileTransfer> ServerFileTransfers => Set<ServerFileTransfer>();
 
+    public DbSet<ServerCommandTemplate> ServerCommandTemplates => Set<ServerCommandTemplate>();
+
     public DbSet<AppPackage> AppPackages => Set<AppPackage>();
 
     public DbSet<AppPackageVersion> AppPackageVersions => Set<AppPackageVersion>();

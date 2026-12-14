@@ -29,6 +29,59 @@ internal static class TerminalSocketProtocol
         return false;
     }
 
+    /// <summary>
+    /// 控制帧 ping → 文本 pong 直接回给浏览器，用于 RTT 徽章；
+    /// 不经过代理，避免把心跳写进终端会话。
+    /// </summary>
+    public static async Task<bool> TryPongAsync(
+        WebSocket socket,
+        ReadOnlyMemory<byte> data,
+        CancellationToken cancellationToken)
+    {
+        if (data.Length < 2 || data.Span[0] != ControlFrame)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(Encoding.UTF8.GetString(data.Span[1..]));
+            var root = document.RootElement;
+
+            if (root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("type", out var type)
+                || type.ValueKind != JsonValueKind.String
+                || type.GetString() != "ping")
+            {
+                return false;
+            }
+
+            var at = root.TryGetProperty("at", out var value) && value.TryGetInt64(out var number)
+                ? number
+                : 0;
+
+            if (socket.State != WebSocketState.Open)
+            {
+                return true;
+            }
+
+            var payload = Encoding.UTF8.GetBytes(
+                JsonSerializer.Serialize(new { type = "pong", at }));
+
+            await socket.SendAsync(
+                payload,
+                WebSocketMessageType.Text,
+                true,
+                cancellationToken);
+
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     public static async Task<bool> HandleBinaryAsync(
         ServerAgentSessionHub hub,
         Guid serverId,

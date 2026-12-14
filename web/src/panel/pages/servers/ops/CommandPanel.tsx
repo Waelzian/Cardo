@@ -14,9 +14,11 @@ import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatDateTime } from "@/shared/lib/format";
 import { hasPermission } from "@/shared/lib/permissions";
 import { CommandStatusBadge, TabError } from "../ServerBits";
-import { SERVER_ACTIONS, actionKey } from "../serverFormat";
+import { PROCESS_SIGNALS, SERVER_ACTIONS, actionKey } from "../serverFormat";
 import { useServerCommand } from "../useServerCommand";
 import { CommandDetailDialog } from "./CommandDetailDialog";
+import { TemplateManager } from "./TemplateManager";
+import { TemplatePicker } from "./TemplatePicker";
 
 export function CommandPanel({ server }: { server: Server }) {
   const { t, lang } = useI18n();
@@ -29,8 +31,10 @@ export function CommandPanel({ server }: { server: Server }) {
   const [action, setAction] = useState<string>("service.restart");
   const [target, setTarget] = useState("");
   const [reason, setReason] = useState("");
+  const [signal, setSignal] = useState<string>("SIGTERM");
   const [detailId, setDetailId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ServerCommandSummary | null>(null);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const command = useServerCommand(server.id);
 
   const commands = useQuery({
@@ -69,6 +73,7 @@ export function CommandPanel({ server }: { server: Server }) {
 
   const items = commands.data?.items ?? [];
   const pending = items.filter((item) => item.status === "pending_approval");
+  const needsTarget = action !== "host.sync_inventory";
 
   const columns: ResourceColumn<ServerCommandSummary>[] = [
     { key: "time", label: t("servers.ops.requestedAt"), rowHeader: true,
@@ -102,8 +107,21 @@ export function CommandPanel({ server }: { server: Server }) {
   return (
     <>
       {canOperate ? (
-        <WorkspaceSection title={t("servers.ops.newCommand")}>
+        <WorkspaceSection
+          title={t("servers.ops.newCommand")}
+          actions={(
+            <Button size="small" variant="quiet" onClick={() => setTemplatesOpen(true)}>
+              {t("servers.templates.open")}
+            </Button>
+          )}
+        >
           <div className="f-form-grid">
+            <TemplatePicker
+              onApply={(template) => {
+                setAction(template.action);
+                setTarget(template.defaultTarget ?? "");
+              }}
+            />
             <FormField id="server-command-action" label={t("servers.ops.action")}>
               <Select value={action} onChange={(event) => setAction(event.target.value)}>
                 {SERVER_ACTIONS.map((item) => (
@@ -118,6 +136,15 @@ export function CommandPanel({ server }: { server: Server }) {
                 onChange={(event) => setTarget(event.target.value)}
               />
             </FormField>
+            {action === "process.signal" ? (
+              <FormField id="server-command-signal" label={t("servers.processes.signal")}>
+                <Select value={signal} onChange={(event) => setSignal(event.target.value)}>
+                  {PROCESS_SIGNALS.map((item) => (
+                    <option key={item} value={item}>{item}</option>
+                  ))}
+                </Select>
+              </FormField>
+            ) : null}
             <FormField id="server-command-reason" label={t("servers.ops.reason")} className="f-span-2">
               <Input
                 value={reason}
@@ -129,11 +156,14 @@ export function CommandPanel({ server }: { server: Server }) {
           <Button
             variant="primary"
             busy={command.isPending}
-            disabled={!target.trim() && action !== "host.sync_inventory"}
+            disabled={!target.trim() && needsTarget}
             onClick={() => command.mutate({
               action,
               target: target.trim() || "host",
               reason: reason.trim() || null,
+              parametersJson: action === "process.signal"
+                ? JSON.stringify({ signal })
+                : null,
             }, {
               onSuccess: () => {
                 setTarget("");
@@ -200,6 +230,8 @@ export function CommandPanel({ server }: { server: Server }) {
           onClose={() => setDetailId(null)}
         />
       ) : null}
+
+      {templatesOpen ? <TemplateManager onClose={() => setTemplatesOpen(false)} /> : null}
 
       {pendingDelete ? (
         <ConfirmDialog

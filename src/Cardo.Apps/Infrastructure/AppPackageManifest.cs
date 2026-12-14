@@ -34,6 +34,28 @@ public sealed class AppManifestMetadata
     public bool System { get; set; }
 
     public string? Vendor { get; set; }
+
+    /// <summary>网关应用元数据；存在时部署收敛后自动进入 Gateway Registry。</summary>
+    public AppManifestGateway? Gateway { get; set; }
+}
+
+/// <summary>网关应用如何把运行端口和密钥映射到 Gateway Registry。</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class AppManifestGateway
+{
+    public string AdminPort { get; set; } = "admin";
+
+    public string DataPlanePort { get; set; } = "http";
+
+    public string AdminKeyParameter { get; set; } = "adminKey";
+
+    public string ViewerKeyParameter { get; set; } = "viewerKey";
+
+    public string? RegionLabelParameter { get; set; } = "regionLabel";
+
+    public string? LongitudeParameter { get; set; } = "longitude";
+
+    public string? LatitudeParameter { get; set; } = "latitude";
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -63,6 +85,9 @@ public sealed class AppManifestContainer
 
     public string Image { get; set; } = string.Empty;
 
+    /// <summary>私有仓库凭据；密码通过 secret 参数注入。</summary>
+    public AppManifestRegistry? Registry { get; set; }
+
     public List<string> Command { get; set; } = [];
 
     public List<string> Args { get; set; } = [];
@@ -73,12 +98,40 @@ public sealed class AppManifestContainer
 
     public List<AppManifestVolume> Volumes { get; set; } = [];
 
+    /// <summary>受控宿主目录挂载；路径必须命中节点文件根白名单。</summary>
+    public List<AppManifestBind> Binds { get; set; } = [];
+
     public List<AppManifestFile> Files { get; set; } = [];
 
     public AppManifestResources? Resources { get; set; }
 
+    /// <summary>unless-stopped（默认）/ always / on-failure / no。</summary>
+    public string? RestartPolicy { get; set; }
+
+    /// <summary>bridge（默认）/ host / none / 自定义网络名。</summary>
+    public string? NetworkMode { get; set; }
+
+    /// <summary>除部署网络和 cardo-apps 外，附加到已有网络的网络名。</summary>
+    public List<string> Networks { get; set; } = [];
+
+    /// <summary>写入容器 /etc/hosts 的额外主机，格式 host:address；address 支持参数占位。</summary>
+    public List<string> ExtraHosts { get; set; } = [];
+
+    public long? ShmSizeBytes { get; set; }
+
+    public List<AppManifestUlimit> Ulimits { get; set; } = [];
+
+    public bool ReadOnlyRootfs { get; set; }
+
+    /// <summary>容器启动后执行的命令（失败即回滚）。</summary>
+    public List<string> PostStart { get; set; } = [];
+
+    /// <summary>停止旧容器前执行的命令。</summary>
+    public List<string> PreStop { get; set; } = [];
+
     public AppManifestHealthCheck? HealthCheck { get; set; }
 }
+
 
 /// <summary>
 /// 原生程序组件：制品下载与校验后落盘，由 systemd（Linux）或 Windows Service 守护。
@@ -94,6 +147,9 @@ public sealed class AppManifestProcess
 
     /// <summary>制品 SHA-256（64 位小写十六进制）；提供 artifactUrl 时必填。</summary>
     public string? Sha256 { get; set; }
+
+    /// <summary>多架构制品；存在时优先于 artifactUrl/sha256。</summary>
+    public List<AppManifestArtifact> Artifacts { get; set; } = [];
 
     /// <summary>启动命令；相对路径按工作目录解析。</summary>
     public string Command { get; set; } = string.Empty;
@@ -114,8 +170,58 @@ public sealed class AppManifestProcess
     /// <summary>always / on-failure / never。</summary>
     public string RestartPolicy { get; set; } = "always";
 
+    public bool EnableOnBoot { get; set; } = true;
+
+    /// <summary>优雅停机信号；默认 SIGTERM，只接受 SIG 前缀大写信号名。</summary>
+    public string? KillSignal { get; set; }
+
+    public int TimeoutStopSeconds { get; set; } = 20;
+
+    public int RestartDelaySeconds { get; set; } = 5;
+
+    /// <summary>systemd After= 依赖单元。</summary>
+    public List<string> After { get; set; } = [];
+
+    /// <summary>systemd Requires= 强依赖单元。</summary>
+    public List<string> Requires { get; set; } = [];
+
+    /// <summary>热重载命令；配置变更时可执行。</summary>
+    public string? ExecReload { get; set; }
+
+    /// <summary>CPU 配额，如 150%（对应 CPUQuota=150%）。</summary>
+    public string? CpuQuota { get; set; }
+
+    /// <summary>内存硬上限，如 512M。</summary>
+    public string? MemoryMax { get; set; }
+
+    /// <summary>内存软上限，如 400M。</summary>
+    public string? MemoryHigh { get; set; }
+
+    public int? TasksMax { get; set; }
+
+    public int? LimitNOFILE { get; set; }
+
+    public bool NoNewPrivileges { get; set; }
+
+    /// <summary>systemd ProtectSystem= strict / full / yes；空表示不启用。</summary>
+    public string? ProtectSystem { get; set; }
+
+    /// <summary>ProtectSystem 生效时追加的可写路径。</summary>
+    public List<string> ReadWritePaths { get; set; } = [];
+
+    /// <summary>跨修订保留的持久化目录（相对部署目录）；卸载时保留。</summary>
+    public List<string> DataDirs { get; set; } = [];
+
+    /// <summary>journal（默认）或 file。</summary>
+    public string LogMode { get; set; } = "journal";
+
+    public int LogMaxSizeMB { get; set; } = 50;
+
+    public int LogMaxFiles { get; set; } = 3;
+
     public AppManifestHealthCheck? HealthCheck { get; set; }
 }
+
 
 /// <summary>原生程序的配置文件；path 为工作目录下的相对路径。</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -184,20 +290,6 @@ public sealed class AppManifestResources
     public long? MemoryBytes { get; set; }
 }
 
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed class AppManifestHealthCheck
-{
-    /// <summary>容器内执行的命令；等价于 Docker CMD。</summary>
-    public List<string> Command { get; set; } = [];
-
-    public int IntervalSeconds { get; set; } = 10;
-
-    public int TimeoutSeconds { get; set; } = 3;
-
-    public int Retries { get; set; } = 3;
-
-    public int StartPeriodSeconds { get; set; }
-}
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class AppManifestParameter

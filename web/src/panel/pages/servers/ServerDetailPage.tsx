@@ -20,13 +20,22 @@ import { ServerAppsTab } from "./tabs/ServerAppsTab";
 import { ServerFilesTab } from "./tabs/ServerFilesTab";
 import { ServerInventoryTab } from "./tabs/ServerInventoryTab";
 import { ServerOpsTab } from "./tabs/ServerOpsTab";
+import { ServerProcessesTab } from "./tabs/ServerProcessesTab";
 import { ServerSecurityTab } from "./tabs/ServerSecurityTab";
 import { ServerTelemetryTab } from "./tabs/ServerTelemetryTab";
 import { ServerTerminalTab } from "./tabs/ServerTerminalTab";
 import "../identity/shared/IdentityWorkspace.css";
 import "./ServersWorkspace.css";
 
-type ServerTab = "telemetry" | "apps" | "inventory" | "files" | "terminal" | "ops" | "security";
+type ServerTab =
+  | "telemetry"
+  | "apps"
+  | "inventory"
+  | "processes"
+  | "files"
+  | "terminal"
+  | "ops"
+  | "security";
 
 export function ServerDetailPage() {
   const { t } = useI18n();
@@ -86,6 +95,7 @@ export function ServerDetailPage() {
     { key: "telemetry", label: t("servers.tabs.telemetry") },
     { key: "apps", label: t("servers.tabs.apps") },
     { key: "inventory", label: t("servers.tabs.inventory") },
+    { key: "processes", label: t("servers.tabs.processes") },
     { key: "files", label: t("servers.tabs.files") },
     { key: "terminal", label: t("servers.tabs.terminal") },
     { key: "ops", label: t("servers.tabs.ops") },
@@ -142,6 +152,7 @@ export function ServerDetailPage() {
       {tab === "telemetry" ? <ServerTelemetryTab server={server} /> : null}
       {tab === "apps" ? <ServerAppsTab server={server} /> : null}
       {tab === "inventory" ? <ServerInventoryTab server={server} /> : null}
+      {tab === "processes" ? <ServerProcessesTab server={server} /> : null}
       {tab === "files" ? <ServerFilesTab server={server} /> : null}
       {tab === "terminal" ? <ServerTerminalTab server={server} /> : null}
       {tab === "ops" ? <ServerOpsTab server={server} /> : null}

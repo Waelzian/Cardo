@@ -90,11 +90,16 @@ public sealed class TerminalSessionService(
                 $"服务器并发终端会话已达到上限（{limit}）。");
         }
 
+        var containerId = NormalizeContainerId(request.ContainerId);
+        var containerUser = NormalizeContainerUser(request.User);
+
         var session = new ServerTerminalSession
         {
             Id = Guid.CreateVersion7(),
             ServerId = serverId,
             Shell = ResolveShell(request.Shell),
+            ContainerId = containerId,
+            ContainerUser = containerUser,
             Status = ServerTerminalStatuses.Open,
             Cols = Math.Clamp(request.Cols ?? 120, 20, 500),
             Rows = Math.Clamp(request.Rows ?? 32, 5, 200),
@@ -115,7 +120,15 @@ public sealed class TerminalSessionService(
                 actor.Name,
                 "server",
                 serverId.ToString(),
-                JsonSerializer.Serialize(new { session.Id, session.Shell, session.Cols, session.Rows }),
+                JsonSerializer.Serialize(new
+                {
+                    session.Id,
+                    session.Shell,
+                    session.Cols,
+                    session.Rows,
+                    session.ContainerId,
+                    session.ContainerUser,
+                }),
                 actor.IpAddress,
                 cancellationToken);
 
@@ -212,11 +225,52 @@ public sealed class TerminalSessionService(
         return value.Length is 0 or > 100 ? "auto" : value;
     }
 
+    /// <summary>容器 ID/名称只允许安全字符；空表示宿主终端。</summary>
+    private static string? NormalizeContainerId(string? containerId)
+    {
+        var value = (containerId ?? string.Empty).Trim();
+        if (value.Length == 0)
+        {
+            return null;
+        }
+
+        if (value.Length > 128 || value.Any(x => !(char.IsAsciiLetterOrDigit(x) || x is '-' or '_' or '.' or ':' or '/')))
+        {
+            throw BusinessErrorException.InvalidField(
+                "container_id_invalid",
+                "containerId",
+                "容器标识不合法。");
+        }
+
+        return value;
+    }
+
+    private static string? NormalizeContainerUser(string? user)
+    {
+        var value = (user ?? string.Empty).Trim();
+        if (value.Length == 0)
+        {
+            return null;
+        }
+
+        if (value.Length > 128 || value.Any(x => !(char.IsAsciiLetterOrDigit(x) || x is '-' or '_' or '.')))
+        {
+            throw BusinessErrorException.InvalidField(
+                "container_user_invalid",
+                "user",
+                "容器用户不合法。");
+        }
+
+        return value;
+    }
+
     private static TerminalSessionResponse ToResponse(ServerTerminalSession session)
         => new(
             session.Id,
             session.ServerId,
             session.Shell,
+            session.ContainerId,
+            session.ContainerUser,
             session.Status,
             session.Cols,
             session.Rows,

@@ -47,6 +47,14 @@ public sealed class GatewayDeploymentConfiguration : IEntityTypeConfiguration<Ga
         entity.HasIndex(x => x.DeletedAt);
         entity.HasIndex(x => x.HostNodeId);
 
+        // 一个来源应用部署只能对应一个未删除的网关；软删除后允许重新登记。
+        entity.HasIndex(x => x.SourceAppDeploymentId, "ux_gateway_deployments_source_app_deployment_id")
+            .IsUnique()
+            .HasDatabaseName("ux_gateway_deployments_source_app_deployment_id")
+            .HasFilter("deleted_at IS NULL AND source_app_deployment_id IS NOT NULL");
+        entity.HasIndex(x => x.SourceAppDeploymentId, "ix_gateway_deployments_source_app_deployment_id")
+            .HasDatabaseName("ix_gateway_deployments_source_app_deployment_id");
+
         entity.HasOne(x => x.HostNode)
             .WithMany()
             .HasForeignKey(x => x.HostNodeId)

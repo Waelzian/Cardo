@@ -134,9 +134,17 @@ func controlService(ctx context.Context, action, name string) (string, error) {
 		}
 		return "restarted", nil
 
+	case "reload", "enable", "disable":
+		return "", fmt.Errorf("not_supported: Windows 不支持 %s 动作", action)
+
 	default:
 		return "", fmt.Errorf("不支持的服务动作: %s", action)
 	}
+}
+
+// serviceDetail 的 systemd 语义在 Windows 上没有对应物，明确返回 not_supported。
+func serviceDetail(context.Context, string) (*serviceDetailEntry, error) {
+	return nil, fmt.Errorf("not_supported: Windows 不支持 systemd 服务详情")
 }
 
 func waitState(ctx context.Context, service *mgr.Service, target svc.State, label string) (string, error) {

@@ -2,6 +2,7 @@ using System;
 using System.Net.Http;
 using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Endpoints;
+using Cardo.ServerControl.Infrastructure;
 using Cardo.ServerControl.Security;
 using Cardo.ServerControl.Services;
 using Cardo.ServerControl.Stores;
@@ -53,6 +54,7 @@ public static class ServerControlModule
         services.AddScoped<ServerInventoryService>();
         services.AddScoped<ServerCommandService>();
         services.AddScoped<ServerTaskService>();
+        services.AddScoped<ServerTaskRetryService>();
         services.AddScoped<AlertRuleService>();
         services.AddScoped<AlertEventStore>();
         services.AddScoped<AlertNotificationService>();
@@ -69,8 +71,15 @@ public static class ServerControlModule
         services.AddScoped<ServerCommandDispatcher>();
         services.AddScoped<ServerContainerLogService>();
         services.AddScoped<ServerFileService>();
+        services.AddScoped<ServerFileExtendedService>();
         services.AddScoped<ServerFileUploadService>();
         services.AddScoped<ServerFileEditService>();
+        services.AddScoped<ServerHostInspectionService>();
+        services.AddScoped<ServerLogStreamService>();
+        services.AddScoped<ServerCronService>();
+        services.AddScoped<ServerContainerWorkspaceService>();
+        services.AddScoped<ServerContainerAuditFilter>();
+        services.AddScoped<ServerCommandTemplateService>();
         services.AddScoped<AgentReleaseService>();
         services.AddScoped<AgentUpdateKeyService>();
         services.AddScoped<AgentUpdateTokenService>();
@@ -111,7 +120,11 @@ public static class ServerControlModule
         app.MapAlertEndpoints();
         app.MapAgentUpdateEndpoints();
         app.MapServerFileEndpoints();
+        app.MapServerFileBatchEndpoints();
         app.MapServerTerminalEndpoints();
+        app.MapServerHostEndpoints();
+        app.MapServerContainerEndpoints();
+        app.MapServerTemplateEndpoints();
         return app;
     }
 }

@@ -2,6 +2,7 @@ using Cardo.Apps.Endpoints;
 using Cardo.Apps.Infrastructure;
 using Cardo.Apps.Services;
 using Cardo.ServerControl.Contracts;
+using Cardo.Shared;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -35,7 +36,9 @@ public static class AppModule
         services.AddScoped<AppDeploymentDispatcher>();
         services.AddScoped<AppDeploymentResultService>();
         services.AddScoped<AppDeploymentService>();
+        services.AddScoped<FreeformDeploymentService>();
         services.AddScoped<AppDeploymentOperationsService>();
+        services.AddScoped<IAppGatewayDeploymentSource, AppGatewayDeploymentSource>();
         services.AddScoped<IAppDeploymentBridge, AppDeploymentBridge>();
         services.AddScoped<INodeDeletionGuard, AppNodeDeletionGuard>();
 
@@ -48,6 +51,7 @@ public static class AppModule
         app.MapAppPackageEndpoints();
         app.MapAppArtifactEndpoints();
         app.MapAppDeploymentEndpoints();
+        app.MapAppFreeformEndpoints();
         return app;
     }
 }

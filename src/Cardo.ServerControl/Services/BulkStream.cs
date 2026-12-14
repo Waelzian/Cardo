@@ -13,6 +13,9 @@ public static class BulkStreamTypes
     public const uint Upload = 2;
     public const uint Terminal = 3;
     public const uint ContainerLogs = 4;
+
+    /// <summary>跟随型日志（journalctl -f / tail -F / logs -f）。</summary>
+    public const uint LogFollow = 5;
 }
 
 public enum BulkEventKind

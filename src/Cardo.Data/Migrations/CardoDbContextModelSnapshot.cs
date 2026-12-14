@@ -896,7 +896,7 @@ namespace Cardo.Data.Migrations
 
                     b.ToTable("packages", "app", t =>
                         {
-                            t.HasCheckConstraint("ck_app_packages_source", "source IN ('builtin', 'uploaded')");
+                            t.HasCheckConstraint("ck_app_packages_source", "source IN ('builtin', 'uploaded', 'freeform')");
                         });
                 });
 
@@ -2532,6 +2532,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("sort_order");
 
+                    b.Property<Guid?>("SourceAppDeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_app_deployment_id");
+
                     b.Property<string>("StreamProbeError")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
@@ -2584,6 +2588,14 @@ namespace Cardo.Data.Migrations
 
                     b.HasIndex("SortOrder")
                         .HasDatabaseName("ix_gateway_deployments_sort_order");
+
+                    b.HasIndex(new[] { "SourceAppDeploymentId" }, "ix_gateway_deployments_source_app_deployment_id")
+                        .HasDatabaseName("ix_gateway_deployments_source_app_deployment_id");
+
+                    b.HasIndex(new[] { "SourceAppDeploymentId" }, "ux_gateway_deployments_source_app_deployment_id")
+                        .IsUnique()
+                        .HasDatabaseName("ux_gateway_deployments_source_app_deployment_id")
+                        .HasFilter("deleted_at IS NULL AND source_app_deployment_id IS NOT NULL");
 
                     b.ToTable("gateway_deployments", "control", t =>
                         {
@@ -3822,6 +3834,16 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("text[]")
                         .HasColumnName("snis");
 
+                    b.Property<string>("SourceId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("source_id");
+
+                    b.Property<string>("SourceType")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("source_type");
+
                     b.Property<bool>("TlsPassthrough")
                         .HasColumnType("boolean")
                         .HasColumnName("tls_passthrough");
@@ -3862,6 +3884,9 @@ namespace Cardo.Data.Migrations
 
                     b.HasIndex("DeploymentId", "Enabled")
                         .HasDatabaseName("ix_routes_deployment_id_enabled");
+
+                    b.HasIndex("SourceType", "SourceId")
+                        .HasDatabaseName("ix_gateway_routes_source");
 
                     b.ToTable("routes", "gateway", t =>
                         {
@@ -4772,6 +4797,11 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("output");
 
+                    b.Property<string>("ParametersJson")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("parameters_json");
+
                     b.Property<string>("Reason")
                         .HasColumnType("text")
                         .HasColumnName("reason");
@@ -4845,6 +4875,71 @@ namespace Cardo.Data.Migrations
                         {
                             t.HasCheckConstraint("ck_server_commands_status", "status IN ('pending_approval', 'queued', 'running', 'succeeded', 'failed', 'rejected')");
                         });
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.ServerCommandTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("action");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("category");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedByName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("created_by_name");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("DefaultTarget")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("default_target");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_server_command_templates");
+
+                    b.HasIndex("Category")
+                        .HasDatabaseName("ix_server_command_templates_category");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_server_command_templates_name");
+
+                    b.ToTable("server_command_templates", "server");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.ServerEnrollmentToken", b =>
@@ -5174,6 +5269,16 @@ namespace Cardo.Data.Migrations
                     b.Property<int>("Cols")
                         .HasColumnType("integer")
                         .HasColumnName("cols");
+
+                    b.Property<string>("ContainerId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("container_id");
+
+                    b.Property<string>("ContainerUser")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("container_user");
 
                     b.Property<DateTimeOffset?>("EndedAt")
                         .HasColumnType("timestamp with time zone")

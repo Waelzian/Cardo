@@ -18,17 +18,44 @@ type deploymentMeta struct {
 }
 
 type processMeta struct {
-	Name          string       `json:"name"`
-	Alias         string       `json:"alias"`
-	Unit          string       `json:"unit"`
-	Exe           string       `json:"exe"`
-	Args          []string     `json:"args"`
-	WorkingDir    string       `json:"workingDir"`
-	User          string       `json:"user"`
-	EnvFile       string       `json:"envFile"`
-	LogDir        string       `json:"logDir"`
-	RestartPolicy string       `json:"restartPolicy"`
-	HealthCheck   *HealthCheck `json:"healthCheck"`
+	Name    string   `json:"name"`
+	Alias   string   `json:"alias"`
+	Unit    string   `json:"unit"`
+	Exe     string   `json:"exe"`
+	RelExe  string   `json:"relExe,omitempty"`
+	Args    []string `json:"args"`
+	WorkDir string   `json:"workingDir"`
+	User    string   `json:"user"`
+
+	// BinRoot 是组件制品根目录（<data>/<deployment>/bin/<alias>）；
+	// CurrentLink 指向当前生效的制品目录，回滚只切换软链。
+	BinRoot     string   `json:"binRoot"`
+	CurrentLink string   `json:"currentLink"`
+	DataDirs    []string `json:"dataDirs"`
+
+	EnvFile         string       `json:"envFile"`
+	LogDir          string       `json:"logDir"`
+	LogMode         string       `json:"logMode"`
+	LogFile         string       `json:"logFile,omitempty"`
+	LogMaxSizeMB    int          `json:"logMaxSizeMB"`
+	LogMaxFiles     int          `json:"logMaxFiles"`
+	RestartPolicy   string       `json:"restartPolicy"`
+	EnableOnBoot    bool         `json:"enableOnBoot"`
+	KillSignal      string       `json:"killSignal,omitempty"`
+	TimeoutStopSec  int          `json:"timeoutStopSec"`
+	RestartDelaySec int          `json:"restartDelaySec"`
+	After           []string     `json:"after"`
+	Requires        []string     `json:"requires"`
+	ExecReload      string       `json:"execReload,omitempty"`
+	CPUQuota        string       `json:"cpuQuota,omitempty"`
+	MemoryMax       string       `json:"memoryMax,omitempty"`
+	MemoryHigh      string       `json:"memoryHigh,omitempty"`
+	TasksMax        *int         `json:"tasksMax,omitempty"`
+	LimitNOFILE     *int         `json:"limitNOFILE,omitempty"`
+	NoNewPrivileges bool         `json:"noNewPrivileges"`
+	ProtectSystem   string       `json:"protectSystem,omitempty"`
+	ReadWritePaths  []string     `json:"readWritePaths"`
+	HealthCheck     *HealthCheck `json:"healthCheck"`
 }
 
 func metaFile(dataRoot, deploymentID string) string {

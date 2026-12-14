@@ -1,11 +1,19 @@
 namespace Cardo.ServerControl.Contracts;
 
-public sealed record CreateTerminalSessionRequest(string? Shell, int? Cols, int? Rows);
+/// <summary>终端会话创建参数；ContainerId 非空表示在容器内执行终端。</summary>
+public sealed record CreateTerminalSessionRequest(
+    string? Shell,
+    int? Cols,
+    int? Rows,
+    string? ContainerId = null,
+    string? User = null);
 
 public sealed record TerminalSessionResponse(
     Guid Id,
     Guid ServerId,
     string Shell,
+    string? ContainerId,
+    string? ContainerUser,
     string Status,
     int Cols,
     int Rows,

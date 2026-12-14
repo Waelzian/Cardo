@@ -210,6 +210,20 @@ internal static class ServerTaskTargeting
     public static string NormalizeTarget(string action, string? target)
     {
         var value = (target ?? string.Empty).Trim();
+
+        if (string.Equals(action, ServerActions.ProcessSignal, StringComparison.Ordinal))
+        {
+            if (!int.TryParse(value, out var pid) || pid <= 1)
+            {
+                throw BusinessErrorException.InvalidField(
+                    "command_target_invalid",
+                    "target",
+                    "进程信号的目标必须是大于 1 的 PID。");
+            }
+
+            return pid.ToString();
+        }
+
         return string.Equals(action, ServerActions.SyncInventory, StringComparison.Ordinal)
                && value.Length == 0
             ? "host"

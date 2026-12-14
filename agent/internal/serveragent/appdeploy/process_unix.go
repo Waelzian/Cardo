@@ -17,7 +17,7 @@ import (
 
 const systemdUnitDir = "/etc/systemd/system"
 
-// installUnit 写入 systemd unit 并 reload；启用失败不阻断，由 Restart 策略保证进程存活。
+// installUnit 写入 systemd unit 并 reload；开机自启由 EnableOnBoot 决定。
 func installUnit(ctx context.Context, item processMeta) error {
 	unit := item.Unit + ".service"
 	path := filepath.Join(systemdUnitDir, unit)
@@ -36,7 +36,11 @@ func installUnit(ctx context.Context, item processMeta) error {
 		return fmt.Errorf("systemd daemon-reload 失败: %w", err)
 	}
 
-	_, _, _ = conn.EnableUnitFilesContext(ctx, []string{unit}, false, true)
+	if item.EnableOnBoot {
+		_, _, _ = conn.EnableUnitFilesContext(ctx, []string{unit}, false, true)
+	} else {
+		_, _ = conn.DisableUnitFilesContext(ctx, []string{unit}, false)
+	}
 	return nil
 }
 
@@ -131,9 +135,14 @@ func unitStatus(ctx context.Context, unit string) (bool, int64, error) {
 	return running, startedAt, nil
 }
 
+// openUnitLogs 优先读取文件日志；journal 模式回落到 journalctl 最后 N 行。
 func openUnitLogs(ctx context.Context, item processMeta, tail int) (io.ReadCloser, error) {
 	if tail < 1 {
 		tail = 200
+	}
+
+	if item.LogMode == "file" && item.LogFile != "" {
+		return tailFile(ctx, item.LogFile, tail)
 	}
 
 	cmd := exec.CommandContext(
@@ -160,17 +169,50 @@ func openUnitLogs(ctx context.Context, item processMeta, tail int) (io.ReadClose
 	return reader, nil
 }
 
+// tailFile 使用 tail 读取文件末尾；不依赖 Go 侧随机读文件。
+func tailFile(ctx context.Context, path string, tail int) (io.ReadCloser, error) {
+	binary, err := exec.LookPath("tail")
+	if err != nil {
+		return nil, fmt.Errorf("服务器上没有 tail")
+	}
+
+	cmd := exec.CommandContext(ctx, binary, "-n", strconv.Itoa(tail), "--", path)
+	reader, writer := io.Pipe()
+	cmd.Stdout = writer
+	cmd.Stderr = writer
+
+	if err := cmd.Start(); err != nil {
+		_ = writer.Close()
+		return nil, fmt.Errorf("读取应用日志失败: %w", err)
+	}
+
+	go func() {
+		_ = writer.CloseWithError(cmd.Wait())
+	}()
+
+	return reader, nil
+}
+
 func buildUnitFile(item processMeta) string {
 	var builder strings.Builder
 
 	builder.WriteString("[Unit]\n")
 	fmt.Fprintf(&builder, "Description=Cardo app %s\n", item.Name)
-	builder.WriteString("After=network-online.target\n")
-	builder.WriteString("Wants=network-online.target\n\n")
+	builder.WriteString("After=network-online.target")
+	for _, unit := range item.After {
+		builder.WriteString(" ")
+		builder.WriteString(unit)
+	}
+	builder.WriteString("\n")
+	builder.WriteString("Wants=network-online.target\n")
+	if len(item.Requires) > 0 {
+		fmt.Fprintf(&builder, "Requires=%s\n", strings.Join(item.Requires, " "))
+	}
+	builder.WriteString("\n")
 
 	builder.WriteString("[Service]\n")
 	builder.WriteString("Type=simple\n")
-	fmt.Fprintf(&builder, "WorkingDirectory=%s\n", quoteUnitValue(item.WorkingDir))
+	fmt.Fprintf(&builder, "WorkingDirectory=%s\n", quoteUnitValue(item.WorkDir))
 
 	var execStart strings.Builder
 	execStart.WriteString(quoteUnitValue(item.Exe))
@@ -179,6 +221,10 @@ func buildUnitFile(item processMeta) string {
 		execStart.WriteString(quoteUnitValue(arg))
 	}
 	fmt.Fprintf(&builder, "ExecStart=%s\n", execStart.String())
+
+	if item.ExecReload != "" {
+		fmt.Fprintf(&builder, "ExecReload=%s\n", quoteUnitValue(item.ExecReload))
+	}
 
 	switch item.RestartPolicy {
 	case "never":
@@ -189,13 +235,54 @@ func buildUnitFile(item processMeta) string {
 		builder.WriteString("Restart=always\n")
 	}
 
-	builder.WriteString("RestartSec=5\n")
+	fmt.Fprintf(&builder, "RestartSec=%d\n", item.RestartDelaySec)
 	builder.WriteString("KillMode=mixed\n")
-	builder.WriteString("TimeoutStopSec=20\n")
+	if item.KillSignal != "" {
+		fmt.Fprintf(&builder, "KillSignal=%s\n", item.KillSignal)
+	}
+	fmt.Fprintf(&builder, "TimeoutStopSec=%d\n", item.TimeoutStopSec)
 	fmt.Fprintf(&builder, "EnvironmentFile=-%s\n", item.EnvFile)
 
 	if item.User != "" {
 		fmt.Fprintf(&builder, "User=%s\n", item.User)
+	}
+
+	if item.CPUQuota != "" {
+		fmt.Fprintf(&builder, "CPUQuota=%s\n", item.CPUQuota)
+	}
+	if item.MemoryMax != "" {
+		fmt.Fprintf(&builder, "MemoryMax=%s\n", item.MemoryMax)
+	}
+	if item.MemoryHigh != "" {
+		fmt.Fprintf(&builder, "MemoryHigh=%s\n", item.MemoryHigh)
+	}
+	if item.TasksMax != nil {
+		fmt.Fprintf(&builder, "TasksMax=%d\n", *item.TasksMax)
+	}
+	if item.LimitNOFILE != nil {
+		fmt.Fprintf(&builder, "LimitNOFILE=%d\n", *item.LimitNOFILE)
+	}
+
+	if item.NoNewPrivileges {
+		builder.WriteString("NoNewPrivileges=true\n")
+	}
+	if item.ProtectSystem != "" {
+		fmt.Fprintf(&builder, "ProtectSystem=%s\n", item.ProtectSystem)
+	}
+	if len(item.ReadWritePaths) > 0 {
+		quoted := make([]string, 0, len(item.ReadWritePaths))
+		for _, path := range item.ReadWritePaths {
+			quoted = append(quoted, quoteUnitValue(path))
+		}
+		fmt.Fprintf(&builder, "ReadWritePaths=%s\n", strings.Join(quoted, " "))
+	}
+
+	if item.LogMode == "file" && item.LogFile != "" {
+		fmt.Fprintf(&builder, "StandardOutput=append:%s\n", item.LogFile)
+		fmt.Fprintf(&builder, "StandardError=append:%s\n", item.LogFile)
+	} else {
+		builder.WriteString("StandardOutput=journal\n")
+		builder.WriteString("StandardError=journal\n")
 	}
 
 	builder.WriteString("\n[Install]\n")

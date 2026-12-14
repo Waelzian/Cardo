@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowUpRight, Plus } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { applicationsApi, clustersApi, errorMessage, routesApi } from "@/panel/api";
 import type { GatewayRoute } from "@/shared/api/types";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
@@ -65,8 +65,12 @@ function RoutesWorkspace({
   const [applicationId, setApplicationId] = useState("all");
   const [kind, setKind] = useState("all");
   const [page, setPage] = useState(1);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [view, setView] = useState<View>({ kind: "list" });
+  const [params] = useSearchParams();
+  const initialRouteId = params.get("routeId");
+  const [selectedId, setSelectedId] = useState<string | null>(initialRouteId);
+  const [view, setView] = useState<View>(
+    initialRouteId ? { kind: "detail", id: initialRouteId } : { kind: "list" },
+  );
   const [confirm, setConfirm] = useState<GatewayRoute | null>(null);
   const pane = useRef<HTMLDivElement>(null);
   const returnTargetId = useRef<string | null>(null);

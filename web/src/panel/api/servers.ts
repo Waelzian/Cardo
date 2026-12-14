@@ -92,6 +92,18 @@ export const serversApi = {
         serverPath(id, `${overwrite ? "/files/overwrite" : "/files/upload"}${queryString({ path })}`),
         file,
       ),
+    uploadWithProgress: (
+      id: string,
+      path: string,
+      file: File,
+      overwrite: boolean,
+      onProgress: (ratio: number) => void,
+    ) =>
+      uploadFileWithProgress(
+        serverPath(id, `${overwrite ? "/files/overwrite" : "/files/upload"}${queryString({ path })}`),
+        file,
+        onProgress,
+      ),
     transfers: (id: string, limit = 100, cursor?: string) =>
       request<{ items: ServerFileTransfer[]; nextCursor: string | null }>(
         serverPath(id, `/transfers${queryString({ limit, cursor })}`),
@@ -112,6 +124,31 @@ export const serversApi = {
       request<ServerFileOpResult>(serverPath(id, "/files/delete"), {
         method: "POST",
         body: JSON.stringify({ path, destination: null, recursive }),
+      }),
+    batchDelete: (id: string, paths: string[], recursive: boolean) =>
+      request<ServerFileOpResult>(serverPath(id, "/files/batch/delete"), {
+        method: "POST",
+        body: JSON.stringify({ paths, recursive }),
+      }),
+    batchMove: (id: string, paths: string[], destination: string) =>
+      request<ServerFileOpResult>(serverPath(id, "/files/batch/move"), {
+        method: "POST",
+        body: JSON.stringify({ paths, destination }),
+      }),
+    chmod: (id: string, paths: string[], mode: number, recursive: boolean) =>
+      request<ServerFileOpResult>(serverPath(id, "/files/chmod"), {
+        method: "POST",
+        body: JSON.stringify({ paths, mode, recursive }),
+      }),
+    compress: (id: string, paths: string[], destination: string, format: string | null) =>
+      request<ServerFileOpResult>(serverPath(id, "/files/compress"), {
+        method: "POST",
+        body: JSON.stringify({ paths, destination, format }),
+      }),
+    extract: (id: string, path: string, destination: string | null, format: string | null) =>
+      request<ServerFileOpResult>(serverPath(id, "/files/extract"), {
+        method: "POST",
+        body: JSON.stringify({ path, destination, format }),
       }),
     readContent: (id: string, path: string) =>
       request<ServerFileContent>(serverPath(id, `/files/content${queryString({ path })}`)),
@@ -136,11 +173,17 @@ export const serversApi = {
     ),
   command: (id: string, commandId: string) =>
     request<ServerCommand>(serverPath(id, `/commands/${commandId}`)),
-  createCommand: (id: string, action: string, target: string, reason: string | null) =>
+  createCommand: (
+    id: string,
+    action: string,
+    target: string,
+    reason: string | null,
+    parametersJson: string | null = null,
+  ) =>
     request<ServerCommand>(serverPath(id, "/commands"), {
       method: "POST",
       headers: { "Idempotency-Key": createIdempotencyKey() },
-      body: JSON.stringify({ action, target, reason }),
+      body: JSON.stringify({ action, target, reason, parametersJson }),
     }),
   approveCommand: (id: string, commandId: string) =>
     request<ServerCommand>(serverPath(id, `/commands/${commandId}/approve`), { method: "POST" }),
@@ -167,6 +210,11 @@ export const serversApi = {
     request<ServerTask>(`/api/servers/tasks/${taskId}/reject`, {
       method: "POST",
       body: JSON.stringify({ reason }),
+    }),
+  retryFailedTask: (taskId: string) =>
+    request<ServerTask>(`/api/servers/tasks/${taskId}/retry-failed`, {
+      method: "POST",
+      headers: { "Idempotency-Key": createIdempotencyKey() },
     }),
 
   alertRules: () => request<AlertRule[]>("/api/servers/alert-rules"),
@@ -221,10 +269,21 @@ export const serversApi = {
     request<{ items: TerminalSession[]; nextCursor: string | null }>(
       serverPath(id, `/terminal-sessions${queryString({ limit, cursor })}`),
     ),
-  createTerminalSession: (id: string, cols: number, rows: number) =>
+  createTerminalSession: (
+    id: string,
+    cols: number,
+    rows: number,
+    container?: { containerId: string; shell?: string; user?: string },
+  ) =>
     request<TerminalTicket>(serverPath(id, "/terminal-sessions"), {
       method: "POST",
-      body: JSON.stringify({ shell: null, cols, rows }),
+      body: JSON.stringify({
+        shell: container?.shell ?? null,
+        cols,
+        rows,
+        containerId: container?.containerId ?? null,
+        user: container?.user ?? null,
+      }),
     }),
   recordingText: (id: string, sessionId: string) =>
     requestText(serverPath(id, `/terminal-sessions/${sessionId}/recording`)),
@@ -278,6 +337,79 @@ async function uploadFile(url: string, file: File): Promise<ServerFileTransfer> 
     const message = parsed.message ?? `上传失败（${response.status}）。`;
     throw new ApiError(response.status, parsed.code, message, parsed.fields);
   }
+}
+
+/** 带进度的上传版本；XHR 是浏览器提供上传进度的唯一通道。 */
+async function uploadFileWithProgress(
+  url: string,
+  file: File,
+  onProgress: (ratio: number) => void,
+): Promise<ServerFileTransfer> {
+  for (let attempt = 0; ; attempt += 1) {
+    const outcome = await sendUploadWithProgress(url, file, onProgress);
+
+    if (outcome.status >= 200 && outcome.status < 300) {
+      return outcome.body as unknown as ServerFileTransfer;
+    }
+
+    if (outcome.status === 403 && attempt === 0) {
+      const parsed = parseErrorBody(outcome.body);
+      const verified = await requestStepUp({
+        error: parsed.code,
+        required: parsed.required ?? undefined,
+        windowSeconds: parsed.windowSeconds ?? undefined,
+      });
+
+      if (verified) {
+        continue;
+      }
+    }
+
+    const parsed = parseErrorBody(outcome.body);
+    throw new ApiError(
+      outcome.status,
+      parsed.code,
+      parsed.message ?? `上传失败（${outcome.status}）。`,
+      parsed.fields,
+    );
+  }
+}
+
+function sendUploadWithProgress(
+  url: string,
+  file: File,
+  onProgress: (ratio: number) => void,
+): Promise<{ status: number; body: Record<string, unknown> | null }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader("X-Requested-With", REQUESTED_WITH);
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress(Math.min(1, event.loaded / event.total));
+      }
+    };
+
+    xhr.onload = () => {
+      let body: Record<string, unknown> | null = null;
+      if (xhr.responseText) {
+        try {
+          body = JSON.parse(xhr.responseText) as Record<string, unknown>;
+        } catch {
+          body = null;
+        }
+      }
+
+      resolve({ status: xhr.status, body });
+    };
+
+    xhr.onerror = () => reject(new ApiError(0, "network_error", "无法连接服务器，请检查网络。"));
+    xhr.onabort = () => reject(new ApiError(0, "cancelled", "上传已取消。"));
+    xhr.send(file);
+  });
 }
 
 async function sendUpload(url: string, file: File): Promise<Response> {

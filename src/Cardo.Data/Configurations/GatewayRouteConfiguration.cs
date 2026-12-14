@@ -26,6 +26,8 @@ public sealed class GatewayRouteConfiguration : IEntityTypeConfiguration<Gateway
         entity.Property(x => x.Name).HasMaxLength(100).IsRequired();
         entity.Property(x => x.Description).HasMaxLength(500);
         entity.Property(x => x.Protection).HasMaxLength(16).IsRequired();
+        entity.Property(x => x.SourceType).HasMaxLength(32);
+        entity.Property(x => x.SourceId).HasMaxLength(64);
         entity.Property(x => x.Hosts).HasColumnType("text[]");
         entity.Property(x => x.Paths).HasColumnType("jsonb").IsRequired();
         entity.Property(x => x.Vars).HasColumnType("jsonb").IsRequired();
@@ -42,6 +44,8 @@ public sealed class GatewayRouteConfiguration : IEntityTypeConfiguration<Gateway
         entity.HasIndex(x => new { x.ApplicationId, x.Name }).IsUnique();
         entity.HasIndex(x => new { x.DeploymentId, x.Enabled });
         entity.HasIndex(x => x.UpstreamClusterId);
+        entity.HasIndex(x => new { x.SourceType, x.SourceId })
+            .HasDatabaseName("ix_gateway_routes_source");
 
         entity.HasOne(x => x.Deployment)
             .WithMany()

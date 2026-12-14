@@ -135,6 +135,14 @@ public sealed partial class AppPackageValidator
                 yield return file.Content;
             }
 
+            foreach (var extraHost in container.ExtraHosts)
+            {
+                if (extraHost is not null)
+                {
+                    yield return extraHost;
+                }
+            }
+
             if (container.HealthCheck is { } health)
             {
                 foreach (var value in health.Command)

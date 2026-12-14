@@ -9,8 +9,19 @@ export function useServerCommand(serverId: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (input: { action: string; target: string; reason?: string | null }) =>
-      serversApi.createCommand(serverId, input.action, input.target, input.reason ?? null),
+    mutationFn: (input: {
+      action: string;
+      target: string;
+      reason?: string | null;
+      parametersJson?: string | null;
+    }) =>
+      serversApi.createCommand(
+        serverId,
+        input.action,
+        input.target,
+        input.reason ?? null,
+        input.parametersJson ?? null,
+      ),
     onSuccess: (command) => {
       notify("success", t(
         command.status === "pending_approval"

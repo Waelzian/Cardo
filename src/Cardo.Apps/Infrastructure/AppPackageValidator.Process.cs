@@ -8,6 +8,15 @@ public sealed partial class AppPackageValidator
     [GeneratedRegex("^[a-f0-9]{64}$", RegexOptions.CultureInvariant)]
     private static partial Regex Sha256Regex();
 
+    [GeneratedRegex("^SIG[A-Z0-9]{1,16}$", RegexOptions.CultureInvariant)]
+    private static partial Regex SignalRegex();
+
+    [GeneratedRegex(@"^\d{1,3}%$", RegexOptions.CultureInvariant)]
+    private static partial Regex CpuQuotaRegex();
+
+    [GeneratedRegex(@"^\d{1,6}[KMGT]?$", RegexOptions.CultureInvariant)]
+    private static partial Regex MemoryRegex();
+
     private void ValidateProcesses(
         AppPackageManifest manifest,
         AppStoreOptions limits,
@@ -44,7 +53,9 @@ public sealed partial class AppPackageValidator
             {
                 Add(errors, $"{prefix}.command", "启动命令不能超过 2000 字符。");
             }
-            else if (string.IsNullOrWhiteSpace(process.Command) && string.IsNullOrWhiteSpace(process.ArtifactUrl))
+            else if (string.IsNullOrWhiteSpace(process.Command)
+                     && string.IsNullOrWhiteSpace(process.ArtifactUrl)
+                     && process.Artifacts.Count == 0)
             {
                 Add(errors, $"{prefix}.command", "必须填写启动命令，或提供可下载的制品。");
             }
@@ -69,6 +80,7 @@ public sealed partial class AppPackageValidator
                 Add(errors, $"{prefix}.restartPolicy", "重启策略只能是 always / on-failure / never。");
             }
 
+            ValidateSystemdOptions(process, prefix, errors);
             ValidateProcessEnv(process.Env, prefix, errors);
             ValidateProcessPorts(process.Ports, prefix, errors);
             fileTotal += ValidateProcessFiles(process, prefix, limits, errors);
@@ -78,38 +90,6 @@ public sealed partial class AppPackageValidator
         if (fileTotal > limits.MaxTotalFileBytes)
         {
             Add(errors, "spec.processes.files", $"全部文件总量不能超过 {limits.MaxTotalFileBytes} 字节。");
-        }
-    }
-
-    private static void ValidateArtifact(
-        AppManifestProcess process,
-        string prefix,
-        Dictionary<string, string[]> errors)
-    {
-        if (string.IsNullOrWhiteSpace(process.ArtifactUrl))
-        {
-            if (process.Sha256 is not null)
-            {
-                Add(errors, $"{prefix}.artifactUrl", "提供 sha256 时必须同时提供 artifactUrl。");
-            }
-
-            return;
-        }
-
-        if (process.ArtifactUrl.Length > 2000)
-        {
-            Add(errors, $"{prefix}.artifactUrl", "制品地址不能超过 2000 字符。");
-        }
-        else if (!process.ArtifactUrl.StartsWith('/')
-                 && !process.ArtifactUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-                 && !process.ArtifactUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
-        {
-            Add(errors, $"{prefix}.artifactUrl", "制品地址必须是 / 开头的控制面路径或 http(s) URL。");
-        }
-
-        if (process.Sha256 is null || !Sha256Regex().IsMatch(process.Sha256))
-        {
-            Add(errors, $"{prefix}.sha256", "制品必须提供 64 位小写十六进制 SHA-256。");
         }
     }
 
@@ -224,9 +204,38 @@ public sealed partial class AppPackageValidator
             return;
         }
 
-        if (health.Command.Count == 0)
+        var type = string.IsNullOrWhiteSpace(health.Type) ? "command" : health.Type;
+        switch (type)
         {
-            Add(errors, $"{prefix}.healthCheck.command", "健康检查命令不能为空。");
+            case "command":
+                if (health.Command.Count == 0)
+                {
+                    Add(errors, $"{prefix}.healthCheck.command", "健康检查命令不能为空。");
+                }
+
+                break;
+
+            case "http":
+                if (string.IsNullOrWhiteSpace(health.Url)
+                    || (!health.Url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                        && !health.Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
+                {
+                    Add(errors, $"{prefix}.healthCheck.url", "http 探针必须提供 http(s) 地址。");
+                }
+
+                break;
+
+            case "tcp":
+                if (health.Port is null or < 1 or > 65535)
+                {
+                    Add(errors, $"{prefix}.healthCheck.port", "tcp 探针端口必须在 1-65535。");
+                }
+
+                break;
+
+            default:
+                Add(errors, $"{prefix}.healthCheck.type", "健康检查类型只能是 command / http / tcp。");
+                break;
         }
 
         if (health.IntervalSeconds is < 1 or > 3600

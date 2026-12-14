@@ -47,7 +47,8 @@ public sealed record DeploymentSummary(
     CredentialSummary? Credential,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    string? Version);
+    string? Version,
+    Guid? SourceAppDeploymentId);
 
 public sealed record DeploymentDetail(
     DeploymentSummary Summary,

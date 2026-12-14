@@ -56,7 +56,7 @@ func (r *Runner) ensureDockerExecutor(ctx context.Context) (*appdeploy.Executor,
 		return nil, err
 	}
 
-	return appdeploy.New(client, r.cfg.AppDataRoot, r.artifactSource()), nil
+	return appdeploy.New(client, r.cfg.AppDataRoot, r.artifactSource(), r.cfg.FilesRoots), nil
 }
 
 // ensureExecutor 返回通用执行器：进程运行时不需要 Docker，容器操作缺少 Docker 时由执行器报错。
@@ -68,7 +68,7 @@ func (r *Runner) ensureExecutor(ctx context.Context) *appdeploy.Executor {
 		}
 	}
 
-	return appdeploy.New(docker, r.cfg.AppDataRoot, r.artifactSource())
+	return appdeploy.New(docker, r.cfg.AppDataRoot, r.artifactSource(), r.cfg.FilesRoots)
 }
 
 // artifactSource 惰性构建制品下载客户端；失败时返回 nil，由执行器给出明确错误。

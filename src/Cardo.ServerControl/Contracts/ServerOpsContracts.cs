@@ -116,7 +116,11 @@ public sealed record ServerInventoryResponse(
 /// <summary>手动刷新只返回请求 ID，结果由代理随后上报并通过库存接口读取。</summary>
 public sealed record ServerInventoryRefreshResponse(string RequestId);
 
-public sealed record CreateServerCommandRequest(string Action, string Target, string? Reason);
+public sealed record CreateServerCommandRequest(
+    string Action,
+    string Target,
+    string? Reason,
+    string? ParametersJson = null);
 
 public sealed record ServerCommandDecisionRequest(string? Reason);
 
@@ -157,7 +161,8 @@ public sealed record ServerCommandResponse(
     int? ExitCode,
     string? Output,
     string? Error,
-    string? Reason);
+    string? Reason,
+    string? ParametersJson);
 
 public sealed record ServerCommandListResponse(
     IReadOnlyList<ServerCommandSummaryResponse> Items,

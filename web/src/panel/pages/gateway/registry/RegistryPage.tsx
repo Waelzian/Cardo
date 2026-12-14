@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { deploymentsApi, driftApi, errorMessage, registryApi } from "@/panel/api";
 import type { DriftCheck, GatewayRegistryEntry } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
@@ -40,6 +41,9 @@ export function RegistryPage() {
   const pane = useRef<HTMLDivElement>(null);
   const listScroll = useRef(0);
   const moveFocus = useRef(false);
+  const handledDep = useRef<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const depParam = params.get("dep");
   const debounced = useDebouncedValue(search.trim(), 250);
   const canWrite = hasPermission(user, "gateway.write");
   const canPublish = hasPermission(user, "gateway.publish");
@@ -116,6 +120,22 @@ export function RegistryPage() {
     onError: (err) => notify("error", errorMessage(err)),
   });
 
+  // Deep link from an app deployment (?dep=<gatewayDeploymentId>): match the entry
+  // once the list loads, then drop the query so the internal view stays in charge.
+  useEffect(() => {
+    if (!depParam || handledDep.current === depParam) return;
+    if (!list.data && !list.isError) return;
+    handledDep.current = depParam;
+    const match = list.data?.items.find((item) => item.id === depParam);
+    if (match) {
+      setCheckResult(null);
+      setView({ kind: "detail", id: match.id });
+    }
+    const next = new URLSearchParams(params);
+    next.delete("dep");
+    setParams(next, { replace: true });
+  }, [depParam, list.data, list.isError, params, setParams]);
+
   useLayoutEffect(() => {
     if (!moveFocus.current || !pane.current) return;
     moveFocus.current = false;
@@ -140,6 +160,8 @@ export function RegistryPage() {
 
   const rows = list.data?.items ?? [];
   const selected = detail.data ?? null;
+  const waitingForDep =
+    Boolean(depParam) && view.kind === "list" && handledDep.current !== depParam;
 
   return (
     <div className="workspace-page" ref={pane} tabIndex={-1}>
@@ -168,6 +190,8 @@ export function RegistryPage() {
             canPublish={canPublish}
           />
         ) : <DetailSkeleton label={t("common.loading")} />
+      ) : waitingForDep ? (
+        <DetailSkeleton label={t("common.loading")} />
       ) : (
         <RegistryListView
           summary={summary.data ?? { total: 0, managed: 0, external: 0, healthy: 0, attention: 0 }}

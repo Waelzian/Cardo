@@ -52,6 +52,7 @@ public sealed class AgentBulkConnection(Guid serverId, int outboundCapacity)
             BulkStreamTypes.Upload => _uploads,
             BulkStreamTypes.Terminal => _terminals,
             BulkStreamTypes.ContainerLogs => _logs,
+            BulkStreamTypes.LogFollow => _logs,
             _ => throw new BusinessErrorException(400, "invalid_stream_type", "未知的数据流类型。"),
         };
 

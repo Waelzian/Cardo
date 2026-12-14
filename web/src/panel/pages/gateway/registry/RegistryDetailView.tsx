@@ -1,4 +1,5 @@
 import { ArrowLeft } from "lucide-react";
+import { Link } from "react-router-dom";
 import type { DriftCheck, GatewayRegistryEntry } from "@/shared/api/types";
 import { WorkspaceFooter, WorkspaceHeading, WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
@@ -111,6 +112,19 @@ export function RegistryDetailView({
             <dt>{t("gateway.environments.hostNode")}</dt>
             <dd>{entry.hostNodeName ?? t("gateway.environments.hostNodeNone")}</dd>
           </div>
+          {entry.sourceAppDeploymentId ? (
+            <div>
+              <dt>{t("gateway.registry.detail.sourceApp")}</dt>
+              <dd>
+                <Link
+                  className="workspace-record-link"
+                  to={`/nodes/deployments/${entry.sourceAppDeploymentId}`}
+                >
+                  {t("gateway.registry.detail.sourceAppOpen")}
+                </Link>
+              </dd>
+            </div>
+          ) : null}
           <div><dt>{t("gateway.environments.table.adminUrl")}</dt><dd className="mono">{entry.adminUrl}</dd></div>
           <div><dt>{t("gateway.environments.dataPlaneUrl")}</dt><dd className="mono">{entry.dataPlaneUrl ?? "—"}</dd></div>
           <div><dt>{t("gateway.security.identityMode")}</dt><dd>{t(`gateway.security.mode.${entry.identityMode}`)}</dd></div>

@@ -19,6 +19,8 @@ public static class DeploymentEndpoints
     {
         var deployments = app.MapGroup("/api/gateway/deployments");
         deployments.MapGet("", ListAsync).RequireAuthorization(Read);
+        deployments.MapGet("/by-source-app/{appDeploymentId:guid}", GetBySourceAppAsync)
+            .RequireAuthorization(Read);
         deployments.MapPost("", CreateAsync).RequireAuthorization(Write);
         deployments.MapGet("/{id:guid}", GetAsync).RequireAuthorization(Read);
         deployments.MapPut("/{id:guid}", UpdateAsync).RequireAuthorization(Write);
@@ -54,6 +56,12 @@ public static class DeploymentEndpoints
         DeploymentService deployments,
         CancellationToken cancellationToken)
         => Results.Ok(await deployments.GetAsync(id, cancellationToken));
+
+    private static async Task<IResult> GetBySourceAppAsync(
+        Guid appDeploymentId,
+        DeploymentService deployments,
+        CancellationToken cancellationToken)
+        => Results.Ok(await deployments.GetBySourceAppAsync(appDeploymentId, cancellationToken));
 
     private static async Task<IResult> CreateAsync(
         CreateDeploymentRequest request,

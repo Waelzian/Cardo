@@ -4,8 +4,10 @@ using Cardo.Apps.Infrastructure;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Platform;
+using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Cardo.Apps.Services;
 
@@ -13,7 +15,9 @@ namespace Cardo.Apps.Services;
 public sealed class AppDeploymentResultService(
     CardoDbContext db,
     AuditEventWriter audit,
-    IClock clock)
+    IClock clock,
+    IEnumerable<IAppDeploymentLifecycleObserver> lifecycleObservers,
+    ILogger<AppDeploymentResultService> logger)
 {
     public async Task HandleAsync(
         Guid serverId,
@@ -89,6 +93,8 @@ public sealed class AppDeploymentResultService(
 
         deployment.UpdatedAt = now;
         await db.SaveChangesAsync(cancellationToken);
+
+        await NotifyLifecycleObserversAsync(deployment.Id, cancellationToken);
 
         await audit.WriteAsync(
             result.Success ? "app.deployment.applied" : "app.deployment.failed",
@@ -196,6 +202,28 @@ public sealed class AppDeploymentResultService(
 
         var trimmed = value.Trim();
         return trimmed.Length <= max ? trimmed : trimmed[..max];
+    }
+
+    /// <summary>通知部署状态观察者；失败只记录，不影响应用操作结果。</summary>
+    private async Task NotifyLifecycleObserversAsync(
+        Guid appDeploymentId,
+        CancellationToken cancellationToken)
+    {
+        foreach (var observer in lifecycleObservers)
+        {
+            try
+            {
+                await observer.OnDeploymentChangedAsync(appDeploymentId, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(
+                    ex,
+                    "应用部署 {DeploymentId} 生命周期观察者 {Observer} 执行失败。",
+                    appDeploymentId,
+                    observer.GetType().Name);
+            }
+        }
     }
 }
 

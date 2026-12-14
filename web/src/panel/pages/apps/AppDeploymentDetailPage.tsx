@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Network } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { appsApi, errorMessage } from "@/panel/api";
+import { appsApi, deploymentsApi, errorMessage } from "@/panel/api";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { DetailSkeleton, StatusBadge } from "@/shared/components/ui/Feedback";
@@ -17,8 +17,12 @@ import { DeploymentContainers } from "./DeploymentContainers";
 import { DeploymentOperations } from "./DeploymentOperations";
 import { DeploymentOverview } from "./DeploymentOverview";
 import { DeploymentRevisions } from "./DeploymentRevisions";
-import { ExposeToGatewayDialog } from "./ExposeToGatewayDialog";
+import { DeploymentExposures } from "./DeploymentExposures";
+import { ExposeGatewayDialog } from "./ExposeGatewayDialog";
+import { SaveAsPackageDialog } from "./SaveAsPackageDialog";
 import { useAppLabels } from "./appsFormat";
+import { GatewayStatusBadge } from "../gateway/shared/GatewayBadges";
+import { useGatewayLabels } from "../gateway/shared/gatewayFormat";
 import "../identity/shared/IdentityWorkspace.css";
 import "./AppStoreWorkspace.css";
 
@@ -28,12 +32,14 @@ export function AppDeploymentDetailPage() {
   const { id } = useParams();
   const { t } = useI18n();
   const labels = useAppLabels();
+  const gatewayLabels = useGatewayLabels();
   const { user } = useSession();
   const { notify } = useToast();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("overview");
   const [action, setAction] = useState<DeploymentAction | null>(null);
   const [exposeOpen, setExposeOpen] = useState(false);
+  const [saveOpen, setSaveOpen] = useState(false);
   const [approval, setApproval] = useState<{ kind: "approve" | "reject"; operationId: string } | null>(null);
 
   const detail = useQuery({
@@ -41,6 +47,15 @@ export function AppDeploymentDetailPage() {
     queryFn: () => appsApi.deployments.get(id!),
     enabled: Boolean(id),
     refetchInterval: 10_000,
+  });
+
+  // 应用商店网关应用的自动注册实例；手工注册的网关不返回。
+  const autoGateway = useQuery({
+    queryKey: ["gateway-deployment-by-source-app", id],
+    queryFn: () => deploymentsApi.bySourceApp(id!),
+    enabled: Boolean(id) && hasPermission(user, "gateway.read"),
+    staleTime: 15_000,
+    refetchInterval: 30_000,
   });
 
   const refresh = () => {
@@ -95,6 +110,9 @@ export function AppDeploymentDetailPage() {
   const canApprove = hasPermission(user, "apps.approve");
   const canGateway = hasPermission(user, "gateway.write");
   const hasApplied = summary.appliedRevisionNumber !== null;
+  const gatewayHealth = autoGateway.data
+    ? gatewayLabels.health(autoGateway.data.lastHealthStatus)
+    : null;
 
   return (
     <div className="workspace-page apps-workspace">
@@ -106,6 +124,19 @@ export function AppDeploymentDetailPage() {
         <div>
           <h1>{summary.name}</h1>
           <p>{summary.packageName} <span className="mono">{summary.packageVersion}</span> · {summary.nodeName}</p>
+          {autoGateway.data && gatewayHealth ? (
+            <p className="apps-gateway">
+              <Network size={14} aria-hidden="true" />
+              <Link
+                className="workspace-record-link"
+                to={`/gateway/registry?dep=${autoGateway.data.id}`}
+                title={t("apps.deployments.detail.gatewayOpen")}
+              >
+                {t("apps.deployments.detail.gateway")} · {autoGateway.data.name}
+              </Link>
+              <GatewayStatusBadge status={gatewayHealth.status}>{gatewayHealth.label}</GatewayStatusBadge>
+            </p>
+          ) : null}
         </div>
         <div className="f-workspace-actions apps-heading-status">
           <StatusBadge tone={labels.statusTone(summary.status)}>{labels.status(summary.status)}</StatusBadge>
@@ -120,6 +151,11 @@ export function AppDeploymentDetailPage() {
         {canGateway ? (
           <Button variant="secondary" size="small" onClick={() => setExposeOpen(true)}>
             {t("apps.expose.action")}
+          </Button>
+        ) : null}
+        {canDeploy ? (
+          <Button variant="quiet" size="small" onClick={() => setSaveOpen(true)}>
+            {t("savePackage.action")}
           </Button>
         ) : null}
         {canDeploy && hasApplied && (
@@ -158,11 +194,14 @@ export function AppDeploymentDetailPage() {
 
       <div className="apps-tab-panel" role="tabpanel">
         {tab === "overview" && (
-          <DeploymentOverview
-            detail={detail.data}
-            canExpose={canGateway}
-            onExpose={() => setExposeOpen(true)}
-          />
+          <div className="f-stack">
+            <DeploymentOverview
+              detail={detail.data}
+              canExpose={canGateway}
+              onExpose={() => setExposeOpen(true)}
+            />
+            <DeploymentExposures deploymentId={summary.id} canManage={canGateway} />
+          </div>
         )}
         {tab === "revisions" && <DeploymentRevisions detail={detail.data} />}
         {tab === "operations" && (
@@ -195,9 +234,28 @@ export function AppDeploymentDetailPage() {
         />
       )}
 
+      {saveOpen ? (
+        <SaveAsPackageDialog
+          deploymentId={summary.id}
+          defaultName={summary.name}
+          onClose={() => setSaveOpen(false)}
+        />
+      ) : null}
+
       {exposeOpen ? (
-        <ExposeToGatewayDialog
-          deployment={summary}
+        <ExposeGatewayDialog
+          source={{
+            sourceType: "deployment",
+            sourceId: summary.id,
+            applicationName: summary.name,
+            serverId: summary.nodeId,
+            ports: summary.ports.map((port) => ({
+              hostPort: port.hostPort,
+              containerPort: port.containerPort,
+              protocol: port.protocol,
+              label: `${port.containerName}/${port.portName}`,
+            })),
+          }}
           onClose={() => setExposeOpen(false)}
         />
       ) : null}

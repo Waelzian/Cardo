@@ -62,7 +62,7 @@ func buildShimArgs(item processMeta) []string {
 		"app-shim",
 		"--name", item.Unit,
 		"--log-dir", item.LogDir,
-		"--workdir", item.WorkingDir,
+		"--workdir", item.WorkDir,
 		"--env-file", item.EnvFile,
 		"--restart", item.RestartPolicy,
 		"--",

@@ -108,11 +108,13 @@ public sealed class ServerFileDownloadService(
 
                 if (!started)
                 {
-                    // 只有 END 首帧（空文件）能给出可信总长；数据帧不声明长度，
-                    // 避免源文件在传输中变化导致 Content-Length 与实际字节数不一致。
+                    // 首帧携带代理打开文件时的大小提示；空文件由 END 帧给出。
+                    // 若源文件在传输中变化，END 的长度校验会失败并中断响应。
                     var contentLength = chunk.Kind == BulkEventKind.End
                         ? (long)chunk.TotalBytes
-                        : (long?)null;
+                        : chunk.TotalBytes > 0
+                            ? (long)chunk.TotalBytes
+                            : (long?)null;
                     ApplyHeaders(context.Response, normalized, contentLength);
                     started = true;
                 }

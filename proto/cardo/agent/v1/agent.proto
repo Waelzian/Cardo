@@ -107,6 +107,12 @@ message AgentMessage {
     TerminalInputDropped terminal_input_dropped = 21;
     AppPlanResult app_plan_result = 24;
     AppInspectionResult app_inspection_result = 25;
+    ProcessListResult process_list_result = 26;
+    ServiceDetailResult service_detail_result = 27;
+    CronListResult cron_list_result = 28;
+    CronSaveResult cron_save_result = 29;
+    CronDeleteResult cron_delete_result = 30;
+    ContainerOpsResult container_ops_result = 31;
   }
 }
 
@@ -131,6 +137,13 @@ message ServerMessage {
     AgentUpdate agent_update = 17;
     ApplyAppPlan apply_app_plan = 18;
     InspectAppDeployment inspect_app_deployment = 19;
+    ProcessListRequest process_list_request = 20;
+    ServiceDetailRequest service_detail_request = 21;
+    CronListRequest cron_list_request = 22;
+    CronSaveRequest cron_save_request = 23;
+    CronDeleteRequest cron_delete_request = 24;
+    OpenLogStream open_log_stream = 25;
+    ContainerOpsRequest container_ops_request = 26;
   }
 }
 
@@ -229,6 +242,8 @@ message ExecuteCommand {
   string target = 3;
   string approval_id = 4;
   string audit_id = 5;
+  // 动作参数（JSON）；process.signal 使用 {"signal":"SIGTERM"}。
+  string params_json = 6;
 }
 
 message CommandResult {
@@ -246,6 +261,8 @@ message FetchContainerLogs {
   string request_id = 1;
   string container_id = 2;
   int32 tail_lines = 3;
+  // follow=true 时保持日志流直到面板取消（实时排障）。
+  bool follow = 5;
 }
 
 message ContainerLogsChunk {
@@ -261,6 +278,10 @@ message TerminalOpen {
   string shell = 2;
   int32 cols = 3;
   int32 rows = 4;
+  // 非空时在指定容器内打开交互终端（docker exec -it）；shell 为容器内 shell 白名单值。
+  string container_id = 5;
+  // 容器内执行用户；空表示镜像默认用户。
+  string user = 6;
 }
 
 message TerminalInput {
@@ -353,6 +374,12 @@ message FileOpRequest {
   string path = 3;
   string destination = 4;
   bool recursive = 5;
+  // batch_delete / batch_move / compress 的源路径列表。
+  repeated string paths = 6;
+  // chmod 的权限位（如 0644 按十进制 420 传输）。
+  int32 mode = 7;
+  // 压缩格式：tar.gz / zip；为空按目标扩展名推断。
+  string format = 8;
 }
 
 message FileOpResult {
@@ -407,7 +434,7 @@ message FileReadResult {
 
 // ---- Bulk 数据流（M3.0b）----
 // 控制流负责打开/关闭与元数据；本流只承载字节与信用。
-// stream_type: 1=download 2=upload 3=terminal 4=container_logs。
+// stream_type: 1=download 2=upload 3=terminal 4=container_logs 5=log_follow。
 message BulkFrame {
   enum Kind {
     HELLO = 0;  // 建流握手，携带 protocol_version
@@ -488,4 +515,143 @@ message AppInspectionResult {
   bool ok = 3;
   string error = 4;
   repeated AppContainerState containers = 5;
+}
+
+// ---- 主机观测（Batch 2）----
+
+message ProcessListRequest {
+  string request_id = 1;
+  // 期望上限；代理会夹到 1..2000。
+  int32 limit = 2;
+  // cpu / memory；仅影响代理侧排序，面板仍可重排。
+  string sort = 3;
+}
+
+message ProcessInfo {
+  int32 pid = 1;
+  int32 ppid = 2;
+  string name = 3;
+  string user = 4;
+  double cpu_percent = 5;
+  uint64 memory_bytes = 6;
+  string command = 7;
+  string state = 8;
+}
+
+message ListenPortInfo {
+  string protocol = 1;
+  string local_address = 2;
+  int32 port = 3;
+  string state = 4;
+  int32 pid = 5;
+  string process_name = 6;
+}
+
+message ProcessListResult {
+  string request_id = 1;
+  int64 collected_at_unix = 2;
+  repeated ProcessInfo processes = 3;
+  repeated ListenPortInfo ports = 4;
+  bool truncated = 5;
+  string error = 6;
+  string error_code = 7;
+}
+
+message ServiceDetailRequest {
+  string request_id = 1;
+  string unit = 2;
+}
+
+message ServiceDetailResult {
+  string request_id = 1;
+  string name = 2;
+  string description = 3;
+  string active_state = 4;
+  string sub_state = 5;
+  string unit_file_state = 6;
+  int32 main_pid = 7;
+  uint64 memory_current = 8;
+  string fragment_path = 9;
+  string error = 10;
+  string error_code = 11;
+}
+
+// 实时日志流：source 取值 systemd / file / container；目标分别为 unit、文件绝对路径、容器 ID。
+message OpenLogStream {
+  string request_id = 1;
+  string source = 2;
+  string target = 3;
+  int32 tail_lines = 4;
+  // 容器日志：follow=true 时持续跟踪；systemd 源恒为跟踪。
+  bool follow = 5;
+}
+
+// ---- 托管 Cron（/etc/cron.d/cardo-<id>）----
+
+message CronEntry {
+  string id = 1;
+  string name = 2;
+  string schedule = 3;
+  string command = 4;
+  string user = 5;
+  bool enabled = 6;
+  string file = 7;
+}
+
+message CronListRequest {
+  string request_id = 1;
+}
+
+message CronListResult {
+  string request_id = 1;
+  repeated CronEntry entries = 2;
+  string error = 3;
+  string error_code = 4;
+}
+
+message CronSaveRequest {
+  string request_id = 1;
+  // 空表示新建；非空表示按 id 覆盖。
+  string id = 2;
+  string name = 3;
+  string schedule = 4;
+  string command = 5;
+  bool enabled = 6;
+}
+
+message CronSaveResult {
+  string request_id = 1;
+  CronEntry entry = 2;
+  string error = 3;
+  string error_code = 4;
+}
+
+message CronDeleteRequest {
+  string request_id = 1;
+  string id = 2;
+}
+
+message CronDeleteResult {
+  string request_id = 1;
+  bool success = 2;
+  string error = 3;
+  string error_code = 4;
+}
+
+// ---- 容器工作台（Batch 3）----
+// operation 采用 <域>.<动作> 命名；结果统一为 JSON，由控制面按同一契约反序列化。
+// 域：container / image / volume / network / stack；target 为对象 ID 或名称。
+message ContainerOpsRequest {
+  string request_id = 1;
+  string operation = 2;
+  string target = 3;
+  string payload_json = 4;
+}
+
+message ContainerOpsResult {
+  string request_id = 1;
+  bool success = 2;
+  string error = 3;
+  string error_code = 4;
+  string result_json = 5;
 }

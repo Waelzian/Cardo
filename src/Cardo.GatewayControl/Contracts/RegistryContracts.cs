@@ -40,7 +40,8 @@ public sealed record GatewayRegistryEntry(
     int OnlineAgentCount,
     GatewayCapabilities Capabilities,
     DateTimeOffset UpdatedAt,
-    string? Version);
+    string? Version,
+    Guid? SourceAppDeploymentId);
 
 /// <summary>注册表概览计数：按类型与健康汇总，供页面摘要条使用。</summary>
 public sealed record GatewayRegistrySummary(

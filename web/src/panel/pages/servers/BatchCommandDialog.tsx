@@ -5,7 +5,8 @@ import { Button } from "@/shared/components/ui/Button";
 import { FormField, Input, Select } from "@/shared/components/ui/FormControls";
 import { Modal } from "@/shared/components/ui/Modal";
 import { useI18n } from "@/shared/i18n/I18nProvider";
-import { SERVER_ACTIONS, actionKey } from "./serverFormat";
+import { TemplatePicker } from "./ops/TemplatePicker";
+import { PROCESS_SIGNALS, SERVER_ACTIONS, actionKey } from "./serverFormat";
 
 type Props = {
   serverIds: string[];
@@ -14,12 +15,13 @@ type Props = {
   onCreated: (taskId: string) => void;
 };
 
-/** 批量命令入口：手选服务器或当前标签二选一。 */
+/** 批量命令入口：手选服务器或当前标签二选一，可从模板库回填。 */
 export function BatchCommandDialog({ serverIds, tag, onClose, onCreated }: Props) {
   const { t } = useI18n();
   const [mode, setMode] = useState<"selected" | "tag">(serverIds.length > 0 ? "selected" : "tag");
   const [action, setAction] = useState("service.restart");
   const [target, setTarget] = useState("");
+  const [signal, setSignal] = useState<string>("SIGTERM");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +43,9 @@ export function BatchCommandDialog({ serverIds, tag, onClose, onCreated }: Props
       selector: mode === "selected"
         ? { serverIds, tag: null }
         : { serverIds: null, tag },
+      parametersJson: action === "process.signal"
+        ? JSON.stringify({ signal })
+        : null,
     };
 
     setBusy(true);
@@ -86,6 +91,13 @@ export function BatchCommandDialog({ serverIds, tag, onClose, onCreated }: Props
           </Select>
         </FormField>
 
+        <TemplatePicker
+          onApply={(template) => {
+            setAction(template.action);
+            setTarget(template.defaultTarget ?? "");
+          }}
+        />
+
         <FormField id="batch-action" label={t("servers.ops.action")}>
           <Select value={action} onChange={(event) => setAction(event.target.value)}>
             {SERVER_ACTIONS.map((item) => (
@@ -105,6 +117,16 @@ export function BatchCommandDialog({ serverIds, tag, onClose, onCreated }: Props
             onChange={(event) => setTarget(event.target.value)}
           />
         </FormField>
+
+        {action === "process.signal" ? (
+          <FormField id="batch-signal" label={t("servers.processes.signal")}>
+            <Select value={signal} onChange={(event) => setSignal(event.target.value)}>
+              {PROCESS_SIGNALS.map((item) => (
+                <option key={item} value={item}>{item}</option>
+              ))}
+            </Select>
+          </FormField>
+        ) : null}
 
         <FormField id="batch-reason" label={t("servers.ops.reason")}>
           <Input

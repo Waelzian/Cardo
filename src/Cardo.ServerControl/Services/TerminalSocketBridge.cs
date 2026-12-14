@@ -57,6 +57,8 @@ public sealed class TerminalSocketBridge(
                         Shell = session.Shell,
                         Cols = session.Cols,
                         Rows = session.Rows,
+                        ContainerId = session.ContainerId ?? string.Empty,
+                        User = session.ContainerUser ?? string.Empty,
                     },
                 },
                 cancellationToken);
@@ -239,7 +241,9 @@ public sealed class TerminalSocketBridge(
 
             var close = frame.Type == WebSocketMessageType.Text
                 ? await HandleTextAsync(hub, session.ServerId, stream, key, frame.Data, cancellationToken)
-                : await HandleBinaryAsync(hub, session.ServerId, stream, key, frame.Data, cancellationToken);
+                : await TryPongAsync(socket, frame.Data, cancellationToken)
+                    ? false
+                    : await HandleBinaryAsync(hub, session.ServerId, stream, key, frame.Data, cancellationToken);
 
             if (close)
             {

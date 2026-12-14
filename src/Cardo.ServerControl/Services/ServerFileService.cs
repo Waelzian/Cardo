@@ -396,21 +396,4 @@ public sealed class ServerFileService(
 
         return new BusinessErrorException(502, "agent_file_error", error);
     }
-
-    private static BusinessErrorException MapFileError(string? code, string message)
-        => code switch
-        {
-            "path_not_allowed" => BusinessErrorException.Forbidden("path_not_allowed", message),
-            "files_disabled" => BusinessErrorException.Forbidden("files_disabled", message),
-            "read_only" => BusinessErrorException.Conflict("read_only", message),
-            "not_found" => BusinessErrorException.NotFound("文件"),
-            "invalid_request" => BusinessErrorException.Invalid("invalid_request", message),
-            "file_conflict" => BusinessErrorException.Conflict("file_conflict", message),
-            "file_exists" => BusinessErrorException.Conflict("file_exists", message),
-            "quota_exceeded" => new BusinessErrorException(429, "quota_exceeded", message),
-            "bulk_unavailable" => new BusinessErrorException(409, "bulk_unavailable", message),
-            "timeout" => new BusinessErrorException(504, "agent_timeout", message),
-            "cancelled" => new BusinessErrorException(409, "cancelled", message),
-            _ => new BusinessErrorException(502, "agent_file_error", message),
-        };
 }

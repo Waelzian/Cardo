@@ -5,6 +5,17 @@ namespace Cardo.Apps.Infrastructure;
 /// <summary>容器运行时的 manifest 校验；与进程规则共享参数、约束与占位符检查。</summary>
 public sealed partial class AppPackageValidator
 {
+    [GeneratedRegex("^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$", RegexOptions.CultureInvariant)]
+    private static partial Regex NetworkNameRegex();
+
+    [GeneratedRegex("^cardo-app-[0-9a-f]{12}$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex DeploymentNetworkRegex();
+
+    [GeneratedRegex(
+        @"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex ExtraHostNameRegex();
+
     private void ValidateContainers(
         AppManifestSpec spec,
         AppStoreOptions limits,
@@ -138,26 +149,154 @@ public sealed partial class AppPackageValidator
                 }
             }
 
-            if (container.HealthCheck is { } health)
+            if (container.ShmSizeBytes is < 0 or > 8L * 1024 * 1024 * 1024)
             {
-                if (health.Command.Count == 0)
+                Add(errors, $"{prefix}.shmSizeBytes", "/dev/shm 必须在 0-8GiB 之间。");
+            }
+
+            if (container.RestartPolicy is not null
+                && !RestartPolicies.Contains(container.RestartPolicy, StringComparer.Ordinal))
+            {
+                Add(errors, $"{prefix}.restartPolicy", "重启策略只能是 always / on-failure / never / unless-stopped。");
+            }
+
+            if (container.NetworkMode is { } networkMode
+                && networkMode != "bridge" && networkMode != "host" && networkMode != "none"
+                && !ContainerNameRegex().IsMatch(networkMode))
+            {
+                Add(errors, $"{prefix}.networkMode", "网络模式只能是 bridge / host / none 或合法网络名。");
+            }
+
+            foreach (var network in container.Networks)
+            {
+                var name = network?.Trim() ?? string.Empty;
+                if (!NetworkNameRegex().IsMatch(name))
                 {
-                    Add(errors, $"{prefix}.healthCheck.command", "健康检查命令不能为空。");
+                    Add(errors, $"{prefix}.networks", $"网络名不合法：{network}。");
+                    continue;
                 }
 
-                if (health.IntervalSeconds is < 1 or > 3600
-                    || health.TimeoutSeconds is < 1 or > 300
-                    || health.Retries is < 1 or > 20
-                    || health.StartPeriodSeconds is < 0 or > 3600)
+                if (name.Equals("cardo-apps", StringComparison.OrdinalIgnoreCase)
+                    || DeploymentNetworkRegex().IsMatch(name))
                 {
-                    Add(errors, $"{prefix}.healthCheck", "健康检查时间与重试次数超出允许范围。");
+                    Add(errors, $"{prefix}.networks[{name}]", "不能连接 cardo-apps 或部署专属网络。");
                 }
             }
+
+            foreach (var extraHost in container.ExtraHosts)
+            {
+                var separator = extraHost?.IndexOf(':') ?? -1;
+                if (separator <= 0 || separator == extraHost!.Length - 1)
+                {
+                    Add(errors, $"{prefix}.extraHosts", $"额外主机必须是 host:address 格式：{extraHost}。");
+                    continue;
+                }
+
+                var host = extraHost[..separator];
+                var address = extraHost[(separator + 1)..];
+                if (!ExtraHostNameRegex().IsMatch(host))
+                {
+                    Add(errors, $"{prefix}.extraHosts[{host}]", "额外主机名不合法。");
+                }
+
+                if (string.IsNullOrWhiteSpace(address)
+                    || address.Any(char.IsControl)
+                    || address.Any(char.IsWhiteSpace))
+                {
+                    Add(errors, $"{prefix}.extraHosts[{host}]", "额外主机地址不能为空，且不能包含空白或换行。");
+                }
+            }
+
+            foreach (var bind in container.Binds)
+            {
+                if (string.IsNullOrWhiteSpace(bind.Source)
+                    || bind.Source.Length > 1024
+                    || !bind.Source.StartsWith('/')
+                    || bind.Source.Replace('\\', '/').Split('/').Any(x => x == ".."))
+                {
+                    Add(errors, $"{prefix}.binds", "宿主挂载必须是绝对路径且不能包含 ..。");
+                }
+
+                if (!IsAbsoluteContainerPath(bind.ContainerPath))
+                {
+                    Add(errors, $"{prefix}.binds[{bind.ContainerPath}]", "挂载目标必须是容器内绝对路径。");
+                }
+            }
+
+            var ulimitNames = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var ulimit in container.Ulimits)
+            {
+                if (string.IsNullOrWhiteSpace(ulimit.Name) || !ulimitNames.Add(ulimit.Name))
+                {
+                    Add(errors, $"{prefix}.ulimits", "ulimit 名称不能为空且不能重复。");
+                }
+
+                if (ulimit.Soft < 0 || ulimit.Hard < ulimit.Soft)
+                {
+                    Add(errors, $"{prefix}.ulimits[{ulimit.Name}]", "ulimit 必须满足 0 ≤ soft ≤ hard。");
+                }
+            }
+
+            ValidateHealth(container.HealthCheck, prefix, "command", errors);
         }
 
         if (fileTotal > limits.MaxTotalFileBytes)
         {
             Add(errors, "spec.containers.files", $"全部文件总量不能超过 {limits.MaxTotalFileBytes} 字节。");
+        }
+    }
+
+    private static void ValidateHealth(
+        AppManifestHealthCheck? health,
+        string prefix,
+        string runtime,
+        Dictionary<string, string[]> errors)
+    {
+        if (health is null)
+        {
+            return;
+        }
+
+        var type = string.IsNullOrWhiteSpace(health.Type) ? "command" : health.Type;
+        switch (type)
+        {
+            case "command":
+                if (health.Command.Count == 0)
+                {
+                    Add(errors, $"{prefix}.healthCheck.command", "command 类型的健康检查必须提供命令。");
+                }
+
+                break;
+
+            case "http":
+                if (string.IsNullOrWhiteSpace(health.Url)
+                    || (!health.Url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                        && !health.Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
+                {
+                    Add(errors, $"{prefix}.healthCheck.url", "http 探针必须提供 http(s) 地址。");
+                }
+
+                break;
+
+            case "tcp":
+                if (health.Port is null or < 1 or > 65535)
+                {
+                    Add(errors, $"{prefix}.healthCheck.port", "tcp 探针端口必须在 1-65535。");
+                }
+
+                break;
+
+            default:
+                Add(errors, $"{prefix}.healthCheck.type", "健康检查类型只能是 command / http / tcp。");
+                break;
+        }
+
+        if (health.IntervalSeconds is < 1 or > 3600
+            || health.TimeoutSeconds is < 1 or > 300
+            || health.Retries is < 1 or > 20
+            || health.StartPeriodSeconds is < 0 or > 3600)
+        {
+            Add(errors, $"{prefix}.healthCheck", "健康检查时间与重试次数超出允许范围。");
         }
     }
 }

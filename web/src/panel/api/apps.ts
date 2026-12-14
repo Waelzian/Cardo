@@ -14,6 +14,11 @@ import type {
   ComposeImportResult,
   CreateAppDeploymentPayload,
   AppOperationPayload,
+  FreeformDeploymentPayload,
+  FreeformDeploymentResult,
+  GatewayExposureList,
+  ExposeToGatewayPayload,
+  GatewayExposureResult,
 } from "@/shared/api/types";
 
 const base = "/api/apps";
@@ -76,6 +81,31 @@ export const appsApi = {
       }),
     check: (id: string) =>
       request<AppCheckResponse>(`${base}/deployments/${id}/check`, { method: "POST" }),
+    createFreeform: (payload: FreeformDeploymentPayload) =>
+      request<FreeformDeploymentResult>(`${base}/deployments/freeform`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    saveAsPackage: (
+      id: string,
+      payload: { slug?: string | null; name?: string | null; version?: string | null; description?: string | null; releaseNotes?: string | null },
+    ) =>
+      request<AppPackageDetail>(`${base}/deployments/${id}/save-as-package`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+  },
+
+  exposures: {
+    list: (sourceType: string, sourceId: string) =>
+      request<GatewayExposureList>(`/api/gateway/exposures${queryString({ sourceType, sourceId })}`),
+    create: (payload: ExposeToGatewayPayload) =>
+      request<GatewayExposureResult>("/api/gateway/exposures", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    remove: (routeId: string) =>
+      request<void>(`/api/gateway/exposures/${routeId}`, { method: "DELETE" }),
   },
 
   operations: {

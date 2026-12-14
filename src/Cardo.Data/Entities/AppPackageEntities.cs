@@ -5,7 +5,10 @@ public static class AppPackageSources
     public const string Builtin = "builtin";
     public const string Uploaded = "uploaded";
 
-    public static bool IsValid(string value) => value is Builtin or Uploaded;
+    /// <summary>自由部署自动生成的包：不在商店列表展示，可「另存为应用商店包」转正。</summary>
+    public const string Freeform = "freeform";
+
+    public static bool IsValid(string value) => value is Builtin or Uploaded or Freeform;
 }
 
 /// <summary>

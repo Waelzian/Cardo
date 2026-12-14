@@ -64,11 +64,17 @@ func (r *Runner) controlLoop(ctx context.Context, client agentv1.AgentControlCli
 	caps := []string{
 		"telemetry", "certificate-renew", "session-control", "inventory", "terminal", "files", "bulk",
 	}
+	if runtime.GOOS != "windows" {
+		caps = append(caps, "processes", "systemd", "cron", "log-follow")
+	}
 	if r.processDeployCapable() {
 		caps = append(caps, "process-deploy")
 	}
 	if r.appDeployCapable(runCtx) {
 		caps = append(caps, "app-deploy")
+	}
+	if runtime.GOOS != "windows" {
+		caps = append(caps, "container-ops")
 	}
 
 	session.enqueue(&agentv1.AgentMessage{
@@ -544,8 +550,14 @@ func (s *controlSession) dispatch(message *agentv1.ServerMessage) bool {
 
 	case *agentv1.ServerMessage_FileOpRequest:
 		timeout := 300 * time.Second
-		if payload.FileOpRequest.Recursive {
-			timeout = 600 * time.Second
+		switch payload.FileOpRequest.Operation {
+		case "compress", "extract", "batch_delete", "batch_move", "chmod":
+			// 批量与压缩可能需要遍历大目录，给足面板侧 915s 的等待余量。
+			timeout = 900 * time.Second
+		default:
+			if payload.FileOpRequest.Recursive {
+				timeout = 600 * time.Second
+			}
 		}
 
 		go func() {
@@ -559,6 +571,46 @@ func (s *controlSession) dispatch(message *agentv1.ServerMessage) bool {
 
 	case *agentv1.ServerMessage_CancelRequest:
 		s.cancelOperation(payload.CancelRequest.RequestId)
+
+	case *agentv1.ServerMessage_ProcessListRequest:
+		go s.handleProcessList(payload.ProcessListRequest)
+
+	case *agentv1.ServerMessage_ServiceDetailRequest:
+		go s.handleServiceDetail(payload.ServiceDetailRequest)
+
+	case *agentv1.ServerMessage_CronListRequest:
+		go s.handleCronList(payload.CronListRequest)
+
+	case *agentv1.ServerMessage_CronSaveRequest:
+		go s.handleCronSave(payload.CronSaveRequest)
+
+	case *agentv1.ServerMessage_CronDeleteRequest:
+		go s.handleCronDelete(payload.CronDeleteRequest)
+
+	case *agentv1.ServerMessage_ContainerOpsRequest:
+		go s.handleContainerOps(payload.ContainerOpsRequest)
+
+	case *agentv1.ServerMessage_OpenLogStream:
+		requestID := payload.OpenLogStream.RequestId
+		go func() {
+			bulk := s.currentBulk()
+			if bulk == nil {
+				s.reportAgentError(requestID, "bulk_unavailable", "数据通道尚未就绪")
+				return
+			}
+
+			if !acquireSlot(s.ctx, s.logSlots) {
+				bulk.writeError(requestID, bulkStreamLogFollow, "quota_exceeded", "并发日志流已达上限")
+				return
+			}
+			defer func() { <-s.logSlots }()
+
+			ctx, cancel := context.WithCancel(s.ctx)
+			defer cancel()
+			s.trackCancel(requestID, cancel)
+			defer s.untrackCancel(requestID)
+			s.sendLogFollow(ctx, payload.OpenLogStream)
+		}()
 
 	case *agentv1.ServerMessage_SessionTerminate:
 		log.Printf("面板已注销本服务器代理：%s", payload.SessionTerminate.Reason)
@@ -668,6 +720,23 @@ func (s *controlSession) executeCommand(command *agentv1.ExecuteCommand) {
 	case strings.HasPrefix(action, "container."):
 		output, err = containerAction(ctx, operation, command.Target)
 
+	case action == actionProcessSignal:
+		pid, pidErr := signalTarget(command.Target)
+		if pidErr != nil {
+			err = pidErr
+			break
+		}
+
+		signalName, signalErr := signalFromParams(command.ParamsJson)
+		if signalErr != nil {
+			err = signalErr
+			break
+		}
+
+		if err = signalProcess(pid, signalName); err == nil {
+			output = fmt.Sprintf("已向 PID %d 发送 %s", pid, signalName)
+		}
+
 	default:
 		err = fmt.Errorf("不支持的动作: %s", action)
 	}
@@ -682,6 +751,9 @@ func (s *controlSession) executeCommand(command *agentv1.ExecuteCommand) {
 		result.Error = err.Error()
 		result.ExitCode = 1
 		result.ErrorCode = "internal"
+		if strings.Contains(err.Error(), "not_supported") {
+			result.ErrorCode = "not_supported"
+		}
 		if ctx.Err() == context.DeadlineExceeded {
 			result.ErrorCode = "timeout"
 		}
@@ -821,5 +893,5 @@ func (s *controlSession) openTargetLogs(
 		return reader, err
 	}
 
-	return startContainerLogs(ctx, target, tail)
+	return s.runner.openContainerLogs(ctx, target, tail, false)
 }

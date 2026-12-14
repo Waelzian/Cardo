@@ -42,6 +42,9 @@ public sealed class GatewayDeployment
     /// <summary>网关实例所在宿主节点；为空表示外部/未登记节点。</summary>
     public Guid? HostNodeId { get; set; }
 
+    /// <summary>来源应用部署；应用商店网关应用自动注册时写入，手工部署为空。</summary>
+    public Guid? SourceAppDeploymentId { get; set; }
+
     public string Name { get; set; } = string.Empty;
 
     /// <summary>取值见 <see cref="GatewayKinds"/>；托管网关由 Cardo 负责插件、证书与注销清理。</summary>

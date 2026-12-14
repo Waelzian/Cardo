@@ -88,6 +88,9 @@ public sealed class ServerCommand
     /// <summary>客户端幂等键；同服务器内唯一，用于安全重试。</summary>
     public string? IdempotencyKey { get; set; }
 
+    /// <summary>动作参数 JSON；仅 process.signal 等参数化动作使用，其余为空。</summary>
+    public string? ParametersJson { get; set; }
+
     public DateTimeOffset UpdatedAt { get; set; }
 
     public ServerNode? Server { get; set; }
@@ -101,6 +104,12 @@ public sealed class ServerTerminalSession
     public Guid ServerId { get; set; }
 
     public string Shell { get; set; } = string.Empty;
+
+    /// <summary>非空表示容器内终端；值为容器 ID 或名称。</summary>
+    public string? ContainerId { get; set; }
+
+    /// <summary>容器内执行用户；空表示镜像默认用户。</summary>
+    public string? ContainerUser { get; set; }
 
     /// <summary>取值见 <see cref="ServerTerminalStatuses"/>。</summary>
     public string Status { get; set; } = ServerTerminalStatuses.Open;

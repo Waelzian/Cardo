@@ -20,6 +20,9 @@
     <EmbeddedResource Include="..\..\deploy\apisix\plugins\cardo-auth.lua"
                       Link="BuiltIn\cardo-auth.lua"
                       LogicalName="Cardo.Apps.BuiltIn.cardo-auth.lua" />
+    <EmbeddedResource Include="..\..\deploy\apisix\plugins\cardo-auth-logger.lua"
+                      Link="BuiltIn\cardo-auth-logger.lua"
+                      LogicalName="Cardo.Apps.BuiltIn.cardo-auth-logger.lua" />
   </ItemGroup>
 
 </Project>

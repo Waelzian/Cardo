@@ -128,6 +128,7 @@ public sealed class ServerCommandService(
         var requestedAction = (request.Action ?? string.Empty).Trim();
         var requestedTarget = NormalizeTarget(requestedAction, request.Target);
         var requestedReason = Trim(request.Reason, 500);
+        var requestedParams = NormalizeParameters(requestedAction, request.ParametersJson);
 
         var existing = await db.ServerCommands
             .AsNoTracking()
@@ -139,7 +140,8 @@ public sealed class ServerCommandService(
         {
             var sameRequest = string.Equals(existing.Action, requestedAction, StringComparison.Ordinal)
                               && string.Equals(existing.Target, requestedTarget, StringComparison.Ordinal)
-                              && string.Equals(existing.Reason ?? string.Empty, requestedReason ?? string.Empty, StringComparison.Ordinal);
+                              && string.Equals(existing.Reason ?? string.Empty, requestedReason ?? string.Empty, StringComparison.Ordinal)
+                              && string.Equals(existing.ParametersJson ?? string.Empty, requestedParams ?? string.Empty, StringComparison.Ordinal);
 
             if (!sameRequest)
             {
@@ -181,6 +183,7 @@ public sealed class ServerCommandService(
             RequestedByName = Trim(actor.Name, 128),
             RequestedAt = now,
             Reason = requestedReason,
+            ParametersJson = requestedParams,
             IdempotencyKey = normalizedKey,
             UpdatedAt = now,
         };
@@ -495,6 +498,19 @@ public sealed class ServerCommandService(
     private static string NormalizeTarget(string action, string? target)
     {
         var value = (target ?? string.Empty).Trim();
+
+        if (string.Equals(action, ServerActions.ProcessSignal, StringComparison.Ordinal))
+        {
+            if (!int.TryParse(value, out var pid) || pid <= 1)
+            {
+                throw BusinessErrorException.InvalidField(
+                    "command_target_invalid",
+                    "target",
+                    "进程信号的目标必须是大于 1 的 PID。");
+            }
+
+            return pid.ToString();
+        }
 
         return string.Equals(action, ServerActions.SyncInventory, StringComparison.Ordinal)
                && value.Length == 0

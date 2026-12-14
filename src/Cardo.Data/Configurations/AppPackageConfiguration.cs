@@ -11,7 +11,7 @@ public sealed class AppPackageConfiguration : IEntityTypeConfiguration<AppPackag
         entity.ToTable("packages", "app", table =>
             table.HasCheckConstraint(
                 "ck_app_packages_source",
-                "source IN ('builtin', 'uploaded')"));
+                "source IN ('builtin', 'uploaded', 'freeform')"));
 
         entity.HasKey(x => x.Id).HasName("pk_app_packages");
         entity.Property(x => x.Slug).HasMaxLength(100).IsRequired();

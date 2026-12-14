@@ -89,6 +89,30 @@ public sealed class AgentSessionDispatcher(
                 connection.CompletePending(message.FileRead.RequestId, message);
                 break;
 
+            case AgentMessage.PayloadOneofCase.ProcessListResult:
+                connection.CompletePending(message.ProcessListResult.RequestId, message);
+                break;
+
+            case AgentMessage.PayloadOneofCase.ServiceDetailResult:
+                connection.CompletePending(message.ServiceDetailResult.RequestId, message);
+                break;
+
+            case AgentMessage.PayloadOneofCase.CronListResult:
+                connection.CompletePending(message.CronListResult.RequestId, message);
+                break;
+
+            case AgentMessage.PayloadOneofCase.CronSaveResult:
+                connection.CompletePending(message.CronSaveResult.RequestId, message);
+                break;
+
+            case AgentMessage.PayloadOneofCase.CronDeleteResult:
+                connection.CompletePending(message.CronDeleteResult.RequestId, message);
+                break;
+
+            case AgentMessage.PayloadOneofCase.ContainerOpsResult:
+                connection.CompletePending(message.ContainerOpsResult.RequestId, message);
+                break;
+
             case AgentMessage.PayloadOneofCase.AgentUpdateResult:
                 await OnUpdateResultAsync(connection.ServerId, message.AgentUpdateResult, cancellationToken);
                 break;

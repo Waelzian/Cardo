@@ -23,6 +23,39 @@ type serviceEntry struct {
 	Description string
 }
 
+// serviceDetailEntry 是单个 unit 的运行态与开机自启信息。
+type serviceDetailEntry struct {
+	Name          string
+	Description   string
+	ActiveState   string
+	SubState      string
+	UnitFileState string
+	MainPID       int32
+	MemoryBytes   uint64
+	Fragment      string
+}
+
+// processEntry 是一条进程快照，监听端口复用同一采集时刻。
+type processEntry struct {
+	PID         int32
+	ParentPID   int32
+	Name        string
+	User        string
+	CPUPercent  float64
+	MemoryBytes uint64
+	Command     string
+	State       string
+}
+
+type listenPortEntry struct {
+	Protocol    string
+	Address     string
+	Port        int32
+	State       string
+	PID         int32
+	ProcessName string
+}
+
 // containerEntry 是跨平台归一化的容器。
 type containerEntry struct {
 	ID        string

@@ -94,6 +94,12 @@ public sealed class GatewayRoute
 
     public bool Enabled { get; set; } = true;
 
+    /// <summary>来源标签：node / deployment / container / manual；一键暴露写入。</summary>
+    public string? SourceType { get; set; }
+
+    /// <summary>来源对象标识：节点 ID、部署 ID 或容器 ID。</summary>
+    public string? SourceId { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }

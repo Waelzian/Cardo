@@ -1,0 +1,57 @@
+apiVersion: cardo.dev/v1
+kind: Application
+metadata:
+  slug: gitea
+  name: Gitea
+  version: 0.1.0
+  description: Cardo 第一方代码托管：Gitea 28.4，SQLite 单机存储，经网关消费者身份头完成反向代理登录。
+  vendor: Cardo
+spec:
+  containers:
+    - name: gitea
+      image: gitea/gitea:28.4.0
+      env:
+        - name: GITEA__server__ROOT_URL
+          fromParameter: rootUrl
+        - name: GITEA__server__HTTP_PORT
+          value: "3000"
+        - name: GITEA__security__INSTALL_LOCK
+          value: "true"
+        - name: GITEA__security__REVERSE_PROXY_AUTHENTICATION_USER
+          value: X-Consumer-Username
+        - name: GITEA__security__REVERSE_PROXY_LIMIT
+          value: "1"
+        - name: GITEA__security__REVERSE_PROXY_TRUSTED_PROXIES
+          value: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8
+        - name: GITEA__service__DISABLE_REGISTRATION
+          value: "true"
+        - name: GITEA__service__ENABLE_REVERSE_PROXY_AUTHENTICATION
+          value: "true"
+        - name: GITEA__service__ENABLE_REVERSE_PROXY_AUTHENTICATION_API
+          value: "true"
+      ports:
+        - name: http
+          containerPort: 3000
+          defaultHostPort: 13000
+      volumes:
+        - name: data
+          containerPath: /data
+      resources:
+        cpus: 1.0
+        memoryBytes: 1073741824
+      healthCheck:
+        type: http
+        url: http://127.0.0.1:3000/api/v1/version
+        intervalSeconds: 10
+        timeoutSeconds: 3
+        retries: 10
+        startPeriodSeconds: 15
+  parameters:
+    - key: rootUrl
+      label: 对外访问地址
+      type: string
+      required: true
+      default: http://127.0.0.1:13000/
+  constraints:
+    os: linux
+    arch: [amd64, arm64]

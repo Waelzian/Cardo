@@ -9,7 +9,8 @@ public sealed record CreateServerTaskRequest(
     string Action,
     string Target,
     string? Reason,
-    ServerTaskTarget Selector);
+    ServerTaskTarget Selector,
+    string? ParametersJson = null);
 
 /// <summary>任务头与聚合计数；状态由子命令推导。</summary>
 public sealed record ServerTaskSummaryResponse(

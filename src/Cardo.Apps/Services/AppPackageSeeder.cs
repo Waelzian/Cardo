@@ -1,24 +1,29 @@
 using System.Reflection;
+using System.Text;
 using Microsoft.Extensions.Logging;
 
 namespace Cardo.Apps.Services;
 
 /// <summary>
 /// 内置应用包种子。manifest 以嵌入资源维护，按 slug+version 幂等发布；
-/// APISIX 包里的 __CARDO_AUTH_LUA__ 由仓库中的 cardo-auth.lua 填充后再签名。
+/// APISIX 包里的 __CARDO_AUTH_LUA__ 与 __CARDO_AUTH_LOGGER_LUA__ 由仓库中的插件源码填充后再签名。
 /// </summary>
 public sealed class AppPackageSeeder(
     AppPackageService packages,
     ILogger<AppPackageSeeder> logger)
 {
     private const string BuiltinPrefix = "Cardo.Apps.BuiltIn.";
-    private const string LuaResource = BuiltinPrefix + "cardo-auth.lua";
-    private const string LuaPlaceholder = "__CARDO_AUTH_LUA__";
+    private const string AuthLuaPlaceholder = "__CARDO_AUTH_LUA__";
+    private const string AuthLoggerLuaPlaceholder = "__CARDO_AUTH_LOGGER_LUA__";
 
     public async Task SeedAsync(CancellationToken cancellationToken)
     {
         var assembly = typeof(AppPackageSeeder).Assembly;
-        var lua = ReadResource(assembly, LuaResource);
+        var luaSources = new (string Placeholder, string? Content)[]
+        {
+            (AuthLuaPlaceholder, ReadResource(assembly, BuiltinPrefix + "cardo-auth.lua")),
+            (AuthLoggerLuaPlaceholder, ReadResource(assembly, BuiltinPrefix + "cardo-auth-logger.lua")),
+        };
 
         foreach (var resource in assembly.GetManifestResourceNames()
                      .Where(x => x.StartsWith(BuiltinPrefix, StringComparison.Ordinal)
@@ -28,7 +33,7 @@ public sealed class AppPackageSeeder(
             // 单个内置包损坏不能拖垮整个 Host：读取、解析、签名、写入全部收口到本循环内。
             try
             {
-                await SeedResourceAsync(resource, lua, cancellationToken);
+                await SeedResourceAsync(resource, luaSources, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -43,7 +48,7 @@ public sealed class AppPackageSeeder(
 
     private async Task SeedResourceAsync(
         string resource,
-        string? lua,
+        IReadOnlyList<(string Placeholder, string? Content)> luaSources,
         CancellationToken cancellationToken)
     {
         var text = ReadResource(typeof(AppPackageSeeder).Assembly, resource);
@@ -53,13 +58,7 @@ public sealed class AppPackageSeeder(
             return;
         }
 
-        if (lua is not null && text.Contains(LuaPlaceholder, StringComparison.Ordinal))
-        {
-            text = text.Replace(
-                LuaPlaceholder,
-                IndentForPlaceholder(text, lua),
-                StringComparison.Ordinal);
-        }
+        text = InjectLua(text, luaSources);
 
         var result = await packages.SeedBuiltinAsync(text, "内置应用包", cancellationToken);
 
@@ -84,14 +83,51 @@ public sealed class AppPackageSeeder(
         return reader.ReadToEnd();
     }
 
-    /// <summary>把多行 Lua 内容按占位符所在行的缩进写入 YAML 块标量。</summary>
-    private static string IndentForPlaceholder(string yaml, string content)
+    /// <summary>把每个 Lua 占位符替换为按所在行缩进写入 YAML 块标量的源码。</summary>
+    private static string InjectLua(
+        string yaml,
+        IReadOnlyList<(string Placeholder, string? Content)> luaSources)
     {
-        var index = yaml.IndexOf(LuaPlaceholder, StringComparison.Ordinal);
-        var lineStart = yaml.LastIndexOf('\n', index) + 1;
-        var indent = yaml[lineStart..index];
+        foreach (var (placeholder, content) in luaSources)
+        {
+            if (!yaml.Contains(placeholder, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (string.IsNullOrEmpty(content))
+            {
+                throw new InvalidOperationException($"内置资源引用了 {placeholder}，但没有对应的 Lua 源码。");
+            }
+
+            yaml = ReplacePlaceholder(yaml, placeholder, content);
+        }
+
+        return yaml;
+    }
+
+    private static string ReplacePlaceholder(string yaml, string placeholder, string content)
+    {
         var normalized = content.Replace("\r\n", "\n", StringComparison.Ordinal);
-        // 首行沿用占位符原有的行缩进；后续行补齐同样的缩进，保持 YAML 块标量合法。
-        return string.Join("\n" + indent, normalized.Split('\n'));
+        var builder = new StringBuilder(yaml.Length + normalized.Length);
+        var cursor = 0;
+
+        while (true)
+        {
+            var index = yaml.IndexOf(placeholder, cursor, StringComparison.Ordinal);
+            if (index < 0)
+            {
+                builder.Append(yaml, cursor, yaml.Length - cursor);
+                return builder.ToString();
+            }
+
+            var lineStart = yaml.LastIndexOf('\n', index) + 1;
+            var indent = yaml[lineStart..index];
+
+            builder.Append(yaml, cursor, index - cursor);
+            // 首行沿用占位符原有的行缩进；后续行补齐同样的缩进，保持 YAML 块标量合法。
+            builder.Append(string.Join("\n" + indent, normalized.Split('\n')));
+            cursor = index + placeholder.Length;
+        }
     }
 }

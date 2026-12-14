@@ -159,7 +159,8 @@ public sealed class GatewayRegistryQueryService(
                 agents?.Online ?? 0,
                 GatewayCapabilityPolicy.For(row),
                 row.UpdatedAt,
-                RowVersion.Read(db, row));
+                RowVersion.Read(db, row),
+                row.SourceAppDeploymentId);
         }).ToList();
     }
 

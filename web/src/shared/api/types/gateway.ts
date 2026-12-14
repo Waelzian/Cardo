@@ -38,6 +38,8 @@ export interface GatewayRegistryEntry {
   agentCount: number;
   onlineAgentCount: number;
   capabilities: GatewayCapabilities;
+  /** 自动注册来源：应用商店部署 ID；手工创建的网关为 null。 */
+  sourceAppDeploymentId: string | null;
   updatedAt: string;
   version: string | null;
 }
@@ -105,6 +107,8 @@ export interface DeploymentSummary {
   routeCount: number;
   clusterCount: number;
   credential: CredentialSummary | null;
+  /** 自动注册来源：应用商店部署 ID；手工创建的网关为 null。 */
+  sourceAppDeploymentId: string | null;
   createdAt: string;
   updatedAt: string;
   version: string | null;

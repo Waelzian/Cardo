@@ -1,0 +1,11 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: cardo-apisix
+    scrape_interval: 5s
+    metrics_path: /apisix/prometheus/metrics
+    static_configs:
+      - targets:
+          - cardo-apisix:9091
+          - cardo-apisix-b:9091

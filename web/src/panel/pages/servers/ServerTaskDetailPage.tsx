@@ -38,6 +38,15 @@ export function ServerTaskDetailPage() {
     },
   });
 
+  const retry = useMutation({
+    mutationFn: () => serversApi.retryFailedTask(taskId),
+    onSuccess: (result) => {
+      notify("success", t("servers.tasks.retried"));
+      navigate(`/nodes/tasks/${result.task.id}`);
+    },
+    onError: (error) => notify("error", errorMessage(error)),
+  });
+
   const decide = useMutation({
     mutationFn: (kind: "approve" | "reject") => kind === "approve"
       ? serversApi.approveTask(taskId)
@@ -97,9 +106,19 @@ export function ServerTaskDetailPage() {
         title={t("servers.tasks.detailTitle")}
         description={`${t(actionKey(summary.action))} · ${summary.target}`}
         actions={
-          <Button variant="quiet" onClick={() => navigate("/nodes/tasks")}>
-            {t("servers.tasks.back")}
-          </Button>
+          <>
+            {row.task.failed > 0
+              && row.task.running === 0
+              && row.task.queued === 0
+              && row.task.pendingApproval === 0 ? (
+                <Button variant="secondary" busy={retry.isPending} onClick={() => retry.mutate()}>
+                  {t("servers.tasks.retried")}
+                </Button>
+              ) : null}
+            <Button variant="quiet" onClick={() => navigate("/nodes/tasks")}>
+              {t("servers.tasks.back")}
+            </Button>
+          </>
         }
       />
 

@@ -5,6 +5,7 @@ import { appsApi } from "@/panel/api";
 import { Pagination } from "@/shared/components/layout/Pagination";
 import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
+import { FreeformDeployDialog } from "./freeform/FreeformDeployDialog";
 import { Select } from "@/shared/components/ui/FormControls";
 import { TableSkeleton } from "@/shared/components/ui/Feedback";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
@@ -32,6 +33,7 @@ export function AppStorePage() {
   const [publishOpen, setPublishOpen] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
+  const [freeformOpen, setFreeformOpen] = useState(false);
   const debounced = useDebouncedValue(search.trim(), 250);
   const canWrite = hasPermission(user, "apps.write");
   const canDeploy = hasPermission(user, "apps.deploy");
@@ -72,6 +74,9 @@ export function AppStorePage() {
         </div>
         {canWrite && (
           <div className="f-workspace-actions">
+            <Button variant="quiet" onClick={() => setFreeformOpen(true)}>
+              {t("freeform.entry")}
+            </Button>
             <Button variant="quiet" onClick={() => setComposeOpen(true)}>
               {t("apps.importCompose")}
             </Button>
@@ -152,6 +157,10 @@ export function AppStorePage() {
       {publishOpen && (
         <PublishPackageDialog onClose={() => setPublishOpen(false)} onSaved={refresh} />
       )}
+      {freeformOpen ? (
+        <FreeformDeployDialog onClose={() => setFreeformOpen(false)} />
+      ) : null}
+
       {composeOpen && (
         <ComposeImportDialog onClose={() => setComposeOpen(false)} onSaved={refresh} />
       )}

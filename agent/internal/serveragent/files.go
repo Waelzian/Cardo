@@ -226,6 +226,9 @@ func (s *controlSession) handleFileDownload(ctx context.Context, request *agentv
 	buffer := make([]byte, chunkSize)
 	hasher := sha256.New()
 	var total int64
+	// 打开时的大小作为首帧长度提示，面板据此设置 Content-Length；
+	// 若传输中文件变化，最终 END 的长度校验会失败并中断响应。
+	sizeHint := uint64(info.Size())
 
 	for {
 		select {
@@ -240,14 +243,12 @@ func (s *controlSession) handleFileDownload(ctx context.Context, request *agentv
 			hasher.Write(buffer[:read])
 			total += int64(read)
 
-			// 不携带文件长度提示：文件可能在传输中被追加/截断，提前声明长度会让
-			// Content-Length 与最终字节数不一致。长度与哈希只在 END 帧声明。
 			if err := bulk.writeData(
 				ctx,
 				transferID,
 				bulkStreamDownload,
 				buffer[:read],
-				0,
+				sizeHint,
 			); err != nil {
 				bulk.writeError(transferID, bulkStreamDownload, agentErrorCode(err), err.Error())
 				return
@@ -302,6 +303,9 @@ func (s *controlSession) applyFileOp(ctx context.Context, request *agentv1.FileO
 	}
 
 	switch request.Operation {
+	case "chmod", "batch_delete", "batch_move", "compress", "extract":
+		return s.applyExtendedFileOp(ctx, request)
+
 	case "mkdir":
 		handle, err := openRootedWrite(request.Path)
 		if err != nil {

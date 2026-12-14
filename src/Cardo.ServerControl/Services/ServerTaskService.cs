@@ -95,6 +95,7 @@ public sealed class ServerTaskService(
         var target = ServerTaskTargeting.NormalizeTarget(action, request.Target);
         var reason = ServerCommandSupport.Trim(request.Reason, 500);
         var selector = ServerTaskTargeting.Normalize(request.Selector);
+        var parametersJson = ServerCommandSupport.NormalizeParameters(action, request.ParametersJson);
 
         var existing = await db.ServerTasks
             .AsNoTracking()
@@ -114,6 +115,22 @@ public sealed class ServerTaskService(
                 || !string.Equals(existing.Target, target, StringComparison.Ordinal)
                 || !string.Equals(existing.TargetMode, selector.Mode, StringComparison.Ordinal)
                 || !string.Equals(existing.TargetDetail, selector.Detail, StringComparison.Ordinal))
+            {
+                throw BusinessErrorException.Conflict(
+                    "idempotency_conflict",
+                    "同一 Idempotency-Key 已用于不同的批量请求。");
+            }
+
+            var storedParameters = await db.ServerCommands
+                .AsNoTracking()
+                .Where(x => x.TaskId == existing.Id)
+                .Select(x => x.ParametersJson)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (!string.Equals(
+                    storedParameters ?? string.Empty,
+                    parametersJson ?? string.Empty,
+                    StringComparison.Ordinal))
             {
                 throw BusinessErrorException.Conflict(
                     "idempotency_conflict",
@@ -147,14 +164,16 @@ public sealed class ServerTaskService(
 
         foreach (var server in servers)
         {
-            task.Commands.Add(ServerTaskTargeting.BuildCommand(
+            var built = ServerTaskTargeting.BuildCommand(
                 task.Id,
                 server,
                 action,
                 target,
                 reason,
                 actor,
-                now));
+                now);
+            built.ParametersJson = parametersJson;
+            task.Commands.Add(built);
         }
 
         db.ServerTasks.Add(task);
@@ -215,8 +234,7 @@ public sealed class ServerTaskService(
         return await GetAsync(task.Id, cancellationToken);
     }
 
-    public async Task<ServerTaskResponse> ApproveAsync(
-        Guid id,
+    public async Task<ServerTaskResponse> ApproveAsync(        Guid id,
         Actor actor,
         CancellationToken cancellationToken)
     {

@@ -147,6 +147,7 @@ public sealed class ServerCommandDispatcher(
                 Target = command.Target,
                 ApprovalId = key,
                 AuditId = key,
+                ParamsJson = command.ParametersJson ?? string.Empty,
             },
         };
 

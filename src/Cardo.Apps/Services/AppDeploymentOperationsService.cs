@@ -5,8 +5,10 @@ using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Platform;
 using Cardo.ServerControl.Contracts;
+using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NuGet.Versioning;
 
@@ -23,7 +25,9 @@ public sealed class AppDeploymentOperationsService(
     INodeDirectory nodes,
     AuditEventWriter audit,
     IClock clock,
-    IOptions<AppStoreOptions> options)
+    IOptions<AppStoreOptions> options,
+    IEnumerable<IAppDeploymentLifecycleObserver> lifecycleObservers,
+    ILogger<AppDeploymentOperationsService> logger)
 {
     public async Task<AppDeploymentOperationSummary> RequestAsync(
         Guid deploymentId,
@@ -266,6 +270,8 @@ public sealed class AppDeploymentOperationsService(
 
         deployment.UpdatedAt = clock.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
+
+        await NotifyLifecycleObserversAsync(deployment.Id, cancellationToken);
 
         await audit.WriteAsync(
             "app.deployment.rejected",
@@ -591,5 +597,27 @@ public sealed class AppDeploymentOperationsService(
     private async Task TryDispatchAsync(Guid nodeId, CancellationToken cancellationToken)
     {
         await dispatcher.DispatchQueuedAsync(nodeId, cancellationToken);
+    }
+
+    /// <summary>通知部署状态观察者；失败只记录，不影响审批结果。</summary>
+    private async Task NotifyLifecycleObserversAsync(
+        Guid appDeploymentId,
+        CancellationToken cancellationToken)
+    {
+        foreach (var observer in lifecycleObservers)
+        {
+            try
+            {
+                await observer.OnDeploymentChangedAsync(appDeploymentId, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(
+                    ex,
+                    "应用部署 {DeploymentId} 生命周期观察者 {Observer} 执行失败。",
+                    appDeploymentId,
+                    observer.GetType().Name);
+            }
+        }
     }
 }

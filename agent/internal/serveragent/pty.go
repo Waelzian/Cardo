@@ -60,7 +60,15 @@ func (s *controlSession) openTerminal(request *agentv1.TerminalOpen) {
 	}
 
 	cols, rows := normalizeTerminalSize(int(request.Cols), int(request.Rows))
-	process, err := startTerminal(resolveShell(request.Shell), cols, rows)
+
+	var process terminalProcess
+	var err error
+
+	if request.ContainerId != "" {
+		process, err = s.startContainerTerminal(request, cols, rows)
+	} else {
+		process, err = startTerminal(resolveShell(request.Shell), cols, rows)
+	}
 	if err != nil {
 		s.closeTerminalWith(key, -1, err.Error())
 		return

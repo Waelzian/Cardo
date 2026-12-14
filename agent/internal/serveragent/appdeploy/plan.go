@@ -21,6 +21,7 @@ type Process struct {
 	Unit          string            `json:"unit"`
 	ArtifactURL   string            `json:"artifactUrl"`
 	Sha256        string            `json:"sha256"`
+	Artifacts     []Artifact        `json:"artifacts"`
 	Command       string            `json:"command"`
 	Args          []string          `json:"args"`
 	WorkingDir    string            `json:"workingDir"`
@@ -29,8 +30,36 @@ type Process struct {
 	Ports         []Port            `json:"ports"`
 	Files         []ProcessFile     `json:"files"`
 	RestartPolicy string            `json:"restartPolicy"`
-	HealthCheck   *HealthCheck      `json:"healthCheck"`
-	Labels        map[string]string `json:"labels"`
+
+	EnableOnBoot        bool     `json:"enableOnBoot"`
+	KillSignal          string   `json:"killSignal"`
+	TimeoutStopSeconds  int      `json:"timeoutStopSeconds"`
+	RestartDelaySeconds int      `json:"restartDelaySeconds"`
+	After               []string `json:"after"`
+	Requires            []string `json:"requires"`
+	ExecReload          string   `json:"execReload"`
+	CPUQuota            string   `json:"cpuQuota"`
+	MemoryMax           string   `json:"memoryMax"`
+	MemoryHigh          string   `json:"memoryHigh"`
+	TasksMax            *int     `json:"tasksMax"`
+	LimitNOFILE         *int     `json:"limitNOFILE"`
+	NoNewPrivileges     bool     `json:"noNewPrivileges"`
+	ProtectSystem       string   `json:"protectSystem"`
+	ReadWritePaths      []string `json:"readWritePaths"`
+	DataDirs            []string `json:"dataDirs"`
+	LogMode             string   `json:"logMode"`
+	LogMaxSizeMB        int      `json:"logMaxSizeMB"`
+	LogMaxFiles         int      `json:"logMaxFiles"`
+
+	HealthCheck *HealthCheck      `json:"healthCheck"`
+	Labels      map[string]string `json:"labels"`
+}
+
+// Artifact 是按 CPU 架构选择的制品包。
+type Artifact struct {
+	Arch   string `json:"arch"`
+	URL    string `json:"url"`
+	Sha256 string `json:"sha256"`
 }
 
 type ProcessFile struct {
@@ -40,19 +69,48 @@ type ProcessFile struct {
 }
 
 type Container struct {
-	Name        string            `json:"name"`
-	Alias       string            `json:"alias"`
-	SharedAlias string            `json:"sharedAlias"`
-	Image       string            `json:"image"`
-	Command     []string          `json:"command"`
-	Args        []string          `json:"args"`
-	Env         map[string]string `json:"env"`
-	Ports       []Port            `json:"ports"`
-	Mounts      []Mount           `json:"mounts"`
-	Files       []File            `json:"files"`
-	Resources   *Resources        `json:"resources"`
-	HealthCheck *HealthCheck      `json:"healthCheck"`
-	Labels      map[string]string `json:"labels"`
+	Name           string            `json:"name"`
+	Alias          string            `json:"alias"`
+	SharedAlias    string            `json:"sharedAlias"`
+	Image          string            `json:"image"`
+	Registry       *Registry         `json:"registry"`
+	Command        []string          `json:"command"`
+	Args           []string          `json:"args"`
+	Env            map[string]string `json:"env"`
+	Ports          []Port            `json:"ports"`
+	Mounts         []Mount           `json:"mounts"`
+	Binds          []Bind            `json:"binds"`
+	Files          []File            `json:"files"`
+	Resources      *Resources        `json:"resources"`
+	RestartPolicy  string            `json:"restartPolicy"`
+	NetworkMode    string            `json:"networkMode"`
+	Networks       []string          `json:"networks"`
+	ExtraHosts     []string          `json:"extraHosts"`
+	ShmSizeBytes   *int64            `json:"shmSizeBytes"`
+	Ulimits        []Ulimit          `json:"ulimits"`
+	ReadOnlyRootfs bool              `json:"readOnlyRootfs"`
+	PostStart      []string          `json:"postStart"`
+	PreStop        []string          `json:"preStop"`
+	HealthCheck    *HealthCheck      `json:"healthCheck"`
+	Labels         map[string]string `json:"labels"`
+}
+
+type Registry struct {
+	Server   string `json:"server"`
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+type Bind struct {
+	Source        string `json:"source"`
+	ContainerPath string `json:"containerPath"`
+	ReadOnly      bool   `json:"readOnly"`
+}
+
+type Ulimit struct {
+	Name string `json:"name"`
+	Soft int64  `json:"soft"`
+	Hard int64  `json:"hard"`
 }
 
 type Port struct {
@@ -79,8 +137,12 @@ type Resources struct {
 	MemoryBytes *int64   `json:"memoryBytes"`
 }
 
+// HealthCheck 支持 command / http / tcp；容器运行时按镜像内视角执行。
 type HealthCheck struct {
+	Type               string   `json:"type"`
 	Command            []string `json:"command"`
+	URL                string   `json:"url"`
+	Port               int      `json:"port"`
 	IntervalSeconds    int      `json:"intervalSeconds"`
 	TimeoutSeconds     int      `json:"timeoutSeconds"`
 	Retries            int      `json:"retries"`

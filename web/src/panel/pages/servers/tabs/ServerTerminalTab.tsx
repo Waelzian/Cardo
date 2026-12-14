@@ -1,16 +1,17 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Eraser, RotateCcw, Wifi, WifiOff } from "lucide-react";
 import { useState } from "react";
 import { errorMessage, serversApi, webSocketUrl } from "@/panel/api";
 import type { Server } from "@/shared/api/types";
 import { WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
-import { EmptyState } from "@/shared/components/ui/Feedback";
+import { EmptyState, StatusBadge } from "@/shared/components/ui/Feedback";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
 import { isOnline } from "../serverFormat";
-import { TerminalView } from "../TerminalView";
+import { TerminalView, type TerminalStatus } from "../TerminalView";
 
 type Active = { url: string; ticket: string; sessionId: string };
 
@@ -20,6 +21,9 @@ export function ServerTerminalTab({ server }: { server: Server }) {
   const { notify } = useToast();
   const queryClient = useQueryClient();
   const [active, setActive] = useState<Active | null>(null);
+  const [ended, setEnded] = useState(false);
+  const [status, setStatus] = useState<TerminalStatus | null>(null);
+  const [clearToken, setClearToken] = useState(0);
   const canTerminal = hasPermission(user, "servers.terminal");
 
   const start = useMutation({
@@ -30,13 +34,15 @@ export function ServerTerminalTab({ server }: { server: Server }) {
         ticket: ticket.ticket,
         sessionId: ticket.sessionId,
       });
+      setEnded(false);
+      setStatus(null);
       queryClient.invalidateQueries({ queryKey: ["server-sessions", server.id] });
     },
     onError: (error) => notify("error", errorMessage(error)),
   });
 
   const handleClosed = () => {
-    setActive(null);
+    setEnded(true);
     notify("info", t("servers.terminal.ended"));
     queryClient.invalidateQueries({ queryKey: ["server-sessions", server.id] });
   };
@@ -62,13 +68,45 @@ export function ServerTerminalTab({ server }: { server: Server }) {
       <div className="servers-terminal-shell">
         <div className="servers-terminal-bar">
           <h3>{t("servers.terminal.title")}</h3>
+          <StatusBadge tone={status?.connected ? "success" : "danger"}>
+            {status?.connected
+              ? <><Wifi size={13} aria-hidden="true" />{t("servers.terminal.connected")}</>
+              : <><WifiOff size={13} aria-hidden="true" />{t("servers.terminal.disconnected")}</>}
+          </StatusBadge>
+          <span className="servers-mono servers-terminal-metric">
+            {t("servers.terminal.rtt")}: {status?.rttMs !== null && status?.rttMs !== undefined
+              ? `${status.rttMs} ms`
+              : "—"}
+          </span>
+          <span className="servers-mono servers-terminal-metric">
+            {status ? `${status.cols}×${status.rows}` : "—"}
+          </span>
           <span className="servers-recording">{t("servers.terminal.recording")}</span>
           <span className="servers-toolbar-spacer" />
-          <Button size="small" variant="danger" onClick={() => setActive(null)}>
+          <Button size="small" variant="quiet" onClick={() => setClearToken((value) => value + 1)}>
+            <Eraser size={15} aria-hidden="true" />{t("servers.terminal.clear")}
+          </Button>
+          {ended ? (
+            <Button size="small" variant="primary" busy={start.isPending}
+              onClick={() => start.mutate()}>
+              <RotateCcw size={15} aria-hidden="true" />{t("servers.terminal.reconnect")}
+            </Button>
+          ) : null}
+          <Button size="small" variant="danger" onClick={() => { setActive(null); setEnded(false); }}>
             {t("servers.terminal.disconnect")}
           </Button>
         </div>
-        <TerminalView key={active.sessionId} url={active.url} ticket={active.ticket} onClose={handleClosed} />
+        {ended ? (
+          <p className="servers-note" role="status">{t("servers.terminal.reconnectHint")}</p>
+        ) : null}
+        <TerminalView
+          key={active.sessionId}
+          url={active.url}
+          ticket={active.ticket}
+          clearToken={clearToken}
+          onClose={handleClosed}
+          onStatus={setStatus}
+        />
       </div>
     );
   }

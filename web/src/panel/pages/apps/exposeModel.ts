@@ -1,7 +1,7 @@
 import type { AppDeploymentPortSummary, Server } from "@/shared/api/types";
 
 /** 应用暴露到网关时的网络选路。 */
-export type ExposeMode = "same-host" | "lan" | "tunnel" | "public";
+export type ExposeMode = "same-host" | "lan" | "tunnel" | "public" | "custom";
 export type ExposeProtection = "anonymous" | "bearer" | "api_key";
 
 export const EXPOSE_MODES: ExposeMode[] = ["same-host", "lan", "tunnel", "public"];
@@ -21,6 +21,8 @@ export function resolveExposeHost(mode: ExposeMode, server: NetworkSurfaces | nu
       return server?.tunnelIp ?? null;
     case "public":
       return server?.publicIp ?? null;
+    case "custom":
+      return null;
   }
 }
 

@@ -3,45 +3,22 @@ kind: Application
 metadata:
   slug: apisix
   name: APISIX
-  version: 0.1.1
-  description: Cardo 第一方网关运行时：APISIX 3.21、etcd 与 cardo-auth 插件，承担路由、鉴权与上游管理。
+  version: 0.2.0
+  description: Cardo 第一方网关运行时：APISIX 3.21 与 cardo-auth 插件，配置存于独立 etcd 包，承担路由、鉴权与上游管理。
   system: true
   vendor: Cardo
+  gateway:
+    adminPort: admin
+    dataPlanePort: http
+    adminKeyParameter: adminKey
+    viewerKeyParameter: viewerKey
+    regionLabelParameter: regionLabel
+    longitudeParameter: longitude
+    latitudeParameter: latitude
 spec:
   containers:
-    - name: etcd
-      image: quay.io/coreos/etcd:v3.5.36
-      command:
-        - etcd
-        - --name
-        - cardo-etcd
-        - --data-dir
-        - /etcd-data
-        - --listen-client-urls
-        - http://0.0.0.0:2379
-        - --advertise-client-urls
-        - http://etcd:2379
-        - --listen-peer-urls
-        - http://0.0.0.0:2380
-        - --initial-advertise-peer-urls
-        - http://etcd:2380
-        - --initial-cluster
-        - cardo-etcd=http://etcd:2380
-      volumes:
-        - name: data
-          containerPath: /etcd-data
-      resources:
-        cpus: 0.5
-        memoryBytes: 268435456
-      healthCheck:
-        command: ["etcdctl", "endpoint", "health"]
-        intervalSeconds: 10
-        timeoutSeconds: 5
-        retries: 6
-        startPeriodSeconds: 5
-
     - name: apisix
-      image: docker.io/apache/apisix:3.21.0-debian
+      image: apache/apisix:3.21.0-debian
       ports:
         - name: http
           containerPort: 9080
@@ -49,6 +26,10 @@ spec:
         - name: admin
           containerPort: 9180
           defaultHostPort: 19180
+      networks:
+        - cardo-deps
+      extraHosts:
+        - "cardo-host:${param:hostGateway}"
       files:
         - path: /usr/local/apisix/conf/config.yaml
           mode: 420
@@ -57,11 +38,17 @@ spec:
               node_listen: 9080
               enable_admin: true
               enable_admin_cors: false
+              enable_dev_mode: false
+              enable_ipv6: false
+
             deployment:
               role: traditional
               role_traditional:
                 config_provider: etcd
               admin:
+                admin_listen:
+                  ip: 0.0.0.0
+                  port: 9180
                 admin_key_required: true
                 allow_admin:
                   - 0.0.0.0/0
@@ -69,22 +56,148 @@ spec:
                   - name: admin
                     key: "${param:adminKey}"
                     role: admin
+                  - name: viewer
+                    key: "${param:viewerKey}"
+                    role: viewer
               etcd:
                 host:
-                  - "http://etcd:2379"
-                prefix: /apisix
+                  - "http://${param:etcdHost}:2379"
+                prefix: "${param:etcdPrefix}"
                 timeout: 30
+
+            plugin_attr:
+              prometheus:
+                export_addr:
+                  ip: 0.0.0.0
+                  port: 9091
+                enable_export_server: true
+
             plugins:
+              - real-ip
+              - ai
+              - client-control
+              - proxy-buffering
+              - proxy-control
+              - request-id
+              - zipkin
+              - ext-plugin-pre-req
+              - fault-injection
+              - mocking
+              - serverless-pre-function
+              - cors
+              - ip-restriction
+              - ua-restriction
+              - referer-restriction
+              - csrf
+              - uri-blocker
+              - request-decompress
+              - request-validation
+              - chaitin-waf
+              - multi-auth
+              - openid-connect
+              - saml-auth
+              - cas-auth
+              - authz-casbin
+              - authz-casdoor
+              - wolf-rbac
+              - ldap-auth-advanced
+              - ldap-auth
+              - hmac-auth
+              - basic-auth
+              - jwt-auth
+              - jwe-decrypt
+              - key-auth
+              - dingtalk-auth
+              - feishu-auth
+              - acl
+              - consumer-restriction
+              - attach-consumer-label
+              - forward-auth
+              - opa
+              - authz-keycloak
+              - data-mask
+              - proxy-cache
+              - body-transformer
+              - ai-request-rewrite
+              - ai-prompt-guard
+              - ai-prompt-template
+              - ai-prompt-decorator
+              - ai-rag
+              - ai-proxy-multi
+              - ai-proxy
+              - ai-cache
+              - ai-aws-content-moderation
+              - ai-rate-limiting
+              - ai-aliyun-content-moderation
+              - ai-lakera-guard
+              - proxy-mirror
+              - graphql-proxy-cache
+              - proxy-rewrite
+              - workflow
+              - api-breaker
+              - graphql-limit-count
+              - limit-conn
+              - limit-count
+              - limit-req
+              - gzip
+              - traffic-label
+              - traffic-split
+              - redirect
+              - response-rewrite
+              - openapi-to-mcp
+              - oas-validator
+              - websocket-proxy
+              - degraphql
+              - kafka-proxy
+              - grpc-transcode
+              - grpc-web
+              - http-dubbo
+              - public-api
+              - prometheus
+              - datadog
+              - lago
+              - loki-logger
+              - elasticsearch-logger
+              - echo
+              - loggly
+              - http-logger
+              - splunk-hec-logging
+              - skywalking-logger
+              - google-cloud-logging
+              - sls-logger
+              - tcp-logger
+              - kafka-logger
+              - rocketmq-logger
+              - syslog
+              - udp-logger
+              - file-logger
+              - clickhouse-logger
+              - tencent-cloud-cls
+              - inspect
+              - example-plugin
+              - aws-lambda
+              - azure-functions
+              - openwhisk
+              - openfunction
+              - serverless-post-function
+              - ext-plugin-post-req
+              - ext-plugin-post-resp
               - cardo-auth
+              - cardo-auth-logger
         - path: /usr/local/apisix/apisix/plugins/cardo-auth.lua
           mode: 420
           content: |
             __CARDO_AUTH_LUA__
+        - path: /usr/local/apisix/apisix/plugins/cardo-auth-logger.lua
+          mode: 420
+          content: |
+            __CARDO_AUTH_LOGGER_LUA__
       resources:
         cpus: 1.0
         memoryBytes: 536870912
       healthCheck:
-        command: ["/bin/sh", "-c", "exec 3<>/dev/tcp/127.0.0.1/9080"]
+        type: command
+        command: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9080'"]
         intervalSeconds: 10
         timeoutSeconds: 3
         retries: 6
@@ -94,6 +207,33 @@ spec:
       label: Admin API 密钥
       type: secret
       required: true
+    - key: viewerKey
+      label: Viewer API 密钥
+      type: secret
+      required: true
+    - key: etcdHost
+      label: etcd 主机
+      type: string
+      default: gateway-etcd-etcd
+    - key: etcdPrefix
+      label: etcd 前缀
+      type: string
+      default: /apisix
+    - key: hostGateway
+      label: 宿主机网关地址
+      type: string
+      required: true
+    - key: regionLabel
+      label: 区域名称
+      type: string
+    - key: longitude
+      label: 经度
+      type: string
+    - key: latitude
+      label: 纬度
+      type: string
+  dependsOn:
+    - etcd
   constraints:
     os: linux
     arch: [amd64, arm64]

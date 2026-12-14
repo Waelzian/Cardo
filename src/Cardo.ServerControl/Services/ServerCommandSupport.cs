@@ -41,6 +41,80 @@ internal static class ServerCommandSupport
         return target;
     }
 
+    /// <summary>校验并规范化动作参数；未声明为参数化的动作一律拒绝携带参数。</summary>
+    public static string? NormalizeParameters(string action, string? parametersJson)
+    {
+        var raw = (parametersJson ?? string.Empty).Trim();
+
+        if (!ServerActions.Parameterized.Contains(action, StringComparer.Ordinal))
+        {
+            if (raw.Length > 0)
+            {
+                throw BusinessErrorException.InvalidField(
+                    "command_parameters_invalid",
+                    "parametersJson",
+                    "该动作不接受参数。");
+            }
+
+            return null;
+        }
+
+        if (raw.Length > 2000)
+        {
+            throw BusinessErrorException.InvalidField(
+                "command_parameters_invalid",
+                "parametersJson",
+                "参数长度不能超过 2000 个字符。");
+        }
+
+        if (string.Equals(action, ServerActions.ProcessSignal, StringComparison.Ordinal))
+        {
+            return NormalizeSignalParameters(raw);
+        }
+
+        return raw.Length == 0 ? null : raw;
+    }
+
+    private static string NormalizeSignalParameters(string raw)
+    {
+        var signal = "SIGTERM";
+
+        if (raw.Length > 0)
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(raw);
+                if (document.RootElement.ValueKind != JsonValueKind.Object)
+                {
+                    throw new JsonException();
+                }
+
+                if (document.RootElement.TryGetProperty("signal", out var value)
+                    && value.ValueKind == JsonValueKind.String)
+                {
+                    signal = (value.GetString() ?? string.Empty).Trim().ToUpperInvariant();
+                }
+            }
+            catch (JsonException)
+            {
+                throw BusinessErrorException.InvalidField(
+                    "command_parameters_invalid",
+                    "parametersJson",
+                    "参数必须是 JSON 对象。");
+            }
+        }
+
+        if (!ServerActions.AllowedSignals.Contains(signal, StringComparer.Ordinal))
+        {
+            throw BusinessErrorException.InvalidField(
+                "command_parameters_invalid",
+                "parametersJson",
+                "只允许 SIGTERM、SIGKILL、SIGHUP、SIGINT。");
+        }
+
+        return JsonSerializer.Serialize(new { signal });
+    }
+
     public static IReadOnlyList<string> ReadList(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
@@ -104,5 +178,6 @@ internal static class ServerCommandSupport
             command.ExitCode,
             command.Output,
             command.Error,
-            command.Reason);
+            command.Reason,
+            command.ParametersJson);
 }

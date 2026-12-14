@@ -78,6 +78,20 @@ func controlService(ctx context.Context, action, name string) (string, error) {
 		job, err = conn.StopUnitContext(ctx, name, "replace", resultCh)
 	case "restart":
 		job, err = conn.RestartUnitContext(ctx, name, "replace", resultCh)
+	case "reload":
+		job, err = conn.ReloadUnitContext(ctx, name, "replace", resultCh)
+	case "enable":
+		_, _, err := conn.EnableUnitFilesContext(ctx, []string{name}, false, true)
+		if err != nil {
+			return "", fmt.Errorf("设置开机自启失败: %w", err)
+		}
+		return "enabled", nil
+	case "disable":
+		_, err := conn.DisableUnitFilesContext(ctx, []string{name}, false)
+		if err != nil {
+			return "", fmt.Errorf("取消开机自启失败: %w", err)
+		}
+		return "disabled", nil
 	default:
 		return "", fmt.Errorf("不支持的服务动作: %s", action)
 	}
@@ -98,21 +112,56 @@ func controlService(ctx context.Context, action, name string) (string, error) {
 	return "done", nil
 }
 
-func validateUnitName(name string) error {
-	if name == "" || len(name) > 255 {
-		return fmt.Errorf("非法的服务名")
+func serviceDetail(ctx context.Context, name string) (*serviceDetailEntry, error) {
+	if err := validateUnitName(name); err != nil {
+		return nil, err
 	}
 
-	for _, char := range name {
-		switch {
-		case char >= 'a' && char <= 'z':
-		case char >= 'A' && char <= 'Z':
-		case char >= '0' && char <= '9':
-		case char == '.', char == '_', char == '-', char == '@', char == ':':
-		default:
-			return fmt.Errorf("服务名包含非法字符")
+	conn, err := dbus.NewSystemConnectionContext(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("连接 systemd 失败: %w", err)
+	}
+	defer conn.Close()
+
+	properties, err := conn.GetUnitPropertiesContext(ctx, name)
+	if err != nil {
+		return nil, fmt.Errorf("读取服务属性失败: %w", err)
+	}
+
+	detail := &serviceDetailEntry{
+		Name:          name,
+		Description:   stringProperty(properties, "Description"),
+		ActiveState:   stringProperty(properties, "ActiveState"),
+		SubState:      stringProperty(properties, "SubState"),
+		UnitFileState: stringProperty(properties, "UnitFileState"),
+		MainPID:       int32(uintProperty(properties, "MainPID")),
+		MemoryBytes:   uintProperty(properties, "MemoryCurrent"),
+		Fragment:      stringProperty(properties, "FragmentPath"),
+	}
+
+	if detail.MemoryBytes == ^uint64(0) {
+		detail.MemoryBytes = 0
+	}
+
+	return detail, nil
+}
+
+func stringProperty(properties map[string]interface{}, key string) string {
+	if value, ok := properties[key]; ok {
+		if text, ok := value.(string); ok {
+			return text
 		}
 	}
 
-	return nil
+	return ""
+}
+
+func uintProperty(properties map[string]interface{}, key string) uint64 {
+	if value, ok := properties[key]; ok {
+		if number, ok := value.(uint64); ok {
+			return number
+		}
+	}
+
+	return 0
 }

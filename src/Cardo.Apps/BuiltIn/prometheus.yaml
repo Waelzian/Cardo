@@ -1,0 +1,47 @@
+apiVersion: cardo.dev/v1
+kind: Application
+metadata:
+  slug: prometheus
+  name: Prometheus
+  version: 0.1.0
+  description: Cardo 第一方指标采集：Prometheus 3.16，按 5 秒间隔抓取两套网关 APISIX 的 prometheus 导出端点。
+  vendor: Cardo
+spec:
+  containers:
+    - name: prometheus
+      image: prom/prometheus:v3.16.0
+      ports:
+        - name: http
+          containerPort: 9090
+          defaultHostPort: 19090
+      volumes:
+        - name: data
+          containerPath: /prometheus
+      files:
+        - path: /etc/prometheus/prometheus.yml
+          mode: 420
+          content: |
+            global:
+              scrape_interval: 5s
+
+            scrape_configs:
+              - job_name: cardo-apisix
+                scrape_interval: 5s
+                metrics_path: /apisix/prometheus/metrics
+                static_configs:
+                  - targets:
+                      - gateway-jingmen-apisix:9091
+                      - gateway-changsha-apisix:9091
+      resources:
+        cpus: 0.5
+        memoryBytes: 536870912
+      healthCheck:
+        type: http
+        url: http://127.0.0.1:9090/-/ready
+        intervalSeconds: 10
+        timeoutSeconds: 3
+        retries: 6
+        startPeriodSeconds: 10
+  constraints:
+    os: linux
+    arch: [amd64, arm64]

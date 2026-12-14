@@ -257,6 +257,8 @@ export interface CreateServerTaskPayload {
   target: string;
   reason: string | null;
   selector: ServerTaskTarget;
+  /** process.signal 等参数化动作的 JSON。 */
+  parametersJson?: string | null;
 }
 
 export interface ServerTaskSummary {
@@ -424,4 +426,258 @@ export interface AgentUpdateJobPayload {
   scopeMode: string;
   scopeValue: string | null;
   serverIds: string[] | null;
+}
+
+/** 进程与监听端口快照；按需拉取，不进入时序库。 */
+export interface ServerProcessInfo {
+  pid: number;
+  parentPid: number;
+  name: string;
+  user: string;
+  cpuPercent: number;
+  memoryBytes: number;
+  command: string;
+  state: string;
+}
+
+export interface ServerListenPortInfo {
+  protocol: string;
+  localAddress: string;
+  port: number;
+  state: string;
+  pid: number;
+  processName: string;
+}
+
+export interface ServerProcessList {
+  serverId: string;
+  collectedAt: string | null;
+  processes: ServerProcessInfo[];
+  ports: ServerListenPortInfo[];
+  truncated: boolean;
+}
+
+export interface ServerServiceDetail {
+  name: string;
+  description: string;
+  activeState: string;
+  subState: string;
+  unitFileState: string;
+  mainPid: number;
+  memoryBytes: number;
+  fragmentPath: string;
+}
+
+export type ServerLogSource = "systemd" | "file" | "container";
+
+export interface ServerCronEntry {
+  id: string;
+  name: string;
+  schedule: string;
+  command: string;
+  user: string;
+  enabled: boolean;
+  file: string;
+}
+
+export interface ServerCronList {
+  items: ServerCronEntry[];
+}
+
+export interface SaveServerCronPayload {
+  id: string | null;
+  name: string;
+  schedule: string;
+  command: string;
+  enabled: boolean;
+}
+
+export interface ServerCommandTemplate {
+  id: string;
+  name: string;
+  category: string;
+  action: string;
+  defaultTarget: string | null;
+  description: string | null;
+  createdByUserId: string | null;
+  createdByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SaveServerCommandTemplatePayload {
+  name: string;
+  category: string;
+  action: string;
+  defaultTarget: string | null;
+  description: string | null;
+}
+
+// ---- 容器工作台（Batch 3）----
+
+export interface ServerImageSummary {
+  id: string;
+  tags: string[];
+  size: number;
+  createdAt: number;
+  labels: Record<string, string> | null;
+  containers: number;
+}
+
+export interface ServerVolumeSummary {
+  name: string;
+  driver: string;
+  mountpoint: string;
+  createdAt: string | null;
+  refCount: number;
+  usedBy: string[];
+}
+
+export interface ServerNetworkContainer {
+  id: string;
+  name: string;
+  ipv4: string;
+}
+
+export interface ServerNetworkSummary {
+  id: string;
+  name: string;
+  driver: string;
+  scope: string;
+  internal: boolean;
+  subnet: string;
+  gateway: string;
+  containers: ServerNetworkContainer[];
+}
+
+export interface ServerContainerPortView {
+  containerPort: number;
+  hostPort: number;
+  hostIp: string | null;
+  protocol: string;
+}
+
+export interface ServerContainerSummary {
+  id: string;
+  name: string;
+  image: string;
+  command: string;
+  created: number;
+  state: string;
+  status: string;
+  health: string | null;
+  ports: ServerContainerPortView[];
+  labels: Record<string, string> | null;
+  stack: string | null;
+  service: string | null;
+}
+
+export interface ServerContainerMountDetail {
+  type: string;
+  source: string;
+  destination: string;
+  readOnly: boolean;
+}
+
+export interface ServerContainerDetail {
+  id: string;
+  name: string;
+  image: string;
+  imageId: string | null;
+  state: string;
+  status: string | null;
+  health: string | null;
+  restartCount: number;
+  createdAt: number;
+  startedAt: number;
+  finishedAt: number;
+  exitCode: number;
+  command: string | null;
+  args: string[] | null;
+  entrypoint: string[] | null;
+  workingDir: string | null;
+  user: string | null;
+  env: string[];
+  labels: Record<string, string> | null;
+  ports: ServerContainerPortView[];
+  mounts: ServerContainerMountDetail[];
+  networks: string[];
+  restartPolicy: string | null;
+  networkMode: string | null;
+  cpuQuota: number | null;
+  memoryLimit: number | null;
+  logPath: string | null;
+}
+
+export interface ServerContainerStats {
+  cpuPercent: number;
+  memoryUsage: number;
+  memoryLimit: number;
+  memoryPercent: number;
+  networkRx: number;
+  networkTx: number;
+  blockRead: number;
+  blockWrite: number;
+  pids: number;
+  sampledAt: number;
+}
+
+export interface ServerStackContainer {
+  id: string;
+  name: string;
+  state: string;
+  health: string | null;
+  image: string;
+  service: string;
+}
+
+export interface ServerStackService {
+  name: string;
+  image: string;
+  containers: ServerStackContainer[];
+}
+
+export interface ServerStackSummary {
+  name: string;
+  services: ServerStackService[];
+  containers: ServerStackContainer[];
+  running: number;
+  total: number;
+}
+
+export interface ServerContainerOperationResult {
+  message: string;
+  deleted: string[] | null;
+}
+
+export interface PullServerImagePayload {
+  reference: string;
+  registryServer?: string | null;
+  username?: string | null;
+  password?: string | null;
+}
+
+export interface CreateServerVolumePayload {
+  name: string;
+  driver?: string | null;
+}
+
+export interface CreateServerNetworkPayload {
+  name: string;
+  driver?: string | null;
+  subnet?: string | null;
+  gateway?: string | null;
+  internal?: boolean;
+}
+
+export interface DeployServerStackPayload {
+  yaml: string;
+  purgeVolumes?: boolean;
+  registryServer?: string | null;
+  username?: string | null;
+  password?: string | null;
+}
+
+export interface ValidateServerStackResult {
+  warnings: string[];
 }

@@ -20,6 +20,7 @@ public sealed class ServerCommandConfiguration : IEntityTypeConfiguration<Server
         entity.Property(x => x.RequestedByName).HasMaxLength(128);
         entity.Property(x => x.ApprovedByName).HasMaxLength(128);
         entity.Property(x => x.IdempotencyKey).HasMaxLength(64);
+        entity.Property(x => x.ParametersJson).HasMaxLength(2000);
 
         entity.HasIndex(x => new { x.ServerId, x.RequestedAt })
             .HasDatabaseName("ix_server_commands_server_id_requested_at")
@@ -52,6 +53,8 @@ public sealed class ServerTerminalSessionConfiguration
 
         entity.HasKey(x => x.Id).HasName("pk_server_terminal_sessions");
         entity.Property(x => x.Shell).HasMaxLength(100).IsRequired();
+        entity.Property(x => x.ContainerId).HasMaxLength(128);
+        entity.Property(x => x.ContainerUser).HasMaxLength(128);
         entity.Property(x => x.Status).HasMaxLength(20).IsRequired();
         entity.Property(x => x.OpenedByName).HasMaxLength(128);
         entity.Property(x => x.RecordingSha256).HasMaxLength(64);

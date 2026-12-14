@@ -11,21 +11,37 @@ const THEME = {
   selectionBackground: "#3d4b5c",
 };
 
+export type TerminalStatus = {
+  connected: boolean;
+  rttMs: number | null;
+  cols: number;
+  rows: number;
+};
+
 /**
- * 只负责挂载 xterm 与 WebSocket 桥接；会话录制由服务端完成。
- * 二进制帧首字节区分控制（0x01）与输入（0x00），文本帧仅承载服务端控制消息。
+ * xterm 与 WebSocket 桥接；服务端按二进制首字节区分控制（0x01）与输入（0x00）。
+ * 控制帧 ping 由面板直接回 pong，用于 RTT 徽章，不进入终端录制。
  */
-export function TerminalView({ url, ticket, onClose }: {
+export function TerminalView({ url, ticket, clearToken = 0, onClose, onStatus }: {
   url: string;
   ticket: string;
+  clearToken?: number;
   onClose: () => void;
+  onStatus?: (status: TerminalStatus) => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
+  const onStatusRef = useRef(onStatus);
+  const termRef = useRef<Terminal | null>(null);
 
   useEffect(() => {
     onCloseRef.current = onClose;
-  }, [onClose]);
+    onStatusRef.current = onStatus;
+  }, [onClose, onStatus]);
+
+  useEffect(() => {
+    termRef.current?.clear();
+  }, [clearToken]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -43,6 +59,7 @@ export function TerminalView({ url, ticket, onClose }: {
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(host);
+    termRef.current = term;
 
     const socket = new WebSocket(url, [`cardo-ticket.${ticket}`]);
     socket.binaryType = "arraybuffer";
@@ -61,12 +78,17 @@ export function TerminalView({ url, ticket, onClose }: {
       socket.send(frame);
     };
 
+    const publish = (rttMs: number | null, connected: boolean) => {
+      onStatusRef.current?.({ connected, rttMs, cols: term.cols, rows: term.rows });
+    };
+
     const sendSize = () => {
       sendFrame(1, encoder.encode(JSON.stringify({
         type: "resize",
         cols: term.cols,
         rows: term.rows,
       })));
+      publish(null, socket.readyState === WebSocket.OPEN);
     };
 
     const refit = () => {
@@ -82,16 +104,26 @@ export function TerminalView({ url, ticket, onClose }: {
       }
     };
 
+    const ping = window.setInterval(() => {
+      sendFrame(1, encoder.encode(JSON.stringify({ type: "ping", at: Date.now() })));
+    }, 5000);
+
     socket.addEventListener("open", () => {
       refit();
       term.focus();
+      publish(null, true);
+      sendFrame(1, encoder.encode(JSON.stringify({ type: "ping", at: Date.now() })));
     });
 
     socket.addEventListener("message", (event) => {
       if (typeof event.data === "string") {
         if (event.data.startsWith("{")) {
           try {
-            const control = JSON.parse(event.data) as { type?: unknown };
+            const control = JSON.parse(event.data) as { type?: unknown; at?: unknown };
+            if (control.type === "pong" && typeof control.at === "number") {
+              publish(Math.max(0, Date.now() - control.at), true);
+              return;
+            }
             if (control.type === "exit") {
               ended();
               return;
@@ -113,6 +145,7 @@ export function TerminalView({ url, ticket, onClose }: {
     const ended = () => {
       if (!disposed && !notified) {
         notified = true;
+        onStatusRef.current?.({ connected: false, rttMs: null, cols: term.cols, rows: term.rows });
         onCloseRef.current();
       }
     };
@@ -131,12 +164,14 @@ export function TerminalView({ url, ticket, onClose }: {
 
     return () => {
       disposed = true;
+      window.clearInterval(ping);
       observer.disconnect();
       input.dispose();
       socket.close();
       term.dispose();
+      termRef.current = null;
     };
-  }, [url]);
+  }, [url, ticket]);
 
   return <div className="servers-terminal-host" ref={hostRef} />;
 }

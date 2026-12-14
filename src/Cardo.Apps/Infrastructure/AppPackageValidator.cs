@@ -80,6 +80,7 @@ public sealed partial class AppPackageValidator(IOptions<AppStoreOptions> option
         }
 
         ValidateParametersAndDependencies(manifest, errors);
+        ValidateGatewayMetadata(manifest, errors);
 
         var allowedOs = isProcess ? ProcessOsValues : ["linux"];
         if (!allowedOs.Contains(spec.Constraints.Os, StringComparer.OrdinalIgnoreCase))
@@ -183,6 +184,12 @@ public sealed partial class AppPackageValidator(IOptions<AppStoreOptions> option
             {
                 port.Protocol = NormalizeProtocol(port.Protocol)!;
             }
+
+            container.Networks = container.Networks
+                .Select(x => x?.Trim() ?? string.Empty)
+                .Where(x => x.Length > 0)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
         }
 
         foreach (var process in manifest.Spec.Processes)
