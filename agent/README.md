@@ -5,22 +5,16 @@ Cardo 的 Go 代理，包含两种角色：
 - **网关代理**（`--role gateway`）：运行在 APISIX 主机上，执行白名单插件安装/回滚与四层监听命令。
 - **服务器 Agent**（`--role server`）：运行在被纳管服务器上，提供遥测、服务/容器库存、受控命令、文件传输与终端。
 
-协议与行为契约见 [M3-Agent协议](../docs/M3-Agent协议.md)；范围与性能见 [M3-设计](../docs/M3-设计.md)。
+协议定义在 [`proto/cardo/agent/v1/agent.proto`](../proto/cardo/agent/v1/agent.proto)；示例配置见 [`deploy/agent/cardo-agent.example.json`](../deploy/agent/cardo-agent.example.json)。
 
 ## 构建
-
-```powershell
-pwsh tools/build-agent.ps1
-# 或
-$env:GOTOOLCHAIN='go1.25.5'; cd agent; go build -o bin/cardo-agent.exe ./cmd/cardo-agent
-```
-
-Linux：
 
 ```bash
 cd agent
 go build -o bin/cardo-agent ./cmd/cardo-agent
 ```
+
+Windows 产物后缀改为 `.exe`；Go 版本要求见 `agent/go.mod`。
 
 ## 服务器 Agent 入网
 

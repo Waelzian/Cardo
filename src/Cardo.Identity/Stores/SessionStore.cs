@@ -6,7 +6,7 @@ namespace Cardo.Identity.Stores;
 
 /// <summary>
 /// 会话表的唯一写入方。所有写操作都是单条原子语句，不做"先查再改"。
-/// 见 docs/数据访问约定.md 第 4 节。
+/// 数据访问分层见 AGENTS.md。
 /// </summary>
 public sealed class SessionStore(NpgsqlDataSource dataSource)
 {

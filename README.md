@@ -43,27 +43,56 @@ cd web && npm ci && npm run build
 
 ## 本地运行
 
-依赖服务定义在 `deploy/compose/`。运行前通过环境变量提供本机口令，不要写入仓库：
+依赖服务定义在 `deploy/compose/`，口令与密钥放在本机 `deploy/secrets/dev.env`（该目录已被 `.gitignore` 忽略，不提交）。先准备文件并加载：
 
 ```bash
 export CARDO_DB_PASSWORD='<postgres 口令>'
 export CARDO_REDIS_PASSWORD='<redis 口令>'
+export CARDO_CLICKHOUSE_PASSWORD='<clickhouse 口令>'
 export CARDO_ADMIN_KEY='<APISIX admin key>'
 export CARDO_VIEWER_KEY='<APISIX viewer key>'
 export CARDO_ETCD_ROOT_PASSWORD='<etcd root 口令>'
+export CARDO_IDP_INTERNAL_TOKEN='<IdP 内部令牌>'
+export CARDO_PANEL_CLIENT_SECRET='<OIDC 客户端密钥>'
 
-podman compose -f deploy/compose/postgres.yaml -f deploy/compose/redis.yaml up -d
-podman compose -f deploy/compose/apisix.yaml up -d
+docker compose --env-file deploy/secrets/dev.env \
+  -f deploy/compose/postgres.yaml \
+  -f deploy/compose/redis.yaml \
+  -f deploy/compose/mailpit.yaml \
+  -f deploy/compose/clickhouse.yaml \
+  -f deploy/compose/apisix.yaml up -d --build
 ```
 
-启动服务：
+- Postgres 首次初始化会创建 `cardo` 与 `cardo_idp`；已有数据卷时需手工执行 `CREATE DATABASE cardo_idp OWNER cardo`。
+- `etcd-auth` 由 `deploy/images/etcd-auth.Dockerfile` 本地构建：官方 etcd 镜像不含 shell，无法串联初始化命令。
+- ClickHouse 绑定 `127.0.0.1:18123`；APISIX 在 `cardo` 网络内以 `clickhouse:8123` 写入网关日志。
+- Mailpit 提供本地 SMTP（`127.0.0.1:1025`）与收件箱（`http://localhost:8025`）。
+
+启动服务（`ASPNETCORE_ENVIRONMENT=Development` 时密钥环与非开发证书要求放宽）：
 
 ```bash
-dotnet run --project src/Cardo.IdpHost   # http://localhost:5081
-dotnet run --project src/Cardo.Host      # http://localhost:5080
+set -a; . deploy/secrets/dev.env; set +a
+ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/Cardo.Host    # http://localhost:5080
+ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/Cardo.IdpHost # http://localhost:5081
 ```
 
-连接串、监听地址与密钥位置见 `src/Cardo.Host/appsettings.json`、`src/Cardo.IdpHost/appsettings.json`；敏感值通过环境变量或 .NET user-secrets 提供。Agent 的构建、入网与运行说明见 `agent/README.md`。
+面板从 `web/dist/panel` 托管，启动前先完成上面的前端构建。首次访问 `http://localhost:5080` 进入初始化向导，创建管理员并配置 SMTP（本地填 `127.0.0.1:1025`，无认证、无 TLS）。
+
+应用侧环境变量（Windows 用 `$env:NAME="value"` 逐个设置）：
+
+| 变量 | 说明 |
+|---|---|
+| `ConnectionStrings__Default` / `ConnectionStrings__Idp` | 控制库与身份库连接串，含口令 |
+| `DataProtection__KeysPath` | 可持久化密钥环目录，默认落在用户本地数据目录 |
+| `Idp__ListenAddress` | 置为 `0.0.0.0`，容器内的 APISIX 才能经 `cardo-host` 访问 IdP |
+| `Idp__InternalApiToken` | IdP 内部 API 令牌；面板代理与网关插件共用 |
+| `Idp__Panel__ClientSecret` / `Panel__Oidc__ClientSecret` | 面板 OIDC 客户端密钥，两侧必须一致 |
+| `Gateway__Apisix__AdminKey` | APISIX Admin API 密钥 |
+| `Gateway__CardoAuth__Redis__{Host,Port,Password}` | cardo-auth 插件使用的 Redis 连接 |
+| `Gateway__CardoAuth__ResolveUrl` / `Gateway__CardoAuth__ServiceToken` | 令牌解析地址与令牌；ServiceToken 与 IdP 内部令牌同值 |
+| `Gateway__LogPipeline__Password`、`Observability__LogStore__Password`、`Server__Telemetry__ClickHouse__Password` | ClickHouse 口令 |
+
+Agent 的构建、入网与运行说明见 `agent/README.md`。
 
 ## 开发约定
 

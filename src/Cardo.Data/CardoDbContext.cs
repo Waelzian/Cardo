@@ -6,7 +6,7 @@ namespace Cardo.Data;
 /// <summary>
 /// 控制面数据上下文：control / gateway / server / platform。身份与 OIDC 实体归 IdpDbContext，
 /// 只在 IdP 进程与 cardo_idp 库使用。运行面表（令牌等）由 Dapper 独占，不在此映射，
-/// 归属规则见 docs/数据访问约定.md。
+/// 模块归属见 AGENTS.md 的分层与单向依赖约定。
 /// </summary>
 public sealed class CardoDbContext(DbContextOptions<CardoDbContext> options) : DbContext(options)
 {

@@ -13,6 +13,7 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - cardo-pgdata:/var/lib/postgresql/data
+      - ./postgres-init.sql:/docker-entrypoint-initdb.d/10-cardo-idp.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U cardo -d cardo"]
       interval: 5s

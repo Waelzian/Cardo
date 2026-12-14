@@ -1,5 +1,5 @@
 # Cardo 本地网关部署 A 的 APISIX 配置。生产环境由部署流水线提供，面板不管理 etcd。
-# 密钥由 APISIX 3.21 的 ${{VAR}} 语法从容器环境读取；值见 tools/dev-up.ps1 传入的 CARDO_* 变量。
+# 密钥由 APISIX 3.21 的 ${{VAR}} 语法从容器环境读取；值见 deploy/secrets/dev.env 的 CARDO_* 变量。
 apisix:
   node_listen: 9080
   proxy_mode: http&stream
