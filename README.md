@@ -15,8 +15,8 @@ Cardo 是基础设施纳管平台：以节点池与应用商店纳管服务器�
 | `web/` | 面板与门户前端（React + TypeScript + Vite） |
 | `proto/` | Agent gRPC 协议定义 |
 | `deploy/` | 本地与部署编排：compose、APISIX、ClickHouse、HAProxy、Prometheus、k6 与镜像构建文件 |
-| `samples/` | 示例上游、插件与应用包 |
-| `tools/` | 跨平台工具项目：CLI、数据库迁移、插件打包、种子数据 |
+| `samples/` | 示例上游、插件与应用包（`samples/windows/` 为可选 PowerShell 样例） |
+| `tools/` | 跨平台工具项目：CLI、数据库迁移、插件打包、种子数据、行数治理（`Cardo.ArchCheck`） |
 | `AGENTS.md` | 项目开发契约（强制） |
 
 ## 环境要求
@@ -37,7 +37,12 @@ cd agent && go build ./...
 
 # 面板与门户
 cd web && npm ci && npm run build
+
+# 行数治理检查（.cs ≤300 行、.tsx ≤250 行、.ts ≤300 行）
+dotnet run --project tools/Cardo.ArchCheck -- .
 ```
+
+`Cardo.ArchCheck` 默认扫描仓库根目录，忽略 `.git/.mimosa/.zcode/bin/obj/node_modules/dist/wwwroot`，`.cs` 额外忽略 `Migrations/`；超出阈值时输出 `路径:行数 (上限 N)` 并以非零码退出。
 
 前端开发服务器：`npm run dev:panel`、`npm run dev:portal`。
 
@@ -174,6 +179,39 @@ Agent 的构建、入网与运行说明见 `agent/README.md`。网关代理默�
 - 能力化：`GET /api/gateway/instances/{id}/capabilities` 返回实例运行时、路径可写性、端口段、插件、证书、指标及操作决策；不可用操作在面板禁用并显示原因码与修复建议，外部部署隐藏代理入口。服务器能力随 `ServerResponse.agent.capabilities` 返回，缺失能力显示原因。
 - 默认值：`GET /api/servers/defaults` 提供服务端表单默认值；网关新建向导默认 `managed`、两步收集基本信息与实例端点，可稍后由代理登记。
 - 服务器遥测上报周期使用 `reportIntervalSeconds`（5–60 秒，默认 10 秒）。
+
+### 观测与压测剖面（P6）
+
+Prometheus 与 k6 通过独立 compose 剖面启用，默认不随主编排启动。需先启动主编排以创建外部 `cardo` 网络：
+
+```bash
+# Prometheus 指标抓取（127.0.0.1:9090，抓取 A/B 网关 /apisix/prometheus/metrics，保留 24h）
+docker compose --env-file deploy/secrets/dev.env \
+  -f deploy/compose/postgres.yaml -f deploy/compose/redis.yaml \
+  -f deploy/compose/mailpit.yaml -f deploy/compose/clickhouse.yaml \
+  -f deploy/compose/apisix.yaml -f deploy/compose/apisix-b.yaml \
+  -f deploy/compose/observability.yaml --profile observability up -d --build
+
+# 停止观测服务
+docker compose --env-file deploy/secrets/dev.env \
+  -f deploy/compose/observability.yaml --profile observability down
+```
+
+- `prometheus`：CPU 0.5、内存 256m、pids 128、日志 10m×3，仅绑定回环端口 `127.0.0.1:9090`。
+- `k6`：一次性压测服务，默认执行 `public.js`，低负载默认值 100 req/s、10s、10–50 VUs；CPU 0.5、内存 256m、pids 64、日志 10m×3，运行结束即退出。
+
+```bash
+# 压测前确认目标路由存在（默认 /shared/ping），或通过 K6_ROUTE_PATH 覆盖
+docker compose --env-file deploy/secrets/dev.env \
+  -f deploy/compose/postgres.yaml -f deploy/compose/redis.yaml \
+  -f deploy/compose/mailpit.yaml -f deploy/compose/clickhouse.yaml \
+  -f deploy/compose/apisix.yaml -f deploy/compose/apisix-b.yaml \
+  -f deploy/compose/observability.yaml --profile loadtest run --rm k6
+```
+
+可用环境变量覆盖：`K6_SCRIPT`（如 `/scripts/tls.js`）、`K6_BASE_URL`、`K6_ROUTE_PATH`、`K6_RATE`、`K6_DURATION`、`K6_PRE_VUS`、`K6_MAX_VUS`；Bearer 场景需 `K6_TOKEN`，API Key 场景使用 `K6_BASE_URL` 与对应请求头。k6 只作为项目负责人手动执行的性能验收工具，不属于自动化测试套件。
+
+IdP 镜像可由仓库根目录构建：`docker build -f deploy/images/idp.Dockerfile .`（多阶段构建，固定 SDK/Runtime 标签）。依赖已固定 `Microsoft.Bcl.Cryptography 10.0.16` 以消除 `NU1903`。
 
 ## 开发约定
 

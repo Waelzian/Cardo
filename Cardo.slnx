@@ -15,6 +15,7 @@
     <Project Path="src/Cardo.Shared/Cardo.Shared.csproj" />
   </Folder>
   <Folder Name="/tools/">
+    <Project Path="tools/Cardo.ArchCheck/Cardo.ArchCheck.csproj" />
     <Project Path="tools/Cardo.Cli/Cardo.Cli.csproj" />
     <Project Path="tools/Cardo.Migrate/Cardo.Migrate.csproj" />
     <Project Path="tools/Cardo.PluginPack/Cardo.PluginPack.csproj" />
