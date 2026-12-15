@@ -4,6 +4,8 @@ using Cardo.ControlPanel.Contracts;
 using Cardo.ControlPanel.Services;
 using Cardo.Platform.Security;
 using Cardo.Shared;
+using Cardo.Shared.Abstractions;
+using Cardo.Shared.Errors;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -44,7 +46,11 @@ public static class ControlSettingsEndpoints
         var errors = PlatformSettingsService.Validate(request);
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            throw new BusinessErrorException(
+                400,
+                ApiErrorCodes.ValidationFailed,
+                "请求参数校验失败。",
+                errors);
         }
 
         var response = await settings.UpdateAsync(
@@ -66,10 +72,14 @@ public static class ControlSettingsEndpoints
     {
         if (string.IsNullOrWhiteSpace(request.To) || !MailAddress.TryCreate(request.To, out _))
         {
-            return Results.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["to"] = ["收件邮箱不合法。"],
-            });
+            throw new BusinessErrorException(
+                400,
+                ApiErrorCodes.ValidationFailed,
+                "请求参数校验失败。",
+                new Dictionary<string, string[]>
+                {
+                    ["to"] = ["收件邮箱不合法。"],
+                });
         }
 
         return Results.Ok(await settings.SendTestEmailAsync(request.To, cancellationToken));

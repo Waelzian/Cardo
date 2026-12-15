@@ -1,0 +1,153 @@
+{
+  "schemaVersion": "mimosa-finding-ledger-batch/v1",
+  "batchId": "stop-20261215T071809341Z-53653-179b88dcc7b6",
+  "runId": "20261215T071809341Z-53653-179b88dcc7b6",
+  "runStatus": "inconclusive",
+  "coverage": {
+    "status": "partial",
+    "reasons": [
+      {
+        "code": "bash_discovery_truncated",
+        "stage": "bash-discovery",
+        "target": "src/Cardo.Host/PanelAuth/PanelAuthModule.cs",
+        "detail": "changed-file discovery exceeded 80 files",
+        "affectsCompletion": true
+      },
+      {
+        "code": "candidate_limit_exceeded",
+        "stage": "candidate-select",
+        "target": "src/Cardo.Observability/RealtimeMap/RealtimeMapEndpoints.cs",
+        "detail": "90 changed reviewable file(s) were not scanned because the limit is 20",
+        "affectsCompletion": true
+      },
+      {
+        "code": "project_check_failed",
+        "stage": "bash-discovery",
+        "target": "src/Cardo.Host/PanelAuth/PanelAuthModule.cs",
+        "detail": "bash_discovery_truncated: changed-file discovery exceeded 80 files",
+        "affectsCompletion": true
+      },
+      {
+        "code": "project_check_failed",
+        "stage": "candidate-select",
+        "target": "src/Cardo.Observability/RealtimeMap/RealtimeMapEndpoints.cs",
+        "detail": "candidate_limit_exceeded: 90 changed reviewable file(s) were not scanned because the limit is 20",
+        "affectsCompletion": true
+      }
+    ]
+  },
+  "source": {
+    "component": "zcode-hook",
+    "operationId": "Stop"
+  },
+  "revision": "a34f9d26db321c3e10970e1606e37b6127c234bf",
+  "diffHash": "0f5638cf1f8b82378d9f5c31a9a1c349288a5587eede0e8ffd0f01dfb36cb2ca",
+  "rulesVersion": "unavailable",
+  "sessionHash": "711cc086da699786b46023a048333b2417a589d2f59b58cde7e2255c87259140",
+  "reportRef": ".mimosa/reports/task-review-sess_c3001d17-fd18-40da-a458-f6843adc13ee-20261215T071809341Z-53653-179b88dcc7b6.json",
+  "events": [],
+  "observedFindingIds": [],
+  "verifiedFiles": [
+    {
+      "file": "src/Cardo.Shared/Errors/ApiErrorResponse.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Platform/Http/RequestTrace.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Platform/Http/RequestTraceMiddleware.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Platform/Http/BusinessErrorOptions.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Platform/Http/ApiErrorWriter.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Platform/Http/ApiErrorSetup.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Platform/Http/DownstreamErrorMapper.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Platform/Http/BusinessErrorMiddleware.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Platform/Http/AuthorizationResultHandler.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Host/Infrastructure/RequestGuardMiddleware.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.IdpHost/Infrastructure/IdpRequestGuardMiddleware.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Host/Program.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.IdpHost/Program.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Host/PanelAuth/BffErrorMappingOptions.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Host/PanelAuth/PanelAuthModule.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Host/PanelAuth/ControlSetupService.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Host/PanelAuth/IdentityProxyEndpoints.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.ControlPanel/Endpoints/ControlSettingsEndpoints.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Host/PanelAuth/ControlSetupEndpoints.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Host/PanelAuth/PanelAuthEndpoints.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    }
+  ],
+  "recordedAt": "2026-12-15T07:18:09.561Z"
+}

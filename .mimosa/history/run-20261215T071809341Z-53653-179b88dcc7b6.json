@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "mimosa-finding-history/v1",
+  "runId": "20261215T071809341Z-53653-179b88dcc7b6",
+  "runStatus": "inconclusive",
+  "errors": [
+    "bash-discovery:src/Cardo.Host/PanelAuth/PanelAuthModule.cs: bash_discovery_truncated: changed-file discovery exceeded 80 files",
+    "candidate-select:src/Cardo.Observability/RealtimeMap/RealtimeMapEndpoints.cs: candidate_limit_exceeded: 90 changed reviewable file(s) were not scanned because the limit is 20"
+  ],
+  "target": ".",
+  "revision": "a34f9d26db321c3e10970e1606e37b6127c234bf",
+  "diffHash": "0f5638cf1f8b82378d9f5c31a9a1c349288a5587eede0e8ffd0f01dfb36cb2ca",
+  "rulesVersion": "unavailable",
+  "recordedAt": "2026-12-15T07:18:09.341Z",
+  "timing": {
+    "startedAt": "2026-12-15T07:18:08.683Z",
+    "completedAt": "2026-12-15T07:18:09.341Z",
+    "durationMs": 658
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 0,
+    "modelCalls": 0,
+    "measurement": "known-zero"
+  },
+  "findings": {
+    "total": 0,
+    "bySeverity": {},
+    "byStatus": {}
+  },
+  "coverage": {
+    "status": "partial",
+    "reasonCounts": {
+      "bash_discovery_truncated": 1,
+      "candidate_limit_exceeded": 1,
+      "project_check_failed": 2
+    }
+  },
+  "evidenceBoundary": "static_only",
+  "immutableReport": ".mimosa/reports/task-review-sess_c3001d17-fd18-40da-a458-f6843adc13ee-20261215T071809341Z-53653-179b88dcc7b6.json"
+}

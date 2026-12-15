@@ -150,7 +150,7 @@ export function RegistryDetailView({
         </dl>
       </WorkspaceSection>
 
-      <InstancesSection deploymentId={entry.id} canWrite={canWrite} />
+      <InstancesSection deploymentId={entry.id} deploymentKind={entry.kind} canWrite={canWrite} />
 
       <WorkspaceSection title={t("gateway.registry.detail.section.capabilities")}>
         <dl className="f-meta">

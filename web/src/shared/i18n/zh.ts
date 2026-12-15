@@ -912,6 +912,7 @@ export const zh = {
   "servers.form.tagsHint": "使用英文逗号分隔。",
   "servers.form.readOnly": "只读模式",
   "servers.form.readOnlyHint": "只读节点只允许查看与刷新库存，禁止变更类操作与文件写入。",
+  "servers.capabilities.title": "节点能力",
   "servers.form.maintenance": "维护状态",
   "servers.form.maintenanceHint": "维护中的节点不再接受新的应用放置与升级；已有容器、停止与卸载不受影响。",
   "servers.runtime.docker": "Docker Engine",
@@ -1373,6 +1374,9 @@ export const zh = {
   "serviceUnavailable.title": "身份服务暂不可用",
   "serviceUnavailable.body": "面板会话仍保留。请稍后重试；如果身份服务持续不可用，可使用本地紧急登录。",
   "serviceUnavailable.banner": "身份服务暂不可用；部分功能受限，面板会话仍保留。",
+  "health.banner.degraded": "平台部分依赖降级",
+  "health.banner.unhealthy": "平台未就绪",
+  "health.banner.remediation": "修复建议：{text}",
 
   "notFound.title": "页面不存在",
   "notFound.body": "该地址没有对应的页面。",

@@ -1,7 +1,7 @@
-using Cardo.Platform.Http;
-using System.Text.Json;
 using Cardo.Platform;
+using Cardo.Platform.Http;
 using Cardo.Shared;
+using Microsoft.AspNetCore.Http;
 
 namespace Cardo.Host.Infrastructure;
 
@@ -11,11 +11,10 @@ namespace Cardo.Host.Infrastructure;
 /// </summary>
 public sealed class RequestGuardMiddleware(RequestDelegate next)
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
     public async Task InvokeAsync(
         HttpContext context,
         IInitializationState initialization,
+        ApiErrorWriter errors,
         ILogger<RequestGuardMiddleware> logger)
     {
         if (!context.Request.Path.StartsWithSegments("/api"))
@@ -28,7 +27,11 @@ public sealed class RequestGuardMiddleware(RequestDelegate next)
             && !IsBearerRequest(context.Request)
             && !HasConsoleHeader(context.Request))
         {
-            await WriteErrorAsync(context, StatusCodes.Status400BadRequest, "invalid_request", "缺少必要的请求头。");
+            await errors.WriteAsync(
+                context,
+                StatusCodes.Status400BadRequest,
+                "invalid_request",
+                "缺少必要的请求头。");
             return;
         }
 
@@ -44,7 +47,7 @@ public sealed class RequestGuardMiddleware(RequestDelegate next)
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "读取初始化状态失败。");
-                await WriteErrorAsync(
+                await errors.WriteAsync(
                     context,
                     StatusCodes.Status503ServiceUnavailable,
                     "database_unavailable",
@@ -54,7 +57,7 @@ public sealed class RequestGuardMiddleware(RequestDelegate next)
 
             if (!initialized)
             {
-                await WriteErrorAsync(
+                await errors.WriteAsync(
                     context,
                     StatusCodes.Status503ServiceUnavailable,
                     "not_initialized",
@@ -80,27 +83,4 @@ public sealed class RequestGuardMiddleware(RequestDelegate next)
     private static bool IsBearerRequest(HttpRequest request)
         => request.Headers.Authorization.ToString()
             .StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase);
-
-    private static async Task WriteErrorAsync(HttpContext context, int statusCode, string code, string message)
-    {
-        context.Response.StatusCode = statusCode;
-        context.Response.ContentType = "application/json; charset=utf-8";
-
-        object payload = context.Request.Path.StartsWithSegments(
-            "/api/servers",
-            StringComparison.OrdinalIgnoreCase)
-            ? new
-            {
-                error = new
-                {
-                    code,
-                    message,
-                    details = (object?)null,
-                    requestId = context.Items[BusinessErrorMiddleware.RequestIdItemKey] as string,
-                },
-            }
-            : new { code, message };
-
-        await context.Response.WriteAsync(JsonSerializer.Serialize(payload, JsonOptions));
-    }
 }

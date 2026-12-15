@@ -1,0 +1,590 @@
+{
+  "schema_version": "mimosa-task-review/v2",
+  "run_id": "20261215T071809341Z-53653-179b88dcc7b6",
+  "run_status": "inconclusive",
+  "errors": [
+    {
+      "stage": "bash-discovery",
+      "target": "src/Cardo.Host/PanelAuth/PanelAuthModule.cs",
+      "reason": "bash_discovery_truncated: changed-file discovery exceeded 80 files"
+    },
+    {
+      "stage": "candidate-select",
+      "target": "src/Cardo.Observability/RealtimeMap/RealtimeMapEndpoints.cs",
+      "reason": "candidate_limit_exceeded: 90 changed reviewable file(s) were not scanned because the limit is 20"
+    }
+  ],
+  "coverage": {
+    "schema_version": "mimosa-hook-coverage/v1",
+    "status": "partial",
+    "scope": "hook_observed_diff",
+    "baseline": {
+      "complete": true,
+      "captured_files": 1670,
+      "candidate_limit": 5000,
+      "truncated": false,
+      "enumeration_error_count": 0,
+      "snapshot_error_count": 0,
+      "compensated_target_count": 110
+    },
+    "change_tracking": {
+      "touched_observed": 100,
+      "touched_retained": 100,
+      "truncated": false,
+      "bash_mutation": true,
+      "bash_discovered": 80,
+      "bash_discovery_limit": 80,
+      "bash_discovery_truncated": true
+    },
+    "candidates": {
+      "eligible_files": 110,
+      "selected_files": 20,
+      "limit": 20,
+      "truncated": true
+    },
+    "scanning": {
+      "required_files": 20,
+      "scanned_files": 20,
+      "skipped_files": 0,
+      "failed_files": 0,
+      "project_checks_required": 0,
+      "project_checks_completed": 0
+    },
+    "notification": {
+      "eligible_findings": 0,
+      "detailed_findings": 0,
+      "detail_limit": 3,
+      "truncated": false
+    },
+    "reason_counts": {
+      "bash_discovery_truncated": 1,
+      "candidate_limit_exceeded": 1,
+      "project_check_failed": 2
+    },
+    "reasons": [
+      {
+        "code": "bash_discovery_truncated",
+        "stage": "bash-discovery",
+        "target": "src/Cardo.Host/PanelAuth/PanelAuthModule.cs",
+        "detail": "changed-file discovery exceeded 80 files",
+        "affects_completion": true
+      },
+      {
+        "code": "candidate_limit_exceeded",
+        "stage": "candidate-select",
+        "target": "src/Cardo.Observability/RealtimeMap/RealtimeMapEndpoints.cs",
+        "detail": "90 changed reviewable file(s) were not scanned because the limit is 20",
+        "affects_completion": true
+      },
+      {
+        "code": "project_check_failed",
+        "stage": "bash-discovery",
+        "target": "src/Cardo.Host/PanelAuth/PanelAuthModule.cs",
+        "detail": "bash_discovery_truncated: changed-file discovery exceeded 80 files",
+        "affects_completion": true
+      },
+      {
+        "code": "project_check_failed",
+        "stage": "candidate-select",
+        "target": "src/Cardo.Observability/RealtimeMap/RealtimeMapEndpoints.cs",
+        "detail": "candidate_limit_exceeded: 90 changed reviewable file(s) were not scanned because the limit is 20",
+        "affects_completion": true
+      }
+    ],
+    "reasons_truncated": false
+  },
+  "generated_at": "2026-12-15T07:18:09.341Z",
+  "session_id": "sess_c3001d17-fd18-40da-a458-f6843adc13ee",
+  "target": ".",
+  "revision": "a34f9d26db321c3e10970e1606e37b6127c234bf",
+  "rules_version": "unavailable",
+  "diff_hash": "0f5638cf1f8b82378d9f5c31a9a1c349288a5587eede0e8ffd0f01dfb36cb2ca",
+  "diff": {
+    "algorithm": "sha256",
+    "changed_file_count": 20,
+    "changed_files": [
+      {
+        "file": "src/Cardo.ControlPanel/Endpoints/ControlSettingsEndpoints.cs",
+        "ranges": [
+          {
+            "start": 7,
+            "end": 8
+          },
+          {
+            "start": 49,
+            "end": 53
+          },
+          {
+            "start": 75,
+            "end": 82
+          }
+        ],
+        "before_hash": "9fa9eacf4e54c2c2a0f40c1605fec98de1b02a82fa513da6ceca6c859b874ef0",
+        "after_hash": "e5edfb153fe3debe950a0cbd2e7b0ff8d796377f9fe2c743d7e7513e81aa1a34"
+      },
+      {
+        "file": "src/Cardo.Host/Infrastructure/RequestGuardMiddleware.cs",
+        "ranges": [
+          {
+            "start": 2,
+            "end": 2
+          },
+          {
+            "start": 4,
+            "end": 4
+          },
+          {
+            "start": 17,
+            "end": 17
+          },
+          {
+            "start": 30,
+            "end": 34
+          },
+          {
+            "start": 50,
+            "end": 50
+          },
+          {
+            "start": 60,
+            "end": 60
+          }
+        ],
+        "before_hash": "27d8b0d431c5470dddae212232c9c73fe3eba6337d2c61fdfd577ef62e910bf2",
+        "after_hash": "25dfd3aceb201cdc09e1870e042112ef96bdc7ec9c40208d8e178378dd9efe7e"
+      },
+      {
+        "file": "src/Cardo.Host/PanelAuth/BffErrorMappingOptions.cs",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 9
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "6d46b704edb47249a15482d22ce4443a4c06192454b5e2add906258a5aaf480b"
+      },
+      {
+        "file": "src/Cardo.Host/PanelAuth/ControlSetupEndpoints.cs",
+        "ranges": [
+          {
+            "start": 2,
+            "end": 2
+          },
+          {
+            "start": 4,
+            "end": 5
+          },
+          {
+            "start": 32,
+            "end": 32
+          },
+          {
+            "start": 52,
+            "end": 52
+          },
+          {
+            "start": 69,
+            "end": 69
+          },
+          {
+            "start": 84,
+            "end": 88
+          },
+          {
+            "start": 92,
+            "end": 92
+          },
+          {
+            "start": 94,
+            "end": 99
+          }
+        ],
+        "before_hash": "d86787e9425a367fb6e6c7d370f30061ca0c56809faf76eeea2f08c1a702edb5",
+        "after_hash": "6411de6b5cb58e05bc31fbc602401d2edd05f03554b31d64b50e5520f07aad7f"
+      },
+      {
+        "file": "src/Cardo.Host/PanelAuth/ControlSetupService.cs",
+        "ranges": [
+          {
+            "start": 7,
+            "end": 7
+          },
+          {
+            "start": 165,
+            "end": 175
+          },
+          {
+            "start": 177,
+            "end": 183
+          }
+        ],
+        "before_hash": "4203f627d589c9ba4ac560109fdeeac0adeac92a106cf65ad70b3306673e2004",
+        "after_hash": "975a5de353f02a5d56e372da42469103e6c4277b27fd4a6599f67c1b0b16f76d"
+      },
+      {
+        "file": "src/Cardo.Host/PanelAuth/IdentityProxyEndpoints.cs",
+        "ranges": [
+          {
+            "start": 2,
+            "end": 2
+          },
+          {
+            "start": 8,
+            "end": 8
+          },
+          {
+            "start": 33,
+            "end": 35
+          },
+          {
+            "start": 71,
+            "end": 95
+          },
+          {
+            "start": 103,
+            "end": 104
+          },
+          {
+            "start": 132,
+            "end": 143
+          }
+        ],
+        "before_hash": "e912af839fed26a8e36c0765e80e9254e8d9692312ad7e57b3904addfe74e288",
+        "after_hash": "ecca2ca8a9c5f5497a5d01a6a38c4c4b745f2cf5d36f400092ccb8d538088da5"
+      },
+      {
+        "file": "src/Cardo.Host/PanelAuth/PanelAuthEndpoints.cs",
+        "ranges": [
+          {
+            "start": 5,
+            "end": 5
+          },
+          {
+            "start": 174,
+            "end": 177
+          },
+          {
+            "start": 192,
+            "end": 195
+          }
+        ],
+        "before_hash": "337cd15105ec83f3c20aa437e8fc8664575a78b693741a2bd871aa48df9c6f8e",
+        "after_hash": "5e76fe14b463876c8f20a7195973d682fa00ece72c1f14f26f3f7dc763e2027a"
+      },
+      {
+        "file": "src/Cardo.Host/PanelAuth/PanelAuthModule.cs",
+        "ranges": [
+          {
+            "start": 21,
+            "end": 22
+          }
+        ],
+        "before_hash": "224ab4986fa724d6039f97f8a02e1cafa6c567363fffb50a79f456d215bf2194",
+        "after_hash": "a68e61482e65b88d820b849db8ec4e7f780838e5a06d308d4933449214b6e902"
+      },
+      {
+        "file": "src/Cardo.Host/Program.cs",
+        "ranges": [
+          {
+            "start": 21,
+            "end": 21
+          },
+          {
+            "start": 103,
+            "end": 103
+          },
+          {
+            "start": 114,
+            "end": 114
+          },
+          {
+            "start": 117,
+            "end": 122
+          },
+          {
+            "start": 239,
+            "end": 239
+          },
+          {
+            "start": 286,
+            "end": 292
+          }
+        ],
+        "before_hash": "8b1b195dd0a201f90cba016f90a682eb5c0713b7083b85eef62a1bd9c7fcbcf7",
+        "after_hash": "b2223ae1b7418e56f7284ae33e8c59b637078b46e1e7448de84c9271f692f08e"
+      },
+      {
+        "file": "src/Cardo.IdpHost/Infrastructure/IdpRequestGuardMiddleware.cs",
+        "ranges": [
+          {
+            "start": 2,
+            "end": 2
+          },
+          {
+            "start": 4,
+            "end": 4
+          },
+          {
+            "start": 17,
+            "end": 17
+          },
+          {
+            "start": 37,
+            "end": 37
+          },
+          {
+            "start": 61,
+            "end": 61
+          }
+        ],
+        "before_hash": "e2521c416cbbdb435588f7018f43f6e97a1d5d5db3a4347c9a408118254dea73",
+        "after_hash": "c33052e9445e8fc3d75feaabc86db12b7103ee3da0d70c409a585d7fcc2698f4"
+      },
+      {
+        "file": "src/Cardo.IdpHost/Program.cs",
+        "ranges": [
+          {
+            "start": 13,
+            "end": 13
+          },
+          {
+            "start": 64,
+            "end": 70
+          },
+          {
+            "start": 145,
+            "end": 145
+          },
+          {
+            "start": 163,
+            "end": 171
+          }
+        ],
+        "before_hash": "6b74475414ac5d44127af6bb3b5c53917263870356a538d19212f58730cc06d3",
+        "after_hash": "42d0c78b4c28a0362b1f08c3ce142d1813e72d5dbf2c3e8229ff633df911a02c"
+      },
+      {
+        "file": "src/Cardo.Platform/Http/ApiErrorSetup.cs",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 45
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "f05b9a0ae484ca88569e6b2253545ecd4dbf9b247fc8fa943d5922e9af07e8b6"
+      },
+      {
+        "file": "src/Cardo.Platform/Http/ApiErrorWriter.cs",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 118
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "f73e8d57399165efb02adf67de9fb5ecca251d3d4574bed154720e6650a61e4a"
+      },
+      {
+        "file": "src/Cardo.Platform/Http/AuthorizationResultHandler.cs",
+        "ranges": [
+          {
+            "start": 4,
+            "end": 5
+          },
+          {
+            "start": 9,
+            "end": 12
+          },
+          {
+            "start": 31,
+            "end": 31
+          },
+          {
+            "start": 47,
+            "end": 47
+          },
+          {
+            "start": 49,
+            "end": 49
+          },
+          {
+            "start": 54,
+            "end": 54
+          },
+          {
+            "start": 62,
+            "end": 66
+          }
+        ],
+        "before_hash": "673d29b4a16b862f6329bcdc72885d857a002b60361beaa34ea4fb39eadb6a9b",
+        "after_hash": "733611a7747dcb1956d30c08a1be13259a91c09435b5007c5ee7e4651ccf559d"
+      },
+      {
+        "file": "src/Cardo.Platform/Http/BusinessErrorMiddleware.cs",
+        "ranges": [
+          {
+            "start": 3,
+            "end": 3
+          },
+          {
+            "start": 5,
+            "end": 7
+          },
+          {
+            "start": 11,
+            "end": 15
+          },
+          {
+            "start": 17,
+            "end": 18
+          },
+          {
+            "start": 22,
+            "end": 22
+          },
+          {
+            "start": 36,
+            "end": 42
+          },
+          {
+            "start": 53,
+            "end": 53
+          },
+          {
+            "start": 57,
+            "end": 57
+          },
+          {
+            "start": 68,
+            "end": 68
+          },
+          {
+            "start": 72,
+            "end": 72
+          },
+          {
+            "start": 85,
+            "end": 85
+          },
+          {
+            "start": 94,
+            "end": 94
+          },
+          {
+            "start": 99,
+            "end": 99
+          }
+        ],
+        "before_hash": "d06f3475fb3ba2a14a5dab9313a0801dde3f820f22c35f916281e4cc1c70b65c",
+        "after_hash": "c6f0324e19e4cad7d336f4de5a49915c078cc4504c5d1150c83f97d93515e15f"
+      },
+      {
+        "file": "src/Cardo.Platform/Http/BusinessErrorOptions.cs",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 9
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "2f9bbd773d2438d2df5ce146b20d1097070797c7e8e8b1f6431f168108e22614"
+      },
+      {
+        "file": "src/Cardo.Platform/Http/DownstreamErrorMapper.cs",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 198
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "05b60adff9f17ccbe4f59b7d8422ce3a444f073cef6177835d8726a8c102bb71"
+      },
+      {
+        "file": "src/Cardo.Platform/Http/RequestTrace.cs",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 36
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "f4c8fd5e002586492e437db420485a51591fac2503cb392c3a3c8deab2256a1a"
+      },
+      {
+        "file": "src/Cardo.Platform/Http/RequestTraceMiddleware.cs",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 20
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "a3f4021092c27d1fd52a0e260a21bc920a4fda588482bb4edfaa74488cd38314"
+      },
+      {
+        "file": "src/Cardo.Shared/Errors/ApiErrorResponse.cs",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 23
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "f27af0a477d71c22e226b160f78196eea4c7b489e93200422bbace8b69851d73"
+      }
+    ]
+  },
+  "timing": {
+    "started_at": "2026-12-15T07:18:08.683Z",
+    "completed_at": "2026-12-15T07:18:09.341Z",
+    "duration_ms": 658,
+    "measurement": "hook_wall_clock"
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 0,
+    "model_calls": 0,
+    "measurement": "known-zero"
+  },
+  "telemetry": {
+    "schemaVersion": "mimosa-gate-telemetry/v1",
+    "profile": "gate",
+    "operation": "Stop",
+    "outcome": "partial/INCONCLUSIVE",
+    "latencyMs": 658,
+    "peakMemoryBytes": 187392000,
+    "memoryMeasurement": "max-observed-process-rss",
+    "scannedFiles": 20,
+    "cache": {
+      "hits": 0,
+      "misses": 0,
+      "measurement": "not-applicable"
+    },
+    "denyCount": 0,
+    "tokens": {
+      "input": 0,
+      "output": 0,
+      "total": 0,
+      "modelCalls": 0,
+      "measurement": "known-zero"
+    }
+  },
+  "finding_count": 0,
+  "rewake_finding_count": 0,
+  "evidence_boundary": {
+    "scan": "candidate",
+    "static_fix_verification": "observed_static_only",
+    "runtime_verification": "not_performed"
+  },
+  "finding_events": [],
+  "findings": [],
+  "artifacts": {
+    "immutable_report": ".mimosa/reports/task-review-sess_c3001d17-fd18-40da-a458-f6843adc13ee-20261215T071809341Z-53653-179b88dcc7b6.json",
+    "latest_report": ".mimosa/reports/task-review-sess_c3001d17-fd18-40da-a458-f6843adc13ee.json",
+    "history_summary": ".mimosa/history/run-20261215T071809341Z-53653-179b88dcc7b6.json"
+  }
+}

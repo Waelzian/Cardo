@@ -1,0 +1,15 @@
+.f-action-reason {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--c-radius-ctrl);
+  cursor: not-allowed;
+}
+
+.f-action-reason > * {
+  pointer-events: none;
+}
+
+.f-action-reason:focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 2px;
+}

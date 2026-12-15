@@ -56,6 +56,15 @@ public sealed record DeploymentDetail(
     long? LatestSnapshotVersion,
     string? LatestReleaseStatus);
 
+public sealed record DeploymentInitialInstanceInput(
+    string? Name = null,
+    string? AgentMode = null,
+    string? RuntimeProvider = null,
+    string? RuntimeResourceRef = null,
+    int? StreamPortRangeStart = null,
+    int? StreamPortRangeEnd = null,
+    IReadOnlyList<GatewayEndpointInput>? Endpoints = null);
+
 public sealed record CreateDeploymentRequest(
     string Name,
     string AdminUrl,
@@ -69,7 +78,9 @@ public sealed record CreateDeploymentRequest(
     string? RegionLabel = null,
     double? Longitude = null,
     double? Latitude = null,
-    Guid? HostNodeId = null);
+    Guid? HostNodeId = null,
+    string? IdentityMode = null,
+    DeploymentInitialInstanceInput? InitialInstance = null);
 
 public sealed record UpdateDeploymentRequest(
     string Name,

@@ -10,6 +10,7 @@ using Cardo.Platform.Http;
 using Cardo.Platform.Security;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
+using Cardo.Shared.Errors;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -60,6 +61,13 @@ builder.Services.Configure<DatabaseProbeOptions>(options => options.ConnectionSt
 builder.Services.AddMemoryCache();
 builder.Services.AddIdentity();
 builder.Services.AddCardoRateLimiting();
+builder.Services.AddCardoApiErrors(builder.Configuration);
+builder.Services.AddSingleton<Cardo.Platform.Health.BackgroundServiceHealthRegistry>();
+builder.Services.AddHealthChecks()
+    .AddCheck<Cardo.IdpHost.Infrastructure.IdpDatabaseHealthCheck>("database", tags: ["ready"])
+    .AddCheck<Cardo.IdpHost.Infrastructure.IdpConfigurationHealthCheck>("configuration", tags: ["ready"])
+    .AddCheck<Cardo.IdpHost.Infrastructure.IdpRedisTokenMappingHealthCheck>("redis", tags: ["ready"])
+    .AddCheck<Cardo.Platform.Health.BackgroundServiceHealthCheck>("background-services", tags: ["ready"]);
 
 var listenPort = ParsePort(builder.Configuration["Idp:ListenPort"], 5081, "Idp:ListenPort");
 var listenAddress = builder.Configuration["Idp:ListenAddress"] ?? "127.0.0.1";
@@ -134,6 +142,7 @@ if (useForwardedHeaders)
     app.UseForwardedHeaders();
 }
 
+app.UseMiddleware<RequestTraceMiddleware>();
 app.UseMiddleware<BusinessErrorMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>();
 
@@ -151,19 +160,15 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapIdentityEndpoints();
+app.MapIdpHealth();
 
-app.MapGet("/health", async (DatabaseProbe probe, CancellationToken cancellationToken) =>
-{
-    var result = await probe.TestAsync(cancellationToken);
-    return result.Success
-        ? Results.Ok(new { status = "healthy", service = "cardo-idp" })
-        : Results.Json(
-            new { status = "unhealthy", service = "cardo-idp" },
-            statusCode: StatusCodes.Status503ServiceUnavailable);
-});
-
-app.Map("/api/{**rest}", () => Results.Json(
-    new { code = "not_found", message = "接口不存在。" },
+app.Map("/api/{**rest}", (HttpContext context) => Results.Json(
+    new ApiErrorResponse(
+        "not_found",
+        "接口不存在。",
+        null,
+        null,
+        RequestTrace.GetOrCreate(context)),
     statusCode: StatusCodes.Status404NotFound));
 
 // 门户只在 IdP origin 提供；未知路径不返回 SPA 外壳，避免掩盖错误的 OIDC 地址。

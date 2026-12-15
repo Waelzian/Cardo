@@ -39,6 +39,8 @@ cardo-agent run --data-dir /var/lib/cardo-agent
 
 能力开关由控制面板下发：`read_only`、`files_enabled`、`terminal_enabled`。收到 `SessionAck` 前一律按只读处理。在线修改能力通过 `SessionConfigUpdate` 实时生效。
 
+代理在握手与遥测中只上报实际探测到的能力（`capabilities`）：`systemd` / `cron` 依赖可用的 D-Bus 与可写 `/etc/cron.d`，`container-ops` / `app-deploy` 依赖可连接的 Docker Engine，`process-deploy` 依赖 Linux root + systemd 或 Windows 管理员权限。缺失能力不会广告，控制面据此禁用入口并显示原因码与修复建议。
+
 ### 控制流与数据通道
 
 M3.0b 起 `Session` 控制流只承载命令、终端打开/关闭、文件元数据与库存；文件块、终端字节、容器日志走独立的 `BulkSession`。数据通道按字节信用窗口流控（初始 1MiB、消费过半补授），断线后独立重连，不影响控制流；两端各自限制并发（下载 2 / 上传 2 / 终端 8 / 日志 2）。
@@ -47,7 +49,7 @@ M3.0b 起 `Session` 控制流只承载命令、终端打开/关闭、文件元�
 
 ### 遥测与限制
 
-- 1s 采集 CPU/内存/负载/网络/进程数，15s 采集磁盘与磁盘 IO（Windows 30s），5s 批量上报；断线时保留最近 60s 样本，上报失败不拆 Session。
+- 1s 采集 CPU/内存/负载/网络/进程数，15s 采集磁盘与磁盘 IO（Windows 30s）；批量上报周期由 `reportIntervalSeconds`（或环境变量 `CARDO_REPORT_INTERVAL`）配置，范围 5–60 秒，默认 10 秒；断线时保留最近 60s 样本，上报失败不拆 Session。
 - 终端并发 8、命令并发 2、命令输出 1MiB 截断、命令结果缓存 10 分钟；文件列表 10s、文件操作 300s（递归 600s）、容器日志 30s 超时。
 - 终端行列会夹取到 20–500 / 5–200；输入队列满时丢弃并回报 `TerminalInputDropped`。
 

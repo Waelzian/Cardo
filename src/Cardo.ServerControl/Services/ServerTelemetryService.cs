@@ -222,6 +222,7 @@ public sealed class ServerTelemetryService(
                 agent.LastError,
                 agent.ReportIntervalSeconds,
                 ServerCommandSupport.ReadList(agent.FilesRoots),
+                ServerCommandSupport.ReadList(agent.Capabilities),
                 agent.DockerAvailable,
                 agent.DockerVersion,
                 agent.DockerApiVersion,

@@ -4,12 +4,14 @@ import { useEffect, useState } from "react";
 import { errorMessage, streamProfileApi } from "@/panel/api";
 import type { StreamListener } from "@/shared/api/types";
 import { Modal } from "@/shared/components/ui/Modal";
+import { ActionWithReason } from "@/shared/components/ui/ActionWithReason";
 import { Button } from "@/shared/components/ui/Button";
 import { Checkbox, Input, Select } from "@/shared/components/ui/FormControls";
 import { FormSkeleton, StatusBadge } from "@/shared/components/ui/Feedback";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import type { MessageKey } from "@/shared/i18n/messages";
+import { useStreamCapabilityReason } from "./useStreamCapabilityReason";
 
 const empty: StreamListener = { protocol: "tcp", port: 9100, tls: false, tlsPassthrough: false };
 
@@ -36,6 +38,7 @@ export function StreamProfileDialog({
     queryFn: () => streamProfileApi.get(deploymentId),
     refetchInterval: (query) => (query.state.data?.status === "applying" ? 2000 : false),
   });
+  const streamReason = useStreamCapabilityReason(deploymentId, t);
 
   useEffect(() => {
     if (profile.data && !loaded) {
@@ -205,22 +208,26 @@ export function StreamProfileDialog({
             <Button size="small" variant="secondary" busy={save.isPending} onClick={() => save.mutate()}>
               {t("common.save")}
             </Button>
-            <Button
-              size="small"
-              busy={apply.isPending}
-              disabled={profile.data?.revision === 0}
-              onClick={() => apply.mutate()}
-            >
-              {apply.isPending ? t("gateway.pluginPacks.streamApplying") : t("gateway.pluginPacks.streamApply")}
-            </Button>
-            <Button
-              size="small"
-              variant="quiet"
-              busy={rollback.isPending}
-              onClick={() => rollback.mutate()}
-            >
-              {t("gateway.pluginPacks.streamRollback")}
-            </Button>
+            <ActionWithReason reason={streamReason}>
+              <Button
+                size="small"
+                busy={apply.isPending}
+                disabled={profile.data?.revision === 0}
+                onClick={() => apply.mutate()}
+              >
+                {apply.isPending ? t("gateway.pluginPacks.streamApplying") : t("gateway.pluginPacks.streamApply")}
+              </Button>
+            </ActionWithReason>
+            <ActionWithReason reason={streamReason}>
+              <Button
+                size="small"
+                variant="quiet"
+                busy={rollback.isPending}
+                onClick={() => rollback.mutate()}
+              >
+                {t("gateway.pluginPacks.streamRollback")}
+              </Button>
+            </ActionWithReason>
             <Button
               size="small"
               variant="quiet"

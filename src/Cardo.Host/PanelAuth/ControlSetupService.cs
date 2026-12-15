@@ -4,6 +4,7 @@ using System.Text.Json;
 using Cardo.Identity.Contracts;
 using Cardo.Identity.Security;
 using Cardo.Platform;
+using Cardo.Platform.Http;
 using Cardo.Platform.Security;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
@@ -161,10 +162,25 @@ public sealed class ControlSetupService(
             }
             else if (!response.IsSuccessStatusCode)
             {
+                var mapped = DownstreamErrorMapper.Map(response, body);
+                var details = mapped.Details is null
+                    ? null
+                    : new Dictionary<string, object?>(mapped.Details);
+
+                if (!string.IsNullOrWhiteSpace(mapped.TraceId))
+                {
+                    details ??= new Dictionary<string, object?>();
+                    details[Cardo.Shared.Errors.ApiErrorDetailKeys.UpstreamTraceId] = mapped.TraceId;
+                }
+
                 throw new BusinessErrorException(
-                    (int)response.StatusCode,
-                    "idp_setup_failed",
-                    ParseErrorMessage(body) ?? "身份服务初始化失败。");
+                    mapped.StatusCode,
+                    mapped.Code == Cardo.Shared.Errors.ApiErrorCodes.DownstreamError
+                        ? "idp_setup_failed"
+                        : mapped.Code,
+                    mapped.Message,
+                    mapped.FieldErrors,
+                    details);
             }
             else
             {
@@ -266,30 +282,6 @@ public sealed class ControlSetupService(
         }
 
         return errors;
-    }
-
-    private static string? ParseErrorMessage(string body)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(body);
-            var root = document.RootElement;
-
-            if (root.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String)
-            {
-                return message.GetString();
-            }
-
-            if (root.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String)
-            {
-                return error.GetString();
-            }
-        }
-        catch (JsonException)
-        {
-        }
-
-        return null;
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);

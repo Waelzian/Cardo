@@ -1,3 +1,4 @@
+using Cardo.Platform.Health;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Npgsql;
 
@@ -17,12 +18,15 @@ public sealed class DatabaseHealthCheck(
             await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
             await using var command = new NpgsqlCommand("select 1", connection);
             await command.ExecuteScalarAsync(cancellationToken);
-            return HealthCheckResult.Healthy();
+            return HealthCheckResult.Healthy("数据库连接正常。");
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "数据库健康检查失败。");
-            return HealthCheckResult.Unhealthy("数据库不可用。");
+            return HealthCheckData.Unhealthy(
+                "数据库不可用。",
+                "database_unavailable",
+                "检查 PostgreSQL 服务及连接字符串 ConnectionStrings:Default。");
         }
     }
 }

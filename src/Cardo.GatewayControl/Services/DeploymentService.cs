@@ -16,7 +16,7 @@ namespace Cardo.GatewayControl.Services;
 /// 网关部署：配置与发布单位。部署拥有自己的业务模型与发布历史；
 /// 删除为软删除，要求没有进行中的发布或租约。
 /// </summary>
-public sealed class DeploymentService(
+public sealed partial class DeploymentService(
     CardoDbContext db,
     DeploymentCredentialProtector protector,
     IGatewayDataPlane apisix,
@@ -111,6 +111,13 @@ public sealed class DeploymentService(
         var adminKey = GatewayValidation.RequiredKey(request.AdminKey, "Admin key");
         var viewerKey = GatewayValidation.RequiredKey(request.ViewerKey, "Viewer key");
         var kind = GatewayRegistryRules.RequireKind(request.Kind);
+        var identityMode = NormalizeIdentityMode(request.IdentityMode);
+        var initialInput = request.InitialInstance;
+        if (initialInput is not null)
+        {
+            ValidateInitialInstance(initialInput, adminUrl, dataPlaneUrl, clock.UtcNow);
+        }
+
         var hostNodeId = await RequireHostNodeAsync(request.HostNodeId, cancellationToken);
         var certificatePush = request.CertificatePushEnabled
                               ?? GatewayRegistryRules.DefaultCertificatePush(kind);
@@ -131,6 +138,7 @@ public sealed class DeploymentService(
             HostNodeId = hostNodeId,
             Name = name,
             Kind = kind,
+            IdentityMode = identityMode,
             CertificatePushEnabled = certificatePush,
             CardoAuthVersion = cardoAuthVersion,
             AdminUrl = adminUrl,
@@ -156,12 +164,9 @@ public sealed class DeploymentService(
             UpdatedAt = now,
         };
 
-        deployment.Instances.Add(CreateDefaultInstance(
-            deployment.Id,
-            hostNodeId,
-            adminUrl,
-            dataPlaneUrl,
-            now));
+        deployment.Instances.Add(initialInput is null
+            ? CreateDefaultInstance(deployment.Id, hostNodeId, adminUrl, dataPlaneUrl, now)
+            : CreateInitialInstance(deployment.Id, hostNodeId, initialInput, adminUrl, dataPlaneUrl, now));
 
         db.GatewayDeployments.Add(deployment);
 

@@ -4,6 +4,7 @@ import type {
   ServerAgentCertificate,
   ServerCommand,
   ServerCommandSummary,
+  ServerDefaults,
   ServerContainerLogs,
   ServerEnrollmentToken,
   ServerFileContent,
@@ -50,6 +51,7 @@ export const serversApi = {
   list: (params: ServerListParams = {}) =>
     request<ServerListResponse>(`/api/servers${queryString(params)}`),
   summary: () => request<ServerSummary>("/api/servers/summary"),
+  defaults: () => request<ServerDefaults>("/api/servers/defaults"),
   /** 选择器/名称解析需要完整列表：按 100 条一页翻到结束。 */
   listAll: async (params: ServerListParams = {}) => {
     const items: Server[] = [];

@@ -161,7 +161,10 @@ export function SetupPage() {
     userName: fieldError(error, "userName"),
     email: fieldError(error, "email"),
     password: fieldError(error, "password"),
-    smtpHost: fieldError(error, "smtp.host"),
+    smtpHost: fieldError(error, "smtp.host") ?? fieldError(error, "smtpHost"),
+    smtpPort: fieldError(error, "smtp.port") ?? fieldError(error, "smtpPort"),
+    smtpFrom: fieldError(error, "smtp.from") ?? fieldError(error, "smtpFrom"),
+    smtpUser: fieldError(error, "smtp.user") ?? fieldError(error, "smtpUser"),
   };
 
   return (

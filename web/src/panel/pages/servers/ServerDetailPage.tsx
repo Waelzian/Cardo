@@ -14,6 +14,7 @@ import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
 import { AgentStatusBadge, ReadOnlyBadge } from "./ServerBits";
+import { ServerCapabilitySummary } from "./ServerCapabilitySummary";
 import { ServerEnrollDialog } from "./ServerEnrollDialog";
 import { ServerFormDialog } from "./ServerFormDialog";
 import { ServerAppsTab } from "./tabs/ServerAppsTab";
@@ -146,6 +147,8 @@ export function ServerDetailPage() {
         <NetworkSpec label={t("servers.form.tunnelIp")} value={server.tunnelIp} />
         <NetworkSpec label={t("servers.form.publicIp")} value={server.publicIp} />
       </dl>
+
+      <ServerCapabilitySummary server={server} />
 
       <FocusTabs items={tabs} value={tab} onChange={setTab} ariaLabel={t("servers.title")} />
 

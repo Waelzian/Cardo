@@ -8,15 +8,18 @@ import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import type { MessageKey } from "@/shared/i18n/messages";
+import { InstanceCapabilityMatrix } from "./InstanceCapabilityMatrix";
 import { InstanceEnrollmentCommandDialog } from "./InstanceEnrollmentCommandDialog";
 import { InstanceFormDialog } from "./InstanceFormDialog";
 
 /** 网关详情里的实例列表：健康、角色、Agent 模式与 admin/metrics 端点。 */
 export function InstancesSection({
   deploymentId,
+  deploymentKind,
   canWrite,
 }: {
   deploymentId: string;
+  deploymentKind: "managed" | "external";
   canWrite: boolean;
 }) {
   const { t } = useI18n();
@@ -77,10 +80,12 @@ export function InstancesSection({
                 </span>
               </div>
               <dl className="instance-row__meta">
-                <div>
-                  <dt>{t("gateway.instances.column.agent")}</dt>
-                  <dd>{t(`gateway.instances.agentMode.${instance.agentMode}`)}{instance.agentId ? ` · ${instance.agentId.slice(0, 8)}` : ""}</dd>
-                </div>
+                {deploymentKind === "managed" ? (
+                  <div>
+                    <dt>{t("gateway.instances.column.agent")}</dt>
+                    <dd>{t(`gateway.instances.agentMode.${instance.agentMode}`)}{instance.agentId ? ` · ${instance.agentId.slice(0, 8)}` : ""}</dd>
+                  </div>
+                ) : null}
                 <div>
                   <dt>{t("gateway.instances.column.admin")}</dt>
                   <dd className="mono">{endpointLabel(instance, "admin")}</dd>
@@ -104,7 +109,7 @@ export function InstancesSection({
                   {t(`gateway.instances.validation.${instance.runtimeValidationError}` as MessageKey)}
                 </p>
               ) : null}
-              {instance.agentMode === "external" && !instance.agentId ? (
+              {deploymentKind === "managed" && instance.agentMode === "external" && !instance.agentId ? (
                 <div className="instance-row__agent">
                   <span className="f-field__hint">{t("gateway.instances.agentNotEnrolled")}</span>
                   {canWrite ? (
@@ -114,6 +119,10 @@ export function InstancesSection({
                   ) : null}
                 </div>
               ) : null}
+              <details className="instance-row__capabilities">
+                <summary>{t("gateway.instances.capabilities.title")}</summary>
+                <InstanceCapabilityMatrix instanceId={instance.id} />
+              </details>
               {canWrite ? (
                 <div className="instance-row__actions">
                   <Button size="small" variant="quiet" onClick={() => { setEditing(instance); setFormOpen(true); }}>

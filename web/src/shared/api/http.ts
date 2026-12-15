@@ -9,6 +9,9 @@ export class ApiError extends Error {
     message: string,
     readonly fieldErrors?: Record<string, string[]>,
     readonly details?: Record<string, unknown>,
+    readonly traceId?: string,
+    readonly reasonCode?: string,
+    readonly remediation?: string,
   ) {
     super(message);
     this.name = "ApiError";
@@ -83,7 +86,7 @@ export async function request<T>(
     return body as T;
   }
 
-  const parsed = parseErrorBody(body);
+  const parsed = parseErrorBody(body, response.headers.get("X-Request-Id"));
 
   const code = parsed.code;
 
@@ -114,6 +117,9 @@ export async function request<T>(
     parsed.message ?? fallbackMessage(code, response.status),
     parsed.fields,
     parsed.details,
+    parsed.traceId,
+    parsed.reasonCode,
+    parsed.remediation,
   );
 }
 
@@ -128,7 +134,7 @@ export async function requestText(
     return response.text();
   }
 
-  const parsed = parseErrorBody(await parseBody(response));
+  const parsed = parseErrorBody(await parseBody(response), response.headers.get("X-Request-Id"));
 
   throw new ApiError(
     response.status,
@@ -136,6 +142,9 @@ export async function requestText(
     parsed.message ?? fallbackMessage(parsed.code, response.status),
     parsed.fields,
     parsed.details,
+    parsed.traceId,
+    parsed.reasonCode,
+    parsed.remediation,
   );
 }
 
@@ -144,15 +153,19 @@ interface ParsedErrorBody {
   message?: string;
   fields?: Record<string, string[]>;
   details?: Record<string, unknown>;
+  traceId?: string;
+  reasonCode?: string;
+  remediation?: string;
   required: "mfa" | "reauth" | null;
   windowSeconds: number | null;
 }
 
 /**
- * 兼容两种包络：M3 服务器控制面的 `{ error: { code, message, details, requestId } }`
- * 与其余模块既有的扁平 `{ code, message, errors }`。
+ * 兼容三种包络：统一 `{ code, message, details, fieldErrors, traceId }`、
+ * 旧服务器控制面 `{ error: { code, message, details, requestId } }` 与更早的
+ * 扁平 `{ code, message, errors }`；字段级错误统一归入 `fields`。
  */
-export function parseErrorBody(body: unknown): ParsedErrorBody {
+export function parseErrorBody(body: unknown, headerTraceId?: string | null): ParsedErrorBody {
   const payload = (body ?? {}) as Record<string, unknown>;
   const nested =
     payload.error && typeof payload.error === "object"
@@ -160,6 +173,8 @@ export function parseErrorBody(body: unknown): ParsedErrorBody {
           code?: unknown;
           message?: unknown;
           details?: unknown;
+          traceId?: unknown;
+          requestId?: unknown;
         })
       : null;
 
@@ -184,8 +199,22 @@ export function parseErrorBody(body: unknown): ParsedErrorBody {
     || undefined;
 
   const fields =
-    (details?.fields as Record<string, string[]> | undefined)
-    || (payload.errors as Record<string, string[]> | undefined);
+    (payload.fieldErrors as Record<string, string[]> | undefined)
+    || (details?.fieldErrors as Record<string, string[]> | undefined)
+    || (details?.fields as Record<string, string[]> | undefined)
+    || (payload.errors as Record<string, string[]> | undefined)
+    || (details?.errors as Record<string, string[]> | undefined);
+
+  const traceId =
+    (typeof payload.traceId === "string" && payload.traceId)
+    || (typeof nested?.traceId === "string" && nested.traceId)
+    || (typeof payload.requestId === "string" && payload.requestId)
+    || (typeof nested?.requestId === "string" && nested.requestId)
+    || (typeof headerTraceId === "string" && headerTraceId)
+    || undefined;
+
+  const reasonCode = typeof details?.reasonCode === "string" ? details.reasonCode : undefined;
+  const remediation = typeof details?.remediation === "string" ? details.remediation : undefined;
 
   const requiredValue = details?.required ?? payload.required;
   const required =
@@ -198,6 +227,9 @@ export function parseErrorBody(body: unknown): ParsedErrorBody {
     message,
     fields,
     details: details ?? undefined,
+    traceId,
+    reasonCode,
+    remediation,
     required,
     windowSeconds: typeof windowValue === "number" ? windowValue : null,
   };

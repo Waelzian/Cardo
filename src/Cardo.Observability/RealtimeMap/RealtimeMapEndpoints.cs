@@ -49,7 +49,9 @@ public static class RealtimeMapEndpoints
 
         if (ips.Count == 0)
         {
-            return Results.BadRequest(new { code = "invalid_request", message = "请提供至少一个 IP。" });
+            throw Cardo.Shared.Abstractions.BusinessErrorException.Invalid(
+                "invalid_request",
+                "请提供至少一个 IP。");
         }
 
         return Results.Ok(new ResolveGeoResponse(

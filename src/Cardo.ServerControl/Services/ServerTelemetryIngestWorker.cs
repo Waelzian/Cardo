@@ -1,3 +1,4 @@
+using Cardo.Platform.Health;
 using Cardo.Platform.Observability;
 using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Stores;
@@ -20,6 +21,7 @@ public sealed class ServerTelemetryIngestWorker(
     IServiceScopeFactory scopeFactory,
     IOptionsMonitor<ServerTelemetryOptions> options,
     CardoMetrics metrics,
+    BackgroundServiceHealthRegistry backgroundHealth,
     ILogger<ServerTelemetryIngestWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(1);
@@ -44,6 +46,7 @@ public sealed class ServerTelemetryIngestWorker(
             try
             {
                 await FlushAsync(stoppingToken);
+                backgroundHealth.Report("server-telemetry", true);
 
                 if (DateTime.UtcNow - lastReport >= TimeSpan.FromMinutes(1))
                 {
@@ -61,6 +64,7 @@ public sealed class ServerTelemetryIngestWorker(
             }
             catch (Exception ex)
             {
+                backgroundHealth.Report("server-telemetry", false, ex.Message);
                 logger.LogError(ex, "遥测摄取批次失败。");
             }
         }

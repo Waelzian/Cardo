@@ -24,6 +24,7 @@ public static class InstanceEndpoints
         deploymentInstances.MapPost("", CreateAsync).RequireAuthorization(Write);
 
         var instances = app.MapGroup("/api/gateway/instances");
+        instances.MapGet("/{id:guid}/capabilities", GetCapabilitiesAsync).RequireAuthorization(Read);
         instances.MapPut("/{id:guid}", UpdateAsync).RequireAuthorization(Write);
         instances.MapPost("/{id:guid}/enrollment-command", CreateEnrollmentCommandAsync)
             .RequireAuthorization(Write)
@@ -50,6 +51,12 @@ public static class InstanceEndpoints
             request,
             ActorContext.From(context),
             cancellationToken));
+
+    private static async Task<IResult> GetCapabilitiesAsync(
+        Guid id,
+        GatewayInstanceCapabilityService capabilities,
+        CancellationToken cancellationToken)
+        => Results.Ok(await capabilities.GetAsync(id, cancellationToken));
 
     private static async Task<IResult> UpdateAsync(
         Guid id,

@@ -51,7 +51,7 @@ export function SetupAdminStep({
               maxLength={128}
             />
           </FormField>
-          <FormField id="setup-email" label={t("setup.adminEmail")} error={errors.email} className="f-span-2">
+          <FormField id="setup-email" label={t("setup.adminEmail")} error={errors.email}>
             <Input
               type="email"
               value={form.email}
@@ -89,57 +89,76 @@ export function SetupAdminStep({
       </WorkspaceSection>
 
       <WorkspaceSection title={t("setup.smtpTitle")} description={t("setup.smtpHint")}>
-        <FormField id="setup-smtp-enabled" label={t("settings.smtpEnabled")}>
-          <Checkbox
-            checked={form.smtpEnabled}
-            onChange={(event) => onChange("smtpEnabled", event.target.checked)}
-          />
-        </FormField>
+        <WorkspaceFields>
+          <FormField
+            id="setup-smtp-enabled"
+            label={t("settings.smtpEnabled")}
+            className="f-span-2"
+          >
+            <Checkbox
+              checked={form.smtpEnabled}
+              onChange={(event) => onChange("smtpEnabled", event.target.checked)}
+            />
+          </FormField>
+        </WorkspaceFields>
 
         {form.smtpEnabled ? (
-          <WorkspaceFields>
-            <FormField id="setup-smtp-host" label={t("settings.smtpHost")} error={errors.smtpHost}>
-              <Input
-                value={form.smtpHost}
-                onChange={(event) => onChange("smtpHost", event.target.value)}
-              />
-            </FormField>
-            <FormField id="setup-smtp-port" label={t("settings.smtpPort")}>
-              <Input
-                type="number"
-                value={form.smtpPort}
-                onChange={(event) => onChange("smtpPort", event.target.value)}
-              />
-            </FormField>
-            <FormField id="setup-smtp-user" label={t("settings.smtpUser")}>
-              <Input
-                value={form.smtpUser}
-                onChange={(event) => onChange("smtpUser", event.target.value)}
-                autoComplete="off"
-              />
-            </FormField>
-            <FormField id="setup-smtp-password" label={t("settings.smtpPassword")}>
-              <Input
-                type="password"
-                value={form.smtpPassword}
-                onChange={(event) => onChange("smtpPassword", event.target.value)}
-                autoComplete="new-password"
-              />
-            </FormField>
-            <FormField id="setup-smtp-from" label={t("settings.smtpFrom")}>
-              <Input
-                type="email"
-                value={form.smtpFrom}
-                onChange={(event) => onChange("smtpFrom", event.target.value)}
-              />
-            </FormField>
-            <FormField id="setup-smtp-starttls" label={t("settings.smtpStartTls")}>
-              <Checkbox
-                checked={form.smtpStartTls}
-                onChange={(event) => onChange("smtpStartTls", event.target.checked)}
-              />
-            </FormField>
-          </WorkspaceFields>
+          <>
+            <WorkspaceFields>
+              <FormField id="setup-smtp-host" label={t("settings.smtpHost")} error={errors.smtpHost}>
+                <Input
+                  value={form.smtpHost}
+                  onChange={(event) => onChange("smtpHost", event.target.value)}
+                />
+              </FormField>
+              <FormField id="setup-smtp-port" label={t("settings.smtpPort")} error={errors.smtpPort}>
+                <Input
+                  type="number"
+                  value={form.smtpPort}
+                  onChange={(event) => onChange("smtpPort", event.target.value)}
+                />
+              </FormField>
+              <FormField id="setup-smtp-user" label={t("settings.smtpUser")} error={errors.smtpUser}>
+                <Input
+                  value={form.smtpUser}
+                  onChange={(event) => onChange("smtpUser", event.target.value)}
+                  autoComplete="off"
+                />
+              </FormField>
+              <FormField id="setup-smtp-password" label={t("settings.smtpPassword")}>
+                <Input
+                  type="password"
+                  value={form.smtpPassword}
+                  onChange={(event) => onChange("smtpPassword", event.target.value)}
+                  autoComplete="new-password"
+                />
+              </FormField>
+              <FormField
+                id="setup-smtp-from"
+                label={t("settings.smtpFrom")}
+                error={errors.smtpFrom}
+                className="f-span-2"
+              >
+                <Input
+                  type="email"
+                  value={form.smtpFrom}
+                  onChange={(event) => onChange("smtpFrom", event.target.value)}
+                />
+              </FormField>
+            </WorkspaceFields>
+            <WorkspaceFields>
+              <FormField
+                id="setup-smtp-starttls"
+                label={t("settings.smtpStartTls")}
+                className="f-span-2"
+              >
+                <Checkbox
+                  checked={form.smtpStartTls}
+                  onChange={(event) => onChange("smtpStartTls", event.target.checked)}
+                />
+              </FormField>
+            </WorkspaceFields>
+          </>
         ) : null}
       </WorkspaceSection>
 

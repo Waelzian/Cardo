@@ -18,6 +18,8 @@ public static class PanelAuthModule
             .Bind(configuration.GetSection(PanelOptions.SectionName));
         services.AddOptions<IdpConnectionOptions>()
             .Bind(configuration.GetSection(IdpConnectionOptions.SectionName));
+        services.AddOptions<BffErrorMappingOptions>()
+            .Bind(configuration.GetSection(BffErrorMappingOptions.SectionName));
 
         services.AddMemoryCache();
         services.AddSingleton<Argon2PasswordHasher>();

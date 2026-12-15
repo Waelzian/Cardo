@@ -1,0 +1,144 @@
+using Cardo.Identity;
+using Cardo.Identity.Settings;
+using Cardo.Platform.Health;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
+using Npgsql;
+
+namespace Cardo.IdpHost.Infrastructure;
+
+public sealed class IdpDatabaseHealthCheck(
+    NpgsqlDataSource dataSource,
+    ILogger<IdpDatabaseHealthCheck> logger) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(
+        HealthCheckContext context,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+            await using var command = new NpgsqlCommand("select 1", connection);
+            await command.ExecuteScalarAsync(cancellationToken);
+            return HealthCheckResult.Healthy("身份数据库连接正常。");
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "身份数据库健康检查失败。");
+            return HealthCheckData.Unhealthy(
+                "身份数据库不可用。",
+                "database_unavailable",
+                "检查 PostgreSQL 服务及连接字符串 ConnectionStrings:Idp。");
+        }
+    }
+}
+
+public sealed class IdpConfigurationHealthCheck(
+    IOptions<IdpOptions> idpOptions,
+    IOptions<TokenMappingOptions> tokenMapping) : IHealthCheck
+{
+    public Task<HealthCheckResult> CheckHealthAsync(
+        HealthCheckContext context,
+        CancellationToken cancellationToken = default)
+    {
+        var options = idpOptions.Value;
+
+        if (string.IsNullOrWhiteSpace(options.InternalApiToken))
+        {
+            return Task.FromResult(HealthCheckData.Unhealthy(
+                "缺少配置 Idp:InternalApiToken。",
+                "config_missing",
+                "通过环境变量 Idp__InternalApiToken 注入内部 API 令牌，并与控制面 Gateway:CardoAuth:ServiceToken 保持一致。"));
+        }
+
+        try
+        {
+            options.NormalizedIssuer();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return Task.FromResult(HealthCheckData.Unhealthy(
+                $"配置 Idp:Issuer 不合法：{ex.Message}",
+                "config_invalid",
+                "Idp:Issuer 必须是纯 http/https origin，不能包含路径、查询或片段。"));
+        }
+
+        if (tokenMapping.Value.Enabled)
+        {
+            return Task.FromResult(HealthCheckResult.Healthy("身份服务关键配置自检通过（已启用 Redis 令牌映射）。"));
+        }
+
+        return Task.FromResult(HealthCheckResult.Healthy("身份服务关键配置自检通过（未启用 Redis 令牌映射）。"));
+    }
+}
+
+/// <summary>TokenMapping Redis 连通性；未配置为跳过，已配置不可达为降级。</summary>
+public sealed class IdpRedisTokenMappingHealthCheck(
+    IOptions<TokenMappingOptions> options) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(
+        HealthCheckContext context,
+        CancellationToken cancellationToken = default)
+    {
+        var connectionString = options.Value.ConnectionString;
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            return HealthCheckResult.Healthy("未配置 Redis 令牌映射。");
+        }
+
+        if (!TryParseEndpoint(connectionString, out var host, out var port))
+        {
+            return HealthCheckData.Degraded(
+                "TokenMapping:ConnectionString 无法解析出 Redis 地址。",
+                "redis_invalid_config",
+                "检查 TokenMapping:ConnectionString 格式，例如 redis:6379,password=***,abortConnect=false。");
+        }
+
+        var connected = await TcpDependencyProbe.CanConnectAsync(
+            host,
+            port,
+            TimeSpan.FromSeconds(1),
+            cancellationToken);
+
+        return connected
+            ? HealthCheckResult.Healthy("Redis 令牌映射连接正常。")
+            : HealthCheckData.Degraded(
+                "Redis 令牌映射不可达。",
+                "redis_unavailable",
+                "确认 Redis 服务运行，或清空 TokenMapping:ConnectionString 仅使用 resolve 兜底。");
+    }
+
+    private static bool TryParseEndpoint(string connectionString, out string host, out int port)
+    {
+        host = string.Empty;
+        port = 6379;
+
+        foreach (var part in connectionString.Split(',', ';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var token = part.Trim();
+            if (token.Length == 0 || token.Contains('=', StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (token.StartsWith("redis://", StringComparison.OrdinalIgnoreCase))
+            {
+                token = token["redis://".Length..];
+            }
+
+            var separator = token.LastIndexOf(':');
+            if (separator > 0 && separator < token.Length - 1
+                && int.TryParse(token[(separator + 1)..], out var parsedPort))
+            {
+                host = token[..separator];
+                port = parsedPort;
+                return host.Length > 0 && port is > 0 and <= 65535;
+            }
+
+            host = token;
+            return host.Length > 0;
+        }
+
+        return false;
+    }
+}

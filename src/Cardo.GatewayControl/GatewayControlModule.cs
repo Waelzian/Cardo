@@ -90,6 +90,7 @@ public static class GatewayControlModule
 
         services.AddScoped<DeploymentService>();
         services.AddScoped<GatewayInstanceService>();
+        services.AddScoped<GatewayInstanceCapabilityService>();
         services.AddScoped<DeploymentProbeService>();
         services.AddScoped<GatewayRegistryQueryService>();
         services.AddScoped<GatewayRegistryService>();

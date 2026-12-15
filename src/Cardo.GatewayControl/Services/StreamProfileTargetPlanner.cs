@@ -55,6 +55,8 @@ public sealed class StreamProfileTargetPlanner(
                             {
                                 ["instance"] = instance.Name,
                                 ["instanceId"] = instance.Id,
+                                ["reasonCode"] = GatewayRuntimeReasonCodes.AgentNotEnrolled,
+                                ["remediation"] = "为实例生成入网命令并在目标节点运行网关代理。",
                             });
 
             EnsureOnline(agent);
@@ -68,13 +70,21 @@ public sealed class StreamProfileTargetPlanner(
                               {
                                   ["instance"] = instance.Name,
                                   ["agent"] = agent.Name,
+                                  ["reasonCode"] = GatewayRuntimeReasonCodes.RuntimeUnavailable,
+                                  ["remediation"] = "确认实例节点上的 APISIX 容器/运行时存在且可管理。",
                               });
 
             if (!runtime.Running)
             {
-                throw BusinessErrorException.Conflict(
+                throw BusinessErrorException.ConflictWithDetails(
                     "container_not_running",
-                    $"实例 {instance.Name} 的 APISIX 容器未运行。");
+                    $"实例 {instance.Name} 的 APISIX 容器未运行。",
+                    new Dictionary<string, object?>
+                    {
+                        ["instance"] = instance.Name,
+                        ["reasonCode"] = GatewayRuntimeReasonCodes.ContainerNotRunning,
+                        ["remediation"] = "启动 APISIX 容器/服务后等待代理下一次心跳。",
+                    });
             }
 
             if (!runtime.ConfigWritable
@@ -87,6 +97,8 @@ public sealed class StreamProfileTargetPlanner(
                     {
                         ["instance"] = instance.Name,
                         ["path"] = runtime.ConfigPath,
+                        ["reasonCode"] = GatewayRuntimeReasonCodes.ConfigReadOnly,
+                        ["remediation"] = "为实例挂载可写配置目录，或使用可管理的网关实例。",
                     });
             }
 
@@ -163,6 +175,8 @@ public sealed class StreamProfileTargetPlanner(
                     {
                         ["instance"] = instance.Name,
                         ["instanceId"] = instance.Id,
+                        ["reasonCode"] = GatewayRuntimeReasonCodes.PortRangeMissing,
+                        ["remediation"] = "在实例表单中声明四层端口段（例如 9100-9199）并重新部署。",
                     });
             }
 
@@ -237,9 +251,15 @@ public sealed class StreamProfileTargetPlanner(
 
         if (agent.LastSeenAt is null || agent.LastSeenAt < offlineAfter)
         {
-            throw BusinessErrorException.Conflict(
+            throw BusinessErrorException.ConflictWithDetails(
                 "stream_profile_agent_offline",
-                $"代理离线：{agent.Name}。");
+                $"代理离线：{agent.Name}。",
+                new Dictionary<string, object?>
+                {
+                    ["agent"] = agent.Name,
+                    ["reasonCode"] = GatewayRuntimeReasonCodes.AgentOffline,
+                    ["remediation"] = "确认网关代理进程正在运行且证书有效，等待下一次心跳。",
+                });
         }
     }
 

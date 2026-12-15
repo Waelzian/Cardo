@@ -14,6 +14,7 @@ import type {
   GatewayConsumer,
   GatewayConsumerGroup,
   GatewayInstance,
+  GatewayInstanceCapabilities,
   GatewayInstanceEnrollmentCommand,
   GatewayInstanceInput,
   GatewayInstanceList,
@@ -100,12 +101,33 @@ export interface BlocklistResult {
   requiresPublish: boolean;
 }
 
+export interface DeploymentInitialInstancePayload {
+  name?: string | null;
+  agentMode?: "external" | "sidecar" | "none";
+  runtimeProvider?: string | null;
+  runtimeResourceRef?: string | null;
+  streamPortRangeStart?: number | null;
+  streamPortRangeEnd?: number | null;
+  endpoints?: Array<{
+    role: "admin" | "metrics" | "http" | "https" | "tcp" | "udp";
+    scheme: "http" | "https" | "tcp" | "udp";
+    host: string;
+    port: number;
+    path?: string;
+    scope?: "loopback" | "internal" | "public";
+    tlsVerify?: boolean;
+    enabled?: boolean;
+  }>;
+}
+
 export interface DeploymentCreatePayload extends DeploymentPayload {
   adminKey: string;
   viewerKey: string;
   kind?: "managed" | "external";
   certificatePushEnabled?: boolean;
   cardoAuthVersion?: string | null;
+  identityMode?: "cardo" | "native" | "hybrid";
+  initialInstance?: DeploymentInitialInstancePayload;
 }
 
 export interface ApplicationPayload {
@@ -260,6 +282,10 @@ export const instancesApi = {
     }),
   remove: (instanceId: string) =>
     request<void>(`/api/gateway/instances/${instanceId}`, { method: "DELETE" }),
+  capabilities: (instanceId: string) =>
+    request<GatewayInstanceCapabilities>(
+      `/api/gateway/instances/${instanceId}/capabilities`,
+    ),
   enrollmentCommand: (instanceId: string) =>
     request<GatewayInstanceEnrollmentCommand>(
       `/api/gateway/instances/${instanceId}/enrollment-command`,

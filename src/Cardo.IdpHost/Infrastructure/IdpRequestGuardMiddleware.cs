@@ -1,5 +1,7 @@
 using Cardo.Identity.Settings;
+using Cardo.Platform.Http;
 using Cardo.Shared;
+using Microsoft.AspNetCore.Http;
 
 namespace Cardo.IdpHost.Infrastructure;
 
@@ -12,6 +14,7 @@ public sealed class IdpRequestGuardMiddleware(RequestDelegate next)
     public async Task InvokeAsync(
         HttpContext context,
         IIdpInitializationState initialization,
+        ApiErrorWriter errors,
         ILogger<IdpRequestGuardMiddleware> logger)
     {
         if (!context.Request.Path.StartsWithSegments("/api"))
@@ -31,7 +34,7 @@ public sealed class IdpRequestGuardMiddleware(RequestDelegate next)
             && !IsBearerRequest(context.Request)
             && !HasConsoleHeader(context.Request))
         {
-            await WriteErrorAsync(
+            await errors.WriteAsync(
                 context,
                 StatusCodes.Status400BadRequest,
                 "invalid_request",
@@ -55,7 +58,7 @@ public sealed class IdpRequestGuardMiddleware(RequestDelegate next)
 
             if (!initialized)
             {
-                await WriteErrorAsync(
+                await errors.WriteAsync(
                     context,
                     StatusCodes.Status503ServiceUnavailable,
                     "idp_not_initialized",
@@ -82,15 +85,4 @@ public sealed class IdpRequestGuardMiddleware(RequestDelegate next)
             request.Headers[CardoDefaults.RequestedWithHeader].ToString(),
             CardoDefaults.RequestedWithValue,
             StringComparison.Ordinal);
-
-    private static async Task WriteErrorAsync(
-        HttpContext context,
-        int statusCode,
-        string code,
-        string message)
-    {
-        context.Response.StatusCode = statusCode;
-        context.Response.ContentType = "application/json; charset=utf-8";
-        await context.Response.WriteAsJsonAsync(new { code, message });
-    }
 }

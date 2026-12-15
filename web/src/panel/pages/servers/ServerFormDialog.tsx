@@ -1,5 +1,5 @@
-import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { errorMessage, fieldError, serversApi } from "@/panel/api";
 import type { Server, ServerStatus } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
@@ -15,45 +15,11 @@ import { Modal } from "@/shared/components/ui/Modal";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import {
-  RECOMMENDED_APPROVALS,
   SERVER_ACTIONS,
   actionKey,
   splitCommas,
 } from "./serverFormat";
-
-type FormState = {
-  name: string;
-  hostname: string;
-  address: string;
-  privateIp: string;
-  tunnelIp: string;
-  publicIp: string;
-  tags: string;
-  readOnly: boolean;
-  maintenanceMode: boolean;
-  filesEnabled: boolean;
-  terminalEnabled: boolean;
-  approvals: string[];
-  status: ServerStatus;
-};
-
-function initialState(server: Server | null): FormState {
-  return {
-    name: server?.name ?? "",
-    hostname: server?.hostname ?? "",
-    address: server?.displayAddress ?? "",
-    privateIp: server?.privateIp ?? "",
-    tunnelIp: server?.tunnelIp ?? "",
-    publicIp: server?.publicIp ?? "",
-    tags: server?.tags.join(", ") ?? "",
-    readOnly: server?.readOnly ?? false,
-    maintenanceMode: server?.maintenanceMode ?? false,
-    filesEnabled: server?.filesEnabled ?? false,
-    terminalEnabled: server?.terminalEnabled ?? false,
-    approvals: server?.approvalActions ?? [...RECOMMENDED_APPROVALS],
-    status: server?.status ?? "active",
-  };
-}
+import { initialServerFormState, type ServerFormState as FormState } from "./serverFormModel";
 
 export function ServerFormDialog({ server, onClose, onSaved }: {
   server: Server | null;
@@ -62,8 +28,28 @@ export function ServerFormDialog({ server, onClose, onSaved }: {
 }) {
   const { t } = useI18n();
   const { notify } = useToast();
-  const [state, setState] = useState<FormState>(() => initialState(server));
+  const [state, setState] = useState<FormState>(() => initialServerFormState(server));
   const [error, setError] = useState<unknown>(null);
+  const defaults = useQuery({
+    queryKey: ["server-defaults"],
+    queryFn: serversApi.defaults,
+    enabled: !server,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  useEffect(() => {
+    if (!server && defaults.data) {
+      setState((current) => ({
+        ...current,
+        readOnly: defaults.data.readOnly,
+        maintenanceMode: defaults.data.maintenanceMode,
+        filesEnabled: defaults.data.filesEnabled,
+        terminalEnabled: defaults.data.terminalEnabled,
+        approvals: defaults.data.approvalActions,
+      }));
+    }
+  }, [defaults.data, server]);
 
   const patch = (value: Partial<FormState>) => setState((current) => ({ ...current, ...value }));
 
@@ -112,7 +98,7 @@ export function ServerFormDialog({ server, onClose, onSaved }: {
           <Button
             variant="primary"
             busy={mutation.isPending}
-            disabled={!state.name.trim()}
+            disabled={!state.name.trim() || (!server && defaults.isLoading)}
             onClick={() => mutation.mutate()}
           >
             {mutation.isPending ? t("common.saving") : t("common.save")}
@@ -121,6 +107,9 @@ export function ServerFormDialog({ server, onClose, onSaved }: {
       }
     >
       <div className="f-form-grid">
+        {!server && defaults.isError ? (
+          <p className="f-form-error f-span-2" role="alert">{t("common.loadFailed")}</p>
+        ) : null}
         <FormField id="server-name" label={t("servers.form.name")} required error={nameError}>
           <Input value={state.name} autoFocus onChange={(event) => patch({ name: event.target.value })} />
         </FormField>

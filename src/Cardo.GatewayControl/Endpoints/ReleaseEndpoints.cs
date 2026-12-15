@@ -61,7 +61,7 @@ public static class ReleaseEndpoints
 
         if (detail.Summary.DeploymentId != deploymentId)
         {
-            return Results.NotFound(new { code = "not_found", message = "发布不存在。" });
+            throw Cardo.Shared.Abstractions.BusinessErrorException.NotFound("发布");
         }
 
         return Results.Ok(detail);

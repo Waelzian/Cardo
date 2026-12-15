@@ -77,6 +77,28 @@ public static class GatewayCapabilityPolicy
             {
                 ["operation"] = operation.ToString().ToLowerInvariant(),
                 ["kind"] = gateway.Kind,
+                ["reasonCode"] = ReasonCode(gateway, operation),
+                ["remediation"] = Remediation(operation),
             });
     }
+
+    private static string ReasonCode(GatewayDeployment gateway, GatewayOperation operation)
+        => operation switch
+        {
+            GatewayOperation.PluginInstall
+                when gateway.Kind == GatewayKinds.Managed && !gateway.PluginInstallationsEnabled
+                => GatewayRuntimeReasonCodes.PluginInstallationsDisabled,
+            GatewayOperation.CertificatePush => GatewayRuntimeReasonCodes.CertificatePushDisabled,
+            _ => GatewayRuntimeReasonCodes.ExternalDeployment,
+        };
+
+    private static string Remediation(GatewayOperation operation)
+        => operation switch
+        {
+            GatewayOperation.PluginInstall
+                => "在网关部署的注册信息中开启插件安装，或改用可管理网关实例。",
+            GatewayOperation.CertificatePush
+                => "在网关注册信息中开启证书推送后重试。",
+            _ => "将部署类型改为 managed 且由 Cardo 代理管理，或由运营方在外部网关处理。",
+        };
 }

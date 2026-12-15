@@ -20,6 +20,8 @@ public static class ServerEndpoints
         var servers = app.MapGroup("/api/servers");
 
         servers.MapGet("", ListAsync).RequireAuthorization(Read);
+        servers.MapGet("/defaults", () => Results.Ok(ServerDefaults.Create()))
+            .RequireAuthorization(Read);
         servers.MapGet("/summary", SummaryAsync).RequireAuthorization(Read);
         servers.MapPost("", CreateAsync).RequireAuthorization(Write);
         servers.MapGet("/{id:guid}", GetAsync).RequireAuthorization(Read);

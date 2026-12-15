@@ -163,9 +163,17 @@ dotnet run --project tools/Cardo.Cli -- doctor --file deploy/secrets/cardo.env -
 
 `bootstrap` 默认不覆盖已有文件；`doctor` 检查地址、令牌一致性与在线 discovery。初始化完成后，向导会展示一次本地恢复口令（break-glass），请立即保存。
 
-> 升级注意：面板 OIDC 客户端现在由控制面注册到 IdP，IdP 不再读取 `Idp:Panel:*`。如果旧部署的 `Panel__Oidc__ClientSecret` 与 IdP 中已存的客户端密钥不一致，启动后 `/health` 会报告 `panel-client` 未就绪；先用 break-glass 登录并轮换密钥，或在 IdP 管理界面重置该客户端密钥。
+> 升级注意：面板 OIDC 客户端现在由控制面注册到 IdP，IdP 不再读取 `Idp:Panel:*`。如果旧部署的 `Panel__Oidc__ClientSecret` 与 IdP 中已存的客户端密钥不一致，启动后 `/health`（同 `/health/ready`）会报告 `panel-client` 未就绪；先用 break-glass 登录并轮换密钥，或在 IdP 管理界面重置该客户端密钥。
 
 Agent 的构建、入网与运行说明见 `agent/README.md`。网关代理默认使用 gRPC `AgentControl.Session`（protocolVersion 3，握手 `roles=["gateway"]`）；旧 HTTP v1 端点保留一个发布周期并返回弃用响应头，可在 `agent.json` 中设置 `"protocol": "http"` 回退。
+
+### 诊断、错误契约与能力化（P5）
+
+- 统一错误响应：`{ "code", "message", "details?", "fieldErrors?", "traceId" }`；所有请求响应头返回 `X-Request-Id`，可通过 `Errors:LegacyEnvelope=true` 回退旧错误包络。BFF 下游错误映射默认开启，可用 `Bff:ErrorMapping:Enabled=false` 回退。
+- 就绪检查：Host 暴露 `/health/live`、`/health/ready` 与兼容别名 `/health`（返回 `healthy / degraded / unhealthy` 及带 `code`、`remediation` 的检查项）；IdP 同样暴露 `/health/live`、`/health/ready`。Host 检查 PostgreSQL、配置自检、IdP、已启用的 ClickHouse/Redis 与关键后台服务；面板顶部显示降级项。
+- 能力化：`GET /api/gateway/instances/{id}/capabilities` 返回实例运行时、路径可写性、端口段、插件、证书、指标及操作决策；不可用操作在面板禁用并显示原因码与修复建议，外部部署隐藏代理入口。服务器能力随 `ServerResponse.agent.capabilities` 返回，缺失能力显示原因。
+- 默认值：`GET /api/servers/defaults` 提供服务端表单默认值；网关新建向导默认 `managed`、两步收集基本信息与实例端点，可稍后由代理登记。
+- 服务器遥测上报周期使用 `reportIntervalSeconds`（5–60 秒，默认 10 秒）。
 
 ## 开发约定
 

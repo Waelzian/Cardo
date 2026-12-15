@@ -4,6 +4,7 @@ import { useState } from "react";
 import { errorMessage, gatewayAgentsApi, pluginInstallationsApi, pluginPacksApi } from "@/panel/api";
 import type { PluginInstallation } from "@/shared/api/types";
 import { ResourceTable, type ResourceColumn } from "@/shared/components/layout/ResourceTable";
+import { ActionWithReason } from "@/shared/components/ui/ActionWithReason";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { EmptyState, StatusBadge, TableSkeleton } from "@/shared/components/ui/Feedback";
@@ -85,6 +86,15 @@ export function PluginInstallationsPanel({ deploymentId, canWrite }: {
   const agentItems = agents.data?.items ?? [];
   const onlineAgents = agentItems.filter((agent) => agent.online);
   const enabled = settings.data?.enabled ?? false;
+  const installReason = !enabled
+    ? `${t("gateway.capability.reason.plugin_installations_disabled")} · ${t("gateway.capability.remediation.plugin_installations_disabled")}`
+    : onlineAgents.length === 0
+      ? `${t(agentItems.length > 0
+        ? "gateway.capability.reason.agent_offline"
+        : "gateway.capability.reason.agent_not_enrolled")} · ${t(agentItems.length > 0
+        ? "gateway.capability.remediation.agent_offline"
+        : "gateway.capability.remediation.agent_not_enrolled")}`
+      : null;
 
   const columns: ResourceColumn<PluginInstallation>[] = [
     {
@@ -180,15 +190,16 @@ export function PluginInstallationsPanel({ deploymentId, canWrite }: {
         <span className="f-muted">
           {t("gateway.pluginPacks.installationState", { count: settings.data?.installedCount ?? 0 })}
         </span>
-        {canWrite && enabled ? (
-          <Button
-            size="small"
-            variant="primary"
-            disabled={onlineAgents.length === 0}
-            onClick={() => setInstallOpen(true)}
-          >
-            <Plus size={16} aria-hidden="true" />{t("gateway.pluginPacks.install")}
-          </Button>
+        {canWrite ? (
+          <ActionWithReason reason={installReason}>
+            <Button
+              size="small"
+              variant="primary"
+              onClick={() => setInstallOpen(true)}
+            >
+              <Plus size={16} aria-hidden="true" />{t("gateway.pluginPacks.install")}
+            </Button>
+          </ActionWithReason>
         ) : null}
       </div>
 

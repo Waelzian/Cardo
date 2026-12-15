@@ -22,6 +22,9 @@ export type SetupFieldErrors = {
   email?: string | null;
   password?: string | null;
   smtpHost?: string | null;
+  smtpPort?: string | null;
+  smtpFrom?: string | null;
+  smtpUser?: string | null;
 };
 
 export type SetupFormChange = <K extends keyof SetupFormState>(

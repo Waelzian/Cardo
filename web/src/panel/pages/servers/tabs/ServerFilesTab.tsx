@@ -16,6 +16,7 @@ import { breadcrumbs, defaultBrowsePath, isRootPath, parentPath } from "../files
 import { fromDataTransfer, fromFileList, type UploadItem } from "../files/uploadTree";
 import { useFileUploadQueue } from "../files/useFileUploadQueue";
 import { useFileOperations, type FilePrompt } from "../files/useFileOperations";
+import { supportsCapability } from "../serverCapabilities";
 import { formatBytes } from "../serverFormat";
 
 export function ServerFilesTab({ server }: { server: Server }) {
@@ -62,6 +63,15 @@ export function ServerFilesTab({ server }: { server: Server }) {
 
   if (!canFiles) {
     return <EmptyState title={t("servers.files.noPermission")} />;
+  }
+
+  if (!supportsCapability(server, "files")) {
+    return (
+      <EmptyState
+        title={t("gateway.capability.reason.capability_unavailable")}
+        description={t("gateway.capability.remediation.capability_unavailable")}
+      />
+    );
   }
 
   if (!server.filesEnabled) {

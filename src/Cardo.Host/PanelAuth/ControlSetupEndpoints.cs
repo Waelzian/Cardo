@@ -1,5 +1,8 @@
 using Cardo.Platform;
+using Cardo.Platform.Http;
 using Cardo.Shared;
+using Cardo.Shared.Abstractions;
+using Cardo.Shared.Errors;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -26,7 +29,7 @@ public static class ControlSetupEndpoints
     {
         if (!NetworkAddresses.IsPrivateOrLoopback(context.Connection.RemoteIpAddress))
         {
-            return PrivateOnly();
+            return PrivateOnly(context);
         }
 
         var (success, version, error) = await probe.TestAsync(cancellationToken);
@@ -46,7 +49,7 @@ public static class ControlSetupEndpoints
     {
         if (!NetworkAddresses.IsPrivateOrLoopback(context.Connection.RemoteIpAddress))
         {
-            return PrivateOnly();
+            return PrivateOnly(context);
         }
 
         return Results.Ok(await setup.GetStatusAsync(
@@ -63,7 +66,7 @@ public static class ControlSetupEndpoints
     {
         if (!NetworkAddresses.IsPrivateOrLoopback(context.Connection.RemoteIpAddress))
         {
-            return PrivateOnly();
+            return PrivateOnly(context);
         }
 
         try
@@ -78,12 +81,21 @@ public static class ControlSetupEndpoints
         }
         catch (SetupValidationException ex)
         {
-            return Results.ValidationProblem(ex.Errors);
+            throw new BusinessErrorException(
+                400,
+                ApiErrorCodes.ValidationFailed,
+                "请求参数校验失败。",
+                ex.Errors);
         }
     }
 
-    private static IResult PrivateOnly()
+    private static IResult PrivateOnly(HttpContext context)
         => Results.Json(
-            new { code = "setup_restricted", message = "初始化只允许本机或内网来源。" },
+            new ApiErrorResponse(
+                "setup_restricted",
+                "初始化只允许本机或内网来源。",
+                null,
+                null,
+                RequestTrace.GetOrCreate(context)),
             statusCode: StatusCodes.Status403Forbidden);
 }

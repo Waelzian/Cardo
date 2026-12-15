@@ -29,8 +29,8 @@ export function DeploymentFormDialog({ deployment, onClose, onSaved }: {
   const [autoReconcileCooldown, setAutoReconcileCooldown] = useState(
     deployment?.autoReconcileCooldownMinutes ?? 10,
   );
-  const [kind, setKind] = useState<"managed" | "external">("external");
-  const [certificatePush, setCertificatePush] = useState(false);
+  const [kind, setKind] = useState<"managed" | "external">("managed");
+  const [certificatePush, setCertificatePush] = useState(true);
   const [cardoAuthVersion, setCardoAuthVersion] = useState("");
   const [hostNodeId, setHostNodeId] = useState(deployment?.hostNodeId ?? "");
   const [error, setError] = useState<unknown>(null);

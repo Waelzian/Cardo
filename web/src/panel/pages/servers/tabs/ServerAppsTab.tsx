@@ -7,6 +7,8 @@ import { Button } from "@/shared/components/ui/Button";
 import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
+import { ActionWithReason } from "@/shared/components/ui/ActionWithReason";
+import { supportsCapability } from "../serverCapabilities";
 import { FreeformDeployDialog } from "../../apps/freeform/FreeformDeployDialog";
 import { ContainerListView } from "../containers/ContainerListView";
 import { ImageListView } from "../containers/ImageListView";
@@ -27,7 +29,14 @@ export function ServerAppsTab({ server }: { server: Server }) {
   const [view, setView] = useState<View>("deployments");
   const [freeform, setFreeform] = useState(false);
   const canDeploy = hasPermission(user, "apps.deploy");
-  const dockerReady = server.agent?.dockerAvailable === true;
+  const dockerReady = server.agent?.dockerAvailable === true
+    && supportsCapability(server, "container-ops");
+  const appDeployReason = !supportsCapability(server, "app-deploy")
+    && !supportsCapability(server, "process-deploy")
+    ? `${t("gateway.capability.reason.capability_unavailable")} · ${t("gateway.capability.remediation.capability_unavailable")}`
+    : !dockerReady && !supportsCapability(server, "process-deploy")
+      ? `${t("gateway.capability.reason.docker_unavailable")} · ${t("gateway.capability.remediation.docker_unavailable")}`
+      : null;
 
   const views: { key: View; label: string; icon: ReactNode }[] = [
     { key: "deployments", label: t("containers.view.deployments"), icon: <Layers size={14} aria-hidden="true" /> },
@@ -46,12 +55,16 @@ export function ServerAppsTab({ server }: { server: Server }) {
           <p>{t("servers.apps.subtitle")}</p>
         </div>
         <div className="containers-head-actions">
-          <Button variant="secondary" disabled={!canDeploy} onClick={() => setFreeform(true)}>
-            {t("freeform.entry")}
-          </Button>
-          <Button variant="primary" onClick={() => navigate(`/apps?nodeId=${server.id}`)}>
-            {t("servers.apps.deploy")}
-          </Button>
+          <ActionWithReason reason={appDeployReason}>
+            <Button variant="secondary" disabled={!canDeploy} onClick={() => setFreeform(true)}>
+              {t("freeform.entry")}
+            </Button>
+          </ActionWithReason>
+          <ActionWithReason reason={appDeployReason}>
+            <Button variant="primary" onClick={() => navigate(`/apps?nodeId=${server.id}`)}>
+              {t("servers.apps.deploy")}
+            </Button>
+          </ActionWithReason>
         </div>
       </div>
 
@@ -65,7 +78,9 @@ export function ServerAppsTab({ server }: { server: Server }) {
               role="tab"
               aria-selected={view === item.key}
               disabled={blocked}
-              title={blocked ? t("containers.dockerUnavailable") : undefined}
+              title={blocked
+                ? `${t("gateway.capability.reason.docker_unavailable")} · ${t("gateway.capability.remediation.docker_unavailable")}`
+                : undefined}
               className={`containers-view${view === item.key ? " containers-view--active" : ""}`}
               onClick={() => setView(item.key)}
             >

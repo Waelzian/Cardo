@@ -1,3 +1,4 @@
+using Cardo.Platform.Health;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Cardo.Host.PanelAuth;
@@ -13,6 +14,9 @@ public sealed class PanelClientRegistrationHealthCheck(PanelClientRegistrationSt
 
         return Task.FromResult(snapshot.Healthy
             ? HealthCheckResult.Healthy(snapshot.Message)
-            : HealthCheckResult.Unhealthy(snapshot.Message));
+            : HealthCheckData.Unhealthy(
+                snapshot.Message,
+                "panel_client_not_registered",
+                "检查 IdP 是否可达，以及 Panel:Oidc:ClientSecret 与 Idp:InternalApiToken 是否一致。"));
     }
 }

@@ -16,6 +16,7 @@ import { RegistryFormDialog } from "./RegistryFormDialog";
 import { RegistryListView } from "./RegistryListView";
 import { CredentialsDialog } from "./CredentialsDialog";
 import { DeploymentFormDialog } from "./DeploymentFormDialog";
+import { DeploymentWizardDialog } from "./DeploymentWizardDialog";
 import "../../identity/shared/IdentityWorkspace.css";
 import "./RegistryPage.css";
 
@@ -230,8 +231,7 @@ export function RegistryPage() {
       ) : null}
 
       {createOpen ? (
-        <DeploymentFormDialog
-          deployment={null}
+        <DeploymentWizardDialog
           onClose={() => setCreateOpen(false)}
           onSaved={() => {
             setCreateOpen(false);

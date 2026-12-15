@@ -113,7 +113,9 @@ public static class PluginPackEndpoints
     {
         if (!context.Request.HasFormContentType)
         {
-            return Results.BadRequest(new { code = "plugin_pack_archive_missing", message = "请上传 tar.gz 文件。" });
+            throw Cardo.Shared.Abstractions.BusinessErrorException.Invalid(
+                "plugin_pack_archive_missing",
+                "请上传 tar.gz 文件。");
         }
 
         var form = await context.Request.ReadFormAsync(cancellationToken);
@@ -121,7 +123,9 @@ public static class PluginPackEndpoints
 
         if (file is null || file.Length == 0)
         {
-            return Results.BadRequest(new { code = "plugin_pack_archive_missing", message = "请上传 tar.gz 文件。" });
+            throw Cardo.Shared.Abstractions.BusinessErrorException.Invalid(
+                "plugin_pack_archive_missing",
+                "请上传 tar.gz 文件。");
         }
 
         Guid? packId = null;

@@ -10,6 +10,7 @@ import { useToast } from "@/shared/components/ui/Toast";
 import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
+import { supportsCapability } from "../serverCapabilities";
 import { isOnline } from "../serverFormat";
 import { TerminalView, type TerminalStatus } from "../TerminalView";
 
@@ -49,6 +50,15 @@ export function ServerTerminalTab({ server }: { server: Server }) {
 
   if (!canTerminal) {
     return <EmptyState title={t("servers.terminal.noPermission")} />;
+  }
+
+  if (!supportsCapability(server, "terminal")) {
+    return (
+      <EmptyState
+        title={t("gateway.capability.reason.capability_unavailable")}
+        description={t("gateway.capability.remediation.capability_unavailable")}
+      />
+    );
   }
 
   if (!server.terminalEnabled) {

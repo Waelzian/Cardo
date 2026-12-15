@@ -224,6 +224,24 @@
 
 .servers-check-grid { display: grid; gap: var(--c-space-1); }
 
+.servers-capability-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--c-space-1);
+  margin-block: var(--c-space-2);
+}
+
+.servers-capability-chip {
+  padding: 1px 8px;
+  border: 1px solid var(--c-border);
+  border-radius: 999px;
+  font-size: var(--c-text-xs);
+  cursor: default;
+}
+
+.servers-capability-chip.is-ok { color: var(--c-ok, #027a48); border-color: currentColor; }
+.servers-capability-chip.is-missing { color: var(--c-muted); border-style: dashed; }
+
 @media (max-width: 560px) {
   .servers-toolbar > * { flex: 1 1 100%; }
   .servers-toolbar-spacer { display: none; }

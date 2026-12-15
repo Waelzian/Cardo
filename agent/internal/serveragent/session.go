@@ -61,21 +61,8 @@ func (r *Runner) controlLoop(ctx context.Context, client agentv1.AgentControlCli
 	defer session.closeAllTerminals()
 	defer session.closeAllUploads()
 
-	caps := []string{
-		"telemetry", "certificate-renew", "session-control", "inventory", "terminal", "files", "bulk",
-	}
-	if runtime.GOOS != "windows" {
-		caps = append(caps, "processes", "systemd", "cron", "log-follow")
-	}
-	if r.processDeployCapable() {
-		caps = append(caps, "process-deploy")
-	}
-	if r.appDeployCapable(runCtx) {
-		caps = append(caps, "app-deploy")
-	}
-	if runtime.GOOS != "windows" {
-		caps = append(caps, "container-ops")
-	}
+	dockerAvailable, _, _, _ := r.dockerFacts(runCtx)
+	caps := probeCapabilities(runCtx, dockerAvailable)
 
 	session.enqueue(&agentv1.AgentMessage{
 		ServerId:   r.cfg.ServerID,

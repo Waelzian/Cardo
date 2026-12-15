@@ -1,9 +1,11 @@
 using System.Net.Http.Headers;
+using Cardo.Platform.Http;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Options;
 
 namespace Cardo.Host.PanelAuth;
 
@@ -28,7 +30,9 @@ public static class IdentityProxyEndpoints
     private static async Task ForwardAsync(
         HttpContext context,
         PanelSessionService sessions,
-        IdpProxyClient idp)
+        IdpProxyClient idp,
+        ApiErrorWriter errorWriter,
+        IOptions<BffErrorMappingOptions> mappingOptions)
     {
         var sid = context.User.FindFirst(CardoDefaults.SessionIdClaim)?.Value
                   ?? throw new InvalidOperationException("面板会话缺少 sid。");
@@ -64,6 +68,31 @@ public static class IdentityProxyEndpoints
             context.Request,
             context.RequestAborted);
 
+        if (!response.IsSuccessStatusCode && mappingOptions.Value.Enabled)
+        {
+            var body = await response.Content.ReadAsStringAsync(context.RequestAborted);
+            var mapped = DownstreamErrorMapper.Map(
+                response,
+                body,
+                RequestTrace.GetOrCreate(context));
+            var headers = new Dictionary<string, string[]>();
+            CopyHeader(headers, response, "WWW-Authenticate");
+            CopyHeader(headers, response, "Retry-After");
+            CopyHeader(headers, response, "X-Request-Id");
+
+            await errorWriter.WriteAsync(
+                context,
+                mapped.StatusCode,
+                mapped.Code,
+                mapped.Message,
+                mapped.FieldErrors,
+                mapped.Details,
+                mapped.TraceId,
+                headers,
+                context.RequestAborted);
+            return;
+        }
+
         context.Response.StatusCode = (int)response.StatusCode;
 
         CopyResponseHeader(context, response, "Content-Type");
@@ -71,8 +100,8 @@ public static class IdentityProxyEndpoints
         CopyResponseHeader(context, response, "X-Request-Id");
         CopyResponseHeader(context, response, "Retry-After");
 
-        await using var body = await response.Content.ReadAsStreamAsync(context.RequestAborted);
-        await body.CopyToAsync(context.Response.Body, context.RequestAborted);
+        await using var bodyStream = await response.Content.ReadAsStreamAsync(context.RequestAborted);
+        await bodyStream.CopyToAsync(context.Response.Body, context.RequestAborted);
 
         // Step-up 或因子变更后立即刷新 observation，避免面板缓存继续返回旧的 elevated_at。
         // 用路径段精确匹配，避免查询参数里出现同名字样时误触发刷新。
@@ -98,6 +127,18 @@ public static class IdentityProxyEndpoints
             || response.Content.Headers.TryGetValues(name, out values))
         {
             context.Response.Headers[name] = values.ToArray();
+        }
+    }
+
+    private static void CopyHeader(
+        Dictionary<string, string[]> headers,
+        HttpResponseMessage response,
+        string name)
+    {
+        if (response.Headers.TryGetValues(name, out var values)
+            || response.Content.Headers.TryGetValues(name, out values))
+        {
+            headers[name] = values.ToArray();
         }
     }
 }

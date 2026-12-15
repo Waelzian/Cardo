@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Observability.Infrastructure;
+using Cardo.Platform.Health;
 using Cardo.Platform.Observability;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +25,7 @@ public sealed class GatewayMetricCollector(
     GatewayMetricRollupStore store,
     NpgsqlDataSource dataSource,
     CardoMetrics metrics,
+    BackgroundServiceHealthRegistry backgroundHealth,
     IClock clock,
     IOptions<GatewayMetricsOptions> options,
     ILogger<GatewayMetricCollector> logger) : BackgroundService
@@ -167,6 +169,7 @@ public sealed class GatewayMetricCollector(
             try
             {
                 await CollectOnceAsync(stoppingToken);
+                backgroundHealth.Report("gateway-metrics", true);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -174,6 +177,7 @@ public sealed class GatewayMetricCollector(
             }
             catch (Exception ex)
             {
+                backgroundHealth.Report("gateway-metrics", false, ex.Message);
                 logger.LogError(ex, "网关指标采集失败。");
             }
         }

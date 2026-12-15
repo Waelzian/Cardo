@@ -16,10 +16,9 @@ import (
 )
 
 const (
-	telemetryBatchInterval = 5 * time.Second
-	telemetryBufferSize    = 60
-	telemetryDiskInterval  = 15 * time.Second
-	telemetryDiskWindows   = 30 * time.Second
+	telemetryBufferSize   = 60
+	telemetryDiskInterval = 15 * time.Second
+	telemetryDiskWindows  = 30 * time.Second
 )
 
 // sampleBuffer 保存最近 60 秒的 1s 样本；跨重连保留，发送成功后再移除。
@@ -118,18 +117,14 @@ func collectSpecs() hostSpecs {
 	return specs
 }
 
-// telemetryLoop 分频采集并按 5s 批量上报。上报失败只记录 last_error，不拆 Session；
+// telemetryLoop 分频采集并按 reportIntervalSeconds（5–60s）批量上报。上报失败只记录 last_error，不拆 Session；
 // 证书续期成功时返回 nil，让外层用新证书重新握手。
 func (r *Runner) telemetryLoop(ctx context.Context, client agentv1.AgentControlClient) error {
 	specs := collectSpecs()
-	if r.processDeployCapable() {
-		specs.capabilities = append(specs.capabilities, "process-deploy")
-	}
-	if r.appDeployCapable(ctx) {
-		specs.capabilities = append(specs.capabilities, "app-deploy")
-	}
 	specs.dockerAvailable, specs.dockerVersion, specs.dockerAPIVersion, specs.dockerOS =
 		r.dockerFacts(ctx)
+	specs.capabilities = probeCapabilities(ctx, specs.dockerAvailable)
+	batchInterval := time.Duration(r.cfg.ReportIntervalSeconds) * time.Second
 	sampler := &sampler{}
 	primeTelemetry(sampler)
 
@@ -150,7 +145,7 @@ func (r *Runner) telemetryLoop(ctx context.Context, client agentv1.AgentControlC
 	sampleTicker := time.NewTicker(time.Second)
 	defer sampleTicker.Stop()
 
-	batchTicker := time.NewTicker(telemetryBatchInterval)
+	batchTicker := time.NewTicker(batchInterval)
 	defer batchTicker.Stop()
 
 	diskTicker := time.NewTicker(diskInterval)
@@ -180,7 +175,7 @@ func (r *Runner) telemetryLoop(ctx context.Context, client agentv1.AgentControlC
 				continue
 			}
 
-			batch := buildBatch(r.cfg.ServerID, specs, samples, r.cfg.FilesRoots, r.telemetryError())
+			batch := buildBatch(r.cfg.ServerID, specs, samples, r.cfg.FilesRoots, r.cfg.ReportIntervalSeconds, r.telemetryError())
 			rpcCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 			_, err := client.ReportTelemetry(rpcCtx, batch)
 			cancel()
@@ -208,6 +203,7 @@ func buildBatch(
 	specs hostSpecs,
 	samples []*agentv1.TelemetrySample,
 	filesRoots []string,
+	reportIntervalSeconds int,
 	lastError string,
 ) *agentv1.TelemetryBatch {
 	return &agentv1.TelemetryBatch{
@@ -220,7 +216,7 @@ func buildBatch(
 		MemoryTotalBytes:      specs.memoryTotalBytes,
 		Capabilities:          specs.capabilities,
 		HostInstance:          specs.hostInstance,
-		ReportIntervalSeconds: uint32(telemetryBatchInterval / time.Second),
+		ReportIntervalSeconds: uint32(reportIntervalSeconds),
 		LastError:             lastError,
 		Samples:               samples,
 		FilesRoots:            filesRoots,

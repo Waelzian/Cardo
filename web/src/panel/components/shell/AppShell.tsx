@@ -5,6 +5,7 @@ import { modules, hasSubnav } from "@/panel/routing";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
 import { Rail } from "./Rail";
+import { PlatformHealthBanner } from "./PlatformHealthBanner";
 import { ShellFrame } from "./ShellFrame";
 import { SubNav } from "./SubNav";
 import { TopBar } from "./TopBar";
@@ -40,6 +41,7 @@ export function AppShell() {
         {unavailable ? (
           <div className="shell-service-alert" role="status">{t("serviceUnavailable.banner")}</div>
         ) : null}
+        <PlatformHealthBanner />
         <Outlet />
       </ShellFrame>
     </DeploymentScopeProvider>

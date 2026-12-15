@@ -179,9 +179,16 @@ public sealed class PluginInstallationTargetPlanner(
     {
         if (agent.LastSeenAt is null || agent.LastSeenAt < offlineAfter)
         {
-            throw BusinessErrorException.Conflict(
+            throw BusinessErrorException.ConflictWithDetails(
                 "plugin_installation_agent_offline",
-                $"代理离线：{agent.Name}。");
+                $"代理离线：{agent.Name}。",
+                new Dictionary<string, object?>
+                {
+                    ["agent"] = agent.Name,
+                    ["instance"] = instance?.Name,
+                    ["reasonCode"] = GatewayRuntimeReasonCodes.AgentOffline,
+                    ["remediation"] = "确认网关代理进程正在运行且证书有效，等待下一次心跳。",
+                });
         }
 
         var manifest = GatewayRuntimeManifestReader.Parse(agent.Capabilities);
@@ -197,13 +204,21 @@ public sealed class PluginInstallationTargetPlanner(
                                   .Select(x => x.ReasonCode)
                                   .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))
                                   ?? GatewayRuntimeReasonCodes.RuntimeMissing,
+                              ["remediation"] = "确认实例节点上的 APISIX 容器/运行时存在且可管理，并检查代理上报的能力清单。",
                           });
 
         if (!runtime.Running)
         {
-            throw BusinessErrorException.Conflict(
+            throw BusinessErrorException.ConflictWithDetails(
                 "container_not_running",
-                $"代理 {agent.Name} 的 APISIX 容器未运行。");
+                $"代理 {agent.Name} 的 APISIX 容器未运行。",
+                new Dictionary<string, object?>
+                {
+                    ["agent"] = agent.Name,
+                    ["instance"] = instance?.Name,
+                    ["reasonCode"] = GatewayRuntimeReasonCodes.ContainerNotRunning,
+                    ["remediation"] = "启动 APISIX 容器/服务后等待代理下一次心跳。",
+                });
         }
 
         var requiresWrite = operation is GatewayRuntimeOperations.PluginInstall
@@ -219,6 +234,8 @@ public sealed class PluginInstallationTargetPlanner(
                     ["agent"] = agent.Name,
                     ["instance"] = instance?.Name,
                     ["path"] = runtime.PluginsPath,
+                    ["reasonCode"] = GatewayRuntimeReasonCodes.PluginsReadOnly,
+                    ["remediation"] = "为实例挂载可写插件目录，或使用可管理的网关实例。",
                 });
         }
 
@@ -233,6 +250,8 @@ public sealed class PluginInstallationTargetPlanner(
                     ["instance"] = instance?.Name,
                     ["operation"] = operation,
                     ["operations"] = runtime.Operations,
+                    ["reasonCode"] = GatewayRuntimeReasonCodes.OperationUnsupported,
+                    ["remediation"] = "确认代理上报的运行时清单包含该操作；必要时升级代理。",
                 });
         }
     }

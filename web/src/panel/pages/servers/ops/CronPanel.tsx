@@ -13,6 +13,7 @@ import { useToast } from "@/shared/components/ui/Toast";
 import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
+import { supportsCapability } from "../serverCapabilities";
 import { CronDialog } from "./CronDialog";
 
 /** 托管 Cron：只管理 /etc/cron.d/cardo-*，启停通过注释切换而不删除任务。 */
@@ -89,6 +90,17 @@ export function CronPanel({ server }: { server: Server }) {
       </div>
     ) : <span className="servers-empty-hint">—</span> },
   ];
+
+  if (!supportsCapability(server, "cron")) {
+    return (
+      <WorkspaceSection title={t("servers.cron.title")} description={t("servers.cron.description")}>
+        <EmptyState
+          title={t("gateway.capability.reason.capability_unavailable")}
+          description={t("gateway.capability.remediation.capability_unavailable")}
+        />
+      </WorkspaceSection>
+    );
+  }
 
   return (
     <WorkspaceSection

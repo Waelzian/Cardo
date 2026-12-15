@@ -1,3 +1,5 @@
+using Cardo.ServerControl.Infrastructure;
+
 namespace Cardo.ServerControl.Contracts;
 
 public sealed class ServerOptions
@@ -34,6 +36,7 @@ public sealed record ServerAgentStatusResponse(
     string? LastError,
     int ReportIntervalSeconds,
     IReadOnlyList<string> FilesRoots,
+    IReadOnlyList<string> Capabilities,
     bool DockerAvailable,
     string? DockerVersion,
     string? DockerApiVersion,
@@ -116,6 +119,25 @@ public sealed record ServerEnrollmentTokenResponse(
     DateTimeOffset ExpiresAt,
     string PanelUrl,
     string? ServerCertificateSha256);
+
+/// <summary>服务器表单默认值；API 与面板共用，避免入口不同导致创建结果不同。</summary>
+public sealed record ServerDefaultsResponse(
+    bool ReadOnly,
+    bool MaintenanceMode,
+    bool FilesEnabled,
+    bool TerminalEnabled,
+    IReadOnlyList<string> ApprovalActions);
+
+public static class ServerDefaults
+{
+    public static ServerDefaultsResponse Create()
+        => new(
+            ReadOnly: true,
+            MaintenanceMode: false,
+            FilesEnabled: false,
+            TerminalEnabled: false,
+            ApprovalActions: ServerActions.DefaultApprovals);
+}
 
 public sealed record ServerEnrollmentRequest(
     string Token,

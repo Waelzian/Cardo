@@ -85,6 +85,24 @@
   margin-block-start: var(--c-space-6);
 }
 
+.setup-page .f-workspace-fields {
+  align-items: start;
+}
+
+.setup-page .f-workspace-fields > .f-field {
+  min-inline-size: 0;
+}
+
+.setup-page .f-workspace-fields .f-control,
+.setup-page .f-workspace-fields .f-select,
+.setup-page .f-workspace-fields .f-select__trigger {
+  inline-size: 100%;
+}
+
+.setup-page .f-workspace-fields > .f-span-2 {
+  grid-column: 1 / -1;
+}
+
 .setup-status {
   display: grid;
   gap: var(--c-space-4);

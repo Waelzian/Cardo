@@ -94,7 +94,8 @@ export function PluginPacksPage() {
     { key: "installations" as const, label: t("gateway.pluginPacks.tabInstallations") },
     { key: "agents" as const, label: t("gateway.pluginPacks.tabAgents") },
     { key: "overrides" as const, label: t("gateway.pluginPacks.tabOverrides"), count: overrideItems.length },
-  ];
+  ].filter((item) => !external || (item.key !== "installations" && item.key !== "agents"));
+  const activeTab: Tab = external && (tab === "installations" || tab === "agents") ? "packs" : tab;
 
   return (
     <div className="workspace-page">
@@ -114,17 +115,17 @@ export function PluginPacksPage() {
       />
 
       {external ? <p className="f-notice" role="note">{t("gateway.pluginPacks.externalNotice")}</p> : null}
-      <FocusTabs items={tabs} value={tab} onChange={setTab} ariaLabel={t("gateway.pluginPacks.title")} />
+      <FocusTabs items={tabs} value={activeTab} onChange={setTab} ariaLabel={t("gateway.pluginPacks.title")} />
 
-      {tab === "installations" ? (
+      {activeTab === "installations" ? (
         !scope.depId ? <GatewayScopeEmpty /> : (
           <PluginInstallationsPanel deploymentId={scope.depId} canWrite={canInstall} />
         )
-      ) : tab === "agents" ? (
+      ) : activeTab === "agents" ? (
         !scope.depId ? <GatewayScopeEmpty /> : (
           <PluginAgentsPanel deploymentId={scope.depId} canWrite={canInstall} />
         )
-      ) : tab === "packs" ? (
+      ) : activeTab === "packs" ? (
         packs.isError && !packs.data ? (
           <LoadError title={t("gateway.pluginPacks.loadError")} message={errorMessage(packs.error)} onRetry={() => { void packs.refetch(); }} />
         ) : packs.isLoading ? <TableSkeleton label={t("common.loading")} columns={6} rows={4} /> : (

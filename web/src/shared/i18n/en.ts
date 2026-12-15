@@ -915,6 +915,7 @@ export const en: Dictionary = {
   "servers.form.tagsHint": "Separate with commas.",
   "servers.form.readOnly": "Read-only mode",
   "servers.form.readOnlyHint": "A read-only node only allows viewing and inventory refresh; changes, terminal and file writes are blocked.",
+  "servers.capabilities.title": "Node capabilities",
   "servers.form.maintenance": "Maintenance mode",
   "servers.form.maintenanceHint": "Maintenance blocks new app placements and upgrades; existing containers, stop and uninstall keep working.",
   "servers.runtime.docker": "Docker Engine",
@@ -1376,6 +1377,9 @@ export const en: Dictionary = {
   "serviceUnavailable.title": "Identity service unavailable",
   "serviceUnavailable.body": "Your panel session is preserved. Retry shortly; if the identity service stays down, use local break-glass.",
   "serviceUnavailable.banner": "Identity service unavailable; some features are limited, but the panel session is preserved.",
+  "health.banner.degraded": "Some platform dependencies are degraded",
+  "health.banner.unhealthy": "Platform is not ready",
+  "health.banner.remediation": "Fix: {text}",
 
   "notFound.title": "Page not found",
   "notFound.body": "There is no page at this address.",

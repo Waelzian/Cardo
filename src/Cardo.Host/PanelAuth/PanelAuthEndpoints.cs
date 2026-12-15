@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using Cardo.Platform;
 using Cardo.Shared;
+using Cardo.Shared.Abstractions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -170,9 +171,10 @@ public static class PanelAuthEndpoints
     {
         if (!await breakGlass.IsEnabledAsync(context.RequestAborted))
         {
-            return Results.Json(
-                new { code = "break_glass_disabled", message = "本地紧急登录未启用。" },
-                statusCode: StatusCodes.Status403Forbidden);
+            throw new BusinessErrorException(
+                StatusCodes.Status403Forbidden,
+                "break_glass_disabled",
+                "本地紧急登录未启用。");
         }
 
         if (!await breakGlass.VerifyAsync(request.Password, context.RequestAborted))
@@ -187,9 +189,10 @@ public static class PanelAuthEndpoints
                 context.Connection.RemoteIpAddress?.ToString(),
                 context.RequestAborted);
 
-            return Results.Json(
-                new { code = "invalid_credentials", message = "口令不正确。" },
-                statusCode: StatusCodes.Status401Unauthorized);
+            throw new BusinessErrorException(
+                StatusCodes.Status401Unauthorized,
+                "invalid_credentials",
+                "口令不正确。");
         }
 
         var session = await sessions.CreateBreakGlassAsync(context.RequestAborted);

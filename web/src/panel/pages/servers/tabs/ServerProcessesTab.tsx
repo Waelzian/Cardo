@@ -14,6 +14,7 @@ import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
 import { TabError } from "../ServerBits";
 import { SignalDialog } from "../processes/SignalDialog";
+import { supportsCapability } from "../serverCapabilities";
 import { formatBytes, formatPercent, isOnline } from "../serverFormat";
 import { useServerCommand } from "../useServerCommand";
 
@@ -34,6 +35,15 @@ export function ServerProcessesTab({ server }: { server: Server }) {
     refetchInterval: 10_000,
     enabled: server.agent?.status === "online" || server.agent?.status === "degraded",
   });
+
+  if (!supportsCapability(server, "processes")) {
+    return (
+      <EmptyState
+        title={t("gateway.capability.reason.capability_unavailable")}
+        description={t("gateway.capability.remediation.capability_unavailable")}
+      />
+    );
+  }
 
   if (processes.isError && !processes.data) {
     return <TabError onRetry={() => { void processes.refetch(); }} />;

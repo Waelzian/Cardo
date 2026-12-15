@@ -18,6 +18,7 @@ using Cardo.ServerControl.Grpc;
 using Cardo.ServerControl.Security;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
+using Cardo.Shared.Errors;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -99,6 +100,7 @@ builder.Services.AddApps(builder.Configuration);
 builder.Services.AddObservability(builder.Configuration);
 
 builder.Services.AddCors();
+builder.Services.AddCardoApiErrors(builder.Configuration);
 
 // Agent 发行包最大 200MB：multipart 默认 128MB 上限会在 128–200MB 区间直接失败。
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
@@ -109,9 +111,15 @@ builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(optio
 builder.Services.AddGrpc();
 builder.Services.AddScoped<Cardo.Host.AgentProtocol.AgentControlGrpcRouter>();
 builder.Services.AddCardoRateLimiting();
+builder.Services.AddSingleton<Cardo.Platform.Health.BackgroundServiceHealthRegistry>();
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"])
-    .AddCheck<PanelClientRegistrationHealthCheck>("panel-client", tags: ["ready"]);
+    .AddCheck<PanelClientRegistrationHealthCheck>("panel-client", tags: ["ready"])
+    .AddCheck<Cardo.Host.Infrastructure.HealthChecks.ConfigurationHealthCheck>("configuration", tags: ["ready"])
+    .AddCheck<Cardo.Host.Infrastructure.HealthChecks.IdpReadinessHealthCheck>("idp", tags: ["ready"])
+    .AddCheck<Cardo.Host.Infrastructure.HealthChecks.ClickHouseReadinessHealthCheck>("clickhouse", tags: ["ready"])
+    .AddCheck<Cardo.Host.Infrastructure.HealthChecks.RedisReadinessHealthCheck>("redis", tags: ["ready"])
+    .AddCheck<Cardo.Platform.Health.BackgroundServiceHealthCheck>("background-services", tags: ["ready"]);
 
 builder.Services
     .AddAuthentication(CardoDefaults.PanelSessionScheme)
@@ -228,6 +236,7 @@ if (useForwardedHeaders)
 {
     app.UseForwardedHeaders();
 }
+app.UseMiddleware<RequestTraceMiddleware>();
 app.UseMiddleware<BusinessErrorMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>();
 app.Use(async (context, next) =>
@@ -274,8 +283,13 @@ app.MapObservabilityEndpoints();
 app.MapGrpcService<Cardo.Host.AgentProtocol.AgentControlGrpcRouter>();
 
 // 未匹配的 API 路径返回 JSON 404，避免后续前端静态文件把 /api 请求渲染成页面。
-app.Map("/api/{**rest}", () => Results.Json(
-    new { code = "not_found", message = "接口不存在。" },
+app.Map("/api/{**rest}", (HttpContext context) => Results.Json(
+    new ApiErrorResponse(
+        "not_found",
+        "接口不存在。",
+        null,
+        null,
+        RequestTrace.GetOrCreate(context)),
     statusCode: StatusCodes.Status404NotFound));
 
 // Portal routes (/login, /consent, /device, /account/*) are client-side routes.

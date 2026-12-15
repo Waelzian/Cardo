@@ -118,4 +118,10 @@ public static class GatewayRuntimeReasonCodes
     public const string PortRangeMissing = "port_range_missing";
     public const string OperationUnsupported = "operation_unsupported";
     public const string AgentNotEnrolled = "agent_not_enrolled";
+    public const string AgentOffline = "agent_offline";
+    public const string AgentDraining = "agent_draining";
+    public const string ExternalDeployment = "external_deployment";
+    public const string PluginInstallationsDisabled = "plugin_installations_disabled";
+    public const string CertificatePushDisabled = "certificate_push_disabled";
+    public const string MetricsNotConfigured = "metrics_not_configured";
 }
