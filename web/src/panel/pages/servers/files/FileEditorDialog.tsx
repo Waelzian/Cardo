@@ -1,16 +1,15 @@
-import CodeMirror from "@uiw/react-codemirror";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { ApiError, errorMessage, serversApi } from "@/panel/api";
-import type { ServerFileContent } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
-import { FormSkeleton } from "@/shared/components/ui/Feedback";
 import { Modal } from "@/shared/components/ui/Modal";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { languageForPath } from "@/shared/lib/codeMirrorLanguage";
 import type { Extension } from "@codemirror/state";
+import { FileEditorBody } from "./FileEditorBody";
+import { encodeFileContent } from "./fileEditorModel";
 
 type Props = {
   serverId: string;
@@ -75,19 +74,6 @@ export function FileEditorDialog({ serverId, path, canWrite, onClose, onSaved }:
     return () => window.removeEventListener("beforeunload", handler);
   }, [dirty]);
 
-  function encoded(value: string, source: ServerFileContent): string {
-    let output = value;
-    if (source.crlf) {
-      output = output.replace(/\r?\n/g, "\r\n");
-    }
-
-    if (source.hasBom && !output.startsWith("\uFEFF")) {
-      output = "\uFEFF" + output;
-    }
-
-    return output;
-  }
-
   async function save(expectedSha256: string | null, targetPath: string): Promise<string | null> {
     if (!data) {
       return null;
@@ -100,7 +86,7 @@ export function FileEditorDialog({ serverId, path, canWrite, onClose, onSaved }:
       const result = await serversApi.files.saveContent(
         serverId,
         targetPath,
-        encoded(text, data),
+        encodeFileContent(text, data),
         expectedSha256,
       );
       notify("success", t("servers.editor.saved"));
@@ -186,54 +172,24 @@ export function FileEditorDialog({ serverId, path, canWrite, onClose, onSaved }:
         </>
       }
     >
-      {content.isLoading ? (
-        <FormSkeleton label={t("common.loading")} fields={4} columns={1} />
-      ) : content.isError || !data ? (
-        <div className="f-load-error" role="alert">
-          <p>{errorMessage(content.error)}</p>
-          <Button size="small" onClick={() => { void content.refetch(); }}>{t("common.retry")}</Button>
-        </div>
-      ) : (
-        <div className="f-stack">
-          {readOnlyReason || !canWrite ? (
-            <p className="f-notice" role="status">{readOnlyReason ?? t("servers.files.writeDisabled")}</p>
-          ) : null}
-          {conflict ? (
-            <div className="f-notice f-notice--danger" role="alert">
-              <strong>{t("servers.editor.conflictTitle")}</strong>
-              <p>{t("servers.editor.conflictHint")}</p>
-              <div className="f-dialog-actions">
-                <Button size="small" variant="quiet" onClick={() => void reload()}>
-                  {t("servers.editor.reload")}
-                </Button>
-                <Button size="small" variant="quiet" onClick={() => void saveCopy()}>
-                  {t("servers.editor.saveCopy")}
-                </Button>
-                <Button size="small" variant="quiet" onClick={() => setConflict(false)}>
-                  {t("common.cancel")}
-                </Button>
-              </div>
-            </div>
-          ) : null}
-          {error ? <p className="f-form-error" role="alert">{error}</p> : null}
-          <CodeMirror
-            value={text}
-            height="520px"
-            theme="dark"
-            extensions={language}
-            readOnly={readOnly}
-            basicSetup={{ lineNumbers: true, foldGutter: true, highlightActiveLine: !readOnly }}
-            onChange={setText}
-          />
-          <p className="f-field__hint">
-            {t("servers.editor.meta", {
-              size: data.size,
-              sha: data.sha256?.slice(0, 12) ?? "—",
-              encoding: data.encoding || "utf-8",
-            })}
-          </p>
-        </div>
-      )}
+      <FileEditorBody
+        loading={content.isLoading}
+        loadFailed={content.isError || !data}
+        loadError={content.error}
+        onRetry={() => { void content.refetch(); }}
+        data={data ?? null}
+        readOnlyReason={readOnlyReason}
+        canWrite={canWrite}
+        conflict={conflict}
+        error={error}
+        text={text}
+        onText={setText}
+        language={language}
+        readOnly={readOnly}
+        onReload={() => void reload()}
+        onSaveCopy={() => void saveCopy()}
+        onCancelConflict={() => setConflict(false)}
+      />
 
       {confirmDiscard ? (
         <ConfirmDialog

@@ -1,0 +1,115 @@
+import { ArrowLeft, Network } from "lucide-react";
+import { Link } from "react-router-dom";
+import type { AppDeploymentSummary, DeploymentSummary } from "@/shared/api/types";
+import { Button } from "@/shared/components/ui/Button";
+import { StatusBadge } from "@/shared/components/ui/Feedback";
+import { useI18n } from "@/shared/i18n/I18nProvider";
+import { GatewayStatusBadge } from "../gateway/shared/GatewayBadges";
+import { useGatewayLabels } from "../gateway/shared/gatewayFormat";
+import type { DeploymentAction } from "./DeploymentActionDialog";
+import { useAppLabels } from "./appsFormat";
+
+export function DeploymentDetailHeader({
+  summary,
+  autoGateway,
+  canDeploy,
+  canGateway,
+  hasApplied,
+  checkBusy,
+  simpleBusy,
+  onCheck,
+  onExpose,
+  onSave,
+  onAction,
+  onStart,
+  onStop,
+}: {
+  summary: AppDeploymentSummary;
+  autoGateway: DeploymentSummary | null | undefined;
+  canDeploy: boolean;
+  canGateway: boolean;
+  hasApplied: boolean;
+  checkBusy: boolean;
+  simpleBusy: boolean;
+  onCheck: () => void;
+  onExpose: () => void;
+  onSave: () => void;
+  onAction: (action: DeploymentAction) => void;
+  onStart: () => void;
+  onStop: () => void;
+}) {
+  const { t } = useI18n();
+  const labels = useAppLabels();
+  const gatewayLabels = useGatewayLabels();
+  const gatewayHealth = autoGateway
+    ? gatewayLabels.health(autoGateway.lastHealthStatus)
+    : null;
+
+  return (
+    <>
+      <Link className="apps-back" to="/nodes/deployments">
+        <ArrowLeft size={16} aria-hidden="true" /> {t("apps.deployments.detail.back")}
+      </Link>
+
+      <header className="f-workspace-heading">
+        <div>
+          <h1>{summary.name}</h1>
+          <p>{summary.packageName} <span className="mono">{summary.packageVersion}</span> · {summary.nodeName}</p>
+          {autoGateway && gatewayHealth ? (
+            <p className="apps-gateway">
+              <Network size={14} aria-hidden="true" />
+              <Link
+                className="workspace-record-link"
+                to={`/gateway/registry?dep=${autoGateway.id}`}
+                title={t("apps.deployments.detail.gatewayOpen")}
+              >
+                {t("apps.deployments.detail.gateway")} · {autoGateway.name}
+              </Link>
+              <GatewayStatusBadge status={gatewayHealth.status}>{gatewayHealth.label}</GatewayStatusBadge>
+            </p>
+          ) : null}
+        </div>
+        <div className="f-workspace-actions apps-heading-status">
+          <StatusBadge tone={labels.statusTone(summary.status)}>{labels.status(summary.status)}</StatusBadge>
+          <StatusBadge tone={labels.healthTone(summary.health)}>{labels.health(summary.health)}</StatusBadge>
+        </div>
+      </header>
+
+      <div className="workspace-toolbar apps-toolbar">
+        <Button variant="quiet" size="small" busy={checkBusy} onClick={onCheck}>
+          {t("apps.deployments.detail.check")}
+        </Button>
+        {canGateway ? (
+          <Button variant="secondary" size="small" onClick={onExpose}>
+            {t("apps.expose.action")}
+          </Button>
+        ) : null}
+        {canDeploy ? (
+          <Button variant="quiet" size="small" onClick={onSave}>
+            {t("savePackage.action")}
+          </Button>
+        ) : null}
+        {canDeploy && hasApplied && (
+          <>
+            <Button variant="quiet" size="small" onClick={() => onAction("upgrade")}>{t("apps.operation.upgrade")}</Button>
+            <Button variant="quiet" size="small" onClick={() => onAction("reconfigure")}>{t("apps.operation.reconfigure")}</Button>
+            <Button variant="quiet" size="small" onClick={() => onAction("rollback")}>{t("apps.operation.rollback")}</Button>
+          </>
+        )}
+        {canDeploy && summary.status === "stopped" && (
+          <Button variant="quiet" size="small" busy={simpleBusy} onClick={onStart}>
+            {t("apps.operation.start")}
+          </Button>
+        )}
+        {canDeploy && hasApplied && summary.status !== "stopped" && summary.status !== "removing" && (
+          <Button variant="quiet" size="small" busy={simpleBusy} onClick={onStop}>
+            {t("apps.operation.stop")}
+          </Button>
+        )}
+        {canDeploy && (
+          <Button variant="danger" size="small" onClick={() => onAction("remove")}>{t("apps.operation.remove")}</Button>
+        )}
+      </div>
+    </>
+  );
+}

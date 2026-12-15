@@ -1,4 +1,6 @@
-﻿param(
+# 可选 Windows 专属样例：演示设备授权码流程，不参与 Linux/macOS 构建或验收。
+# 需要 PowerShell 7+，用法：pwsh samples/windows/device-client.ps1 -BaseUrl http://localhost:5080
+param(
     [string]$BaseUrl = 'http://localhost:5080',
     [string]$ClientId = 'demo-device',
     [string]$Scope = 'openid profile email offline_access',

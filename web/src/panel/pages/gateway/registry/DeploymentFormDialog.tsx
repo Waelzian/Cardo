@@ -3,10 +3,13 @@ import { useState } from "react";
 import { deploymentsApi, errorMessage, fieldError, serversApi } from "@/panel/api";
 import type { DeploymentSummary } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
-import { FormField, Input, Select, Switch } from "@/shared/components/ui/FormControls";
+import { FormField, Input, Select } from "@/shared/components/ui/FormControls";
 import { Modal } from "@/shared/components/ui/Modal";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
+import { DeploymentCreateFields } from "./DeploymentCreateFields";
+import { DeploymentReconcileFields } from "./DeploymentReconcileFields";
+import { isValidDataPlaneUrl, parseCoordinates } from "./deploymentFormModel";
 
 /** 网关实例表单；创建直接调用扁平部署接口。 */
 export function DeploymentFormDialog({ deployment, onClose, onSaved }: {
@@ -44,35 +47,12 @@ export function DeploymentFormDialog({ deployment, onClose, onSaved }: {
     retry: false,
   });
 
-  const dataPlaneValid = (() => {
-    const text = dataPlaneUrl.trim();
-    if (!text) return true;
-    try {
-      const url = new URL(text);
-      return url.protocol === "http:" || url.protocol === "https:";
-    } catch {
-      return false;
-    }
-  })();
-
-  const longitudeValue = (() => {
-    const text = longitude.trim();
-    if (!text) return null;
-    const value = Number(text);
-    return Number.isFinite(value) ? value : null;
-  })();
-  const latitudeValue = (() => {
-    const text = latitude.trim();
-    if (!text) return null;
-    const value = Number(text);
-    return Number.isFinite(value) ? value : null;
-  })();
-  const coordinatesValid = (
-    (longitude.trim() === "" && latitude.trim() === "")
-    || (longitudeValue !== null && latitudeValue !== null
-      && longitudeValue >= -180 && longitudeValue <= 180
-      && latitudeValue >= -90 && latitudeValue <= 90)
-  );
+  const dataPlaneValid = isValidDataPlaneUrl(dataPlaneUrl);
+  const {
+    valid: coordinatesValid,
+    longitude: longitudeValue,
+    latitude: latitudeValue,
+  } = parseCoordinates(longitude, latitude);
 
   const mutation = useMutation({
     mutationFn: () => {
@@ -205,40 +185,21 @@ export function DeploymentFormDialog({ deployment, onClose, onSaved }: {
         </FormField>
 
         {!editing ? (
-          <>
-            <FormField id="gateway-dep-kind" label={t("gateway.registry.form.kind")}
-              hint={t(kind === "managed"
-                ? "gateway.registry.kind.managedHint"
-                : "gateway.registry.kind.externalHint")}>
-              <Select value={kind} onChange={(event) => {
-                const next = event.target.value as "managed" | "external";
-                setKind(next);
-                setCertificatePush(next === "managed");
-              }}>
-                <option value="managed">{t("gateway.registry.kind.managed")}</option>
-                <option value="external">{t("gateway.registry.kind.external")}</option>
-              </Select>
-            </FormField>
-            <FormField id="gateway-dep-cert-push" label={t("gateway.registry.form.certificatePush")}
-              hint={t("gateway.registry.form.certificatePushHint")}>
-              <Switch checked={certificatePush}
-                onChange={(event) => setCertificatePush(event.target.checked)} />
-            </FormField>
-            <FormField id="gateway-dep-cardo-auth" label={t("gateway.registry.form.cardoAuthVersion")}
-              hint={t("gateway.registry.form.cardoAuthVersionHint")}>
-              <Input value={cardoAuthVersion} maxLength={50} placeholder="0.1"
-                onChange={(event) => setCardoAuthVersion(event.target.value)} />
-            </FormField>
-            <FormField id="gateway-dep-admin-key" label={t("gateway.environments.adminKey")} required>
-              <Input type="password" value={adminKey} onChange={(event) => setAdminKey(event.target.value)}
-                autoComplete="new-password" />
-            </FormField>
-            <FormField id="gateway-dep-viewer-key" label={t("gateway.environments.viewerKey")} required>
-              <Input type="password" value={viewerKey} onChange={(event) => setViewerKey(event.target.value)}
-                autoComplete="new-password" />
-            </FormField>
-            <p className="f-field__hint">{t("gateway.environments.keysHint")}</p>
-          </>
+          <DeploymentCreateFields
+            kind={kind}
+            onKind={(next) => {
+              setKind(next);
+              setCertificatePush(next === "managed");
+            }}
+            certificatePush={certificatePush}
+            onCertificatePush={setCertificatePush}
+            cardoAuthVersion={cardoAuthVersion}
+            onCardoAuthVersion={setCardoAuthVersion}
+            adminKey={adminKey}
+            onAdminKey={setAdminKey}
+            viewerKey={viewerKey}
+            onViewerKey={setViewerKey}
+          />
         ) : null}
 
         <FormField id="gateway-dep-sort" label={t("gateway.environments.sortOrder")}>
@@ -247,32 +208,13 @@ export function DeploymentFormDialog({ deployment, onClose, onSaved }: {
         </FormField>
 
         {editing && deployment ? (
-          deployment.kind === "managed" ? (
-            <>
-              <FormField
-                id="gateway-dep-auto-reconcile"
-                label={t("gateway.deployment.autoReconcile")}
-                hint={t("gateway.deployment.autoReconcileHint")}
-              >
-                <Switch checked={autoReconcile}
-                  onChange={(event) => setAutoReconcile(event.target.checked)} />
-              </FormField>
-              {autoReconcile && (
-                <FormField
-                  id="gateway-dep-auto-reconcile-cooldown"
-                  label={t("gateway.deployment.autoReconcileCooldown")}
-                  hint={t("gateway.deployment.autoReconcileCooldownHint")}
-                >
-                  <Input type="number" min={1} max={1440} value={autoReconcileCooldown}
-                    onChange={(event) => setAutoReconcileCooldown(
-                      Math.min(1440, Math.max(1, Number(event.target.value) || 10)),
-                    )} />
-                </FormField>
-              )}
-            </>
-          ) : (
-            <p className="f-field__hint">{t("gateway.deployment.autoReconcileExternal")}</p>
-          )
+          <DeploymentReconcileFields
+            deployment={deployment}
+            autoReconcile={autoReconcile}
+            onAutoReconcile={setAutoReconcile}
+            autoReconcileCooldown={autoReconcileCooldown}
+            onAutoReconcileCooldown={setAutoReconcileCooldown}
+          />
         ) : null}
       </div>
       {error && !fieldError(error, "name") && !fieldError(error, "adminUrl") ? (

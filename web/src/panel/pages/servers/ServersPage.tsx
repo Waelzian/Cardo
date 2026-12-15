@@ -8,7 +8,6 @@ import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
 import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
 import { SummarySkeleton, TableSkeleton } from "@/shared/components/ui/Feedback";
-import { Checkbox, Input, Select } from "@/shared/components/ui/FormControls";
 import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
@@ -16,6 +15,7 @@ import { BatchCommandDialog } from "./BatchCommandDialog";
 import { ServerEnrollDialog } from "./ServerEnrollDialog";
 import { ServerFormDialog } from "./ServerFormDialog";
 import { ServersTable } from "./ServersTable";
+import { ServersToolbar } from "./ServersToolbar";
 import "../identity/shared/IdentityWorkspace.css";
 import "./ServersWorkspace.css";
 
@@ -122,67 +122,18 @@ export function ServersPage() {
         <Summary items={summary} name="servers" />
       )}
 
-      <div className="workspace-toolbar">
-        <Input
-          type="search"
-          value={search}
-          placeholder={t("servers.search")}
-          aria-label={t("servers.search")}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        <Select
-          value={tag}
-          aria-label={t("servers.batch.tagFilter")}
-          onChange={(event) => setTag(event.target.value)}
-        >
-          <option value="">{t("servers.batch.allTags")}</option>
-          {tags.map((value) => <option key={value} value={value}>{value}</option>)}
-        </Select>
-        {canBatch ? (
-          <label className="f-check-option">
-            <Checkbox
-              checked={rows.length > 0 && rows.every((server) => selected.has(server.id))}
-              onChange={(event) => {
-                setSelected((current) => {
-                  const next = new Set(current);
-                  for (const server of rows) {
-                    if (event.target.checked) {
-                      next.add(server.id);
-                    } else {
-                      next.delete(server.id);
-                    }
-                  }
-
-                  return next;
-                });
-              }}
-            />
-            <span>{t("servers.batch.selectAll")}</span>
-          </label>
-        ) : null}
-        <span className="workspace-toolbar-count">
-          {t("servers.batch.selectedCount", { count: selected.size })} · {rows.length} {t("servers.searchCount")}
-        </span>
-        <Button size="small" variant="quiet" onClick={() => navigate("/nodes/tasks")}>
-          {t("servers.batch.tasks")}
-        </Button>
-        <Button size="small" variant="quiet" onClick={() => navigate("/nodes/alerts")}>
-          {t("alert.title")}
-        </Button>
-        <Button size="small" variant="quiet" onClick={() => navigate("/nodes/agent-updates")}>
-          {t("servers.updates.title")}
-        </Button>
-        {canBatch ? (
-          <Button
-            size="small"
-            variant="primary"
-            disabled={selected.size === 0 && !tag}
-            onClick={() => setBatchOpen(true)}
-          >
-            {t("servers.batch.open")}
-          </Button>
-        ) : null}
-      </div>
+      <ServersToolbar
+        search={search}
+        onSearch={setSearch}
+        tag={tag}
+        onTag={setTag}
+        tags={tags}
+        canBatch={canBatch}
+        selected={selected}
+        setSelected={setSelected}
+        rows={rows}
+        onOpenBatch={() => setBatchOpen(true)}
+      />
 
       <section aria-label={t("servers.title")} aria-busy={list.isFetching}>
         {list.isLoading ? (

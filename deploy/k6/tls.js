@@ -1,4 +1,4 @@
-﻿import http from "k6/http";
+import http from "k6/http";
 import { check } from "k6";
 
 // TLS/SNI 回归：证书由 ACME 或上传证书提供；hosts 把 SNI 域名解析到本机。

@@ -2,7 +2,6 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Cardo.Certificates.Abstractions;
 using Cardo.Data;
-using Cardo.GatewayControl.Compilation;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,7 +11,7 @@ namespace Cardo.GatewayControl.Services;
 /// 面板侧部署备份：导出业务模型、原生资源与密钥密文（不含明文），用于恢复到新部署。
 /// 与声明式 APISIX 导出（Phase 6）职责不同：本备份只在 Cardo 面板之间恢复。
 /// </summary>
-public sealed class DeploymentBackupService(
+public sealed partial class DeploymentBackupService(
     CardoDbContext db,
     ICertificateQuery certificates,
     IClock clock)
@@ -277,39 +276,5 @@ public sealed class DeploymentBackupService(
         }
 
         return document;
-    }
-
-    public static string ComputeChecksum(JsonObject document)
-    {
-        var clone = (JsonObject)document.DeepClone();
-        clone.Remove("checksum");
-        return "sha256:" + ResourceNormalizer.HashText(ResourceNormalizer.Serialize(clone));
-    }
-
-    private static JsonArray Array<T>(IEnumerable<T> source, Func<T, JsonObject> map)
-        => new(source.Select(x => (JsonNode)map(x)).ToArray());
-
-    private static JsonArray StringArray(IEnumerable<string> values)
-        => new(values.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray());
-
-    private static JsonArray IntArray(IEnumerable<int> values)
-        => new(values.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray());
-
-    /// <summary>把数据库里的 JSON 字符串嵌入为 JSON 值；损坏时退化为字符串，避免导出失败。</summary>
-    private static JsonNode? Json(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return null;
-        }
-
-        try
-        {
-            return JsonNode.Parse(raw);
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            return JsonValue.Create(raw);
-        }
     }
 }

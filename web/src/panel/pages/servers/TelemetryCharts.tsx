@@ -1,29 +1,16 @@
 import { useMemo } from "react";
-import type { ServerMetricSample, ServerTelemetry } from "@/shared/api/types";
-import { EmptyState, StatusBadge } from "@/shared/components/ui/Feedback";
-import type { ChartSeries } from "@/shared/components/ui/chartTypes";
+import type { ServerTelemetry } from "@/shared/api/types";
+import { EmptyState } from "@/shared/components/ui/Feedback";
 import { useI18n } from "@/shared/i18n/I18nProvider";
-import { formatClock, formatRelative } from "@/shared/lib/format";
-import { formatBytes, formatPercent, formatRate } from "./serverFormat";
-import { TelemetryDiskChart } from "./TelemetryDiskChart";
-import { TelemetryGauges } from "./TelemetryGauges";
-import { TelemetryMetricPanel } from "./TelemetryMetricPanel";
-import { TelemetryTrendChart } from "./TelemetryTrendChart";
-import { TelemetryWindowTabs } from "./TelemetryWindowTabs";
-import {
-  byteTick,
-  loadTick,
-  medianCadence,
-  memoryPercent,
-  percentTick,
-  usageTone,
-  type Tone,
-} from "./telemetryChartFormat";
+import { formatClock } from "@/shared/lib/format";
+import { medianCadence } from "./telemetryChartFormat";
 import {
   TELEMETRY_WINDOWS,
   telemetryWindowMinutes,
   type TelemetryWindowKey,
 } from "./telemetryWindow";
+import { TelemetryBody } from "./TelemetryBody";
+import { TelemetryHeader } from "./TelemetryHeader";
 import "./TelemetryCharts.css";
 
 export function TelemetryCharts({ data, cores, windowKey, onWindowChange }: {
@@ -57,31 +44,14 @@ export function TelemetryCharts({ data, cores, windowKey, onWindowChange }: {
   const gapMs = Math.max(bucketSeconds, reportInterval) * 3_000;
 
   const header = (
-    <div className="telemetry-head">
-      <div>
-        <p className="telemetry-window">
-          {t("servers.telemetry.window.range", { window: windowLabel })}
-        </p>
-        <p className="telemetry-sub">
-          {t("servers.telemetry.cadence", { seconds: reportInterval })}
-        </p>
-      </div>
-      <div className="telemetry-head__side">
-        <TelemetryWindowTabs value={windowKey} onChange={onWindowChange} />
-        <div className="telemetry-head__meta">
-          <span className="telemetry-updated">
-            {latest
-              ? t("servers.telemetry.lastSample", {
-                time: formatClock(latest.sampledAt, lang),
-                relative: formatRelative(latest.sampledAt, lang),
-              })
-              : t("servers.telemetry.noSamples")}
-          </span>
-          {stale ? <StatusBadge tone="warning">{t("servers.telemetry.stale")}</StatusBadge> : null}
-          <span className="telemetry-hint">{t("servers.telemetry.chart.hint")}</span>
-        </div>
-      </div>
-    </div>
+    <TelemetryHeader
+      windowKey={windowKey}
+      onWindowChange={onWindowChange}
+      windowLabel={windowLabel}
+      reportInterval={reportInterval}
+      latest={latest}
+      stale={stale}
+    />
   );
 
   if (!latest || samples.length === 0) {
@@ -95,185 +65,19 @@ export function TelemetryCharts({ data, cores, windowKey, onWindowChange }: {
     );
   }
 
-  const latestMemory = memoryPercent(latest);
-  const coreLabel = cores && cores > 0
-    ? t(cores === 1 ? "servers.telemetry.chart.core" : "servers.telemetry.chart.cores", { count: cores })
-    : undefined;
-  const cpuTone = usageTone(latest.cpuUsedPercent);
-  const memoryTone = usageTone(latestMemory);
-  const loadTone: Tone = cores && cores > 0
-    ? latest.load1 > cores
-      ? "danger"
-      : latest.load1 > cores * 0.75
-        ? "warning"
-        : "normal"
-    : "normal";
-  const disks = latest.diskUsedPercent;
-
-  const cpuSeries: ChartSeries[] = [{
-    id: "cpu",
-    label: t("servers.telemetry.cpu"),
-    values: samples.map((sample) => sample.cpuUsedPercent),
-    fill: true,
-    format: formatPercent,
-  }];
-  const memorySeries: ChartSeries[] = [{
-    id: "memory",
-    label: t("servers.telemetry.memoryUsed"),
-    values: samples.map(memoryPercent),
-    fill: true,
-    format: formatPercent,
-  }];
-  const networkSeries: ChartSeries[] = [
-    {
-      id: "rx",
-      label: t("servers.telemetry.chart.in"),
-      values: samples.map((sample) => sample.netRxBytesSec),
-      fill: true,
-      format: formatRate,
-    },
-    {
-      id: "tx",
-      label: t("servers.telemetry.chart.out"),
-      values: samples.map((sample) => sample.netTxBytesSec),
-      tone: "muted",
-      dashed: true,
-      format: formatRate,
-    },
-  ];
-  const loadSeries: ChartSeries[] = [{
-    id: "load",
-    label: t("servers.telemetry.load"),
-    values: samples.map((sample) => sample.load1),
-    fill: true,
-    format: (value) => value.toFixed(2),
-  }];
-  const chartLabel = (title: string, value: string) =>
-    `${title}。${t("servers.telemetry.chart.current")} ${value}。${t("servers.telemetry.chart.hint")}`;
-  const trendProps = {
-    times,
-    timeDomain: [fromMs, toMs] as const,
-    formatTime,
-    gapMs,
-  };
-
   return (
     <div className="telemetry-charts">
       {header}
-
-      <TelemetryGauges
-        cpuPercent={latest.cpuUsedPercent}
-        cpuTone={cpuTone}
+      <TelemetryBody
+        latest={latest}
         cores={cores}
-        memoryPercent={latestMemory}
-        memoryTone={memoryTone}
-        memoryUsedBytes={latest.memoryUsedBytes}
-        memoryTotalBytes={latest.memoryTotalBytes}
+        samples={samples}
+        times={times}
+        fromMs={fromMs}
+        toMs={toMs}
+        formatTime={formatTime}
+        gapMs={gapMs}
       />
-
-      <div className="telemetry-grid">
-        <TelemetryMetricPanel
-          title={t("servers.telemetry.chart.cpu")}
-          value={formatPercent(latest.cpuUsedPercent)}
-          tone={cpuTone}
-          badge={cpuTone === "danger" ? t("servers.telemetry.chart.high") : undefined}
-        >
-          <TelemetryTrendChart
-            {...trendProps}
-            series={cpuSeries}
-            domain={[0, 100]}
-            formatTick={percentTick}
-            ariaLabel={chartLabel(t("servers.telemetry.chart.cpu"), formatPercent(latest.cpuUsedPercent))}
-          />
-        </TelemetryMetricPanel>
-
-        <TelemetryMetricPanel
-          title={t("servers.telemetry.chart.memory")}
-          value={formatPercent(latestMemory)}
-          detail={`${formatBytes(latest.memoryUsedBytes)} / ${formatBytes(latest.memoryTotalBytes)}`}
-          tone={memoryTone}
-          badge={memoryTone === "danger" ? t("servers.telemetry.chart.high") : undefined}
-        >
-          <TelemetryTrendChart
-            {...trendProps}
-            series={memorySeries}
-            domain={[0, 100]}
-            formatTick={percentTick}
-            ariaLabel={chartLabel(t("servers.telemetry.chart.memory"), formatPercent(latestMemory))}
-          />
-        </TelemetryMetricPanel>
-
-        <TelemetryMetricPanel
-          title={t("servers.telemetry.chart.network")}
-          value={`↓ ${formatRate(latest.netRxBytesSec)}`}
-          detail={`↑ ${formatRate(latest.netTxBytesSec)}`}
-          legend={[
-            { label: t("servers.telemetry.chart.in"), tone: "accent" },
-            { label: t("servers.telemetry.chart.out"), tone: "muted", dashed: true },
-          ]}
-        >
-          <TelemetryTrendChart
-            {...trendProps}
-            series={networkSeries}
-            formatTick={byteTick}
-            ariaLabel={chartLabel(
-              t("servers.telemetry.chart.network"),
-              `↓ ${formatRate(latest.netRxBytesSec)} / ↑ ${formatRate(latest.netTxBytesSec)}`,
-            )}
-          />
-        </TelemetryMetricPanel>
-
-        <TelemetryMetricPanel
-          title={t("servers.telemetry.chart.load")}
-          value={latest.load1.toFixed(2)}
-          detail={coreLabel}
-          tone={loadTone}
-          badge={loadTone === "danger" ? t("servers.telemetry.chart.overCore") : undefined}
-        >
-          <TelemetryTrendChart
-            {...trendProps}
-            series={loadSeries}
-            formatTick={loadTick}
-            reference={coreLabel && cores ? { value: cores, label: coreLabel } : undefined}
-            ariaLabel={chartLabel(t("servers.telemetry.chart.load"), latest.load1.toFixed(2))}
-          />
-        </TelemetryMetricPanel>
-      </div>
-
-      {disks.length > 0 ? <TelemetryDiskChart disks={disks} /> : null}
-
-      <div className="sr-only">
-        <table>
-          <caption>
-            {t("servers.telemetry.chart.caption", {
-              from: formatClock(fromMs, lang),
-              to: formatClock(toMs, lang),
-            })}
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">{t("servers.telemetry.sampledAt")}</th>
-              <th scope="col">{t("servers.telemetry.cpu")}</th>
-              <th scope="col">{t("servers.telemetry.memoryUsed")}</th>
-              <th scope="col">{t("servers.telemetry.load")}</th>
-              <th scope="col">{t("servers.telemetry.netRx")}</th>
-              <th scope="col">{t("servers.telemetry.netTx")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {samples.map((sample: ServerMetricSample) => (
-              <tr key={sample.sampledAt}>
-                <th scope="row">{formatClock(sample.sampledAt, lang)}</th>
-                <td>{formatPercent(sample.cpuUsedPercent)}</td>
-                <td>{formatPercent(memoryPercent(sample))}</td>
-                <td>{sample.load1.toFixed(2)}</td>
-                <td>{formatRate(sample.netRxBytesSec)}</td>
-                <td>{formatRate(sample.netTxBytesSec)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
     </div>
   );
 }

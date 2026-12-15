@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "mimosa-finding-history/v1",
+  "runId": "20261215T100740122Z-301864-60d2a38c662d",
+  "runStatus": "inconclusive",
+  "errors": [
+    "bash-discovery:web/src/shared/i18n/base/setup.en.ts: bash_discovery_truncated: changed-file discovery exceeded 80 files",
+    "candidate-select:web/src/shared/i18n/zh.ts: candidate_limit_exceeded: 76 changed reviewable file(s) were not scanned because the limit is 20"
+  ],
+  "target": ".",
+  "revision": "ac1a355b3204f21307dbd0f3fe8862fbef399118",
+  "diffHash": "e20fcfbfc4be20f5f5a71c20ec1d93f6cdafc4862640ac19fd0be83308db7dc3",
+  "rulesVersion": "unavailable",
+  "recordedAt": "2026-12-15T10:07:40.122Z",
+  "timing": {
+    "startedAt": "2026-12-15T10:07:39.448Z",
+    "completedAt": "2026-12-15T10:07:40.122Z",
+    "durationMs": 674
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 0,
+    "modelCalls": 0,
+    "measurement": "known-zero"
+  },
+  "findings": {
+    "total": 0,
+    "bySeverity": {},
+    "byStatus": {}
+  },
+  "coverage": {
+    "status": "partial",
+    "reasonCounts": {
+      "bash_discovery_truncated": 1,
+      "candidate_limit_exceeded": 1,
+      "project_check_failed": 2
+    }
+  },
+  "evidenceBoundary": "static_only",
+  "immutableReport": ".mimosa/reports/task-review-sess_c3001d17-fd18-40da-a458-f6843adc13ee-20261215T100740122Z-301864-60d2a38c662d.json"
+}

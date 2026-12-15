@@ -1,4 +1,4 @@
-﻿import http from "k6/http";
+import http from "k6/http";
 import { check } from "k6";
 
 // 灰度回归：主集群 + traffic-split 规则；响应里的 instance 字段用于统计比例。

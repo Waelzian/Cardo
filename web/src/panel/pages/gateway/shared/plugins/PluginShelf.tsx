@@ -1,46 +1,17 @@
-import { Check, GripVertical, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Input } from "@/shared/components/ui/FormControls";
 import { useI18n } from "@/shared/i18n/I18nProvider";
-import type { MessageKey } from "@/shared/i18n/messages";
-import { PLUGIN_CATEGORY_ORDER, type PluginCategory } from "./copy/types";
-import { PluginBadges } from "./PluginBadges";
+import { PLUGIN_CATEGORY_ORDER } from "./copy/types";
 import type { PluginItem } from "./pluginItem";
+import {
+  CATEGORY_KEYS,
+  COMMON_PLUGINS,
+  sortByTitle,
+  type DrawerKey,
+  type ShelfScope,
+} from "./pluginShelfModel";
+import { PluginShelfItem } from "./PluginShelfItem";
 import "./PluginWorkbench.css";
-
-const CATEGORY_KEYS: Record<PluginCategory, MessageKey> = {
-  access: "gateway.plugins.category.access",
-  traffic: "gateway.plugins.category.traffic",
-  transform: "gateway.plugins.category.transform",
-  observe: "gateway.plugins.category.observe",
-  ai: "gateway.plugins.category.ai",
-  other: "gateway.plugins.category.other",
-};
-
-type DrawerKey = PluginCategory | "blocked" | "common";
-type ShelfScope = "common" | "all";
-
-/** 常用插件：默认视线只放这些，其余切到「全部」或搜索。 */
-const COMMON_PLUGINS = new Set([
-  "limit-count",
-  "limit-req",
-  "limit-conn",
-  "api-breaker",
-  "cors",
-  "ip-restriction",
-  "request-validation",
-  "proxy-rewrite",
-  "response-rewrite",
-  "proxy-cache",
-  "gzip",
-  "request-id",
-]);
-
-/** 按当前语言的可读名称排序，避免“内置在前、长尾在后”的隐式顺序。 */
-function sortByTitle(items: PluginItem[], lang: "zh" | "en"): PluginItem[] {
-  return [...items].sort((left, right) =>
-    left.title.localeCompare(right.title, lang === "zh" ? "zh-Hans" : "en"));
-}
 
 /**
  * 插件货架：按类别分抽屉的零件箱。
@@ -94,53 +65,13 @@ export function PluginShelf({
   const blocked = sortByTitle(visible.filter((item) => item.blocked), lang);
   const availableCount = items.filter((item) => !item.blocked).length;
   const renderItem = (item: PluginItem) => (
-    <li key={item.name} className={`f-plugin-shelf-item${item.enabled ? " is-enabled" : ""}`}>
-      <button
-        type="button"
-        className="f-plugin-shelf-main"
-        draggable={!item.enabled && !item.blocked}
-        aria-disabled={item.enabled || item.blocked}
-        onClick={() => {
-          if (!item.enabled && !item.blocked) {
-            onAdd(item.name);
-          }
-        }}
-        onDragStart={(event) => {
-          event.dataTransfer.setData("text/plain", item.name);
-          event.dataTransfer.effectAllowed = "copy";
-          onDragStart(item.name);
-        }}
-        onDragEnd={onDragEnd}
-        title={`${item.title} · ${item.name}
-${item.summary}`}
-      >
-        {item.enabled || item.blocked ? (
-          <span className="f-plugin-grip" aria-hidden />
-        ) : (
-          <GripVertical className="f-plugin-grip" size={11} strokeWidth={1.5} aria-hidden />
-        )}
-        <span className="f-plugin-shelf-text">
-          <span className="f-plugin-shelf-title">{item.title}</span>
-          <span className="f-plugin-shelf-code">{item.name}</span>
-          <PluginBadges name={item.name} max={1} />
-          {item.note ? <span className="f-plugin-shelf-summary">{item.note}</span> : null}
-        </span>
-      </button>
-      <button
-        type="button"
-        className="f-plugin-add"
-        onClick={() => onAdd(item.name)}
-        disabled={item.enabled || item.blocked}
-        aria-label={t("gateway.plugins.addNamed", { name: item.title })}
-        title={t("gateway.plugins.addNamed", { name: item.title })}
-      >
-        {item.enabled ? (
-          <Check size={12} strokeWidth={1.75} aria-hidden="true" />
-        ) : (
-          <Plus size={12} strokeWidth={1.5} aria-hidden="true" />
-        )}
-      </button>
-    </li>
+    <PluginShelfItem
+      key={item.name}
+      item={item}
+      onAdd={onAdd}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+    />
   );
 
   const drawer = (key: DrawerKey, title: string, list: PluginItem[]) => {

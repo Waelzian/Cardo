@@ -7,10 +7,12 @@ import { ExposeNetworkPicker } from "./ExposeNetworkPicker";
 import { appsApi, consumerGroupsApi, errorMessage, gatewayResourcesApi, registryApi, serversApi } from "@/panel/api";
 import type { GatewayExposureResult } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
-import { FormField, Input, Select } from "@/shared/components/ui/FormControls";
+import { FormField, Input } from "@/shared/components/ui/FormControls";
 import { Modal } from "@/shared/components/ui/Modal";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
+import { ExposeAuthFields, type AuthMode } from "./ExposeAuthFields";
+import { ExposeTargetFields } from "./ExposeTargetFields";
 import { defaultExposeMode, resolveExposeHost, type ExposeMode } from "./exposeModel";
 
 export type ExposePort = {
@@ -27,8 +29,6 @@ export type ExposeSource = {
   serverId: string | null;
   ports: ExposePort[];
 };
-
-type AuthMode = "public" | "login" | "role" | "api_key";
 
 /** 一键暴露：创建应用/上游/路由并尽力立即发布；失败时保留草稿并回显警告。 */
 export function ExposeGatewayDialog({ source, onClose }: { source: ExposeSource; onClose: () => void }) {
@@ -153,42 +153,19 @@ export function ExposeGatewayDialog({ source, onClose }: { source: ExposeSource;
       )}
     >
       <div className="f-stack">
-        <FormField id="expose-gateway" label={t("expose.gateway")} required>
-          <Select value={gatewayId} onChange={(event) => setGatewayId(event.target.value)}>
-            <option value="">{t("expose.gatewayNone")}</option>
-            {(gateways.data?.items ?? []).map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}{item.hostNodeName ? ` · ${item.hostNodeName}` : ""}
-              </option>
-            ))}
-          </Select>
-        </FormField>
-
-        <div className="expose-pair">
-          <FormField id="expose-port" label={t("expose.port")} required
-            hint={source.ports.length === 0 ? t("expose.noPorts") : undefined}>
-            <Select value={String(portIndex)} disabled={source.ports.length === 0}
-              onChange={(event) => {
-                const index = Number(event.target.value);
-                setPortIndex(index);
-                setListenPort(String(source.ports[index]?.hostPort ?? ""));
-              }}>
-              {source.ports.map((item, index) => (
-                <option key={`${item.hostPort}-${item.containerPort}-${index}`} value={index}>
-                  {item.label ? `${item.label} · ` : ""}{item.hostPort}→{item.containerPort}/{item.protocol}
-                </option>
-              ))}
-            </Select>
-          </FormField>
-
-          <FormField id="expose-protocol" label={t("expose.protocol")} required>
-            <Select value={protocol} onChange={(event) => setProtocol(event.target.value as typeof protocol)}>
-              <option value="http">HTTP</option>
-              <option value="tcp">TCP</option>
-              <option value="udp">UDP</option>
-            </Select>
-          </FormField>
-        </div>
+        <ExposeTargetFields
+          gateways={gateways.data?.items ?? []}
+          gatewayId={gatewayId}
+          onGatewayId={setGatewayId}
+          ports={source.ports}
+          portIndex={portIndex}
+          onPortChange={(index) => {
+            setPortIndex(index);
+            setListenPort(String(source.ports[index]?.hostPort ?? ""));
+          }}
+          protocol={protocol}
+          onProtocol={setProtocol}
+        />
 
         <ExposeNetworkPicker
           server={server.data ?? null}
@@ -214,44 +191,18 @@ export function ExposeGatewayDialog({ source, onClose }: { source: ExposeSource;
           )}
         </div>
 
-        <FormField id="expose-auth" label={t("expose.auth")}>
-          <Select value={authMode} onChange={(event) => setAuthMode(event.target.value as AuthMode)}>
-            <option value="public">{t("expose.auth.public")}</option>
-            <option value="login">{t("expose.auth.login")}</option>
-            <option value="role">{t("expose.auth.role")}</option>
-            <option value="api_key">{t("expose.auth.apiKey")}</option>
-          </Select>
-        </FormField>
-
-        {authMode === "login" || authMode === "role" ? (
-          <FormField id="expose-resource" label={t("expose.resource")} required
-            hint={(resources.data ?? []).length === 0 ? t("expose.noResources") : undefined}>
-            <Select value={resourceIdentifier} onChange={(event) => setResourceIdentifier(event.target.value)}>
-              <option value="">{t("common.select")}</option>
-              {(resources.data ?? []).filter((item) => item.enabled).map((item) => (
-                <option key={item.identifier} value={item.identifier}>{item.displayName}</option>
-              ))}
-            </Select>
-          </FormField>
-        ) : null}
-
-        {authMode === "role" ? (
-          <FormField id="expose-scopes" label={t("expose.scopes")} hint={t("expose.scopesHint")}>
-            <Input value={roleScopes} placeholder="orders:read, orders:write"
-              onChange={(event) => setRoleScopes(event.target.value)} />
-          </FormField>
-        ) : null}
-
-        {authMode === "api_key" ? (
-          <FormField id="expose-group" label={t("expose.consumerGroup")} required>
-            <Select value={consumerGroupId} onChange={(event) => setConsumerGroupId(event.target.value)}>
-              <option value="">{t("common.select")}</option>
-              {(groups.data?.items ?? []).filter((item) => item.enabled).map((item) => (
-                <option key={item.id} value={item.id}>{item.name}</option>
-              ))}
-            </Select>
-          </FormField>
-        ) : null}
+        <ExposeAuthFields
+          authMode={authMode}
+          onAuthMode={setAuthMode}
+          resourceIdentifier={resourceIdentifier}
+          onResourceIdentifier={setResourceIdentifier}
+          roleScopes={roleScopes}
+          onRoleScopes={setRoleScopes}
+          consumerGroupId={consumerGroupId}
+          onConsumerGroupId={setConsumerGroupId}
+          resources={resources.data ?? []}
+          groups={groups.data?.items ?? []}
+        />
 
         {error ? <p className="f-form-error" role="alert">{errorMessage(error)}</p> : null}
       </div>

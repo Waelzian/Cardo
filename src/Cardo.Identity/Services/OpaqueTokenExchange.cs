@@ -1,4 +1,4 @@
-﻿using Cardo.Identity.Stores;
+using Cardo.Identity.Stores;
 using Cardo.Platform;
 using Cardo.Identity.Settings;
 using Cardo.Shared;

@@ -1,4 +1,4 @@
-﻿namespace Cardo.GatewayControl.Contracts;
+namespace Cardo.GatewayControl.Contracts;
 
 public sealed record CredentialSummary(
     string AdminKeyFingerprint,

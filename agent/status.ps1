@@ -1,4 +1,4 @@
-﻿$service = Get-Service -Name CardoAgent -ErrorAction SilentlyContinue
+$service = Get-Service -Name CardoAgent -ErrorAction SilentlyContinue
 if (-not $service) {
     Write-Host 'CardoAgent 未安装。'
     exit 1

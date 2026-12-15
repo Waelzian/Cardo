@@ -11,12 +11,7 @@ namespace Cardo.Identity.Stores;
 /// 需要与 EF 写入同事务时传入同一个 NpgsqlTransaction。
 /// 被撤销的业务 access token 同步删除 Redis 映射并写墓碑。
 /// </summary>
-public sealed class TokenRevocationStore(
-    NpgsqlDataSource dataSource,
-    IInternalTokenCache internalTokenCache,
-    ITokenMappingStore mappings,
-    IRevocationSet revocationSet,
-    ILogger<TokenRevocationStore> logger)
+public sealed partial class TokenRevocationStore
 {
     private const string RevokeAccess = """
         UPDATE identity.access_tokens
@@ -70,6 +65,26 @@ public sealed class TokenRevocationStore(
               WHERE {0} AND t.family_id IS NOT NULL
           )
         """;
+
+    private readonly NpgsqlDataSource dataSource;
+    private readonly IInternalTokenCache internalTokenCache;
+    private readonly ITokenMappingStore mappings;
+    private readonly IRevocationSet revocationSet;
+    private readonly ILogger<TokenRevocationStore> logger;
+
+    public TokenRevocationStore(
+        NpgsqlDataSource dataSource,
+        IInternalTokenCache internalTokenCache,
+        ITokenMappingStore mappings,
+        IRevocationSet revocationSet,
+        ILogger<TokenRevocationStore> logger)
+    {
+        this.dataSource = dataSource;
+        this.internalTokenCache = internalTokenCache;
+        this.mappings = mappings;
+        this.revocationSet = revocationSet;
+        this.logger = logger;
+    }
 
     public async Task RevokeByClientAsync(
         string clientId,
@@ -232,266 +247,5 @@ public sealed class TokenRevocationStore(
         {
             await internalTokenCache.RemoveBySessionAsync(sid, cancellationToken);
         }
-    }
-
-    private Task RevokeFamiliesAsync(
-        string predicate,
-        object parameters,
-        CancellationToken cancellationToken,
-        NpgsqlTransaction? transaction)
-        => ExecuteAsync(
-            [RevokeFamilyAccess, RevokeFamilyRefresh],
-            predicate,
-            parameters,
-            cancellationToken,
-            transaction);
-
-    /// <summary>用户拒绝离线访问时，撤销该客户端下的 refresh token。</summary>
-    public Task RevokeRefreshByUserClientAsync(
-        Guid userId,
-        string clientId,
-        CancellationToken cancellationToken,
-        NpgsqlTransaction? transaction = null)
-        => ExecuteAsync(
-            [RevokeRefresh],
-            "user_id = @userId AND client_id = @clientId",
-            new { userId, clientId },
-            cancellationToken,
-            transaction);
-
-    /// <summary>
-    /// 用户撤销某个资源的离线访问时，只撤销该资源的 refresh token；
-    /// resourceIdentifier 为空表示平台级离线同意（refresh_token.resource_identifier IS NULL）。
-    /// </summary>
-    public Task RevokeRefreshByUserClientResourceAsync(
-        Guid userId,
-        string clientId,
-        string? resourceIdentifier,
-        CancellationToken cancellationToken,
-        NpgsqlTransaction? transaction = null)
-        => ExecuteAsync(
-            [RevokeRefresh],
-            resourceIdentifier is null
-                ? "user_id = @userId AND client_id = @clientId AND resource_identifier IS NULL"
-                : "user_id = @userId AND client_id = @clientId AND resource_identifier = @resourceIdentifier",
-            new { userId, clientId, resourceIdentifier },
-            cancellationToken,
-            transaction);
-
-    /// <summary>用户撤销某个客户端的授权时，撤销该客户端下全部令牌与未完成的授权流程。</summary>
-    public async Task RevokeByUserClientAsync(
-        Guid userId,
-        string clientId,
-        CancellationToken cancellationToken,
-        NpgsqlTransaction? transaction = null)
-    {
-        await RevokeAllAsync(
-            "user_id = @userId AND client_id = @clientId",
-            new { userId, clientId },
-            cancellationToken,
-            transaction);
-
-        await internalTokenCache.RemoveByUserAsync(userId, cancellationToken);
-        await internalTokenCache.RemoveByClientAsync(clientId, cancellationToken);
-    }
-
-    public async Task RevokeAccessTokenAsync(
-        string tokenHash,
-        CancellationToken cancellationToken,
-        NpgsqlTransaction? transaction = null)
-    {
-        await ExecuteAsync(
-            [RevokeAccess],
-            "token_hash = @tokenHash",
-            new { tokenHash },
-            cancellationToken,
-            transaction);
-
-        await internalTokenCache.RemoveAsync(tokenHash, cancellationToken);
-    }
-
-    private Task RevokeAllAsync(
-        string predicate,
-        object parameters,
-        CancellationToken cancellationToken,
-        NpgsqlTransaction? transaction)
-        => ExecuteAsync(
-            [RevokeAccess, RevokeRefresh, ExpireCodes, ExpireRequests, ExpireDeviceCodes],
-            predicate,
-            parameters,
-            cancellationToken,
-            transaction);
-
-    private async Task<T?> QueryScalarAsync<T>(
-        string sql,
-        object parameters,
-        CancellationToken cancellationToken,
-        NpgsqlTransaction? transaction)
-    {
-        if (transaction is not null)
-        {
-            return await transaction.Connection!.QuerySingleOrDefaultAsync<T>(new CommandDefinition(
-                sql,
-                parameters,
-                transaction,
-                cancellationToken: cancellationToken));
-        }
-
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        return await connection.QuerySingleOrDefaultAsync<T>(new CommandDefinition(
-            sql,
-            parameters,
-            cancellationToken: cancellationToken));
-    }
-
-    private async Task<List<T>> QueryListAsync<T>(
-        string sql,
-        object parameters,
-        CancellationToken cancellationToken,
-        NpgsqlTransaction? transaction)
-    {
-        if (transaction is not null)
-        {
-            return (await transaction.Connection!.QueryAsync<T>(new CommandDefinition(
-                sql,
-                parameters,
-                transaction,
-                cancellationToken: cancellationToken))).ToList();
-        }
-
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        return (await connection.QueryAsync<T>(new CommandDefinition(
-            sql,
-            parameters,
-            cancellationToken: cancellationToken))).ToList();
-    }
-
-    private async Task ExecuteAsync(
-        IReadOnlyList<string> templates,
-        string predicate,
-        object parameters,
-        CancellationToken cancellationToken,
-        NpgsqlTransaction? transaction)
-    {
-        var revoked = new List<RevokedAccessToken>();
-
-        if (transaction is not null)
-        {
-            foreach (var template in templates)
-            {
-                if (IsAccessTokenTemplate(template))
-                {
-                    revoked.AddRange(await QueryRevokedAsync(
-                        template,
-                        predicate,
-                        parameters,
-                        cancellationToken,
-                        transaction));
-                    continue;
-                }
-
-                await transaction.Connection!.ExecuteAsync(new CommandDefinition(
-                    string.Format(template, predicate),
-                    parameters,
-                    transaction,
-                    cancellationToken: cancellationToken));
-            }
-
-            // 事务调用方可能稍后回滚；墓碑按 fail-closed 处理，宁可拒绝也不让撤销令牌复活。
-            await TombstoneAsync(revoked, cancellationToken);
-            return;
-        }
-
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var dbTransaction = await connection.BeginTransactionAsync(cancellationToken);
-
-        foreach (var template in templates)
-        {
-            if (IsAccessTokenTemplate(template))
-            {
-                revoked.AddRange(await QueryRevokedAsync(
-                    template,
-                    predicate,
-                    parameters,
-                    cancellationToken,
-                    dbTransaction));
-                continue;
-            }
-
-            await connection.ExecuteAsync(new CommandDefinition(
-                string.Format(template, predicate),
-                parameters,
-                dbTransaction,
-                cancellationToken: cancellationToken));
-        }
-
-        await dbTransaction.CommitAsync(cancellationToken);
-        await TombstoneAsync(revoked, cancellationToken);
-    }
-
-    private static bool IsAccessTokenTemplate(string template)
-        => template.Contains("identity.access_tokens", StringComparison.Ordinal);
-
-    private static async Task<List<RevokedAccessToken>> QueryRevokedAsync(
-        string template,
-        string predicate,
-        object parameters,
-        CancellationToken cancellationToken,
-        NpgsqlTransaction transaction)
-    {
-        var sql = string.Format(template, predicate) + """
-
-            RETURNING token_hash AS "TokenHash",
-                      expires_at AS "ExpiresAt",
-                      resource_identifier AS "ResourceIdentifier"
-            """;
-
-        var rows = await transaction.Connection!.QueryAsync<RevokedAccessToken>(new CommandDefinition(
-            sql,
-            parameters,
-            transaction,
-            cancellationToken: cancellationToken));
-
-        return rows
-            .Where(x => x.ResourceIdentifier.StartsWith(
-                CardoResourceIdentifiers.Prefix,
-                StringComparison.Ordinal))
-            .ToList();
-    }
-
-    private async Task TombstoneAsync(
-        IReadOnlyList<RevokedAccessToken> revoked,
-        CancellationToken cancellationToken)
-    {
-        var now = DateTimeOffset.UtcNow;
-
-        foreach (var row in revoked)
-        {
-            if (row.ExpiresAt <= now)
-            {
-                continue;
-            }
-
-            try
-            {
-                await mappings.TombstoneAsync(row.TokenHash, row.ExpiresAt, cancellationToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogWarning(
-                    ex,
-                    "撤销墓碑写入失败；resolve 仍会按数据库撤销状态拒绝令牌。token={TokenHint}。",
-                    row.TokenHash.Length <= 8 ? row.TokenHash : row.TokenHash[..8]);
-            }
-        }
-    }
-
-    private sealed class RevokedAccessToken
-    {
-        public string TokenHash { get; set; } = string.Empty;
-
-        public DateTimeOffset ExpiresAt { get; set; }
-
-        public string ResourceIdentifier { get; set; } = string.Empty;
     }
 }

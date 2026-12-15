@@ -1,8 +1,8 @@
-﻿services:
+services:
   # ACME 演练镜像只在本机使用；通过 --profile acme-mock 显式启用，避免共享环境误起。
   pebble:
     profiles: ["acme-mock"]
-    image: ghcr.io/letsencrypt/pebble:latest
+    image: ghcr.io/letsencrypt/pebble:2.10.3
     container_name: cardo-pebble
     command:
       - -config
@@ -19,12 +19,18 @@
       - challtestsrv
     cpus: 0.5
     mem_limit: 256m
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     networks:
       - cardo
 
   challtestsrv:
     profiles: ["acme-mock"]
-    image: ghcr.io/letsencrypt/pebble-challtestsrv:latest
+    image: ghcr.io/letsencrypt/pebble-challtestsrv:2.10.3
     container_name: cardo-challtestsrv
     command:
       - -dnsserver
@@ -36,6 +42,12 @@
       - "127.0.0.1:8055:8055"
     cpus: 0.5
     mem_limit: 256m
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     networks:
       - cardo
 
@@ -53,6 +65,12 @@
       DNS_MOCK_CHALLTESTSRV: http://challtestsrv:8055
     cpus: 0.5
     mem_limit: 256m
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     networks:
       - cardo
 

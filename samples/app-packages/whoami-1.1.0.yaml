@@ -3,7 +3,7 @@ kind: Application
 metadata:
   slug: whoami
   name: Whoami
-  version: 1.1.1
+  version: 1.1.0
   description: 演示用 HTTP 回显应用；用于验证部署、升级与回滚。
   system: false
   vendor: Cardo Samples

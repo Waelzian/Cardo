@@ -1,4 +1,4 @@
-﻿using Cardo.GatewayControl.Infrastructure;
+using Cardo.GatewayControl.Infrastructure;
 using Cardo.GatewayControl.Models;
 using Cardo.GatewayControl.Services;
 using Cardo.Shared;

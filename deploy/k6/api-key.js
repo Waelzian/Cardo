@@ -1,4 +1,4 @@
-﻿import http from "k6/http";
+import http from "k6/http";
 import { check } from "k6";
 
 // api_key 回归：demo 路由 /demo-api/* + consumer group 白名单 + limit-count。

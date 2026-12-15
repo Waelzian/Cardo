@@ -1,4 +1,4 @@
-﻿using Cardo.Data.Entities;
+using Cardo.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 

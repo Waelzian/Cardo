@@ -1,11 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Network } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { appsApi, deploymentsApi, errorMessage } from "@/panel/api";
-import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
-import { DetailSkeleton, StatusBadge } from "@/shared/components/ui/Feedback";
+import { DetailSkeleton } from "@/shared/components/ui/Feedback";
 import { LoadError } from "@/shared/components/ui/LoadError";
 import { FocusTabs } from "@/shared/components/ui/FocusTabs";
 import { useToast } from "@/shared/components/ui/Toast";
@@ -18,11 +17,9 @@ import { DeploymentOperations } from "./DeploymentOperations";
 import { DeploymentOverview } from "./DeploymentOverview";
 import { DeploymentRevisions } from "./DeploymentRevisions";
 import { DeploymentExposures } from "./DeploymentExposures";
+import { DeploymentDetailHeader } from "./DeploymentDetailHeader";
 import { ExposeGatewayDialog } from "./ExposeGatewayDialog";
 import { SaveAsPackageDialog } from "./SaveAsPackageDialog";
-import { useAppLabels } from "./appsFormat";
-import { GatewayStatusBadge } from "../gateway/shared/GatewayBadges";
-import { useGatewayLabels } from "../gateway/shared/gatewayFormat";
 import "../identity/shared/IdentityWorkspace.css";
 import "./AppStoreWorkspace.css";
 
@@ -31,8 +28,6 @@ type Tab = "overview" | "revisions" | "operations" | "containers";
 export function AppDeploymentDetailPage() {
   const { id } = useParams();
   const { t } = useI18n();
-  const labels = useAppLabels();
-  const gatewayLabels = useGatewayLabels();
   const { user } = useSession();
   const { notify } = useToast();
   const queryClient = useQueryClient();
@@ -110,75 +105,24 @@ export function AppDeploymentDetailPage() {
   const canApprove = hasPermission(user, "apps.approve");
   const canGateway = hasPermission(user, "gateway.write");
   const hasApplied = summary.appliedRevisionNumber !== null;
-  const gatewayHealth = autoGateway.data
-    ? gatewayLabels.health(autoGateway.data.lastHealthStatus)
-    : null;
 
   return (
     <div className="workspace-page apps-workspace">
-      <Link className="apps-back" to="/nodes/deployments">
-        <ArrowLeft size={16} aria-hidden="true" /> {t("apps.deployments.detail.back")}
-      </Link>
-
-      <header className="f-workspace-heading">
-        <div>
-          <h1>{summary.name}</h1>
-          <p>{summary.packageName} <span className="mono">{summary.packageVersion}</span> · {summary.nodeName}</p>
-          {autoGateway.data && gatewayHealth ? (
-            <p className="apps-gateway">
-              <Network size={14} aria-hidden="true" />
-              <Link
-                className="workspace-record-link"
-                to={`/gateway/registry?dep=${autoGateway.data.id}`}
-                title={t("apps.deployments.detail.gatewayOpen")}
-              >
-                {t("apps.deployments.detail.gateway")} · {autoGateway.data.name}
-              </Link>
-              <GatewayStatusBadge status={gatewayHealth.status}>{gatewayHealth.label}</GatewayStatusBadge>
-            </p>
-          ) : null}
-        </div>
-        <div className="f-workspace-actions apps-heading-status">
-          <StatusBadge tone={labels.statusTone(summary.status)}>{labels.status(summary.status)}</StatusBadge>
-          <StatusBadge tone={labels.healthTone(summary.health)}>{labels.health(summary.health)}</StatusBadge>
-        </div>
-      </header>
-
-      <div className="workspace-toolbar apps-toolbar">
-        <Button variant="quiet" size="small" busy={check.isPending} onClick={() => check.mutate()}>
-          {t("apps.deployments.detail.check")}
-        </Button>
-        {canGateway ? (
-          <Button variant="secondary" size="small" onClick={() => setExposeOpen(true)}>
-            {t("apps.expose.action")}
-          </Button>
-        ) : null}
-        {canDeploy ? (
-          <Button variant="quiet" size="small" onClick={() => setSaveOpen(true)}>
-            {t("savePackage.action")}
-          </Button>
-        ) : null}
-        {canDeploy && hasApplied && (
-          <>
-            <Button variant="quiet" size="small" onClick={() => setAction("upgrade")}>{t("apps.operation.upgrade")}</Button>
-            <Button variant="quiet" size="small" onClick={() => setAction("reconfigure")}>{t("apps.operation.reconfigure")}</Button>
-            <Button variant="quiet" size="small" onClick={() => setAction("rollback")}>{t("apps.operation.rollback")}</Button>
-          </>
-        )}
-        {canDeploy && summary.status === "stopped" && (
-          <Button variant="quiet" size="small" busy={simple.isPending} onClick={() => simple.mutate("start")}>
-            {t("apps.operation.start")}
-          </Button>
-        )}
-        {canDeploy && hasApplied && summary.status !== "stopped" && summary.status !== "removing" && (
-          <Button variant="quiet" size="small" busy={simple.isPending} onClick={() => simple.mutate("stop")}>
-            {t("apps.operation.stop")}
-          </Button>
-        )}
-        {canDeploy && (
-          <Button variant="danger" size="small" onClick={() => setAction("remove")}>{t("apps.operation.remove")}</Button>
-        )}
-      </div>
+      <DeploymentDetailHeader
+        summary={summary}
+        autoGateway={autoGateway.data}
+        canDeploy={canDeploy}
+        canGateway={canGateway}
+        hasApplied={hasApplied}
+        checkBusy={check.isPending}
+        simpleBusy={simple.isPending}
+        onCheck={() => check.mutate()}
+        onExpose={() => setExposeOpen(true)}
+        onSave={() => setSaveOpen(true)}
+        onAction={setAction}
+        onStart={() => simple.mutate("start")}
+        onStop={() => simple.mutate("stop")}
+      />
 
       <FocusTabs
         ariaLabel={t("apps.deployments.title")}

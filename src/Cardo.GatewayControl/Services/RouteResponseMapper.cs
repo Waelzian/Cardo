@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Nodes;
+using System.Text.Json.Nodes;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Compilation;

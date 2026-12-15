@@ -1,36 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type {
-  KeyboardEvent as ReactKeyboardEvent,
-  PointerEvent as ReactPointerEvent,
-} from "react";
+import { useMemo } from "react";
 import { ChartSeriesLayer } from "./ChartSeriesLayer";
 import { ChartTooltip } from "./ChartTooltip";
-import { niceScale } from "./chartMath";
 import type { TimeSeriesChartProps } from "./chartTypes";
+import {
+  chartXAt,
+  chartYAt,
+  computeChartScale,
+  MIN_TIP_GAP,
+  PAD,
+} from "./timeSeriesChartModel";
+import { useElementWidth } from "./useElementWidth";
+import { useTimeSeriesCursor } from "./useTimeSeriesCursor";
 import "./TimeSeriesChart.css";
-
-const PAD = { top: 14, right: 46, bottom: 24, left: 2 };
-const MIN_TIP_GAP = 74;
-
-function useElementWidth<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const [width, setWidth] = useState(0);
-
-  useEffect(() => {
-    const node = ref.current;
-    if (!node) {
-      return;
-    }
-
-    const update = () => setWidth(node.getBoundingClientRect().width);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-
-  return [ref, width] as const;
-}
 
 export function TimeSeriesChart({
   times,
@@ -47,24 +28,10 @@ export function TimeSeriesChart({
   reference,
 }: TimeSeriesChartProps) {
   const [ref, width] = useElementWidth<HTMLDivElement>();
-  const [cursor, setCursor] = useState<number | null>(null);
-
-  const scale = useMemo(() => {
-    if (domain !== "auto") {
-      const [lo, hi] = domain;
-      return ticks ? { lo, hi, ticks } : niceScale(lo, hi);
-    }
-
-    const finite = series
-      .flatMap((entry) => entry.values)
-      .filter((value) => Number.isFinite(value));
-
-    if (finite.length === 0) {
-      return niceScale(0, 1);
-    }
-
-    return niceScale(Math.min(...finite), Math.max(...finite));
-  }, [domain, series, ticks]);
+  const scale = useMemo(
+    () => computeChartScale(series, domain, ticks),
+    [domain, series, ticks],
+  );
 
   const plotWidth = Math.max(0, width - PAD.left - PAD.right);
   const plotHeight = height - PAD.top - PAD.bottom;
@@ -72,84 +39,15 @@ export function TimeSeriesChart({
   const domainEnd = timeDomain?.[1] ?? times[times.length - 1] ?? 0;
   const span = domainEnd - domainStart;
 
-  const xAt = (time: number, index: number) => {
-    if (times.length <= 1) {
-      return PAD.left + plotWidth / 2;
-    }
-
-    if (span > 0) {
-      const ratio = Math.min(1, Math.max(0, (time - domainStart) / span));
-      return PAD.left + ratio * plotWidth;
-    }
-
-    return PAD.left + (index / (times.length - 1)) * plotWidth;
-  };
-
-  const yAt = (value: number) => {
-    const ratio = (value - scale.lo) / Math.max(scale.hi - scale.lo, Number.EPSILON);
-    return PAD.top + plotHeight - ratio * plotHeight;
-  };
-
-  const pickIndex = (clientX: number, rect: DOMRect) => {
-    const local = Math.min(Math.max(clientX - rect.left - PAD.left, 0), plotWidth);
-
-    if (span > 0) {
-      const target = domainStart + (local / Math.max(plotWidth, 1)) * span;
-      let best = 0;
-      let bestDistance = Number.POSITIVE_INFINITY;
-      times.forEach((time, index) => {
-        const distance = Math.abs(time - target);
-        if (distance < bestDistance) {
-          best = index;
-          bestDistance = distance;
-        }
-      });
-      return best;
-    }
-
-    return Math.round((local / Math.max(plotWidth, 1)) * (times.length - 1));
-  };
-
-  const handlePointer = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (plotWidth <= 0 || times.length === 0) {
-      return;
-    }
-
-    setCursor(pickIndex(event.clientX, event.currentTarget.getBoundingClientRect()));
-  };
-
-  const handleKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (times.length === 0) {
-      return;
-    }
-
-    const last = times.length - 1;
-
-    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-      event.preventDefault();
-      setCursor((current) => {
-        const base = current ?? last;
-        return Math.max(0, Math.min(last, base + (event.key === "ArrowLeft" ? -1 : 1)));
-      });
-      return;
-    }
-
-    if (event.key === "Home") {
-      event.preventDefault();
-      setCursor(0);
-      return;
-    }
-
-    if (event.key === "End") {
-      event.preventDefault();
-      setCursor(last);
-      return;
-    }
-
-    if (event.key === "Escape") {
-      setCursor(null);
-    }
-  };
+  const xAt = (time: number, index: number) =>
+    chartXAt(time, index, times, domainStart, span, plotWidth);
+  const yAt = (value: number) => chartYAt(value, scale, plotHeight);
+  const { cursor, setCursor, handlePointer, handleKey } = useTimeSeriesCursor({
+    times,
+    plotWidth,
+    domainStart,
+    span,
+  });
 
   const cursorX = cursor != null && times[cursor] != null
     ? xAt(times[cursor], cursor)

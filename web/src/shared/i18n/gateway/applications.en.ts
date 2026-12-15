@@ -1,0 +1,28 @@
+import type { gatewayApplicationsZh } from "./applications.zh";
+
+export const gatewayApplicationsEn: Record<keyof typeof gatewayApplicationsZh, string> = {
+  "gateway.applications.title": "Business applications",
+  "gateway.applications.subtitle": "An application binds one business resource; OIDC token access rules' permission scopes must belong to it.",
+  "gateway.applications.new": "New application",
+  "gateway.applications.table.name": "Name",
+  "gateway.applications.table.resource": "Resource",
+  "gateway.applications.table.routes": "Access rules",
+  "gateway.applications.table.status": "Status",
+  "gateway.applications.table.updated": "Updated",
+  "gateway.applications.form.create": "New application",
+  "gateway.applications.form.edit": "Edit application",
+  "gateway.applications.form.resourceHint": "Choose an existing business resource; an application with anonymous access may leave it empty.",
+  "gateway.applications.form.enabledHint": "Disabling removes every access rule of this application from compilation.",
+  "gateway.applications.deleteConfirm": "Delete this application? It must have no access rules.",
+  "gateway.applications.empty": "No applications yet",
+  "gateway.applications.emptyHint": "Create a business application for this gateway instance, then add access rules.",
+  "gateway.applications.backToList": "Back to applications",
+  "gateway.applications.loadError": "Could not load applications",
+  "gateway.applications.created": "Application created.",
+  "gateway.applications.updated": "Application updated.",
+  "gateway.applications.deleted": "Application deleted.",
+  "gateway.applications.leafRecord": "Application",
+  "gateway.applications.noResource": "No resource bound",
+  "gateway.applications.routesHint": "Access rules in this application",
+  "gateway.applications.disabledHint": "This application is disabled; its access rules will not appear in the next release.",
+};

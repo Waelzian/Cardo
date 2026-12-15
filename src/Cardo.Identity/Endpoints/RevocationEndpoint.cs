@@ -1,4 +1,4 @@
-﻿using Cardo.Identity.Security;
+using Cardo.Identity.Security;
 using Cardo.Identity.Services;
 using Cardo.Identity.Settings;
 using Cardo.Platform;

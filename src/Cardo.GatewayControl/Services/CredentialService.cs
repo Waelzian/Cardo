@@ -18,7 +18,7 @@ namespace Cardo.GatewayControl.Services;
 /// 消费者凭据：类型是 APISIX 认证插件名，非密文字段存 config，密文字段按 field path 加密存储；
 /// 明文只在创建响应出现一次，撤销/过期由 credential_sync 在 60 秒内从数据面移除。
 /// </summary>
-public sealed class CredentialService(
+public sealed partial class CredentialService(
     CardoDbContext db,
     PluginSchemaStore schemas,
     GatewaySecretProtector protector,
@@ -255,77 +255,4 @@ public sealed class CredentialService(
         => await db.GatewayConsumers
                .FirstOrDefaultAsync(x => x.Id == consumerId, cancellationToken)
            ?? throw BusinessErrorException.NotFound("消费者");
-
-    private static string? ReadString(JsonNode? node)
-        => node is JsonValue value && value.TryGetValue<string>(out var text)
-            ? text
-            : null;
-
-    private static string GenerateKey()
-    {
-        var bytes = RandomNumberGenerator.GetBytes(32);
-        return Convert.ToBase64String(bytes)
-            .TrimEnd('=')
-            .Replace('+', '-')
-            .Replace('/', '_');
-    }
-
-    private static string ValidateImportedKey(string value)
-    {
-        var key = value.Trim();
-
-        if (key.Length < 32 || key.Length > 256 || key.Any(char.IsWhiteSpace))
-        {
-            throw BusinessErrorException.Invalid(
-                "invalid_key",
-                "导入的 API Key 长度需在 32 到 256 个字符之间，且不含空白。");
-        }
-
-        return key;
-    }
-
-    private static ConsumerCredentialResponse ToResponse(
-        CardoDbContext db,
-        GatewayConsumerCredential credential)
-        => new(
-            credential.Id,
-            credential.ConsumerId,
-            credential.Type,
-            credential.Name,
-            credential.Identifier,
-            credential.SecretPrefix,
-            ParseConfig(credential.Config),
-            credential.ExpiresAt,
-            credential.RevokedAt,
-            credential.CreatedAt,
-            credential.UpdatedAt,
-            RowVersion.Read(db, credential));
-
-    private static JsonObject ParseConfig(string json)
-    {
-        try
-        {
-            return JsonNode.Parse(json) as JsonObject ?? [];
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            return [];
-        }
-    }
-
-    private Task WriteAuditAsync(
-        string action,
-        Guid targetId,
-        Actor actor,
-        object detail,
-        CancellationToken cancellationToken)
-        => audit.WriteAsync(
-            action,
-            actor.Id,
-            actor.Name,
-            "gateway_credential",
-            targetId.ToString(),
-            System.Text.Json.JsonSerializer.Serialize(detail),
-            actor.IpAddress,
-            cancellationToken);
 }

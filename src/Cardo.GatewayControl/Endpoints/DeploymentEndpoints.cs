@@ -1,4 +1,4 @@
-﻿using Cardo.GatewayControl.Contracts;
+using Cardo.GatewayControl.Contracts;
 using Cardo.GatewayControl.Infrastructure;
 using Cardo.GatewayControl.Services;
 using Cardo.Platform.Security;

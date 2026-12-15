@@ -5,16 +5,16 @@ import { sleep } from "k6";
 const idp = __ENV.CARDO_IDP_URL || "http://cardo-host:5081";
 const gateways = [
   {
-    name: "jingmen",
-    base: __ENV.CARDO_GATEWAY_JINGMEN_URL || "http://cardo-apisix:9080",
-    apiKey: __ENV.CARDO_CODE_API_KEY_JINGMEN,
-    basic: __ENV.GITEA_BASIC_AUTH_JINGMEN,
+    name: "gateway-a",
+    base: __ENV.CARDO_GATEWAY_A_URL || "http://cardo-apisix:9080",
+    apiKey: __ENV.CARDO_API_KEY_A,
+    basic: __ENV.CARDO_BASIC_AUTH_A,
   },
   {
-    name: "changsha",
-    base: __ENV.CARDO_GATEWAY_CHANGSHA_URL || "http://cardo-apisix-b:9081",
-    apiKey: __ENV.CARDO_CODE_API_KEY_CHANGSHA,
-    basic: __ENV.GITEA_BASIC_AUTH_CHANGSHA,
+    name: "gateway-b",
+    base: __ENV.CARDO_GATEWAY_B_URL || "http://cardo-apisix-b:9081",
+    apiKey: __ENV.CARDO_API_KEY_B,
+    basic: __ENV.CARDO_BASIC_AUTH_B,
   },
 ];
 const clientId = __ENV.CARDO_OPERATIONS_CLIENT_ID;

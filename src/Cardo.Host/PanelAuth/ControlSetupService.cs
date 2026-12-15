@@ -14,31 +14,6 @@ using Microsoft.Extensions.Options;
 
 namespace Cardo.Host.PanelAuth;
 
-public sealed record ControlSetupStatusResponse(
-    bool ControlInitialized,
-    bool IdpInitialized,
-    bool IdpReachable,
-    string? IdpIssuer,
-    string PlatformName,
-    string? Error);
-
-public sealed record ControlSetupCompleteRequest(
-    string PlatformName,
-    string PublicBaseUrl,
-    string UserName,
-    string? Email,
-    string? DisplayName,
-    string Password,
-    SmtpSettingsInput? Smtp,
-    string? BreakGlassPassword);
-
-public sealed record ControlSetupCompleteResponse(
-    Guid UserId,
-    string UserName,
-    string DisplayName,
-    string Issuer,
-    string? BreakGlassPassword);
-
 /// <summary>
 /// 初始化编排：控制面设置写控制库，管理员/签名密钥/面板客户端与身份设置写 IdP。
 /// 两边都成功后，面板才能通过 OIDC 登录。
@@ -295,9 +270,4 @@ public sealed class ControlSetupService(
         => root.TryGetProperty(property, out var element)
            && element.ValueKind is JsonValueKind.True or JsonValueKind.False
            && element.GetBoolean();
-}
-
-public sealed class SetupValidationException(Dictionary<string, string[]> errors) : Exception("初始化校验失败。")
-{
-    public Dictionary<string, string[]> Errors { get; } = errors;
 }

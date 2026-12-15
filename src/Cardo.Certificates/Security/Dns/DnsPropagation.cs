@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using Cardo.Data.Entities;
 using Cardo.Shared.Abstractions;
 using DnsClient;

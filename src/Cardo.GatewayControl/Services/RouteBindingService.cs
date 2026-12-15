@@ -1,4 +1,4 @@
-﻿using Cardo.Data;
+using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Contracts;
 using Cardo.GatewayControl.Models;

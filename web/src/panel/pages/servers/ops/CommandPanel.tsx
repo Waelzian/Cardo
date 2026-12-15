@@ -3,7 +3,6 @@ import { useState } from "react";
 import { errorMessage, serversApi } from "@/panel/api";
 import type { Server, ServerCommandSummary } from "@/shared/api/types";
 import { WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
-import { ResourceTable, type ResourceColumn } from "@/shared/components/layout/ResourceTable";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { EmptyState } from "@/shared/components/ui/Feedback";
@@ -17,6 +16,7 @@ import { CommandStatusBadge, TabError } from "../ServerBits";
 import { PROCESS_SIGNALS, SERVER_ACTIONS, actionKey } from "../serverFormat";
 import { useServerCommand } from "../useServerCommand";
 import { CommandDetailDialog } from "./CommandDetailDialog";
+import { CommandHistoryTable } from "./CommandHistoryTable";
 import { TemplateManager } from "./TemplateManager";
 import { TemplatePicker } from "./TemplatePicker";
 
@@ -74,35 +74,6 @@ export function CommandPanel({ server }: { server: Server }) {
   const items = commands.data?.items ?? [];
   const pending = items.filter((item) => item.status === "pending_approval");
   const needsTarget = action !== "host.sync_inventory";
-
-  const columns: ResourceColumn<ServerCommandSummary>[] = [
-    { key: "time", label: t("servers.ops.requestedAt"), rowHeader: true,
-      cell: (row) => formatDateTime(row.requestedAt, lang) },
-    { key: "action", label: t("servers.ops.action"), cell: (row) => t(actionKey(row.action)) },
-    { key: "target", label: t("servers.ops.target"), cell: (row) => <span className="servers-mono">{row.target}</span> },
-    { key: "status", label: t("servers.ops.status"), cell: (row) => <CommandStatusBadge status={row.status} /> },
-    { key: "requester", label: t("servers.ops.requestedBy"),
-      cell: (row) => row.requestedByName ?? "—" },
-    { key: "result", label: t("servers.ops.output"),
-      cell: (row) => (
-        <span className="servers-mono">
-          {row.reason ?? (row.exitCode !== null ? `${t("servers.ops.exitCode")} ${row.exitCode}` : "—")}
-        </span>
-      ) },
-    { key: "actions", label: t("servers.actions"),
-      cell: (row) => (
-        <div className="workspace-inline-actions">
-          <Button size="small" variant="quiet" onClick={() => setDetailId(row.id)}>
-            {t("servers.ops.viewDetail")}
-          </Button>
-          {canCleanup && isTerminalStatus(row.status) ? (
-            <Button size="small" variant="danger" onClick={() => setPendingDelete(row)}>
-              {t("common.delete")}
-            </Button>
-          ) : null}
-        </div>
-      ) },
-  ];
 
   return (
     <>
@@ -214,11 +185,11 @@ export function CommandPanel({ server }: { server: Server }) {
         {items.length === 0 ? (
           <EmptyState title={t("servers.ops.noHistory")} />
         ) : (
-          <ResourceTable
-            caption={t("servers.ops.history")}
-            rows={items}
-            columns={columns}
-            rowKey={(row) => row.id}
+          <CommandHistoryTable
+            items={items}
+            canCleanup={canCleanup}
+            onDetail={setDetailId}
+            onDelete={setPendingDelete}
           />
         )}
       </WorkspaceSection>
@@ -244,8 +215,4 @@ export function CommandPanel({ server }: { server: Server }) {
       ) : null}
     </>
   );
-}
-
-function isTerminalStatus(status: string): boolean {
-  return status === "succeeded" || status === "failed" || status === "rejected";
 }

@@ -1,4 +1,4 @@
-﻿using Cardo.GatewayControl.Contracts;
+using Cardo.GatewayControl.Contracts;
 
 namespace Cardo.GatewayControl.Compilation;
 

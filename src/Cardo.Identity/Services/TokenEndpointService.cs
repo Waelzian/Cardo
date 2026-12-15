@@ -1,4 +1,4 @@
-﻿using Cardo.Identity.Models;
+using Cardo.Identity.Models;
 using Cardo.Identity.Services.Grants;
 using Cardo.Identity.Settings;
 using Cardo.Platform;

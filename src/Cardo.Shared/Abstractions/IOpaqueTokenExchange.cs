@@ -1,4 +1,4 @@
-﻿namespace Cardo.Shared.Abstractions;
+namespace Cardo.Shared.Abstractions;
 
 /// <summary>
 /// 网关把客户端持有的 opaque 访问令牌换成内部 JWT 的抽象。

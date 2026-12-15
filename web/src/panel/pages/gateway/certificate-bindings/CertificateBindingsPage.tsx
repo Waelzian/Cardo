@@ -5,29 +5,24 @@ import { Link } from "react-router-dom";
 import { certificateBindingsApi, errorMessage } from "@/panel/api";
 import type { GatewayCertificateBinding } from "@/shared/api/types";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
-import { ResourceTable, type ResourceColumn } from "@/shared/components/layout/ResourceTable";
 import { Pagination } from "@/shared/components/layout/Pagination";
 import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
-import { EmptyState, StatusBadge, SummarySkeleton, TableSkeleton } from "@/shared/components/ui/Feedback";
+import { EmptyState, SummarySkeleton, TableSkeleton } from "@/shared/components/ui/Feedback";
 import { useDeploymentScope } from "@/panel/hooks/deploymentScope";
 import { useSession } from "@/panel/hooks/panelSession";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
 import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
-import {
-  bindingBadgeStatus,
-  bindingStatusLabel,
-  formatDate,
-} from "@/panel/pages/certificates/certificateFormat";
 import { BindingFormDialog } from "./BindingFormDialog";
+import { CertificateBindingsTable } from "./CertificateBindingsTable";
 
 const PAGE_SIZE = 25;
 
 export function CertificateBindingsPage() {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const { notify } = useToast();
   const { user } = useSession();
   const scope = useDeploymentScope();
@@ -92,62 +87,6 @@ export function CertificateBindingsPage() {
     { label: t("certificates.binding.applied"), value: summary.data?.applied ?? "—" },
     { label: t("certificates.binding.failed"), value: summary.data?.failed ?? "—" },
     { label: t("certificates.binding.blocked"), value: summary.data?.blocked ?? "—" },
-  ];
-
-  const columns: ResourceColumn<GatewayCertificateBinding>[] = [
-    {
-      key: "name",
-      label: t("certificates.form.bindingName"),
-      rowHeader: true,
-      cell: (binding) => (
-        <span>
-          {binding.name}
-          <small className="f-muted mono"> · {binding.certificateName}</small>
-        </span>
-      ),
-    },
-    {
-      key: "usage",
-      label: t("certificates.binding.usage"),
-      cell: (binding) => <StatusBadge>{binding.usage}</StatusBadge>,
-    },
-    {
-      key: "status",
-      label: t("certificates.binding.status"),
-      cell: (binding) => (
-        <StatusBadge tone={bindingBadgeStatus(binding.status)}>
-          {bindingStatusLabel(binding.status, t)}
-        </StatusBadge>
-      ),
-    },
-    {
-      key: "version",
-      label: t("certificates.binding.appliedVersion"),
-      cell: (binding) => (
-        <span className="mono">{binding.appliedMaterialVersion} / {binding.materialVersion}</span>
-      ),
-    },
-    {
-      key: "expires",
-      label: t("certificates.table.expires"),
-      cell: (binding) => formatDate(binding.certificateExpiresAt, lang),
-    },
-    {
-      key: "error",
-      label: t("certificates.binding.lastError"),
-      cell: (binding) => binding.lastError ?? "—",
-    },
-    ...(canWrite
-      ? [{
-          key: "actions",
-          label: "",
-          cell: (binding: GatewayCertificateBinding) => (
-            <Button size="small" variant="quiet" onClick={() => setDetach(binding)}>
-              {t("certificates.detach")}
-            </Button>
-          ),
-        } as ResourceColumn<GatewayCertificateBinding>]
-      : []),
   ];
 
   return (
@@ -223,11 +162,10 @@ export function CertificateBindingsPage() {
           ) : undefined}
         />
       ) : (
-        <ResourceTable
-          caption={t("certificates.detail.bindings")}
+        <CertificateBindingsTable
           rows={rows}
-          columns={columns}
-          rowKey={(binding) => binding.id}
+          canWrite={canWrite}
+          onDetach={setDetach}
         />
       )}
 

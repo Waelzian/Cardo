@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Nodes;
+using System.Text.Json.Nodes;
 using Cardo.Certificates.Abstractions;
 using Cardo.Data.Entities;
 

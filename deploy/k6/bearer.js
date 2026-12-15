@@ -8,7 +8,7 @@ const rate = Number(__ENV.RATE || "1500");
 const extraHeaders = parseHeaders(__ENV.EXTRA_HEADERS);
 
 if (!token) {
-  throw new Error("TOKEN is required (run tools/m2-seed-token.ps1 first)");
+  throw new Error("TOKEN is required (provide an access token via the TOKEN environment variable)");
 }
 
 function parseHeaders(raw) {
