@@ -48,12 +48,77 @@ public sealed partial class AppPackageValidator
         ValidateGatewayPort(gateway.AdminPort, "metadata.gateway.adminPort", "adminPort", portNames, errors);
         ValidateGatewayPort(gateway.DataPlanePort, "metadata.gateway.dataPlanePort", "dataPlanePort", portNames, errors);
 
+        if (!string.IsNullOrWhiteSpace(gateway.MetricsPort))
+        {
+            ValidateGatewayPort(
+                gateway.MetricsPort,
+                "metadata.gateway.metricsPort",
+                "metricsPort",
+                portNames,
+                errors);
+        }
+
+        ValidateGatewayRuntime(gateway.Runtime ?? new AppManifestGatewayRuntime(), errors);
+        ValidateGatewayAgent(gateway.Agent ?? new AppManifestGatewayAgent(), errors);
+
+        var resourceName = gateway.Runtime?.ResourceName?.Trim() ?? string.Empty;
+        if (resourceName.Length > 0
+            && !manifest.Spec.Containers.Any(x =>
+                string.Equals(x.Name, resourceName, StringComparison.Ordinal)))
+        {
+            Add(
+                errors,
+                "metadata.gateway.runtime.resourceName",
+                $"resourceName 必须对应一个容器名，找不到 {resourceName}。");
+        }
+
         ValidateGatewaySecret(gateway.AdminKeyParameter, "metadata.gateway.adminKeyParameter", parameters, errors);
         ValidateGatewaySecret(gateway.ViewerKeyParameter, "metadata.gateway.viewerKeyParameter", parameters, errors);
 
         ValidateGatewayParameter(gateway.RegionLabelParameter, "metadata.gateway.regionLabelParameter", parameters, errors);
         ValidateGatewayParameter(gateway.LongitudeParameter, "metadata.gateway.longitudeParameter", parameters, errors);
         ValidateGatewayParameter(gateway.LatitudeParameter, "metadata.gateway.latitudeParameter", parameters, errors);
+    }
+
+    private static void ValidateGatewayRuntime(
+        AppManifestGatewayRuntime runtime,
+        Dictionary<string, string[]> errors)
+    {
+        var kind = runtime.Kind?.Trim().ToLowerInvariant() ?? string.Empty;
+
+        if (kind != "container.docker")
+        {
+            Add(
+                errors,
+                "metadata.gateway.runtime.kind",
+                "应用商店网关当前只支持 container.docker 运行时。");
+        }
+
+        var resourceName = runtime.ResourceName?.Trim() ?? string.Empty;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(
+                resourceName,
+                "^[a-z0-9][a-z0-9-]{0,30}$",
+                System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+        {
+            Add(
+                errors,
+                "metadata.gateway.runtime.resourceName",
+                "resourceName 只能使用小写字母、数字与连字符，长度 1-31。");
+        }
+    }
+    private static void ValidateGatewayAgent(
+        AppManifestGatewayAgent agent,
+        Dictionary<string, string[]> errors)
+    {
+        var mode = agent.Mode?.Trim().ToLowerInvariant() ?? string.Empty;
+
+        if (mode is not ("external" or "sidecar" or "none"))
+        {
+            Add(
+                errors,
+                "metadata.gateway.agent.mode",
+                "agent.mode 只能是 external、sidecar 或 none。");
+        }
     }
 
     private static void ValidateGatewayPort(

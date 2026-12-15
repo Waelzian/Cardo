@@ -1,0 +1,701 @@
+{
+  "schema_version": "mimosa-task-review/v2",
+  "run_id": "20261214T140502070Z-216616-cb81a339adae",
+  "run_status": "inconclusive",
+  "errors": [
+    {
+      "stage": "candidate-select",
+      "target": "src/Cardo.GatewayControl/Services/GatewayAgentService.cs",
+      "reason": "candidate_limit_exceeded: 28 changed reviewable file(s) were not scanned because the limit is 20"
+    }
+  ],
+  "coverage": {
+    "schema_version": "mimosa-hook-coverage/v1",
+    "status": "partial",
+    "scope": "hook_observed_diff",
+    "baseline": {
+      "complete": true,
+      "captured_files": 1608,
+      "candidate_limit": 5000,
+      "truncated": false,
+      "enumeration_error_count": 0,
+      "snapshot_error_count": 0,
+      "compensated_target_count": 48
+    },
+    "change_tracking": {
+      "touched_observed": 48,
+      "touched_retained": 48,
+      "truncated": false,
+      "bash_mutation": false,
+      "bash_discovered": 0,
+      "bash_discovery_limit": 80,
+      "bash_discovery_truncated": false
+    },
+    "candidates": {
+      "eligible_files": 48,
+      "selected_files": 20,
+      "limit": 20,
+      "truncated": true
+    },
+    "scanning": {
+      "required_files": 20,
+      "scanned_files": 20,
+      "skipped_files": 0,
+      "failed_files": 0,
+      "project_checks_required": 0,
+      "project_checks_completed": 0
+    },
+    "notification": {
+      "eligible_findings": 0,
+      "detailed_findings": 0,
+      "detail_limit": 3,
+      "truncated": false
+    },
+    "reason_counts": {
+      "candidate_limit_exceeded": 1,
+      "project_check_failed": 1
+    },
+    "reasons": [
+      {
+        "code": "candidate_limit_exceeded",
+        "stage": "candidate-select",
+        "target": "src/Cardo.GatewayControl/Services/GatewayAgentService.cs",
+        "detail": "28 changed reviewable file(s) were not scanned because the limit is 20",
+        "affects_completion": true
+      },
+      {
+        "code": "project_check_failed",
+        "stage": "candidate-select",
+        "target": "src/Cardo.GatewayControl/Services/GatewayAgentService.cs",
+        "detail": "candidate_limit_exceeded: 28 changed reviewable file(s) were not scanned because the limit is 20",
+        "affects_completion": true
+      }
+    ],
+    "reasons_truncated": false
+  },
+  "generated_at": "2026-12-14T14:05:02.070Z",
+  "session_id": "sess_e9a540f0-b2ee-425f-93c4-f6765e3f4f3d",
+  "target": ".",
+  "revision": "1de79c0972aab67d28e79fb005859c509886734a",
+  "rules_version": "unavailable",
+  "diff_hash": "620168e048bbaad22b2a1909334a0c718918e5afb7f2fa6f4348e69f9088c776",
+  "diff": {
+    "algorithm": "sha256",
+    "changed_file_count": 20,
+    "changed_files": [
+      {
+        "file": "agent/cmd/cardo-agent/doctor.go",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 222
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "f9d44169a90c53b174025053edb945138203ad62e72225ad855ca936111ff2b3"
+      },
+      {
+        "file": "agent/cmd/cardo-agent/main.go",
+        "ranges": [
+          {
+            "start": 10,
+            "end": 10
+          },
+          {
+            "start": 28,
+            "end": 29
+          },
+          {
+            "start": 65,
+            "end": 69
+          },
+          {
+            "start": 79,
+            "end": 79
+          },
+          {
+            "start": 81,
+            "end": 81
+          },
+          {
+            "start": 83,
+            "end": 83
+          },
+          {
+            "start": 97,
+            "end": 101
+          },
+          {
+            "start": 154,
+            "end": 195
+          },
+          {
+            "start": 248,
+            "end": 256
+          },
+          {
+            "start": 261,
+            "end": 265
+          },
+          {
+            "start": 278,
+            "end": 278
+          },
+          {
+            "start": 285,
+            "end": 293
+          },
+          {
+            "start": 305,
+            "end": 310
+          },
+          {
+            "start": 367,
+            "end": 367
+          },
+          {
+            "start": 372,
+            "end": 372
+          }
+        ],
+        "before_hash": "70c2bb6888d6b6faaf8f2505d12786df4fd761b98f193562c632c70e3ed2935e",
+        "after_hash": "a52c79203ec353596c0961566bdd1c878200ed46d0bb7253c4c10d3ae61ccb0b"
+      },
+      {
+        "file": "agent/cmd/cardo-agent/runtimeopts.go",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 101
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "657ed9a390e0dccd187d636ca052e452755df2ebd7ae45b2738be8291cdd6ab1"
+      },
+      {
+        "file": "agent/internal/agent/certificate.go",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 147
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "e70a6176e5fd159a31505efba99cc2fac1520a2a5c7009ae6baf4e5c6150b011"
+      },
+      {
+        "file": "agent/internal/agent/runner.go",
+        "ranges": [
+          {
+            "start": 10,
+            "end": 10
+          },
+          {
+            "start": 17,
+            "end": 17
+          },
+          {
+            "start": 23,
+            "end": 28
+          },
+          {
+            "start": 31,
+            "end": 32
+          },
+          {
+            "start": 37,
+            "end": 37
+          },
+          {
+            "start": 81,
+            "end": 81
+          },
+          {
+            "start": 86,
+            "end": 86
+          },
+          {
+            "start": 97,
+            "end": 100
+          },
+          {
+            "start": 121,
+            "end": 121
+          },
+          {
+            "start": 128,
+            "end": 128
+          },
+          {
+            "start": 130,
+            "end": 130
+          },
+          {
+            "start": 135,
+            "end": 135
+          },
+          {
+            "start": 137,
+            "end": 137
+          },
+          {
+            "start": 140,
+            "end": 141
+          },
+          {
+            "start": 146,
+            "end": 148
+          },
+          {
+            "start": 150,
+            "end": 150
+          },
+          {
+            "start": 161,
+            "end": 163
+          },
+          {
+            "start": 212,
+            "end": 212
+          },
+          {
+            "start": 223,
+            "end": 223
+          },
+          {
+            "start": 226,
+            "end": 232
+          },
+          {
+            "start": 234,
+            "end": 236
+          },
+          {
+            "start": 239,
+            "end": 248
+          }
+        ],
+        "before_hash": "c8ad54e865660083eb5709d21988aa5208ee2e6443949c5736a30f6322bb5518",
+        "after_hash": "6b539a886c7fb993f4739867ffb310f6f40c5dc5798bc5f4d018130d4ff8f10e"
+      },
+      {
+        "file": "agent/internal/api/types.go",
+        "ranges": [
+          {
+            "start": 6,
+            "end": 14
+          },
+          {
+            "start": 18,
+            "end": 35
+          }
+        ],
+        "before_hash": "c6346770f9a8119c4e96a668e2af2bbe8e79e6e9afdf49c737ad416fc70fdf6d",
+        "after_hash": "2b6d680092fb3a6271efdc4a20c600cc39493443925817297f77fc20bf37caed"
+      },
+      {
+        "file": "agent/internal/client/client.go",
+        "ranges": [
+          {
+            "start": 15,
+            "end": 15
+          },
+          {
+            "start": 24,
+            "end": 25
+          },
+          {
+            "start": 54,
+            "end": 54
+          },
+          {
+            "start": 56,
+            "end": 56
+          },
+          {
+            "start": 60,
+            "end": 60
+          },
+          {
+            "start": 68,
+            "end": 68
+          },
+          {
+            "start": 80,
+            "end": 100
+          }
+        ],
+        "before_hash": "2466f599e03b863cb8502424cd2ed8216caf23e1a1932c6f4a78af41e69ad221",
+        "after_hash": "09629b2c9a5d066d4de1aef1ede258558479bea81fd0d33ce7885a75ff4e037d"
+      },
+      {
+        "file": "agent/internal/config/config.go",
+        "ranges": [
+          {
+            "start": 15,
+            "end": 15
+          },
+          {
+            "start": 21,
+            "end": 23
+          },
+          {
+            "start": 32,
+            "end": 43
+          },
+          {
+            "start": 51,
+            "end": 51
+          },
+          {
+            "start": 128,
+            "end": 128
+          }
+        ],
+        "before_hash": "ea7e21424abb73378bbab15230f61f0b011d0cdcccf03a22eb987c4b754ddcc2",
+        "after_hash": "cfbfe247f4490f15eaeb1817f22806b60cef39673594e87489b8d18dd49d81b2"
+      },
+      {
+        "file": "agent/internal/runtime/containercli/command.go",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 97
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "9b639498b0d72175d140c46aa6c97b4533faf704778f42c6f322ebbc339acf05"
+      },
+      {
+        "file": "agent/internal/runtime/containercli/config.go",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 103
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "7fa315ebe0f231b8276a42edf098e1aee07e0cd1a2d725ff72e1a81eee1729b1"
+      },
+      {
+        "file": "agent/internal/runtime/containercli/host.go",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 11
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "6e986c4aa5566c2fc6e27b4d16304cb051e3ff2722ead29cb73a3c694b64b740"
+      },
+      {
+        "file": "agent/internal/runtime/containercli/listeners.go",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 256
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "c92ab597d4a1b37efadf6ad9422c1c47f7b822d19fb53e9e745704a81816dfc4"
+      },
+      {
+        "file": "agent/internal/runtime/containercli/options.go",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 200
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "6e6b6900d871d8f7a461d3c439c91e922bd7e5be9c9328e6c81a909a427646e6"
+      },
+      {
+        "file": "agent/internal/runtime/containercli/plugins.go",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 282
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "1f3e8de1792052d211fb9b820bfc698718d3db78697dcf5b082e88ce34892767"
+      },
+      {
+        "file": "agent/internal/runtime/containercli/probe.go",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 364
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "f26437de5ee4194c9099dc858dff9173b5ae7ff541dd57324ef2e4c50c3a4478"
+      },
+      {
+        "file": "agent/internal/runtime/manifest.go",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 125
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "1541fcfa214f33b05c8b995f87ff9e39e2b2cca9fb19e07fff56e452e4b51111"
+      },
+      {
+        "file": "agent/internal/runtime/spi.go",
+        "ranges": [
+          {
+            "start": 1,
+            "end": 114
+          }
+        ],
+        "before_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "after_hash": "24df17b0c832130e31d52135cd5c9594beed2009f90bfbce53f17e8ff4a37626"
+      },
+      {
+        "file": "src/Cardo.Data/Configurations/GatewayAgentConfiguration.cs",
+        "ranges": [
+          {
+            "start": 64,
+            "end": 68
+          },
+          {
+            "start": 105,
+            "end": 105
+          },
+          {
+            "start": 112,
+            "end": 116
+          }
+        ],
+        "before_hash": "a612e4c36ca27cd48df3b672bbd41fdd90fbdf6baa31704b8c277c1d76b3d559",
+        "after_hash": "85d11170c9d670feddb318e8cd55ba9f5257652c25d29862988ed245f4d87f93"
+      },
+      {
+        "file": "src/Cardo.Data/Configurations/GatewayInstanceConfiguration.cs",
+        "ranges": [
+          {
+            "start": 34,
+            "end": 34
+          }
+        ],
+        "before_hash": "3b311c30b3ae6e2aa798e74c26ab0d94cec00056424d826e21825bb09c4b58f3",
+        "after_hash": "e42d58adb988c3f7e92f32f5f3a21daf8a1c73fb21ceaaef7e7b4ab7b276c7bd"
+      },
+      {
+        "file": "src/Cardo.Data/Configurations/GatewayPluginInstallationConfiguration.cs",
+        "ranges": [
+          {
+            "start": 28,
+            "end": 29
+          },
+          {
+            "start": 80,
+            "end": 80
+          },
+          {
+            "start": 91,
+            "end": 95
+          }
+        ],
+        "before_hash": "60e94cb5f2268d7acb4675715c46c3c26561ec34ddc29b0de0ab5e7c15f2df29",
+        "after_hash": "fd54f080d4b20a49fa5a431762b0a979735a9d0107124027982c47e82645e9b7"
+      }
+    ]
+  },
+  "timing": {
+    "started_at": "2026-12-14T14:05:01.433Z",
+    "completed_at": "2026-12-14T14:05:02.070Z",
+    "duration_ms": 637,
+    "measurement": "hook_wall_clock"
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 0,
+    "model_calls": 0,
+    "measurement": "known-zero"
+  },
+  "telemetry": {
+    "schemaVersion": "mimosa-gate-telemetry/v1",
+    "profile": "gate",
+    "operation": "Stop",
+    "outcome": "partial/INCONCLUSIVE",
+    "latencyMs": 637,
+    "peakMemoryBytes": 195424256,
+    "memoryMeasurement": "max-observed-process-rss",
+    "scannedFiles": 20,
+    "cache": {
+      "hits": 0,
+      "misses": 0,
+      "measurement": "not-applicable"
+    },
+    "denyCount": 0,
+    "tokens": {
+      "input": 0,
+      "output": 0,
+      "total": 0,
+      "modelCalls": 0,
+      "measurement": "known-zero"
+    }
+  },
+  "finding_count": 0,
+  "rewake_finding_count": 0,
+  "evidence_boundary": {
+    "scan": "candidate",
+    "static_fix_verification": "observed_static_only",
+    "runtime_verification": "not_performed"
+  },
+  "finding_events": [
+    {
+      "finding_id": "mimosa-e9114af327ccacd6415e5ecf",
+      "file": "agent/internal/runtime/containercli/command.go",
+      "line": 17,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "blocked",
+      "decision": "deny",
+      "at": "2026-12-14T13:26:26.760Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "51b703aaf0075a80a952feaab82c8804b3b8ce8b186613c83633373fd9b317e0",
+        "runtime_oracle": false
+      }
+    },
+    {
+      "finding_id": "mimosa-111fc5b9a0919a776fdfcc3f",
+      "file": "agent/internal/runtime/containercli/command.go",
+      "line": 18,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "blocked",
+      "decision": "deny",
+      "at": "2026-12-14T13:26:26.760Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "969577d504b7edb32f47b079dfffb4a672af8ee1c32003c2fe26cc7a23c23993",
+        "runtime_oracle": false
+      }
+    },
+    {
+      "finding_id": "mimosa-e9114af327ccacd6415e5ecf",
+      "file": "agent/internal/runtime/containercli/command.go",
+      "line": 17,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "fixed_candidate",
+      "decision": "repair_observed",
+      "at": "2026-12-14T13:26:39.378Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "51b703aaf0075a80a952feaab82c8804b3b8ce8b186613c83633373fd9b317e0",
+        "candidate_before_evidence_hash": "51b703aaf0075a80a952feaab82c8804b3b8ce8b186613c83633373fd9b317e0",
+        "post_change_evidence_hash_at_previous_location": "19921ccfad14c1deb04f7bda6247bf6ad4abe774de85b6003dea4e6b7774dd5c",
+        "runtime_oracle": false,
+        "verification": {
+          "method": "mimosa-posttool-static-rescan",
+          "finding_absent": true,
+          "runtime_oracle": false
+        }
+      }
+    },
+    {
+      "finding_id": "mimosa-e9114af327ccacd6415e5ecf",
+      "file": "agent/internal/runtime/containercli/command.go",
+      "line": 17,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "static_verified",
+      "decision": "static_rescan_passed",
+      "at": "2026-12-14T13:26:39.378Z",
+      "evidence": {
+        "kind": "static_scan",
+        "boundary": "observed",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "51b703aaf0075a80a952feaab82c8804b3b8ce8b186613c83633373fd9b317e0",
+        "candidate_before_evidence_hash": "51b703aaf0075a80a952feaab82c8804b3b8ce8b186613c83633373fd9b317e0",
+        "post_change_evidence_hash_at_previous_location": "19921ccfad14c1deb04f7bda6247bf6ad4abe774de85b6003dea4e6b7774dd5c",
+        "runtime_oracle": false,
+        "verification": {
+          "method": "mimosa-posttool-static-rescan",
+          "finding_absent": true,
+          "runtime_oracle": false
+        }
+      }
+    },
+    {
+      "finding_id": "mimosa-111fc5b9a0919a776fdfcc3f",
+      "file": "agent/internal/runtime/containercli/command.go",
+      "line": 18,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "fixed_candidate",
+      "decision": "repair_observed",
+      "at": "2026-12-14T13:26:39.378Z",
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "969577d504b7edb32f47b079dfffb4a672af8ee1c32003c2fe26cc7a23c23993",
+        "candidate_before_evidence_hash": "969577d504b7edb32f47b079dfffb4a672af8ee1c32003c2fe26cc7a23c23993",
+        "post_change_evidence_hash_at_previous_location": "d10b36aa74a59bcf4a88185837f658afaf3646eff2bb16c3928d0e9335e945d2",
+        "runtime_oracle": false,
+        "verification": {
+          "method": "mimosa-posttool-static-rescan",
+          "finding_absent": true,
+          "runtime_oracle": false
+        }
+      }
+    },
+    {
+      "finding_id": "mimosa-111fc5b9a0919a776fdfcc3f",
+      "file": "agent/internal/runtime/containercli/command.go",
+      "line": 18,
+      "rule_id": "security",
+      "severity": "high",
+      "category": "命令注入",
+      "status": "static_verified",
+      "decision": "static_rescan_passed",
+      "at": "2026-12-14T13:26:39.378Z",
+      "evidence": {
+        "kind": "static_scan",
+        "boundary": "observed",
+        "producer": "deterministic",
+        "source": "semgrep",
+        "evidence_hash": "969577d504b7edb32f47b079dfffb4a672af8ee1c32003c2fe26cc7a23c23993",
+        "candidate_before_evidence_hash": "969577d504b7edb32f47b079dfffb4a672af8ee1c32003c2fe26cc7a23c23993",
+        "post_change_evidence_hash_at_previous_location": "d10b36aa74a59bcf4a88185837f658afaf3646eff2bb16c3928d0e9335e945d2",
+        "runtime_oracle": false,
+        "verification": {
+          "method": "mimosa-posttool-static-rescan",
+          "finding_absent": true,
+          "runtime_oracle": false
+        }
+      }
+    }
+  ],
+  "findings": [],
+  "artifacts": {
+    "immutable_report": ".mimosa/reports/task-review-sess_e9a540f0-b2ee-425f-93c4-f6765e3f4f3d-20261214T140502070Z-216616-cb81a339adae.json",
+    "latest_report": ".mimosa/reports/task-review-sess_e9a540f0-b2ee-425f-93c4-f6765e3f4f3d.json",
+    "history_summary": ".mimosa/history/run-20261214T140502070Z-216616-cb81a339adae.json"
+  }
+}

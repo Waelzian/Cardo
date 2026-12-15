@@ -656,6 +656,14 @@ export interface PluginInstallationAgentStatus {
   name: string;
   status: string;
   error: string | null;
+  instanceId: string | null;
+  instanceName: string | null;
+}
+
+export interface PluginInstallationSkippedTarget {
+  instanceId: string | null;
+  name: string;
+  reasonCode: string;
 }
 
 export interface PluginInstallation {
@@ -673,11 +681,13 @@ export interface PluginInstallation {
   error: string | null;
   note: string | null;
   agents: PluginInstallationAgentStatus[];
+  skipped: PluginInstallationSkippedTarget[];
 }
 
 export interface PluginInstallationStep {
   id: string;
   agentId: string | null;
+  instanceId: string | null;
   commandId: string | null;
   stage: string;
   status: string;
@@ -703,6 +713,11 @@ export interface GatewayAgentInfo {
   lastError: string | null;
   enrolledAt: string;
   revokedAt: string | null;
+  instanceId: string | null;
+  instanceName: string | null;
+  lastErrorCode: string | null;
+  lastErrorAt: string | null;
+  reenrollRequired: boolean;
 }
 
 export interface AgentEnrollmentToken {
@@ -1020,6 +1035,11 @@ export interface GatewayInstance {
   hostNodeId: string | null;
   runtimeProvider: string | null;
   runtimeResourceRef: string | null;
+  runtimeConfigHash: string | null;
+  runtimeValidationError: string | null;
+  streamPortRangeSource: string | null;
+  runtimeLimits: string;
+  observedPortMappings: string;
   streamPortRangeStart: number | null;
   streamPortRangeEnd: number | null;
   apisixVersion: string | null;
@@ -1045,4 +1065,12 @@ export interface GatewayInstanceInput {
 export interface GatewayInstanceList {
   deploymentId: string;
   items: GatewayInstance[];
+}
+
+export interface GatewayInstanceEnrollmentCommand {
+  command: string;
+  token: string;
+  expiresAt: string;
+  panelUrl: string;
+  serverCertificateSha256: string;
 }

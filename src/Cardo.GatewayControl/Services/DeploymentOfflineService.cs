@@ -24,6 +24,7 @@ public sealed class DeploymentOfflineService(
     PluginPolicyService pluginPolicies,
     IGatewayDataPlane apisix,
     ClusterLeaseStore leases,
+    GatewayAgentSessionHub sessions,
     IServiceScopeFactory scopeFactory,
     AuditEventWriter audit,
     IClock clock)
@@ -186,7 +187,7 @@ public sealed class DeploymentOfflineService(
         }
 
         var agents = await db.GatewayAgents
-            .Where(x => x.DeploymentId == deployment.Id && x.Status == GatewayAgentStatuses.Active)
+            .Where(x => x.DeploymentId == deployment.Id && x.Status != GatewayAgentStatuses.Revoked)
             .ToListAsync(cancellationToken);
 
         foreach (var agent in agents)
@@ -215,6 +216,11 @@ public sealed class DeploymentOfflineService(
         deployment.UpdatedAt = now;
 
         await db.SaveChangesAsync(cancellationToken);
+
+        foreach (var agentId in agentIds)
+        {
+            await sessions.TerminateAsync(agentId, "revoked", closeStream: true, cancellationToken);
+        }
 
         await audit.WriteAsync(
             "gateway.deployment.deregistered",

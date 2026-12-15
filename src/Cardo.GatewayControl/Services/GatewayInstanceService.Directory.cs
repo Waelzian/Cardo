@@ -29,6 +29,22 @@ public sealed partial class GatewayInstanceService
             rows.Select(GatewayInstanceMapper.ToResponse).ToList());
     }
 
+    public async Task<GatewayInstanceResponse> GetAsync(
+        Guid instanceId,
+        CancellationToken cancellationToken)
+    {
+        var instance = await db.GatewayInstances
+                           .AsNoTracking()
+                           .Include(x => x.Agent)
+                           .Include(x => x.Endpoints.Where(e => e.DeletedAt == null))
+                           .FirstOrDefaultAsync(
+                               x => x.Id == instanceId && x.DeletedAt == null,
+                               cancellationToken)
+                       ?? throw BusinessErrorException.NotFound("网关实例");
+
+        return GatewayInstanceMapper.ToResponse(instance);
+    }
+
     private async Task<GatewayInstance> LoadAsync(Guid id, CancellationToken cancellationToken)
         => await db.GatewayInstances
                .AsNoTracking()

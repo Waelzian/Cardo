@@ -234,6 +234,9 @@ public sealed class AppPlanFile
 
     /// <summary>八进制权限。</summary>
     public int Mode { get; set; } = 0x1A4;
+
+    /// <summary>写权限挂载；网关代理需要改写 config.yaml 时启用。</summary>
+    public bool Writable { get; set; }
 }
 
 public sealed class AppPlanResources

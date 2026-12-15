@@ -47,6 +47,9 @@ public sealed class AppManifestGateway
 
     public string DataPlanePort { get; set; } = "http";
 
+    /// <summary>Prometheus 指标端口名；缺省时实例显示 metrics_not_configured，不猜 9091。</summary>
+    public string? MetricsPort { get; set; }
+
     public string AdminKeyParameter { get; set; } = "adminKey";
 
     public string ViewerKeyParameter { get; set; } = "viewerKey";
@@ -56,6 +59,27 @@ public sealed class AppManifestGateway
     public string? LongitudeParameter { get; set; } = "longitude";
 
     public string? LatitudeParameter { get; set; } = "latitude";
+
+    /// <summary>应用商店部署使用的运行时；当前只允许 container.docker。</summary>
+    public AppManifestGatewayRuntime Runtime { get; set; } = new();
+
+    /// <summary>网关代理模式：external / sidecar / none。</summary>
+    public AppManifestGatewayAgent Agent { get; set; } = new();
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class AppManifestGatewayRuntime
+{
+    public string Kind { get; set; } = "container.docker";
+
+    /// <summary>容器名后缀；实际名称为 cardo-app-&lt;shortId&gt;-&lt;resourceName&gt;。</summary>
+    public string ResourceName { get; set; } = "apisix";
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class AppManifestGatewayAgent
+{
+    public string Mode { get; set; } = "external";
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -272,13 +296,16 @@ public sealed class AppManifestVolume
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class AppManifestFile
 {
-    /// <summary>容器内绝对路径；由 Agent 写入受控目录后只读挂载。</summary>
+    /// <summary>容器内绝对路径；由 Agent 写入受控目录后挂载。</summary>
     public string Path { get; set; } = string.Empty;
 
     public string Content { get; set; } = string.Empty;
 
     /// <summary>八进制权限，默认 0644。</summary>
     public int Mode { get; set; } = 0x1A4;
+
+    /// <summary>以读写方式挂载，供网关代理改写受管段落；默认只读。</summary>
+    public bool Writable { get; set; }
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

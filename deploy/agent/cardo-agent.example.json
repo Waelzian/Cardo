@@ -2,17 +2,21 @@
   "panelUrl": "https://127.0.0.1:5443",
   "agentId": "00000000-0000-0000-0000-000000000000",
   "deploymentId": "00000000-0000-0000-0000-000000000000",
+  "instanceId": "00000000-0000-0000-0000-000000000000",
   "name": "apisix-01",
   "certPath": "C:/ProgramData/Cardo/Agent/client.pem",
   "keyPath": "C:/ProgramData/Cardo/Agent/client-key.pem",
   "serverCertSha256": "",
   "heartbeatSeconds": 15,
+  "protocol": "grpc",
   "executor": {
-    "kind": "podman",
-    "podmanPath": "",
+    "kind": "container.podman",
+    "binary": "",
     "container": "cardo-apisix",
     "apisixHome": "/usr/local/apisix",
     "configPath": "/usr/local/apisix/conf/config.yaml",
-    "pluginsRoot": "/usr/local/apisix/cardo/plugins"
+    "pluginsRoot": "/usr/local/apisix/cardo/plugins",
+    "streamPortRangeStart": 9300,
+    "streamPortRangeEnd": 9399
   }
 }

@@ -1,0 +1,173 @@
+# 可管理网关实例（gateway-managed 剖面）的 APISIX 配置。
+# 与 deploy/apisix/config.yaml 的演示实例不同，本文件以可写方式挂载：
+# 面板代理会改写 stream_proxy 并向 /usr/local/apisix/cardo/plugins 安装插件。
+apisix:
+  node_listen: 9080
+  proxy_mode: http&stream
+  enable_ipv6: false
+  ssl:
+    enable: true
+    listen:
+      - port: 9443
+  # 初始监听；面板应用四层档案时会整体替换。端口段 9300-9399 由编排发布。
+  stream_proxy:
+    tcp:
+      - 9300
+  # 代理安装的插件目录；与 compose 的可写卷一致。
+  extra_lua_path: "/usr/local/apisix/cardo/plugins/?.lua"
+  enable_control: true
+  control:
+    ip: "127.0.0.1"
+    port: 9090
+
+# 容器内存 512MiB；固定 worker 数，避免按宿主 CPU 数启动过多 worker 后 OOM。
+nginx_config:
+  worker_processes: 2
+  worker_rlimit_nofile: 2048
+
+deployment:
+  role: traditional
+  role_traditional:
+    config_provider: etcd
+  admin:
+    # 只允许回环与容器私网；宿主端口也只发布到 127.0.0.1。
+    allow_admin:
+      - 127.0.0.1
+      - "::1"
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+    admin_key:
+      - name: admin
+        key: ${{CARDO_ADMIN_KEY}}
+        role: admin
+      - name: viewer
+        key: ${{CARDO_VIEWER_KEY}}
+        role: viewer
+  etcd:
+    host:
+      - "http://etcd:2379"
+    prefix: /apisix
+    timeout: 30
+    # 本地演示用匿名 etcd，只监听 compose 内部网络。
+
+plugin_attr:
+  prometheus:
+    export_addr:
+      ip: 0.0.0.0
+      port: 9091
+    enable_export_server: true
+
+# APISIX 3.21 默认 HTTP 插件清单 + cardo-auth；与演示实例保持同一份清单。
+plugins:
+  - real-ip
+  - ai
+  - client-control
+  - proxy-buffering
+  - proxy-control
+  - request-id
+  - zipkin
+  - ext-plugin-pre-req
+  - fault-injection
+  - mocking
+  - serverless-pre-function
+  - cors
+  - ip-restriction
+  - ua-restriction
+  - referer-restriction
+  - csrf
+  - uri-blocker
+  - request-decompress
+  - request-validation
+  - chaitin-waf
+  - multi-auth
+  - openid-connect
+  - saml-auth
+  - cas-auth
+  - authz-casbin
+  - authz-casdoor
+  - wolf-rbac
+  - ldap-auth-advanced
+  - ldap-auth
+  - hmac-auth
+  - basic-auth
+  - jwt-auth
+  - jwe-decrypt
+  - key-auth
+  - dingtalk-auth
+  - feishu-auth
+  - acl
+  - consumer-restriction
+  - attach-consumer-label
+  - forward-auth
+  - opa
+  - authz-keycloak
+  - data-mask
+  - proxy-cache
+  - body-transformer
+  - ai-request-rewrite
+  - ai-prompt-guard
+  - ai-prompt-template
+  - ai-prompt-decorator
+  - ai-rag
+  - ai-proxy-multi
+  - ai-proxy
+  - ai-cache
+  - ai-aws-content-moderation
+  - ai-rate-limiting
+  - ai-aliyun-content-moderation
+  - ai-lakera-guard
+  - proxy-mirror
+  - graphql-proxy-cache
+  - proxy-rewrite
+  - workflow
+  - api-breaker
+  - graphql-limit-count
+  - limit-conn
+  - limit-count
+  - limit-req
+  - gzip
+  - traffic-label
+  - traffic-split
+  - redirect
+  - response-rewrite
+  - openapi-to-mcp
+  - oas-validator
+  - websocket-proxy
+  - degraphql
+  - kafka-proxy
+  - grpc-transcode
+  - grpc-web
+  - http-dubbo
+  - public-api
+  - prometheus
+  - datadog
+  - lago
+  - loki-logger
+  - elasticsearch-logger
+  - echo
+  - loggly
+  - http-logger
+  - splunk-hec-logging
+  - skywalking-logger
+  - google-cloud-logging
+  - sls-logger
+  - tcp-logger
+  - kafka-logger
+  - rocketmq-logger
+  - syslog
+  - udp-logger
+  - file-logger
+  - clickhouse-logger
+  - tencent-cloud-cls
+  - inspect
+  - example-plugin
+  - aws-lambda
+  - azure-functions
+  - openwhisk
+  - openfunction
+  - serverless-post-function
+  - ext-plugin-post-req
+  - ext-plugin-post-resp
+  - cardo-auth
+  - cardo-auth-logger

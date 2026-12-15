@@ -2,10 +2,18 @@ namespace Cardo.Data.Entities;
 
 public static class GatewayAgentStatuses
 {
+    public const string Pending = "pending";
     public const string Active = "active";
+    public const string Draining = "draining";
     public const string Revoked = "revoked";
 
-    public static bool IsValid(string value) => value is Active or Revoked;
+    public static bool IsValid(string value) => value is Pending or Active or Draining or Revoked;
+
+    /// <summary>仍持有证书且能完成 mTLS 握手的非撤销状态。</summary>
+    public static bool CanAuthenticate(string value) => value is Pending or Active or Draining;
+
+    /// <summary>仍绑定实例、占用唯一绑定名额的状态。</summary>
+    public static bool IsBound(string value) => value is Pending or Active or Draining;
 }
 
 /// <summary>
@@ -48,6 +56,13 @@ public sealed class GatewayAgent
 
     public string? LastError { get; set; }
 
+    public string? LastErrorCode { get; set; }
+
+    public DateTimeOffset? LastErrorAt { get; set; }
+
+    /// <summary>证书即将到期或续期失败后标记需重新入网；续期成功后清空。</summary>
+    public DateTimeOffset? ReenrollRequiredAt { get; set; }
+
     public DateTimeOffset EnrolledAt { get; set; }
 
     public DateTimeOffset? RevokedAt { get; set; }
@@ -67,6 +82,9 @@ public sealed class GatewayAgentEnrollmentToken
     public Guid Id { get; set; }
 
     public Guid DeploymentId { get; set; }
+
+    /// <summary>预绑定的网关实例；为空时按部署内唯一未绑定实例自动绑定。</summary>
+    public Guid? InstanceId { get; set; }
 
     public string TokenHash { get; set; } = string.Empty;
 

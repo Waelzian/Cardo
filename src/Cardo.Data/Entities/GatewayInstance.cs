@@ -96,6 +96,9 @@ public sealed class GatewayInstance
     /// <summary>代理上报的其他运行时限制 JSON。</summary>
     public string RuntimeLimits { get; set; } = "{}";
 
+    /// <summary>声明端口段与观测映射不一致时的原因码；一致时为空。</summary>
+    public string? RuntimeValidationError { get; set; }
+
     public string? ApisixVersion { get; set; }
 
     public string LastHealthStatus { get; set; } = DeploymentHealthStatuses.Unknown;

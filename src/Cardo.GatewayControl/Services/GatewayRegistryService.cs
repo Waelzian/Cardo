@@ -17,6 +17,7 @@ public sealed class GatewayRegistryService(
     CardoDbContext db,
     DeploymentService deployments,
     ClusterLeaseStore leases,
+    GatewayAgentSessionHub sessions,
     IOptions<CardoAuthOptions> cardoAuthOptions,
     AuditEventWriter audit,
     IClock clock)
@@ -65,7 +66,7 @@ public sealed class GatewayRegistryService(
             deployment.PluginInstallationsEnabled = false;
 
             var agents = await db.GatewayAgents
-                .Where(x => x.DeploymentId == deployment.Id && x.Status == GatewayAgentStatuses.Active)
+                .Where(x => x.DeploymentId == deployment.Id && x.Status != GatewayAgentStatuses.Revoked)
                 .ToListAsync(cancellationToken);
 
             var now = clock.UtcNow;
@@ -102,6 +103,19 @@ public sealed class GatewayRegistryService(
         catch (DbUpdateConcurrencyException)
         {
             throw RowVersion.Conflict();
+        }
+
+        if (changingKind && kind == GatewayKinds.External)
+        {
+            var revokedIds = await db.GatewayAgents
+                .Where(x => x.DeploymentId == deployment.Id && x.Status == GatewayAgentStatuses.Revoked)
+                .Select(x => x.Id)
+                .ToListAsync(cancellationToken);
+
+            foreach (var agentId in revokedIds)
+            {
+                await sessions.TerminateAsync(agentId, "revoked", closeStream: true, cancellationToken);
+            }
         }
 
         await audit.WriteAsync(

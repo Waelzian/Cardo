@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"encoding/pem"
 	"flag"
 	"fmt"
@@ -24,7 +25,8 @@ import (
 	"cardo-agent/internal/api"
 	"cardo-agent/internal/client"
 	"cardo-agent/internal/config"
-	"cardo-agent/internal/podman"
+	agentruntime "cardo-agent/internal/runtime"
+	"cardo-agent/internal/runtime/containercli"
 	"cardo-agent/internal/serveragent"
 )
 
@@ -60,6 +62,11 @@ func main() {
 			fmt.Fprintln(os.Stderr, "应用服务宿主退出:", err)
 			os.Exit(1)
 		}
+	case "doctor":
+		if err := doctor(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "诊断失败:", err)
+			os.Exit(1)
+		}
 	case "version":
 		fmt.Println(agent.Version)
 	default:
@@ -69,9 +76,11 @@ func main() {
 }
 
 func usage() {
-	fmt.Println("cardo-agent enroll|run|version")
+	fmt.Println("cardo-agent enroll|run|doctor|version")
 	fmt.Println("  enroll --role gateway|server --panel <url> [--token <token>|--token-stdin] [--name <name>]")
+	fmt.Println("  网关角色可加 --runtime container.podman|container.docker、--instance <id>、--stream-port-range 9300-9399。")
 	fmt.Println("  也可用环境变量 CARDO_ENROLL_TOKEN 提供 token，避免出现在进程列表与 shell 历史中。")
+	fmt.Println("  doctor [--config <agent.json>] [--runtime <kind>] 打印运行时、路径、端口与证书状态。")
 	fmt.Println("  app-shim 为 Windows 原生程序服务宿主，由 cardo-agent 自动注册，无需手工调用。")
 }
 
@@ -85,7 +94,11 @@ func enroll(args []string) error {
 	fingerprint := flags.String("server-cert-sha256", "", "面板代理证书 SHA-256 指纹")
 	dataDir := flags.String("data-dir", "", "数据目录")
 	container := flags.String("container", "cardo-apisix", "APISIX 容器名")
-	podmanPath := flags.String("podman", "", "podman 可执行文件路径")
+	podmanPath := flags.String("podman", "", "podman 可执行文件路径（兼容旧参数）")
+	binary := flags.String("binary", "", "容器运行时可执行文件路径")
+	runtimeKind := flags.String("runtime", "", "运行时：container.podman / container.docker；留空自动探测")
+	instance := flags.String("instance", "", "预先绑定的网关实例 ID")
+	portRange := flags.String("stream-port-range", "", "四层端口段，例如 9300-9399")
 	_ = flags.Parse(args)
 
 	if *tokenStdin {
@@ -136,6 +149,48 @@ func enroll(args []string) error {
 	httpClient, err := client.New(*panel, *fingerprint, "", "")
 	if err != nil {
 		return err
+	}
+
+	var (
+		runtimeExecutor *containercli.Executor
+		runtimeManifest *agentruntime.Manifest
+		runtimeRaw      json.RawMessage
+		rangeStart      int
+		rangeEnd        int
+	)
+
+	if *role == config.RoleGateway {
+		rangeStart, rangeEnd, err = parsePortRange(*portRange)
+		if err != nil {
+			return err
+		}
+
+		runtimeExecutor, runtimeManifest, err = containercli.Detect(containercli.Options{
+			Kind:                 *runtimeKind,
+			Binary:               firstNonEmpty(*binary, *podmanPath),
+			Container:            *container,
+			ApisixHome:           "/usr/local/apisix",
+			ConfigPath:           "/usr/local/apisix/conf/config.yaml",
+			PluginsRoot:          "/usr/local/apisix/cardo/plugins",
+			StreamPortRangeStart: rangeStart,
+			StreamPortRangeEnd:   rangeEnd,
+			DataDir:              dir,
+			AgentVersion:         agent.Version,
+		})
+		if err != nil {
+			return fmt.Errorf("运行时预检失败: %w", err)
+		}
+
+		runtimeRaw, err = json.Marshal(runtimeManifest)
+		if err != nil {
+			return err
+		}
+
+		fmt.Printf(
+			"运行时预检通过：%s（容器 %s，已发布端口 %d 个）\n",
+			runtimeExecutor.Kind(),
+			*container,
+			len(runtimeManifest.Observed.PortMappings))
 	}
 
 	certPath := filepath.Join(dir, "client.pem")
@@ -190,14 +245,22 @@ func enroll(args []string) error {
 
 	var response api.EnrollResponse
 	if err := httpClient.PostJSON(context.Background(), "/agent/v1/enroll", api.EnrollRequest{
-		Token:        *token,
-		Name:         *name,
-		AgentVersion: agent.Version,
-		OS:           runtime.GOOS,
-		Arch:         runtime.GOARCH,
-		CsrPem:       string(csrPem),
+		Token:           *token,
+		Name:            *name,
+		AgentVersion:    agent.Version,
+		OS:              runtime.GOOS,
+		Arch:            runtime.GOARCH,
+		CsrPem:          string(csrPem),
+		InstanceID:      *instance,
+		RuntimeKind:     runtimeExecutor.Kind(),
+		RuntimeManifest: runtimeRaw,
 	}, &response); err != nil {
 		return err
+	}
+
+	if response.StreamPortRangeStart > 0 {
+		rangeStart = response.StreamPortRangeStart
+		rangeEnd = response.StreamPortRangeEnd
 	}
 
 	if err := os.WriteFile(keyPath, keyPem, 0o600); err != nil {
@@ -212,18 +275,22 @@ func enroll(args []string) error {
 		Role:             config.RoleGateway,
 		AgentID:          response.AgentID,
 		DeploymentID:     response.DeploymentID,
+		InstanceID:       firstNonEmpty(response.InstanceID, *instance),
 		Name:             *name,
 		CertPath:         certPath,
 		KeyPath:          keyPath,
 		ServerCertSHA256: *fingerprint,
 		HeartbeatSeconds: response.HeartbeatSeconds,
 		Executor: config.Executor{
-			Kind:        "podman",
-			PodmanPath:  *podmanPath,
-			Container:   *container,
-			ApisixHome:  "/usr/local/apisix",
-			ConfigPath:  "/usr/local/apisix/conf/config.yaml",
-			PluginsRoot: "/usr/local/apisix/cardo/plugins",
+			Kind:                 runtimeExecutor.Kind(),
+			PodmanPath:           *podmanPath,
+			Binary:               *binary,
+			Container:            *container,
+			ApisixHome:           "/usr/local/apisix",
+			ConfigPath:           "/usr/local/apisix/conf/config.yaml",
+			PluginsRoot:          "/usr/local/apisix/cardo/plugins",
+			StreamPortRangeStart: rangeStart,
+			StreamPortRangeEnd:   rangeEnd,
 		},
 	}
 
@@ -235,7 +302,12 @@ func enroll(args []string) error {
 		return err
 	}
 
-	fmt.Printf("入网成功：agentId=%s deploymentId=%s\n数据目录：%s\n", cfg.AgentID, cfg.DeploymentID, dir)
+	fmt.Printf(
+		"入网成功：agentId=%s deploymentId=%s instanceId=%s\n数据目录：%s\n",
+		cfg.AgentID,
+		cfg.DeploymentID,
+		cfg.InstanceID,
+		dir)
 	return nil
 }
 
@@ -292,12 +364,12 @@ func runWithContext(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	executor, err := podman.New(cfg.Executor, dir)
+	instanceRuntime, err := executorRuntime(cfg, dir)
 	if err != nil {
 		return err
 	}
 
-	return agent.New(cfg, httpClient, executor).Run(ctx)
+	return agent.New(cfg, httpClient, instanceRuntime, dir).Run(ctx)
 }
 
 func resolveDataDir(value string) (string, error) {

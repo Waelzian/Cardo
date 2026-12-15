@@ -16,7 +16,11 @@ public sealed record AppGatewayDefinition(
     string ViewerKeyParameter,
     string? RegionLabelParameter,
     string? LongitudeParameter,
-    string? LatitudeParameter);
+    string? LatitudeParameter,
+    string? MetricsPortName,
+    string RuntimeKind,
+    string RuntimeResourceName,
+    string AgentMode);
 
 /// <summary>
 /// 已应用网关应用的运行态快照。Secrets 仅在受信模块内存中使用，不得写日志或持久化。

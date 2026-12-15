@@ -84,8 +84,9 @@ func (r *Runner) controlLoop(ctx context.Context, client agentv1.AgentControlCli
 			AgentVersion:    agent.Version,
 			Os:              runtime.GOOS,
 			Arch:            runtime.GOARCH,
-			ProtocolVersion: 2,
+			ProtocolVersion: 3,
 			SentAtUnix:      time.Now().Unix(),
+			Roles:           []string{"server"},
 			Capabilities:    caps,
 		}},
 	})

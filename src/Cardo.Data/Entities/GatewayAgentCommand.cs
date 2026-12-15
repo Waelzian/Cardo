@@ -42,6 +42,9 @@ public sealed class GatewayAgentCommand
 
     public Guid? InstallationId { get; set; }
 
+    /// <summary>命令目标实例；旧数据为空时按代理绑定关系回填。</summary>
+    public Guid? InstanceId { get; set; }
+
     /// <summary>取值见 <see cref="AgentCommandKinds"/>。</summary>
     public string Kind { get; set; } = string.Empty;
 
@@ -65,6 +68,8 @@ public sealed class GatewayAgentCommand
     public DateTimeOffset? FinishedAt { get; set; }
 
     public GatewayAgent? Agent { get; set; }
+
+    public GatewayInstance? Instance { get; set; }
 
     public GatewayDeployment? Deployment { get; set; }
 

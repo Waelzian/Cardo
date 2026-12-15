@@ -18,6 +18,7 @@ public sealed class GatewayAppRegistrationService(
     CardoDbContext db,
     IAppGatewayDeploymentSource source,
     GatewayAppRegistryWriter writer,
+    GatewayAgentSessionHub sessions,
     AuditEventWriter audit,
     IClock clock,
     ILogger<GatewayAppRegistrationService> logger)
@@ -87,7 +88,83 @@ public sealed class GatewayAppRegistrationService(
             var now = clock.UtcNow;
             deployment.DeletedAt = now;
             deployment.UpdatedAt = now;
+
+            var instanceIds = await db.GatewayInstances
+                .Where(x => x.DeploymentId == deployment.Id && x.DeletedAt == null)
+                .Select(x => x.Id)
+                .ToListAsync(cancellationToken);
+
+            if (instanceIds.Count > 0)
+            {
+                var agentIds = await db.GatewayAgents
+                    .Where(x => x.InstanceId != null
+                                && instanceIds.Contains(x.InstanceId.Value)
+                                && x.Status != GatewayAgentStatuses.Revoked)
+                    .Select(x => x.Id)
+                    .ToListAsync(cancellationToken);
+
+                await db.GatewayEndpoints
+                    .Where(x => instanceIds.Contains(x.InstanceId) && x.DeletedAt == null)
+                    .ExecuteUpdateAsync(
+                        setters => setters
+                            .SetProperty(x => x.DeletedAt, now)
+                            .SetProperty(x => x.UpdatedAt, now)
+                            .SetProperty(x => x.Enabled, false),
+                        cancellationToken);
+
+                await db.GatewayInstances
+                    .Where(x => instanceIds.Contains(x.Id))
+                    .ExecuteUpdateAsync(
+                        setters => setters
+                            .SetProperty(x => x.DeletedAt, now)
+                            .SetProperty(x => x.UpdatedAt, now)
+                            .SetProperty(x => x.Enabled, false)
+                            .SetProperty(x => x.LastHealthStatus, "disabled")
+                            .SetProperty(x => x.LastHealthError, SourceStoppedError),
+                        cancellationToken);
+
+                if (agentIds.Count > 0)
+                {
+                    await db.GatewayAgents
+                        .Where(x => agentIds.Contains(x.Id))
+                        .ExecuteUpdateAsync(
+                            setters => setters
+                                .SetProperty(x => x.Status, GatewayAgentStatuses.Revoked)
+                                .SetProperty(x => x.RevokedAt, now)
+                                .SetProperty(x => x.InstanceId, (Guid?)null)
+                                .SetProperty(x => x.UpdatedAt, now),
+                            cancellationToken);
+
+                    await db.GatewayAgentCommands
+                        .Where(x => agentIds.Contains(x.AgentId)
+                                    && (x.Status == AgentCommandStatuses.Queued
+                                        || x.Status == AgentCommandStatuses.Claimed))
+                        .ExecuteUpdateAsync(
+                            setters => setters
+                                .SetProperty(x => x.Status, AgentCommandStatuses.Canceled)
+                                .SetProperty(x => x.FinishedAt, now),
+                            cancellationToken);
+                }
+            }
+
+            await db.GatewayAgentEnrollmentTokens
+                .Where(x => x.DeploymentId == deployment.Id && x.UsedAt == null)
+                .ExecuteDeleteAsync(cancellationToken);
+
             await db.SaveChangesAsync(cancellationToken);
+
+            if (instanceIds.Count > 0)
+            {
+                var revokedAgentIds = await db.GatewayAgents
+                    .Where(x => x.DeploymentId == deployment.Id && x.Status == GatewayAgentStatuses.Revoked)
+                    .Select(x => x.Id)
+                    .ToListAsync(cancellationToken);
+
+                foreach (var agentId in revokedAgentIds)
+                {
+                    await sessions.TerminateAsync(agentId, "revoked", closeStream: true, cancellationToken);
+                }
+            }
 
             await audit.WriteAsync(
                 "gateway.app_deployment.unregistered",
@@ -129,10 +206,12 @@ public sealed class GatewayAppRegistrationService(
             .Where(x => x.DeploymentId == deployment.Id && x.DeletedAt == null)
             .ExecuteUpdateAsync(
                 setters => setters
+                    .SetProperty(x => x.Enabled, false)
                     .SetProperty(x => x.LastHealthStatus, DeploymentHealthStatuses.Unreachable)
                     .SetProperty(x => x.LastHealthLatencyMs, (int?)null)
                     .SetProperty(x => x.LastHealthError, SourceStoppedError)
-                    .SetProperty(x => x.LastHealthAt, now),
+                    .SetProperty(x => x.LastHealthAt, now)
+                    .SetProperty(x => x.UpdatedAt, now),
                 cancellationToken);
 
         await db.SaveChangesAsync(cancellationToken);

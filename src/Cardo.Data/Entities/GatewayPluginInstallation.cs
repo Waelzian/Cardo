@@ -50,6 +50,12 @@ public sealed class GatewayPluginInstallation
     /// <summary>取值见 <see cref="PluginInstallationStatuses"/>。</summary>
     public string Status { get; set; } = PluginInstallationStatuses.Pending;
 
+    /// <summary>规划时冻结的目标实例 ID 列表（JSON 数组）。</summary>
+    public string TargetInstanceIds { get; set; } = "[]";
+
+    /// <summary>未参与扇出的实例及原因码（JSON 数组）。</summary>
+    public string SkippedTargets { get; set; } = "[]";
+
     public Guid? RequestedBy { get; set; }
 
     public DateTimeOffset RequestedAt { get; set; }
@@ -90,6 +96,8 @@ public sealed class GatewayPluginInstallationStep
     public Guid InstallationId { get; set; }
 
     public Guid? AgentId { get; set; }
+
+    public Guid? InstanceId { get; set; }
 
     public Guid? CommandId { get; set; }
 

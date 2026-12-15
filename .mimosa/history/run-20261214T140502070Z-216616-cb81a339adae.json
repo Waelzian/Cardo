@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "mimosa-finding-history/v1",
+  "runId": "20261214T140502070Z-216616-cb81a339adae",
+  "runStatus": "inconclusive",
+  "errors": [
+    "candidate-select:src/Cardo.GatewayControl/Services/GatewayAgentService.cs: candidate_limit_exceeded: 28 changed reviewable file(s) were not scanned because the limit is 20"
+  ],
+  "target": ".",
+  "revision": "1de79c0972aab67d28e79fb005859c509886734a",
+  "diffHash": "620168e048bbaad22b2a1909334a0c718918e5afb7f2fa6f4348e69f9088c776",
+  "rulesVersion": "unavailable",
+  "recordedAt": "2026-12-14T14:05:02.070Z",
+  "timing": {
+    "startedAt": "2026-12-14T14:05:01.433Z",
+    "completedAt": "2026-12-14T14:05:02.070Z",
+    "durationMs": 637
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 0,
+    "modelCalls": 0,
+    "measurement": "known-zero"
+  },
+  "findings": {
+    "total": 2,
+    "bySeverity": {
+      "high": 2
+    },
+    "byStatus": {
+      "static_verified": 2
+    }
+  },
+  "coverage": {
+    "status": "partial",
+    "reasonCounts": {
+      "candidate_limit_exceeded": 1,
+      "project_check_failed": 1
+    }
+  },
+  "evidenceBoundary": "static_only",
+  "immutableReport": ".mimosa/reports/task-review-sess_e9a540f0-b2ee-425f-93c4-f6765e3f4f3d-20261214T140502070Z-216616-cb81a339adae.json"
+}

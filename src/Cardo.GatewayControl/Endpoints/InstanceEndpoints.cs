@@ -1,8 +1,10 @@
+using Cardo.Data.Entities;
 using Cardo.GatewayControl.Contracts;
 using Cardo.GatewayControl.Infrastructure;
 using Cardo.GatewayControl.Services;
 using Cardo.Platform.Security;
 using Cardo.Shared;
+using Cardo.Shared.Abstractions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -23,6 +25,9 @@ public static class InstanceEndpoints
 
         var instances = app.MapGroup("/api/gateway/instances");
         instances.MapPut("/{id:guid}", UpdateAsync).RequireAuthorization(Write);
+        instances.MapPost("/{id:guid}/enrollment-command", CreateEnrollmentCommandAsync)
+            .RequireAuthorization(Write)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         instances.MapDelete("/{id:guid}", DeleteAsync)
             .RequireAuthorization(Write)
             .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
@@ -70,5 +75,43 @@ public static class InstanceEndpoints
             cancellationToken);
 
         return Results.NoContent();
+    }
+
+    /// <summary>生成绑定该实例的一次性入网 token 与命令；仅 external 模式可用。</summary>
+    private static async Task<IResult> CreateEnrollmentCommandAsync(
+        Guid id,
+        HttpContext context,
+        GatewayInstanceService instances,
+        GatewayAgentService agents,
+        CancellationToken cancellationToken)
+    {
+        var instance = await instances.GetAsync(id, cancellationToken);
+
+        if (!string.Equals(instance.AgentMode, GatewayAgentModes.External, StringComparison.Ordinal))
+        {
+            throw BusinessErrorException.Conflict(
+                "agent_mode_not_external",
+                "该实例的 Agent 模式不是 external，不能生成入网命令。");
+        }
+
+        if (instance.AgentId is not null)
+        {
+            throw BusinessErrorException.Conflict(
+                "gateway_instance_already_bound",
+                "该实例已绑定代理，无需重复入网。");
+        }
+
+        var token = await agents.CreateEnrollmentTokenAsync(
+            instance.DeploymentId,
+            instance.Id,
+            ActorContext.From(context),
+            cancellationToken);
+
+        return Results.Ok(new GatewayInstanceEnrollmentCommand(
+            GatewayEnrollmentCommandBuilder.Build(instance, token),
+            token.Token,
+            token.ExpiresAt,
+            token.PanelUrl,
+            token.ServerCertificateSha256));
     }
 }

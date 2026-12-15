@@ -25,6 +25,8 @@ public sealed class GatewayPluginInstallationConfiguration
         entity.Property(x => x.Status).HasMaxLength(20).IsRequired();
         entity.Property(x => x.Error).HasMaxLength(2000);
         entity.Property(x => x.Note).HasMaxLength(1000);
+        entity.Property(x => x.TargetInstanceIds).HasColumnType("jsonb").IsRequired();
+        entity.Property(x => x.SkippedTargets).HasColumnType("jsonb").IsRequired();
 
         entity.HasIndex(x => new { x.DeploymentId, x.PluginName, x.RequestedAt });
         entity.HasIndex(x => new { x.Status, x.RequestedAt });
@@ -75,6 +77,7 @@ public sealed class GatewayPluginInstallationStepConfiguration
         entity.Property(x => x.Error).HasMaxLength(2000);
 
         entity.HasIndex(x => new { x.InstallationId, x.CreatedAt });
+        entity.HasIndex(x => x.InstanceId);
 
         entity.HasOne(x => x.Installation)
             .WithMany(x => x.Steps)
@@ -84,6 +87,11 @@ public sealed class GatewayPluginInstallationStepConfiguration
         entity.HasOne(x => x.Agent)
             .WithMany()
             .HasForeignKey(x => x.AgentId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        entity.HasOne<GatewayInstance>()
+            .WithMany()
+            .HasForeignKey(x => x.InstanceId)
             .OnDelete(DeleteBehavior.SetNull);
     }
 }

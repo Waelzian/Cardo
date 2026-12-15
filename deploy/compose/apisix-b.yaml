@@ -20,34 +20,14 @@ services:
     networks:
       - cardo
 
-  etcd-auth-b:
-    # 官方 etcd 镜像没有 /bin/sh；由 deploy/images/etcd-auth.Dockerfile 提供 etcdctl + shell。
-    build:
-      context: ../images
-      dockerfile: etcd-auth.Dockerfile
-    image: cardo/etcd-auth:3.5.36
-    container_name: cardo-etcd-auth-b
-    depends_on:
-      etcd-b:
-        condition: service_healthy
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        /usr/local/bin/etcdctl --endpoints=http://etcd-b:2379 user add "root:$$ETCD_ROOT_PASSWORD" || true
-        /usr/local/bin/etcdctl --endpoints=http://etcd-b:2379 auth enable || true
-    environment:
-      ETCD_ROOT_PASSWORD: ${CARDO_ETCD_ROOT_PASSWORD:?set CARDO_ETCD_ROOT_PASSWORD}
-    cpus: 0.25
-    mem_limit: 128m
-    networks:
-      - cardo
-
+  # 与 A 相同：本地 etcd 不启用鉴权，只监听 compose 内部网络。
+  # APISIX 3.21 在 worker 重启时的 etcd JWT 刷新会触发 init_worker 上下文错误。
   apisix-b:
     image: docker.io/apache/apisix:3.21.0-debian
     container_name: cardo-apisix-b
     depends_on:
-      etcd-auth-b:
-        condition: service_completed_successfully
+      etcd-b:
+        condition: service_healthy
     ports:
       - "127.0.0.1:9081:9081"
       - "127.0.0.1:9181:9180"
@@ -57,7 +37,11 @@ services:
     environment:
       CARDO_ADMIN_KEY: ${CARDO_ADMIN_KEY_B:?set CARDO_ADMIN_KEY_B}
       CARDO_VIEWER_KEY: ${CARDO_VIEWER_KEY_B:?set CARDO_VIEWER_KEY_B}
-      CARDO_ETCD_ROOT_PASSWORD: ${CARDO_ETCD_ROOT_PASSWORD:?set CARDO_ETCD_ROOT_PASSWORD}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     volumes:
       - ../apisix/config-b.yaml:/usr/local/apisix/conf/config.yaml:ro
       - ../apisix/plugins/cardo-auth.lua:/usr/local/apisix/apisix/plugins/cardo-auth.lua:ro

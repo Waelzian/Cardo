@@ -3,18 +3,24 @@ kind: Application
 metadata:
   slug: apisix
   name: APISIX
-  version: 0.2.0
+  version: 0.3.0
   description: Cardo 第一方网关运行时：APISIX 3.21 与 cardo-auth 插件，配置存于独立 etcd 包，承担路由、鉴权与上游管理。
   system: true
   vendor: Cardo
   gateway:
     adminPort: admin
     dataPlanePort: http
+    metricsPort: metrics
     adminKeyParameter: adminKey
     viewerKeyParameter: viewerKey
     regionLabelParameter: regionLabel
     longitudeParameter: longitude
     latitudeParameter: latitude
+    runtime:
+      kind: container.docker
+      resourceName: apisix
+    agent:
+      mode: external
 spec:
   containers:
     - name: apisix
@@ -26,20 +32,40 @@ spec:
         - name: admin
           containerPort: 9180
           defaultHostPort: 19180
+        - name: metrics
+          containerPort: 9091
+          defaultHostPort: 19091
+        - name: stream
+          containerPort: 9100
+          defaultHostPort: 19100
       networks:
         - cardo-deps
       extraHosts:
         - "cardo-host:${param:hostGateway}"
+      volumes:
+        # 网关代理写入第三方插件；应用重部署不清空该卷。
+        - name: apisix-plugins
+          containerPath: /usr/local/apisix/cardo
       files:
         - path: /usr/local/apisix/conf/config.yaml
           mode: 420
+          writable: true
           content: |
             apisix:
               node_listen: 9080
+              proxy_mode: http&stream
               enable_admin: true
               enable_admin_cors: false
               enable_dev_mode: false
               enable_ipv6: false
+              extra_lua_path: "/usr/local/apisix/cardo/plugins/?.lua"
+              stream_proxy:
+                tcp:
+                  - 9100
+
+            nginx_config:
+              worker_processes: 2
+              worker_rlimit_nofile: 2048
 
             deployment:
               role: traditional
@@ -51,7 +77,11 @@ spec:
                   port: 9180
                 admin_key_required: true
                 allow_admin:
-                  - 0.0.0.0/0
+                  - 127.0.0.1
+                  - "::1"
+                  - 10.0.0.0/8
+                  - 172.16.0.0/12
+                  - 192.168.0.0/16
                 admin_key:
                   - name: admin
                     key: "${param:adminKey}"

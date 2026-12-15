@@ -1746,6 +1746,15 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("last_error");
 
+                    b.Property<DateTimeOffset?>("LastErrorAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_error_at");
+
+                    b.Property<string>("LastErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("last_error_code");
+
                     b.Property<DateTimeOffset?>("LastSeenAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_seen_at");
@@ -1769,6 +1778,10 @@ namespace Cardo.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("previous_certificate_serial");
+
+                    b.Property<DateTimeOffset?>("ReenrollRequiredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reenroll_required_at");
 
                     b.Property<DateTimeOffset?>("RevokedAt")
                         .HasColumnType("timestamp with time zone")
@@ -1810,7 +1823,7 @@ namespace Cardo.Data.Migrations
 
                     b.ToTable("gateway_agents", "gateway", t =>
                         {
-                            t.HasCheckConstraint("ck_gateway_agents_status", "status IN ('active', 'revoked')");
+                            t.HasCheckConstraint("ck_gateway_agents_status", "status IN ('pending', 'active', 'draining', 'revoked')");
                         });
                 });
 
@@ -1887,6 +1900,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("installation_id");
 
+                    b.Property<Guid?>("InstanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instance_id");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -1917,6 +1934,9 @@ namespace Cardo.Data.Migrations
 
                     b.HasIndex("InstallationId")
                         .HasDatabaseName("ix_agent_commands_installation_id");
+
+                    b.HasIndex("InstanceId")
+                        .HasDatabaseName("ix_agent_commands_instance_id");
 
                     b.HasIndex("AgentId", "Status")
                         .HasDatabaseName("ix_agent_commands_agent_id_status");
@@ -1956,6 +1976,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
 
+                    b.Property<Guid?>("InstanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instance_id");
+
                     b.Property<string>("TokenHash")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -1974,6 +1998,9 @@ namespace Cardo.Data.Migrations
 
                     b.HasIndex("ExpiresAt")
                         .HasDatabaseName("ix_agent_enrollment_tokens_expires_at");
+
+                    b.HasIndex("InstanceId")
+                        .HasDatabaseName("ix_agent_enrollment_tokens_instance_id");
 
                     b.HasIndex("TokenHash")
                         .IsUnique()
@@ -2915,6 +2942,11 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("runtime_resource_ref");
 
+                    b.Property<string>("RuntimeValidationError")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("runtime_validation_error");
+
                     b.Property<int?>("StreamPortRangeEnd")
                         .HasColumnType("integer")
                         .HasColumnName("stream_port_range_end");
@@ -3253,11 +3285,21 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("requested_by");
 
+                    b.Property<string>("SkippedTargets")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("skipped_targets");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("status");
+
+                    b.Property<string>("TargetInstanceIds")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("target_instance_ids");
 
                     b.Property<Guid?>("VersionId")
                         .HasColumnType("uuid")
@@ -3331,6 +3373,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("installation_id");
 
+                    b.Property<Guid?>("InstanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instance_id");
+
                     b.Property<string>("Stage")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -3352,6 +3398,9 @@ namespace Cardo.Data.Migrations
 
                     b.HasIndex("AgentId")
                         .HasDatabaseName("ix_plugin_installation_steps_agent_id");
+
+                    b.HasIndex("InstanceId")
+                        .HasDatabaseName("ix_plugin_installation_steps_instance_id");
 
                     b.HasIndex("InstallationId", "CreatedAt")
                         .HasDatabaseName("ix_plugin_installation_steps_installation_id_created_at");
@@ -6007,11 +6056,19 @@ namespace Cardo.Data.Migrations
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_agent_commands_gateway_plugin_installations_installation_id");
 
+                    b.HasOne("Cardo.Data.Entities.GatewayInstance", "Instance")
+                        .WithMany()
+                        .HasForeignKey("InstanceId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_agent_commands_gateway_instances_instance_id");
+
                     b.Navigation("Agent");
 
                     b.Navigation("Deployment");
 
                     b.Navigation("Installation");
+
+                    b.Navigation("Instance");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.GatewayAgentEnrollmentToken", b =>
@@ -6022,6 +6079,12 @@ namespace Cardo.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_agent_enrollment_tokens_gateway_deployments_deployment_id");
+
+                    b.HasOne("Cardo.Data.Entities.GatewayInstance", null)
+                        .WithMany()
+                        .HasForeignKey("InstanceId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_agent_enrollment_tokens_gateway_instances_instance_id");
 
                     b.Navigation("Deployment");
                 });
@@ -6266,6 +6329,12 @@ namespace Cardo.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_plugin_installation_steps_plugin_installations_installation");
+
+                    b.HasOne("Cardo.Data.Entities.GatewayInstance", null)
+                        .WithMany()
+                        .HasForeignKey("InstanceId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_plugin_installation_steps_gateway_instances_instance_id");
 
                     b.Navigation("Agent");
 

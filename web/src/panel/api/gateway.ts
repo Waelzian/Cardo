@@ -14,6 +14,7 @@ import type {
   GatewayConsumer,
   GatewayConsumerGroup,
   GatewayInstance,
+  GatewayInstanceEnrollmentCommand,
   GatewayInstanceInput,
   GatewayInstanceList,
   GatewayRoute,
@@ -259,6 +260,11 @@ export const instancesApi = {
     }),
   remove: (instanceId: string) =>
     request<void>(`/api/gateway/instances/${instanceId}`, { method: "DELETE" }),
+  enrollmentCommand: (instanceId: string) =>
+    request<GatewayInstanceEnrollmentCommand>(
+      `/api/gateway/instances/${instanceId}/enrollment-command`,
+      { method: "POST" },
+    ),
 };
 
 export const deploymentsApi = {
@@ -874,12 +880,17 @@ export const gatewayAgentsApi = {
       `/api/gateway/deployments/${deploymentId}/agents`,
     ),
   get: (id: string) => request<GatewayAgentInfo>(`/api/gateway/agents/${id}`),
+  drain: (id: string) =>
+    request<void>(`/api/gateway/agents/${id}/drain`, { method: "POST" }),
   revoke: (id: string) =>
     request<void>(`/api/gateway/agents/${id}`, { method: "DELETE" }),
-  createEnrollmentToken: (deploymentId: string) =>
+  createEnrollmentToken: (deploymentId: string, instanceId?: string) =>
     request<AgentEnrollmentToken>(
       `/api/gateway/deployments/${deploymentId}/agents/enrollment-tokens`,
-      { method: "POST" },
+      {
+        method: "POST",
+        body: JSON.stringify({ instanceId: instanceId ?? null }),
+      },
     ),
   enrollmentInfo: () =>
     request<{ panelUrl: string; serverCertificateSha256: string; serverCertificatePem: string | null }>(

@@ -14,7 +14,7 @@ namespace Cardo.GatewayControl.Services;
 /// 按来源应用部署写入网关部署与凭据。名称与 Admin URL 冲突时跳过本次写入，
 /// 不接管手工创建的网关；凭据按指纹判断是否需要轮换。
 /// </summary>
-public sealed class GatewayAppRegistryWriter(
+public sealed partial class GatewayAppRegistryWriter(
     CardoDbContext db,
     DeploymentCredentialProtector protector,
     AuditEventWriter audit,
@@ -60,7 +60,7 @@ public sealed class GatewayAppRegistryWriter(
 
     private async Task CreateAsync(
         AppGatewayRuntime runtime,
-        GatewayTarget target,
+        GatewayAppTarget target,
         string name,
         CancellationToken cancellationToken)
     {
@@ -74,6 +74,8 @@ public sealed class GatewayAppRegistryWriter(
             Kind = GatewayKinds.Managed,
             AdminUrl = target.AdminUrl,
             DataPlaneUrl = target.DataPlaneUrl,
+            // 声明 external 的应用预期由网关代理管理；是否真正可操作仍由在线代理与能力清单决定。
+            PluginInstallationsEnabled = target.AgentMode is GatewayAgentModes.External or GatewayAgentModes.Sidecar,
             RegionLabel = target.RegionLabel,
             Longitude = target.Longitude,
             Latitude = target.Latitude,
@@ -132,7 +134,7 @@ public sealed class GatewayAppRegistryWriter(
     private async Task UpdateAsync(
         GatewayDeployment deployment,
         AppGatewayRuntime runtime,
-        GatewayTarget target,
+        GatewayAppTarget target,
         string name,
         CancellationToken cancellationToken)
     {
@@ -246,7 +248,7 @@ public sealed class GatewayAppRegistryWriter(
     /// <summary>按指纹判断 key 是否变化；仅变化时轮换密文并保留上一版指纹。</summary>
     private bool UpdateCredential(
         GatewayDeployment deployment,
-        GatewayTarget target,
+        GatewayAppTarget target,
         DateTimeOffset now)
     {
         var credential = deployment.Credential;
@@ -296,150 +298,5 @@ public sealed class GatewayAppRegistryWriter(
         }
 
         return changed;
-    }
-
-    /// <summary>
-    /// 应用商店网关固定对应一个 default 实例；登记时同步 admin/data 端点。
-    /// 后续指标/Agent 绑定都挂在这个实例上，不再只写部署级 AdminUrl。
-    /// </summary>
-    private async Task<bool> EnsureAppStoreInstanceAsync(
-        GatewayDeployment deployment,
-        GatewayTarget target,
-        DateTimeOffset now,
-        CancellationToken cancellationToken)
-    {
-        var instance = await db.GatewayInstances
-            .Include(x => x.Endpoints)
-            .FirstOrDefaultAsync(
-                x => x.DeploymentId == deployment.Id
-                     && x.DeletedAt == null
-                     && (x.Name == "default" || x.Role == GatewayInstanceRoles.Primary),
-                cancellationToken);
-
-        var changed = false;
-
-        if (instance is null)
-        {
-            instance = new GatewayInstance
-            {
-                Id = Guid.CreateVersion7(),
-                DeploymentId = deployment.Id,
-                Name = "default",
-                Role = GatewayInstanceRoles.Primary,
-                Enabled = true,
-                AgentMode = GatewayAgentModes.None,
-                HostNodeId = deployment.HostNodeId,
-                ObservedPortMappings = "[]",
-                RuntimeLimits = "{}",
-                LastHealthStatus = DeploymentHealthStatuses.Unknown,
-                CreatedAt = now,
-                UpdatedAt = now,
-            };
-
-            db.GatewayInstances.Add(instance);
-            changed = true;
-        }
-        else if (instance.HostNodeId != deployment.HostNodeId)
-        {
-            instance.HostNodeId = deployment.HostNodeId;
-            instance.UpdatedAt = now;
-            changed = true;
-        }
-
-        if (SyncEndpoint(
-                instance,
-                GatewayEndpointRoles.Admin,
-                target.AdminUrl,
-                GatewayEndpointScopes.Internal,
-                now))
-        {
-            changed = true;
-        }
-
-        if (!string.IsNullOrWhiteSpace(target.DataPlaneUrl)
-            && Uri.TryCreate(target.DataPlaneUrl, UriKind.Absolute, out var dataUri))
-        {
-            var dataRole = dataUri.Scheme == Uri.UriSchemeHttps
-                ? GatewayEndpointRoles.Https
-                : GatewayEndpointRoles.Http;
-
-            if (SyncEndpoint(
-                    instance,
-                    dataRole,
-                    target.DataPlaneUrl,
-                    GatewayEndpointScopes.Public,
-                    now))
-            {
-                changed = true;
-            }
-        }
-
-        return changed;
-    }
-
-    private static bool SyncEndpoint(
-        GatewayInstance instance,
-        string role,
-        string? url,
-        string scope,
-        DateTimeOffset now)
-    {
-        if (string.IsNullOrWhiteSpace(url)
-            || !Uri.TryCreate(url, UriKind.Absolute, out var uri)
-            || uri.Scheme is not ("http" or "https"))
-        {
-            return false;
-        }
-
-        var scheme = uri.Scheme.ToLowerInvariant();
-        var path = uri.AbsolutePath is "" or "/" ? string.Empty : uri.AbsolutePath;
-        var isDataEndpoint = role is GatewayEndpointRoles.Http or GatewayEndpointRoles.Https;
-
-        var existing = instance.Endpoints.FirstOrDefault(x =>
-            x.DeletedAt == null
-            && (isDataEndpoint
-                ? x.Role is GatewayEndpointRoles.Http or GatewayEndpointRoles.Https
-                : x.Role == role));
-
-        if (existing is null)
-        {
-            instance.Endpoints.Add(new GatewayEndpoint
-            {
-                Id = Guid.CreateVersion7(),
-                DeploymentId = instance.DeploymentId,
-                InstanceId = instance.Id,
-                Role = role,
-                Scheme = scheme,
-                Host = uri.Host,
-                Port = uri.Port,
-                Path = path,
-                Scope = scope,
-                Source = GatewayEndpointSources.Declared,
-                TlsVerify = true,
-                Enabled = true,
-                CreatedAt = now,
-                UpdatedAt = now,
-            });
-
-            return true;
-        }
-
-        if (existing.Role == role
-            && existing.Scheme == scheme
-            && existing.Host == uri.Host
-            && existing.Port == uri.Port
-            && existing.Path == path)
-        {
-            return false;
-        }
-
-        existing.Role = role;
-        existing.Scheme = scheme;
-        existing.Host = uri.Host;
-        existing.Port = uri.Port;
-        existing.Path = path;
-        existing.Scope = scope;
-        existing.UpdatedAt = now;
-        return true;
     }
 }

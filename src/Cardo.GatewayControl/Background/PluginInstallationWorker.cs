@@ -17,6 +17,7 @@ namespace Cardo.GatewayControl.Background;
 /// </summary>
 public sealed class PluginInstallationWorker(
     IServiceScopeFactory scopeFactory,
+    Services.GatewayAgentSessionHub sessions,
     ILogger<PluginInstallationWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -41,6 +42,8 @@ public sealed class PluginInstallationWorker(
 
                 foreach (var command in expired)
                 {
+                    sessions.TryCancel(command.AgentId, command.Id, "lease_expired");
+
                     if (command.Attempts >= 2)
                     {
                         command.Status = AgentCommandStatuses.TimedOut;

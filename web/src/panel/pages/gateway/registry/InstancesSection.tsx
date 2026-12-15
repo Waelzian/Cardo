@@ -7,6 +7,8 @@ import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
+import type { MessageKey } from "@/shared/i18n/messages";
+import { InstanceEnrollmentCommandDialog } from "./InstanceEnrollmentCommandDialog";
 import { InstanceFormDialog } from "./InstanceFormDialog";
 
 /** 网关详情里的实例列表：健康、角色、Agent 模式与 admin/metrics 端点。 */
@@ -23,6 +25,7 @@ export function InstancesSection({
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<GatewayInstance | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<GatewayInstance | null>(null);
+  const [enrollTarget, setEnrollTarget] = useState<GatewayInstance | null>(null);
 
   const instances = useQuery({
     queryKey: ["gateway-instances", deploymentId],
@@ -88,9 +91,29 @@ export function InstancesSection({
                 </div>
                 <div>
                   <dt>{t("gateway.instances.column.runtime")}</dt>
-                  <dd className="mono">{instance.runtimeResourceRef ?? instance.runtimeProvider ?? "—"}</dd>
+                  <dd className="mono">
+                    {instance.runtimeResourceRef ?? instance.runtimeProvider ?? "—"}
+                    {instance.streamPortRangeStart !== null
+                      ? ` · ${instance.streamPortRangeStart}-${instance.streamPortRangeEnd ?? instance.streamPortRangeStart}`
+                      : ""}
+                  </dd>
                 </div>
               </dl>
+              {instance.runtimeValidationError ? (
+                <p className="f-task-alert" role="alert">
+                  {t(`gateway.instances.validation.${instance.runtimeValidationError}` as MessageKey)}
+                </p>
+              ) : null}
+              {instance.agentMode === "external" && !instance.agentId ? (
+                <div className="instance-row__agent">
+                  <span className="f-field__hint">{t("gateway.instances.agentNotEnrolled")}</span>
+                  {canWrite ? (
+                    <Button size="small" variant="secondary" onClick={() => setEnrollTarget(instance)}>
+                      {t("gateway.instances.enrollmentCommand")}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
               {canWrite ? (
                 <div className="instance-row__actions">
                   <Button size="small" variant="quiet" onClick={() => { setEditing(instance); setFormOpen(true); }}>
@@ -115,6 +138,13 @@ export function InstancesSection({
             setFormOpen(false);
             invalidate();
           }}
+        />
+      ) : null}
+
+      {enrollTarget ? (
+        <InstanceEnrollmentCommandDialog
+          instanceId={enrollTarget.id}
+          onClose={() => setEnrollTarget(null)}
         />
       ) : null}
 

@@ -175,7 +175,7 @@ func (e *Executor) writeFiles(plan *Plan) (map[string][]dockerapi.Mount, error) 
 			result[container.Name] = append(result[container.Name], dockerapi.Mount{
 				BindSource:    hostPath,
 				ContainerPath: file.ContainerPath,
-				ReadOnly:      true,
+				ReadOnly:      !file.Writable,
 			})
 		}
 	}

@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="..\Cardo.AgentProtocol\Cardo.AgentProtocol.csproj" />
     <ProjectReference Include="..\Cardo.Certificates\Cardo.Certificates.csproj" />
     <ProjectReference Include="..\Cardo.Platform\Cardo.Platform.csproj" />
     <ProjectReference Include="..\Cardo.Shared\Cardo.Shared.csproj" />
@@ -11,6 +12,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore" Version="2.71.0" />
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <PackageReference Include="NuGet.Versioning" Version="6.14.0" />
     <PackageReference Include="YamlDotNet" Version="16.3.0" />

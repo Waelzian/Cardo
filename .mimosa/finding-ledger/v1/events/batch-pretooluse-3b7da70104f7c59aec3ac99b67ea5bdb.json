@@ -1,0 +1,72 @@
+{
+  "schemaVersion": "mimosa-finding-ledger-batch/v1",
+  "batchId": "pretooluse-3b7da70104f7c59aec3ac99b67ea5bdb",
+  "runId": null,
+  "runStatus": "completed",
+  "coverage": {
+    "status": "complete",
+    "reasons": []
+  },
+  "source": {
+    "component": "zcode-hook",
+    "operationId": "PreToolUse"
+  },
+  "revision": null,
+  "diffHash": null,
+  "rulesVersion": null,
+  "sessionHash": "082691b7d782892cbca43b2b298760baa2b5f32441b823de5657aa7af60e4b9d",
+  "reportRef": null,
+  "events": [
+    {
+      "eventId": "hook-473117a15815cc2b8956264737360c56",
+      "findingId": "mimosa-e9114af327ccacd6415e5ecf",
+      "type": "finding_blocked",
+      "at": "2026-12-14T13:26:26.760Z",
+      "identity": {
+        "projectRelativeFile": "agent/internal/runtime/containercli/command.go",
+        "ruleId": "security",
+        "codeEvidenceHash": "51b703aaf0075a80a952feaab82c8804b3b8ce8b186613c83633373fd9b317e0",
+        "confidence": "stable"
+      },
+      "scope": "direct",
+      "line": 17,
+      "endLine": 17,
+      "reasonCode": "deny",
+      "reportedToAgent": true,
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "evidenceHash": "51b703aaf0075a80a952feaab82c8804b3b8ce8b186613c83633373fd9b317e0"
+      },
+      "sequence": 0
+    },
+    {
+      "eventId": "hook-7aa23b4a5b9080cafde6bd81c4265adb",
+      "findingId": "mimosa-111fc5b9a0919a776fdfcc3f",
+      "type": "finding_blocked",
+      "at": "2026-12-14T13:26:26.760Z",
+      "identity": {
+        "projectRelativeFile": "agent/internal/runtime/containercli/command.go",
+        "ruleId": "security",
+        "codeEvidenceHash": "969577d504b7edb32f47b079dfffb4a672af8ee1c32003c2fe26cc7a23c23993",
+        "confidence": "stable"
+      },
+      "scope": "direct",
+      "line": 18,
+      "endLine": 18,
+      "reasonCode": "deny",
+      "reportedToAgent": true,
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "evidenceHash": "969577d504b7edb32f47b079dfffb4a672af8ee1c32003c2fe26cc7a23c23993"
+      },
+      "sequence": 1
+    }
+  ],
+  "observedFindingIds": [],
+  "verifiedFiles": [],
+  "recordedAt": "2026-12-14T13:26:26.991Z"
+}

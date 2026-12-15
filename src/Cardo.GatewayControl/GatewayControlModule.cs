@@ -68,10 +68,14 @@ public static class GatewayControlModule
         services.AddScoped<PluginPackVersionService>();
         services.AddScoped<PluginSigningKeyService>();
         services.AddScoped<GatewayAgentCertificateService>();
+        services.AddSingleton<GatewayAgentSessionHub>();
         services.AddScoped<GatewayAgentService>();
+        services.AddScoped<Grpc.GatewayAgentGrpcEndpoint>();
         services.AddScoped<PluginInstallationService>();
+        services.AddScoped<PluginInstallationTargetPlanner>();
         services.AddScoped<PluginBundleService>();
         services.AddScoped<StreamProfileService>();
+        services.AddScoped<StreamProfileTargetPlanner>();
         services.AddHostedService<Background.PluginInstallationWorker>();
         services.AddScoped<PluginPackReferenceService>();
         services.AddScoped<PluginOverrideService>();

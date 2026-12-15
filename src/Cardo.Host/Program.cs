@@ -107,6 +107,7 @@ builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(optio
 });
 
 builder.Services.AddGrpc();
+builder.Services.AddScoped<Cardo.Host.AgentProtocol.AgentControlGrpcRouter>();
 builder.Services.AddCardoRateLimiting();
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"])
@@ -150,6 +151,10 @@ builder.Services.AddAuthorization(options =>
 
     options.AddPolicy(CardoDefaults.ServerAgentPolicy, policy => policy
         .AddAuthenticationSchemes(CardoDefaults.ServerAgentScheme)
+        .RequireAuthenticatedUser());
+
+    options.AddPolicy(CardoDefaults.ControlAgentPolicy, policy => policy
+        .AddAuthenticationSchemes(CardoDefaults.AgentScheme, CardoDefaults.ServerAgentScheme)
         .RequireAuthenticatedUser());
 
     foreach (var permission in CardoPermissions.All)
@@ -266,7 +271,7 @@ app.MapGatewayControlEndpoints();
 app.MapServerControlEndpoints();
 app.MapAppEndpoints();
 app.MapObservabilityEndpoints();
-app.MapGrpcService<AgentControlGrpcService>();
+app.MapGrpcService<Cardo.Host.AgentProtocol.AgentControlGrpcRouter>();
 
 // 未匹配的 API 路径返回 JSON 404，避免后续前端静态文件把 /api 请求渲染成页面。
 app.Map("/api/{**rest}", () => Results.Json(

@@ -143,7 +143,11 @@ public sealed class AppGatewayDeploymentSource(
                     gateway.ViewerKeyParameter,
                     gateway.RegionLabelParameter,
                     gateway.LongitudeParameter,
-                    gateway.LatitudeParameter),
+                    gateway.LatitudeParameter,
+                    gateway.MetricsPort,
+                    gateway.Runtime?.Kind ?? "container.docker",
+                    gateway.Runtime?.ResourceName ?? "apisix",
+                    gateway.Agent?.Mode ?? "none"),
                 (portsByDeployment.GetValueOrDefault(deployment.Id) ?? [])
                     .Select(x => new AppGatewayPort(
                         x.ContainerName,

@@ -581,9 +581,11 @@ func (x *TelemetryAck) GetServerTimeUnix() int64 {
 }
 
 type RenewCertificateRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ServerId      string                 `protobuf:"bytes,1,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
-	CsrPem        string                 `protobuf:"bytes,2,opt,name=csr_pem,json=csrPem,proto3" json:"csr_pem,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	ServerId string                 `protobuf:"bytes,1,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
+	CsrPem   string                 `protobuf:"bytes,2,opt,name=csr_pem,json=csrPem,proto3" json:"csr_pem,omitempty"`
+	// 网关代理续期时填写自身 agent_id；服务器代理继续使用 server_id。
+	AgentId       string `protobuf:"bytes,3,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -628,6 +630,13 @@ func (x *RenewCertificateRequest) GetServerId() string {
 func (x *RenewCertificateRequest) GetCsrPem() string {
 	if x != nil {
 		return x.CsrPem
+	}
+	return ""
+}
+
+func (x *RenewCertificateRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
 	}
 	return ""
 }
@@ -720,6 +729,11 @@ type AgentMessage struct {
 	//	*AgentMessage_CronSaveResult
 	//	*AgentMessage_CronDeleteResult
 	//	*AgentMessage_ContainerOpsResult
+	//	*AgentMessage_GatewayCommandAccepted
+	//	*AgentMessage_GatewayCommandProgress
+	//	*AgentMessage_GatewayCommandResult
+	//	*AgentMessage_GatewayHeartbeat
+	//	*AgentMessage_GatewayEvents
 	Payload       isAgentMessage_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -974,6 +988,51 @@ func (x *AgentMessage) GetContainerOpsResult() *ContainerOpsResult {
 	return nil
 }
 
+func (x *AgentMessage) GetGatewayCommandAccepted() *GatewayCommandAccepted {
+	if x != nil {
+		if x, ok := x.Payload.(*AgentMessage_GatewayCommandAccepted); ok {
+			return x.GatewayCommandAccepted
+		}
+	}
+	return nil
+}
+
+func (x *AgentMessage) GetGatewayCommandProgress() *GatewayCommandProgress {
+	if x != nil {
+		if x, ok := x.Payload.(*AgentMessage_GatewayCommandProgress); ok {
+			return x.GatewayCommandProgress
+		}
+	}
+	return nil
+}
+
+func (x *AgentMessage) GetGatewayCommandResult() *GatewayCommandResult {
+	if x != nil {
+		if x, ok := x.Payload.(*AgentMessage_GatewayCommandResult); ok {
+			return x.GatewayCommandResult
+		}
+	}
+	return nil
+}
+
+func (x *AgentMessage) GetGatewayHeartbeat() *GatewayHeartbeat {
+	if x != nil {
+		if x, ok := x.Payload.(*AgentMessage_GatewayHeartbeat); ok {
+			return x.GatewayHeartbeat
+		}
+	}
+	return nil
+}
+
+func (x *AgentMessage) GetGatewayEvents() *GatewayEventBatch {
+	if x != nil {
+		if x, ok := x.Payload.(*AgentMessage_GatewayEvents); ok {
+			return x.GatewayEvents
+		}
+	}
+	return nil
+}
+
 type isAgentMessage_Payload interface {
 	isAgentMessage_Payload()
 }
@@ -1066,6 +1125,26 @@ type AgentMessage_ContainerOpsResult struct {
 	ContainerOpsResult *ContainerOpsResult `protobuf:"bytes,31,opt,name=container_ops_result,json=containerOpsResult,proto3,oneof"`
 }
 
+type AgentMessage_GatewayCommandAccepted struct {
+	GatewayCommandAccepted *GatewayCommandAccepted `protobuf:"bytes,32,opt,name=gateway_command_accepted,json=gatewayCommandAccepted,proto3,oneof"`
+}
+
+type AgentMessage_GatewayCommandProgress struct {
+	GatewayCommandProgress *GatewayCommandProgress `protobuf:"bytes,33,opt,name=gateway_command_progress,json=gatewayCommandProgress,proto3,oneof"`
+}
+
+type AgentMessage_GatewayCommandResult struct {
+	GatewayCommandResult *GatewayCommandResult `protobuf:"bytes,34,opt,name=gateway_command_result,json=gatewayCommandResult,proto3,oneof"`
+}
+
+type AgentMessage_GatewayHeartbeat struct {
+	GatewayHeartbeat *GatewayHeartbeat `protobuf:"bytes,35,opt,name=gateway_heartbeat,json=gatewayHeartbeat,proto3,oneof"`
+}
+
+type AgentMessage_GatewayEvents struct {
+	GatewayEvents *GatewayEventBatch `protobuf:"bytes,36,opt,name=gateway_events,json=gatewayEvents,proto3,oneof"`
+}
+
 func (*AgentMessage_Hello) isAgentMessage_Payload() {}
 
 func (*AgentMessage_Inventory) isAgentMessage_Payload() {}
@@ -1110,6 +1189,16 @@ func (*AgentMessage_CronDeleteResult) isAgentMessage_Payload() {}
 
 func (*AgentMessage_ContainerOpsResult) isAgentMessage_Payload() {}
 
+func (*AgentMessage_GatewayCommandAccepted) isAgentMessage_Payload() {}
+
+func (*AgentMessage_GatewayCommandProgress) isAgentMessage_Payload() {}
+
+func (*AgentMessage_GatewayCommandResult) isAgentMessage_Payload() {}
+
+func (*AgentMessage_GatewayHeartbeat) isAgentMessage_Payload() {}
+
+func (*AgentMessage_GatewayEvents) isAgentMessage_Payload() {}
+
 type ServerMessage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Payload:
@@ -1140,6 +1229,9 @@ type ServerMessage struct {
 	//	*ServerMessage_CronDeleteRequest
 	//	*ServerMessage_OpenLogStream
 	//	*ServerMessage_ContainerOpsRequest
+	//	*ServerMessage_GatewayCommand
+	//	*ServerMessage_GatewayCommandCancel
+	//	*ServerMessage_GatewayHeartbeatAck
 	Payload       isServerMessage_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1416,6 +1508,33 @@ func (x *ServerMessage) GetContainerOpsRequest() *ContainerOpsRequest {
 	return nil
 }
 
+func (x *ServerMessage) GetGatewayCommand() *GatewayCommand {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_GatewayCommand); ok {
+			return x.GatewayCommand
+		}
+	}
+	return nil
+}
+
+func (x *ServerMessage) GetGatewayCommandCancel() *GatewayCommandCancel {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_GatewayCommandCancel); ok {
+			return x.GatewayCommandCancel
+		}
+	}
+	return nil
+}
+
+func (x *ServerMessage) GetGatewayHeartbeatAck() *GatewayHeartbeatAck {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_GatewayHeartbeatAck); ok {
+			return x.GatewayHeartbeatAck
+		}
+	}
+	return nil
+}
+
 type isServerMessage_Payload interface {
 	isServerMessage_Payload()
 }
@@ -1524,6 +1643,18 @@ type ServerMessage_ContainerOpsRequest struct {
 	ContainerOpsRequest *ContainerOpsRequest `protobuf:"bytes,26,opt,name=container_ops_request,json=containerOpsRequest,proto3,oneof"`
 }
 
+type ServerMessage_GatewayCommand struct {
+	GatewayCommand *GatewayCommand `protobuf:"bytes,27,opt,name=gateway_command,json=gatewayCommand,proto3,oneof"`
+}
+
+type ServerMessage_GatewayCommandCancel struct {
+	GatewayCommandCancel *GatewayCommandCancel `protobuf:"bytes,28,opt,name=gateway_command_cancel,json=gatewayCommandCancel,proto3,oneof"`
+}
+
+type ServerMessage_GatewayHeartbeatAck struct {
+	GatewayHeartbeatAck *GatewayHeartbeatAck `protobuf:"bytes,29,opt,name=gateway_heartbeat_ack,json=gatewayHeartbeatAck,proto3,oneof"`
+}
+
 func (*ServerMessage_Ack) isServerMessage_Payload() {}
 
 func (*ServerMessage_RefreshInventory) isServerMessage_Payload() {}
@@ -1575,6 +1706,12 @@ func (*ServerMessage_CronDeleteRequest) isServerMessage_Payload() {}
 func (*ServerMessage_OpenLogStream) isServerMessage_Payload() {}
 
 func (*ServerMessage_ContainerOpsRequest) isServerMessage_Payload() {}
+
+func (*ServerMessage_GatewayCommand) isServerMessage_Payload() {}
+
+func (*ServerMessage_GatewayCommandCancel) isServerMessage_Payload() {}
+
+func (*ServerMessage_GatewayHeartbeatAck) isServerMessage_Payload() {}
 
 // 面板要求代理立即下线（服务器删除或证书吊销）；代理应停止会话与遥测并退出。
 type SessionTerminate struct {
@@ -1629,8 +1766,18 @@ type SessionHello struct {
 	Capabilities    []string               `protobuf:"bytes,4,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
 	ProtocolVersion int32                  `protobuf:"varint,5,opt,name=protocol_version,json=protocolVersion,proto3" json:"protocol_version,omitempty"`
 	SentAtUnix      int64                  `protobuf:"varint,6,opt,name=sent_at_unix,json=sentAtUnix,proto3" json:"sent_at_unix,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// 代理角色：server / gateway；服务端按 roles 与证书身份校验。
+	Roles []string `protobuf:"bytes,7,rep,name=roles,proto3" json:"roles,omitempty"`
+	// 网关代理身份；服务器代理继续使用外层 server_id。
+	AgentId string `protobuf:"bytes,8,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	// 网关代理运行时能力清单 JSON。
+	RuntimeManifest string `protobuf:"bytes,9,opt,name=runtime_manifest,json=runtimeManifest,proto3" json:"runtime_manifest,omitempty"`
+	// 握手随机数，用于会话日志关联。
+	Nonce string `protobuf:"bytes,10,opt,name=nonce,proto3" json:"nonce,omitempty"`
+	// 代理当前配置修订号，用于判断是否需要重新应用配置。
+	ConfigRevision int64 `protobuf:"varint,11,opt,name=config_revision,json=configRevision,proto3" json:"config_revision,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *SessionHello) Reset() {
@@ -1705,6 +1852,41 @@ func (x *SessionHello) GetSentAtUnix() int64 {
 	return 0
 }
 
+func (x *SessionHello) GetRoles() []string {
+	if x != nil {
+		return x.Roles
+	}
+	return nil
+}
+
+func (x *SessionHello) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *SessionHello) GetRuntimeManifest() string {
+	if x != nil {
+		return x.RuntimeManifest
+	}
+	return ""
+}
+
+func (x *SessionHello) GetNonce() string {
+	if x != nil {
+		return x.Nonce
+	}
+	return ""
+}
+
+func (x *SessionHello) GetConfigRevision() int64 {
+	if x != nil {
+		return x.ConfigRevision
+	}
+	return 0
+}
+
 type SessionAck struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	ServerTimeUnix  int64                  `protobuf:"varint,1,opt,name=server_time_unix,json=serverTimeUnix,proto3" json:"server_time_unix,omitempty"`
@@ -1713,9 +1895,16 @@ type SessionAck struct {
 	TerminalEnabled bool                   `protobuf:"varint,5,opt,name=terminal_enabled,json=terminalEnabled,proto3" json:"terminal_enabled,omitempty"`
 	ConfigVersion   uint64                 `protobuf:"varint,6,opt,name=config_version,json=configVersion,proto3" json:"config_version,omitempty"`
 	// ECDSA P-256 公钥（SPKI DER 的 base64），代理据此校验自更新清单。
-	UpdatePublicKey string `protobuf:"bytes,7,opt,name=update_public_key,json=updatePublicKey,proto3" json:"update_public_key,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	UpdatePublicKey       string   `protobuf:"bytes,7,opt,name=update_public_key,json=updatePublicKey,proto3" json:"update_public_key,omitempty"`
+	SessionId             string   `protobuf:"bytes,8,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	ProtocolVersion       int32    `protobuf:"varint,9,opt,name=protocol_version,json=protocolVersion,proto3" json:"protocol_version,omitempty"`
+	HeartbeatSeconds      int32    `protobuf:"varint,10,opt,name=heartbeat_seconds,json=heartbeatSeconds,proto3" json:"heartbeat_seconds,omitempty"`
+	DesiredConfigRevision int64    `protobuf:"varint,11,opt,name=desired_config_revision,json=desiredConfigRevision,proto3" json:"desired_config_revision,omitempty"`
+	Features              []string `protobuf:"bytes,12,rep,name=features,proto3" json:"features,omitempty"`
+	// 网关代理状态：active / draining 等。
+	AgentStatus   string `protobuf:"bytes,13,opt,name=agent_status,json=agentStatus,proto3" json:"agent_status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SessionAck) Reset() {
@@ -1786,6 +1975,48 @@ func (x *SessionAck) GetConfigVersion() uint64 {
 func (x *SessionAck) GetUpdatePublicKey() string {
 	if x != nil {
 		return x.UpdatePublicKey
+	}
+	return ""
+}
+
+func (x *SessionAck) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *SessionAck) GetProtocolVersion() int32 {
+	if x != nil {
+		return x.ProtocolVersion
+	}
+	return 0
+}
+
+func (x *SessionAck) GetHeartbeatSeconds() int32 {
+	if x != nil {
+		return x.HeartbeatSeconds
+	}
+	return 0
+}
+
+func (x *SessionAck) GetDesiredConfigRevision() int64 {
+	if x != nil {
+		return x.DesiredConfigRevision
+	}
+	return 0
+}
+
+func (x *SessionAck) GetFeatures() []string {
+	if x != nil {
+		return x.Features
+	}
+	return nil
+}
+
+func (x *SessionAck) GetAgentStatus() string {
+	if x != nil {
+		return x.AgentStatus
 	}
 	return ""
 }
@@ -6001,6 +6232,646 @@ func (x *ContainerOpsResult) GetResultJson() string {
 	return ""
 }
 
+type GatewayCommand struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	CommandId      string                 `protobuf:"bytes,1,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
+	Kind           string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	PayloadJson    string                 `protobuf:"bytes,3,opt,name=payload_json,json=payloadJson,proto3" json:"payload_json,omitempty"`
+	DeadlineUnixMs int64                  `protobuf:"varint,4,opt,name=deadline_unix_ms,json=deadlineUnixMs,proto3" json:"deadline_unix_ms,omitempty"`
+	// 由服务端命令 ID 承担，代理据此做本地幂等缓存。
+	IdempotencyKey string `protobuf:"bytes,5,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GatewayCommand) Reset() {
+	*x = GatewayCommand{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[67]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GatewayCommand) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GatewayCommand) ProtoMessage() {}
+
+func (x *GatewayCommand) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[67]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GatewayCommand.ProtoReflect.Descriptor instead.
+func (*GatewayCommand) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{67}
+}
+
+func (x *GatewayCommand) GetCommandId() string {
+	if x != nil {
+		return x.CommandId
+	}
+	return ""
+}
+
+func (x *GatewayCommand) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *GatewayCommand) GetPayloadJson() string {
+	if x != nil {
+		return x.PayloadJson
+	}
+	return ""
+}
+
+func (x *GatewayCommand) GetDeadlineUnixMs() int64 {
+	if x != nil {
+		return x.DeadlineUnixMs
+	}
+	return 0
+}
+
+func (x *GatewayCommand) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+type GatewayCommandAccepted struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	CommandId      string                 `protobuf:"bytes,1,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
+	IdempotencyKey string                 `protobuf:"bytes,2,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GatewayCommandAccepted) Reset() {
+	*x = GatewayCommandAccepted{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[68]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GatewayCommandAccepted) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GatewayCommandAccepted) ProtoMessage() {}
+
+func (x *GatewayCommandAccepted) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[68]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GatewayCommandAccepted.ProtoReflect.Descriptor instead.
+func (*GatewayCommandAccepted) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{68}
+}
+
+func (x *GatewayCommandAccepted) GetCommandId() string {
+	if x != nil {
+		return x.CommandId
+	}
+	return ""
+}
+
+func (x *GatewayCommandAccepted) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+type GatewayCommandProgress struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CommandId     string                 `protobuf:"bytes,1,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
+	Stage         string                 `protobuf:"bytes,2,opt,name=stage,proto3" json:"stage,omitempty"`
+	Status        string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
+	Detail        string                 `protobuf:"bytes,4,opt,name=detail,proto3" json:"detail,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GatewayCommandProgress) Reset() {
+	*x = GatewayCommandProgress{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[69]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GatewayCommandProgress) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GatewayCommandProgress) ProtoMessage() {}
+
+func (x *GatewayCommandProgress) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[69]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GatewayCommandProgress.ProtoReflect.Descriptor instead.
+func (*GatewayCommandProgress) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{69}
+}
+
+func (x *GatewayCommandProgress) GetCommandId() string {
+	if x != nil {
+		return x.CommandId
+	}
+	return ""
+}
+
+func (x *GatewayCommandProgress) GetStage() string {
+	if x != nil {
+		return x.Stage
+	}
+	return ""
+}
+
+func (x *GatewayCommandProgress) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *GatewayCommandProgress) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+type GatewayCommandResult struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	CommandId      string                 `protobuf:"bytes,1,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
+	IdempotencyKey string                 `protobuf:"bytes,2,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	// succeeded / failed / canceled
+	Status            string `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
+	ResultJson        string `protobuf:"bytes,4,opt,name=result_json,json=resultJson,proto3" json:"result_json,omitempty"`
+	Error             string `protobuf:"bytes,5,opt,name=error,proto3" json:"error,omitempty"`
+	ErrorCode         string `protobuf:"bytes,6,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
+	CompletedAtUnixMs int64  `protobuf:"varint,7,opt,name=completed_at_unix_ms,json=completedAtUnixMs,proto3" json:"completed_at_unix_ms,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *GatewayCommandResult) Reset() {
+	*x = GatewayCommandResult{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[70]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GatewayCommandResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GatewayCommandResult) ProtoMessage() {}
+
+func (x *GatewayCommandResult) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[70]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GatewayCommandResult.ProtoReflect.Descriptor instead.
+func (*GatewayCommandResult) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{70}
+}
+
+func (x *GatewayCommandResult) GetCommandId() string {
+	if x != nil {
+		return x.CommandId
+	}
+	return ""
+}
+
+func (x *GatewayCommandResult) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+func (x *GatewayCommandResult) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *GatewayCommandResult) GetResultJson() string {
+	if x != nil {
+		return x.ResultJson
+	}
+	return ""
+}
+
+func (x *GatewayCommandResult) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *GatewayCommandResult) GetErrorCode() string {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return ""
+}
+
+func (x *GatewayCommandResult) GetCompletedAtUnixMs() int64 {
+	if x != nil {
+		return x.CompletedAtUnixMs
+	}
+	return 0
+}
+
+type GatewayCommandCancel struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CommandId     string                 `protobuf:"bytes,1,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GatewayCommandCancel) Reset() {
+	*x = GatewayCommandCancel{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[71]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GatewayCommandCancel) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GatewayCommandCancel) ProtoMessage() {}
+
+func (x *GatewayCommandCancel) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[71]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GatewayCommandCancel.ProtoReflect.Descriptor instead.
+func (*GatewayCommandCancel) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{71}
+}
+
+func (x *GatewayCommandCancel) GetCommandId() string {
+	if x != nil {
+		return x.CommandId
+	}
+	return ""
+}
+
+func (x *GatewayCommandCancel) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+// 网关代理心跳与观测；runtime_manifest 包含能力清单 v2。
+type GatewayHeartbeat struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	SentAtUnix       int64                  `protobuf:"varint,1,opt,name=sent_at_unix,json=sentAtUnix,proto3" json:"sent_at_unix,omitempty"`
+	ConfigHash       string                 `protobuf:"bytes,2,opt,name=config_hash,json=configHash,proto3" json:"config_hash,omitempty"`
+	RuntimeManifest  string                 `protobuf:"bytes,3,opt,name=runtime_manifest,json=runtimeManifest,proto3" json:"runtime_manifest,omitempty"`
+	LastErrorCode    string                 `protobuf:"bytes,4,opt,name=last_error_code,json=lastErrorCode,proto3" json:"last_error_code,omitempty"`
+	LastErrorMessage string                 `protobuf:"bytes,5,opt,name=last_error_message,json=lastErrorMessage,proto3" json:"last_error_message,omitempty"`
+	LastErrorAtUnix  int64                  `protobuf:"varint,6,opt,name=last_error_at_unix,json=lastErrorAtUnix,proto3" json:"last_error_at_unix,omitempty"`
+	ConfigRevision   int64                  `protobuf:"varint,7,opt,name=config_revision,json=configRevision,proto3" json:"config_revision,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *GatewayHeartbeat) Reset() {
+	*x = GatewayHeartbeat{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[72]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GatewayHeartbeat) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GatewayHeartbeat) ProtoMessage() {}
+
+func (x *GatewayHeartbeat) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[72]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GatewayHeartbeat.ProtoReflect.Descriptor instead.
+func (*GatewayHeartbeat) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{72}
+}
+
+func (x *GatewayHeartbeat) GetSentAtUnix() int64 {
+	if x != nil {
+		return x.SentAtUnix
+	}
+	return 0
+}
+
+func (x *GatewayHeartbeat) GetConfigHash() string {
+	if x != nil {
+		return x.ConfigHash
+	}
+	return ""
+}
+
+func (x *GatewayHeartbeat) GetRuntimeManifest() string {
+	if x != nil {
+		return x.RuntimeManifest
+	}
+	return ""
+}
+
+func (x *GatewayHeartbeat) GetLastErrorCode() string {
+	if x != nil {
+		return x.LastErrorCode
+	}
+	return ""
+}
+
+func (x *GatewayHeartbeat) GetLastErrorMessage() string {
+	if x != nil {
+		return x.LastErrorMessage
+	}
+	return ""
+}
+
+func (x *GatewayHeartbeat) GetLastErrorAtUnix() int64 {
+	if x != nil {
+		return x.LastErrorAtUnix
+	}
+	return 0
+}
+
+func (x *GatewayHeartbeat) GetConfigRevision() int64 {
+	if x != nil {
+		return x.ConfigRevision
+	}
+	return 0
+}
+
+type GatewayHeartbeatAck struct {
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	ServerTimeUnix        int64                  `protobuf:"varint,1,opt,name=server_time_unix,json=serverTimeUnix,proto3" json:"server_time_unix,omitempty"`
+	PendingCommands       int32                  `protobuf:"varint,2,opt,name=pending_commands,json=pendingCommands,proto3" json:"pending_commands,omitempty"`
+	DesiredConfigRevision int64                  `protobuf:"varint,3,opt,name=desired_config_revision,json=desiredConfigRevision,proto3" json:"desired_config_revision,omitempty"`
+	Draining              bool                   `protobuf:"varint,4,opt,name=draining,proto3" json:"draining,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *GatewayHeartbeatAck) Reset() {
+	*x = GatewayHeartbeatAck{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[73]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GatewayHeartbeatAck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GatewayHeartbeatAck) ProtoMessage() {}
+
+func (x *GatewayHeartbeatAck) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[73]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GatewayHeartbeatAck.ProtoReflect.Descriptor instead.
+func (*GatewayHeartbeatAck) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{73}
+}
+
+func (x *GatewayHeartbeatAck) GetServerTimeUnix() int64 {
+	if x != nil {
+		return x.ServerTimeUnix
+	}
+	return 0
+}
+
+func (x *GatewayHeartbeatAck) GetPendingCommands() int32 {
+	if x != nil {
+		return x.PendingCommands
+	}
+	return 0
+}
+
+func (x *GatewayHeartbeatAck) GetDesiredConfigRevision() int64 {
+	if x != nil {
+		return x.DesiredConfigRevision
+	}
+	return 0
+}
+
+func (x *GatewayHeartbeatAck) GetDraining() bool {
+	if x != nil {
+		return x.Draining
+	}
+	return false
+}
+
+type GatewayEvent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EventId       string                 `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	Code          string                 `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
+	Message       string                 `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
+	AtUnix        int64                  `protobuf:"varint,4,opt,name=at_unix,json=atUnix,proto3" json:"at_unix,omitempty"`
+	DetailsJson   string                 `protobuf:"bytes,5,opt,name=details_json,json=detailsJson,proto3" json:"details_json,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GatewayEvent) Reset() {
+	*x = GatewayEvent{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[74]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GatewayEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GatewayEvent) ProtoMessage() {}
+
+func (x *GatewayEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[74]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GatewayEvent.ProtoReflect.Descriptor instead.
+func (*GatewayEvent) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{74}
+}
+
+func (x *GatewayEvent) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
+}
+
+func (x *GatewayEvent) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *GatewayEvent) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *GatewayEvent) GetAtUnix() int64 {
+	if x != nil {
+		return x.AtUnix
+	}
+	return 0
+}
+
+func (x *GatewayEvent) GetDetailsJson() string {
+	if x != nil {
+		return x.DetailsJson
+	}
+	return ""
+}
+
+type GatewayEventBatch struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Events []*GatewayEvent        `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
+	// true 表示断线重连后的历史摘要补发。
+	Replay        bool   `protobuf:"varint,2,opt,name=replay,proto3" json:"replay,omitempty"`
+	Summary       string `protobuf:"bytes,3,opt,name=summary,proto3" json:"summary,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GatewayEventBatch) Reset() {
+	*x = GatewayEventBatch{}
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[75]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GatewayEventBatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GatewayEventBatch) ProtoMessage() {}
+
+func (x *GatewayEventBatch) ProtoReflect() protoreflect.Message {
+	mi := &file_cardo_agent_v1_agent_proto_msgTypes[75]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GatewayEventBatch.ProtoReflect.Descriptor instead.
+func (*GatewayEventBatch) Descriptor() ([]byte, []int) {
+	return file_cardo_agent_v1_agent_proto_rawDescGZIP(), []int{75}
+}
+
+func (x *GatewayEventBatch) GetEvents() []*GatewayEvent {
+	if x != nil {
+		return x.Events
+	}
+	return nil
+}
+
+func (x *GatewayEventBatch) GetReplay() bool {
+	if x != nil {
+		return x.Replay
+	}
+	return false
+}
+
+func (x *GatewayEventBatch) GetSummary() string {
+	if x != nil {
+		return x.Summary
+	}
+	return ""
+}
+
 var File_cardo_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_cardo_agent_v1_agent_proto_rawDesc = "" +
@@ -6059,14 +6930,15 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"used_bytes\x18\x04 \x01(\x03R\tusedBytes\"8\n" +
 	"\fTelemetryAck\x12(\n" +
-	"\x10server_time_unix\x18\x01 \x01(\x03R\x0eserverTimeUnix\"O\n" +
+	"\x10server_time_unix\x18\x01 \x01(\x03R\x0eserverTimeUnix\"j\n" +
 	"\x17RenewCertificateRequest\x12\x1b\n" +
 	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12\x17\n" +
-	"\acsr_pem\x18\x02 \x01(\tR\x06csrPem\"\x82\x01\n" +
+	"\acsr_pem\x18\x02 \x01(\tR\x06csrPem\x12\x19\n" +
+	"\bagent_id\x18\x03 \x01(\tR\aagentId\"\x82\x01\n" +
 	"\x18RenewCertificateResponse\x12'\n" +
 	"\x0fcertificate_pem\x18\x01 \x01(\tR\x0ecertificatePem\x12\x15\n" +
 	"\x06ca_pem\x18\x02 \x01(\tR\x05caPem\x12&\n" +
-	"\x0fexpires_at_unix\x18\x03 \x01(\x03R\rexpiresAtUnix\"\xbf\r\n" +
+	"\x0fexpires_at_unix\x18\x03 \x01(\x03R\rexpiresAtUnix\"\x82\x11\n" +
 	"\fAgentMessage\x12\x1b\n" +
 	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12 \n" +
 	"\fsent_at_unix\x18\x02 \x01(\x03R\n" +
@@ -6095,8 +6967,13 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\x10cron_list_result\x18\x1c \x01(\v2\x1e.cardo.agent.v1.CronListResultH\x00R\x0ecronListResult\x12J\n" +
 	"\x10cron_save_result\x18\x1d \x01(\v2\x1e.cardo.agent.v1.CronSaveResultH\x00R\x0ecronSaveResult\x12P\n" +
 	"\x12cron_delete_result\x18\x1e \x01(\v2 .cardo.agent.v1.CronDeleteResultH\x00R\x10cronDeleteResult\x12V\n" +
-	"\x14container_ops_result\x18\x1f \x01(\v2\".cardo.agent.v1.ContainerOpsResultH\x00R\x12containerOpsResultB\t\n" +
-	"\apayload\"\x96\x10\n" +
+	"\x14container_ops_result\x18\x1f \x01(\v2\".cardo.agent.v1.ContainerOpsResultH\x00R\x12containerOpsResult\x12b\n" +
+	"\x18gateway_command_accepted\x18  \x01(\v2&.cardo.agent.v1.GatewayCommandAcceptedH\x00R\x16gatewayCommandAccepted\x12b\n" +
+	"\x18gateway_command_progress\x18! \x01(\v2&.cardo.agent.v1.GatewayCommandProgressH\x00R\x16gatewayCommandProgress\x12\\\n" +
+	"\x16gateway_command_result\x18\" \x01(\v2$.cardo.agent.v1.GatewayCommandResultH\x00R\x14gatewayCommandResult\x12O\n" +
+	"\x11gateway_heartbeat\x18# \x01(\v2 .cardo.agent.v1.GatewayHeartbeatH\x00R\x10gatewayHeartbeat\x12J\n" +
+	"\x0egateway_events\x18$ \x01(\v2!.cardo.agent.v1.GatewayEventBatchH\x00R\rgatewayEventsB\t\n" +
+	"\apayload\"\x9a\x12\n" +
 	"\rServerMessage\x12.\n" +
 	"\x03ack\x18\x01 \x01(\v2\x1a.cardo.agent.v1.SessionAckH\x00R\x03ack\x12O\n" +
 	"\x11refresh_inventory\x18\x02 \x01(\v2 .cardo.agent.v1.RefreshInventoryH\x00R\x10refreshInventory\x12I\n" +
@@ -6124,10 +7001,13 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\x11cron_save_request\x18\x17 \x01(\v2\x1f.cardo.agent.v1.CronSaveRequestH\x00R\x0fcronSaveRequest\x12S\n" +
 	"\x13cron_delete_request\x18\x18 \x01(\v2!.cardo.agent.v1.CronDeleteRequestH\x00R\x11cronDeleteRequest\x12G\n" +
 	"\x0fopen_log_stream\x18\x19 \x01(\v2\x1d.cardo.agent.v1.OpenLogStreamH\x00R\ropenLogStream\x12Y\n" +
-	"\x15container_ops_request\x18\x1a \x01(\v2#.cardo.agent.v1.ContainerOpsRequestH\x00R\x13containerOpsRequestB\t\n" +
+	"\x15container_ops_request\x18\x1a \x01(\v2#.cardo.agent.v1.ContainerOpsRequestH\x00R\x13containerOpsRequest\x12I\n" +
+	"\x0fgateway_command\x18\x1b \x01(\v2\x1e.cardo.agent.v1.GatewayCommandH\x00R\x0egatewayCommand\x12\\\n" +
+	"\x16gateway_command_cancel\x18\x1c \x01(\v2$.cardo.agent.v1.GatewayCommandCancelH\x00R\x14gatewayCommandCancel\x12Y\n" +
+	"\x15gateway_heartbeat_ack\x18\x1d \x01(\v2#.cardo.agent.v1.GatewayHeartbeatAckH\x00R\x13gatewayHeartbeatAckB\t\n" +
 	"\apayload\"*\n" +
 	"\x10SessionTerminate\x12\x16\n" +
-	"\x06reason\x18\x01 \x01(\tR\x06reason\"\xc8\x01\n" +
+	"\x06reason\x18\x01 \x01(\tR\x06reason\"\xe3\x02\n" +
 	"\fSessionHello\x12#\n" +
 	"\ragent_version\x18\x01 \x01(\tR\fagentVersion\x12\x0e\n" +
 	"\x02os\x18\x02 \x01(\tR\x02os\x12\x12\n" +
@@ -6135,7 +7015,13 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\fcapabilities\x18\x04 \x03(\tR\fcapabilities\x12)\n" +
 	"\x10protocol_version\x18\x05 \x01(\x05R\x0fprotocolVersion\x12 \n" +
 	"\fsent_at_unix\x18\x06 \x01(\x03R\n" +
-	"sentAtUnix\"\x8b\x02\n" +
+	"sentAtUnix\x12\x14\n" +
+	"\x05roles\x18\a \x03(\tR\x05roles\x12\x19\n" +
+	"\bagent_id\x18\b \x01(\tR\aagentId\x12)\n" +
+	"\x10runtime_manifest\x18\t \x01(\tR\x0fruntimeManifest\x12\x14\n" +
+	"\x05nonce\x18\n" +
+	" \x01(\tR\x05nonce\x12'\n" +
+	"\x0fconfig_revision\x18\v \x01(\x03R\x0econfigRevision\"\xf9\x03\n" +
 	"\n" +
 	"SessionAck\x12(\n" +
 	"\x10server_time_unix\x18\x01 \x01(\x03R\x0eserverTimeUnix\x12\x1b\n" +
@@ -6143,7 +7029,15 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\rfiles_enabled\x18\x04 \x01(\bR\ffilesEnabled\x12)\n" +
 	"\x10terminal_enabled\x18\x05 \x01(\bR\x0fterminalEnabled\x12%\n" +
 	"\x0econfig_version\x18\x06 \x01(\x04R\rconfigVersion\x12*\n" +
-	"\x11update_public_key\x18\a \x01(\tR\x0fupdatePublicKeyJ\x04\b\x03\x10\x04R\rallowed_roots\"\xa9\x01\n" +
+	"\x11update_public_key\x18\a \x01(\tR\x0fupdatePublicKey\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\b \x01(\tR\tsessionId\x12)\n" +
+	"\x10protocol_version\x18\t \x01(\x05R\x0fprotocolVersion\x12+\n" +
+	"\x11heartbeat_seconds\x18\n" +
+	" \x01(\x05R\x10heartbeatSeconds\x126\n" +
+	"\x17desired_config_revision\x18\v \x01(\x03R\x15desiredConfigRevision\x12\x1a\n" +
+	"\bfeatures\x18\f \x03(\tR\bfeatures\x12!\n" +
+	"\fagent_status\x18\r \x01(\tR\vagentStatusJ\x04\b\x03\x10\x04R\rallowed_roots\"\xa9\x01\n" +
 	"\x13SessionConfigUpdate\x12\x1b\n" +
 	"\tread_only\x18\x01 \x01(\bR\breadOnly\x12#\n" +
 	"\rfiles_enabled\x18\x02 \x01(\bR\ffilesEnabled\x12)\n" +
@@ -6562,7 +7456,64 @@ const file_cardo_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"error_code\x18\x04 \x01(\tR\terrorCode\x12\x1f\n" +
 	"\vresult_json\x18\x05 \x01(\tR\n" +
-	"resultJson2\xdb\x02\n" +
+	"resultJson\"\xb9\x01\n" +
+	"\x0eGatewayCommand\x12\x1d\n" +
+	"\n" +
+	"command_id\x18\x01 \x01(\tR\tcommandId\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12!\n" +
+	"\fpayload_json\x18\x03 \x01(\tR\vpayloadJson\x12(\n" +
+	"\x10deadline_unix_ms\x18\x04 \x01(\x03R\x0edeadlineUnixMs\x12'\n" +
+	"\x0fidempotency_key\x18\x05 \x01(\tR\x0eidempotencyKey\"`\n" +
+	"\x16GatewayCommandAccepted\x12\x1d\n" +
+	"\n" +
+	"command_id\x18\x01 \x01(\tR\tcommandId\x12'\n" +
+	"\x0fidempotency_key\x18\x02 \x01(\tR\x0eidempotencyKey\"}\n" +
+	"\x16GatewayCommandProgress\x12\x1d\n" +
+	"\n" +
+	"command_id\x18\x01 \x01(\tR\tcommandId\x12\x14\n" +
+	"\x05stage\x18\x02 \x01(\tR\x05stage\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\x12\x16\n" +
+	"\x06detail\x18\x04 \x01(\tR\x06detail\"\xfd\x01\n" +
+	"\x14GatewayCommandResult\x12\x1d\n" +
+	"\n" +
+	"command_id\x18\x01 \x01(\tR\tcommandId\x12'\n" +
+	"\x0fidempotency_key\x18\x02 \x01(\tR\x0eidempotencyKey\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\x12\x1f\n" +
+	"\vresult_json\x18\x04 \x01(\tR\n" +
+	"resultJson\x12\x14\n" +
+	"\x05error\x18\x05 \x01(\tR\x05error\x12\x1d\n" +
+	"\n" +
+	"error_code\x18\x06 \x01(\tR\terrorCode\x12/\n" +
+	"\x14completed_at_unix_ms\x18\a \x01(\x03R\x11completedAtUnixMs\"M\n" +
+	"\x14GatewayCommandCancel\x12\x1d\n" +
+	"\n" +
+	"command_id\x18\x01 \x01(\tR\tcommandId\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xac\x02\n" +
+	"\x10GatewayHeartbeat\x12 \n" +
+	"\fsent_at_unix\x18\x01 \x01(\x03R\n" +
+	"sentAtUnix\x12\x1f\n" +
+	"\vconfig_hash\x18\x02 \x01(\tR\n" +
+	"configHash\x12)\n" +
+	"\x10runtime_manifest\x18\x03 \x01(\tR\x0fruntimeManifest\x12&\n" +
+	"\x0flast_error_code\x18\x04 \x01(\tR\rlastErrorCode\x12,\n" +
+	"\x12last_error_message\x18\x05 \x01(\tR\x10lastErrorMessage\x12+\n" +
+	"\x12last_error_at_unix\x18\x06 \x01(\x03R\x0flastErrorAtUnix\x12'\n" +
+	"\x0fconfig_revision\x18\a \x01(\x03R\x0econfigRevision\"\xbe\x01\n" +
+	"\x13GatewayHeartbeatAck\x12(\n" +
+	"\x10server_time_unix\x18\x01 \x01(\x03R\x0eserverTimeUnix\x12)\n" +
+	"\x10pending_commands\x18\x02 \x01(\x05R\x0fpendingCommands\x126\n" +
+	"\x17desired_config_revision\x18\x03 \x01(\x03R\x15desiredConfigRevision\x12\x1a\n" +
+	"\bdraining\x18\x04 \x01(\bR\bdraining\"\x93\x01\n" +
+	"\fGatewayEvent\x12\x19\n" +
+	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x12\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\x12\x18\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\x12\x17\n" +
+	"\aat_unix\x18\x04 \x01(\x03R\x06atUnix\x12!\n" +
+	"\fdetails_json\x18\x05 \x01(\tR\vdetailsJson\"{\n" +
+	"\x11GatewayEventBatch\x124\n" +
+	"\x06events\x18\x01 \x03(\v2\x1c.cardo.agent.v1.GatewayEventR\x06events\x12\x16\n" +
+	"\x06replay\x18\x02 \x01(\bR\x06replay\x12\x18\n" +
+	"\asummary\x18\x03 \x01(\tR\asummary2\xdb\x02\n" +
 	"\fAgentControl\x12O\n" +
 	"\x0fReportTelemetry\x12\x1e.cardo.agent.v1.TelemetryBatch\x1a\x1c.cardo.agent.v1.TelemetryAck\x12e\n" +
 	"\x10RenewCertificate\x12'.cardo.agent.v1.RenewCertificateRequest\x1a(.cardo.agent.v1.RenewCertificateResponse\x12J\n" +
@@ -6582,7 +7533,7 @@ func file_cardo_agent_v1_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_cardo_agent_v1_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_cardo_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 69)
+var file_cardo_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 78)
 var file_cardo_agent_v1_agent_proto_goTypes = []any{
 	(BulkFrame_Kind)(0),              // 0: cardo.agent.v1.BulkFrame.Kind
 	(*TelemetryBatch)(nil),           // 1: cardo.agent.v1.TelemetryBatch
@@ -6652,13 +7603,22 @@ var file_cardo_agent_v1_agent_proto_goTypes = []any{
 	(*CronDeleteResult)(nil),         // 65: cardo.agent.v1.CronDeleteResult
 	(*ContainerOpsRequest)(nil),      // 66: cardo.agent.v1.ContainerOpsRequest
 	(*ContainerOpsResult)(nil),       // 67: cardo.agent.v1.ContainerOpsResult
-	nil,                              // 68: cardo.agent.v1.TelemetrySample.NetworksEntry
-	nil,                              // 69: cardo.agent.v1.ContainerInfo.LabelsEntry
+	(*GatewayCommand)(nil),           // 68: cardo.agent.v1.GatewayCommand
+	(*GatewayCommandAccepted)(nil),   // 69: cardo.agent.v1.GatewayCommandAccepted
+	(*GatewayCommandProgress)(nil),   // 70: cardo.agent.v1.GatewayCommandProgress
+	(*GatewayCommandResult)(nil),     // 71: cardo.agent.v1.GatewayCommandResult
+	(*GatewayCommandCancel)(nil),     // 72: cardo.agent.v1.GatewayCommandCancel
+	(*GatewayHeartbeat)(nil),         // 73: cardo.agent.v1.GatewayHeartbeat
+	(*GatewayHeartbeatAck)(nil),      // 74: cardo.agent.v1.GatewayHeartbeatAck
+	(*GatewayEvent)(nil),             // 75: cardo.agent.v1.GatewayEvent
+	(*GatewayEventBatch)(nil),        // 76: cardo.agent.v1.GatewayEventBatch
+	nil,                              // 77: cardo.agent.v1.TelemetrySample.NetworksEntry
+	nil,                              // 78: cardo.agent.v1.ContainerInfo.LabelsEntry
 }
 var file_cardo_agent_v1_agent_proto_depIdxs = []int32{
 	2,  // 0: cardo.agent.v1.TelemetryBatch.samples:type_name -> cardo.agent.v1.TelemetrySample
 	4,  // 1: cardo.agent.v1.TelemetrySample.disks:type_name -> cardo.agent.v1.DiskUsage
-	68, // 2: cardo.agent.v1.TelemetrySample.networks:type_name -> cardo.agent.v1.TelemetrySample.NetworksEntry
+	77, // 2: cardo.agent.v1.TelemetrySample.networks:type_name -> cardo.agent.v1.TelemetrySample.NetworksEntry
 	11, // 3: cardo.agent.v1.AgentMessage.hello:type_name -> cardo.agent.v1.SessionHello
 	21, // 4: cardo.agent.v1.AgentMessage.inventory:type_name -> cardo.agent.v1.InventorySnapshot
 	23, // 5: cardo.agent.v1.AgentMessage.command_result:type_name -> cardo.agent.v1.CommandResult
@@ -6681,59 +7641,68 @@ var file_cardo_agent_v1_agent_proto_depIdxs = []int32{
 	63, // 22: cardo.agent.v1.AgentMessage.cron_save_result:type_name -> cardo.agent.v1.CronSaveResult
 	65, // 23: cardo.agent.v1.AgentMessage.cron_delete_result:type_name -> cardo.agent.v1.CronDeleteResult
 	67, // 24: cardo.agent.v1.AgentMessage.container_ops_result:type_name -> cardo.agent.v1.ContainerOpsResult
-	12, // 25: cardo.agent.v1.ServerMessage.ack:type_name -> cardo.agent.v1.SessionAck
-	17, // 26: cardo.agent.v1.ServerMessage.refresh_inventory:type_name -> cardo.agent.v1.RefreshInventory
-	22, // 27: cardo.agent.v1.ServerMessage.execute_command:type_name -> cardo.agent.v1.ExecuteCommand
-	24, // 28: cardo.agent.v1.ServerMessage.fetch_container_logs:type_name -> cardo.agent.v1.FetchContainerLogs
-	26, // 29: cardo.agent.v1.ServerMessage.terminal_open:type_name -> cardo.agent.v1.TerminalOpen
-	27, // 30: cardo.agent.v1.ServerMessage.terminal_input:type_name -> cardo.agent.v1.TerminalInput
-	28, // 31: cardo.agent.v1.ServerMessage.terminal_resize:type_name -> cardo.agent.v1.TerminalResize
-	29, // 32: cardo.agent.v1.ServerMessage.terminal_close:type_name -> cardo.agent.v1.TerminalClose
-	34, // 33: cardo.agent.v1.ServerMessage.file_list_request:type_name -> cardo.agent.v1.FileListRequest
-	36, // 34: cardo.agent.v1.ServerMessage.file_download_request:type_name -> cardo.agent.v1.FileDownloadRequest
-	38, // 35: cardo.agent.v1.ServerMessage.file_upload_chunk:type_name -> cardo.agent.v1.FileUploadChunk
-	39, // 36: cardo.agent.v1.ServerMessage.file_op_request:type_name -> cardo.agent.v1.FileOpRequest
-	10, // 37: cardo.agent.v1.ServerMessage.session_terminate:type_name -> cardo.agent.v1.SessionTerminate
-	13, // 38: cardo.agent.v1.ServerMessage.session_config_update:type_name -> cardo.agent.v1.SessionConfigUpdate
-	15, // 39: cardo.agent.v1.ServerMessage.cancel_request:type_name -> cardo.agent.v1.CancelRequest
-	41, // 40: cardo.agent.v1.ServerMessage.file_read_request:type_name -> cardo.agent.v1.FileReadRequest
-	42, // 41: cardo.agent.v1.ServerMessage.agent_update:type_name -> cardo.agent.v1.AgentUpdate
-	46, // 42: cardo.agent.v1.ServerMessage.apply_app_plan:type_name -> cardo.agent.v1.ApplyAppPlan
-	50, // 43: cardo.agent.v1.ServerMessage.inspect_app_deployment:type_name -> cardo.agent.v1.InspectAppDeployment
-	52, // 44: cardo.agent.v1.ServerMessage.process_list_request:type_name -> cardo.agent.v1.ProcessListRequest
-	56, // 45: cardo.agent.v1.ServerMessage.service_detail_request:type_name -> cardo.agent.v1.ServiceDetailRequest
-	60, // 46: cardo.agent.v1.ServerMessage.cron_list_request:type_name -> cardo.agent.v1.CronListRequest
-	62, // 47: cardo.agent.v1.ServerMessage.cron_save_request:type_name -> cardo.agent.v1.CronSaveRequest
-	64, // 48: cardo.agent.v1.ServerMessage.cron_delete_request:type_name -> cardo.agent.v1.CronDeleteRequest
-	58, // 49: cardo.agent.v1.ServerMessage.open_log_stream:type_name -> cardo.agent.v1.OpenLogStream
-	66, // 50: cardo.agent.v1.ServerMessage.container_ops_request:type_name -> cardo.agent.v1.ContainerOpsRequest
-	69, // 51: cardo.agent.v1.ContainerInfo.labels:type_name -> cardo.agent.v1.ContainerInfo.LabelsEntry
-	20, // 52: cardo.agent.v1.ContainerInfo.ports:type_name -> cardo.agent.v1.ContainerPortInfo
-	18, // 53: cardo.agent.v1.InventorySnapshot.services:type_name -> cardo.agent.v1.ServiceInfo
-	19, // 54: cardo.agent.v1.InventorySnapshot.containers:type_name -> cardo.agent.v1.ContainerInfo
-	33, // 55: cardo.agent.v1.FileListResult.entries:type_name -> cardo.agent.v1.FileEntry
-	0,  // 56: cardo.agent.v1.BulkFrame.kind:type_name -> cardo.agent.v1.BulkFrame.Kind
-	48, // 57: cardo.agent.v1.AppPlanResult.containers:type_name -> cardo.agent.v1.AppContainerState
-	49, // 58: cardo.agent.v1.AppPlanResult.steps:type_name -> cardo.agent.v1.AppStepResult
-	48, // 59: cardo.agent.v1.AppInspectionResult.containers:type_name -> cardo.agent.v1.AppContainerState
-	53, // 60: cardo.agent.v1.ProcessListResult.processes:type_name -> cardo.agent.v1.ProcessInfo
-	54, // 61: cardo.agent.v1.ProcessListResult.ports:type_name -> cardo.agent.v1.ListenPortInfo
-	59, // 62: cardo.agent.v1.CronListResult.entries:type_name -> cardo.agent.v1.CronEntry
-	59, // 63: cardo.agent.v1.CronSaveResult.entry:type_name -> cardo.agent.v1.CronEntry
-	3,  // 64: cardo.agent.v1.TelemetrySample.NetworksEntry.value:type_name -> cardo.agent.v1.NetworkCounters
-	1,  // 65: cardo.agent.v1.AgentControl.ReportTelemetry:input_type -> cardo.agent.v1.TelemetryBatch
-	6,  // 66: cardo.agent.v1.AgentControl.RenewCertificate:input_type -> cardo.agent.v1.RenewCertificateRequest
-	8,  // 67: cardo.agent.v1.AgentControl.Session:input_type -> cardo.agent.v1.AgentMessage
-	45, // 68: cardo.agent.v1.AgentControl.BulkSession:input_type -> cardo.agent.v1.BulkFrame
-	5,  // 69: cardo.agent.v1.AgentControl.ReportTelemetry:output_type -> cardo.agent.v1.TelemetryAck
-	7,  // 70: cardo.agent.v1.AgentControl.RenewCertificate:output_type -> cardo.agent.v1.RenewCertificateResponse
-	9,  // 71: cardo.agent.v1.AgentControl.Session:output_type -> cardo.agent.v1.ServerMessage
-	45, // 72: cardo.agent.v1.AgentControl.BulkSession:output_type -> cardo.agent.v1.BulkFrame
-	69, // [69:73] is the sub-list for method output_type
-	65, // [65:69] is the sub-list for method input_type
-	65, // [65:65] is the sub-list for extension type_name
-	65, // [65:65] is the sub-list for extension extendee
-	0,  // [0:65] is the sub-list for field type_name
+	69, // 25: cardo.agent.v1.AgentMessage.gateway_command_accepted:type_name -> cardo.agent.v1.GatewayCommandAccepted
+	70, // 26: cardo.agent.v1.AgentMessage.gateway_command_progress:type_name -> cardo.agent.v1.GatewayCommandProgress
+	71, // 27: cardo.agent.v1.AgentMessage.gateway_command_result:type_name -> cardo.agent.v1.GatewayCommandResult
+	73, // 28: cardo.agent.v1.AgentMessage.gateway_heartbeat:type_name -> cardo.agent.v1.GatewayHeartbeat
+	76, // 29: cardo.agent.v1.AgentMessage.gateway_events:type_name -> cardo.agent.v1.GatewayEventBatch
+	12, // 30: cardo.agent.v1.ServerMessage.ack:type_name -> cardo.agent.v1.SessionAck
+	17, // 31: cardo.agent.v1.ServerMessage.refresh_inventory:type_name -> cardo.agent.v1.RefreshInventory
+	22, // 32: cardo.agent.v1.ServerMessage.execute_command:type_name -> cardo.agent.v1.ExecuteCommand
+	24, // 33: cardo.agent.v1.ServerMessage.fetch_container_logs:type_name -> cardo.agent.v1.FetchContainerLogs
+	26, // 34: cardo.agent.v1.ServerMessage.terminal_open:type_name -> cardo.agent.v1.TerminalOpen
+	27, // 35: cardo.agent.v1.ServerMessage.terminal_input:type_name -> cardo.agent.v1.TerminalInput
+	28, // 36: cardo.agent.v1.ServerMessage.terminal_resize:type_name -> cardo.agent.v1.TerminalResize
+	29, // 37: cardo.agent.v1.ServerMessage.terminal_close:type_name -> cardo.agent.v1.TerminalClose
+	34, // 38: cardo.agent.v1.ServerMessage.file_list_request:type_name -> cardo.agent.v1.FileListRequest
+	36, // 39: cardo.agent.v1.ServerMessage.file_download_request:type_name -> cardo.agent.v1.FileDownloadRequest
+	38, // 40: cardo.agent.v1.ServerMessage.file_upload_chunk:type_name -> cardo.agent.v1.FileUploadChunk
+	39, // 41: cardo.agent.v1.ServerMessage.file_op_request:type_name -> cardo.agent.v1.FileOpRequest
+	10, // 42: cardo.agent.v1.ServerMessage.session_terminate:type_name -> cardo.agent.v1.SessionTerminate
+	13, // 43: cardo.agent.v1.ServerMessage.session_config_update:type_name -> cardo.agent.v1.SessionConfigUpdate
+	15, // 44: cardo.agent.v1.ServerMessage.cancel_request:type_name -> cardo.agent.v1.CancelRequest
+	41, // 45: cardo.agent.v1.ServerMessage.file_read_request:type_name -> cardo.agent.v1.FileReadRequest
+	42, // 46: cardo.agent.v1.ServerMessage.agent_update:type_name -> cardo.agent.v1.AgentUpdate
+	46, // 47: cardo.agent.v1.ServerMessage.apply_app_plan:type_name -> cardo.agent.v1.ApplyAppPlan
+	50, // 48: cardo.agent.v1.ServerMessage.inspect_app_deployment:type_name -> cardo.agent.v1.InspectAppDeployment
+	52, // 49: cardo.agent.v1.ServerMessage.process_list_request:type_name -> cardo.agent.v1.ProcessListRequest
+	56, // 50: cardo.agent.v1.ServerMessage.service_detail_request:type_name -> cardo.agent.v1.ServiceDetailRequest
+	60, // 51: cardo.agent.v1.ServerMessage.cron_list_request:type_name -> cardo.agent.v1.CronListRequest
+	62, // 52: cardo.agent.v1.ServerMessage.cron_save_request:type_name -> cardo.agent.v1.CronSaveRequest
+	64, // 53: cardo.agent.v1.ServerMessage.cron_delete_request:type_name -> cardo.agent.v1.CronDeleteRequest
+	58, // 54: cardo.agent.v1.ServerMessage.open_log_stream:type_name -> cardo.agent.v1.OpenLogStream
+	66, // 55: cardo.agent.v1.ServerMessage.container_ops_request:type_name -> cardo.agent.v1.ContainerOpsRequest
+	68, // 56: cardo.agent.v1.ServerMessage.gateway_command:type_name -> cardo.agent.v1.GatewayCommand
+	72, // 57: cardo.agent.v1.ServerMessage.gateway_command_cancel:type_name -> cardo.agent.v1.GatewayCommandCancel
+	74, // 58: cardo.agent.v1.ServerMessage.gateway_heartbeat_ack:type_name -> cardo.agent.v1.GatewayHeartbeatAck
+	78, // 59: cardo.agent.v1.ContainerInfo.labels:type_name -> cardo.agent.v1.ContainerInfo.LabelsEntry
+	20, // 60: cardo.agent.v1.ContainerInfo.ports:type_name -> cardo.agent.v1.ContainerPortInfo
+	18, // 61: cardo.agent.v1.InventorySnapshot.services:type_name -> cardo.agent.v1.ServiceInfo
+	19, // 62: cardo.agent.v1.InventorySnapshot.containers:type_name -> cardo.agent.v1.ContainerInfo
+	33, // 63: cardo.agent.v1.FileListResult.entries:type_name -> cardo.agent.v1.FileEntry
+	0,  // 64: cardo.agent.v1.BulkFrame.kind:type_name -> cardo.agent.v1.BulkFrame.Kind
+	48, // 65: cardo.agent.v1.AppPlanResult.containers:type_name -> cardo.agent.v1.AppContainerState
+	49, // 66: cardo.agent.v1.AppPlanResult.steps:type_name -> cardo.agent.v1.AppStepResult
+	48, // 67: cardo.agent.v1.AppInspectionResult.containers:type_name -> cardo.agent.v1.AppContainerState
+	53, // 68: cardo.agent.v1.ProcessListResult.processes:type_name -> cardo.agent.v1.ProcessInfo
+	54, // 69: cardo.agent.v1.ProcessListResult.ports:type_name -> cardo.agent.v1.ListenPortInfo
+	59, // 70: cardo.agent.v1.CronListResult.entries:type_name -> cardo.agent.v1.CronEntry
+	59, // 71: cardo.agent.v1.CronSaveResult.entry:type_name -> cardo.agent.v1.CronEntry
+	75, // 72: cardo.agent.v1.GatewayEventBatch.events:type_name -> cardo.agent.v1.GatewayEvent
+	3,  // 73: cardo.agent.v1.TelemetrySample.NetworksEntry.value:type_name -> cardo.agent.v1.NetworkCounters
+	1,  // 74: cardo.agent.v1.AgentControl.ReportTelemetry:input_type -> cardo.agent.v1.TelemetryBatch
+	6,  // 75: cardo.agent.v1.AgentControl.RenewCertificate:input_type -> cardo.agent.v1.RenewCertificateRequest
+	8,  // 76: cardo.agent.v1.AgentControl.Session:input_type -> cardo.agent.v1.AgentMessage
+	45, // 77: cardo.agent.v1.AgentControl.BulkSession:input_type -> cardo.agent.v1.BulkFrame
+	5,  // 78: cardo.agent.v1.AgentControl.ReportTelemetry:output_type -> cardo.agent.v1.TelemetryAck
+	7,  // 79: cardo.agent.v1.AgentControl.RenewCertificate:output_type -> cardo.agent.v1.RenewCertificateResponse
+	9,  // 80: cardo.agent.v1.AgentControl.Session:output_type -> cardo.agent.v1.ServerMessage
+	45, // 81: cardo.agent.v1.AgentControl.BulkSession:output_type -> cardo.agent.v1.BulkFrame
+	78, // [78:82] is the sub-list for method output_type
+	74, // [74:78] is the sub-list for method input_type
+	74, // [74:74] is the sub-list for extension type_name
+	74, // [74:74] is the sub-list for extension extendee
+	0,  // [0:74] is the sub-list for field type_name
 }
 
 func init() { file_cardo_agent_v1_agent_proto_init() }
@@ -6764,6 +7733,11 @@ func file_cardo_agent_v1_agent_proto_init() {
 		(*AgentMessage_CronSaveResult)(nil),
 		(*AgentMessage_CronDeleteResult)(nil),
 		(*AgentMessage_ContainerOpsResult)(nil),
+		(*AgentMessage_GatewayCommandAccepted)(nil),
+		(*AgentMessage_GatewayCommandProgress)(nil),
+		(*AgentMessage_GatewayCommandResult)(nil),
+		(*AgentMessage_GatewayHeartbeat)(nil),
+		(*AgentMessage_GatewayEvents)(nil),
 	}
 	file_cardo_agent_v1_agent_proto_msgTypes[8].OneofWrappers = []any{
 		(*ServerMessage_Ack)(nil),
@@ -6792,6 +7766,9 @@ func file_cardo_agent_v1_agent_proto_init() {
 		(*ServerMessage_CronDeleteRequest)(nil),
 		(*ServerMessage_OpenLogStream)(nil),
 		(*ServerMessage_ContainerOpsRequest)(nil),
+		(*ServerMessage_GatewayCommand)(nil),
+		(*ServerMessage_GatewayCommandCancel)(nil),
+		(*ServerMessage_GatewayHeartbeatAck)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -6799,7 +7776,7 @@ func file_cardo_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cardo_agent_v1_agent_proto_rawDesc), len(file_cardo_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   69,
+			NumMessages:   78,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

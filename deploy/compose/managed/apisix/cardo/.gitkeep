@@ -1,0 +1,2 @@
+# 该目录由 gateway-managed 剖面以可写方式挂载到 /usr/local/apisix/cardo。
+# 代理安装的插件运行时会写入 apisix/plugins 与 apisix/stream/plugins 子目录。

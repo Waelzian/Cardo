@@ -15,6 +15,20 @@ public static class AgentProtocolEndpoints
     {
         var group = app.MapGroup("/agent/v1");
 
+        // HTTP v1 保留一个发布周期，旧代理升级期间返回弃用提示。
+        group.AddEndpointFilter(async (invocationContext, next) =>
+        {
+            var response = invocationContext.HttpContext.Response;
+            response.OnStarting(() =>
+            {
+                response.Headers["Deprecation"] = "true";
+                response.Headers["X-Cardo-Protocol-Successor"] =
+                    "cardo.agent.v1.AgentControl/Session; protocolVersion=3";
+                return Task.CompletedTask;
+            });
+            return await next(invocationContext);
+        });
+
         group.MapPost("/enroll", EnrollAsync).AllowAnonymous();
         group.MapPost("/heartbeat", HeartbeatAsync).RequireAuthorization(CardoDefaults.AgentPolicy);
         group.MapPost("/commands/claim", ClaimAsync).RequireAuthorization(CardoDefaults.AgentPolicy);

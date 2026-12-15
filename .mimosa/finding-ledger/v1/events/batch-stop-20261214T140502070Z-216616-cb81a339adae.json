@@ -1,0 +1,238 @@
+{
+  "schemaVersion": "mimosa-finding-ledger-batch/v1",
+  "batchId": "stop-20261214T140502070Z-216616-cb81a339adae",
+  "runId": "20261214T140502070Z-216616-cb81a339adae",
+  "runStatus": "inconclusive",
+  "coverage": {
+    "status": "partial",
+    "reasons": [
+      {
+        "code": "candidate_limit_exceeded",
+        "stage": "candidate-select",
+        "target": "src/Cardo.GatewayControl/Services/GatewayAgentService.cs",
+        "detail": "28 changed reviewable file(s) were not scanned because the limit is 20",
+        "affectsCompletion": true
+      },
+      {
+        "code": "project_check_failed",
+        "stage": "candidate-select",
+        "target": "src/Cardo.GatewayControl/Services/GatewayAgentService.cs",
+        "detail": "candidate_limit_exceeded: 28 changed reviewable file(s) were not scanned because the limit is 20",
+        "affectsCompletion": true
+      }
+    ]
+  },
+  "source": {
+    "component": "zcode-hook",
+    "operationId": "Stop"
+  },
+  "revision": "1de79c0972aab67d28e79fb005859c509886734a",
+  "diffHash": "620168e048bbaad22b2a1909334a0c718918e5afb7f2fa6f4348e69f9088c776",
+  "rulesVersion": "unavailable",
+  "sessionHash": "082691b7d782892cbca43b2b298760baa2b5f32441b823de5657aa7af60e4b9d",
+  "reportRef": ".mimosa/reports/task-review-sess_e9a540f0-b2ee-425f-93c4-f6765e3f4f3d-20261214T140502070Z-216616-cb81a339adae.json",
+  "events": [
+    {
+      "eventId": "hook-473117a15815cc2b8956264737360c56",
+      "findingId": "mimosa-e9114af327ccacd6415e5ecf",
+      "type": "finding_blocked",
+      "at": "2026-12-14T13:26:26.760Z",
+      "identity": {
+        "projectRelativeFile": "agent/internal/runtime/containercli/command.go",
+        "ruleId": "security",
+        "codeEvidenceHash": "51b703aaf0075a80a952feaab82c8804b3b8ce8b186613c83633373fd9b317e0",
+        "confidence": "stable"
+      },
+      "scope": "direct",
+      "line": 17,
+      "endLine": 17,
+      "reasonCode": "deny",
+      "reportedToAgent": true,
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "evidenceHash": "51b703aaf0075a80a952feaab82c8804b3b8ce8b186613c83633373fd9b317e0"
+      },
+      "sequence": 0
+    },
+    {
+      "eventId": "hook-7aa23b4a5b9080cafde6bd81c4265adb",
+      "findingId": "mimosa-111fc5b9a0919a776fdfcc3f",
+      "type": "finding_blocked",
+      "at": "2026-12-14T13:26:26.760Z",
+      "identity": {
+        "projectRelativeFile": "agent/internal/runtime/containercli/command.go",
+        "ruleId": "security",
+        "codeEvidenceHash": "969577d504b7edb32f47b079dfffb4a672af8ee1c32003c2fe26cc7a23c23993",
+        "confidence": "stable"
+      },
+      "scope": "direct",
+      "line": 18,
+      "endLine": 18,
+      "reasonCode": "deny",
+      "reportedToAgent": true,
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "evidenceHash": "969577d504b7edb32f47b079dfffb4a672af8ee1c32003c2fe26cc7a23c23993"
+      },
+      "sequence": 1
+    },
+    {
+      "eventId": "hook-f5cd2b25456762497240ea80a035c773",
+      "findingId": "mimosa-e9114af327ccacd6415e5ecf",
+      "type": "static_fix_verified",
+      "at": "2026-12-14T13:26:39.378Z",
+      "identity": {
+        "projectRelativeFile": "agent/internal/runtime/containercli/command.go",
+        "ruleId": "security",
+        "codeEvidenceHash": "51b703aaf0075a80a952feaab82c8804b3b8ce8b186613c83633373fd9b317e0",
+        "confidence": "stable"
+      },
+      "scope": "direct",
+      "line": 17,
+      "endLine": 17,
+      "reasonCode": "static_rescan_passed",
+      "reportedToAgent": false,
+      "evidence": {
+        "kind": "static_scan",
+        "boundary": "observed",
+        "producer": "deterministic",
+        "evidenceHash": "51b703aaf0075a80a952feaab82c8804b3b8ce8b186613c83633373fd9b317e0"
+      },
+      "sequence": 2
+    },
+    {
+      "eventId": "hook-da00287cc0872df1879528b4f2e9c571",
+      "findingId": "mimosa-111fc5b9a0919a776fdfcc3f",
+      "type": "static_fix_verified",
+      "at": "2026-12-14T13:26:39.378Z",
+      "identity": {
+        "projectRelativeFile": "agent/internal/runtime/containercli/command.go",
+        "ruleId": "security",
+        "codeEvidenceHash": "969577d504b7edb32f47b079dfffb4a672af8ee1c32003c2fe26cc7a23c23993",
+        "confidence": "stable"
+      },
+      "scope": "direct",
+      "line": 18,
+      "endLine": 18,
+      "reasonCode": "static_rescan_passed",
+      "reportedToAgent": false,
+      "evidence": {
+        "kind": "static_scan",
+        "boundary": "observed",
+        "producer": "deterministic",
+        "evidenceHash": "969577d504b7edb32f47b079dfffb4a672af8ee1c32003c2fe26cc7a23c23993"
+      },
+      "sequence": 3
+    }
+  ],
+  "observedFindingIds": [
+    "mimosa-4b68a4724035406e7907d015"
+  ],
+  "verifiedFiles": [
+    {
+      "file": "agent/internal/runtime/spi.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "agent/internal/runtime/manifest.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "agent/internal/runtime/containercli/options.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "agent/internal/runtime/containercli/probe.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "agent/internal/runtime/containercli/command.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "agent/internal/runtime/containercli/config.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "agent/internal/runtime/containercli/plugins.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "agent/internal/runtime/containercli/listeners.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "agent/internal/runtime/containercli/host.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "agent/internal/config/config.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "agent/internal/agent/runner.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "agent/internal/client/client.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "agent/internal/api/types.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "agent/internal/agent/certificate.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "agent/cmd/cardo-agent/main.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "agent/cmd/cardo-agent/runtimeopts.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "agent/cmd/cardo-agent/doctor.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Data/Configurations/GatewayAgentConfiguration.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Data/Configurations/GatewayInstanceConfiguration.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Data/Configurations/GatewayPluginInstallationConfiguration.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    }
+  ],
+  "recordedAt": "2026-12-14T14:05:02.301Z"
+}

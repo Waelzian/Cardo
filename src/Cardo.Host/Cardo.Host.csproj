@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
+    <ProjectReference Include="..\Cardo.AgentProtocol\Cardo.AgentProtocol.csproj" />
     <ProjectReference Include="..\Cardo.Apps\Cardo.Apps.csproj" />
     <ProjectReference Include="..\Cardo.Certificates\Cardo.Certificates.csproj" />
     <ProjectReference Include="..\Cardo.ControlPanel\Cardo.ControlPanel.csproj" />

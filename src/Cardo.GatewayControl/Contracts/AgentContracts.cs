@@ -8,14 +8,21 @@ public sealed record AgentEnrollmentRequest(
     string? AgentVersion,
     string? Os,
     string? Arch,
-    string CsrPem);
+    string CsrPem,
+    Guid? InstanceId,
+    string? RuntimeKind,
+    JsonElement? RuntimeManifest);
 
 public sealed record AgentEnrollmentResponse(
     Guid AgentId,
     Guid DeploymentId,
     string CertificatePem,
     string? CaPem,
-    int HeartbeatSeconds);
+    int HeartbeatSeconds,
+    Guid? InstanceId,
+    int? StreamPortRangeStart,
+    int? StreamPortRangeEnd,
+    string? RuntimeKind);
 
 public sealed record AgentHeartbeatRequest(
     string? AgentVersion,
@@ -44,7 +51,8 @@ public sealed record AgentCommandEnvelope(
 public sealed record AgentCommandResultRequest(
     string Status,
     JsonElement? Result,
-    string? Error);
+    string? Error,
+    string? ErrorCode = null);
 
 public sealed record AgentRenewRequest(string CsrPem);
 
@@ -65,7 +73,12 @@ public sealed record AgentResponse(
     bool Online,
     string? LastError,
     DateTimeOffset EnrolledAt,
-    DateTimeOffset? RevokedAt);
+    DateTimeOffset? RevokedAt,
+    Guid? InstanceId,
+    string? InstanceName,
+    string? LastErrorCode = null,
+    DateTimeOffset? LastErrorAt = null,
+    bool ReenrollRequired = false);
 
 public sealed record AgentListResponse(Guid DeploymentId, IReadOnlyList<AgentResponse> Items);
 
@@ -74,6 +87,8 @@ public sealed record AgentEnrollmentTokenResponse(
     DateTimeOffset ExpiresAt,
     string PanelUrl,
     string ServerCertificateSha256);
+
+public sealed record AgentEnrollmentTokenRequest(Guid? InstanceId);
 
 public sealed record AgentEnrollmentInfoResponse(
     string PanelUrl,

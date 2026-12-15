@@ -8,18 +8,42 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 )
+
+// HTTPError 保留面板响应状态码，供代理识别 401/撤销自停。
+type HTTPError struct {
+	StatusCode int
+	Body       string
+}
+
+func (e *HTTPError) Error() string {
+	return fmt.Sprintf("面板返回 %d: %s", e.StatusCode, strings.TrimSpace(e.Body))
+}
+
+// IsUnauthorized 判断错误是否为面板认证失败（证书无效或已撤销）。
+func IsUnauthorized(err error) bool {
+	var httpErr *HTTPError
+	return errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusUnauthorized
+}
+
+func newHTTPError(statusCode int, payload []byte) error {
+	return &HTTPError{StatusCode: statusCode, Body: string(payload)}
+}
 
 type Client struct {
 	base     string
 	http     *http.Client
 	stream   *http.Client
 	external *http.Client
+
+	certificate atomic.Pointer[tls.Certificate]
 }
 
 func New(panelURL, fingerprint, certFile, keyFile string) (*Client, error) {
@@ -48,12 +72,13 @@ func New(panelURL, fingerprint, certFile, keyFile string) (*Client, error) {
 		}
 	}
 
+	var certificate *tls.Certificate
 	if certFile != "" && keyFile != "" {
-		certificate, err := tls.LoadX509KeyPair(certFile, keyFile)
+		loaded, err := tls.LoadX509KeyPair(certFile, keyFile)
 		if err != nil {
 			return nil, fmt.Errorf("加载代理证书失败: %w", err)
 		}
-		tlsConfig.Certificates = []tls.Certificate{certificate}
+		certificate = &loaded
 	}
 
 	transport := &http.Transport{
@@ -61,7 +86,7 @@ func New(panelURL, fingerprint, certFile, keyFile string) (*Client, error) {
 		Proxy:           http.ProxyFromEnvironment,
 	}
 
-	return &Client{
+	httpClient := &Client{
 		base: strings.TrimRight(panelURL, "/"),
 		http: &http.Client{
 			Timeout:   70 * time.Second,
@@ -73,7 +98,27 @@ func New(panelURL, fingerprint, certFile, keyFile string) (*Client, error) {
 		external: &http.Client{
 			Transport: &http.Transport{Proxy: http.ProxyFromEnvironment},
 		},
-	}, nil
+	}
+
+	httpClient.certificate.Store(certificate)
+
+	// 续期后下次握手必须使用新证书；回调读取指针，避免重启进程。
+	tlsConfig.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+		// 入网阶段还没有客户端证书：返回空表示不提供证书，而不是握手失败。
+		return httpClient.certificate.Load(), nil
+	}
+
+	return httpClient, nil
+}
+
+// ReloadCertificate 用续期后的证书替换后续握手使用的客户端证书。
+func (c *Client) ReloadCertificate(certPEM, keyPEM []byte) error {
+	certificate, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		return fmt.Errorf("加载续期证书失败: %w", err)
+	}
+	c.certificate.Store(&certificate)
+	return nil
 }
 
 func (c *Client) PostJSON(ctx context.Context, path string, in, out any) error {
@@ -101,7 +146,7 @@ func (c *Client) PostJSON(ctx context.Context, path string, in, out any) error {
 	}
 
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return fmt.Errorf("面板返回 %d: %s", response.StatusCode, strings.TrimSpace(string(payload)))
+		return newHTTPError(response.StatusCode, payload)
 	}
 
 	if out == nil || len(payload) == 0 {
@@ -130,7 +175,7 @@ func (c *Client) GetBytes(ctx context.Context, path string) ([]byte, error) {
 	}
 
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, fmt.Errorf("面板返回 %d: %s", response.StatusCode, strings.TrimSpace(string(payload)))
+		return nil, newHTTPError(response.StatusCode, payload)
 	}
 
 	return payload, nil
@@ -167,10 +212,7 @@ func (c *Client) OpenArtifact(ctx context.Context, rawURL string) (io.ReadCloser
 	if response.StatusCode != http.StatusOK {
 		defer response.Body.Close()
 		payload, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
-		return nil, 0, fmt.Errorf(
-			"面板返回 %d: %s",
-			response.StatusCode,
-			strings.TrimSpace(string(payload)))
+		return nil, 0, newHTTPError(response.StatusCode, payload)
 	}
 
 	return response.Body, response.ContentLength, nil

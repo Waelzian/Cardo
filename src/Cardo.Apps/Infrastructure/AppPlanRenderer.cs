@@ -29,6 +29,7 @@ public static class AppPlanRenderer
                     ContainerPath = x.ContainerPath,
                     Content = Replace(x.Content, config, secrets),
                     Mode = x.Mode,
+                    Writable = x.Writable,
                 })
                 .ToList();
             container.PostStart = container.PostStart.Select(x => Replace(x, config, secrets)).ToList();

@@ -56,12 +56,23 @@ public sealed class GatewayAgentCertificateService(
         var serial = certificate!.SerialNumber;
         var now = clock.UtcNow;
 
-        return await db.GatewayAgents.FirstOrDefaultAsync(
-            x => x.Status == GatewayAgentStatuses.Active
+        var agent = await db.GatewayAgents.FirstOrDefaultAsync(
+            x => x.Status != GatewayAgentStatuses.Revoked
                  && (x.CertificateSerial == serial
                      || (x.PreviousCertificateSerial == serial
                          && x.PreviousCertificateExpiresAt > now)),
             cancellationToken);
+
+        if (agent is null)
+        {
+            return null;
+        }
+
+        var expected = $"cardo:agent:{agent.Id}";
+        var actual = certificate!.GetNameInfo(X509NameType.UrlName, false);
+        return string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase)
+            ? agent
+            : null;
     }
 
     public Task<string> GetCaPemAsync(CancellationToken cancellationToken)

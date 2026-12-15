@@ -43,7 +43,6 @@ public static class CliBootstrap
             .AppendLine($"CARDO_VIEWER_KEY={Secret(32)}")
             .AppendLine($"CARDO_ADMIN_KEY_B={Secret(32)}")
             .AppendLine($"CARDO_VIEWER_KEY_B={Secret(32)}")
-            .AppendLine($"CARDO_ETCD_ROOT_PASSWORD={Secret(32)}")
             .AppendLine($"CARDO_IDP_INTERNAL_TOKEN={internalToken}")
             .AppendLine($"CARDO_PANEL_CLIENT_SECRET={panelSecret}")
             .AppendLine()

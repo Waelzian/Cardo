@@ -83,6 +83,7 @@ export function PluginInstallationsPanel({ deploymentId, canWrite }: {
 
   const items = installations.data?.items ?? [];
   const agentItems = agents.data?.items ?? [];
+  const onlineAgents = agentItems.filter((agent) => agent.online);
   const enabled = settings.data?.enabled ?? false;
 
   const columns: ResourceColumn<PluginInstallation>[] = [
@@ -113,7 +114,13 @@ export function PluginInstallationsPanel({ deploymentId, canWrite }: {
         <span>
           {item.agents.map((agent) => (
             <small key={agent.agentId}>
+              {agent.instanceName ? `${agent.instanceName} · ` : ""}
               {agent.name} · {t(`gateway.pluginPacks.commandStatus.${agent.status}` as MessageKey)}
+            </small>
+          ))}
+          {item.skipped.map((target) => (
+            <small key={target.instanceId ?? target.name} className="f-muted">
+              {target.name} · {t(`gateway.pluginPacks.skippedReason.${target.reasonCode}` as MessageKey)}
             </small>
           ))}
         </span>
@@ -174,13 +181,21 @@ export function PluginInstallationsPanel({ deploymentId, canWrite }: {
           {t("gateway.pluginPacks.installationState", { count: settings.data?.installedCount ?? 0 })}
         </span>
         {canWrite && enabled ? (
-          <Button size="small" variant="primary" onClick={() => setInstallOpen(true)}>
+          <Button
+            size="small"
+            variant="primary"
+            disabled={onlineAgents.length === 0}
+            onClick={() => setInstallOpen(true)}
+          >
             <Plus size={16} aria-hidden="true" />{t("gateway.pluginPacks.install")}
           </Button>
         ) : null}
       </div>
 
       {!enabled ? <p className="f-notice">{t("gateway.pluginPacks.installationsDisabledHint")}</p> : null}
+      {enabled && onlineAgents.length === 0 ? (
+        <p className="f-notice">{t("gateway.pluginPacks.agentNotEnrolledHint")}</p>
+      ) : null}
 
       {installations.isLoading ? (
         <TableSkeleton label={t("common.loading")} columns={5} rows={4} />
@@ -196,7 +211,7 @@ export function PluginInstallationsPanel({ deploymentId, canWrite }: {
           deploymentId={deploymentId}
           packs={(packs.data?.items ?? []).filter((pack) =>
             pack.versions.some((version) => version.status === "approved" && version.hasArchive))}
-          agents={agentItems.filter((agent) => agent.online)}
+          agents={onlineAgents}
           onClose={() => setInstallOpen(false)}
           onInstalled={() => {
             setInstallOpen(false);

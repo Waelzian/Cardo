@@ -1,4 +1,6 @@
 using System.Globalization;
+using Cardo.Data.Entities;
+using Cardo.GatewayControl.Contracts;
 using Cardo.Shared;
 using Microsoft.Extensions.Logging;
 
@@ -7,7 +9,13 @@ namespace Cardo.GatewayControl.Services;
 /// <summary>把网关应用运行态快照映射为登记目标；只做内存计算，不访问数据库。</summary>
 internal static class GatewayAppTargetFactory
 {
-    public static GatewayTarget? TryBuild(AppGatewayRuntime runtime, ILogger logger)
+    /// <summary>应用清单中用于四层监听的端口名。</summary>
+    public const string StreamPortName = "stream";
+
+    /// <summary>Prometheus 导出路径；APISIX 默认指标端点。</summary>
+    public const string MetricsPath = "/apisix/prometheus/metrics";
+
+    public static GatewayAppTarget? TryBuild(AppGatewayRuntime runtime, ILogger logger)
     {
         var adminPort = FindPort(runtime, runtime.Gateway.AdminPortName);
         var dataPort = FindPort(runtime, runtime.Gateway.DataPlanePortName);
@@ -52,6 +60,12 @@ internal static class GatewayAppTargetFactory
             return null;
         }
 
+        var metricsPort = FindPort(runtime, runtime.Gateway.MetricsPortName);
+        var metricsUrl = metricsPort is null
+            ? null
+            : $"http://{host}:{metricsPort.HostPort}{MetricsPath}";
+        var streamPort = FindPort(runtime, StreamPortName);
+
         var (longitude, latitude) = ReadCoordinates(
             runtime.Config,
             runtime.Gateway.LongitudeParameter,
@@ -60,14 +74,39 @@ internal static class GatewayAppTargetFactory
             ReadConfigValue(runtime.Config, runtime.Gateway.RegionLabelParameter) ?? string.Empty,
             100);
 
-        return new GatewayTarget(
+        var resourceName = string.IsNullOrWhiteSpace(runtime.Gateway.RuntimeResourceName)
+            ? "apisix"
+            : runtime.Gateway.RuntimeResourceName.Trim();
+        var shortId = runtime.AppDeploymentId.ToString("N")[..12];
+        var agentMode = string.IsNullOrWhiteSpace(runtime.Gateway.AgentMode)
+            ? GatewayAgentModes.None
+            : runtime.Gateway.AgentMode;
+
+        if (agentMode == GatewayAgentModes.Sidecar)
+        {
+            // sidecar 自动入网尚未实现；先按 external 暴露一键命令，避免形成无解状态。
+            logger.LogWarning(
+                "应用部署 {DeploymentId} 声明 agent.mode=sidecar，本期按 external 处理。",
+                runtime.AppDeploymentId);
+            agentMode = GatewayAgentModes.External;
+        }
+
+        return new GatewayAppTarget(
             adminUrl,
+            metricsUrl,
             $"http://{host}:{dataPort.HostPort}",
             regionLabel.Length > 0 ? regionLabel : null,
             longitude,
             latitude,
             adminKey,
-            viewerKey);
+            viewerKey,
+            $"cardo-app-{shortId}-{resourceName}",
+            string.IsNullOrWhiteSpace(runtime.Gateway.RuntimeKind)
+                ? GatewayRuntimeKinds.Docker
+                : runtime.Gateway.RuntimeKind,
+            agentMode,
+            streamPort?.ContainerPort,
+            streamPort?.ContainerPort);
     }
 
     internal static string Truncate(string value, int max)
@@ -162,11 +201,17 @@ internal static class GatewayAppTargetFactory
     }
 }
 
-internal sealed record GatewayTarget(
+internal sealed record GatewayAppTarget(
     string AdminUrl,
+    string? MetricsUrl,
     string? DataPlaneUrl,
     string? RegionLabel,
     double? Longitude,
     double? Latitude,
     string AdminKey,
-    string ViewerKey);
+    string ViewerKey,
+    string RuntimeResourceRef,
+    string RuntimeKind,
+    string AgentMode,
+    int? StreamPortRangeStart,
+    int? StreamPortRangeEnd);

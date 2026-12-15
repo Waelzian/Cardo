@@ -10,7 +10,7 @@ Cardo 是基础设施纳管平台：以节点池与应用商店纳管服务器�
 
 | 路径 | 内容 |
 |---|---|
-| `src/` | .NET 控制面与身份服务：`Cardo.Host`（控制面/面板 BFF/Agent 接入）、`Cardo.IdpHost`（OIDC 身份服务）、`Cardo.Identity`、`Cardo.Platform`、`Cardo.ServerControl`、`Cardo.Apps`、`Cardo.GatewayControl`、`Cardo.Certificates`、`Cardo.Observability`、`Cardo.Data`、`Cardo.Shared` |
+| `src/` | .NET 控制面与身份服务：`Cardo.Host`（控制面/面板 BFF/Agent 接入）、`Cardo.IdpHost`（OIDC 身份服务）、`Cardo.Identity`、`Cardo.Platform`、`Cardo.AgentProtocol`（统一 Agent gRPC 协议契约）、`Cardo.ServerControl`、`Cardo.Apps`、`Cardo.GatewayControl`、`Cardo.Certificates`、`Cardo.Observability`、`Cardo.Data`、`Cardo.Shared` |
 | `agent/` | 节点与网关 Agent（Go） |
 | `web/` | 面板与门户前端（React + TypeScript + Vite） |
 | `proto/` | Agent gRPC 协议定义 |
@@ -53,7 +53,6 @@ export CARDO_ADMIN_KEY='<APISIX admin key>'
 export CARDO_VIEWER_KEY='<APISIX viewer key>'
 export CARDO_ADMIN_KEY_B='<B 网关 admin key>'
 export CARDO_VIEWER_KEY_B='<B 网关 viewer key>'
-export CARDO_ETCD_ROOT_PASSWORD='<etcd root 口令>'
 export CARDO_IDP_INTERNAL_TOKEN='<IdP 内部令牌>'
 export CARDO_PANEL_CLIENT_SECRET='<OIDC 客户端密钥>'
 
@@ -67,10 +66,11 @@ docker compose --env-file deploy/secrets/dev.env \
 ```
 
 - Postgres 首次初始化会创建 `cardo` 与 `cardo_idp`；已有数据卷时需手工执行 `CREATE DATABASE cardo_idp OWNER cardo`。
-- `etcd-auth` 由 `deploy/images/etcd-auth.Dockerfile` 本地构建：官方 etcd 镜像不含 shell，无法串联初始化命令。
+- 本地 etcd **不启用鉴权**，只挂在 compose 内部网络，不发布宿主端口。不要直接套用此配置到生产：APISIX 3.21 的 etcd 客户端在 worker 重启时会在 `init_worker` 中刷新 JWT，与 cosocket 上下文冲突并导致 worker 循环崩溃。生产请使用经过验证的 etcd 鉴权/TLS 方案（`deploy/images/etcd-auth.Dockerfile` 仅保留作后续验证素材，默认编排不引用）。
+- APISIX 容器内存 512MiB，配置固定 `nginx_config.worker_processes: 2`；不要改回 `auto`，否则会按宿主 CPU 数启动 worker 并触发 OOM/重启循环。
 - ClickHouse 绑定 `127.0.0.1:18123`；APISIX 在 `cardo` 网络内以 `clickhouse:8123` 写入网关日志。
 - Mailpit 提供本地 SMTP（`127.0.0.1:1025`）与收件箱（`http://localhost:8025`）。
-- `apisix.yaml` / `apisix-b.yaml` 是**演示实例**：配置以只读方式挂载，内置 `cardo-auth` 与 `cardo-auth-logger`，但**不支持**面板下发插件包或改写四层监听。需要这些能力时使用可管理实例编排（见 `docs/目标架构方案.md` 的 `gateway-managed` 剖面）。
+- `apisix.yaml` / `apisix-b.yaml` 是**演示实例**：配置以只读方式挂载，内置 `cardo-auth` 与 `cardo-auth-logger`，但**不支持**面板下发插件包或改写四层监听。需要这些能力时使用下文的 `gateway-managed` 剖面。
 
 网关端口（仅绑定回环）：
 
@@ -82,6 +82,47 @@ docker compose --env-file deploy/secrets/dev.env \
 | `9091` / `9191` | Prometheus 指标（A / B；B 容器内为 9091） |
 | `9100` / `9101` | 四层监听示例（A / B） |
 | `9090` / `9092` | APISIX Control API，仅容器内 `127.0.0.1`，不发布 |
+| `9280` / `9543` / `9281` / `9291` | 可管理实例的 HTTP / HTTPS / Admin / 指标 |
+| `9300-9399` | 可管理实例的四层端口段（容器端口即宿主端口） |
+
+### 可管理网关实例（gateway-managed）
+
+演示实例的配置与插件目录只读；需要面板下发插件包或改写四层监听时，启动可管理剖面：
+
+```bash
+docker compose --env-file deploy/secrets/dev.env \
+  -f deploy/compose/gateway-managed.yaml up -d --build
+```
+
+- 配置与插件目录可写：`deploy/compose/managed/apisix/config.yaml` 与 `deploy/compose/managed/apisix/cardo/`。
+- 使用独立 etcd（`cardo-managed-etcd`），与演示实例不共享配置；编排已发布 `9300-9399` 整段端口。
+- 在面板为部署新增实例（端口段填 `9300-9399`），生成入网码后在网关主机执行：
+
+```bash
+cardo-agent doctor --container cardo-apisix-managed --stream-port-range 9300-9399
+cardo-agent enroll --panel https://<面板地址>:5443 --token <token> \
+  --name managed-docker --runtime container.docker \
+  --container cardo-apisix-managed --stream-port-range 9300-9399
+```
+
+- 端口段未发布时四层监听预检返回 `port_not_published`；只读实例返回 `plugins_read_only`/`config_read_only`，面板会禁用对应操作并显示原因码。
+
+### 应用商店网关（APISIX 应用）
+
+应用商店安装内置 APISIX（包版本 0.3.0 起）后，网关模块自动登记：
+
+| 端口 | 用途 |
+|---|---|
+| `19080` | HTTP 数据面 |
+| `19180` | Admin API（`allow_admin` 只允许回环与私网；公网节点需配合主机防火墙） |
+| `19091` | Prometheus 指标（`/apisix/prometheus/metrics`） |
+| `19100` | 四层监听端口（容器内 9100） |
+
+- 实例列表出现 `default` 实例及 admin/metrics/http 端点；`agent.mode=external` 时显示 `agent_not_enrolled`。
+- 点击实例的「生成入网命令」，在节点上执行后即可安装插件、应用四层监听与采集指标；未入网前插件与四层入口禁用。
+- 应用清单声明 `apisix-plugins` 卷与可写 `config.yaml`。应用重部署会重写基础配置，网关 Agent 检测到配置哈希变化后自动重新应用第三方插件与四层监听。
+- `sidecar` 模式契约保留但本期按 `external` 处理；`agent.mode=none` 时仅保留 Admin API 能力。
+- 已有 0.2.0 的 APISIX 部署需重新部署或升级到 0.3.0，才会获得 metrics/stream 端口与可写配置。
 
 启动服务（`ASPNETCORE_ENVIRONMENT=Development` 时密钥环与非开发证书要求放宽）：
 
@@ -124,7 +165,7 @@ dotnet run --project tools/Cardo.Cli -- doctor --file deploy/secrets/cardo.env -
 
 > 升级注意：面板 OIDC 客户端现在由控制面注册到 IdP，IdP 不再读取 `Idp:Panel:*`。如果旧部署的 `Panel__Oidc__ClientSecret` 与 IdP 中已存的客户端密钥不一致，启动后 `/health` 会报告 `panel-client` 未就绪；先用 break-glass 登录并轮换密钥，或在 IdP 管理界面重置该客户端密钥。
 
-Agent 的构建、入网与运行说明见 `agent/README.md`。
+Agent 的构建、入网与运行说明见 `agent/README.md`。网关代理默认使用 gRPC `AgentControl.Session`（protocolVersion 3，握手 `roles=["gateway"]`）；旧 HTTP v1 端点保留一个发布周期并返回弃用响应头，可在 `agent.json` 中设置 `"protocol": "http"` 回退。
 
 ## 开发约定
 

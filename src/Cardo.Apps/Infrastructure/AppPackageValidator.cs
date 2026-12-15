@@ -172,6 +172,19 @@ public sealed partial class AppPackageValidator(IOptions<AppStoreOptions> option
     private static AppPackageManifest Normalize(AppPackageManifest manifest)
     {
         manifest.Spec.Runtime = manifest.Spec.Runtime.Trim().ToLowerInvariant();
+
+        if (manifest.Metadata.Gateway is { } gateway)
+        {
+            gateway.MetricsPort = string.IsNullOrWhiteSpace(gateway.MetricsPort)
+                ? null
+                : gateway.MetricsPort.Trim();
+            gateway.Runtime ??= new AppManifestGatewayRuntime();
+            gateway.Agent ??= new AppManifestGatewayAgent();
+            gateway.Runtime.Kind = (gateway.Runtime.Kind ?? string.Empty).Trim().ToLowerInvariant();
+            gateway.Runtime.ResourceName = (gateway.Runtime.ResourceName ?? string.Empty).Trim().ToLowerInvariant();
+            gateway.Agent.Mode = (gateway.Agent.Mode ?? string.Empty).Trim().ToLowerInvariant();
+        }
+
         foreach (var container in manifest.Spec.Containers)
         {
             foreach (var env in container.Env)

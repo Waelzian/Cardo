@@ -1,10 +1,10 @@
 {
   "schemaVersion": "mimosa-hook-status/v1",
-  "recordedAt": "2026-12-14T13:07:56.204Z",
+  "recordedAt": "2026-12-14T14:03:14.560Z",
   "sessionId": "sess_e9a540f0-b2ee-425f-93c4-f6765e3f4f3d",
   "event": "PostToolUse",
   "toolName": "Edit",
-  "file": "/home/waelzian/Documents/Infrastructure Hosting Platform/Cardo/src/Cardo.GatewayControl/Services/GatewayInstanceService.cs",
+  "file": "/home/waelzian/Documents/Infrastructure Hosting Platform/Cardo/src/Cardo.Data/Migrations/20261214134930_AddGatewayRuntimeManifestAndInstanceOps.cs",
   "outcome": "inconclusive",
   "coverage": "partial",
   "findingCount": 0,

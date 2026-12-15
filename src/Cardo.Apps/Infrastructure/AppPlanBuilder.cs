@@ -111,6 +111,7 @@ public static class AppPlanBuilder
                     ContainerPath = x.Path,
                     Content = x.Content,
                     Mode = x.Mode,
+                    Writable = x.Writable,
                 })
                 .ToList(),
             Resources = container.Resources is null

@@ -20,6 +20,9 @@ public static class GatewayAgentEndpoints
         agents.MapGet("/enrollment-info", EnrollmentInfoAsync).RequireAuthorization(Read);
         agents.MapGet("/ca", CaAsync).RequireAuthorization(Read);
         agents.MapGet("/{id:guid}", GetAsync).RequireAuthorization(Read);
+        agents.MapPost("/{id:guid}/drain", DrainAsync)
+            .RequireAuthorization(Write)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         agents.MapDelete("/{id:guid}", RevokeAsync)
             .RequireAuthorization(Write)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
@@ -47,11 +50,23 @@ public static class GatewayAgentEndpoints
         Guid deploymentId,
         HttpContext context,
         GatewayAgentService agents,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        AgentEnrollmentTokenRequest? request = null)
         => Results.Ok(await agents.CreateEnrollmentTokenAsync(
             deploymentId,
+            request?.InstanceId,
             ActorContext.From(context),
             cancellationToken));
+
+    private static async Task<IResult> DrainAsync(
+        Guid id,
+        HttpContext context,
+        GatewayAgentService agents,
+        CancellationToken cancellationToken)
+    {
+        await agents.DrainAsync(id, ActorContext.From(context), cancellationToken);
+        return Results.NoContent();
+    }
 
     private static async Task<IResult> RevokeAsync(
         Guid id,

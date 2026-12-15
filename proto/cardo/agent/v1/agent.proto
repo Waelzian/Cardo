@@ -77,6 +77,8 @@ message TelemetryAck {
 message RenewCertificateRequest {
   string server_id = 1;
   string csr_pem = 2;
+  // 网关代理续期时填写自身 agent_id；服务器代理继续使用 server_id。
+  string agent_id = 3;
 }
 
 message RenewCertificateResponse {
@@ -113,6 +115,11 @@ message AgentMessage {
     CronSaveResult cron_save_result = 29;
     CronDeleteResult cron_delete_result = 30;
     ContainerOpsResult container_ops_result = 31;
+    GatewayCommandAccepted gateway_command_accepted = 32;
+    GatewayCommandProgress gateway_command_progress = 33;
+    GatewayCommandResult gateway_command_result = 34;
+    GatewayHeartbeat gateway_heartbeat = 35;
+    GatewayEventBatch gateway_events = 36;
   }
 }
 
@@ -144,6 +151,9 @@ message ServerMessage {
     CronDeleteRequest cron_delete_request = 24;
     OpenLogStream open_log_stream = 25;
     ContainerOpsRequest container_ops_request = 26;
+    GatewayCommand gateway_command = 27;
+    GatewayCommandCancel gateway_command_cancel = 28;
+    GatewayHeartbeatAck gateway_heartbeat_ack = 29;
   }
 }
 
@@ -159,6 +169,16 @@ message SessionHello {
   repeated string capabilities = 4;
   int32 protocol_version = 5;
   int64 sent_at_unix = 6;
+  // 代理角色：server / gateway；服务端按 roles 与证书身份校验。
+  repeated string roles = 7;
+  // 网关代理身份；服务器代理继续使用外层 server_id。
+  string agent_id = 8;
+  // 网关代理运行时能力清单 JSON。
+  string runtime_manifest = 9;
+  // 握手随机数，用于会话日志关联。
+  string nonce = 10;
+  // 代理当前配置修订号，用于判断是否需要重新应用配置。
+  int64 config_revision = 11;
 }
 
 message SessionAck {
@@ -171,6 +191,13 @@ message SessionAck {
   uint64 config_version = 6;
   // ECDSA P-256 公钥（SPKI DER 的 base64），代理据此校验自更新清单。
   string update_public_key = 7;
+  string session_id = 8;
+  int32 protocol_version = 9;
+  int32 heartbeat_seconds = 10;
+  int64 desired_config_revision = 11;
+  repeated string features = 12;
+  // 网关代理状态：active / draining 等。
+  string agent_status = 13;
 }
 
 // 能力/只读变更的增量下发；版本单调递增，代理忽略旧版本。
@@ -654,4 +681,76 @@ message ContainerOpsResult {
   string error = 3;
   string error_code = 4;
   string result_json = 5;
+}
+
+// ---- 网关代理协议（protocolVersion 3）----
+
+message GatewayCommand {
+  string command_id = 1;
+  string kind = 2;
+  string payload_json = 3;
+  int64 deadline_unix_ms = 4;
+  // 由服务端命令 ID 承担，代理据此做本地幂等缓存。
+  string idempotency_key = 5;
+}
+
+message GatewayCommandAccepted {
+  string command_id = 1;
+  string idempotency_key = 2;
+}
+
+message GatewayCommandProgress {
+  string command_id = 1;
+  string stage = 2;
+  string status = 3;
+  string detail = 4;
+}
+
+message GatewayCommandResult {
+  string command_id = 1;
+  string idempotency_key = 2;
+  // succeeded / failed / canceled
+  string status = 3;
+  string result_json = 4;
+  string error = 5;
+  string error_code = 6;
+  int64 completed_at_unix_ms = 7;
+}
+
+message GatewayCommandCancel {
+  string command_id = 1;
+  string reason = 2;
+}
+
+// 网关代理心跳与观测；runtime_manifest 包含能力清单 v2。
+message GatewayHeartbeat {
+  int64 sent_at_unix = 1;
+  string config_hash = 2;
+  string runtime_manifest = 3;
+  string last_error_code = 4;
+  string last_error_message = 5;
+  int64 last_error_at_unix = 6;
+  int64 config_revision = 7;
+}
+
+message GatewayHeartbeatAck {
+  int64 server_time_unix = 1;
+  int32 pending_commands = 2;
+  int64 desired_config_revision = 3;
+  bool draining = 4;
+}
+
+message GatewayEvent {
+  string event_id = 1;
+  string code = 2;
+  string message = 3;
+  int64 at_unix = 4;
+  string details_json = 5;
+}
+
+message GatewayEventBatch {
+  repeated GatewayEvent events = 1;
+  // true 表示断线重连后的历史摘要补发。
+  bool replay = 2;
+  string summary = 3;
 }

@@ -44,6 +44,11 @@ public sealed record GatewayInstanceResponse(
     Guid? HostNodeId,
     string? RuntimeProvider,
     string? RuntimeResourceRef,
+    string? RuntimeConfigHash,
+    string? RuntimeValidationError,
+    string? StreamPortRangeSource,
+    string RuntimeLimits,
+    string ObservedPortMappings,
     int? StreamPortRangeStart,
     int? StreamPortRangeEnd,
     string? ApisixVersion,
@@ -56,3 +61,11 @@ public sealed record GatewayInstanceResponse(
 public sealed record GatewayInstanceListResponse(
     Guid DeploymentId,
     IReadOnlyList<GatewayInstanceResponse> Items);
+
+/// <summary>绑定实例的一次性入网命令；token 只在本次响应返回。</summary>
+public sealed record GatewayInstanceEnrollmentCommand(
+    string Command,
+    string Token,
+    DateTimeOffset ExpiresAt,
+    string PanelUrl,
+    string ServerCertificateSha256);

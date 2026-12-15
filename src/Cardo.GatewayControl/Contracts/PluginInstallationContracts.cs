@@ -12,7 +12,14 @@ public sealed record PluginInstallationAgentStatus(
     Guid AgentId,
     string Name,
     string Status,
-    string? Error);
+    string? Error,
+    Guid? InstanceId,
+    string? InstanceName);
+
+public sealed record PluginInstallationSkippedTarget(
+    Guid? InstanceId,
+    string Name,
+    string ReasonCode);
 
 public sealed record PluginInstallationResponse(
     Guid Id,
@@ -28,7 +35,8 @@ public sealed record PluginInstallationResponse(
     DateTimeOffset? FinishedAt,
     string? Error,
     string? Note,
-    IReadOnlyList<PluginInstallationAgentStatus> Agents);
+    IReadOnlyList<PluginInstallationAgentStatus> Agents,
+    IReadOnlyList<PluginInstallationSkippedTarget> Skipped);
 
 public sealed record PluginInstallationListResponse(
     Guid DeploymentId,
@@ -37,6 +45,7 @@ public sealed record PluginInstallationListResponse(
 public sealed record PluginInstallationStepResponse(
     Guid Id,
     Guid? AgentId,
+    Guid? InstanceId,
     Guid? CommandId,
     string Stage,
     string Status,

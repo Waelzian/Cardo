@@ -11,7 +11,6 @@ using Cardo.GatewayControl.Stores;
 using Cardo.Platform;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace Cardo.GatewayControl.Services;
 
@@ -24,8 +23,9 @@ public sealed class StreamProfileService(
     IGatewayDataPlane apisix,
     DeploymentCredentialStore credentials,
     Apisix.IGatewayAdminEndpointSelector adminEndpoints,
+    StreamProfileTargetPlanner targets,
+    GatewayAgentSessionHub sessions,
     AuditEventWriter audit,
-    IOptions<GatewayAgentOptions> agentOptions,
     IClock clock)
 {
     public async Task<StreamProfileResponse> GetAsync(
@@ -150,7 +150,7 @@ public sealed class StreamProfileService(
         await ValidateCertificatesAsync(deploymentId, listeners, cancellationToken);
         await ValidateRoutesAsync(deployment, listeners, cancellationToken);
 
-        var agents = await SelectAgentsAsync(deploymentId, cancellationToken);
+        var plan = await targets.PlanAsync(deploymentId, listeners, cancellationToken);
         var now = clock.UtcNow;
         profile.Status = StreamProfileStatuses.Applying;
         profile.LastError = null;
@@ -158,18 +158,20 @@ public sealed class StreamProfileService(
 
         var commandIds = new List<Guid>();
 
-        foreach (var agent in agents)
+        foreach (var target in plan.Targets)
         {
             var command = new GatewayAgentCommand
             {
                 Id = Guid.CreateVersion7(),
-                AgentId = agent.Id,
+                AgentId = target.Agent.Id,
+                InstanceId = target.Instance?.Id,
                 DeploymentId = deploymentId,
                 Kind = AgentCommandKinds.StreamApplyProfile,
                 Payload = new JsonObject
                 {
                     ["action"] = "apply",
                     ["revision"] = profile.Revision,
+                    ["instanceId"] = target.Instance?.Id.ToString(),
                     ["listeners"] = JsonNode.Parse(profile.Listeners),
                 }.ToJsonString(),
                 Status = AgentCommandStatuses.Queued,
@@ -181,6 +183,7 @@ public sealed class StreamProfileService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        sessions.NotifyAgents(plan.Targets.Select(x => x.Agent.Id));
 
         await audit.WriteAsync(
             "gateway.stream_profile.applying",
@@ -188,7 +191,16 @@ public sealed class StreamProfileService(
             actor.Name,
             "gateway_deployment",
             deploymentId.ToString(),
-            JsonSerializer.Serialize(new { revision = profile.Revision, agents = agents.Count }),
+            JsonSerializer.Serialize(new
+            {
+                revision = profile.Revision,
+                agents = plan.Targets.Select(x => x.Agent.Name).ToList(),
+                instances = plan.Targets
+                    .Where(x => x.Instance is not null)
+                    .Select(x => x.Instance!.Name)
+                    .ToList(),
+                skipped = plan.SkippedInstanceIds,
+            }),
             actor.IpAddress,
             cancellationToken);
 
@@ -205,22 +217,24 @@ public sealed class StreamProfileService(
                           .FirstOrDefaultAsync(x => x.DeploymentId == deploymentId, cancellationToken)
                       ?? throw BusinessErrorException.Conflict("stream_profile_invalid", "没有四层监听配置。");
 
-        var agents = await SelectAgentsAsync(deploymentId, cancellationToken);
+        var plan = await targets.PlanRollbackAsync(deploymentId, cancellationToken);
         var now = clock.UtcNow;
         var commandIds = new List<Guid>();
 
-        foreach (var agent in agents)
+        foreach (var target in plan.Targets)
         {
             var command = new GatewayAgentCommand
             {
                 Id = Guid.CreateVersion7(),
-                AgentId = agent.Id,
+                AgentId = target.Agent.Id,
+                InstanceId = target.Instance?.Id,
                 DeploymentId = deploymentId,
                 Kind = AgentCommandKinds.StreamApplyProfile,
                 Payload = new JsonObject
                 {
                     ["action"] = "rollback",
                     ["revision"] = profile.Revision,
+                    ["instanceId"] = target.Instance?.Id.ToString(),
                 }.ToJsonString(),
                 Status = AgentCommandStatuses.Queued,
                 CreatedAt = now,
@@ -234,6 +248,7 @@ public sealed class StreamProfileService(
         profile.LastError = null;
         profile.UpdatedAt = now;
         await db.SaveChangesAsync(cancellationToken);
+        sessions.NotifyAgents(plan.Targets.Select(x => x.Agent.Id));
 
         await audit.WriteAsync(
             "gateway.stream_profile.rollback_requested",
@@ -254,9 +269,9 @@ public sealed class StreamProfileService(
         CancellationToken cancellationToken)
     {
         await LoadDeploymentAsync(deploymentId, cancellationToken);
-        var agent = await SelectAgentsAsync(deploymentId, cancellationToken);
+        var plan = await targets.PlanRollbackAsync(deploymentId, cancellationToken);
 
-        var capabilities = agent.FirstOrDefault()?.Capabilities ?? "{}";
+        var capabilities = plan.Targets.FirstOrDefault()?.Agent.Capabilities ?? "{}";
         var listeners = ParseActualListeners(capabilities);
         var existing = await db.GatewayStreamProfiles
             .AsNoTracking()
@@ -437,33 +452,6 @@ public sealed class StreamProfileService(
             keys.AdminKey,
             keys.ViewerKey);
         await apisix.ListResourcesAsync(connection, ApisixResourceKinds.StreamRoute, cancellationToken);
-    }
-
-    private async Task<IReadOnlyList<GatewayAgent>> SelectAgentsAsync(
-        Guid deploymentId,
-        CancellationToken cancellationToken)
-    {
-        var offlineAfter = clock.UtcNow.AddSeconds(-agentOptions.Value.OfflineAfterSeconds);
-        var agents = await db.GatewayAgents
-            .Where(x => x.DeploymentId == deploymentId && x.Status == GatewayAgentStatuses.Active)
-            .OrderBy(x => x.Name)
-            .ToListAsync(cancellationToken);
-
-        if (agents.Count == 0)
-        {
-            throw BusinessErrorException.Conflict("stream_profile_agent_offline", "没有可用代理。");
-        }
-
-        var offline = agents.Where(x => x.LastSeenAt is null || x.LastSeenAt < offlineAfter).ToList();
-
-        if (offline.Count > 0)
-        {
-            throw BusinessErrorException.Conflict(
-                "stream_profile_agent_offline",
-                $"代理离线：{string.Join('、', offline.Select(x => x.Name))}。");
-        }
-
-        return agents;
     }
 
     private async Task<GatewayDeployment> LoadDeploymentAsync(

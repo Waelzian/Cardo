@@ -1,10 +1,10 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { errorMessage, gatewayAgentsApi } from "@/panel/api";
+import { errorMessage, gatewayAgentsApi, instancesApi } from "@/panel/api";
 import type { AgentEnrollmentToken } from "@/shared/api/types";
 import { Modal } from "@/shared/components/ui/Modal";
 import { Button } from "@/shared/components/ui/Button";
-import { FormField, Input } from "@/shared/components/ui/FormControls";
+import { FormField, Input, Select } from "@/shared/components/ui/FormControls";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 
@@ -20,11 +20,18 @@ export function AgentEnrollmentDialog({
   const { t } = useI18n();
   const { notify } = useToast();
   const [name, setName] = useState("local-podman");
+  const [instanceId, setInstanceId] = useState("");
   const [token, setToken] = useState<AgentEnrollmentToken | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const instances = useQuery({
+    queryKey: ["gateway-instances", deploymentId],
+    queryFn: () => instancesApi.list(deploymentId),
+  });
+
   const create = useMutation({
-    mutationFn: () => gatewayAgentsApi.createEnrollmentToken(deploymentId),
+    mutationFn: () =>
+      gatewayAgentsApi.createEnrollmentToken(deploymentId, instanceId || undefined),
     onSuccess: (value) => {
       setToken(value);
       setError(null);
@@ -34,8 +41,9 @@ export function AgentEnrollmentDialog({
     onError: (err) => setError(errorMessage(err)),
   });
 
+  const instanceArg = instanceId ? ` --instance ${instanceId}` : "";
   const command = token
-    ? `cardo-agent enroll --panel ${token.panelUrl} --token ${token.token} --name ${name} --server-cert-sha256 ${token.serverCertificateSha256}`
+    ? `cardo-agent enroll --panel ${token.panelUrl} --token ${token.token} --name ${name}${instanceArg} --server-cert-sha256 ${token.serverCertificateSha256}`
     : "";
 
   return (
@@ -55,6 +63,25 @@ export function AgentEnrollmentDialog({
             onChange={(event) => setName(event.target.value)}
             disabled={Boolean(token)}
           />
+        </FormField>
+
+        <FormField
+          id="agent-enroll-instance"
+          label={t("gateway.pluginPacks.agentInstance")}
+          hint={t("gateway.pluginPacks.agentInstanceHint")}
+        >
+          <Select
+            value={instanceId}
+            onChange={(event) => setInstanceId(event.target.value)}
+            disabled={Boolean(token)}
+          >
+            <option value="">{t("gateway.pluginPacks.agentInstanceAuto")}</option>
+            {(instances.data?.items ?? []).filter((item) => !item.agentId).map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name} · {item.role}
+              </option>
+            ))}
+          </Select>
         </FormField>
 
         {!token ? (

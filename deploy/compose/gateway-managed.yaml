@@ -1,0 +1,72 @@
+# 可管理网关实例：配置与插件目录以可写方式挂载，供 cardo-agent 执行
+# plugin.install / listeners.apply。不要与演示实例同时启动（端口段不同但 etcd 独立）。
+services:
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.36
+    container_name: cardo-managed-etcd
+    command:
+      - etcd
+      - --name=cardo-managed-etcd
+      - --data-dir=/etcd-data
+      - --advertise-client-urls=http://0.0.0.0:2379
+      - --listen-client-urls=http://0.0.0.0:2379
+    volumes:
+      - cardo-managed-etcd-data:/etcd-data
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/etcdctl", "endpoint", "health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    cpus: 0.5
+    mem_limit: 256m
+    networks:
+      - cardo-managed
+
+  # 本地 etcd 不启用鉴权，只监听 compose 内部网络；原因与演示编排相同：
+  # APISIX 3.21 的 etcd JWT 刷新在 worker 重启时会触发 init_worker 上下文错误。
+  apisix:
+    image: docker.io/apache/apisix:3.21.0-debian
+    container_name: cardo-apisix-managed
+    depends_on:
+      etcd:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:9280:9080"
+      - "127.0.0.1:9281:9180"
+      - "127.0.0.1:9543:9443"
+      - "127.0.0.1:9291:9091"
+      # 四层端口段：与实例声明的 9300-9399 一致；代理只改配置，不重建容器。
+      - "127.0.0.1:9300-9399:9300-9399"
+    environment:
+      CARDO_ADMIN_KEY: ${CARDO_ADMIN_KEY:?set CARDO_ADMIN_KEY}
+      CARDO_VIEWER_KEY: ${CARDO_VIEWER_KEY:?set CARDO_VIEWER_KEY}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    volumes:
+      # 可写配置与插件目录：这是与演示实例的关键差别。
+      - ./managed/apisix/config.yaml:/usr/local/apisix/conf/config.yaml
+      - ./managed/apisix/cardo:/usr/local/apisix/cardo
+      - ../apisix/plugins/cardo-auth.lua:/usr/local/apisix/apisix/plugins/cardo-auth.lua:ro
+      - ../apisix/plugins/cardo-auth-logger.lua:/usr/local/apisix/apisix/plugins/cardo-auth-logger.lua:ro
+      - ./healthcheck-apisix.sh:/opt/cardo/healthcheck-apisix.sh:ro
+    extra_hosts:
+      - "cardo-host:${CARDO_HOST_GATEWAY:-host-gateway}"
+    healthcheck:
+      test: ["CMD", "bash", "/opt/cardo/healthcheck-apisix.sh", "9080", "9180"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+    cpus: 1.0
+    mem_limit: 512m
+    networks:
+      - cardo-managed
+
+networks:
+  cardo-managed:
+    name: cardo-managed
+
+volumes:
+  cardo-managed-etcd-data:

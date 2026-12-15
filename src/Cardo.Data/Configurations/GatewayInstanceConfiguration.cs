@@ -31,6 +31,7 @@ public sealed class GatewayInstanceConfiguration : IEntityTypeConfiguration<Gate
         entity.Property(x => x.StreamPortRangeSource).HasMaxLength(20);
         entity.Property(x => x.ObservedPortMappings).HasColumnType("jsonb").IsRequired();
         entity.Property(x => x.RuntimeLimits).HasColumnType("jsonb").IsRequired();
+        entity.Property(x => x.RuntimeValidationError).HasMaxLength(100);
         entity.Property(x => x.ApisixVersion).HasMaxLength(50);
         entity.Property(x => x.LastHealthStatus).HasMaxLength(20).IsRequired();
         entity.Property(x => x.LastHealthError).HasMaxLength(1000);

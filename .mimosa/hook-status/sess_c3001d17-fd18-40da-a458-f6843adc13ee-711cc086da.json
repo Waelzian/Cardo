@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "mimosa-hook-status/v1",
+  "recordedAt": "2026-12-15T06:37:49.513Z",
+  "sessionId": "sess_c3001d17-fd18-40da-a458-f6843adc13ee",
+  "event": "PostToolUse",
+  "toolName": "Edit",
+  "file": "src/Cardo.ServerControl/Services/AgentSessionDispatcher.cs",
+  "outcome": "clear",
+  "coverage": "complete",
+  "findingCount": 0,
+  "durationMs": 4,
+  "hostState": "hook_complete",
+  "reportHint": ".mimosa/reports/"
+}

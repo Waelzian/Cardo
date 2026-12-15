@@ -11,17 +11,22 @@ using Microsoft.Extensions.Options;
 
 namespace Cardo.GatewayControl.Services;
 
-/// <summary>代理入网、心跳、命令领取/回报与证书续期。</summary>
-public sealed class GatewayAgentService(
+/// <summary>
+/// 代理入网、心跳、命令与证书续期。入网必须通过运行时预检并绑定到唯一实例；
+/// 心跳只把运行时快照写回自己绑定的实例。
+/// </summary>
+public sealed partial class GatewayAgentService(
     CardoDbContext db,
     GatewayAgentCertificateService certificates,
     GatewaySecretProtector protector,
     AuditEventWriter audit,
+    GatewayAgentSessionHub sessions,
     IOptions<GatewayAgentOptions> options,
     IClock clock)
 {
     public async Task<AgentEnrollmentTokenResponse> CreateEnrollmentTokenAsync(
         Guid deploymentId,
+        Guid? instanceId,
         Actor actor,
         CancellationToken cancellationToken)
     {
@@ -33,6 +38,28 @@ public sealed class GatewayAgentService(
                          ?? throw BusinessErrorException.NotFound("网关部署");
 
         GatewayCapabilityPolicy.Ensure(deployment, GatewayOperation.AgentEnroll);
+
+        if (instanceId is { } target)
+        {
+            var instance = await db.GatewayInstances
+                               .AsNoTracking()
+                               .FirstOrDefaultAsync(
+                                   x => x.Id == target
+                                        && x.DeploymentId == deploymentId
+                                        && x.DeletedAt == null,
+                                   cancellationToken)
+                           ?? throw BusinessErrorException.NotFound("网关实例");
+
+            if (await db.GatewayAgents.AnyAsync(
+                    x => x.InstanceId == target && x.Status != GatewayAgentStatuses.Revoked,
+                    cancellationToken))
+            {
+                throw BusinessErrorException.Conflict(
+                    "gateway_instance_already_bound",
+                    $"实例 {instance.Name} 已绑定代理。");
+            }
+        }
+
         await certificates.EnsureCaAsync(cancellationToken);
 
         var token = GatewayAgentCertificateService.GenerateToken();
@@ -43,6 +70,7 @@ public sealed class GatewayAgentService(
         {
             Id = Guid.CreateVersion7(),
             DeploymentId = deployment.Id,
+            InstanceId = instanceId,
             TokenHash = GatewayAgentCertificateService.HashToken(token),
             ExpiresAt = expiresAt,
             CreatedBy = actor.Id,
@@ -58,7 +86,7 @@ public sealed class GatewayAgentService(
             actor.Name,
             "gateway_deployment",
             deployment.Id.ToString(),
-            JsonSerializer.Serialize(new { expiresAt }),
+            JsonSerializer.Serialize(new { expiresAt, instanceId }),
             actor.IpAddress,
             cancellationToken);
 
@@ -103,12 +131,22 @@ public sealed class GatewayAgentService(
             throw BusinessErrorException.Conflict("agent_name_conflict", $"代理名称 {name} 已存在。");
         }
 
+        var manifest = EnsureRuntimeAvailable(request);
+
+        var instance = await ResolveInstanceAsync(
+            deployment,
+            name,
+            request.InstanceId ?? row.InstanceId,
+            now,
+            cancellationToken);
+
         var agent = new GatewayAgent
         {
             Id = Guid.CreateVersion7(),
             DeploymentId = deployment.Id,
+            InstanceId = instance.Id,
             Name = name,
-            Status = GatewayAgentStatuses.Active,
+            Status = GatewayAgentStatuses.Pending,
             AgentVersion = Trim(request.AgentVersion, 50),
             Os = Trim(request.Os, 50),
             Arch = Trim(request.Arch, 50),
@@ -121,22 +159,9 @@ public sealed class GatewayAgentService(
         agent.CertificateSerial = signed.Serial;
         agent.CertificateExpiresAt = signed.ExpiresAt;
 
-        // 目标模型是 1 代理 1 实例；部署只有一个实例时自动绑定，多个实例等后续显式指定。
-        var instances = await db.GatewayInstances
-            .Where(x => x.DeploymentId == deployment.Id && x.DeletedAt == null)
-            .OrderBy(x => x.CreatedAt)
-            .Take(2)
-            .ToListAsync(cancellationToken);
-
-        if (instances.Count == 1
-            && await db.GatewayAgents.AllAsync(
-                x => x.InstanceId != instances[0].Id,
-                cancellationToken))
-        {
-            agent.InstanceId = instances[0].Id;
-            instances[0].AgentMode = GatewayAgentModes.External;
-            instances[0].UpdatedAt = now;
-        }
+        instance.AgentMode = GatewayAgentModes.External;
+        instance.RuntimeProvider = FirstAvailableKind(manifest) ?? instance.RuntimeProvider;
+        instance.UpdatedAt = now;
 
         db.GatewayAgents.Add(agent);
         row.UsedAt = now;
@@ -152,7 +177,8 @@ public sealed class GatewayAgentService(
             {
                 name = agent.Name,
                 deploymentId = deployment.Id,
-                instanceId = agent.InstanceId,
+                instanceId = instance.Id,
+                runtime = instance.RuntimeProvider,
             }),
             null,
             cancellationToken);
@@ -162,294 +188,15 @@ public sealed class GatewayAgentService(
             deployment.Id,
             signed.CertificatePem,
             certificates.GetEnrollmentInfo().ServerCertificatePem,
-            options.Value.HeartbeatSeconds);
+            options.Value.HeartbeatSeconds,
+            instance.Id,
+            instance.StreamPortRangeStart,
+            instance.StreamPortRangeEnd,
+            instance.RuntimeProvider);
     }
 
-    public async Task<AgentListResponse> ListAsync(
-        Guid deploymentId,
-        CancellationToken cancellationToken)
-    {
-        var rows = await db.GatewayAgents
-            .Where(x => x.DeploymentId == deploymentId)
-            .OrderBy(x => x.Name)
-            .ToListAsync(cancellationToken);
-
-        var offlineAfter = clock.UtcNow.AddSeconds(-options.Value.OfflineAfterSeconds);
-
-        return new AgentListResponse(
-            deploymentId,
-            rows.Select(x => ToResponse(x, offlineAfter)).ToList());
-    }
-
-    public async Task<AgentResponse> GetAsync(Guid id, CancellationToken cancellationToken)
-    {
-        var row = await GetEntityAsync(id, cancellationToken);
-        return ToResponse(row, clock.UtcNow.AddSeconds(-options.Value.OfflineAfterSeconds));
-    }
-
-    public async Task<GatewayAgent> GetEntityAsync(Guid id, CancellationToken cancellationToken)
-        => await db.GatewayAgents.FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
-           ?? throw BusinessErrorException.NotFound("网关代理");
-
-    public async Task RevokeAsync(Guid id, Actor actor, CancellationToken cancellationToken)
-    {
-        var row = await db.GatewayAgents.FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
-                  ?? throw BusinessErrorException.NotFound("网关代理");
-
-        if (row.Status == GatewayAgentStatuses.Revoked)
-        {
-            return;
-        }
-
-        row.Status = GatewayAgentStatuses.Revoked;
-        row.RevokedAt = clock.UtcNow;
-        row.UpdatedAt = clock.UtcNow;
-
-        await db.GatewayAgentCommands
-            .Where(x => x.AgentId == id
-                        && (x.Status == AgentCommandStatuses.Queued
-                            || x.Status == AgentCommandStatuses.Claimed))
-            .ExecuteUpdateAsync(
-                setters => setters
-                    .SetProperty(x => x.Status, AgentCommandStatuses.Canceled)
-                    .SetProperty(x => x.FinishedAt, clock.UtcNow),
-                cancellationToken);
-
-        await db.SaveChangesAsync(cancellationToken);
-
-        await audit.WriteAsync(
-            "gateway.plugin_agent.revoked",
-            actor.Id,
-            actor.Name,
-            "gateway_agent",
-            row.Id.ToString(),
-            JsonSerializer.Serialize(new { name = row.Name }),
-            actor.IpAddress,
-            cancellationToken);
-    }
-
-    public async Task<AgentHeartbeatResponse> HeartbeatAsync(
-        GatewayAgent agent,
-        AgentHeartbeatRequest request,
-        CancellationToken cancellationToken)
-    {
-        var now = clock.UtcNow;
-        agent.AgentVersion = Trim(request.AgentVersion, 50) ?? agent.AgentVersion;
-        agent.Os = Trim(request.Os, 50) ?? agent.Os;
-        agent.Arch = Trim(request.Arch, 50) ?? agent.Arch;
-        agent.LastSeenAt = now;
-        agent.LastError = Trim(request.LastError, 1000);
-        agent.UpdatedAt = now;
-
-        if (request.Capabilities is { } capabilities)
-        {
-            agent.Capabilities = Truncate(capabilities.GetRawText(), 20000);
-        }
-
-        await db.SaveChangesAsync(cancellationToken);
-
-        var pending = await db.GatewayAgentCommands.CountAsync(
-            x => x.AgentId == agent.Id && x.Status == AgentCommandStatuses.Queued,
-            cancellationToken);
-
-        var profile = await db.GatewayStreamProfiles
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.DeploymentId == agent.DeploymentId, cancellationToken);
-
-        return new AgentHeartbeatResponse(now, pending, profile?.Revision);
-    }
-
-    public async Task<AgentCommandEnvelope?> ClaimAsync(
-        GatewayAgent agent,
-        int waitSeconds,
-        CancellationToken cancellationToken)
-    {
-        var timeout = Math.Clamp(waitSeconds, 0, 30);
-        var deadline = clock.UtcNow.AddSeconds(timeout);
-
-        while (true)
-        {
-            var command = await TryClaimAsync(agent, cancellationToken);
-
-            if (command is not null)
-            {
-                return ToEnvelope(command);
-            }
-
-            if (clock.UtcNow >= deadline)
-            {
-                return null;
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken);
-        }
-    }
-
-    public async Task<GatewayAgentCommand> ReportResultAsync(
-        GatewayAgent agent,
-        Guid commandId,
-        AgentCommandResultRequest request,
-        CancellationToken cancellationToken)
-    {
-        var command = await db.GatewayAgentCommands
-                          .FirstOrDefaultAsync(
-                              x => x.Id == commandId && x.AgentId == agent.Id,
-                              cancellationToken)
-                      ?? throw BusinessErrorException.NotFound("代理命令");
-
-        if (AgentCommandStatuses.IsTerminal(command.Status))
-        {
-            return command;
-        }
-
-        var now = clock.UtcNow;
-        var succeeded = string.Equals(request.Status, "succeeded", StringComparison.OrdinalIgnoreCase);
-
-        command.Status = succeeded ? AgentCommandStatuses.Succeeded : AgentCommandStatuses.Failed;
-        command.Result = request.Result is { } result ? Truncate(result.GetRawText(), 20000) : null;
-        command.Error = TrimError(request.Error, succeeded);
-        command.FinishedAt = now;
-
-        await db.SaveChangesAsync(cancellationToken);
-        return command;
-    }
-
-    public async Task<(byte[] Archive, string FileName)> DownloadPackageAsync(
-        GatewayAgent agent,
-        Guid versionId,
-        Guid commandId,
-        CancellationToken cancellationToken)
-    {
-        var command = await db.GatewayAgentCommands
-                          .AsNoTracking()
-                          .FirstOrDefaultAsync(
-                              x => x.Id == commandId && x.AgentId == agent.Id,
-                              cancellationToken)
-                      ?? throw BusinessErrorException.NotFound("代理命令");
-
-        if (command.Status is not (AgentCommandStatuses.Claimed or AgentCommandStatuses.Queued))
-        {
-            throw BusinessErrorException.Conflict("agent_command_invalid", "命令已结束，不能再下载插件包。");
-        }
-
-        if (!command.Payload.Contains(versionId.ToString(), StringComparison.OrdinalIgnoreCase))
-        {
-            throw BusinessErrorException.Invalid("agent_command_invalid", "命令与插件版本不匹配。");
-        }
-
-        var version = await db.GatewayPluginPackVersions
-                          .AsNoTracking()
-                          .FirstOrDefaultAsync(x => x.Id == versionId, cancellationToken)
-                      ?? throw BusinessErrorException.NotFound("插件版本");
-
-        if (version.ArchiveCiphertext is not { Length: > 0 })
-        {
-            throw BusinessErrorException.Conflict("plugin_pack_archive_missing", "该版本没有二进制归档。");
-        }
-
-        var archive = protector.UnprotectPluginArchive(version.ArchiveCiphertext);
-        var actual = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(archive))
-            .ToLowerInvariant();
-
-        if (!string.Equals(actual, version.ArchiveSha256, StringComparison.Ordinal))
-        {
-            throw BusinessErrorException.Conflict("plugin_pack_archive_corrupt", "插件归档校验失败。");
-        }
-
-        return (archive, $"plugin-{version.Version}.tar.gz");
-    }
-
-    public async Task<AgentCertificateResponse> RenewAsync(
-        GatewayAgent agent,
-        string csrPem,
-        CancellationToken cancellationToken)
-    {
-        var signed = await certificates.SignAsync(agent.Id, csrPem, cancellationToken);
-        var now = clock.UtcNow;
-
-        agent.PreviousCertificateSerial = agent.CertificateSerial;
-        agent.PreviousCertificateExpiresAt = now.Add(GatewayAgentCertificateService.RenewalGracePeriod);
-        agent.CertificateSerial = signed.Serial;
-        agent.CertificateExpiresAt = signed.ExpiresAt;
-        agent.UpdatedAt = now;
-        await db.SaveChangesAsync(cancellationToken);
-
-        await audit.WriteAsync(
-            "gateway.plugin_agent.certificate_renewed",
-            null,
-            "agent",
-            "gateway_agent",
-            agent.Id.ToString(),
-            JsonSerializer.Serialize(new { name = agent.Name }),
-            null,
-            cancellationToken);
-
-        return new AgentCertificateResponse(signed.CertificatePem, signed.ExpiresAt);
-    }
-
-    private async Task<GatewayAgentCommand?> TryClaimAsync(
-        GatewayAgent agent,
-        CancellationToken cancellationToken)
-    {
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
-        var now = clock.UtcNow;
-        var command = await db.GatewayAgentCommands
-            .FromSqlInterpolated($"""
-                SELECT * FROM gateway.agent_commands
-                WHERE agent_id = {agent.Id} AND status = 'queued'
-                ORDER BY created_at
-                LIMIT 1
-                FOR UPDATE SKIP LOCKED
-                """)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (command is null)
-        {
-            await transaction.CommitAsync(cancellationToken);
-            return null;
-        }
-
-        command.Status = AgentCommandStatuses.Claimed;
-        command.ClaimedAt = now;
-        command.LeaseUntil = now.AddSeconds(options.Value.CommandTimeoutSeconds);
-        command.Attempts += 1;
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return command;
-    }
-
-    private AgentCommandEnvelope ToEnvelope(GatewayAgentCommand command)
-    {
-        using var payload = JsonDocument.Parse(command.Payload);
-
-        return new AgentCommandEnvelope(
-            command.Id,
-            command.Kind,
-            command.CreatedAt,
-            command.LeaseUntil ?? clock.UtcNow.AddSeconds(options.Value.CommandTimeoutSeconds),
-            payload.RootElement.Clone());
-    }
-
-    private AgentResponse ToResponse(GatewayAgent row, DateTimeOffset offlineAfter)
-        => new(
-            row.Id,
-            row.DeploymentId,
-            row.Name,
-            row.Status,
-            row.AgentVersion,
-            row.Os,
-            row.Arch,
-            row.Capabilities,
-            row.CertificateSerial,
-            row.CertificateExpiresAt,
-            row.LastSeenAt,
-            row.Status == GatewayAgentStatuses.Active
-            && row.LastSeenAt is { } seen
-            && seen >= offlineAfter,
-            row.LastError,
-            row.EnrolledAt,
-            row.RevokedAt);
+    private static string? FirstAvailableKind(GatewayRuntimeManifest manifest)
+        => manifest.Runtimes.FirstOrDefault(x => x.Available)?.Kind;
 
     private static string? Trim(string? value, int max)
     {
@@ -461,10 +208,4 @@ public sealed class GatewayAgentService(
         var trimmed = value.Trim();
         return trimmed.Length <= max ? trimmed : trimmed[..max];
     }
-
-    private static string? TrimError(string? value, bool succeeded)
-        => succeeded ? null : Trim(value ?? "代理执行失败。", 2000);
-
-    private static string Truncate(string value, int max)
-        => value.Length <= max ? value : value[..max];
 }

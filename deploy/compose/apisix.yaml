@@ -20,35 +20,16 @@ services:
     networks:
       - cardo
 
-  # etcd 默认匿名可写；一次性初始化 root 并启用鉴权，随后 APISIX 用同一账号连接。
-  etcd-auth:
-    # 官方 etcd 镜像没有 /bin/sh；由 deploy/images/etcd-auth.Dockerfile 提供 etcdctl + shell。
-    build:
-      context: ../images
-      dockerfile: etcd-auth.Dockerfile
-    image: cardo/etcd-auth:3.5.36
-    container_name: cardo-etcd-auth
-    depends_on:
-      etcd:
-        condition: service_healthy
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        /usr/local/bin/etcdctl --endpoints=http://etcd:2379 user add "root:$$ETCD_ROOT_PASSWORD" || true
-        /usr/local/bin/etcdctl --endpoints=http://etcd:2379 auth enable || true
-    environment:
-      ETCD_ROOT_PASSWORD: ${CARDO_ETCD_ROOT_PASSWORD:?set CARDO_ETCD_ROOT_PASSWORD}
-    cpus: 0.25
-    mem_limit: 128m
-    networks:
-      - cardo
-
+  # 注意：本地 etcd 不启用鉴权，只监听 compose 内部网络，不发布宿主端口。
+  # APISIX 3.21 的 etcd 客户端在 worker 重启时会于 init_worker 中刷新 JWT，
+  # 与 cosocket 上下文冲突并导致 worker 循环崩溃；生产环境请使用经过验证的
+  # etcd 鉴权/TLS 方案，不要直接套用本地匿名配置。
   apisix:
     image: docker.io/apache/apisix:3.21.0-debian
     container_name: cardo-apisix
     depends_on:
-      etcd-auth:
-        condition: service_completed_successfully
+      etcd:
+        condition: service_healthy
     ports:
       - "127.0.0.1:9080:9080"
       - "127.0.0.1:9180:9180"
@@ -59,7 +40,11 @@ services:
       # 密钥由 deploy/secrets/dev.env 提供；config.yaml 用 ${{VAR}} 读取。
       CARDO_ADMIN_KEY: ${CARDO_ADMIN_KEY:?set CARDO_ADMIN_KEY}
       CARDO_VIEWER_KEY: ${CARDO_VIEWER_KEY:?set CARDO_VIEWER_KEY}
-      CARDO_ETCD_ROOT_PASSWORD: ${CARDO_ETCD_ROOT_PASSWORD:?set CARDO_ETCD_ROOT_PASSWORD}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     volumes:
       - ../apisix/config.yaml:/usr/local/apisix/conf/config.yaml:ro
       - ../apisix/plugins/cardo-auth.lua:/usr/local/apisix/apisix/plugins/cardo-auth.lua:ro

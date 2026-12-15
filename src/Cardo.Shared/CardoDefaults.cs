@@ -34,6 +34,9 @@ public static class CardoDefaults
     /// <summary>服务器代理协议端点策略：必须持有有效服务器代理客户端证书。</summary>
     public const string ServerAgentPolicy = "cardo:server-agent";
 
+    /// <summary>统一 gRPC 代理入口策略：网关代理或服务器代理任一有效 mTLS 证书。</summary>
+    public const string ControlAgentPolicy = "cardo:control-agent";
+
     public const string ServerAgentIdClaim = "cardo:server_id";
 
     public const string AgentIdClaim = "cardo:agent_id";

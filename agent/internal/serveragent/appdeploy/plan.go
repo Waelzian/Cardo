@@ -130,6 +130,7 @@ type File struct {
 	ContainerPath string `json:"containerPath"`
 	Content       string `json:"content"`
 	Mode          int    `json:"mode"`
+	Writable      bool   `json:"writable"`
 }
 
 type Resources struct {

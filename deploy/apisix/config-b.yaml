@@ -16,6 +16,11 @@ apisix:
     ip: "127.0.0.1"
     port: 9092
 
+# 与 A 相同：容器内存 512MiB，固定 2 个 worker，避免 OOM 后全量重载循环。
+nginx_config:
+  worker_processes: 2
+  worker_rlimit_nofile: 2048
+
 deployment:
   role: traditional
   role_traditional:
@@ -40,9 +45,7 @@ deployment:
       - "http://etcd-b:2379"
     prefix: /apisix
     timeout: 30
-    # etcd 启用 basic auth 后必须带凭据；口令由 dev.env 注入。APISIX 的键名是 user。
-    user: root
-    password: ${{CARDO_ETCD_ROOT_PASSWORD}}
+    # 本地演示用匿名 etcd，只监听 compose 内部网络。
 
 # APISIX 3.21 默认 HTTP 插件清单 + cardo-auth。
 # 显式写 plugins 会替换默认表；升级 APISIX 后按 Admin API /plugins/list 重新生成本段。

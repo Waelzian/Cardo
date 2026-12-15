@@ -109,10 +109,10 @@ export function PluginInstallDialog({
             </Select>
           </FormField>
 
-          <FormField id="plugin-install-agents" label={t("gateway.pluginPacks.agents")}>
+          <FormField id="plugin-install-agents" label={t("gateway.pluginPacks.targetInstances")}>
             <Select value="all" disabled>
               <option value="all">
-                {agents.map((agent) => agent.name).join("、") || "—"}
+                {agents.map((agent) => agent.instanceName ?? agent.name).join("、") || "—"}
               </option>
             </Select>
           </FormField>

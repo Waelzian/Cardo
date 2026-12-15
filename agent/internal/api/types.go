@@ -3,20 +3,36 @@ package api
 import "encoding/json"
 
 type EnrollRequest struct {
-	Token        string `json:"token"`
-	Name         string `json:"name"`
-	AgentVersion string `json:"agentVersion"`
-	OS           string `json:"os"`
-	Arch         string `json:"arch"`
-	CsrPem       string `json:"csrPem"`
+	Token           string          `json:"token"`
+	Name            string          `json:"name"`
+	AgentVersion    string          `json:"agentVersion"`
+	OS              string          `json:"os"`
+	Arch            string          `json:"arch"`
+	CsrPem          string          `json:"csrPem"`
+	InstanceID      string          `json:"instanceId,omitempty"`
+	RuntimeKind     string          `json:"runtimeKind,omitempty"`
+	RuntimeManifest json.RawMessage `json:"runtimeManifest,omitempty"`
 }
 
 type EnrollResponse struct {
-	AgentID          string `json:"agentId"`
-	DeploymentID     string `json:"deploymentId"`
-	CertificatePem   string `json:"certificatePem"`
-	CaPem            string `json:"caPem"`
-	HeartbeatSeconds int    `json:"heartbeatSeconds"`
+	AgentID              string `json:"agentId"`
+	DeploymentID         string `json:"deploymentId"`
+	InstanceID           string `json:"instanceId,omitempty"`
+	CertificatePem       string `json:"certificatePem"`
+	CaPem                string `json:"caPem"`
+	HeartbeatSeconds     int    `json:"heartbeatSeconds"`
+	StreamPortRangeStart int    `json:"streamPortRangeStart,omitempty"`
+	StreamPortRangeEnd   int    `json:"streamPortRangeEnd,omitempty"`
+	RuntimeKind          string `json:"runtimeKind,omitempty"`
+}
+
+type RenewRequest struct {
+	CsrPem string `json:"csrPem"`
+}
+
+type RenewResponse struct {
+	CertificatePem string `json:"certificatePem"`
+	ExpiresAt      string `json:"expiresAt"`
 }
 
 type ServerEnrollRequest struct {
@@ -72,9 +88,10 @@ type Step struct {
 }
 
 type CommandResult struct {
-	Status string `json:"status"`
-	Result any    `json:"result,omitempty"`
-	Error  string `json:"error,omitempty"`
+	Status    string `json:"status"`
+	Result    any    `json:"result,omitempty"`
+	Error     string `json:"error,omitempty"`
+	ErrorCode string `json:"errorCode,omitempty"`
 }
 
 type InstallPayload struct {

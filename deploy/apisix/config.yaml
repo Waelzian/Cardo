@@ -16,6 +16,12 @@ apisix:
     ip: "127.0.0.1"
     port: 9090
 
+# 容器内存只有 512MiB；worker_processes=auto 会按宿主 CPU 数（本机 20）起
+# 20 个 worker，直接触发 OOM，随后每次 worker 重启都会全量重载配置。
+nginx_config:
+  worker_processes: 2
+  worker_rlimit_nofile: 2048
+
 deployment:
   role: traditional
   role_traditional:
@@ -40,9 +46,9 @@ deployment:
       - "http://etcd:2379"
     prefix: /apisix
     timeout: 30
-    # etcd 启用 basic auth 后必须带凭据；口令由 dev.env 注入。APISIX 的键名是 user。
-    user: root
-    password: ${{CARDO_ETCD_ROOT_PASSWORD}}
+    # 本地演示用匿名 etcd：只挂在 compose 内部网络，不发布宿主端口。
+    # 不要在未验证 APISIX etcd 客户端的情况下直接启用 basic auth；
+    # 3.21 的 JWT 刷新在 worker 重启时会触发 init_worker 上下文错误。
 
 # APISIX 3.21 默认 HTTP 插件清单 + cardo-auth。
 # 显式写 plugins 会替换默认表；升级 APISIX 后按 Admin API /plugins/list 重新生成本段。

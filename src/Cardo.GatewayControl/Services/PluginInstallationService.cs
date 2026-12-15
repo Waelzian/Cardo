@@ -17,10 +17,11 @@ public sealed class PluginInstallationService(
     CardoDbContext db,
     PluginPackReferenceService references,
     PluginCatalogService catalog,
+    PluginInstallationTargetPlanner targetPlanner,
+    GatewayAgentSessionHub sessions,
     DeploymentCredentialStore credentials,
     Apisix.IGatewayAdminEndpointSelector adminEndpoints,
     AuditEventWriter audit,
-    IOptions<GatewayAgentOptions> agentOptions,
     IOptions<PluginPackageOptions> packageOptions,
     IClock clock)
 {
@@ -108,6 +109,7 @@ public sealed class PluginInstallationService(
         return steps.Select(x => new PluginInstallationStepResponse(
             x.Id,
             x.AgentId,
+            x.InstanceId,
             x.CommandId,
             x.Stage,
             x.Status,
@@ -163,7 +165,11 @@ public sealed class PluginInstallationService(
         }
 
         await EnsureNoActiveOperationAsync(deploymentId, pack.Name, cancellationToken);
-        var agents = await SelectAgentsAsync(deploymentId, request.AgentIds, cancellationToken);
+        var targets = await targetPlanner.PlanAsync(
+            deploymentId,
+            request.AgentIds,
+            GatewayRuntimeOperations.PluginInstall,
+            cancellationToken);
         var current = await CurrentInstallationAsync(deploymentId, pack.Name, cancellationToken);
 
         if (current?.VersionId == version.Id)
@@ -204,15 +210,16 @@ public sealed class PluginInstallationService(
         };
 
         db.GatewayPluginInstallations.Add(installation);
-        await CreateCommandsAsync(
+        await targetPlanner.CreateCommandsAsync(
             installation,
-            agents,
+            targets,
             AgentCommandKinds.PluginInstall,
             BuildInstallPayload(deployment, pack, version, manifest, current),
             now,
             cancellationToken);
 
         await db.SaveChangesAsync(cancellationToken);
+        sessions.NotifyAgents(targets.Targets.Select(x => x.Agent.Id));
         await audit.WriteAsync(
             "gateway.plugin_installation.requested",
             actor.Id,
@@ -224,7 +231,12 @@ public sealed class PluginInstallationService(
                 plugin = pack.Name,
                 version = version.Version,
                 operation = installation.Operation,
-                agents = agents.Select(x => x.Name).ToList(),
+                agents = targets.Targets.Select(x => x.Agent.Name).ToList(),
+                instances = targets.Targets
+                    .Where(x => x.Instance is not null)
+                    .Select(x => x.Instance!.Name)
+                    .ToList(),
+                skipped = targets.Skipped.Select(x => new { x.Name, x.ReasonCode }).ToList(),
             }),
             actor.IpAddress,
             cancellationToken);
@@ -260,7 +272,11 @@ public sealed class PluginInstallationService(
         var current = await CurrentInstallationAsync(deploymentId, pluginName, cancellationToken)
                       ?? throw BusinessErrorException.Conflict("plugin_not_installed", "该插件没有 Cardo 安装记录。");
 
-        var agents = await SelectAgentsAsync(deploymentId, null, cancellationToken);
+        var targets = await targetPlanner.PlanAsync(
+            deploymentId,
+            null,
+            GatewayRuntimeOperations.PluginRemove,
+            cancellationToken);
         var now = clock.UtcNow;
 
         var installation = new GatewayPluginInstallation
@@ -279,9 +295,9 @@ public sealed class PluginInstallationService(
         };
 
         db.GatewayPluginInstallations.Add(installation);
-        await CreateCommandsAsync(
+        await targetPlanner.CreateCommandsAsync(
             installation,
-            agents,
+            targets,
             AgentCommandKinds.PluginUninstall,
             new JsonObject
             {
@@ -293,6 +309,7 @@ public sealed class PluginInstallationService(
             cancellationToken);
 
         await db.SaveChangesAsync(cancellationToken);
+        sessions.NotifyAgents(targets.Targets.Select(x => x.Agent.Id));
         await audit.WriteAsync(
             "gateway.plugin_installation.requested",
             actor.Id,
@@ -328,7 +345,11 @@ public sealed class PluginInstallationService(
         var deployment = await RequireEnabledAsync(source.DeploymentId, cancellationToken);
         _ = deployment;
         await EnsureNoActiveOperationAsync(source.DeploymentId, source.PluginName, cancellationToken);
-        var agents = await SelectAgentsAsync(source.DeploymentId, null, cancellationToken);
+        var targets = await targetPlanner.PlanAsync(
+            source.DeploymentId,
+            null,
+            GatewayRuntimeOperations.PluginRemove,
+            cancellationToken);
         var now = clock.UtcNow;
 
         var installation = new GatewayPluginInstallation
@@ -346,9 +367,9 @@ public sealed class PluginInstallationService(
         };
 
         db.GatewayPluginInstallations.Add(installation);
-        await CreateCommandsAsync(
+        await targetPlanner.CreateCommandsAsync(
             installation,
-            agents,
+            targets,
             AgentCommandKinds.PluginRollback,
             new JsonObject
             {
@@ -361,6 +382,7 @@ public sealed class PluginInstallationService(
             cancellationToken);
 
         await db.SaveChangesAsync(cancellationToken);
+        sessions.NotifyAgents(targets.Targets.Select(x => x.Agent.Id));
         await audit.WriteAsync(
             "gateway.plugin_installation.requested",
             actor.Id,
@@ -407,7 +429,11 @@ public sealed class PluginInstallationService(
 
         await RequireEnabledAsync(source.DeploymentId, cancellationToken);
         await EnsureNoActiveOperationAsync(source.DeploymentId, source.PluginName, cancellationToken);
-        var agents = await SelectAgentsAsync(source.DeploymentId, null, cancellationToken);
+        var targets = await targetPlanner.PlanAsync(
+            source.DeploymentId,
+            null,
+            GatewayRuntimeOperations.PluginVerify,
+            cancellationToken);
         var now = clock.UtcNow;
 
         var installation = new GatewayPluginInstallation
@@ -425,15 +451,16 @@ public sealed class PluginInstallationService(
         };
 
         db.GatewayPluginInstallations.Add(installation);
-        await CreateCommandsAsync(
+        await targetPlanner.CreateCommandsAsync(
             installation,
-            agents,
+            targets,
             AgentCommandKinds.PluginVerify,
             new JsonObject { ["pluginName"] = source.PluginName },
             now,
             cancellationToken);
 
         await db.SaveChangesAsync(cancellationToken);
+        sessions.NotifyAgents(targets.Targets.Select(x => x.Agent.Id));
         return (await ToResponsesAsync([installation], cancellationToken))[0];
     }
 
@@ -585,13 +612,17 @@ public sealed class PluginInstallationService(
         CancellationToken cancellationToken,
         string? reason = null)
     {
-        var succeededAgents = commands
+        var succeededTargets = commands
             .Where(x => x.Status == AgentCommandStatuses.Succeeded)
-            .Select(x => x.AgentId)
-            .Distinct()
+            .GroupBy(x => x.AgentId)
+            .Select(group => new
+            {
+                AgentId = group.Key,
+                InstanceId = group.Select(x => x.InstanceId).FirstOrDefault(),
+            })
             .ToList();
 
-        if (succeededAgents.Count == 0)
+        if (succeededTargets.Count == 0)
         {
             installation.Status = PluginInstallationStatuses.Failed;
             installation.Error = reason ?? "全部代理执行失败。";
@@ -604,12 +635,13 @@ public sealed class PluginInstallationService(
         installation.Status = PluginInstallationStatuses.RollingBack;
         installation.Error = reason;
 
-        foreach (var agentId in succeededAgents)
+        foreach (var target in succeededTargets)
         {
             db.GatewayAgentCommands.Add(new GatewayAgentCommand
             {
                 Id = Guid.CreateVersion7(),
-                AgentId = agentId,
+                AgentId = target.AgentId,
+                InstanceId = target.InstanceId,
                 DeploymentId = installation.DeploymentId,
                 InstallationId = installation.Id,
                 Kind = AgentCommandKinds.PluginRollback,
@@ -626,34 +658,6 @@ public sealed class PluginInstallationService(
 
         await db.SaveChangesAsync(cancellationToken);
         await AuditAsync(installation, "gateway.plugin_installation.compensating", cancellationToken);
-    }
-
-    private async Task CreateCommandsAsync(
-        GatewayPluginInstallation installation,
-        IReadOnlyList<GatewayAgent> agents,
-        string kind,
-        JsonObject payload,
-        DateTimeOffset now,
-        CancellationToken cancellationToken)
-    {
-        foreach (var agent in agents)
-        {
-            var command = new GatewayAgentCommand
-            {
-                Id = Guid.CreateVersion7(),
-                AgentId = agent.Id,
-                DeploymentId = installation.DeploymentId,
-                InstallationId = installation.Id,
-                Kind = kind,
-                Payload = payload.ToJsonString(),
-                Status = AgentCommandStatuses.Queued,
-                CreatedAt = now,
-            };
-
-            db.GatewayAgentCommands.Add(command);
-        }
-
-        await Task.CompletedTask;
     }
 
     private JsonObject BuildInstallPayload(
@@ -808,6 +812,7 @@ public sealed class PluginInstallationService(
                     Id = Guid.CreateVersion7(),
                     InstallationId = installationId,
                     AgentId = command.AgentId,
+                    InstanceId = command.InstanceId,
                     CommandId = command.Id,
                     Stage = stage.Length <= 40 ? stage : stage[..40],
                     Status = status is "succeeded" or "failed" or "skipped" or "running" ? status : "failed",
@@ -825,73 +830,6 @@ public sealed class PluginInstallationService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
-    }
-
-    private async Task<IReadOnlyList<GatewayAgent>> SelectAgentsAsync(
-        Guid deploymentId,
-        IReadOnlyList<Guid>? agentIds,
-        CancellationToken cancellationToken)
-    {
-        var offlineAfter = clock.UtcNow.AddSeconds(-agentOptions.Value.OfflineAfterSeconds);
-        var query = db.GatewayAgents
-            .Where(x => x.DeploymentId == deploymentId && x.Status == GatewayAgentStatuses.Active);
-
-        if (agentIds is { Count: > 0 })
-        {
-            query = query.Where(x => agentIds.Contains(x.Id));
-        }
-
-        var agents = await query.OrderBy(x => x.Name).ToListAsync(cancellationToken);
-
-        if (agents.Count == 0)
-        {
-            throw BusinessErrorException.Conflict("plugin_installation_agent_offline", "没有可用代理。");
-        }
-
-        var offline = agents.Where(x => x.LastSeenAt is null || x.LastSeenAt < offlineAfter).ToList();
-
-        if (offline.Count > 0)
-        {
-            throw BusinessErrorException.Conflict(
-                "plugin_installation_agent_offline",
-                $"代理离线：{string.Join('、', offline.Select(x => x.Name))}。");
-        }
-
-        var unsupported = agents.Where(x => !SupportsPodman(x.Capabilities)).ToList();
-
-        if (unsupported.Count > 0)
-        {
-            throw BusinessErrorException.Conflict(
-                "agent_capability_unsupported",
-                $"代理未上报可用的 Podman 执行器：{string.Join('、', unsupported.Select(x => x.Name))}。");
-        }
-
-        return agents;
-    }
-
-    private static bool SupportsPodman(string capabilities)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(capabilities);
-
-            if (document.RootElement.ValueKind != JsonValueKind.Object
-                || !document.RootElement.TryGetProperty("executors", out var executors)
-                || executors.ValueKind != JsonValueKind.Array)
-            {
-                return false;
-            }
-
-            return executors.EnumerateArray().Any(x =>
-                x.TryGetProperty("kind", out var kind)
-                && string.Equals(kind.GetString(), "podman", StringComparison.OrdinalIgnoreCase)
-                && x.TryGetProperty("available", out var available)
-                && available.ValueKind == JsonValueKind.True);
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
     }
 
     private async Task EnsureNoActiveOperationAsync(
@@ -995,6 +933,13 @@ public sealed class PluginInstallationService(
         var agentRows = await db.GatewayAgents
             .Where(x => agentIds.Contains(x.Id))
             .ToListAsync(cancellationToken);
+
+        var deploymentIds = rows.Select(x => x.DeploymentId).Distinct().ToList();
+        var instances = await db.GatewayInstances
+            .AsNoTracking()
+            .Where(x => deploymentIds.Contains(x.DeploymentId) && x.DeletedAt == null)
+            .ToDictionaryAsync(x => x.Id, x => x.Name, cancellationToken);
+
         var versions = await db.GatewayPluginPackVersions
             .AsNoTracking()
             .Where(x => rows.Select(y => y.VersionId).Contains(x.Id))
@@ -1016,12 +961,36 @@ public sealed class PluginInstallationService(
             row.Note,
             commands
                 .Where(x => x.InstallationId == row.Id)
-                .Select(x => new PluginInstallationAgentStatus(
-                    x.AgentId,
-                    agentRows.FirstOrDefault(a => a.Id == x.AgentId)?.Name ?? "unknown",
-                    x.Status,
-                    x.Error))
-                .ToList())).ToList();
+                .Select(x =>
+                {
+                    var agent = agentRows.FirstOrDefault(a => a.Id == x.AgentId);
+                    var instanceId = x.InstanceId ?? agent?.InstanceId;
+
+                    return new PluginInstallationAgentStatus(
+                        x.AgentId,
+                        agent?.Name ?? "unknown",
+                        x.Status,
+                        x.Error,
+                        instanceId,
+                        instanceId is { } id ? instances.GetValueOrDefault(id) : null);
+                })
+                .ToList(),
+            ParseSkipped(row.SkippedTargets))).ToList();
+    }
+
+    private static IReadOnlyList<PluginInstallationSkippedTarget> ParseSkipped(string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<List<PluginInstallationSkippedTarget>>(
+                       json,
+                       new JsonSerializerOptions(JsonSerializerDefaults.Web))
+                   ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
     }
 
     private async Task AuditAsync(

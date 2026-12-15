@@ -92,9 +92,19 @@ CARDO_FILES_ROOTS=/srv/files:/var/log cardo-agent run --data-dir /var/lib/cardo-
 
 ## 网关代理
 
+### 运行时探测与诊断
+
+代理按显式 `--runtime` → `container.podman` → `container.docker` 的顺序探测，只有找到可检查的 APISIX 容器才会入网。入网前或排障时运行：
+
+```bash
+cardo-agent doctor --container cardo-apisix --stream-port-range 9300-9399
+```
+
+输出运行时是否可用、原因码（`runtime_missing`、`container_not_running`、`plugins_read_only` 等）、配置/插件目录可写性、支持的操作、已发布端口映射与 APISIX 版本。加 `--json` 输出能力清单原文。已有 `agent.json` 时自动读取其中的运行时与证书信息。
+
 ### 入网
 
-在面板「插件包 → 网关代理」创建一次性 token，然后：
+在面板「插件包 → 网关代理」创建一次性 token（可选择绑定实例），然后：
 
 ```powershell
 cardo-agent enroll `
@@ -102,11 +112,16 @@ cardo-agent enroll `
   --token <token> `
   --name local-podman `
   --server-cert-sha256 <面板代理证书指纹> `
+  --runtime container.podman `
+  --instance <实例 ID> `
+  --stream-port-range 9300-9399 `
   --container cardo-apisix `
   --data-dir C:\ProgramData\Cardo\Agent
 ```
 
-入网后写入 `agent.json`、`client.pem`、`client-key.pem`；证书 90 天，到期前自动续期。
+`--runtime` 留空自动探测；`--instance` 留空时仅在部署只有一个未绑定实例时自动绑定。入网响应会带回实例 ID 与端口段，写入 `agent.json`。
+
+入网后写入 `agent.json`、`client.pem`、`client-key.pem`、`ca.pem`；证书 90 天，剩余寿命低于 1/3 时代理自动续期（启动时与每 6 小时检查，失败按 5 秒到 5 分钟指数退避），新证书立即用于后续握手。
 
 ### 运行
 
@@ -114,13 +129,40 @@ cardo-agent enroll `
 cardo-agent run --data-dir C:\ProgramData\Cardo\Agent
 ```
 
+网关代理默认通过 gRPC `AgentControl.Session` 连接面板（protocolVersion 3，握手 `roles=["gateway"]`）。`agent.json` 可设置 `"protocol": "grpc"`（默认）或 `"protocol": "http"`（回退旧 HTTP v1 端点，也可用环境变量 `CARDO_AGENT_PROTOCOL` 覆盖）。
+
 网关代理只执行固定命令（`plugin.install/uninstall/rollback/verify/reload`、`stream.applyProfile/verify`、`status`），不提供任意 shell。配置修改前会备份 `config.yaml` 与受管插件文件，失败时恢复。
+
+### 协议生命周期与重连
+
+- 面板支持按命令类别并发槽（安装 / 观测 / 重载各 1）；命令以服务端命令 ID 作为幂等键。
+- 数据目录持久化 `command-cache.json`（最近 64 条命令结果）与 `events.json`（最近 200 条事件）；断线重连后补发未确认结果和事件摘要，重复命令直接返回缓存结果，不重复执行安装。
+- 收到 `SessionTerminate{reason:"revoked"}` 或 HTTP 401/gRPC `Unauthenticated` 时，代理停止重连并以退出码 0 退出。
+- 面板「排空」后代理停止领取新命令，等待当前命令完成并回报结果，再以退出码 0 退出；面板状态显示 `draining` 并提示可安全重启。
+- 心跳携带结构化的 `lastError{code,message,at}`；面板展示原因码而不是只显示离线。
+- 证书续期在 gRPC 模式下调用 `RenewCertificate` RPC，HTTP 模式继续调用 `/agent/v1/renew`；成功后续期证书写入磁盘并用于后续握手，旧序列由服务端保留 24 小时过渡。
+
+### 端口段
+
+四层监听端口必须在实例声明的端口段内，且编排已把整段发布到宿主。代理只改写 `config.yaml` 并 reload，**不会重建容器**；端口未发布时返回 `port_not_published` 并附缺失端口与已发布集合。只读实例返回 `plugins_read_only`/`config_read_only`，不会尝试提权。
+
+### 受管覆盖
+
+代理在数据目录维护 `managed-overlay.json`，记录本代理安装的第三方插件与四层监听。应用商店重写基础 `config.yaml` 后，心跳检测到配置哈希变化会自动：
+
+1. 重新写入 `extra_lua_path` 与受管插件清单；
+2. 恢复四层监听段；
+3. restart 容器并更新 overlay 哈希。
+
+只读实例没有 `config.write` 能力，代理会跳过覆盖同步，不影响 Admin API 能力。
 
 ## 执行器
 
-- `BundleInstaller`：面板生成，无代理时下载。
-- `PodmanInstaller`：本阶段支持；通过 `podman cp/exec/restart` 写容器内插件目录与 `config.yaml`。
-- Systemd/K8s：尚未实现；代理不会上报这些执行器。
+- `container.podman`：通过 `podman cp/exec/restart` 操作 APISIX 容器。
+- `container.docker`：同一套固定 argv，二进制换成 `docker`（`--runtime container.docker` 或自动探测）。
+- `host.systemd` / Kubernetes：尚未实现；代理不会上报这些运行时，能力清单只列探测过的提供者。
+
+能力清单 v2 同时上报 `paths`、`writable`、`operations`、`limits.streamListenerRange` 与 `observed.portMappings`；面板按 `operations` 过滤命令，不再按平台字面量猜测。
 
 ## 注意
 

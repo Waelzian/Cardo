@@ -176,6 +176,17 @@ public sealed class AgentSessionDispatcher(
             return;
         }
 
+        if (hello.Roles.Count > 0
+            && !hello.Roles.Contains("server", StringComparer.OrdinalIgnoreCase))
+        {
+            await connection.SendAsync(new ServerMessage
+            {
+                SessionTerminate = new SessionTerminate { Reason = "role_mismatch" },
+            }, cancellationToken);
+            connection.RequestAbort?.Invoke();
+            return;
+        }
+
         connection.Peer = new ServerAgentPeer(
             hello.AgentVersion,
             hello.Os,
@@ -227,6 +238,7 @@ public sealed class AgentSessionDispatcher(
                 TerminalEnabled = terminalEnabled,
                 ConfigVersion = configVersion,
                 UpdatePublicKey = updatePublicKey,
+                ProtocolVersion = 3,
             },
         }, cancellationToken);
 
