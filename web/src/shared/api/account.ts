@@ -13,6 +13,7 @@ import type {
   StepUpMethods,
   StepUpRequest,
   StepUpResult,
+  StepUpReturnOrigins,
   TotpBegin,
   TotpConfirmResult,
 } from "./types";
@@ -53,6 +54,9 @@ export const accountApi = {
     request<void>(`/api/account/sessions/${sid}`, { method: "DELETE" }),
 
   stepUpMethods: () => request<StepUpMethods>("/api/account/step-up/methods"),
+
+  stepUpReturnOrigins: () =>
+    request<StepUpReturnOrigins>("/api/account/step-up/return-origins"),
 
   beginStepUpPasskey: () =>
     request<PasskeyOptionsResponse>("/api/account/step-up/passkey/begin", { method: "POST" }),

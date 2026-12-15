@@ -13,6 +13,7 @@ internal static class OidcAdminContractMapper
             client.DisplayName,
             client.Type,
             client.Enabled,
+            client.IsSystem,
             client.ConsentMode,
             client.AllowOfflineAccess,
             client.GrantTypes,

@@ -1,0 +1,11 @@
+.git
+.mimosa
+.zcode
+.env
+**/bin
+**/obj
+**/node_modules
+web/dist
+deploy/secrets
+*.user
+.DS_Store

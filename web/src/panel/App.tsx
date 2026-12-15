@@ -1,5 +1,7 @@
-import { Route, Routes } from "react-router-dom";
+import { useEffect } from "react";
+import { Route, Routes, useLocation } from "react-router-dom";
 import { SetupGate } from "@/panel/components/SetupGate";
+import { useSession } from "@/panel/hooks/panelSession";
 import { PanelLoginPage } from "@/panel/pages/auth/PanelLoginPage";
 import { SetupPage } from "@/panel/pages/setup/SetupPage";
 import { gatewayRoutes } from "@/panel/routing/gatewayRoutes";
@@ -13,10 +15,24 @@ import {
   SessionExpiryBridge,
 } from "@/panel/routing/RouteGuards";
 
+function RouteSessionRefresh() {
+  const { pathname } = useLocation();
+  const { user, refresh } = useSession();
+
+  useEffect(() => {
+    if (user) {
+      void refresh();
+    }
+  }, [pathname]);
+
+  return null;
+}
+
 export default function App() {
   return (
     <SetupGate>
       <SessionExpiryBridge />
+      <RouteSessionRefresh />
       <Routes>
         <Route path="/setup" element={<SetupPage />} />
         <Route path="/login" element={<PanelLoginPage />} />

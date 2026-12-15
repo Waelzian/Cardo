@@ -15,6 +15,7 @@ public sealed class ResourceAdminService(
     IdpDbContext db,
     ScopeAdminService scopes,
     TokenRevocationStore revocations,
+    ClientAuthCache clientCache,
     IdpAuditEventWriter audit,
     IClock clock)
 {
@@ -104,6 +105,7 @@ public sealed class ResourceAdminService(
             throw BusinessErrorException.Conflict("duplicate_resource", "该资源标识符已被使用。");
         }
 
+        clientCache.InvalidateAll();
         await WriteAuditAsync("oidc.resource.created", actorId, actorName, resource.Id, cancellationToken);
         return await GetAsync(resource.Id, cancellationToken);
     }
@@ -159,6 +161,7 @@ public sealed class ResourceAdminService(
         }
 
         await transaction.CommitAsync(cancellationToken);
+        clientCache.InvalidateAll();
 
         await WriteAuditAsync("oidc.resource.updated", actorId, actorName, resource.Id, cancellationToken);
         return await GetAsync(resource.Id, cancellationToken);
@@ -203,6 +206,7 @@ public sealed class ResourceAdminService(
         db.OidcResources.Remove(resource);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        clientCache.InvalidateAll();
         await WriteAuditAsync("oidc.resource.deleted", actorId, actorName, id, cancellationToken);
     }
 

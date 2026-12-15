@@ -89,6 +89,18 @@ export function useStepUpFlow({
     }
   }
 
+  function errorText(err: unknown, stepUpMethod: StepUpMethod): string {
+    if (err instanceof ApiError) {
+      return errorMessage(err);
+    }
+
+    if (err instanceof DOMException || stepUpMethod === "fido") {
+      return describePasskeyError(err);
+    }
+
+    return errorMessage(err);
+  }
+
   async function verify() {
     setBusy(true);
     setError(null);
@@ -97,11 +109,7 @@ export function useStepUpFlow({
       await performStepUp(method, password, code);
       onResolved(true);
     } catch (err) {
-      setError(
-        err instanceof DOMException || method === "fido"
-          ? describePasskeyError(err)
-          : errorMessage(err),
-      );
+      setError(errorText(err, method));
     } finally {
       setBusy(false);
     }
@@ -145,11 +153,7 @@ export function useStepUpFlow({
     try {
       await performStepUp(reauthMethod, reauthPassword, reauthCode);
     } catch (err) {
-      setError(
-        err instanceof DOMException || reauthMethod === "fido"
-          ? describePasskeyError(err)
-          : errorMessage(err),
-      );
+      setError(errorText(err, reauthMethod));
       setBusy(false);
       return;
     }
@@ -161,6 +165,9 @@ export function useStepUpFlow({
     } catch (err) {
       if (err instanceof ApiError && err.code === "enrollment_expired") {
         restartEnrollment(err);
+      } else if (err instanceof ApiError && err.code === "reauth_required") {
+        setPhase("enrollReauth");
+        setError(errorMessage(err));
       } else {
         setPhase("enroll");
         setCode("");

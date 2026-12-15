@@ -1,5 +1,5 @@
+using System.Collections.Concurrent;
 using Cardo.Shared.Abstractions;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace Cardo.Identity.Services;
 
@@ -21,10 +21,14 @@ public sealed record PasskeyCeremony(
     DateTimeOffset CreatedAt,
     Guid? ChallengeId = null);
 
-/// <summary>WebAuthn 挑战的中间态，5 分钟有效且一次性使用。</summary>
-public sealed class PasskeyCeremonyStore(IMemoryCache cache, IClock clock)
+/// <summary>WebAuthn 挑战的中间态，5 分钟有效且通过 TryRemove 原子一次性消费。</summary>
+public sealed class PasskeyCeremonyStore(IClock clock)
 {
     private static readonly TimeSpan Ttl = TimeSpan.FromMinutes(5);
+    private const int CleanupThreshold = 1024;
+
+    private readonly ConcurrentDictionary<string, PasskeyCeremony> ceremonies =
+        new(StringComparer.Ordinal);
 
     public string Create(
         PasskeyCeremonyPurpose purpose,
@@ -34,23 +38,54 @@ public sealed class PasskeyCeremonyStore(IMemoryCache cache, IClock clock)
         Guid? challengeId = null)
     {
         var id = Guid.NewGuid().ToString("N");
-        cache.Set(
-            Key(id),
-            new PasskeyCeremony(id, purpose, userId, optionsJson, suggestedName, clock.UtcNow, challengeId),
-            Ttl);
+        ceremonies[Key(id)] = new PasskeyCeremony(
+            id,
+            purpose,
+            userId,
+            optionsJson,
+            suggestedName,
+            clock.UtcNow,
+            challengeId);
+
+        if (ceremonies.Count > CleanupThreshold)
+        {
+            CleanupExpired();
+        }
 
         return id;
     }
 
     public PasskeyCeremony? Take(string id)
     {
-        if (string.IsNullOrWhiteSpace(id) || !cache.TryGetValue(Key(id), out PasskeyCeremony? ceremony) || ceremony is null)
+        if (string.IsNullOrWhiteSpace(id))
         {
             return null;
         }
 
-        cache.Remove(Key(id));
+        var key = Key(id);
+        if (!ceremonies.TryRemove(key, out var ceremony))
+        {
+            return null;
+        }
+
+        if (clock.UtcNow - ceremony.CreatedAt > Ttl)
+        {
+            return null;
+        }
+
         return ceremony;
+    }
+
+    private void CleanupExpired()
+    {
+        var cutoff = clock.UtcNow - Ttl;
+        foreach (var pair in ceremonies)
+        {
+            if (pair.Value.CreatedAt < cutoff)
+            {
+                ceremonies.TryRemove(pair.Key, out _);
+            }
+        }
     }
 
     private static string Key(string id) => $"cardo.webauthn:{id}";

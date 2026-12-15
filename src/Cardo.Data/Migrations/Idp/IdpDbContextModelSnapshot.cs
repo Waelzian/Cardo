@@ -366,6 +366,12 @@ namespace Cardo.Data.Migrations.Idp
                         .HasColumnType("boolean")
                         .HasColumnName("enabled");
 
+                    b.Property<bool>("IsSystem")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_system");
+
                     b.Property<int?>("IdTokenLifetimeSeconds")
                         .HasColumnType("integer")
                         .HasColumnName("id_token_lifetime_seconds");

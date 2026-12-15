@@ -28,13 +28,72 @@ public sealed class Argon2PasswordHasher
     private const int Version = 19;
 
     public string Hash(string password)
+        => HashWithSalt(password, NewSalt());
+
+    /// <summary>生成一个可复用的盐（用于恢复码等共享参数的批量哈希）。</summary>
+    public byte[] NewSalt() => RandomNumberGenerator.GetBytes(SaltSize);
+
+    /// <summary>使用指定盐按当前参数哈希；同一盐的多个哈希可共享一次 Argon2 计算。</summary>
+    public string HashWithSalt(string password, byte[] salt)
     {
         ArgumentException.ThrowIfNullOrEmpty(password);
+        ArgumentNullException.ThrowIfNull(salt);
 
-        var salt = RandomNumberGenerator.GetBytes(SaltSize);
         var hash = Compute(password, salt, MemoryCostKib, TimeCost, Lanes);
 
         return $"{FormatPrefix(MemoryCostKib, TimeCost, Lanes)}${ToBase64(salt)}${ToBase64(hash)}";
+    }
+
+    /// <summary>
+    /// 在一组 PHC 哈希中寻找匹配项：按 (参数, 盐) 分组，每组只计算一次 Argon2id。
+    /// 新恢复码共享同一盐时仅触发一次计算，旧格式各自独立盐时保持兼容验证。
+    /// </summary>
+    public string? FindMatching(string password, IReadOnlyList<string> encodedHashes)
+    {
+        if (string.IsNullOrEmpty(password) || encodedHashes.Count == 0)
+        {
+            return null;
+        }
+
+        var groups = new Dictionary<string, (ParsedHash Parsed, List<(string Encoded, byte[] Hash)> Items)>(
+            StringComparer.Ordinal);
+
+        foreach (var encoded in encodedHashes)
+        {
+            if (!TryParse(encoded, out var parsed))
+            {
+                continue;
+            }
+
+            var key = $"{parsed.MemoryCostKib}:{parsed.TimeCost}:{parsed.Lanes}:{ToBase64(parsed.Salt)}";
+            if (!groups.TryGetValue(key, out var group))
+            {
+                group = (parsed, []);
+                groups[key] = group;
+            }
+
+            group.Items.Add((encoded, parsed.Hash));
+        }
+
+        foreach (var group in groups.Values)
+        {
+            var computed = Compute(
+                password,
+                group.Parsed.Salt,
+                group.Parsed.MemoryCostKib,
+                group.Parsed.TimeCost,
+                group.Parsed.Lanes);
+
+            foreach (var item in group.Items)
+            {
+                if (CryptographicOperations.FixedTimeEquals(computed, item.Hash))
+                {
+                    return item.Encoded;
+                }
+            }
+        }
+
+        return null;
     }
 
     public PasswordVerificationResult Verify(string password, string encodedHash)

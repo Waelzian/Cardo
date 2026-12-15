@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "mimosa-finding-history/v1",
+  "runId": "20261215T125833306Z-677997-953968668664",
+  "runStatus": "inconclusive",
+  "errors": [
+    "candidate-select:src/Cardo.GatewayControl/obj/Debug/net10.0/Cardo.GatewayControl.AssemblyInfo.cs: candidate_limit_exceeded: 6 changed reviewable file(s) were not scanned because the limit is 20",
+    "baseline-read:tools/Cardo.SeedSim/obj/Debug/net10.0/.NETCoreApp,Version=v10.0.AssemblyAttributes.cs: baseline_snapshot_unreadable: file is missing from task baseline",
+    "baseline-read:tools/Cardo.SeedSim/obj/Debug/net10.0/Cardo.SeedSim.AssemblyInfo.cs: baseline_snapshot_unreadable: file is missing from task baseline",
+    "baseline-read:tools/Cardo.SeedSim/obj/Debug/net10.0/Cardo.SeedSim.GlobalUsings.g.cs: baseline_snapshot_unreadable: file is missing from task baseline"
+  ],
+  "target": ".",
+  "revision": "c3512c8267972b1fb693dca4a8c8975323e48019",
+  "diffHash": "592ff576dfb48be287791ed3339a431cf4471b6a690894cc555575584d11c7b5",
+  "rulesVersion": "unavailable",
+  "recordedAt": "2026-12-15T12:58:33.306Z",
+  "timing": {
+    "startedAt": "2026-12-15T12:58:32.536Z",
+    "completedAt": "2026-12-15T12:58:33.306Z",
+    "durationMs": 770
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 0,
+    "modelCalls": 0,
+    "measurement": "known-zero"
+  },
+  "findings": {
+    "total": 0,
+    "bySeverity": {},
+    "byStatus": {}
+  },
+  "coverage": {
+    "status": "partial",
+    "reasonCounts": {
+      "candidate_limit_exceeded": 1,
+      "baseline_snapshot_unreadable": 3,
+      "project_check_failed": 4
+    }
+  },
+  "evidenceBoundary": "static_only",
+  "immutableReport": ".mimosa/reports/task-review-sess_086e97b9-683c-4a39-a3e7-d930ac459693-20261215T125833306Z-677997-953968668664.json"
+}

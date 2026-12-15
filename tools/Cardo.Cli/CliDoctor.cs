@@ -39,7 +39,16 @@ public static class CliDoctor
         var internalToken = CheckPresent(values, "Idp__InternalApiToken", 16, ref failures);
         var serviceToken = CheckPresent(values, "Gateway__CardoAuth__ServiceToken", 16, ref failures);
         CheckPresent(values, "Panel__Oidc__ClientId", 1, ref failures);
-        CheckPresent(values, "Panel__Oidc__ClientSecret", 16, ref failures);
+        CheckPresent(values, "Panel__Oidc__ClientSecret", 32, ref failures);
+        CheckReverseProxy(values, ref failures);
+        CheckConnectionString(values, "ConnectionStrings__Default", ref failures);
+        CheckConnectionString(values, "ConnectionStrings__Idp", ref failures);
+        CheckPresent(values, "Gateway__Apisix__AdminKey", 16, ref failures);
+        CheckPresent(values, "Gateway__CardoAuth__Redis__Host", 1, ref failures);
+        CheckPresent(values, "Gateway__CardoAuth__Redis__Password", 1, ref failures);
+        CheckPresent(values, "Gateway__LogPipeline__Password", 1, ref failures);
+        CheckPresent(values, "Observability__LogStore__Password", 1, ref failures);
+        CheckPresent(values, "Server__Telemetry__ClickHouse__Password", 1, ref failures);
 
         if (internalToken is not null && serviceToken is not null)
         {
@@ -171,6 +180,64 @@ public static class CliDoctor
         return ok ? value : null;
     }
 
+    private static void CheckReverseProxy(
+        IReadOnlyDictionary<string, string> values,
+        ref int failures)
+    {
+        var mode = values.TryGetValue("ReverseProxy__Mode", out var value)
+                   && !string.IsNullOrWhiteSpace(value)
+            ? value.Trim().ToLowerInvariant()
+            : "none";
+
+        if (mode == "none")
+        {
+            Report(
+                "ReverseProxy:Mode",
+                true,
+                "none（直连模式；如经反向代理，必须设为 trusted 并配置 KnownProxies/KnownIPNetworks，否则审计 IP/限流/内网判断不可靠）",
+                ref failures);
+            return;
+        }
+
+        if (mode != "trusted")
+        {
+            Report("ReverseProxy:Mode", false, "只能是 none 或 trusted", ref failures);
+            return;
+        }
+
+        var hasProxies = values.TryGetValue("ReverseProxy__KnownProxies", out var proxies)
+                         && !string.IsNullOrWhiteSpace(proxies);
+        var hasNetworks = values.TryGetValue("ReverseProxy__KnownIPNetworks", out var networks)
+                          && !string.IsNullOrWhiteSpace(networks);
+
+        Report(
+            "ReverseProxy:Mode",
+            hasProxies || hasNetworks,
+            hasProxies || hasNetworks
+                ? "trusted（已配置可信代理）"
+                : "trusted 但缺少 KnownProxies 或 KnownIPNetworks",
+            ref failures);
+    }
+
+    private static void CheckConnectionString(
+        IReadOnlyDictionary<string, string> values,
+        string key,
+        ref int failures)
+    {
+        if (!values.TryGetValue(key, out var value) || string.IsNullOrWhiteSpace(value))
+        {
+            Report(key, false, "未配置", ref failures);
+            return;
+        }
+
+        var hasPassword = value.Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => part.Split('=', 2))
+            .Any(parts => parts.Length == 2
+                          && parts[0].Trim().Equals("Password", StringComparison.OrdinalIgnoreCase)
+                          && !string.IsNullOrWhiteSpace(parts[1]));
+        Report(key, hasPassword, hasPassword ? "已配置（含口令）" : "缺少 Password 参数", ref failures);
+    }
+
     private static string? CheckPresent(
         IReadOnlyDictionary<string, string> values,
         string key,
@@ -215,9 +282,9 @@ public static class CliDoctor
                 ok,
                 ok ? issuer! : $"discovery issuer={issuer ?? "(missing)"}，配置={idpUrl}");
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
-            return (false, ex.Message);
+            return (false, ex is OperationCanceledException ? "请求超时" : ex.Message);
         }
     }
 
@@ -241,9 +308,9 @@ public static class CliDoctor
                 ok,
                 ok ? "healthy" : $"HTTP {(int)response.StatusCode}：{Trim(body)}");
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
-            return (false, ex.Message);
+            return (false, ex is OperationCanceledException ? "请求超时" : ex.Message);
         }
     }
 

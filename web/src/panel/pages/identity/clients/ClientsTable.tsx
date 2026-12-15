@@ -63,9 +63,14 @@ export function ClientsTable({ rows, loading, error, onRetry, onSelect, onCreate
     {
       key: "status",
       label: t("common.status"),
-      cell: (client) => <StatusBadge tone={client.enabled ? "success" : "neutral"}>
-        {client.enabled ? t("common.enabled") : t("common.disabled")}
-      </StatusBadge>,
+      cell: (client) => (
+        <span className="workspace-tags">
+          <StatusBadge tone={client.enabled ? "success" : "neutral"}>
+            {client.enabled ? t("common.enabled") : t("common.disabled")}
+          </StatusBadge>
+          {client.isSystem ? <StatusBadge tone="info">{t("clients.systemClient")}</StatusBadge> : null}
+        </span>
+      ),
     },
     {
       key: "consent",

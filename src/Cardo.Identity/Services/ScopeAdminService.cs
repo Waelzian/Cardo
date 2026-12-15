@@ -14,6 +14,7 @@ namespace Cardo.Identity.Services;
 public sealed class ScopeAdminService(
     IdpDbContext db,
     TokenRevocationStore revocations,
+    ClientAuthCache clientCache,
     IdpAuditEventWriter audit,
     IClock clock)
 {
@@ -141,6 +142,7 @@ public sealed class ScopeAdminService(
             throw BusinessErrorException.Conflict("duplicate_scope", "该 Scope 名已被使用。");
         }
 
+        clientCache.InvalidateAll();
         await WriteAuditAsync("oidc.scope.created", actorId, actorName, scope.Id, cancellationToken);
         return (await BuildInfosAsync([scope.Id], cancellationToken)).Single();
     }
@@ -176,6 +178,7 @@ public sealed class ScopeAdminService(
             throw BusinessErrorException.Conflict("concurrency_conflict", "该 Scope 已被他人修改，请刷新后重试。");
         }
 
+        clientCache.InvalidateAll();
         await WriteAuditAsync("oidc.scope.updated", actorId, actorName, scope.Id, cancellationToken);
         return (await BuildInfosAsync([scope.Id], cancellationToken)).Single();
     }
@@ -219,6 +222,7 @@ public sealed class ScopeAdminService(
         db.OidcScopes.Remove(scope);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        clientCache.InvalidateAll();
 
         await WriteAuditAsync("oidc.scope.deleted", actorId, actorName, scope.Id, cancellationToken);
     }

@@ -71,6 +71,7 @@ internal static class IdpHostStaticFilesComposition
         [
             "/login",
             "/select-account",
+            "/step-up",
             "/consent",
             "/device",
             "/register",

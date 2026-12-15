@@ -76,6 +76,9 @@ public sealed class OidcClient
 
     public bool Enabled { get; set; } = true;
 
+    /// <summary>系统资产（例如首方面板客户端）：拒绝通过客户端管理 API 修改、删除或轮换密钥。</summary>
+    public bool IsSystem { get; set; }
+
     /// <summary>取值见 <see cref="OidcConsentModes"/>。</summary>
     public string ConsentMode { get; set; } = OidcConsentModes.User;
 

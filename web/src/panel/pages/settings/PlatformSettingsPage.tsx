@@ -6,6 +6,7 @@ import { Button } from "@/shared/components/ui/Button";
 import { FormSkeleton } from "@/shared/components/ui/Feedback";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
+import { BreakGlassCard } from "./BreakGlassCard";
 import { ControlSettingsForm } from "./ControlSettingsForm";
 import "../identity/shared/IdentityWorkspace.css";
 
@@ -13,6 +14,8 @@ export function PlatformSettingsPage() {
   const { t } = useI18n();
   const { user } = useSession();
   const canWrite = hasPermission(user, "platform.settings.write");
+  const canManageBreakGlass = user?.breakGlass !== true
+    && hasPermission(user, "platform.admin");
   const settings = useQuery({
     queryKey: ["control-settings"],
     queryFn: settingsApi.control,
@@ -38,6 +41,8 @@ export function PlatformSettingsPage() {
       ) : (
         <FormSkeleton label={t("common.loading")} fields={3} />
       )}
+
+      {canManageBreakGlass ? <BreakGlassCard /> : null}
     </div>
   );
 }

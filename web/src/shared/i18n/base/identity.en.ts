@@ -166,6 +166,8 @@ export const identityEn: Record<keyof typeof identityZh, string> = {
   "clients.selectResources": "Select resources",
   "clients.selectScopes": "Select scopes",
   "clients.readOnlyId": "The Client ID cannot be changed after creation.",
+  "clients.systemClient": "System client",
+  "clients.systemReadOnly": "System clients are maintained by the platform and cannot be edited, deleted, or rotated here.",
   "resources.title": "Resources",
   "resources.subtitle": "Protected resources, token claims, and scope definitions.",
   "resources.create": "New resource",

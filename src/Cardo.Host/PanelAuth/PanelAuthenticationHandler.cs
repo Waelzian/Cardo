@@ -74,6 +74,11 @@ public sealed class PanelAuthenticationHandler(
             claims.Add(new Claim(CardoDefaults.MfaAvailableClaim, "true"));
         }
 
+        foreach (var strength in context.MfaStrengthMethods)
+        {
+            claims.Add(new Claim(CardoDefaults.MfaStrengthClaim, strength));
+        }
+
         foreach (var amr in context.Amr)
         {
             claims.Add(new Claim("amr", amr));

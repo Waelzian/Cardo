@@ -64,14 +64,16 @@ public sealed class PanelSensitiveOperationAuthorizationHandler(
 
         var withinWindow = now - recentAt <= window;
 
+        // 有效 MFA 强度方法由 IdP 按当前设置计算（PasskeySatisfiesMfa 等），
+        // Host 不再自行推断 Passkey 强度。
+        var mfaStrengthMethods = principal
+            .FindAll(CardoDefaults.MfaStrengthClaim)
+            .Select(claim => claim.Value)
+            .ToHashSet(StringComparer.Ordinal);
+
         var strongEnough = metadata.Level == SensitiveOperationLevels.Mfa
-            ? method is AuthenticationMethodReferences.Totp
-                or AuthenticationMethodReferences.Passkey
-                or AuthenticationMethodReferences.Recovery
-            : method is AuthenticationMethodReferences.Password
-                or AuthenticationMethodReferences.Totp
-                or AuthenticationMethodReferences.Passkey
-                or AuthenticationMethodReferences.Recovery;
+            ? mfaStrengthMethods.Contains(method)
+            : method == AuthenticationMethodReferences.Password || mfaStrengthMethods.Contains(method);
 
         if (withinWindow && strongEnough)
         {

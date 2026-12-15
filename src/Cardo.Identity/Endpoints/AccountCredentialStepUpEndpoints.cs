@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using Cardo.Data;
+using Cardo.Data.Entities;
 using Cardo.Identity.Contracts;
 using Cardo.Identity.Security;
 using Cardo.Platform.Security;
@@ -8,12 +10,42 @@ using Cardo.Shared;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 using StoreStepUpMethods = Cardo.Identity.Stores.StepUpMethods;
 
 namespace Cardo.Identity.Endpoints;
 
 public static partial class AccountCredentialEndpoints
 {
+    /// <summary>门户 /step-up 允许跳回的 origin：只接受已启用系统客户端注册的回调地址。</summary>
+    private static async Task<IResult> GetStepUpReturnOriginsAsync(
+        IdpDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var uris = await db.OidcClients
+            .AsNoTracking()
+            .Where(client => client.IsSystem && client.Enabled)
+            .SelectMany(client => client.RedirectUris
+                .Where(uri => uri.Kind == OidcRedirectUriKinds.Redirect)
+                .Select(uri => uri.Uri))
+            .ToListAsync(cancellationToken);
+
+        var origins = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var value in uris)
+        {
+            if (Uri.TryCreate(value, UriKind.Absolute, out var uri)
+                && uri.Scheme is "http" or "https")
+            {
+                origins.Add(uri.GetLeftPart(UriPartial.Authority));
+            }
+        }
+
+        return Results.Ok(new
+        {
+            origins = origins.OrderBy(x => x, StringComparer.Ordinal).ToList(),
+        });
+    }
+
     private static async Task<IResult> GetStepUpMethodsAsync(
         ClaimsPrincipal principal,
         UserService users,

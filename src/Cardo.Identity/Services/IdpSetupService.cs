@@ -3,6 +3,7 @@ using Cardo.Data.Entities;
 using Cardo.Identity.Contracts;
 using Cardo.Identity.Security;
 using Cardo.Identity.Settings;
+using Cardo.Identity.Stores;
 using Cardo.Platform;
 using Cardo.Platform.Email;
 using Cardo.Platform.Security;
@@ -28,6 +29,7 @@ public sealed class IdpSetupService(
     IdpAuditEventWriter audit,
     SigningKeyService signingKeys,
     IdpPanelClientService panelClients,
+    ClientAuthCache clientCache,
     IClock clock,
     SmtpSecretProtector smtpSecrets,
     ILogger<IdpSetupService> logger)
@@ -203,6 +205,7 @@ public sealed class IdpSetupService(
             cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
+        clientCache.InvalidateAll();
 
         return new IdpSetupCompleteResponse(user.Id, user.UserName, user.DisplayName);
     }

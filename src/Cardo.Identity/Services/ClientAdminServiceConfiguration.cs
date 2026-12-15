@@ -82,6 +82,13 @@ public sealed partial class ClientAdminService
             }
         }
 
+        if (scopes.Any(x => string.Equals(x.Name, CardoScopes.Panel, StringComparison.Ordinal)))
+        {
+            throw BusinessErrorException.Invalid(
+                "reserved_scope",
+                "cardo.panel 是系统保留 Scope，只能由首方面板客户端使用。");
+        }
+
         foreach (var scope in scopes.Where(x => x.ResourceId is not null))
         {
             if (!wantedResources.Contains(scope.ResourceId!.Value))

@@ -22,6 +22,7 @@ public static partial class AccountCredentialEndpoints
             .RequireAuthorization(CardoDefaults.AccountPanelPolicy);
 
         group.MapGet("/step-up/methods", GetStepUpMethodsAsync);
+        group.MapGet("/step-up/return-origins", GetStepUpReturnOriginsAsync);
         group.MapPost("/step-up/passkey/begin", BeginStepUpPasskeyAsync);
         group.MapPost("/step-up", StepUpAsync)
             .RequireRateLimiting(AccountRateLimitPolicies.StepUp);

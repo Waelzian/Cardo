@@ -1,7 +1,10 @@
+using Cardo.Data;
 using Cardo.Identity;
 using Cardo.Identity.Settings;
 using Cardo.Platform.Health;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Npgsql;
 
@@ -140,5 +143,43 @@ public sealed class IdpRedisTokenMappingHealthCheck(
         }
 
         return false;
+    }
+}
+
+/// <summary>IdP 未初始化（数据被清空或尚未完成向导）时 /health/ready 必须报告异常。</summary>
+public sealed class IdpInitializedHealthCheck(IServiceScopeFactory scopeFactory) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(
+        HealthCheckContext context,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<IdpDbContext>();
+
+            // 直接查库，避免设置快照短缓存掩盖“身份库被清空”的情况。
+            var initialized = await db.IdpSettings
+                                  .AsNoTracking()
+                                  .AnyAsync(x => x.Key == IdpSettingKeys.InitializedAt, cancellationToken)
+                              || await db.Users.AsNoTracking().AnyAsync(cancellationToken);
+
+            if (initialized)
+            {
+                return HealthCheckResult.Healthy("身份服务已完成初始化。");
+            }
+
+            return HealthCheckData.Unhealthy(
+                "身份服务尚未初始化。",
+                "idp_not_initialized",
+                "完成初始化向导；若身份库被清空，请按 README 恢复或重新初始化。");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return HealthCheckData.Unhealthy(
+                $"身份服务初始化状态检查失败：{ex.Message}",
+                "idp_initialization_check_failed",
+                "检查身份数据库连接与迁移是否完成。");
+        }
     }
 }

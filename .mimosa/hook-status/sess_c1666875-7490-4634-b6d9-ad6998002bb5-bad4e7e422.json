@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "mimosa-hook-status/v1",
+  "recordedAt": "2026-12-15T14:16:14.300Z",
+  "sessionId": "sess_c1666875-7490-4634-b6d9-ad6998002bb5",
+  "event": "PostToolUse",
+  "toolName": "Write",
+  "file": "docs/身份登录与权限整改方案.md",
+  "outcome": "clear",
+  "coverage": "complete",
+  "findingCount": 0,
+  "durationMs": 2,
+  "hostState": "hook_complete",
+  "reportHint": ".mimosa/reports/"
+}

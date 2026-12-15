@@ -12,11 +12,23 @@ type Props = {
   requirement: StepUpRequirement;
   /** 面板与 IdP 不同 origin，WebAuthn 断言只能由门户完成。 */
   allowPasskey?: boolean;
+  /** IdP 对外 origin；允许面板跳转到门户 /step-up 完成验证或绑定。 */
+  identityCenterUrl?: string;
   onResolved: (verified: boolean) => void;
 };
 
-export function StepUpDialog({ requirement, allowPasskey = true, onResolved }: Props) {
+export function StepUpDialog({
+  requirement,
+  allowPasskey = true,
+  identityCenterUrl,
+  onResolved,
+}: Props) {
   const { t } = useI18n();
+  const stepUpHref = identityCenterUrl
+    ? `${identityCenterUrl.replace(/\/$/, "")}/step-up?returnUrl=${
+      encodeURIComponent(window.location.href)
+    }${requirement.error ? `&reason=${encodeURIComponent(requirement.error)}` : ""}`
+    : null;
   const {
     phase,
     password,
@@ -114,6 +126,13 @@ export function StepUpDialog({ requirement, allowPasskey = true, onResolved }: P
       {error ? (
         <p className="f-notice f-notice--danger" role="alert" style={{ marginBlockEnd: "var(--c-space-4)" }}>
           {error}
+        </p>
+      ) : null}
+
+      {!allowPasskey && stepUpHref ? (
+        <p className="f-field__hint" style={{ marginBlockEnd: "var(--c-space-3)" }} role="status">
+          {t("stepUp.openIdentityCenterHint")}{" "}
+          <a href={stepUpHref}>{t("stepUp.openIdentityCenter")}</a>
         </p>
       ) : null}
 

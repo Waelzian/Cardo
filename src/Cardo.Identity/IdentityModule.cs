@@ -46,8 +46,11 @@ public static class IdentityModule
         services.AddSingleton<PasskeyCeremonyStore>();
         services.AddSingleton<AccountJarCookie>();
         services.AddSingleton<AuthorizationRequestCookie>();
+        services.AddSingleton<PermissionSnapshotCache>();
+        services.AddSingleton<ClientAuthCache>();
 
         // 会话与权限
+        services.AddScoped<SessionAuthorizationService>();
         services.AddScoped<SessionIssuer>();
         services.AddScoped<SessionRotationService>();
         services.AddScoped<AccountSessionService>();
@@ -193,6 +196,7 @@ public static class IdentityModule
         app.MapInternalOverviewEndpoints();
         app.MapInternalResourceCatalogEndpoints();
         app.MapInternalTokenEndpoints();
+        app.MapInternalAuthStateEndpoints();
 
         // 身份管理面
         app.MapUsersAdminEndpoints();

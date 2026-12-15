@@ -1,21 +1,21 @@
+using Cardo.Data;
 using Cardo.Identity.Stores;
-using Cardo.Platform;
-using Cardo.Identity.Settings;
-using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Cardo.Shared.Security;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace Cardo.Identity.Services;
 
 /// <summary>
-/// 网关的 opaque → 内部 JWT 兑换。校验令牌、会话、客户端、用户、资源与必需 Scope，
-/// 再把令牌交给 InternalTokenService（先缓存、未命中回源签发）。
+/// 网关的 opaque → 内部 JWT 兑换。使用统一会话判定校验令牌、会话、用户与 MFA 策略，
+/// 再核对客户端、资源与必需 Scope，最后交给 InternalTokenService。
 /// </summary>
 public sealed class OpaqueTokenExchange(
-    AccessTokenStore accessTokens,
+    SessionAuthorizationService authorization,
+    ClientStore clients,
+    IdpDbContext db,
     InternalTokenService internalTokens,
-    IdpSettingsStore settingsStore,
     ILogger<OpaqueTokenExchange> logger) : IOpaqueTokenExchange
 {
     public async Task<OpaqueTokenExchangeResult> ExchangeAsync(
@@ -30,20 +30,32 @@ public sealed class OpaqueTokenExchange(
             return OpaqueTokenExchangeResult.Invalid();
         }
 
-        var settings = await settingsStore.GetAsync(cancellationToken);
         var tokenHash = TokenHash.Compute(rawAccessToken);
-        var record = await accessTokens.FindActiveForGatewayAsync(
-            tokenHash,
-            settings.Security.Session.AdminAbsoluteLifetime,
-            CardoPermissions.PlatformAdmin,
-            cancellationToken);
+        var result = await authorization.AuthorizeAccessTokenAsync(tokenHash, cancellationToken);
 
         // aud 不匹配与令牌不存在不可区分，避免探测其他资源的令牌。
-        if (record is null
+        if (!result.Active
+            || result.Token is null
             || !string.Equals(
-                record.ResourceIdentifier,
+                result.Token.ResourceIdentifier,
                 expectedResourceIdentifier,
                 StringComparison.Ordinal))
+        {
+            return OpaqueTokenExchangeResult.Invalid();
+        }
+
+        var record = result.Token;
+        var client = await clients.FindByClientIdAsync(record.ClientId, cancellationToken);
+        if (client is null || !client.Enabled)
+        {
+            return OpaqueTokenExchangeResult.Invalid();
+        }
+
+        if (!await db.OidcResources
+                .AsNoTracking()
+                .AnyAsync(
+                    x => x.Identifier == record.ResourceIdentifier && x.Enabled,
+                    cancellationToken))
         {
             return OpaqueTokenExchangeResult.Invalid();
         }

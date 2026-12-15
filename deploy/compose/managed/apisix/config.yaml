@@ -46,7 +46,7 @@ deployment:
         role: viewer
   etcd:
     host:
-      - "http://etcd:2379"
+      - "http://etcd-managed:2379"
     prefix: /apisix
     timeout: 30
     # 本地演示用匿名 etcd，只监听 compose 内部网络。

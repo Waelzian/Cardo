@@ -4,7 +4,6 @@ using System.Text.Json;
 using Cardo.Data.Entities;
 using Cardo.Shared.Abstractions;
 using Cardo.Shared.Security;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 
 namespace Cardo.Host.PanelAuth;
@@ -22,6 +21,7 @@ public sealed record PanelSessionContext(
     string? ElevatedMethod,
     int StepUpWindowSeconds,
     bool MfaAvailable,
+    IReadOnlyList<string> MfaStrengthMethods,
     IReadOnlyList<string> Amr,
     bool BreakGlass,
     DateTimeOffset AccessTokenExpiresAt);
@@ -33,11 +33,10 @@ public sealed partial class PanelSessionService(
     PanelSessionStore store,
     PanelOidcClient oidc,
     PanelTokenProtector protector,
+    PanelRefreshGate refreshGate,
     IOptions<PanelOptions> options,
-    IMemoryCache cache,
     IClock clock)
 {
-    private static readonly TimeSpan IntrospectionCacheLifetime = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan RefreshAhead = TimeSpan.FromSeconds(60);
 
     public async Task<PanelSessionContext> CreateFromLoginAsync(
@@ -123,7 +122,13 @@ public sealed partial class PanelSessionService(
         var now = clock.UtcNow;
         if (now - session.LastSeenAt > TimeSpan.FromSeconds(60))
         {
-            await store.TouchAsync(session.Sid, now, cancellationToken);
+            var expiresAt = now.AddHours(Math.Max(1, options.Value.SessionIdleHours));
+            if (expiresAt > session.AbsoluteExpiresAt)
+            {
+                expiresAt = session.AbsoluteExpiresAt;
+            }
+
+            await store.TouchAsync(session.Sid, now, expiresAt, cancellationToken);
         }
 
         return new PanelSessionContext(
@@ -139,6 +144,7 @@ public sealed partial class PanelSessionService(
             introspection.ElevatedMethod,
             introspection.StepUpWindowSeconds,
             introspection.MfaAvailable,
+            introspection.MfaStrengthMethods,
             introspection.Amr.Count > 0 ? introspection.Amr : ParseAmr(session.Amr),
             false,
             session.AccessTokenExpiresAt);
@@ -218,7 +224,6 @@ public sealed partial class PanelSessionService(
             return false;
         }
 
-        cache.Remove("cardo.panel.introspect:" + TokenHash.Compute(accessToken));
         var introspection = await IntrospectAsync(accessToken, cancellationToken);
         if (!introspection.Active)
         {

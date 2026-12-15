@@ -6,6 +6,7 @@ using Cardo.Shared.Abstractions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Cardo.Host.PanelAuth;
@@ -74,10 +75,12 @@ public static partial class PanelAuthEndpoints
         PanelSessionService sessions,
         AuditEventWriter audit,
         IOptions<PanelOptions> options,
+        ILoggerFactory loggerFactory,
         string? code,
         string? state,
         string? error)
     {
+        var logger = loggerFactory.CreateLogger("PanelAuth.Callback");
         var rawState = context.Request.Cookies[CardoDefaults.PanelOidcStateCookieName];
         ClearStateCookie(context);
 
@@ -97,35 +100,63 @@ public static partial class PanelAuthEndpoints
             return Results.Redirect("/login?error=code_missing");
         }
 
-        var tokens = await oidc.ExchangeCodeAsync(code, oidcState.CodeVerifier, context.RequestAborted);
-
-        if (string.IsNullOrWhiteSpace(tokens.IdToken))
+        try
         {
-            return Results.Redirect("/login?error=id_token_missing");
+            var tokens = await oidc.ExchangeCodeAsync(code, oidcState.CodeVerifier, context.RequestAborted);
+
+            if (string.IsNullOrWhiteSpace(tokens.IdToken))
+            {
+                return Results.Redirect("/login?error=id_token_missing");
+            }
+
+            var claims = await oidc.ValidateIdTokenAsync(tokens.IdToken, oidcState.Nonce, context.RequestAborted);
+            var previous = context.Request.Cookies[CardoDefaults.PanelCookieName];
+
+            if (!string.IsNullOrWhiteSpace(previous))
+            {
+                await sessions.RevokeAsync(previous, context.RequestAborted);
+            }
+
+            var session = await sessions.CreateFromLoginAsync(tokens, claims, context.RequestAborted);
+            SetPanelCookie(context, session.Sid, options.Value.SessionAbsoluteHours);
+
+            await audit.WriteAsync(
+                "panel.login",
+                session.UserId,
+                session.UserName,
+                "panel_session",
+                session.Sid,
+                JsonSerializer.Serialize(new { auth_time = session.AuthTime }),
+                context.Connection.RemoteIpAddress?.ToString(),
+                context.RequestAborted);
+
+            return Results.Redirect(oidcState.ReturnUrl);
         }
-
-        var claims = await oidc.ValidateIdTokenAsync(tokens.IdToken, oidcState.Nonce, context.RequestAborted);
-        var previous = context.Request.Cookies[CardoDefaults.PanelCookieName];
-
-        if (!string.IsNullOrWhiteSpace(previous))
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {
-            await sessions.RevokeAsync(previous, context.RequestAborted);
+            throw;
         }
-
-        var session = await sessions.CreateFromLoginAsync(tokens, claims, context.RequestAborted);
-        SetPanelCookie(context, session.Sid, options.Value.SessionAbsoluteHours);
-
-        await audit.WriteAsync(
-            "panel.login",
-            session.UserId,
-            session.UserName,
-            "panel_session",
-            session.Sid,
-            JsonSerializer.Serialize(new { auth_time = session.AuthTime }),
-            context.Connection.RemoteIpAddress?.ToString(),
-            context.RequestAborted);
-
-        return Results.Redirect(oidcState.ReturnUrl);
+        catch (BusinessErrorException ex)
+        {
+            logger.LogWarning(
+                "面板登录回调失败：code={Code} status={Status}",
+                ex.Code,
+                ex.StatusCode);
+            return Results.Redirect(
+                ex.Code == "idp_unavailable"
+                    ? "/login?error=idp_unavailable"
+                    : "/login?error=idp_login_failed");
+        }
+        catch (HttpRequestException ex)
+        {
+            logger.LogWarning(ex, "面板登录回调连接身份服务失败。");
+            return Results.Redirect("/login?error=idp_unavailable");
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "面板登录回调处理失败。");
+            return Results.Redirect("/login?error=idp_login_failed");
+        }
     }
 
     private static async Task<IResult> LogoutAsync(

@@ -93,27 +93,42 @@ public sealed class RecoveryCodeService(
         }
 
         var candidates = await db.MfaRecoveryCodes
+            .AsNoTracking()
             .Where(x => x.UserId == user.Id && x.UsedAt == null)
             .OrderBy(x => x.CreatedAt)
+            .Select(x => new { x.Id, x.CodeHash })
             .ToListAsync(cancellationToken);
 
-        MfaRecoveryCode? matched = null;
-        foreach (var candidate in candidates)
+        if (candidates.Count == 0)
         {
-            if (hasher.Verify(normalized, candidate.CodeHash) != PasswordVerificationResult.Failed)
-            {
-                matched = candidate;
-                break;
-            }
+            return false;
         }
 
+        // 新恢复码共享同一盐：FindMatching 按盐分组只计算一次 Argon2id；
+        // 旧格式各自独立盐仍能兼容验证，重新生成后切换到单次计算格式。
+        var matchedHash = hasher.FindMatching(
+            normalized,
+            candidates.Select(x => x.CodeHash).ToList());
+        if (matchedHash is null)
+        {
+            return false;
+        }
+
+        var matched = candidates.FirstOrDefault(x => string.Equals(x.CodeHash, matchedHash, StringComparison.Ordinal));
         if (matched is null)
         {
             return false;
         }
 
-        matched.UsedAt = clock.UtcNow;
-        await db.SaveChangesAsync(cancellationToken);
+        var now = clock.UtcNow;
+        var consumed = await db.MfaRecoveryCodes
+            .Where(x => x.Id == matched.Id && x.UserId == user.Id && x.UsedAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.UsedAt, now), cancellationToken);
+
+        if (consumed == 0)
+        {
+            return false;
+        }
 
         await audit.WriteAsync(
             "auth.mfa.recovery_used",
@@ -154,6 +169,7 @@ public sealed class RecoveryCodeService(
         var now = clock.UtcNow;
         var codes = new List<string>(CodeCount);
         var rows = new List<MfaRecoveryCode>(CodeCount);
+        var sharedSalt = hasher.NewSalt();
 
         for (var index = 0; index < CodeCount; index++)
         {
@@ -163,7 +179,7 @@ public sealed class RecoveryCodeService(
             {
                 Id = Guid.CreateVersion7(),
                 UserId = user.Id,
-                CodeHash = hasher.Hash(code),
+                CodeHash = hasher.HashWithSalt(code, sharedSalt),
                 CreatedAt = now,
             });
         }

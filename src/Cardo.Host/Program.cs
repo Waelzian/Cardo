@@ -93,6 +93,7 @@ app.UseAuthorization();
 
 app.MapCardoHealth();
 app.MapPanelAuthEndpoints();
+app.MapBreakGlassAdminEndpoints();
 app.MapControlSetupEndpoints();
 app.MapIdentityProxyEndpoints();
 app.MapControlPanelEndpoints();

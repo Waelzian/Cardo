@@ -6,7 +6,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "@/panel/App";
-import { PanelSessionProvider } from "@/panel/hooks/panelSession";
+import { PanelSessionProvider, useSession } from "@/panel/hooks/panelSession";
 import { ToastProvider } from "@/shared/components/ui/Toast";
 import { StepUpProvider } from "@/shared/hooks/useStepUp";
 import { I18nProvider } from "@/shared/i18n/I18nProvider";
@@ -23,17 +23,29 @@ const queryClient = new QueryClient({
 
 initTheme();
 
+function PanelRoot() {
+  const { user, refresh } = useSession();
+
+  return (
+    <StepUpProvider
+      allowPasskey={false}
+      identityCenterUrl={user?.idpIssuer}
+      onVerified={() => { void refresh(); }}
+    >
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </StepUpProvider>
+  );
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
         <ToastProvider>
           <PanelSessionProvider>
-            <StepUpProvider allowPasskey={false}>
-              <BrowserRouter>
-                <App />
-              </BrowserRouter>
-            </StepUpProvider>
+            <PanelRoot />
           </PanelSessionProvider>
         </ToastProvider>
       </I18nProvider>

@@ -125,14 +125,14 @@ public sealed partial class SessionStore
               WHERE s.sid = @sid AND s.revoked_at IS NULL
                 AND s.expires_at > now() AND s.absolute_expires_at > now()
               {adminDeadline}
-              FOR SHARE
+              FOR UPDATE
               """
             : $"""
               SELECT s.sid
               FROM identity.sessions s
               WHERE s.sid = @sid AND s.revoked_at IS NULL AND s.absolute_expires_at > now()
               {adminDeadline}
-              FOR SHARE
+              FOR UPDATE
               """;
 
         var found = await connection.QuerySingleOrDefaultAsync<Guid?>(new CommandDefinition(
@@ -212,6 +212,36 @@ public sealed partial class SessionStore
         var affected = await connection.ExecuteAsync(new CommandDefinition(
             sql,
             new { sid, lastSeenAt, expiresAt },
+            cancellationToken: cancellationToken));
+
+        return affected > 0;
+    }
+
+    /// <summary>
+    /// offline_access 刷新时，若会话仅空闲过期但绝对寿命未到，重新激活空闲寿命。
+    /// 必须在令牌签发事务内已锁定会话行后调用。
+    /// </summary>
+    public async Task<bool> ReactivateForRefreshAsync(
+        Guid sid,
+        DateTimeOffset now,
+        DateTimeOffset expiresAt,
+        NpgsqlTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        var connection = transaction.Connection
+                         ?? throw new InvalidOperationException("令牌事务没有关联连接。");
+
+        const string sql = """
+            UPDATE identity.sessions
+            SET last_seen_at = @now,
+                expires_at = LEAST(@expiresAt, absolute_expires_at)
+            WHERE sid = @sid AND revoked_at IS NULL AND absolute_expires_at > now()
+            """;
+
+        var affected = await connection.ExecuteAsync(new CommandDefinition(
+            sql,
+            new { sid, now, expiresAt },
+            transaction,
             cancellationToken: cancellationToken));
 
         return affected > 0;

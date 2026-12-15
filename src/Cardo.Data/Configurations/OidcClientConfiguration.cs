@@ -20,6 +20,7 @@ public sealed class OidcClientConfiguration : IEntityTypeConfiguration<OidcClien
         entity.Property(x => x.Description).HasMaxLength(512);
         entity.Property(x => x.Type).HasMaxLength(16).IsRequired();
         entity.Property(x => x.ConsentMode).HasMaxLength(16).IsRequired();
+        entity.Property(x => x.IsSystem).HasDefaultValue(false);
         entity.HasIndex(x => x.ClientId).IsUnique();
         entity.HasIndex(x => x.Enabled);
 

@@ -24,12 +24,18 @@ public sealed partial class RoleService
 
     private readonly IdpDbContext db;
     private readonly IdpAuditEventWriter audit;
+    private readonly PermissionSnapshotCache permissionCache;
     private readonly IClock clock;
 
-    public RoleService(IdpDbContext db, IdpAuditEventWriter audit, IClock clock)
+    public RoleService(
+        IdpDbContext db,
+        IdpAuditEventWriter audit,
+        PermissionSnapshotCache permissionCache,
+        IClock clock)
     {
         this.db = db;
         this.audit = audit;
+        this.permissionCache = permissionCache;
         this.clock = clock;
     }
 

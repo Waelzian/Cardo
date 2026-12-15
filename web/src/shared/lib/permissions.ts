@@ -95,6 +95,10 @@ export function homePathFor(user: SessionIdentity | null | undefined): string {
     return "/identity/users";
   }
 
+  if (hasPermission(user, PERMISSIONS.groupsRead)) {
+    return "/identity/groups";
+  }
+
   if (hasPermission(user, PERMISSIONS.rolesRead)) {
     return "/identity/roles";
   }

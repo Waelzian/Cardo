@@ -15,6 +15,7 @@ import { LoginPage } from "@/portal/pages/LoginPage";
 import { PublicNotFoundPage } from "@/portal/pages/NotFoundPage";
 import { RegisterPage } from "@/portal/pages/RegisterPage";
 import { SelectAccountPage } from "@/portal/pages/SelectAccountPage";
+import { StepUpPage } from "@/portal/pages/StepUpPage";
 import { EmailChangeVerifyPage, VerifyEmailPage } from "@/portal/pages/VerifyEmailPage";
 import { BootScreen } from "@/shared/components/BootScreen";
 import { useI18n } from "@/shared/i18n/I18nProvider";
@@ -78,6 +79,7 @@ export default function App() {
           <Route path="/select-account" element={<SelectAccountPage />} />
           <Route path="/consent" element={<ConsentPage />} />
           <Route path="/device" element={<DevicePage />} />
+          <Route path="/step-up" element={<StepUpPage />} />
 
           <Route path="/account" element={<AccountLayout />}>
             <Route index element={<Navigate to="profile" replace />} />

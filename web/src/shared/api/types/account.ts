@@ -79,6 +79,10 @@ export interface StepUpMethods {
   recovery: boolean;
 }
 
+export interface StepUpReturnOrigins {
+  origins: string[];
+}
+
 export type StepUpMethod = "pwd" | "otp" | "fido" | "recovery";
 
 export interface StepUpRequest {

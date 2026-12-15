@@ -73,6 +73,7 @@ public sealed partial class RoleService
             if (transaction is not null)
             {
                 await transaction.CommitAsync(cancellationToken);
+                permissionCache.InvalidateAll();
             }
         }
         finally
@@ -145,6 +146,7 @@ public sealed partial class RoleService
             if (transaction is not null)
             {
                 await transaction.CommitAsync(cancellationToken);
+                permissionCache.InvalidateAll();
             }
         }
         finally

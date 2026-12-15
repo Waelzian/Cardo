@@ -89,6 +89,9 @@ public static class CardoDefaults
     public const string StepUpWindowClaim = "cardo:step_up_window";
     public const string MfaAvailableClaim = "cardo:mfa_available";
 
+    /// <summary>IdP 计算的有效 MFA 强度方法集合（已按当前 PasskeySatisfiesMfa 等设置过滤）。</summary>
+    public const string MfaStrengthClaim = "cardo:mfa_strength";
+
     /// <summary>OIDC 端点使用的 CORS 策略名。</summary>
     public const string OidcCorsPolicy = "Cardo.Oidc";
 

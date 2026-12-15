@@ -3,26 +3,22 @@ using System.Text.Encodings.Web;
 using Cardo.Shared;
 using Cardo.Shared.Security;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Cardo.Host.PanelAuth;
 
 /// <summary>
-/// 控制面 API 的 Bearer 认证：通过 IdP introspection 校验 opaque token。
-/// 用于非浏览器客户端；面板浏览器仍走 BFF 会话。
+/// 控制面 API 的 Bearer 认证：每次请求直接通过 IdP introspection 校验 opaque token，
+/// 不在控制面缓存权限结果。用于非浏览器客户端；面板浏览器仍走 BFF 会话。
 /// </summary>
 public sealed class PanelBearerAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
-    PanelOidcClient oidc,
-    IMemoryCache cache)
+    PanelOidcClient oidc)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
-    private static readonly TimeSpan CacheLifetime = TimeSpan.FromSeconds(30);
-
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         var header = Context.Request.Headers.Authorization.ToString();
@@ -37,12 +33,7 @@ public sealed class PanelBearerAuthenticationHandler(
             return AuthenticateResult.NoResult();
         }
 
-        var key = "cardo.panel.api_introspect:" + TokenHash.Compute(token);
-        if (!cache.TryGetValue(key, out PanelIntrospection? introspection) || introspection is null)
-        {
-            introspection = await oidc.IntrospectAsync(token, Context.RequestAborted);
-            cache.Set(key, introspection, CacheLifetime);
-        }
+        var introspection = await oidc.IntrospectAsync(token, Context.RequestAborted);
 
         if (!introspection.Active || string.IsNullOrWhiteSpace(introspection.Subject))
         {
@@ -101,6 +92,11 @@ public sealed class PanelBearerAuthenticationHandler(
         if (introspection.MfaAvailable)
         {
             claims.Add(new Claim(CardoDefaults.MfaAvailableClaim, "true"));
+        }
+
+        foreach (var strength in introspection.MfaStrengthMethods)
+        {
+            claims.Add(new Claim(CardoDefaults.MfaStrengthClaim, strength));
         }
 
         foreach (var amr in introspection.Amr)

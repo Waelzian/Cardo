@@ -101,6 +101,7 @@ public sealed partial class UserAdminService
         }
 
         await transaction.CommitAsync(cancellationToken);
+        permissions.InvalidateAll();
 
         await audit.WriteAsync(
             "user.updated",
@@ -168,6 +169,7 @@ public sealed partial class UserAdminService
         }
 
         await transaction.CommitAsync(cancellationToken);
+        permissions.InvalidateUser(user.Id);
 
         await audit.WriteAsync(
             status == UserStatuses.Disabled ? "user.disabled" : "user.enabled",

@@ -7,6 +7,7 @@ export const panelEn: Record<keyof typeof panelZh, string> = {
   "panelLogin.expired": "Your session expired. Sign in again.",
   "panelLogin.configFailed": "Login configuration is unavailable. Check the control-plane service.",
   "panelLogin.errorIdpUnavailable": "The identity service is unavailable. Try again later, or use local break-glass.",
+  "panelLogin.errorLoginFailed": "The identity service rejected the login. Try again later or use local break-glass.",
   "panelLogin.errorState": "The login state check failed. Start the login again.",
   "panelLogin.errorDenied": "Login was cancelled or the identity service denied the request.",
   "panelLogin.errorIncomplete": "The identity service returned an incomplete login result. Try again.",

@@ -1,5 +1,7 @@
 import { request } from "@/shared/api/http";
 import type {
+  BreakGlassRotateResult,
+  BreakGlassStatus,
   IdentityBrandingSettings,
   OidcSettings,
   PlatformInfo,
@@ -60,4 +62,20 @@ export const settingsApi = {
     }),
 
   info: () => request<PlatformInfo>("/api/identity/settings/info"),
+};
+
+export const breakGlassApi = {
+  status: () => request<BreakGlassStatus>("/api/panel/break-glass"),
+
+  rotate: (password?: string) =>
+    request<BreakGlassRotateResult>("/api/panel/break-glass/rotate", {
+      method: "POST",
+      body: JSON.stringify({ password: password?.trim() || null }),
+    }),
+
+  disable: () =>
+    request<void>("/api/panel/break-glass/disable", { method: "POST" }),
+
+  enable: () =>
+    request<void>("/api/panel/break-glass/enable", { method: "POST" }),
 };

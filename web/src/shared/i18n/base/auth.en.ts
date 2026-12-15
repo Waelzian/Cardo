@@ -36,6 +36,8 @@ export const authEn: Record<keyof typeof authZh, string> = {
   "auth.enrollComplete": "Finish setup",
   "auth.enrollCompleting": "Setting up…",
   "auth.loginExpired": "Your session expired. Please sign in again.",
+  "auth.idpUnavailable": "The identity service is unavailable. Try again later.",
+  "auth.idpLoginFailed": "Login callback failed. Please try again.",
   "auth.switching": "You will switch to this account after signing in.",
   "auth.registerLink": "Create account",
   "auth.registerTitle": "Create account",

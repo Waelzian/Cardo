@@ -29,6 +29,7 @@ public sealed partial class UserAdminService
     private readonly TokenRevocationStore revocations;
     private readonly IdpSettingsStore settingsStore;
     private readonly IdpAuditEventWriter audit;
+    private readonly PermissionSnapshotCache permissions;
     private readonly IClock clock;
 
     public UserAdminService(
@@ -44,6 +45,7 @@ public sealed partial class UserAdminService
         TokenRevocationStore revocations,
         IdpSettingsStore settingsStore,
         IdpAuditEventWriter audit,
+        PermissionSnapshotCache permissions,
         IClock clock)
     {
         this.db = db;
@@ -58,6 +60,7 @@ public sealed partial class UserAdminService
         this.revocations = revocations;
         this.settingsStore = settingsStore;
         this.audit = audit;
+        this.permissions = permissions;
         this.clock = clock;
     }
 
@@ -106,6 +109,7 @@ public sealed partial class UserAdminService
             cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
+        permissions.InvalidateAll();
 
         var invitation = await invitations.IssueAsync(user, actorId, input.SendInvitation, cancellationToken);
 

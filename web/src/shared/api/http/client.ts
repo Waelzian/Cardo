@@ -12,9 +12,11 @@ export interface StepUpRequirement {
 
 type UnauthorizedHandler = (path: string) => void;
 type StepUpHandler = (requirement: StepUpRequirement) => Promise<boolean>;
+type ForbiddenHandler = () => void;
 
 let onUnauthorized: UnauthorizedHandler | null = null;
 let onStepUpRequired: StepUpHandler | null = null;
+let onForbidden: ForbiddenHandler | null = null;
 
 export function setUnauthorizedHandler(handler: UnauthorizedHandler | null) {
   onUnauthorized = handler;
@@ -22,6 +24,10 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler | null) {
 
 export function setStepUpHandler(handler: StepUpHandler | null) {
   onStepUpRequired = handler;
+}
+
+export function setForbiddenHandler(handler: ForbiddenHandler | null) {
+  onForbidden = handler;
 }
 
 /** 供绕过 request() 的流式端点（如文件上传）复用二次验证流程。 */
@@ -78,6 +84,10 @@ export async function request<T>(
 
   if (response.status === 401 && allowAuthRedirect) {
     onUnauthorized?.(path);
+  }
+
+  if (response.status === 403) {
+    onForbidden?.();
   }
 
   if (

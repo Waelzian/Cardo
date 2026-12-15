@@ -4,7 +4,7 @@ using Npgsql;
 namespace Cardo.Identity.Stores;
 
 /// <summary>opaque access token 存储。查询按哈希命中，并检查关联会话未被显式撤销。</summary>
-public sealed class AccessTokenStore(NpgsqlDataSource dataSource)
+public sealed partial class AccessTokenStore(NpgsqlDataSource dataSource)
 {
     private const string SelectColumns = """
         t.id, t.token_hash, t.client_id, t.user_id, t.sid, t.resource_identifier,

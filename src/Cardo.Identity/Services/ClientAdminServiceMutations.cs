@@ -96,6 +96,7 @@ public sealed partial class ClientAdminService
             throw BusinessErrorException.Conflict("duplicate_client_id", "该 client_id 已被使用。");
         }
 
+        clientCache.InvalidateAll();
         await RefreshCorsAsync(cancellationToken);
         await WriteAuditAsync("oidc.client.created", actorId, actorName, client.Id, null, cancellationToken);
 
@@ -111,6 +112,7 @@ public sealed partial class ClientAdminService
         CancellationToken cancellationToken)
     {
         var client = await LoadAsync(id, tracking: true, cancellationToken);
+        EnsureNotSystem(client);
 
         OidcValidation.ValidateClientInput(
             input.DisplayName,
@@ -222,6 +224,7 @@ public sealed partial class ClientAdminService
         }
 
         await transaction.CommitAsync(cancellationToken);
+        clientCache.InvalidateAll();
 
         await RefreshCorsAsync(cancellationToken);
         await WriteAuditAsync("oidc.client.updated", actorId, actorName, client.Id, null, cancellationToken);

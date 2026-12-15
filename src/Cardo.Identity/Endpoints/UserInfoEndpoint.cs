@@ -1,5 +1,3 @@
-using Cardo.Data;
-using Cardo.Data.Entities;
 using Cardo.Identity.Security;
 using Cardo.Identity.Services;
 using Cardo.Identity.Stores;
@@ -7,7 +5,6 @@ using Cardo.Shared;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
 
 namespace Cardo.Identity.Endpoints;
 
@@ -23,9 +20,8 @@ public static class UserInfoEndpoint
 
     private static async Task<IResult> HandleAsync(
         HttpContext httpContext,
-        AccessTokenStore accessTokens,
+        SessionAuthorizationService authorization,
         ClientStore clients,
-        IdpDbContext db,
         GroupService groups,
         CancellationToken cancellationToken)
     {
@@ -42,12 +38,16 @@ public static class UserInfoEndpoint
             return Error(httpContext, StatusCodes.Status401Unauthorized, "invalid_token", "缺少 Bearer 令牌。");
         }
 
-        var record = await accessTokens.FindActiveAsync(SecureTokens.Hash(token), cancellationToken);
-        if (record is null || record.UserId is null)
+        var result = await authorization.AuthorizeAccessTokenAsync(
+            SecureTokens.Hash(token),
+            cancellationToken);
+
+        if (!result.Active || result.Token is null || result.UserId is null || result.User is null)
         {
             return Error(httpContext, StatusCodes.Status401Unauthorized, "invalid_token", "令牌无效或已过期。");
         }
 
+        var record = result.Token;
         var client = await clients.FindByClientIdAsync(record.ClientId, cancellationToken);
         var scopes = TokenIssuer.SplitScopes(record.Scope);
 
@@ -64,15 +64,7 @@ public static class UserInfoEndpoint
             return Error(httpContext, StatusCodes.Status403Forbidden, "insufficient_scope", "令牌缺少 openid scope。");
         }
 
-        var user = await db.Users
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == record.UserId, cancellationToken);
-
-        if (user is null || user.Status != UserStatuses.Active)
-        {
-            return Error(httpContext, StatusCodes.Status401Unauthorized, "invalid_token", "用户当前不可用。");
-        }
-
+        var user = result.User;
         var claims = new Dictionary<string, object?>
         {
             ["sub"] = user.Id.ToString(),
@@ -89,7 +81,7 @@ public static class UserInfoEndpoint
             && !string.IsNullOrWhiteSpace(user.Email))
         {
             claims["email"] = user.Email;
-            claims["email_verified"] = user.EmailVerifiedAt is not null;
+            claims["email_verified"] = user.EmailVerified;
         }
 
         if (scopes.Contains(CardoScopes.Groups, StringComparer.Ordinal))

@@ -72,6 +72,16 @@ export interface TestEmailResult {
   error: string | null;
 }
 
+export interface BreakGlassStatus {
+  initialized: boolean;
+  enabled: boolean;
+  updatedAt: string | null;
+}
+
+export interface BreakGlassRotateResult {
+  generatedPassword: string | null;
+}
+
 export type MfaPolicy = "disabled" | "optional" | "required";
 
 export interface SecuritySettings {

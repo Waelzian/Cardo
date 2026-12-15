@@ -34,6 +34,13 @@ public sealed class PasskeyMfaService(
             throw BusinessErrorException.Invalid("passkey_disabled", "平台未启用通行密钥。");
         }
 
+        if (!snapshot.Security.Mfa.PasskeySatisfiesMfa)
+        {
+            throw BusinessErrorException.Invalid(
+                "passkey_not_satisfies_mfa",
+                "当前设置下通行密钥不能作为 MFA 因子，请使用验证器或恢复码。");
+        }
+
         var allowed = await db.Passkeys
             .AsNoTracking()
             .Where(x => x.UserId == user.Id && x.MfaEligible)

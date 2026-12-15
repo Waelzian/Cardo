@@ -47,6 +47,9 @@ public sealed class CardoAuthRedisOptions
 {
     public string Host { get; set; } = "redis";
 
+    /// <summary>控制面健康检查访问 Redis 的地址；为空时使用 Host（宿主与容器网络一致时）。</summary>
+    public string HealthHost { get; set; } = string.Empty;
+
     public int Port { get; set; } = 6379;
 
     public int Database { get; set; }

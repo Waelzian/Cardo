@@ -70,16 +70,16 @@ public sealed class SensitiveOperationAuthorizationHandler(
 
         var withinWindow = now - recentAt <= window;
 
-        // mfa 要求第二因素；reauth 只要求窗口内有过任一因素的验证。
-        // 恢复码与 TOTP、Passkey 一样视为有效的第二因素。
+        // 有效 MFA 强度按当前设置统一计算：PasskeySatisfiesMfa=false 时 Passkey 不计入；
+        // 恢复码始终视为有效第二因素。mfa 级只接受有效第二因素，reauth 级另接受密码。
+        var strengthMethods = MfaPolicy.StrengthMethods(
+            principal.FindAll("amr").Select(claim => claim.Value).ToList(),
+            principal.FindFirstValue(CardoDefaults.ElevatedMethodClaim),
+            snapshot.Security.Mfa).ToHashSet(StringComparer.Ordinal);
+
         var strongEnough = metadata.Level == SensitiveOperationLevels.Mfa
-            ? method is AuthenticationMethodReferences.Totp
-                or AuthenticationMethodReferences.Passkey
-                or AuthenticationMethodReferences.Recovery
-            : method is AuthenticationMethodReferences.Password
-                or AuthenticationMethodReferences.Totp
-                or AuthenticationMethodReferences.Passkey
-                or AuthenticationMethodReferences.Recovery;
+            ? strengthMethods.Contains(method)
+            : method == AuthenticationMethodReferences.Password || strengthMethods.Contains(method);
 
         if (withinWindow && strongEnough)
         {
@@ -100,8 +100,11 @@ public sealed class SensitiveOperationAuthorizationHandler(
             return;
         }
 
-        var hasFactors = await users.HasTotpAsync(userId.Value, httpContext.RequestAborted)
-                         || await users.HasMfaEligiblePasskeyAsync(userId.Value, httpContext.RequestAborted);
+        var availability = MfaPolicy.CheckAvailability(
+            await users.HasTotpAsync(userId.Value, httpContext.RequestAborted),
+            await users.HasMfaEligiblePasskeyAsync(userId.Value, httpContext.RequestAborted),
+            snapshot.Security.Mfa);
+        var hasFactors = MfaPolicy.Satisfies(availability);
 
         var reason = metadata.Level == SensitiveOperationLevels.Mfa && !hasFactors
             ? "mfa_enrollment_required"

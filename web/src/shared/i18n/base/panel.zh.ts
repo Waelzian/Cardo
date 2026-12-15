@@ -5,6 +5,7 @@ export const panelZh = {
   "panelLogin.expired": "会话已过期，请重新登录。",
   "panelLogin.configFailed": "无法读取登录配置，请确认控制面服务正常。",
   "panelLogin.errorIdpUnavailable": "身份服务暂不可用。请稍后重试，或使用本地紧急登录。",
+  "panelLogin.errorLoginFailed": "身份服务拒绝了登录请求，请稍后重试或使用本地紧急登录。",
   "panelLogin.errorState": "登录状态校验失败，请重新发起登录。",
   "panelLogin.errorDenied": "登录已取消，或身份服务拒绝了本次授权。",
   "panelLogin.errorIncomplete": "身份服务返回的登录结果不完整，请重试。",

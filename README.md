@@ -78,20 +78,13 @@ dotnet list Cardo.slnx package --vulnerable --include-transitive
 
 ## 本地运行
 
-依赖服务定义在 `deploy/compose/`，口令与密钥放在本机 `deploy/secrets/dev.env`（该目录已被 `.gitignore` 忽略，不提交）。先准备文件并加载：
+依赖服务定义在 `deploy/compose/`，口令与密钥放在本机 `deploy/secrets/cardo.env`（该目录已被 `.gitignore` 忽略，不提交）。首次使用先由内置工具生成完整环境文件并加载：
 
 ```bash
-export CARDO_DB_PASSWORD='<postgres 口令>'
-export CARDO_REDIS_PASSWORD='<redis 口令>'
-export CARDO_CLICKHOUSE_PASSWORD='<clickhouse 口令>'
-export CARDO_ADMIN_KEY='<APISIX admin key>'
-export CARDO_VIEWER_KEY='<APISIX viewer key>'
-export CARDO_ADMIN_KEY_B='<B 网关 admin key>'
-export CARDO_VIEWER_KEY_B='<B 网关 viewer key>'
-export CARDO_IDP_INTERNAL_TOKEN='<IdP 内部令牌>'
-export CARDO_PANEL_CLIENT_SECRET='<OIDC 客户端密钥>'
+dotnet run --project tools/Cardo.Cli -- bootstrap --out deploy/secrets
+set -a; . deploy/secrets/cardo.env; set +a
 
-docker compose --env-file deploy/secrets/dev.env \
+docker compose --env-file deploy/secrets/cardo.env \
   -f deploy/compose/postgres.yaml \
   -f deploy/compose/redis.yaml \
   -f deploy/compose/mailpit.yaml \
@@ -122,15 +115,15 @@ docker compose --env-file deploy/secrets/dev.env \
 
 ### 可管理网关实例（gateway-managed）
 
-演示实例的配置与插件目录只读；需要面板下发插件包或改写四层监听时，启动可管理剖面：
+演示实例的配置与插件目录只读；需要面板下发插件包或改写四层监听时，先确认主编排已启动（提供 `cardo` 网络以及 Redis/ClickHouse），再启动可管理剖面：
 
 ```bash
-docker compose --env-file deploy/secrets/dev.env \
+docker compose --env-file deploy/secrets/cardo.env \
   -f deploy/compose/gateway-managed.yaml up -d --build
 ```
 
 - 配置与插件目录可写：`deploy/compose/managed/apisix/config.yaml` 与 `deploy/compose/managed/apisix/cardo/`。
-- 使用独立 etcd（`cardo-managed-etcd`），与演示实例不共享配置；编排已发布 `9300-9399` 整段端口。
+- 使用独立 etcd（`cardo-managed-etcd`）与独立服务名（`etcd-managed` / `apisix-managed`），与演示实例不共享配置且可同时运行；共享主编排的 `cardo` 网络以访问 Redis/ClickHouse；编排已发布 `9300-9399` 整段端口。
 - 在面板为部署新增实例（端口段填 `9300-9399`），生成入网码后在网关主机执行：
 
 ```bash
@@ -162,7 +155,7 @@ cardo-agent enroll --panel https://<面板地址>:5443 --token <token> \
 启动服务（`ASPNETCORE_ENVIRONMENT=Development` 时密钥环与非开发证书要求放宽）：
 
 ```bash
-set -a; . deploy/secrets/dev.env; set +a
+set -a; . deploy/secrets/cardo.env; set +a
 ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/Cardo.Host    # http://localhost:5080
 ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/Cardo.IdpHost # http://localhost:5081
 ```
@@ -177,30 +170,55 @@ ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/Cardo.IdpHost # http
 |---|---|
 | `ConnectionStrings__Default` / `ConnectionStrings__Idp` | 控制库与身份库连接串，含口令 |
 | `DataProtection__KeysPath` | 可持久化密钥环目录，默认落在用户本地数据目录 |
+| `DataProtection__CertificatePath` / `DataProtection__CertificatePassword` | 非 Development 必填；用于证书保护 Data Protection 密钥环 |
+| `Platform__ListenAddress` / `Platform__ListenPort` | 控制面 HTTP 监听，默认 `localhost:5080` |
+| `Platform__AgentListenAddress` / `Platform__AgentListenPort` | 代理 gRPC 监听，默认 `127.0.0.1:5443`；远程 Agent 需绑定 `0.0.0.0` |
+| `Platform__AgentCertificatePath` / `Platform__AgentCertificatePassword` | 代理监听 TLS 证书；非 Development 必填，Development 缺省自动生成 |
+| `Server__Agents__PublicUrl` / `Gateway__PluginAgents__PublicUrl` | 入网命令与面板使用的代理对外地址；需与代理监听一致，默认 `https://127.0.0.1:5443` |
 | `Panel__PublicBaseUrl` | 面板对外纯 origin；OIDC 回调、WebAuthn origin、邀请与 Agent 下载地址都由它派生 |
 | `Idp__Issuer` | IdP 对外纯 origin；OIDC issuer 的唯一来源，非 Development 必须 https |
 | `Idp__InternalUrl` | 控制面调用 IdP 内部 API 的地址；为空时回退 `Idp__Issuer` |
 | `Idp__ListenAddress` | 置为 `0.0.0.0`，容器内的 APISIX 才能经 `cardo-host` 访问 IdP |
 | `Idp__InternalApiToken` | IdP 内部 API 令牌；与 `Gateway__CardoAuth__ServiceToken` 必须同值 |
-| `Panel__Oidc__ClientId` / `Panel__Oidc__ClientSecret` | 面板 OIDC 客户端；密钥至少 16 字符，初始化/启动时由控制面注册到 IdP，IdP 不再单独配置 |
+| `Panel__Oidc__ClientId` / `Panel__Oidc__ClientSecret` | 面板 OIDC 客户端；密钥至少 32 字符，初始化/启动时由控制面注册到 IdP，IdP 不再单独配置；该客户端标记为系统客户端，不能通过管理 API 修改或删除 |
 | `Gateway__Apisix__AdminKey` | APISIX Admin API 密钥 |
-| `Gateway__CardoAuth__Redis__{Host,Port,Password}` | cardo-auth 插件使用的 Redis 连接 |
+| `Gateway__CardoAuth__Redis__{Host,Port,Password,HealthHost}` | cardo-auth 插件使用的 Redis 连接；HealthHost 是控制面健康检查地址（宿主运行且 Redis 在容器时填 `127.0.0.1`，留空复用 Host） |
 | `Gateway__CardoAuth__ResolveUrl` | 令牌解析地址，必须是 APISIX 容器可达的地址（本地为 `http://cardo-host:5081/...`） |
 | `Gateway__CardoAuth__ServiceToken` | 令牌解析服务令牌；与 `Idp__InternalApiToken` 同值 |
 | `Gateway__LogPipeline__Password`、`Observability__LogStore__Password`、`Server__Telemetry__ClickHouse__Password` | ClickHouse 口令 |
 | `Observability__RealtimeMap__GeoIp__Enabled` | 默认 `false`；开启时必须在 `Observability:RealtimeMap:DataDirectory` 准备 `GeoLite2-City.mmdb` / `ip2region.xdb`，否则控制面拒绝启动 |
+| `ReverseProxy__Mode` | `none`（默认直连，不信任转发头）或 `trusted`；经反向代理部署时必须设为 `trusted`，否则审计 IP 失真、全站登录/MFA 限流退化为共享桶、内网来源判断不可靠 |
+| `ReverseProxy__KnownProxies` / `ReverseProxy__KnownIPNetworks` | 可信代理 IP / CIDR 列表；`trusted` 时至少配置一个（本地反向代理也需显式配置） |
+| `ReverseProxy__ForwardLimit` | 信任的转发跳数，默认 `1` |
 
-首次部署可用内置工具生成一套一致的密钥与地址：
+首次部署的密钥与地址由上面的 `bootstrap` 一次生成（默认不覆盖已有文件）；生成后可执行自检：
 
 ```bash
-dotnet run --project tools/Cardo.Cli -- bootstrap --out deploy/secrets
-set -a; . deploy/secrets/cardo.env; set +a
 dotnet run --project tools/Cardo.Cli -- doctor --file deploy/secrets/cardo.env --online
 ```
 
-`bootstrap` 默认不覆盖已有文件；`doctor` 检查地址、令牌一致性与在线 discovery。初始化完成后，向导会展示一次本地恢复口令（break-glass），请立即保存。
+`doctor` 检查地址、连接串、令牌/口令一致性、`ReverseProxy:Mode` 与在线 discovery。初始化完成后，向导会展示一次本地恢复口令（break-glass），请立即保存；IdP 单实例部署，不支持多实例共享会话。
 
-> 升级注意：面板 OIDC 客户端由控制面注册到 IdP，IdP 不读取 `Idp:Panel:*`。如果旧部署的 `Panel__Oidc__ClientSecret` 与 IdP 中已存的客户端密钥不一致，启动后 `/health`（同 `/health/ready`）会报告 `panel-client` 未就绪；先用 break-glass 登录并轮换密钥，或在 IdP 管理界面重置该客户端密钥。
+### 本机恢复与修复命令
+
+以下命令在控制面主机执行，读取环境文件/环境变量（不要用命令行参数传递口令）：
+
+```bash
+# IdP 已初始化但控制面未初始化（匿名 /api/setup/complete 返回 409）时恢复控制面
+dotnet run --project tools/Cardo.Cli -- admin recover-setup
+# 用标准输入设置恢复口令（避免在终端回显）
+dotnet run --project tools/Cardo.Cli -- admin recover-setup --stdin
+
+# 面板 OIDC 客户端缺失、属性被改或密钥不一致，/health 报告 panel-client 未就绪时修复
+dotnet run --project tools/Cardo.Cli -- admin repair-panel-client
+
+# 本地恢复口令轮换 / 禁用 / 启用（rotate 默认生成并只显示一次，可用 --stdin 读取）
+dotnet run --project tools/Cardo.Cli -- admin breakglass rotate
+dotnet run --project tools/Cardo.Cli -- admin breakglass disable
+dotnet run --project tools/Cardo.Cli -- admin breakglass enable
+```
+
+`repair-panel-client` 读取 `ConnectionStrings__Idp`、`Panel__Oidc__ClientId`、`Panel__Oidc__ClientSecret`、`Panel__PublicBaseUrl`，并在可能时通知运行中的 IdP 失效客户端缓存。IdP 正常时，平台管理员也可以在面板“平台设置”页强再认证后轮换或禁用本地恢复口令。
 
 Agent 的构建、入网与运行说明见 `agent/README.md`。网关代理默认使用 gRPC `AgentControl.Session`（protocolVersion 3，握手 `roles=["gateway"]`）；旧 HTTP v1 端点仍保留并返回 `Deprecation` 响应头，可在 `agent.json` 中设置 `"protocol": "http"`（或环境变量 `CARDO_AGENT_PROTOCOL`）回退。
 
@@ -218,14 +236,14 @@ Prometheus 与 k6 通过独立 compose 剖面启用，默认不随主编排启�
 
 ```bash
 # Prometheus 指标抓取（127.0.0.1:9090，抓取 A/B 网关 /apisix/prometheus/metrics，保留 24h）
-docker compose --env-file deploy/secrets/dev.env \
+docker compose --env-file deploy/secrets/cardo.env \
   -f deploy/compose/postgres.yaml -f deploy/compose/redis.yaml \
   -f deploy/compose/mailpit.yaml -f deploy/compose/clickhouse.yaml \
   -f deploy/compose/apisix.yaml -f deploy/compose/apisix-b.yaml \
   -f deploy/compose/observability.yaml --profile observability up -d --build
 
 # 停止观测服务
-docker compose --env-file deploy/secrets/dev.env \
+docker compose --env-file deploy/secrets/cardo.env \
   -f deploy/compose/observability.yaml --profile observability down
 ```
 
@@ -234,7 +252,7 @@ docker compose --env-file deploy/secrets/dev.env \
 
 ```bash
 # 压测前确认目标路由存在（默认 /shared/ping），或通过 K6_ROUTE_PATH 覆盖
-docker compose --env-file deploy/secrets/dev.env \
+docker compose --env-file deploy/secrets/cardo.env \
   -f deploy/compose/postgres.yaml -f deploy/compose/redis.yaml \
   -f deploy/compose/mailpit.yaml -f deploy/compose/clickhouse.yaml \
   -f deploy/compose/apisix.yaml -f deploy/compose/apisix-b.yaml \
@@ -246,7 +264,7 @@ docker compose --env-file deploy/secrets/dev.env \
 ### 依赖与镜像
 
 - 依赖固定 `Microsoft.Bcl.Cryptography 10.0.16` 以修复已知漏洞；发布前执行依赖漏洞扫描。
-- IdP 作为平台底座由部署编排或本机进程管理，不属于应用商店内置应用；镜像可由仓库根目录构建：`docker build -f deploy/images/idp.Dockerfile .`（多阶段构建，固定 SDK/Runtime 标签）。
+- IdP 作为平台底座由部署编排或本机进程管理，不属于应用商店内置应用；镜像可由仓库根目录构建：`docker build -f deploy/images/idp.Dockerfile .`（多阶段构建，包含门户前端；镜像已设置 `Idp__ListenAddress=0.0.0.0`，运行容器需提供 `ConnectionStrings__Idp`、`Idp__Issuer`、`Idp__InternalApiToken`、`DataProtection__CertificatePath/Password` 等非 Development 配置）。
 
 ## 开发约定
 

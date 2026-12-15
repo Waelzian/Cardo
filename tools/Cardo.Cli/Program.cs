@@ -13,10 +13,23 @@ using Npgsql;
 try
 {
     var options = CliOptions.Parse(args);
-    var controlConnection = options.Get("connection")
-                            ?? Environment.GetEnvironmentVariable("ConnectionStrings__Default")
+
+    // bootstrap / doctor 只处理文件与 HTTP，不装配数据库与 Data Protection 服务。
+    if (options is { Group: "bootstrap", Command: "bootstrap" })
+    {
+        return CliBootstrap.Run(options);
+    }
+
+    if (options is { Group: "doctor", Command: "doctor" })
+    {
+        return await CliDoctor.RunAsync(options);
+    }
+
+    var controlConnection = Environment.GetEnvironmentVariable("ConnectionStrings__Default")
                             ?? "Host=localhost;Port=5432;Database=cardo;Username=cardo";
-    var idpConnection = Environment.GetEnvironmentVariable("ConnectionStrings__Idp")
+    // admin / security 命令操作身份库；--connection 必须指向 IdP 数据库。
+    var idpConnection = options.Get("connection")
+                        ?? Environment.GetEnvironmentVariable("ConnectionStrings__Idp")
                         ?? "Host=localhost;Port=5432;Database=cardo_idp;Username=cardo";
 
     Dapper.DefaultTypeMap.MatchNamesWithUnderscores = true;
@@ -26,16 +39,18 @@ try
 
     return options switch
     {
-        { Group: "bootstrap", Command: "bootstrap" } =>
-            CliBootstrap.Run(options),
-        { Group: "doctor", Command: "doctor" } =>
-            await CliDoctor.RunAsync(options),
         { Group: "admin", Command: "reset-mfa" } =>
             await CliCommands.ResetMfaAsync(scope.ServiceProvider, options),
         { Group: "admin", Command: "create-user" } =>
             await CliCommands.CreateUserAsync(scope.ServiceProvider, options),
         { Group: "admin", Command: "unlock" } =>
             await CliCommands.UnlockAsync(scope.ServiceProvider, options),
+        { Group: "admin", Command: "repair-panel-client" } =>
+            await CliCommands.RepairPanelClientAsync(scope.ServiceProvider, options),
+        { Group: "admin", Command: "recover-setup" } =>
+            await CliCommands.RecoverSetupAsync(scope.ServiceProvider, options),
+        { Group: "admin", Command: "breakglass" } =>
+            await CliCommands.BreakGlassAsync(scope.ServiceProvider, options),
         { Group: "security", Command: "mfa" } =>
             await CliCommands.SecurityMfaAsync(scope.ServiceProvider, options),
         _ => throw new CliUsageException(CliOptions.Usage),

@@ -2,6 +2,7 @@ using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Identity.Contracts;
 using Cardo.Identity.Security;
+using Cardo.Identity.Stores;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Cardo.Shared.Endpoints;
@@ -16,6 +17,7 @@ namespace Cardo.Identity.Services;
 /// </summary>
 public sealed class IdpPanelClientService(
     IdpDbContext db,
+    ClientAuthCache clientCache,
     IClock clock)
 {
     private static readonly string[] PanelScopes =
@@ -67,6 +69,13 @@ public sealed class IdpPanelClientService(
 
             if (existing is null)
             {
+                if (!allowSecretUpdate)
+                {
+                    throw BusinessErrorException.Conflict(
+                        "panel_client_missing",
+                        "面板客户端尚未注册或已被删除；请在完成初始化后于本机执行 cardo admin repair-panel-client 修复。");
+                }
+
                 var created = CreateClient(clientId, secret, redirectUri, postLogoutUri, actorId, now);
                 await EnsureScopesAsync(created, cancellationToken);
                 db.OidcClients.Add(created);
@@ -75,6 +84,7 @@ public sealed class IdpPanelClientService(
                 if (transaction is not null)
                 {
                     await transaction.CommitAsync(cancellationToken);
+                    clientCache.InvalidateAll();
                 }
 
                 return new PanelClientSyncResponse(
@@ -109,6 +119,11 @@ public sealed class IdpPanelClientService(
                 existing.Secrets.Add(CreateSecret(secretHash, secret, actorId, now));
             }
 
+            existing.IsSystem = true;
+            existing.Enabled = true;
+            existing.Type = OidcClientTypes.Web;
+            existing.ConsentMode = OidcConsentModes.Preauthorized;
+            existing.AllowOfflineAccess = true;
             SyncRedirectUris(existing, redirectUri, postLogoutUri, now);
             await EnsureScopesAsync(existing, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
@@ -116,6 +131,7 @@ public sealed class IdpPanelClientService(
             if (transaction is not null)
             {
                 await transaction.CommitAsync(cancellationToken);
+                clientCache.InvalidateAll();
             }
 
             return new PanelClientSyncResponse(
@@ -150,6 +166,7 @@ public sealed class IdpPanelClientService(
             Description = "Cardo 控制面板；首方 OIDC 客户端，由控制面注册。",
             Type = OidcClientTypes.Web,
             Enabled = true,
+            IsSystem = true,
             ConsentMode = OidcConsentModes.Preauthorized,
             AllowOfflineAccess = true,
             CreatedAt = now,
@@ -187,7 +204,7 @@ public sealed class IdpPanelClientService(
         {
             Id = Guid.CreateVersion7(),
             SecretHash = secretHash,
-            Hint = secret[..Math.Min(16, secret.Length)],
+            Hint = OidcTokenGenerator.SecretHint(secret),
             CreatedAt = now,
             CreatedBy = actorId,
         };
@@ -238,13 +255,21 @@ public sealed class IdpPanelClientService(
 
     private async Task EnsureScopesAsync(OidcClient client, CancellationToken cancellationToken)
     {
-        var existingScopeIds = client.AllowedScopes.Select(x => x.ScopeId).ToHashSet();
-        var scopes = await db.OidcScopes
+        var scopeIds = await db.OidcScopes
             .Where(x => PanelScopes.Contains(x.Name))
             .Select(x => x.Id)
             .ToListAsync(cancellationToken);
 
-        foreach (var scopeId in scopes.Where(x => !existingScopeIds.Contains(x)))
+        var stale = client.AllowedScopes
+            .Where(x => !scopeIds.Contains(x.ScopeId))
+            .ToList();
+        foreach (var row in stale)
+        {
+            db.OidcClientAllowedScopes.Remove(row);
+        }
+
+        var existingScopeIds = client.AllowedScopes.Select(x => x.ScopeId).ToHashSet();
+        foreach (var scopeId in scopeIds.Where(x => !existingScopeIds.Contains(x)))
         {
             client.AllowedScopes.Add(new OidcClientAllowedScope
             {
@@ -273,11 +298,11 @@ public sealed class IdpPanelClientService(
     {
         var secret = value ?? string.Empty;
 
-        if (secret.Length < 16)
+        if (secret.Length < 32)
         {
             throw BusinessErrorException.Invalid(
                 "panel_client_secret_invalid",
-                "面板 OIDC 客户端密钥不能少于 16 个字符。");
+                "面板 OIDC 客户端密钥不能少于 32 个字符。");
         }
 
         return secret;

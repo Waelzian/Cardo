@@ -137,6 +137,8 @@ function loginErrorText(code: string, t: (key: MessageKey) => string): string {
   switch (code) {
     case "idp_unavailable":
       return t("panelLogin.errorIdpUnavailable");
+    case "idp_login_failed":
+      return t("panelLogin.errorLoginFailed");
     case "state_invalid":
       return t("panelLogin.errorState");
     case "access_denied":

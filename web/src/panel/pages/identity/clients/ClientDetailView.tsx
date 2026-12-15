@@ -17,6 +17,7 @@ export function ClientDetailView({ client, canWrite, onBack, onEdit, onCreateSec
 }) {
   const { t, lang } = useI18n();
   const summary = client.summary;
+  const system = summary.isSystem;
 
   return (
     <article>
@@ -26,10 +27,15 @@ export function ClientDetailView({ client, canWrite, onBack, onEdit, onCreateSec
       <WorkspaceHeading
         title={summary.displayName}
         description={summary.clientId}
-        status={<StatusBadge tone={summary.enabled ? "success" : "neutral"}>
-          {summary.enabled ? t("common.enabled") : t("common.disabled")}
-        </StatusBadge>}
-        actions={canWrite && (
+        status={(
+          <>
+            <StatusBadge tone={summary.enabled ? "success" : "neutral"}>
+              {summary.enabled ? t("common.enabled") : t("common.disabled")}
+            </StatusBadge>
+            {system ? <StatusBadge tone="info">{t("clients.systemClient")}</StatusBadge> : null}
+          </>
+        )}
+        actions={canWrite && !system && (
           <>
             <Button variant="primary" onClick={onEdit}>{t("common.edit")}</Button>
             <Button variant="secondary" onClick={onCreateSecret}>{t("clients.createSecret")}</Button>
@@ -37,6 +43,8 @@ export function ClientDetailView({ client, canWrite, onBack, onEdit, onCreateSec
           </>
         )}
       />
+
+      {system ? <p className="f-notice">{t("clients.systemReadOnly")}</p> : null}
 
       {client.warnings.length > 0 ? (
         <div className="f-stack" role="status">
@@ -86,7 +94,7 @@ export function ClientDetailView({ client, canWrite, onBack, onEdit, onCreateSec
                   <b>{secret.hint}</b>
                   <small>{formatDateTime(secret.createdAt, lang)}{secret.revokedAt ? ` · ${t("common.revoked")}` : ""}</small>
                 </span>
-                {canWrite && !secret.revokedAt ? (
+                {canWrite && !system && !secret.revokedAt ? (
                   <Button size="small" variant="danger" onClick={() => onRevokeSecret(secret.id, secret.hint)}>
                     {t("clients.revokeSecret")}
                   </Button>

@@ -26,6 +26,7 @@ public static class PanelAuthModule
         services.AddSingleton<PanelTokenProtector>();
         services.AddSingleton<PanelOidcStateProtector>();
         services.AddSingleton<PanelClientRegistrationState>();
+        services.AddSingleton<PanelRefreshGate>();
 
         services.AddScoped<PanelSessionStore>();
         services.AddScoped<PanelSessionService>();

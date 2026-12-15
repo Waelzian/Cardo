@@ -33,6 +33,7 @@ export interface ClientSummary {
   displayName: string;
   type: OidcClientType;
   enabled: boolean;
+  isSystem: boolean;
   consentMode: ConsentMode;
   allowOfflineAccess: boolean;
   grantTypes: string[];

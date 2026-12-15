@@ -36,6 +36,7 @@ public sealed class StepUpService(
             Password: await users.HasPasswordAsync(user.Id, cancellationToken),
             Totp: security.Mfa.TotpEnabled && await users.HasTotpAsync(user.Id, cancellationToken),
             Passkey: security.Mfa.PasskeyEnabled
+                     && security.Mfa.PasskeySatisfiesMfa
                      && await users.HasMfaEligiblePasskeyAsync(user.Id, cancellationToken),
             Recovery: await recoveryCodes.HasAvailableAsync(user.Id, cancellationToken));
     }
@@ -47,6 +48,17 @@ public sealed class StepUpService(
         string? ip,
         CancellationToken cancellationToken)
     {
+        var security = (await settingsStore.GetAsync(cancellationToken)).Security;
+
+        if (user.LockedUntil is { } lockedUntil && lockedUntil > clock.UtcNow)
+        {
+            await WriteFailureAsync(user, session, StepUpMethodValues.Password, "account_locked", ip, cancellationToken);
+            throw BusinessErrorException.Forbidden(
+                "account_locked",
+                "登录失败次数过多，请稍后再试。",
+                new Dictionary<string, object?> { ["lockedUntil"] = lockedUntil });
+        }
+
         if (string.IsNullOrEmpty(password) || password.Length > CardoLimits.PasswordMaxLength)
         {
             await WriteFailureAsync(user, session, StepUpMethodValues.Password, "invalid_credentials", ip, cancellationToken);
@@ -56,10 +68,30 @@ public sealed class StepUpService(
         var result = await users.VerifyPasswordAsync(user, password, cancellationToken);
         if (result == PasswordVerificationResult.Failed)
         {
-            await WriteFailureAsync(user, session, StepUpMethodValues.Password, "invalid_credentials", ip, cancellationToken);
+            // step-up 密码失败纳入账号级登录失败限制，与登录入口共享阈值。
+            var lockout = await users.RegisterFailedAttemptAsync(user, security.Lockout, cancellationToken);
+            var isLocked = lockout.LockedUntil is { } until && until > clock.UtcNow;
+
+            await WriteFailureAsync(
+                user,
+                session,
+                StepUpMethodValues.Password,
+                isLocked ? "account_locked" : "invalid_credentials",
+                ip,
+                cancellationToken);
+
+            if (isLocked)
+            {
+                throw BusinessErrorException.Forbidden(
+                    "account_locked",
+                    "密码验证失败次数过多，请稍后再试。",
+                    new Dictionary<string, object?> { ["lockedUntil"] = lockout.LockedUntil });
+            }
+
             throw BusinessErrorException.Invalid("invalid_credentials", "当前密码不正确。");
         }
 
+        await users.ResetFailedAttemptsAsync(user, cancellationToken);
         return await CompleteAsync(user, session, StepUpMethodValues.Password, ip, cancellationToken);
     }
 

@@ -6,6 +6,7 @@ export {
   request,
   requestStepUp,
   requestText,
+  setForbiddenHandler,
   setStepUpHandler,
   setUnauthorizedHandler,
   type RequestOptions,

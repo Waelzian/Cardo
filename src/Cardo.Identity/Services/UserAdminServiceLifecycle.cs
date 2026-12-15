@@ -45,6 +45,7 @@ public sealed partial class UserAdminService
         db.Users.Remove(user);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        permissions.InvalidateUser(id);
 
         await audit.WriteAsync(
             "user.deleted",

@@ -22,6 +22,7 @@ public sealed partial class ClientAdminService
             client.DisplayName,
             client.Type,
             client.Enabled,
+            client.IsSystem,
             client.ConsentMode,
             client.AllowOfflineAccess,
             OidcClientTypes.GrantTypes(client.Type),

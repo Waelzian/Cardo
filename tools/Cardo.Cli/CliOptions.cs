@@ -5,7 +5,8 @@ public sealed record CliOptions(
     string Group,
     string Command,
     IReadOnlyDictionary<string, string> Values,
-    IReadOnlySet<string> Flags)
+    IReadOnlySet<string> Flags,
+    string? Action = null)
 {
     public string? Get(string name)
         => Values.TryGetValue(name, out var value) ? value : null;
@@ -22,12 +23,21 @@ public sealed record CliOptions(
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         var flags = new HashSet<string>(StringComparer.Ordinal);
 
-        // 单段命令（bootstrap/doctor）没有子命令；admin/security 使用 <组> <命令>。
+        // 单段命令（bootstrap/doctor）没有子命令；admin/security 使用 <组> <命令>；
+        // admin breakglass rotate|disable|enable 额外携带动作段。
         var hasCommand = args.Length >= 2
                          && !args[1].StartsWith("--", StringComparison.Ordinal);
         var group = args[0].ToLowerInvariant();
         var command = hasCommand ? args[1].ToLowerInvariant() : group;
         var startIndex = hasCommand ? 2 : 1;
+        string? action = null;
+
+        if (group == "admin" && command == "breakglass"
+            && args.Length >= 3 && !args[2].StartsWith("--", StringComparison.Ordinal))
+        {
+            action = args[2].ToLowerInvariant();
+            startIndex = 3;
+        }
 
         for (var index = startIndex; index < args.Length; index++)
         {
@@ -48,7 +58,7 @@ public sealed record CliOptions(
             }
         }
 
-        return new CliOptions(group, command, values, flags);
+        return new CliOptions(group, command, values, flags, action);
     }
 
     public const string Usage = """
@@ -59,10 +69,15 @@ public sealed record CliOptions(
           cardo admin reset-mfa --user <登录名> [--connection <连接串>]
           cardo admin create-user --user <登录名> --password <口令> [--display <显示名>] [--role <角色名,...>] [--connection <连接串>]
           cardo admin unlock --user <登录名> [--connection <连接串>]
+          cardo admin repair-panel-client [--connection <连接串>]
+          cardo admin recover-setup [--platform-name <名称>] [--stdin] [--connection <连接串>]
+          cardo admin breakglass rotate [--stdin] [--connection <连接串>]
+          cardo admin breakglass disable [--connection <连接串>]
+          cardo admin breakglass enable [--connection <连接串>]
           cardo security mfa --disable totp|passkey --force --reason <原因> [--connection <连接串>]
           cardo security mfa --enable totp|passkey --reason <原因> [--connection <连接串>]
 
-        连接串也可通过环境变量 ConnectionStrings__Default 提供。
+        连接串由 --connection 或环境变量 ConnectionStrings__Idp / ConnectionStrings__Default 提供。
         仅在控制面主机执行；不接受远程调用。
         """;
 }

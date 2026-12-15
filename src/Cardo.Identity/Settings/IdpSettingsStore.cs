@@ -54,6 +54,9 @@ public sealed class IdpSettingsStore(
     public async Task<bool> IsInitializedAsync(CancellationToken cancellationToken)
         => (await GetAsync(cancellationToken)).IsInitialized;
 
+    /// <summary>跨进程变更（CLI 直接改库）后清空进程内安全设置快照。</summary>
+    public void Invalidate() => cache.Remove(CacheKey);
+
     /// <summary>批量写入设置；值为 null 表示删除该键。</summary>
     public async Task SaveAsync(
         IReadOnlyDictionary<string, string?> values,

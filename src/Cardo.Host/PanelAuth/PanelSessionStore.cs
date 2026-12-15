@@ -52,22 +52,27 @@ public sealed class PanelSessionStore(NpgsqlDataSource dataSource)
             new CommandDefinition(sql, new { sid }, cancellationToken: cancellationToken));
     }
 
-    public async Task TouchAsync(string sid, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task TouchAsync(
+        string sid,
+        DateTimeOffset now,
+        DateTimeOffset expiresAt,
+        CancellationToken cancellationToken)
     {
         const string sql = """
             UPDATE control.panel_sessions
-            SET last_seen_at = @now
+            SET last_seen_at = @now,
+                expires_at = LEAST(@expiresAt, absolute_expires_at)
             WHERE sid = @sid AND revoked_at IS NULL
             """;
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await connection.ExecuteAsync(new CommandDefinition(
             sql,
-            new { sid, now },
+            new { sid, now, expiresAt },
             cancellationToken: cancellationToken));
     }
 
-    public async Task UpdateTokensAsync(
+    public async Task<bool> UpdateTokensAsync(
         string sid,
         string accessTokenProtected,
         string? refreshTokenProtected,
@@ -78,6 +83,7 @@ public sealed class PanelSessionStore(NpgsqlDataSource dataSource)
         DateTimeOffset? elevatedAt,
         string? amr,
         DateTimeOffset now,
+        string? expectedRefreshTokenProtected,
         CancellationToken cancellationToken)
     {
         const string sql = """
@@ -92,10 +98,11 @@ public sealed class PanelSessionStore(NpgsqlDataSource dataSource)
                 amr = COALESCE(@amr, amr),
                 last_seen_at = @now
             WHERE sid = @sid AND revoked_at IS NULL
+              AND refresh_token_protected IS NOT DISTINCT FROM @expectedRefreshTokenProtected
             """;
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await connection.ExecuteAsync(new CommandDefinition(
+        var affected = await connection.ExecuteAsync(new CommandDefinition(
             sql,
             new
             {
@@ -109,8 +116,11 @@ public sealed class PanelSessionStore(NpgsqlDataSource dataSource)
                 elevatedAt,
                 amr,
                 now,
+                expectedRefreshTokenProtected,
             },
             cancellationToken: cancellationToken));
+
+        return affected > 0;
     }
 
     public async Task UpdateObservationAsync(

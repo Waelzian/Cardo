@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Cardo.Data;
 using Cardo.Identity.Contracts;
 using Cardo.Identity.Security;
 using Cardo.Platform;
@@ -10,6 +11,7 @@ using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Cardo.Shared.Endpoints;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace Cardo.Host.PanelAuth;
@@ -19,6 +21,7 @@ namespace Cardo.Host.PanelAuth;
 /// 两边都成功后，面板才能通过 OIDC 登录。
 /// </summary>
 public sealed class ControlSetupService(
+    CardoDbContext db,
     PlatformSettingsStore settings,
     IInitializationState initialization,
     IdpProxyClient idp,
@@ -100,8 +103,16 @@ public sealed class ControlSetupService(
             });
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // 串行化并发初始化，并在锁内二次检查控制面是否已初始化。
+        await db.Database.ExecuteSqlRawAsync(
+            "SELECT pg_advisory_xact_lock(hashtext('cardo.control.setup'))",
+            cancellationToken);
+
         if (await initialization.IsInitializedAsync(cancellationToken))
         {
+            await transaction.RollbackAsync(cancellationToken);
             throw BusinessErrorException.Conflict("already_initialized", "控制面已完成初始化。");
         }
 
@@ -119,7 +130,7 @@ public sealed class ControlSetupService(
         var payload = JsonSerializer.Serialize(idpRequest);
         using var content = new StringContent(payload, Encoding.UTF8, "application/json");
 
-        IdpSetupCompleteResponse? identity;
+        IdpSetupCompleteResponse identity;
 
         using (var response = await idp.SendServiceAsync(
                    HttpMethod.Post,
@@ -132,10 +143,14 @@ public sealed class ControlSetupService(
 
             if (response.StatusCode == HttpStatusCode.Conflict)
             {
-                // IdP 已初始化（例如上次在控制面写设置前中断）：补写控制面设置即可。
-                identity = null;
+                await transaction.RollbackAsync(cancellationToken);
+                throw new BusinessErrorException(
+                    StatusCodes.Status409Conflict,
+                    "idp_already_initialized",
+                    "身份服务已完成初始化但控制面尚未初始化；请在本机执行 cardo admin recover-setup 完成恢复。");
             }
-            else if (!response.IsSuccessStatusCode)
+
+            if (!response.IsSuccessStatusCode)
             {
                 var mapped = DownstreamErrorMapper.Map(response, body);
                 var details = mapped.Details is null
@@ -148,6 +163,7 @@ public sealed class ControlSetupService(
                     details[Cardo.Shared.Errors.ApiErrorDetailKeys.UpstreamTraceId] = mapped.TraceId;
                 }
 
+                await transaction.RollbackAsync(cancellationToken);
                 throw new BusinessErrorException(
                     mapped.StatusCode,
                     mapped.Code == Cardo.Shared.Errors.ApiErrorCodes.DownstreamError
@@ -157,10 +173,12 @@ public sealed class ControlSetupService(
                     mapped.FieldErrors,
                     details);
             }
-            else
-            {
-                identity = JsonSerializer.Deserialize<IdpSetupCompleteResponse>(body, JsonOptions);
-            }
+
+            identity = JsonSerializer.Deserialize<IdpSetupCompleteResponse>(body, JsonOptions)
+                       ?? throw new BusinessErrorException(
+                           StatusCodes.Status502BadGateway,
+                           "idp_setup_failed",
+                           "身份服务初始化响应无效。");
         }
 
         var values = new Dictionary<string, string?>
@@ -185,7 +203,7 @@ public sealed class ControlSetupService(
             }
         }
 
-        await settings.SaveAsync(values, identity?.UserId, cancellationToken);
+        await settings.SaveAsync(values, identity.UserId, cancellationToken);
 
         // 初始化时必留本地恢复入口：未指定则生成一次性口令，只在本次响应中返回。
         var generatedBreakGlass = string.IsNullOrWhiteSpace(request.BreakGlassPassword)
@@ -193,23 +211,25 @@ public sealed class ControlSetupService(
             : null;
         await breakGlass.RotateAsync(
             request.BreakGlassPassword ?? generatedBreakGlass!,
-            identity?.UserId,
+            identity.UserId,
             cancellationToken);
 
         await audit.WriteAsync(
             "platform.initialized",
-            identity?.UserId,
-            identity?.UserName ?? "system",
+            identity.UserId,
+            identity.UserName,
             "platform",
             null,
-            JsonSerializer.Serialize(new { idp_user = identity?.UserId }),
+            JsonSerializer.Serialize(new { idp_user = identity.UserId }),
             ip,
             cancellationToken);
 
+        await transaction.CommitAsync(cancellationToken);
+
         return new ControlSetupCompleteResponse(
-            identity?.UserId ?? Guid.Empty,
-            identity?.UserName ?? request.UserName.Trim(),
-            identity?.DisplayName ?? request.DisplayName?.Trim() ?? request.UserName.Trim(),
+            identity.UserId,
+            identity.UserName,
+            identity.DisplayName,
             idp.Issuer,
             generatedBreakGlass);
     }

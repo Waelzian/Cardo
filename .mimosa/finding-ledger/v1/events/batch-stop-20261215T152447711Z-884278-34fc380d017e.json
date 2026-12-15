@@ -1,0 +1,153 @@
+{
+  "schemaVersion": "mimosa-finding-ledger-batch/v1",
+  "batchId": "stop-20261215T152447711Z-884278-34fc380d017e",
+  "runId": "20261215T152447711Z-884278-34fc380d017e",
+  "runStatus": "inconclusive",
+  "coverage": {
+    "status": "partial",
+    "reasons": [
+      {
+        "code": "bash_discovery_truncated",
+        "stage": "bash-discovery",
+        "target": "src/Cardo.Identity/Services/UserAdminServiceUpdate.cs",
+        "detail": "changed-file discovery exceeded 80 files",
+        "affectsCompletion": true
+      },
+      {
+        "code": "candidate_limit_exceeded",
+        "stage": "candidate-select",
+        "target": "src/Cardo.Identity/Services/RoleServiceAssignments.cs",
+        "detail": "92 changed reviewable file(s) were not scanned because the limit is 20",
+        "affectsCompletion": true
+      },
+      {
+        "code": "project_check_failed",
+        "stage": "bash-discovery",
+        "target": "src/Cardo.Identity/Services/UserAdminServiceUpdate.cs",
+        "detail": "bash_discovery_truncated: changed-file discovery exceeded 80 files",
+        "affectsCompletion": true
+      },
+      {
+        "code": "project_check_failed",
+        "stage": "candidate-select",
+        "target": "src/Cardo.Identity/Services/RoleServiceAssignments.cs",
+        "detail": "candidate_limit_exceeded: 92 changed reviewable file(s) were not scanned because the limit is 20",
+        "affectsCompletion": true
+      }
+    ]
+  },
+  "source": {
+    "component": "zcode-hook",
+    "operationId": "Stop"
+  },
+  "revision": "c3512c8267972b1fb693dca4a8c8975323e48019",
+  "diffHash": "a7e89cc1b69911ad45026f81ab392f9185994f7b894637e0aee9a0ec6f34bb38",
+  "rulesVersion": "unavailable",
+  "sessionHash": "8c62d438fc1e83bf71a54ec7dccbf3bf02d536417d0f44a28e4e4a4f9b10b3b5",
+  "reportRef": ".mimosa/reports/task-review-sess_fc34efd5-0c30-4345-9937-3308e011665a-20261215T152447711Z-884278-34fc380d017e.json",
+  "events": [],
+  "observedFindingIds": [],
+  "verifiedFiles": [
+    {
+      "file": "src/Cardo.Data/Migrations/Idp/20261215120000_SystemClientsAndSecretHints.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Data/Migrations/Idp/IdpDbContextModelSnapshot.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Identity/Services/PermissionSnapshotCache.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Identity/Services/PermissionService.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Identity/Stores/ClientAuthCache.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Identity/Stores/ClientStore.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Identity/Stores/AuthorizationRecords.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Identity/Stores/SessionStoreAuthorization.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Identity/Stores/AccessTokenStore.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Identity/Stores/AccessTokenStoreAuthorization.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Identity/Services/SessionAuthorizationService.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Identity/Services/MfaPolicy.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Identity/Security/IdpSessionAuthenticationHandler.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Identity/Security/IdpAccessTokenAuthenticationHandler.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Identity/Endpoints/IntrospectionEndpoint.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Identity/Endpoints/UserInfoEndpoint.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Identity/Endpoints/InternalTokenEndpoints.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Shared/CardoDefaults.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Identity/Services/RoleService.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Identity/Services/RoleServiceManagement.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    }
+  ],
+  "recordedAt": "2026-12-15T15:24:47.936Z"
+}

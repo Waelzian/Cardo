@@ -86,10 +86,22 @@ public sealed partial class PanelOidcClient
                 (int)response.StatusCode,
                 error);
 
+            var transient = (int)response.StatusCode >= 500
+                            || response.StatusCode is System.Net.HttpStatusCode.RequestTimeout
+                                or System.Net.HttpStatusCode.TooManyRequests;
+
+            if (transient)
+            {
+                throw new BusinessErrorException(
+                    StatusCodes.Status503ServiceUnavailable,
+                    "idp_unavailable",
+                    "身份服务暂不可用。");
+            }
+
             throw new BusinessErrorException(
-                StatusCodes.Status502BadGateway,
-                "idp_token_failed",
-                $"身份服务令牌请求失败：{error ?? "unknown_error"}");
+                StatusCodes.Status400BadRequest,
+                "idp_token_rejected",
+                $"身份服务拒绝了令牌请求：{error ?? "unknown_error"}");
         }
 
         using var document = JsonDocument.Parse(body);

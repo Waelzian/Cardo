@@ -3,6 +3,8 @@ using Cardo.Identity.Settings;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Shared.Abstractions;
+using Dapper;
+using Npgsql;
 
 namespace Cardo.Identity.Services;
 
@@ -12,6 +14,7 @@ namespace Cardo.Identity.Services;
 /// </summary>
 public sealed class MfaAttemptService(
     IdpDbContext db,
+    NpgsqlDataSource dataSource,
     IdpAuditEventWriter audit,
     IClock clock)
 {
@@ -51,25 +54,45 @@ public sealed class MfaAttemptService(
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    /// <summary>记录一次 MFA 失败；达到阈值时锁定账号并返回 true。</summary>
+    /// <summary>记录一次 MFA 失败；达到阈值时锁定账号并返回 true。计数使用单条原子 UPDATE。</summary>
     public async Task<bool> RegisterFailureAsync(
         User user,
         string method,
         string? ip,
         CancellationToken cancellationToken)
     {
-        user.MfaFailedCount += 1;
-        user.UpdatedAt = clock.UtcNow;
+        const string sql = """
+            UPDATE identity.users
+            SET mfa_failed_count = mfa_failed_count + 1,
+                mfa_locked_until = CASE
+                    WHEN mfa_failed_count + 1 >= @maxFailures
+                        THEN @now + CAST(@lockDuration AS interval)
+                    ELSE mfa_locked_until
+                END,
+                updated_at = @now
+            WHERE id = @userId
+            RETURNING mfa_failed_count AS failed_count, mfa_locked_until AS locked_until
+            """;
 
-        var locked = user.MfaFailedCount >= MaxFailures;
-        if (locked)
-        {
-            user.MfaLockedUntil = clock.UtcNow + LockDuration;
-        }
+        var now = clock.UtcNow;
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var row = await connection.QuerySingleAsync<MfaFailureRow>(new CommandDefinition(
+            sql,
+            new
+            {
+                userId = user.Id,
+                maxFailures = MaxFailures,
+                now,
+                lockDuration = LockDuration,
+            },
+            cancellationToken: cancellationToken));
 
-        await db.SaveChangesAsync(cancellationToken);
+        user.MfaFailedCount = row.FailedCount;
+        user.MfaLockedUntil = row.LockedUntil;
+        user.UpdatedAt = now;
 
-        var detail = $$"""{"method":"{{method}}","failedCount":{{user.MfaFailedCount}},"remaining":{{Math.Max(0, MaxFailures - user.MfaFailedCount)}}}""";
+        var locked = row.FailedCount >= MaxFailures;
+        var detail = $$"""{"method":"{{method}}","failedCount":{{row.FailedCount}},"remaining":{{Math.Max(0, MaxFailures - row.FailedCount)}}}""";
 
         await audit.WriteAsync(
             "auth.mfa.failed",
@@ -95,6 +118,13 @@ public sealed class MfaAttemptService(
         }
 
         return locked;
+    }
+
+    private sealed class MfaFailureRow
+    {
+        public int FailedCount { get; set; }
+
+        public DateTimeOffset? LockedUntil { get; set; }
     }
 
     public async Task ResetAsync(User user, CancellationToken cancellationToken)

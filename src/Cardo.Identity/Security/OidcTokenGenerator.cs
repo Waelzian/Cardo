@@ -23,8 +23,14 @@ public static class OidcTokenGenerator
         return new OidcClientSecretValue(
             plaintext,
             SecureTokens.Hash(plaintext),
-            plaintext[..16]);
+            SecretHint(plaintext));
     }
+
+    /// <summary>密钥提示只保留末尾 4 位，避免界面或日志泄露可用前缀。</summary>
+    public static string SecretHint(string plaintext)
+        => plaintext.Length <= 4
+            ? "••••"
+            : "••••" + plaintext[^4..];
 
     public static string NewAuthorizationCode() => AuthorizationCodePrefix + SecureTokens.Create();
 

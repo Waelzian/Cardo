@@ -14,7 +14,6 @@ namespace Cardo.Identity.Services;
 /// </summary>
 public sealed class MfaImpactService(
     IdpDbContext db,
-    UserService users,
     IdpAuditEventWriter audit)
 {
     public async Task EnsureSafeAsync(
@@ -114,20 +113,26 @@ public sealed class MfaImpactService(
             query = query.Where(x => x.Id == id);
         }
 
-        var candidates = await query.ToListAsync(cancellationToken);
+        var candidates = await query
+            .Select(x => new
+            {
+                x.UserName,
+                x.MfaRequired,
+                HasTotp = db.Credentials.Any(c => c.UserId == x.Id && c.Type == CredentialTypes.Totp),
+                HasPasskey = db.Passkeys.Any(p => p.UserId == x.Id && p.MfaEligible),
+            })
+            .ToListAsync(cancellationToken);
+
         var canEnrollAfter = MfaPolicy.CanSatisfyByEnrollment(after);
         var affected = new List<string>();
 
         foreach (var user in candidates)
         {
-            var hasTotp = await users.HasTotpAsync(user.Id, cancellationToken);
-            var hasPasskey = await users.HasMfaEligiblePasskeyAsync(user.Id, cancellationToken);
+            var availabilityBefore = MfaPolicy.CheckAvailability(user.HasTotp, user.HasPasskey, before);
+            var availabilityAfter = MfaPolicy.CheckAvailability(user.HasTotp, user.HasPasskey, after);
 
-            var availabilityBefore = MfaPolicy.CheckAvailability(hasTotp, hasPasskey, before);
-            var availabilityAfter = MfaPolicy.CheckAvailability(hasTotp, hasPasskey, after);
-
-            var requiredBefore = MfaPolicy.EffectiveRequired(user, before, availabilityBefore);
-            var requiredAfter = MfaPolicy.EffectiveRequired(user, after, availabilityAfter);
+            var requiredBefore = MfaPolicy.EffectiveRequired(user.MfaRequired, before, availabilityBefore);
+            var requiredAfter = MfaPolicy.EffectiveRequired(user.MfaRequired, after, availabilityAfter);
 
             if ((requiredBefore || requiredAfter)
                 && !MfaPolicy.Satisfies(availabilityAfter)

@@ -38,7 +38,7 @@ export function ClientScopePicker({
       </CheckboxGroup>
 
       <CheckboxGroup legend={t("clients.allowedScopes")}>
-        {scopes.map((scope) => (
+        {scopes.filter((scope) => scope.name !== "cardo.panel").map((scope) => (
           <label className="f-check-option" key={scope.id}>
             <Checkbox
               checked={scopeIds.includes(scope.id)}

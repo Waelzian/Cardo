@@ -56,6 +56,7 @@ public sealed partial class RoleService
             throw BusinessErrorException.Conflict("duplicate_role_name", "该角色名已被使用。");
         }
 
+        permissionCache.InvalidateAll();
         await WriteAuditAsync("rbac.role.created", actorId, actorName, role.Id, null, cancellationToken);
         return await GetAsync(role.Id, cancellationToken);
     }
@@ -113,6 +114,7 @@ public sealed partial class RoleService
             throw BusinessErrorException.Conflict("concurrency_conflict", "该角色已被他人修改，请刷新后重试。");
         }
 
+        permissionCache.InvalidateAll();
         await WriteAuditAsync("rbac.role.updated", actorId, actorName, role.Id, null, cancellationToken);
         return await GetAsync(role.Id, cancellationToken);
     }
@@ -140,6 +142,7 @@ public sealed partial class RoleService
 
         db.Roles.Remove(role);
         await db.SaveChangesAsync(cancellationToken);
+        permissionCache.InvalidateAll();
         await WriteAuditAsync("rbac.role.deleted", actorId, actorName, id, null, cancellationToken);
     }
 }

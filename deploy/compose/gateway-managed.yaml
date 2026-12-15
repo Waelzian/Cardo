@@ -1,7 +1,8 @@
 # 可管理网关实例：配置与插件目录以可写方式挂载，供 cardo-agent 执行
-# plugin.install / listeners.apply。不要与演示实例同时启动（端口段不同但 etcd 独立）。
+# plugin.install / listeners.apply。需先启动主编排以创建 cardo 网络并提供 Redis/ClickHouse；
+# 服务名与演示实例隔离，可同时运行。
 services:
-  etcd:
+  etcd-managed:
     image: quay.io/coreos/etcd:v3.5.36
     container_name: cardo-managed-etcd
     command:
@@ -19,16 +20,22 @@ services:
       retries: 20
     cpus: 0.5
     mem_limit: 256m
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     networks:
-      - cardo-managed
+      - cardo
 
   # 本地 etcd 不启用鉴权，只监听 compose 内部网络；原因与演示编排相同：
   # APISIX 3.21 的 etcd JWT 刷新在 worker 重启时会触发 init_worker 上下文错误。
-  apisix:
+  apisix-managed:
     image: docker.io/apache/apisix:3.21.0-debian
     container_name: cardo-apisix-managed
     depends_on:
-      etcd:
+      etcd-managed:
         condition: service_healthy
     ports:
       - "127.0.0.1:9280:9080"
@@ -61,12 +68,14 @@ services:
       retries: 20
     cpus: 1.0
     mem_limit: 512m
+    pids_limit: 128
     networks:
-      - cardo-managed
+      - cardo
 
 networks:
-  cardo-managed:
-    name: cardo-managed
+  cardo:
+    external: true
+    name: cardo
 
 volumes:
   cardo-managed-etcd-data:

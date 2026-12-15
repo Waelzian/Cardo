@@ -12,3 +12,9 @@ services:
       retries: 10
     cpus: 0.25
     mem_limit: 128m
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

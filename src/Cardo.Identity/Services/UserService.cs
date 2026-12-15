@@ -3,11 +3,17 @@ using Cardo.Data.Entities;
 using Cardo.Identity.Security;
 using Cardo.Platform;
 using Cardo.Shared.Abstractions;
+using Dapper;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Cardo.Identity.Services;
 
-public sealed class UserService(IdpDbContext db, Argon2PasswordHasher hasher, IClock clock)
+public sealed class UserService(
+    IdpDbContext db,
+    Argon2PasswordHasher hasher,
+    NpgsqlDataSource dataSource,
+    IClock clock)
 {
     public static string Normalize(string value) => value.Trim().ToUpperInvariant();
 
@@ -183,16 +189,43 @@ public sealed class UserService(IdpDbContext db, Argon2PasswordHasher hasher, IC
         LockoutSettings settings,
         CancellationToken cancellationToken)
     {
-        user.FailedLoginCount += 1;
-        user.UpdatedAt = clock.UtcNow;
+        const string sql = """
+            UPDATE identity.users
+            SET failed_login_count = failed_login_count + 1,
+                locked_until = CASE
+                    WHEN failed_login_count + 1 >= @maxAttempts
+                        THEN @now + CAST(@duration AS interval)
+                    ELSE locked_until
+                END,
+                updated_at = @now
+            WHERE id = @userId
+            RETURNING failed_login_count AS failed_count, locked_until AS locked_until
+            """;
 
-        if (user.FailedLoginCount >= settings.MaxAttempts)
-        {
-            user.LockedUntil = clock.UtcNow + settings.Duration;
-        }
+        var now = clock.UtcNow;
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var row = await connection.QuerySingleAsync<LockoutRow>(new CommandDefinition(
+            sql,
+            new
+            {
+                userId = user.Id,
+                maxAttempts = settings.MaxAttempts,
+                now,
+                duration = settings.Duration,
+            },
+            cancellationToken: cancellationToken));
 
-        await db.SaveChangesAsync(cancellationToken);
-        return new LoginLockoutState(user.FailedLoginCount, user.LockedUntil);
+        user.FailedLoginCount = row.FailedCount;
+        user.LockedUntil = row.LockedUntil;
+        user.UpdatedAt = now;
+        return new LoginLockoutState(row.FailedCount, row.LockedUntil);
+    }
+
+    private sealed class LockoutRow
+    {
+        public int FailedCount { get; set; }
+
+        public DateTimeOffset? LockedUntil { get; set; }
     }
 
     public async Task ResetFailedAttemptsAsync(User user, CancellationToken cancellationToken)

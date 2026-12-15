@@ -166,6 +166,23 @@ public sealed class RefreshTokenGrantHandler(
             throw new OidcTokenException("invalid_grant", "会话不再满足当前的多因素认证要求。");
         }
 
+        // offline_access 允许在绝对寿命内重新激活空闲过期会话，保证新 access token
+        // 能被 IdP 认证与网关解析按统一会话判定接受。
+        if (session.ExpiresAt <= now)
+        {
+            var idleExpiresAt = now + sessionSettings.Lifetime;
+            if (!await sessions.ReactivateForRefreshAsync(
+                    session.Sid,
+                    now,
+                    idleExpiresAt,
+                    grant.ActiveTransaction,
+                    cancellationToken))
+            {
+                await grant.RollbackAsync(cancellationToken);
+                throw new OidcTokenException("invalid_grant", "关联会话已失效。");
+            }
+        }
+
         var newPlaintext = OidcTokenGenerator.NewRefreshToken();
         var newRecord = new RefreshTokenRecord(
             Guid.CreateVersion7(),

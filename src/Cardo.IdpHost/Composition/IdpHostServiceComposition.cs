@@ -71,6 +71,7 @@ internal static class IdpHostServiceComposition
             .AddCheck<Cardo.IdpHost.Infrastructure.IdpDatabaseHealthCheck>("database", tags: ["ready"])
             .AddCheck<Cardo.IdpHost.Infrastructure.IdpConfigurationHealthCheck>("configuration", tags: ["ready"])
             .AddCheck<Cardo.IdpHost.Infrastructure.IdpRedisTokenMappingHealthCheck>("redis", tags: ["ready"])
+            .AddCheck<Cardo.IdpHost.Infrastructure.IdpInitializedHealthCheck>("initialized", tags: ["ready"])
             .AddCheck<Cardo.Platform.Health.BackgroundServiceHealthCheck>("background-services", tags: ["ready"]);
 
         return useForwardedHeaders;

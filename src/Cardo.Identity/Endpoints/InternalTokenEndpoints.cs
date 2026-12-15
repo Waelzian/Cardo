@@ -1,3 +1,4 @@
+using Cardo.Data;
 using Cardo.Identity.Contracts;
 using Cardo.Identity.Services;
 using Cardo.Identity.Settings;
@@ -7,6 +8,7 @@ using Cardo.Shared.Abstractions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace Cardo.Identity.Endpoints;
@@ -23,12 +25,11 @@ public static class InternalTokenEndpoints
     private static async Task<IResult> HandleAsync(
         HttpContext context,
         IOptions<IdpOptions> options,
-        AccessTokenStore accessTokens,
-        IdpSettingsStore settingsStore,
+        SessionAuthorizationService authorization,
+        ClientStore clients,
         InternalTokenService internalTokens,
         ITokenMappingStore mappings,
-        UserService users,
-        SessionStore sessions,
+        IdpDbContext db,
         IClock clock,
         CancellationToken cancellationToken)
     {
@@ -68,14 +69,24 @@ public static class InternalTokenEndpoints
             return Inactive();
         }
 
-        var settings = await settingsStore.GetAsync(cancellationToken);
-        var record = await accessTokens.FindActiveForGatewayAsync(
-            tokenHash,
-            settings.Security.Session.AdminAbsoluteLifetime,
-            CardoPermissions.PlatformAdmin,
-            cancellationToken);
+        var result = await authorization.AuthorizeAccessTokenAsync(tokenHash, cancellationToken);
+        if (!result.Active || result.Token is null)
+        {
+            return Inactive();
+        }
 
-        if (record is null)
+        var record = result.Token;
+        var client = await clients.FindByClientIdAsync(record.ClientId, cancellationToken);
+        if (client is null || !client.Enabled)
+        {
+            return Inactive();
+        }
+
+        if (!await db.OidcResources
+                .AsNoTracking()
+                .AnyAsync(
+                    x => x.Identifier == record.ResourceIdentifier && x.Enabled,
+                    cancellationToken))
         {
             return Inactive();
         }
@@ -90,12 +101,10 @@ public static class InternalTokenEndpoints
             if (refreshed is not null)
             {
                 return await RespondAsync(
-                    record,
+                    result,
                     refreshed.Token.Token,
                     refreshed.Token.ExpiresAt.ToUnixTimeSeconds(),
                     refreshed.Ver,
-                    users,
-                    sessions,
                     cancellationToken);
             }
         }
@@ -106,12 +115,10 @@ public static class InternalTokenEndpoints
         if (existing is not null && existing.JwtExp > now)
         {
             return await RespondAsync(
-                record,
+                result,
                 existing.Jwt,
                 existing.JwtExp,
                 existing.Ver,
-                users,
-                sessions,
                 cancellationToken);
         }
 
@@ -122,56 +129,35 @@ public static class InternalTokenEndpoints
         }
 
         return await RespondAsync(
-            record,
+            result,
             issued.Token.Token,
             issued.Token.ExpiresAt.ToUnixTimeSeconds(),
             issued.Ver,
-            users,
-            sessions,
             cancellationToken);
     }
 
-    private static async Task<IResult> RespondAsync(
-        AccessTokenRecord record,
+    private static Task<IResult> RespondAsync(
+        SessionAuthorizationResult result,
         string internalJwt,
         long jwtExp,
         int ver,
-        UserService users,
-        SessionStore sessions,
         CancellationToken cancellationToken)
     {
-        long? elevatedAt = null;
-        var mfaAvailable = false;
+        var record = result.Token!;
 
-        if (record.UserId is { } userId)
-        {
-            var user = await users.FindByIdAsync(userId, cancellationToken);
-            if (user is not null)
-            {
-                mfaAvailable = await users.HasTotpAsync(userId, cancellationToken)
-                               || await users.HasMfaEligiblePasskeyAsync(userId, cancellationToken);
-            }
-        }
-
-        if (record.Sid is { } sid)
-        {
-            var session = await sessions.FindActiveAsync(sid, cancellationToken);
-            elevatedAt = session?.ElevatedAt?.ToUnixTimeSeconds();
-        }
-
-        return Results.Json(new TokenResolveResponse(
+        return Task.FromResult(Results.Json(new TokenResolveResponse(
             true,
             internalJwt,
             jwtExp,
             record.ExpiresAt.ToUnixTimeSeconds(),
-            record.UserId?.ToString() ?? record.ClientId,
+            result.UserId?.ToString() ?? record.ClientId,
             record.ClientId,
             record.ResourceIdentifier,
             record.Scope,
             record.Sid?.ToString(),
             ver,
-            elevatedAt,
-            mfaAvailable));
+            result.ElevatedAt?.ToUnixTimeSeconds(),
+            result.MfaAvailable)));
     }
 
     private static IResult Inactive()

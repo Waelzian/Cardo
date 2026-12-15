@@ -19,6 +19,7 @@ public sealed partial class ClientAdminService
     private readonly IdpDbContext db;
     private readonly NpgsqlDataSource dataSource;
     private readonly TokenRevocationStore revocations;
+    private readonly ClientAuthCache clientCache;
     private readonly IdpAuditEventWriter audit;
     private readonly IClock clock;
     private readonly ILogger<ClientAdminService> logger;
@@ -27,6 +28,7 @@ public sealed partial class ClientAdminService
         IdpDbContext db,
         NpgsqlDataSource dataSource,
         TokenRevocationStore revocations,
+        ClientAuthCache clientCache,
         IdpAuditEventWriter audit,
         IClock clock,
         ILogger<ClientAdminService> logger)
@@ -34,6 +36,7 @@ public sealed partial class ClientAdminService
         this.db = db;
         this.dataSource = dataSource;
         this.revocations = revocations;
+        this.clientCache = clientCache;
         this.audit = audit;
         this.clock = clock;
         this.logger = logger;
@@ -93,6 +96,7 @@ public sealed partial class ClientAdminService
         CancellationToken cancellationToken)
     {
         var client = await LoadAsync(id, tracking: true, cancellationToken);
+        EnsureNotSystem(client);
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await revocations.RevokeByClientAsync(
@@ -103,6 +107,7 @@ public sealed partial class ClientAdminService
         db.OidcClients.Remove(client);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        clientCache.InvalidateAll();
 
         await RefreshCorsAsync(cancellationToken);
         await WriteAuditAsync("oidc.client.deleted", actorId, actorName, id, null, cancellationToken);
@@ -115,6 +120,7 @@ public sealed partial class ClientAdminService
         CancellationToken cancellationToken)
     {
         var client = await LoadAsync(id, tracking: false, cancellationToken);
+        EnsureNotSystem(client);
 
         if (!OidcClientTypes.IsConfidential(client.Type))
         {
@@ -140,6 +146,7 @@ public sealed partial class ClientAdminService
 
         db.OidcClientSecrets.Add(secret);
         await db.SaveChangesAsync(cancellationToken);
+        clientCache.InvalidateAll();
 
         await WriteAuditAsync("oidc.client.secret.created", actorId, actorName, secret.Id, null, cancellationToken);
 
@@ -154,6 +161,7 @@ public sealed partial class ClientAdminService
         CancellationToken cancellationToken)
     {
         var client = await LoadAsync(id, tracking: false, cancellationToken);
+        EnsureNotSystem(client);
         var secret = await db.OidcClientSecrets
                          .FirstOrDefaultAsync(x => x.Id == secretId && x.ClientId == client.Id, cancellationToken)
                      ?? throw BusinessErrorException.NotFound("客户端密钥");
@@ -165,7 +173,18 @@ public sealed partial class ClientAdminService
 
         secret.RevokedAt = clock.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
+        clientCache.InvalidateAll();
         await WriteAuditAsync("oidc.client.secret.revoked", actorId, actorName, secret.Id, null, cancellationToken);
+    }
+
+    private static void EnsureNotSystem(OidcClient client)
+    {
+        if (client.IsSystem)
+        {
+            throw BusinessErrorException.Conflict(
+                "system_client_protected",
+                "系统客户端由平台维护，不能通过管理 API 修改、删除或轮换密钥。");
+        }
     }
 
     private async Task RefreshCorsAsync(CancellationToken cancellationToken)

@@ -4,7 +4,6 @@ using System.Text.Json;
 using Cardo.Data.Entities;
 using Cardo.Shared.Abstractions;
 using Cardo.Shared.Security;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 
 namespace Cardo.Host.PanelAuth;
@@ -33,6 +32,7 @@ public sealed partial class PanelSessionService
             introspection?.ElevatedMethod,
             introspection?.StepUpWindowSeconds ?? 900,
             introspection?.MfaAvailable ?? false,
+            introspection?.MfaStrengthMethods ?? [],
             introspection?.Amr.Count > 0 ? introspection.Amr : ParseAmr(session.Amr),
             session.BreakGlass,
             session.AccessTokenExpiresAt);
@@ -52,6 +52,7 @@ public sealed partial class PanelSessionService
             "recovery",
             (int)Math.Round((session.AbsoluteExpiresAt - session.CreatedAt).TotalSeconds),
             true,
+            ["recovery"],
             [],
             true,
             session.AccessTokenExpiresAt);

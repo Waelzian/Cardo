@@ -16,11 +16,15 @@ public static class MfaPolicy
     /// 即使策略为 optional 也强制；disabled 下用户级 true 休眠（不要求）。
     /// </summary>
     public static bool EffectiveRequired(User user, MfaSettings mfa, MfaAvailability availability)
+        => EffectiveRequired(user.MfaRequired, mfa, availability);
+
+    /// <summary>无实体版本，供统一会话判定使用同一规则。</summary>
+    public static bool EffectiveRequired(bool? userMfaRequired, MfaSettings mfa, MfaAvailability availability)
         => mfa.Policy switch
         {
             MfaPolicies.Disabled => false,
             MfaPolicies.Required => true,
-            _ => user.MfaRequired == true || Satisfies(availability),
+            _ => userMfaRequired == true || Satisfies(availability),
         };
 
     /// <summary>已绑定且平台启用、可作为 MFA 的因子。</summary>
@@ -51,6 +55,42 @@ public static class MfaPolicy
         return hasTotp || hasPasskey;
     }
 
+    /// <summary>
+    /// 会话中真正可作为 MFA 强度的因子集合。PasskeySatisfiesMfa=false 时 Passkey 不计入，
+    /// Host 敏感操作判定直接使用该集合，不再自行推断。
+    /// </summary>
+    public static IReadOnlyList<string> StrengthMethods(
+        IReadOnlyList<string> amr,
+        string? elevatedMethod,
+        MfaSettings settings)
+    {
+        var candidates = new HashSet<string>(amr, StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(elevatedMethod))
+        {
+            candidates.Add(elevatedMethod);
+        }
+
+        var methods = new List<string>(3);
+        if (candidates.Contains(AuthenticationMethodReferences.Totp) && settings.TotpEnabled)
+        {
+            methods.Add(AuthenticationMethodReferences.Totp);
+        }
+
+        if (candidates.Contains(AuthenticationMethodReferences.Passkey)
+            && settings.PasskeyEnabled
+            && settings.PasskeySatisfiesMfa)
+        {
+            methods.Add(AuthenticationMethodReferences.Passkey);
+        }
+
+        if (candidates.Contains(AuthenticationMethodReferences.Recovery))
+        {
+            methods.Add(AuthenticationMethodReferences.Recovery);
+        }
+
+        return methods;
+    }
+
     /// <summary>当前已绑定的因子，用于账号安全页展示。</summary>
     public static IReadOnlyList<string> FactorMethods(MfaAvailability availability)
     {
@@ -60,7 +100,7 @@ public static class MfaPolicy
             methods.Add("totp");
         }
 
-        if (availability.HasPasskey)
+        if (availability.HasPasskey && availability.PasskeySatisfiesMfa)
         {
             methods.Add("passkey");
         }

@@ -29,6 +29,7 @@ public sealed record ClientSummary(
     string DisplayName,
     string Type,
     bool Enabled,
+    bool IsSystem,
     string ConsentMode,
     bool AllowOfflineAccess,
     IReadOnlyList<string> GrantTypes,

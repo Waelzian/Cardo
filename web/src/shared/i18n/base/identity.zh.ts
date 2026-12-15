@@ -164,6 +164,8 @@ export const identityZh = {
   "clients.selectResources": "选择资源",
   "clients.selectScopes": "选择授权范围",
   "clients.readOnlyId": "应用标识创建后不可修改。",
+  "clients.systemClient": "系统客户端",
+  "clients.systemReadOnly": "系统客户端由平台维护，不能通过管理界面修改、删除或轮换密钥。",
   "resources.title": "受保护资源",
   "resources.subtitle": "需要登录凭证才能访问的 API 或业务系统，以及它们的授权范围。",
   "resources.create": "新建资源",

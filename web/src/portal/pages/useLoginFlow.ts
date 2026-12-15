@@ -33,7 +33,12 @@ export function useLoginFlow() {
   const [enrollment, setEnrollment] = useState<{ secret: string; otpAuthUri: string } | null>(null);
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() => {
+    const callbackError = params.get("error");
+    if (callbackError === "idp_unavailable") return t("auth.idpUnavailable");
+    if (callbackError === "idp_login_failed") return t("auth.idpLoginFailed");
+    return null;
+  });
 
   const registration = useQuery({
     queryKey: ["registration-status"],

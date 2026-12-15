@@ -1,27 +1,23 @@
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Logging;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using Cardo.Data;
-using Cardo.Identity.Settings;
-using Cardo.Data.Entities;
-using Cardo.Identity.Models;
 using Cardo.Identity.Security;
 using Cardo.Identity.Services;
+using Cardo.Identity.Settings;
 using Cardo.Identity.Stores;
 using Cardo.Platform;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Cardo.Identity.Security;
 
 /// <summary>
-/// 服务端会话认证：Cookie 只携带 sid，每次请求校验会话行并读取用户。
-/// 会话被撤销、过期、用户被停用或删除时立即失效。
+/// 服务端会话认证：Cookie 只携带 sid，每次请求经统一会话判定校验会话、用户、
+/// 管理员绝对寿命与 MFA 策略；会话被撤销、过期、用户被停用或删除时立即失效。
 /// </summary>
 public sealed class IdpSessionAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
@@ -29,9 +25,8 @@ public sealed class IdpSessionAuthenticationHandler : AuthenticationHandler<Auth
     private static readonly TimeSpan JarFallbackLifetime = TimeSpan.FromDays(30);
 
     private readonly SessionStore sessions;
-    private readonly IdpDbContext db;
     private readonly IdpSettingsStore settings;
-    private readonly PermissionService permissions;
+    private readonly SessionAuthorizationService authorization;
     private readonly SessionRevocationService sessionRevocations;
     private readonly IdpAuditEventWriter audit;
     private readonly AccountJarCookie jar;
@@ -42,9 +37,8 @@ public sealed class IdpSessionAuthenticationHandler : AuthenticationHandler<Auth
         ILoggerFactory logger,
         UrlEncoder encoder,
         SessionStore sessions,
-        IdpDbContext db,
         IdpSettingsStore settings,
-        PermissionService permissions,
+        SessionAuthorizationService authorization,
         SessionRevocationService sessionRevocations,
         IdpAuditEventWriter audit,
         AccountJarCookie jar,
@@ -52,9 +46,8 @@ public sealed class IdpSessionAuthenticationHandler : AuthenticationHandler<Auth
         : base(options, logger, encoder)
     {
         this.sessions = sessions;
-        this.db = db;
         this.settings = settings;
-        this.permissions = permissions;
+        this.authorization = authorization;
         this.sessionRevocations = sessionRevocations;
         this.audit = audit;
         this.jar = jar;
@@ -70,60 +63,18 @@ public sealed class IdpSessionAuthenticationHandler : AuthenticationHandler<Auth
         }
 
         var cancellationToken = Context.RequestAborted;
-        var session = await sessions.FindActiveAsync(sid.Value, cancellationToken);
-        if (session is null)
+        var result = await authorization.AuthorizeSessionAsync(sid.Value, cancellationToken);
+
+        if (!result.Active)
         {
-            ClearInvalidSession(sid.Value);
-            return AuthenticateResult.Fail("session_invalid");
+            return await HandleInactiveAsync(sid.Value, result, cancellationToken);
         }
 
-        var user = await db.Users
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == session.UserId, cancellationToken);
-
-        if (user is null || user.Status != UserStatuses.Active)
-        {
-            ClearInvalidSession(sid.Value);
-            return AuthenticateResult.Fail("session_invalid");
-        }
-
+        var session = result.Session
+                      ?? throw new InvalidOperationException("活跃会话判定缺少会话记录。");
+        var user = result.User
+                   ?? throw new InvalidOperationException("活跃会话判定缺少用户记录。");
         var snapshot = await settings.GetAsync(cancellationToken);
-        var permissionSnapshot = await permissions.GetAsync(user.Id, cancellationToken);
-
-        var availability = MfaPolicy.CheckAvailability(
-            await db.Credentials.AnyAsync(
-                x => x.UserId == user.Id && x.Type == CredentialTypes.Totp,
-                cancellationToken),
-            await db.Passkeys.AnyAsync(
-                x => x.UserId == user.Id && x.MfaEligible,
-                cancellationToken),
-            snapshot.Security.Mfa);
-
-        if (MfaPolicy.EffectiveRequired(user, snapshot.Security.Mfa, availability)
-            && !MfaPolicy.SatisfiesSession(session.Amr, snapshot.Security.Mfa))
-        {
-            // 策略收紧或因子变更后，不再满足要求的会话必须同步落库撤销，不能只清 Cookie。
-            await sessionRevocations.RevokeBySidAsync(session.Sid, session.UserId, cancellationToken);
-            ClearInvalidSession(session.Sid);
-
-            await audit.WriteAsync(
-                "session.mfa_revoked",
-                user.Id,
-                user.UserName,
-                "session",
-                session.Handle.ToString(),
-                """{"reason":"mfa_required"}""",
-                Context.Connection.RemoteIpAddress?.ToString(),
-                cancellationToken);
-
-            return AuthenticateResult.Fail("mfa_required");
-        }
-
-        if (IsOverAbsoluteLifetime(session, permissionSnapshot, snapshot))
-        {
-            await ExpireAbsoluteAsync(session, user, permissionSnapshot, cancellationToken);
-            return AuthenticateResult.Fail("session_absolute_expired");
-        }
 
         if (!await RenewIfNeededAsync(session, snapshot, cancellationToken))
         {
@@ -148,12 +99,12 @@ public sealed class IdpSessionAuthenticationHandler : AuthenticationHandler<Auth
             claims.Add(new Claim(CardoDefaults.ElevatedMethodClaim, session.ElevatedMethod ?? string.Empty));
         }
 
-        foreach (var permission in permissionSnapshot.Permissions)
+        foreach (var permission in result.Permissions)
         {
             claims.Add(new Claim(CardoDefaults.PermissionClaim, permission));
         }
 
-        foreach (var role in permissionSnapshot.Roles)
+        foreach (var role in result.Roles)
         {
             claims.Add(new Claim(CardoDefaults.RoleClaim, role));
         }
@@ -163,7 +114,7 @@ public sealed class IdpSessionAuthenticationHandler : AuthenticationHandler<Auth
             claims.Add(new Claim(ClaimTypes.Email, user.Email));
         }
 
-        foreach (var amr in session.Amr)
+        foreach (var amr in result.Amr)
         {
             claims.Add(new Claim("amr", amr));
         }
@@ -172,52 +123,65 @@ public sealed class IdpSessionAuthenticationHandler : AuthenticationHandler<Auth
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));
     }
 
-    /// <summary>
-    /// 管理员会话每次请求按当前权限判定：即使创建时不是管理员，只要当前持有
-    /// platform.admin，就受管理员绝对寿命约束。
-    /// </summary>
-    private bool IsOverAbsoluteLifetime(
-        SessionRecord session,
-        PermissionsSnapshot permissionSnapshot,
-        IdpSettingsSnapshot snapshot)
+    private async Task<AuthenticateResult> HandleInactiveAsync(
+        Guid sid,
+        SessionAuthorizationResult result,
+        CancellationToken cancellationToken)
     {
-        var now = clock.UtcNow;
+        var session = result.Session;
 
-        if (now >= session.AbsoluteExpiresAt)
+        switch (result.Reason)
         {
-            return true;
-        }
+            case "mfa_required" when session is not null:
+                // 策略收紧或因子变更后，不再满足要求的会话必须同步落库撤销，不能只清 Cookie。
+                await sessionRevocations.RevokeBySidAsync(session.Sid, session.UserId, cancellationToken);
+                ClearInvalidSession(session.Sid);
 
-        // 非管理员也按当前设置重算绝对寿命：设置收紧后无需等批量更新完成。
-        if (now >= session.CreatedAt + snapshot.Security.Session.AbsoluteLifetime)
-        {
-            return true;
-        }
+                await audit.WriteAsync(
+                    "session.mfa_revoked",
+                    session.UserId,
+                    result.User?.UserName,
+                    "session",
+                    session.Handle.ToString(),
+                    """{"reason":"mfa_required"}""",
+                    Context.Connection.RemoteIpAddress?.ToString(),
+                    cancellationToken);
 
-        if (!permissionSnapshot.IsPlatformAdmin)
-        {
-            return false;
-        }
+                return AuthenticateResult.Fail("mfa_required");
 
-        var adminDeadline = session.CreatedAt + snapshot.Security.Session.AdminAbsoluteLifetime;
-        return now >= adminDeadline;
+            case "session_absolute_expired":
+            case "admin_absolute_expired":
+                if (session is not null)
+                {
+                    await ExpireAbsoluteAsync(session, result, cancellationToken);
+                }
+                else
+                {
+                    ClearInvalidSession(sid);
+                }
+
+                return AuthenticateResult.Fail(result.Reason);
+
+            default:
+                ClearInvalidSession(sid);
+                return AuthenticateResult.Fail("session_invalid");
+        }
     }
 
     private async Task ExpireAbsoluteAsync(
         SessionRecord session,
-        User user,
-        PermissionsSnapshot permissionSnapshot,
+        SessionAuthorizationResult result,
         CancellationToken cancellationToken)
     {
-        var reason = permissionSnapshot.IsPlatformAdmin ? "admin_absolute" : "absolute";
+        var reason = result.Reason == "admin_absolute_expired" ? "admin_absolute" : "absolute";
 
         await sessionRevocations.RevokeBySidAsync(session.Sid, session.UserId, cancellationToken);
         ClearInvalidSession(session.Sid);
 
         await audit.WriteAsync(
             "session.absolute_expired",
-            user.Id,
-            user.UserName,
+            session.UserId,
+            result.User?.UserName,
             "session",
             session.Handle.ToString(),
             JsonSerializer.Serialize(new { reason }),

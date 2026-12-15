@@ -91,6 +91,7 @@ public sealed partial class RoleService
         });
 
         await db.SaveChangesAsync(cancellationToken);
+        permissionCache.InvalidateAll();
     }
 
     private async Task<IDbContextTransaction?> BeginAdminMutationAsync(CancellationToken cancellationToken)

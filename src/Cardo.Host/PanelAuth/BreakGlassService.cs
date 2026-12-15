@@ -22,6 +22,15 @@ public sealed class BreakGlassService(
             .AsNoTracking()
             .AnyAsync(x => x.Id == 1 && x.Enabled, cancellationToken);
 
+    public async Task<BreakGlassStatusSnapshot> GetStatusAsync(CancellationToken cancellationToken)
+    {
+        var row = await db.BreakGlassCredentials
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == 1, cancellationToken);
+
+        return new BreakGlassStatusSnapshot(row is not null, row?.Enabled == true, row?.UpdatedAt);
+    }
+
     public async Task EnsureInitializedAsync(CancellationToken cancellationToken)
     {
         if (await db.BreakGlassCredentials.AnyAsync(cancellationToken))
@@ -86,3 +95,8 @@ public sealed class BreakGlassService(
         await db.SaveChangesAsync(cancellationToken);
     }
 }
+
+public sealed record BreakGlassStatusSnapshot(
+    bool Initialized,
+    bool Enabled,
+    DateTimeOffset? UpdatedAt);

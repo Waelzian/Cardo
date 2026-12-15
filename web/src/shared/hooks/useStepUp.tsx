@@ -15,10 +15,14 @@ type Pending = {
 export function StepUpProvider({
   children,
   allowPasskey = true,
+  identityCenterUrl,
+  onVerified,
 }: {
   children: ReactNode;
   /** 面板与 IdP 不同 origin，WebAuthn 只能由门户完成。 */
   allowPasskey?: boolean;
+  identityCenterUrl?: string;
+  onVerified?: () => void;
 }) {
   const [pending, setPending] = useState<Pending | null>(null);
   const pendingRef = useRef<Pending | null>(null);
@@ -31,8 +35,11 @@ export function StepUpProvider({
 
     pendingRef.current = null;
     setPending(null);
+    if (verified) {
+      onVerified?.();
+    }
     current.resolve(verified);
-  }, []);
+  }, [onVerified]);
 
   useEffect(() => {
     setStepUpHandler((requirement) => {
@@ -64,6 +71,7 @@ export function StepUpProvider({
           key={`${pending.requirement.error}-${pending.requirement.windowSeconds ?? 0}`}
           requirement={pending.requirement}
           allowPasskey={allowPasskey}
+          identityCenterUrl={identityCenterUrl}
           onResolved={finish}
         />
       ) : null}

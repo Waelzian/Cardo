@@ -34,6 +34,8 @@ export const authZh = {
   "auth.enrollComplete": "完成绑定",
   "auth.enrollCompleting": "绑定中…",
   "auth.loginExpired": "登录已过期，请重新登录。",
+  "auth.idpUnavailable": "身份服务暂不可用，请稍后重试。",
+  "auth.idpLoginFailed": "登录回调处理失败，请重试。",
   "auth.switching": "登录后切换到该账号。",
   "auth.registerLink": "创建账号",
   "auth.registerTitle": "创建账号",

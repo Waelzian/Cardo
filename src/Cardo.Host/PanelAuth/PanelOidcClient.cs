@@ -40,6 +40,9 @@ public sealed record PanelIntrospection(
     string? ElevatedMethod,
     int StepUpWindowSeconds,
     bool MfaAvailable,
+    bool MfaSatisfied,
+    bool MfaRequired,
+    IReadOnlyList<string> MfaStrengthMethods,
     IReadOnlyList<string> Amr,
     IReadOnlyList<string> Roles,
     IReadOnlyList<string> Permissions);
@@ -195,6 +198,9 @@ public sealed partial class PanelOidcClient(
             GetString(root, "elevated_method"),
             GetInt(root, "step_up_window_seconds", 900),
             GetBool(root, "mfa_available", false),
+            GetBool(root, "mfa_satisfied", false),
+            GetBool(root, "mfa_required", false),
+            GetStringArray(root, "mfa_strength_methods"),
             GetStringArray(root, "amr"),
             GetStringArray(root, "roles"),
             GetStringArray(root, "permissions"));

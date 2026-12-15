@@ -19,5 +19,6 @@
     <Project Path="tools/Cardo.Cli/Cardo.Cli.csproj" />
     <Project Path="tools/Cardo.Migrate/Cardo.Migrate.csproj" />
     <Project Path="tools/Cardo.PluginPack/Cardo.PluginPack.csproj" />
+    <Project Path="tools/Cardo.SeedSim/Cardo.SeedSim.csproj" />
   </Folder>
 </Solution>

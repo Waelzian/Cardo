@@ -157,8 +157,11 @@ export const modules: NavModule[] = [
     icon: Fingerprint,
     permissions: [
       "users.read",
+      "groups.read",
       "roles.read",
       "clients.read",
+      "resources.read",
+      "signing_keys.read",
       "platform.settings.read",
     ],
     match: prefix("/identity"),
@@ -166,8 +169,12 @@ export const modules: NavModule[] = [
       {
         items: [
           { to: "/identity/users", labelKey: "nav.users", permission: "users.read" },
+          { to: "/identity/groups", labelKey: "nav.groups", permission: "groups.read" },
           { to: "/identity/roles", labelKey: "nav.roles", permission: "roles.read" },
           { to: "/identity/clients", labelKey: "nav.clients", permission: "clients.read" },
+          { to: "/identity/resources", labelKey: "nav.resources", permission: "resources.read" },
+          { to: "/identity/scopes", labelKey: "nav.scopes", permission: "resources.read" },
+          { to: "/identity/signing-keys", labelKey: "nav.keys", permission: "signing_keys.read" },
           { to: "/identity/settings", labelKey: "nav.identitySettings", permission: "platform.settings.read" },
         ],
       },

@@ -3,11 +3,12 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   type ReactNode,
 } from "react";
 import { panelAuthApi } from "@/panel/api/panelAuth";
-import { ApiError } from "@/shared/api/http";
+import { ApiError, setForbiddenHandler } from "@/shared/api/http";
 import type { PanelSession } from "@/shared/api/types";
 
 type PanelSessionValue = {
@@ -51,7 +52,7 @@ export function PanelSessionProvider({ children }: { children: ReactNode }) {
     queryKey: ["panel-session"],
     queryFn: loadSession,
     retry: false,
-    staleTime: 30_000,
+    staleTime: 5_000,
     refetchOnWindowFocus: true,
   });
 
@@ -66,6 +67,14 @@ export function PanelSessionProvider({ children }: { children: ReactNode }) {
     const result = await query.refetch();
     return result.data ?? null;
   }, [query]);
+
+  // 403 可能来自权限被实时撤销：立即刷新会话，更新前端权限展示。
+  useEffect(() => {
+    setForbiddenHandler(() => {
+      void queryClient.invalidateQueries({ queryKey: ["panel-session"] });
+    });
+    return () => setForbiddenHandler(null);
+  }, [queryClient]);
 
   const logout = useCallback(async () => {
     const current = queryClient.getQueryData<PanelSession | null>(["panel-session"]);
