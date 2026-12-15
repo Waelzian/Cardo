@@ -25,6 +25,9 @@ public sealed class AppPackageSeeder(
             (AuthLoggerLuaPlaceholder, ReadResource(assembly, BuiltinPrefix + "cardo-auth-logger.lua")),
         };
 
+        var activeSlugs = new HashSet<string>(StringComparer.Ordinal);
+        var resourcesComplete = true;
+
         foreach (var resource in assembly.GetManifestResourceNames()
                      .Where(x => x.StartsWith(BuiltinPrefix, StringComparison.Ordinal)
                                  && x.EndsWith(".yaml", StringComparison.Ordinal))
@@ -33,7 +36,15 @@ public sealed class AppPackageSeeder(
             // 单个内置包损坏不能拖垮整个 Host：读取、解析、签名、写入全部收口到本循环内。
             try
             {
-                await SeedResourceAsync(resource, luaSources, cancellationToken);
+                var slug = await SeedResourceAsync(resource, luaSources, cancellationToken);
+                if (slug is null)
+                {
+                    resourcesComplete = false;
+                }
+                else
+                {
+                    activeSlugs.Add(slug);
+                }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -41,12 +52,32 @@ public sealed class AppPackageSeeder(
             }
             catch (Exception ex)
             {
+                resourcesComplete = false;
                 logger.LogError(ex, "内置应用包资源 {Resource} 处理失败，已跳过。", resource);
             }
         }
+
+        if (!resourcesComplete)
+        {
+            logger.LogWarning("部分内置应用包处理失败，本次跳过已下架内置包清理。");
+            return;
+        }
+
+        try
+        {
+            await packages.RetireMissingBuiltinsAsync(activeSlugs, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "清理已下架内置应用包失败，已跳过。");
+        }
     }
 
-    private async Task SeedResourceAsync(
+    private async Task<string?> SeedResourceAsync(
         string resource,
         IReadOnlyList<(string Placeholder, string? Content)> luaSources,
         CancellationToken cancellationToken)
@@ -55,7 +86,7 @@ public sealed class AppPackageSeeder(
         if (text is null)
         {
             logger.LogWarning("内置应用包资源 {Resource} 为空。", resource);
-            return;
+            return null;
         }
 
         text = InjectLua(text, luaSources);
@@ -69,6 +100,8 @@ public sealed class AppPackageSeeder(
                 result.Slug,
                 result.Version);
         }
+
+        return result.Slug;
     }
 
     private static string? ReadResource(Assembly assembly, string name)

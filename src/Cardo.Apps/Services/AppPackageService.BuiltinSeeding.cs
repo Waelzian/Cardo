@@ -98,6 +98,44 @@ public sealed partial class AppPackageService
         return new BuiltinSeedResult(BuiltinSeedOutcome.Healed, metadata.Slug, metadata.Version);
     }
 
+    /// <summary>
+    /// 嵌入资源中已不存在的内置包从商店下架；仍有部署引用的保留记录并告警，
+    /// 避免自动清理影响正在运行的部署或有待迁移的历史记录。
+    /// </summary>
+    public async Task RetireMissingBuiltinsAsync(
+        IReadOnlySet<string> activeSlugs,
+        CancellationToken cancellationToken)
+    {
+        var builtins = await db.AppPackages
+            .Where(x => x.DeletedAt == null && x.Source == AppPackageSources.Builtin)
+            .ToListAsync(cancellationToken);
+        var stale = builtins.Where(x => !activeSlugs.Contains(x.Slug)).ToList();
+        if (stale.Count == 0)
+        {
+            return;
+        }
+
+        var now = clock.UtcNow;
+        foreach (var package in stale)
+        {
+            if (await db.AppDeployments.AnyAsync(x => x.PackageId == package.Id, cancellationToken))
+            {
+                logger.LogWarning(
+                    "内置应用包 {Slug} 已不在内置目录中，但仍被部署引用，保留记录。",
+                    package.Slug);
+                continue;
+            }
+
+            package.DeletedAt = now;
+            package.UpdatedAt = now;
+            logger.LogInformation(
+                "内置应用包 {Slug} 已不在内置目录中，已从应用商店下架。",
+                package.Slug);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     /// <summary>解析、校验、规范化并用当前密钥签名；发布与内置包自愈共用同一口径。</summary>
     private async Task<PreparedManifest> PrepareAsync(
         string manifestText,

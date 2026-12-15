@@ -43,7 +43,7 @@ cardo-agent run --data-dir /var/lib/cardo-agent
 
 ### 控制流与数据通道
 
-M3.0b 起 `Session` 控制流只承载命令、终端打开/关闭、文件元数据与库存；文件块、终端字节、容器日志走独立的 `BulkSession`。数据通道按字节信用窗口流控（初始 1MiB、消费过半补授），断线后独立重连，不影响控制流；两端各自限制并发（下载 2 / 上传 2 / 终端 8 / 日志 2）。
+`Session` 控制流只承载命令、终端打开/关闭、文件元数据与库存；文件块、终端字节、容器日志走独立的 `BulkSession`。数据通道按字节信用窗口流控（初始 1MiB、消费过半补授），断线后独立重连，不影响控制流；两端各自限制并发（下载 2 / 上传 2 / 终端 8 / 日志 2）。
 
 调试时可设置 `CARDO_PPROF_ADDR=127.0.0.1:6060` 开启 pprof；生产默认关闭。
 
@@ -90,7 +90,7 @@ CARDO_FILES_ROOTS=/srv/files:/var/log cardo-agent run --data-dir /var/lib/cardo-
     -FilesRoots 'D:\srv\files', 'C:\Logs'
 ```
 
-`install.ps1` 解压目录内注册 Windows 服务 `CardoAgent`（默认 LocalSystem），数据目录 `C:\ProgramData\Cardo\Agent`；`uninstall.ps1` 保留数据目录，`-Purge` 一并删除。支持遥测、SCM 服务库存与启停、文件浏览/传输、ConPTY 终端与录制；**不支持容器管理**。自更新随 M3.1-F 交付。
+`install.ps1` 解压目录内注册 Windows 服务 `CardoAgent`（默认 LocalSystem），数据目录 `C:\ProgramData\Cardo\Agent`；`uninstall.ps1` 保留数据目录，`-Purge` 一并删除。支持遥测、SCM 服务库存与启停、文件浏览/传输、ConPTY 终端与录制；**不支持容器管理**。自更新由控制面板下发签名任务，代理校验清单签名与哈希后替换并重启。
 
 ## 网关代理
 
@@ -131,7 +131,7 @@ cardo-agent enroll `
 cardo-agent run --data-dir C:\ProgramData\Cardo\Agent
 ```
 
-网关代理默认通过 gRPC `AgentControl.Session` 连接面板（protocolVersion 3，握手 `roles=["gateway"]`）。`agent.json` 可设置 `"protocol": "grpc"`（默认）或 `"protocol": "http"`（回退旧 HTTP v1 端点，也可用环境变量 `CARDO_AGENT_PROTOCOL` 覆盖）。
+网关代理默认通过 gRPC `AgentControl.Session` 连接面板（protocolVersion 3，握手 `roles=["gateway"]`）。`agent.json` 可设置 `"protocol": "grpc"`（默认）或 `"protocol": "http"`（回退旧 HTTP v1 兼容端点，也可用环境变量 `CARDO_AGENT_PROTOCOL` 覆盖）。
 
 网关代理只执行固定命令（`plugin.install/uninstall/rollback/verify/reload`、`stream.applyProfile/verify`、`status`），不提供任意 shell。配置修改前会备份 `config.yaml` 与受管插件文件，失败时恢复。
 
@@ -142,7 +142,7 @@ cardo-agent run --data-dir C:\ProgramData\Cardo\Agent
 - 收到 `SessionTerminate{reason:"revoked"}` 或 HTTP 401/gRPC `Unauthenticated` 时，代理停止重连并以退出码 0 退出。
 - 面板「排空」后代理停止领取新命令，等待当前命令完成并回报结果，再以退出码 0 退出；面板状态显示 `draining` 并提示可安全重启。
 - 心跳携带结构化的 `lastError{code,message,at}`；面板展示原因码而不是只显示离线。
-- 证书续期在 gRPC 模式下调用 `RenewCertificate` RPC，HTTP 模式继续调用 `/agent/v1/renew`；成功后续期证书写入磁盘并用于后续握手，旧序列由服务端保留 24 小时过渡。
+- 证书续期在 gRPC 模式下调用 `RenewCertificate` RPC，HTTP 兼容模式调用 `/agent/v1/renew`；成功后续期证书写入磁盘并用于后续握手，旧序列由服务端保留 24 小时过渡。
 
 ### 端口段
 
@@ -162,7 +162,7 @@ cardo-agent run --data-dir C:\ProgramData\Cardo\Agent
 
 - `container.podman`：通过 `podman cp/exec/restart` 操作 APISIX 容器。
 - `container.docker`：同一套固定 argv，二进制换成 `docker`（`--runtime container.docker` 或自动探测）。
-- `host.systemd` / Kubernetes：尚未实现；代理不会上报这些运行时，能力清单只列探测过的提供者。
+- 当前不提供 `host.systemd` 与 Kubernetes 运行时；代理不会上报这些运行时，能力清单只列探测过的容器提供者。
 
 能力清单 v2 同时上报 `paths`、`writable`、`operations`、`limits.streamListenerRange` 与 `observed.portMappings`；面板按 `operations` 过滤命令，不再按平台字面量猜测。
 

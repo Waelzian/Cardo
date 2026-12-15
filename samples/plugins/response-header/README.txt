@@ -1,13 +1,13 @@
 # response-header 示例插件
 
-用于 Phase 4 本机验收的最小 APISIX 插件：在路由响应中增加 `X-Cardo-Demo` 头。
+用于本机验证插件打包、签名、分发与安装流程的最小 APISIX 插件：在路由响应中增加 `X-Cardo-Demo` 头。
 
 ## 打包与签名
 
-```powershell
+```bash
 dotnet run --project tools/Cardo.PluginPack -- keygen --private deploy/secrets/plugin-signing.key --public deploy/secrets/plugin-signing.pub
 dotnet run --project tools/Cardo.PluginPack -- pack --dir samples/plugins/response-header --out samples/plugins/response-header-1.0.0.tar.gz
-dotnet run --project tools/Cardo.PluginPack -- sign --in samples/plugins/response-header-1.0.0.tar.gz --out samples/plugins/response-header-1.0.0-signed.tar.gz --key (Get-Content deploy/secrets/plugin-signing.key) --key-id demo-2026
+dotnet run --project tools/Cardo.PluginPack -- sign --in samples/plugins/response-header-1.0.0.tar.gz --out samples/plugins/response-header-1.0.0-signed.tar.gz --key <plugin-signing.key 中的 base64 种子> --key-id demo-2026
 ```
 
 把 `plugin-signing.pub` 的内容作为公钥在控制面板「插件包 → 签名公钥」注册（或调用

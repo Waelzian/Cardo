@@ -4,7 +4,30 @@ Cardo is an infrastructure management platform built around a node pool and an
 app store. The control plane, Cardo IdP and the APISIX data plane run as
 independent processes.
 
-Cardo 是基础设施纳管平台：以节点池与应用商店纳管服务器、容器与第一方应用；控制面、身份服务与网关数据面独立运行。
+Cardo 是基础设施纳管平台：以节点池与应用商店纳管服务器、容器与业务应用；控制面、身份服务与网关数据面独立运行。
+
+## 架构概览
+
+| 平面 | 职责 |
+|---|---|
+| 控制面 `Cardo.Host` | 面板 BFF、身份代理、网关声明与编译/发布/漂移收敛、服务器与容器管理、应用商店、证书、可观测性聚合 |
+| 身份面 `Cardo.IdpHost` | OIDC、登录与授权、MFA/WebAuthn、令牌签发、用户/角色/客户端管理、内部令牌解析 |
+| 代理面 `cardo-agent` | 网关 Agent 与服务器 Agent；运行时探测、固定操作执行、遥测/文件/终端/容器命令、证书续期与撤销退出 |
+| 数据面 APISIX | 路由、上游、插件、四层监听、指标暴露与日志投递 |
+| 编排面 `deploy/` | compose 剖面、APISIX 配置与插件、ClickHouse、Prometheus、k6、镜像构建与示例 |
+
+核心模型以**网关部署**（控制单元）和**网关实例**（运行单元，携带端点、端口段与运行时绑定）为中心；控制环为“声明 → 编译/计划 → 预检 → 执行 → 验证 → 观测 → 漂移 → 收敛”。插件安装、四层监听、证书推送与配置发布按实例执行并汇总状态；代理只上报探测到的能力，控制面按能力决定操作可用性并返回原因码与修复建议。
+
+### 组件边界
+
+| 类别 | 组件 | 归属 |
+|---|---|---|
+| 平台底座 | `Cardo.Host`、PostgreSQL、Redis、`Cardo.IdpHost`、密钥环与 break-glass | 由平台安装与部署编排管理，不进入应用商店 |
+| 平台运行面 | 托管 APISIX 网关 | 由网关部署/实例模型管理；内置 APISIX 应用包仅作为节点安装载体 |
+| 工作负载 | 应用商店中的普通应用 | 由应用商店部署、升级、回滚与审批 |
+
+- 主 IdP 是面板登录与网关 `cardo-auth` 的内部身份依赖，当前为单实例身份服务，不提供面向非网关第三方的通用令牌校验；不作为内置应用包发布。
+- 托管 APISIX 的产品入口是网关部署与实例，不是普通应用；应用商店只承担把 APISIX 运行时安装到节点的交付通道。
 
 ## 仓库结构
 
@@ -26,11 +49,12 @@ Cardo 是基础设施纳管平台：以节点池与应用商店纳管服务器�
 - Node.js 20.19+ 或 22.12+，npm 10+
 - Podman 或 Docker（含 compose）用于本地依赖服务
 
-## 构建
+## 构建与检查
 
 ```bash
-# .NET 控制面与工具
-dotnet build Cardo.slnx --disable-build-servers
+# .NET 控制面与工具（单进程参数；不并行启动多个构建进程）
+DOTNET_CLI_USE_MSBUILD_SERVER=0 dotnet build Cardo.slnx \
+  --disable-build-servers -m:1 -nodeReuse:false -p:UseSharedCompilation=false
 
 # 节点 Agent
 cd agent && go build ./...
@@ -45,6 +69,12 @@ dotnet run --project tools/Cardo.ArchCheck -- .
 `Cardo.ArchCheck` 默认扫描仓库根目录，忽略 `.git/.mimosa/.zcode/bin/obj/node_modules/dist/wwwroot`，`.cs` 额外忽略 `Migrations/`；超出阈值时输出 `路径:行数 (上限 N)` 并以非零码退出。
 
 前端开发服务器：`npm run dev:panel`、`npm run dev:portal`。
+
+依赖安全扫描：
+
+```bash
+dotnet list Cardo.slnx package --vulnerable --include-transitive
+```
 
 ## 本地运行
 
@@ -71,7 +101,7 @@ docker compose --env-file deploy/secrets/dev.env \
 ```
 
 - Postgres 首次初始化会创建 `cardo` 与 `cardo_idp`；已有数据卷时需手工执行 `CREATE DATABASE cardo_idp OWNER cardo`。
-- 本地 etcd **不启用鉴权**，只挂在 compose 内部网络，不发布宿主端口。不要直接套用此配置到生产：APISIX 3.21 的 etcd 客户端在 worker 重启时会在 `init_worker` 中刷新 JWT，与 cosocket 上下文冲突并导致 worker 循环崩溃。生产请使用经过验证的 etcd 鉴权/TLS 方案（`deploy/images/etcd-auth.Dockerfile` 仅保留作后续验证素材，默认编排不引用）。
+- 本地 etcd **不启用鉴权**，只挂在 compose 内部网络，不发布宿主端口。不要直接套用此配置到生产：APISIX 3.21 的 etcd 客户端在 worker 重启时会在 `init_worker` 中刷新 JWT，与 cosocket 上下文冲突并导致 worker 循环崩溃。生产请使用经过验证的 etcd 鉴权/TLS 方案（`deploy/images/etcd-auth.Dockerfile` 提供带 shell 的一次性初始化容器素材，默认编排不引用）。
 - APISIX 容器内存 512MiB，配置固定 `nginx_config.worker_processes: 2`；不要改回 `auto`，否则会按宿主 CPU 数启动 worker 并触发 OOM/重启循环。
 - ClickHouse 绑定 `127.0.0.1:18123`；APISIX 在 `cardo` 网络内以 `clickhouse:8123` 写入网关日志。
 - Mailpit 提供本地 SMTP（`127.0.0.1:1025`）与收件箱（`http://localhost:8025`）。
@@ -112,9 +142,9 @@ cardo-agent enroll --panel https://<面板地址>:5443 --token <token> \
 
 - 端口段未发布时四层监听预检返回 `port_not_published`；只读实例返回 `plugins_read_only`/`config_read_only`，面板会禁用对应操作并显示原因码。
 
-### 应用商店网关（APISIX 应用）
+### 网关接入（内置 APISIX 应用）
 
-应用商店安装内置 APISIX（包版本 0.3.0 起）后，网关模块自动登记：
+托管 APISIX 以网关部署/实例模型为产品入口。内置 APISIX 应用包仅作为把运行时安装到节点的交付载体，部署完成后网关模块自动登记：
 
 | 端口 | 用途 |
 |---|---|
@@ -126,8 +156,8 @@ cardo-agent enroll --panel https://<面板地址>:5443 --token <token> \
 - 实例列表出现 `default` 实例及 admin/metrics/http 端点；`agent.mode=external` 时显示 `agent_not_enrolled`。
 - 点击实例的「生成入网命令」，在节点上执行后即可安装插件、应用四层监听与采集指标；未入网前插件与四层入口禁用。
 - 应用清单声明 `apisix-plugins` 卷与可写 `config.yaml`。应用重部署会重写基础配置，网关 Agent 检测到配置哈希变化后自动重新应用第三方插件与四层监听。
-- `sidecar` 模式契约保留但本期按 `external` 处理；`agent.mode=none` 时仅保留 Admin API 能力。
-- 已有 0.2.0 的 APISIX 部署需重新部署或升级到 0.3.0，才会获得 metrics/stream 端口与可写配置。
+- `agent.mode=sidecar` 的自动入网尚未启用，当前按 `external` 处理（生成一次性入网命令）；`agent.mode=none` 时仅保留 Admin API 能力。
+- 旧版 APISIX 应用包如未声明 metrics/stream 端口与可写配置，需升级到支持网关扩展的版本后重新部署。
 
 启动服务（`ASPNETCORE_ENVIRONMENT=Development` 时密钥环与非开发证书要求放宽）：
 
@@ -136,6 +166,8 @@ set -a; . deploy/secrets/dev.env; set +a
 ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/Cardo.Host    # http://localhost:5080
 ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/Cardo.IdpHost # http://localhost:5081
 ```
+
+`Cardo.IdpHost` 是平台身份面底座，由部署编排或本机进程管理，不属于应用商店；当前只服务面板 OIDC 登录与网关内部令牌解析，未启用多节点部署。
 
 面板从 `web/dist/panel` 托管，启动前先完成上面的前端构建。首次访问 `http://localhost:5080` 进入初始化向导，创建管理员并配置 SMTP（本地填 `127.0.0.1:1025`，无认证、无 TLS）。
 
@@ -168,11 +200,11 @@ dotnet run --project tools/Cardo.Cli -- doctor --file deploy/secrets/cardo.env -
 
 `bootstrap` 默认不覆盖已有文件；`doctor` 检查地址、令牌一致性与在线 discovery。初始化完成后，向导会展示一次本地恢复口令（break-glass），请立即保存。
 
-> 升级注意：面板 OIDC 客户端现在由控制面注册到 IdP，IdP 不再读取 `Idp:Panel:*`。如果旧部署的 `Panel__Oidc__ClientSecret` 与 IdP 中已存的客户端密钥不一致，启动后 `/health`（同 `/health/ready`）会报告 `panel-client` 未就绪；先用 break-glass 登录并轮换密钥，或在 IdP 管理界面重置该客户端密钥。
+> 升级注意：面板 OIDC 客户端由控制面注册到 IdP，IdP 不读取 `Idp:Panel:*`。如果旧部署的 `Panel__Oidc__ClientSecret` 与 IdP 中已存的客户端密钥不一致，启动后 `/health`（同 `/health/ready`）会报告 `panel-client` 未就绪；先用 break-glass 登录并轮换密钥，或在 IdP 管理界面重置该客户端密钥。
 
-Agent 的构建、入网与运行说明见 `agent/README.md`。网关代理默认使用 gRPC `AgentControl.Session`（protocolVersion 3，握手 `roles=["gateway"]`）；旧 HTTP v1 端点保留一个发布周期并返回弃用响应头，可在 `agent.json` 中设置 `"protocol": "http"` 回退。
+Agent 的构建、入网与运行说明见 `agent/README.md`。网关代理默认使用 gRPC `AgentControl.Session`（protocolVersion 3，握手 `roles=["gateway"]`）；旧 HTTP v1 端点仍保留并返回 `Deprecation` 响应头，可在 `agent.json` 中设置 `"protocol": "http"`（或环境变量 `CARDO_AGENT_PROTOCOL`）回退。
 
-### 诊断、错误契约与能力化（P5）
+### 健康检查、错误契约与能力化
 
 - 统一错误响应：`{ "code", "message", "details?", "fieldErrors?", "traceId" }`；所有请求响应头返回 `X-Request-Id`，可通过 `Errors:LegacyEnvelope=true` 回退旧错误包络。BFF 下游错误映射默认开启，可用 `Bff:ErrorMapping:Enabled=false` 回退。
 - 就绪检查：Host 暴露 `/health/live`、`/health/ready` 与兼容别名 `/health`（返回 `healthy / degraded / unhealthy` 及带 `code`、`remediation` 的检查项）；IdP 同样暴露 `/health/live`、`/health/ready`。Host 检查 PostgreSQL、配置自检、IdP、已启用的 ClickHouse/Redis 与关键后台服务；面板顶部显示降级项。
@@ -180,7 +212,7 @@ Agent 的构建、入网与运行说明见 `agent/README.md`。网关代理默�
 - 默认值：`GET /api/servers/defaults` 提供服务端表单默认值；网关新建向导默认 `managed`、两步收集基本信息与实例端点，可稍后由代理登记。
 - 服务器遥测上报周期使用 `reportIntervalSeconds`（5–60 秒，默认 10 秒）。
 
-### 观测与压测剖面（P6）
+### 观测与压测
 
 Prometheus 与 k6 通过独立 compose 剖面启用，默认不随主编排启动。需先启动主编排以创建外部 `cardo` 网络：
 
@@ -211,11 +243,14 @@ docker compose --env-file deploy/secrets/dev.env \
 
 可用环境变量覆盖：`K6_SCRIPT`（如 `/scripts/tls.js`）、`K6_BASE_URL`、`K6_ROUTE_PATH`、`K6_RATE`、`K6_DURATION`、`K6_PRE_VUS`、`K6_MAX_VUS`；Bearer 场景需 `K6_TOKEN`，API Key 场景使用 `K6_BASE_URL` 与对应请求头。k6 只作为项目负责人手动执行的性能验收工具，不属于自动化测试套件。
 
-IdP 镜像可由仓库根目录构建：`docker build -f deploy/images/idp.Dockerfile .`（多阶段构建，固定 SDK/Runtime 标签）。依赖已固定 `Microsoft.Bcl.Cryptography 10.0.16` 以消除 `NU1903`。
+### 依赖与镜像
+
+- 依赖固定 `Microsoft.Bcl.Cryptography 10.0.16` 以修复已知漏洞；发布前执行依赖漏洞扫描。
+- IdP 作为平台底座由部署编排或本机进程管理，不属于应用商店内置应用；镜像可由仓库根目录构建：`docker build -f deploy/images/idp.Dockerfile .`（多阶段构建，固定 SDK/Runtime 标签）。
 
 ## 开发约定
 
-- 提交前至少通过上述三条构建命令；本项目不使用自动化测试，验收以本机可运行环境为准。
+- 提交前至少通过上述构建与检查命令；本项目不使用自动化测试，验收以本机可运行环境为准。
 - 不提交构建产物、运行数据、密钥与本机配置；忽略规则见 `.gitignore`。
 - 内部设计、过程与运维文档不随仓库分发。
 - 提交信息按阶段或主题聚合，一次提交对应一个完整可用的改动。

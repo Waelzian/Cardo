@@ -1,0 +1,160 @@
+{
+  "schema_version": "mimosa-task-review/v2",
+  "run_id": "20261215T122756254Z-584917-02d8790576de",
+  "run_status": "completed",
+  "errors": [],
+  "coverage": {
+    "schema_version": "mimosa-hook-coverage/v1",
+    "status": "complete",
+    "scope": "hook_observed_diff",
+    "baseline": {
+      "complete": true,
+      "captured_files": 2015,
+      "candidate_limit": 5000,
+      "truncated": false,
+      "enumeration_error_count": 0,
+      "snapshot_error_count": 0,
+      "compensated_target_count": 2
+    },
+    "change_tracking": {
+      "touched_observed": 2,
+      "touched_retained": 2,
+      "truncated": false,
+      "bash_mutation": true,
+      "bash_discovered": 2,
+      "bash_discovery_limit": 80,
+      "bash_discovery_truncated": false
+    },
+    "candidates": {
+      "eligible_files": 2,
+      "selected_files": 2,
+      "limit": 20,
+      "truncated": false
+    },
+    "scanning": {
+      "required_files": 2,
+      "scanned_files": 2,
+      "skipped_files": 0,
+      "failed_files": 0,
+      "project_checks_required": 0,
+      "project_checks_completed": 0
+    },
+    "notification": {
+      "eligible_findings": 0,
+      "detailed_findings": 0,
+      "detail_limit": 3,
+      "truncated": false
+    },
+    "reason_counts": {},
+    "reasons": [],
+    "reasons_truncated": false
+  },
+  "generated_at": "2026-12-15T12:27:56.254Z",
+  "session_id": "sess_5438881e-4fd1-40f8-b3be-f70d2d9a1102",
+  "target": ".",
+  "revision": "d0ebd2a72435fb9590bdcae20e4ae56243c4aeff",
+  "rules_version": "unavailable",
+  "diff_hash": "af993793d4abb4309d1bd076980e74faa105ec0ac1e6b63f0036c9118a569e57",
+  "diff": {
+    "algorithm": "sha256",
+    "changed_file_count": 2,
+    "changed_files": [
+      {
+        "file": "src/Cardo.Apps/Services/AppPackageSeeder.cs",
+        "ranges": [
+          {
+            "start": 28,
+            "end": 30
+          },
+          {
+            "start": 39,
+            "end": 47
+          },
+          {
+            "start": 55,
+            "end": 55
+          },
+          {
+            "start": 59,
+            "end": 77
+          },
+          {
+            "start": 80,
+            "end": 80
+          },
+          {
+            "start": 89,
+            "end": 89
+          },
+          {
+            "start": 103,
+            "end": 104
+          }
+        ],
+        "before_hash": "b6ee704fa5cadf8f221938513442d3e9d2e194669113ad38ce6bd903cc6208a7",
+        "after_hash": "fd3d743c79e0ffff1dcdf355cff932af01f5ded3da8d4acd53e400a62a405097"
+      },
+      {
+        "file": "src/Cardo.Apps/Services/AppPackageService.BuiltinSeeding.cs",
+        "ranges": [
+          {
+            "start": 101,
+            "end": 138
+          }
+        ],
+        "before_hash": "da0b5ace60395d9530fcef352a9f84b1ee0837535eed766d8f3547f42a0ce58b",
+        "after_hash": "7af0c05856c032e112dc226e3327fc0af51465fe355efb34e080e76c8f97ad1e"
+      }
+    ]
+  },
+  "timing": {
+    "started_at": "2026-12-15T12:27:55.658Z",
+    "completed_at": "2026-12-15T12:27:56.254Z",
+    "duration_ms": 596,
+    "measurement": "hook_wall_clock"
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 0,
+    "model_calls": 0,
+    "measurement": "known-zero"
+  },
+  "telemetry": {
+    "schemaVersion": "mimosa-gate-telemetry/v1",
+    "profile": "gate",
+    "operation": "Stop",
+    "outcome": "complete",
+    "latencyMs": 596,
+    "peakMemoryBytes": 186105856,
+    "memoryMeasurement": "max-observed-process-rss",
+    "scannedFiles": 2,
+    "cache": {
+      "hits": 0,
+      "misses": 0,
+      "measurement": "not-applicable"
+    },
+    "denyCount": 0,
+    "tokens": {
+      "input": 0,
+      "output": 0,
+      "total": 0,
+      "modelCalls": 0,
+      "measurement": "known-zero"
+    }
+  },
+  "finding_count": 0,
+  "rewake_finding_count": 0,
+  "evidence_boundary": {
+    "scan": "candidate",
+    "static_fix_verification": "observed_static_only",
+    "runtime_verification": "not_performed"
+  },
+  "finding_events": [],
+  "findings": [],
+  "artifacts": {
+    "immutable_report": ".mimosa/reports/task-review-sess_5438881e-4fd1-40f8-b3be-f70d2d9a1102-20261215T122756254Z-584917-02d8790576de.json",
+    "latest_report": ".mimosa/reports/task-review-sess_5438881e-4fd1-40f8-b3be-f70d2d9a1102.json",
+    "history_summary": ".mimosa/history/run-20261215T122756254Z-584917-02d8790576de.json"
+  }
+}
