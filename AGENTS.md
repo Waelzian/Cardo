@@ -45,6 +45,7 @@ Cardo 是基础设施纳管平台：以节点池与应用商店纳管服务器�
 
 ## 7. 本地与跨平台环境
 
+- **Docker 硬性约束**：未经项目负责人明确许可，不得启动 Docker（包括守护进程、容器、`docker compose` 服务与镜像构建）或 Podman；只读检查（`docker ps`、`docker inspect`、`docker compose config`）不受限。经许可使用后必须立即停止所有容器与 compose 服务，并按本机平台关闭 Docker 服务/守护进程，确认无残留容器、进程或端口监听；不得让 Docker 在后台常驻或开机自启，不得长期占用 CPU、内存、磁盘与端口。不得以“验收”“调试”“构建”为由默认启动 Docker。
 - 应用直接运行；依赖服务（PostgreSQL、Redis、Mailpit、etcd、APISIX、示例上游）通过 `deploy/compose` 下的容器编排启动，支持 Podman 或 Docker。
 - 代码、配置与构建流程必须能在 Windows、Linux、macOS 上工作；文件路径使用相对路径与跨平台 API，不硬编码盘符、用户目录或主机名。
 - 平台特定的开发脚本不随仓库分发；仓库内只保留跨平台命令与工具，且不得要求开发者安装仅存在于某一平台的运行时。

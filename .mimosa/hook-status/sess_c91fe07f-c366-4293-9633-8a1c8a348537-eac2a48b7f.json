@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "mimosa-hook-status/v1",
+  "recordedAt": "2026-12-16T10:51:04.771Z",
+  "sessionId": "sess_c91fe07f-c366-4293-9633-8a1c8a348537",
+  "event": "PostToolUse",
+  "toolName": "Edit",
+  "file": "/home/waelzian/.zcode/cli/memories/projects/cardo-10aa7480aa9a49bd/memory/cardo-no-local-stack-start.md",
+  "outcome": "clear",
+  "coverage": "complete",
+  "findingCount": 0,
+  "durationMs": 2,
+  "hostState": "hook_complete",
+  "reportHint": ".mimosa/reports/"
+}
