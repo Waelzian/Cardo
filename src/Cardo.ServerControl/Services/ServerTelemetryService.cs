@@ -7,6 +7,7 @@ using Cardo.ServerControl.Infrastructure;
 using Cardo.ServerControl.Stores;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Cardo.ServerControl.Services;
 
@@ -18,14 +19,43 @@ public sealed partial class ServerTelemetryService(
     IServerMetricReader metrics,
     ServerTelemetryIngestQueue ingest,
     ServerAgentStateBuffer agentStates,
+    ServerAgentCapabilityBuffer capabilityBuffer,
     ServerMetricRateBaselineStore rateBaselines,
+    IOptionsMonitor<ServerTelemetryOptions> options,
     IClock clock)
 {
-    public async Task ReportAsync(
+    public async Task<ServerTelemetryReportResult> ReportAsync(
         Guid serverId,
         TelemetryBatch batch,
         CancellationToken cancellationToken)
     {
+        var current = options.CurrentValue;
+        var now = clock.UtcNow;
+
+        var hardMax = Math.Clamp(current.HardMaxBatchSamples, 1, 1_000);
+        if (batch.Samples.Count > hardMax)
+        {
+            return ServerTelemetryReportResult.Rejected("too_many_samples", now);
+        }
+
+        var futureLimit = now.AddSeconds(Math.Clamp(current.MaxFutureSkewSeconds, 0, 3_600));
+        var pastLimit = now.AddSeconds(-Math.Clamp(current.MaxPastSampleSeconds, 60, 86_400));
+        var parsed = new List<(TelemetrySample Sample, DateTime SampledAt)>(batch.Samples.Count);
+
+        foreach (var sample in batch.Samples)
+        {
+            if (!TryParseSampleTime(sample, now.UtcDateTime, out var sampledAt)
+                || sampledAt > futureLimit.UtcDateTime
+                || sampledAt < pastLimit.UtcDateTime)
+            {
+                return ServerTelemetryReportResult.Rejected("clock_skew", now);
+            }
+
+            parsed.Add((sample, sampledAt));
+        }
+
+        var legacy = string.IsNullOrEmpty(batch.AgentInstanceId);
+        capabilityBuffer.TryGet(serverId, out var capability);
         var agent = new ServerAgentReport(
             Trim(batch.AgentVersion, 50),
             Trim(batch.Os, 50),
@@ -33,19 +63,22 @@ public sealed partial class ServerTelemetryService(
             Trim(batch.Kernel, 100),
             batch.CpuCores,
             batch.MemoryTotalBytes,
-            JsonSerializer.Serialize(batch.Capabilities),
-            JsonSerializer.Serialize(batch.FilesRoots),
+            JsonSerializer.Serialize(SanitizeCapabilities(batch.Capabilities)),
+            JsonSerializer.Serialize(SanitizeRoots(batch.FilesRoots)),
             Trim(batch.HostInstance, 200),
-            Trim(batch.LastError, 1000),
+            Trim(batch.LastError, 1_000),
             batch.ReportIntervalSeconds > 0
                 ? Math.Clamp((int)batch.ReportIntervalSeconds, 5, 60)
                 : 5,
             batch.DockerAvailable,
             Trim(batch.DockerVersion, 100),
             Trim(batch.DockerApiVersion, 50),
-            Trim(batch.DockerOs, 20));
+            Trim(batch.DockerOs, 20),
+            capability?.Json,
+            capability?.ObservedAt,
+            TouchHeartbeat: legacy);
 
-        var rows = new List<ServerMetricRow>(batch.Samples.Count);
+        var rows = new List<ServerMetricRow>(parsed.Count);
         var persist = new List<ServerMetricReport>();
 
         // 落库的 15s 样点需要「间隔平均吞吐」，用内存中的上一落库样点推导。
@@ -55,23 +88,20 @@ public sealed partial class ServerTelemetryService(
             ? (Rx: 0L, Tx: 0L)
             : (Rx: previous.RxBytes, Tx: previous.TxBytes);
         var hasPrevious = previous is not null;
+        var alignedOnly = batch.SampleIntervalMs < 15_000;
 
-        foreach (var sample in batch.Samples)
+        foreach (var (sample, sampledAt) in parsed)
         {
-            var sampledAt = sample.SampledAtUnixMs > 0
-                ? DateTimeOffset.FromUnixTimeMilliseconds(sample.SampledAtUnixMs).UtcDateTime
-                : clock.UtcNow.UtcDateTime;
-
-            var disks = JsonSerializer.Serialize(sample.Disks.Select(x => new
+            var disks = JsonSerializer.Serialize(sample.Disks.Take(16).Select(x => new
             {
-                mount = x.Mount,
-                device = x.Device,
+                mount = TrimValue(x.Mount, 255),
+                device = TrimValue(x.Device, 255),
                 totalBytes = x.TotalBytes,
                 usedBytes = x.UsedBytes,
             }));
 
-            var networks = JsonSerializer.Serialize(sample.Networks.ToDictionary(
-                x => x.Key,
+            var networks = JsonSerializer.Serialize(sample.Networks.Take(32).ToDictionary(
+                x => TrimValue(x.Key, 64) ?? "if",
                 x => new { rxBytes = x.Value.RxBytes, txBytes = x.Value.TxBytes }));
 
             var row = new ServerMetricRow(
@@ -97,62 +127,64 @@ public sealed partial class ServerTelemetryService(
 
             rows.Add(row);
 
-            // 1s 样本只进内存；每 15 秒对齐的样本落库为原始分辨率。
-            if (sampledAt.Second % 15 == 0)
+            // v4 默认 15s 策略全部样本落库；查看租约 1s/旧代理只落 15s 对齐样本。
+            var persistThis = !alignedOnly || sampledAt.Second % 15 == 0;
+            if (!persistThis)
             {
-                var (rx, tx) = ServerMetricMapping.SumNetworks(networks);
-                var rxRate = 0d;
-                var txRate = 0d;
-
-                if (!hasPrevious)
-                {
-                    // 首个样点没有基线，沿用代理的瞬时值（通常为 0）。
-                    rxRate = row.NetRxBytesSec;
-                    txRate = row.NetTxBytesSec;
-                }
-                else if (previousAt is { } previousTime)
-                {
-                    var seconds = (sampledAt - previousTime).TotalSeconds;
-                    if (seconds >= 0.5 && rx >= previousCounters.Rx && tx >= previousCounters.Tx)
-                    {
-                        rxRate = (rx - previousCounters.Rx) / seconds;
-                        txRate = (tx - previousCounters.Tx) / seconds;
-                    }
-                    // 计数器回绕/重连重放导致时长过短或差值为负时记 0，避免写入尖刺。
-                }
-
-                persist.Add(new ServerMetricReport(
-                    sampledAt,
-                    row.CpuPercent,
-                    row.MemoryUsedBytes,
-                    row.MemoryTotalBytes,
-                    row.MemoryAvailableBytes,
-                    row.SwapUsedBytes,
-                    row.Load1m,
-                    row.Load5m,
-                    row.Load15m,
-                    rxRate,
-                    txRate,
-                    row.DiskIoReadBytes,
-                    row.DiskIoWriteBytes,
-                    row.Networks,
-                    row.Disks,
-                    row.UptimeSeconds,
-                    row.ProcessCount)
-                {
-                    NetRxBytesTotal = rx,
-                    NetTxBytesTotal = tx,
-                    DiskMaxUsedPercent = MaxDiskPercent(sample),
-                });
-
-                previousAt = sampledAt;
-                previousCounters = (rx, tx);
-                hasPrevious = true;
+                continue;
             }
+
+            var canonicalAt = TruncateTo15Seconds(sampledAt);
+            var (rx, tx) = ServerMetricMapping.SumNetworks(networks);
+            var rxRate = 0d;
+            var txRate = 0d;
+
+            if (!hasPrevious)
+            {
+                rxRate = row.NetRxBytesSec;
+                txRate = row.NetTxBytesSec;
+            }
+            else if (previousAt is { } previousTime)
+            {
+                var seconds = (canonicalAt - previousTime).TotalSeconds;
+                if (seconds >= 0.5 && rx >= previousCounters.Rx && tx >= previousCounters.Tx)
+                {
+                    rxRate = (rx - previousCounters.Rx) / seconds;
+                    txRate = (tx - previousCounters.Tx) / seconds;
+                }
+            }
+
+            persist.Add(new ServerMetricReport(
+                canonicalAt,
+                row.CpuPercent,
+                row.MemoryUsedBytes,
+                row.MemoryTotalBytes,
+                row.MemoryAvailableBytes,
+                row.SwapUsedBytes,
+                row.Load1m,
+                row.Load5m,
+                row.Load15m,
+                rxRate,
+                txRate,
+                row.DiskIoReadBytes,
+                row.DiskIoWriteBytes,
+                row.Networks,
+                row.Disks,
+                row.UptimeSeconds,
+                row.ProcessCount)
+            {
+                NetRxBytesTotal = rx,
+                NetTxBytesTotal = tx,
+                DiskMaxUsedPercent = MaxDiskPercent(sample),
+            });
+
+            previousAt = canonicalAt;
+            previousCounters = (rx, tx);
+            hasPrevious = true;
         }
 
-        // 实时窗口只服务正在查看详情的服务器；无人查看时 1s 样本直接丢弃。
-        if (live.IsWatched(serverId))
+        // 实时窗口只服务正在查看详情的服务器；无人查看时样本直接丢弃。
+        if (rows.Count > 0 && live.IsWatched(serverId))
         {
             live.Append(serverId, rows);
         }
@@ -162,18 +194,74 @@ public sealed partial class ServerTelemetryService(
         if (persist.Count > 0)
         {
             await ingest.EnqueueAsync(new ServerTelemetrySampleBatch(serverId, persist), cancellationToken);
-            rateBaselines.Set(serverId, previousAt!.Value, previousCounters.Rx, previousCounters.Tx);
+            if (previousAt is { } baselineAt)
+            {
+                rateBaselines.Set(serverId, baselineAt, previousCounters.Rx, previousCounters.Tx);
+            }
+        }
+
+        var maxSampleSeq = parsed.Count == 0 ? 0UL : parsed.Max(x => x.Sample.Seq);
+        return new ServerTelemetryReportResult(
+            "accepted",
+            batch.BatchSeq,
+            maxSampleSeq,
+            batch.PolicyRevision,
+            0,
+            now);
+    }
+
+    private static bool TryParseSampleTime(
+        TelemetrySample sample,
+        DateTime nowUtc,
+        out DateTime sampledAt)
+    {
+        if (sample.SampledAtUnixMs <= 0)
+        {
+            sampledAt = nowUtc;
+            return true;
+        }
+
+        try
+        {
+            sampledAt = DateTimeOffset.FromUnixTimeMilliseconds(sample.SampledAtUnixMs).UtcDateTime;
+            return true;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            sampledAt = default;
+            return false;
         }
     }
 
-    /// <summary>NaN/Infinity 能写入 double precision，但序列化会失败；入站统一归零。</summary>
+    private static List<string> SanitizeCapabilities(IEnumerable<string> values)
+        => values.Take(64).Select(value => TrimValue(value, 64)).OfType<string>().ToList();
+
+    private static List<string> SanitizeRoots(IEnumerable<string> values)
+        => values.Take(32).Select(value => TrimValue(value, 512)).OfType<string>().ToList();
+
+    private static string? TrimValue(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Length <= maxLength ? trimmed : trimmed[..maxLength];
+    }
+
+    private static DateTime TruncateTo15Seconds(DateTime utc)
+    {
+        const long intervalTicks = 15L * TimeSpan.TicksPerSecond;
+        return new DateTime(utc.Ticks - utc.Ticks % intervalTicks, DateTimeKind.Utc);
+    }
+
     private static double Finite(double value) => double.IsFinite(value) ? value : 0;
 
     private static double MaxDiskPercent(TelemetrySample sample)
         => sample.Disks.Count == 0
             ? 0
-            : sample.Disks.Max(disk => disk.TotalBytes > 0
+            : sample.Disks.Take(16).Max(disk => disk.TotalBytes > 0
                 ? (double)disk.UsedBytes / disk.TotalBytes * 100
                 : 0);
-
 }

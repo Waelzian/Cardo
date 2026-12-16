@@ -220,15 +220,15 @@ dotnet run --project tools/Cardo.Cli -- admin breakglass enable
 
 `repair-panel-client` 读取 `ConnectionStrings__Idp`、`Panel__Oidc__ClientId`、`Panel__Oidc__ClientSecret`、`Panel__PublicBaseUrl`，并在可能时通知运行中的 IdP 失效客户端缓存。IdP 正常时，平台管理员也可以在面板“平台设置”页强再认证后轮换或禁用本地恢复口令。
 
-Agent 的构建、入网与运行说明见 `agent/README.md`。网关代理默认使用 gRPC `AgentControl.Session`（protocolVersion 3，握手 `roles=["gateway"]`）；旧 HTTP v1 端点仍保留并返回 `Deprecation` 响应头，可在 `agent.json` 中设置 `"protocol": "http"`（或环境变量 `CARDO_AGENT_PROTOCOL`）回退。
+Agent 的构建、入网与运行说明见 `agent/README.md`。网关代理与服务器代理统一使用 gRPC `AgentControl`（`Session` 控制流、`BulkSession` 数据流、`ReportTelemetry` 遥测、`RenewCertificate` 续期；服务器代理协商 `protocolVersion=4` 并发送应用层 `SessionHeartbeat`）。网关运行时的旧 HTTP v1 端点已下线；`/agent/v1` 仅保留一次性入网 `POST /agent/v1/enroll` 与 gRPC 命令执行期间的插件包下载 `GET /agent/v1/packages/{versionId}`。
 
 ### 健康检查、错误契约与能力化
 
 - 统一错误响应：`{ "code", "message", "details?", "fieldErrors?", "traceId" }`；所有请求响应头返回 `X-Request-Id`，可通过 `Errors:LegacyEnvelope=true` 回退旧错误包络。BFF 下游错误映射默认开启，可用 `Bff:ErrorMapping:Enabled=false` 回退。
 - 就绪检查：Host 暴露 `/health/live`、`/health/ready` 与兼容别名 `/health`（返回 `healthy / degraded / unhealthy` 及带 `code`、`remediation` 的检查项）；IdP 同样暴露 `/health/live`、`/health/ready`。Host 检查 PostgreSQL、配置自检、IdP、已启用的 ClickHouse/Redis 与关键后台服务；面板顶部显示降级项。
-- 能力化：`GET /api/gateway/instances/{id}/capabilities` 返回实例运行时、路径可写性、端口段、插件、证书、指标及操作决策；不可用操作在面板禁用并显示原因码与修复建议，外部部署隐藏代理入口。服务器能力随 `ServerResponse.agent.capabilities` 返回，缺失能力显示原因。
+- 能力化：`GET /api/gateway/instances/{id}/capabilities` 返回实例运行时、路径可写性、端口段、插件、证书、指标及操作决策；不可用操作在面板禁用并显示原因码与修复建议，外部部署隐藏代理入口。服务器能力随 `ServerResponse.agent.capabilities` 与结构化 `capabilityManifest`（含 `observedAt`、`revision`、原因码）返回，缺失能力显示实际原因。
 - 默认值：`GET /api/servers/defaults` 提供服务端表单默认值；网关新建向导默认 `managed`、两步收集基本信息与实例端点，可稍后由代理登记。
-- 服务器遥测上报周期使用 `reportIntervalSeconds`（5–60 秒，默认 10 秒）。
+- 服务器遥测默认按服务端下发的 15 秒采集/上报策略运行；详情页查看时下发 1 秒采样查看租约，租约结束后自动恢复默认频率。在线状态由协议 v4 `SessionHeartbeat` 驱动，与遥测写入解耦。
 
 ### 观测与压测
 

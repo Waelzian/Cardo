@@ -91,12 +91,18 @@ public static class ServerControlModule
         services.AddScoped<Grpc.AgentControlGrpcService>();
 
         services.AddSingleton<ServerAgentSessionHub>();
+        services.AddSingleton<ServerAgentPresenceBuffer>();
+        services.AddSingleton<ServerAgentCapabilityBuffer>();
+        services.AddSingleton<ServerTelemetryWatchService>();
+        services.AddSingleton<ServerAgentCertificateValidationCache>();
         services.AddSingleton<ServerConcurrencyLimiter>();
         services.AddSingleton<ServerLiveTelemetryBuffer>();
         services.AddSingleton<TerminalTicketStore>();
         services.AddSingleton<TerminalRecordingService>();
         services.AddSingleton<TerminalSocketBridge>();
 
+        services.AddHostedService<ServerAgentPresenceWorker>();
+        services.AddHostedService(sp => sp.GetRequiredService<ServerTelemetryWatchService>());
         services.AddHostedService<ServerOpsReconciliationService>();
         services.AddHostedService<ServerCommandPumpService>();
         services.AddHostedService<ServerTelemetryIngestWorker>();

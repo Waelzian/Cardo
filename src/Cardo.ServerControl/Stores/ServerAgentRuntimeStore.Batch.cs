@@ -14,23 +14,33 @@ public sealed partial class ServerAgentRuntimeStore
             server_id, agent_version, os, arch, kernel, cpu_cores,
             memory_total_bytes, capabilities, files_roots, host_instance, connected_at,
             last_heartbeat_at, last_error, report_interval_seconds,
-            docker_available, docker_version, docker_api_version, docker_os)
+            docker_available, docker_version, docker_api_version, docker_os,
+            capability_manifest, capability_observed_at)
         SELECT
             state.server_id, state.agent_version, state.os, state.arch, state.kernel, state.cpu_cores,
             state.memory_total_bytes, state.capabilities::jsonb, state.files_roots::jsonb,
-            state.host_instance, now(), now(), state.last_error, state.report_interval_seconds,
-            state.docker_available, state.docker_version, state.docker_api_version, state.docker_os
+            state.host_instance, now(),
+            CASE WHEN state.touch_heartbeat OR existing.last_heartbeat_at IS NULL
+                 THEN CASE WHEN state.touch_heartbeat THEN now() ELSE NULL END
+                 ELSE existing.last_heartbeat_at END,
+            state.last_error, state.report_interval_seconds,
+            state.docker_available, state.docker_version, state.docker_api_version, state.docker_os,
+            state.capability_manifest::jsonb, state.capability_observed_at
         FROM UNNEST(
             @serverIds::uuid[], @agentVersions::text[], @oses::text[], @arches::text[],
             @kernels::text[], @cpuCores::integer[], @memoryTotalBytes::bigint[],
             @capabilities::text[], @filesRoots::text[], @hostInstances::text[],
             @lastErrors::text[], @reportIntervals::integer[],
             @dockerAvailable::boolean[], @dockerVersions::text[],
-            @dockerApiVersions::text[], @dockerOses::text[]
+            @dockerApiVersions::text[], @dockerOses::text[],
+            @capabilityManifests::text[], @capabilityObservedAt::timestamptz[],
+            @touchHeartbeats::boolean[]
         ) AS state(
             server_id, agent_version, os, arch, kernel, cpu_cores, memory_total_bytes,
             capabilities, files_roots, host_instance, last_error, report_interval_seconds,
-            docker_available, docker_version, docker_api_version, docker_os)
+            docker_available, docker_version, docker_api_version, docker_os,
+            capability_manifest, capability_observed_at, touch_heartbeat)
+        LEFT JOIN server.server_agents existing ON existing.server_id = state.server_id
         WHERE EXISTS (
             SELECT 1 FROM server.servers s
             WHERE s.id = state.server_id AND s.deleted_at IS NULL AND s.status = 'active')
@@ -49,13 +59,15 @@ public sealed partial class ServerAgentRuntimeStore
                     THEN server.server_agents.connected_at
                 ELSE now()
             END,
-            last_heartbeat_at = now(),
+            last_heartbeat_at = EXCLUDED.last_heartbeat_at,
             last_error = EXCLUDED.last_error,
             report_interval_seconds = EXCLUDED.report_interval_seconds,
             docker_available = EXCLUDED.docker_available,
             docker_version = EXCLUDED.docker_version,
             docker_api_version = EXCLUDED.docker_api_version,
-            docker_os = EXCLUDED.docker_os
+            docker_os = EXCLUDED.docker_os,
+            capability_manifest = COALESCE(EXCLUDED.capability_manifest, server.server_agents.capability_manifest),
+            capability_observed_at = COALESCE(EXCLUDED.capability_observed_at, server.server_agents.capability_observed_at)
         """;
 
     private const string InsertSamplesBatchSql = """
@@ -128,6 +140,9 @@ public sealed partial class ServerAgentRuntimeStore
                     dockerVersions = chunk.Select(x => x.Value.DockerVersion).ToArray(),
                     dockerApiVersions = chunk.Select(x => x.Value.DockerApiVersion).ToArray(),
                     dockerOses = chunk.Select(x => x.Value.DockerOs).ToArray(),
+                    capabilityManifests = chunk.Select(x => x.Value.CapabilityManifest).ToArray(),
+                    capabilityObservedAt = chunk.Select(x => x.Value.CapabilityObservedAt).ToArray(),
+                    touchHeartbeats = chunk.Select(x => x.Value.TouchHeartbeat).ToArray(),
                     offlineSeconds = OfflineAfterSeconds,
                 },
                 cancellationToken: cancellationToken));

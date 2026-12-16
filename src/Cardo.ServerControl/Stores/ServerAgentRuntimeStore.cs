@@ -20,7 +20,10 @@ public sealed record ServerAgentReport(
     bool DockerAvailable,
     string? DockerVersion,
     string? DockerApiVersion,
-    string? DockerOs);
+    string? DockerOs,
+    string? CapabilityManifest = null,
+    DateTime? CapabilityObservedAt = null,
+    bool TouchHeartbeat = true);
 
 public sealed record ServerMetricReport(
     DateTime SampledAt,
@@ -68,7 +71,9 @@ public sealed record ServerAgentSnapshot(
     bool DockerAvailable,
     string? DockerVersion,
     string? DockerApiVersion,
-    string? DockerOs);
+    string? DockerOs,
+    string? CapabilityManifest = null,
+    DateTime? CapabilityObservedAt = null);
 
 public sealed record ServerMetricRow(
     long Id,
@@ -118,7 +123,8 @@ public sealed partial class ServerAgentRuntimeStore(
                last_heartbeat_at, last_error, report_interval_seconds,
                COALESCE(last_heartbeat_at > now() - make_interval(secs => GREATEST(@offlineSeconds, report_interval_seconds * 3)::double precision), false) AS is_online,
                COALESCE(docker_available, false) AS docker_available,
-               docker_version, docker_api_version, docker_os
+               docker_version, docker_api_version, docker_os,
+               capability_manifest, capability_observed_at
         FROM server.server_agents
         WHERE server_id = ANY(@ids)
         """;

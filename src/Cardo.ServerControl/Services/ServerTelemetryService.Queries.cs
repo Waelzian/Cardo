@@ -62,7 +62,8 @@ public sealed partial class ServerTelemetryService
                 agent.DockerAvailable,
                 agent.DockerVersion,
                 agent.DockerApiVersion,
-                agent.DockerOs);
+                agent.DockerOs,
+                ServerCapabilitySupport.Parse(agent.CapabilityManifest));
 
         var bucketSeconds = window.Bucket is { } bucket
             ? (int)bucket.TotalSeconds

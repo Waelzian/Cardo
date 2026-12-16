@@ -38,7 +38,8 @@ public sealed partial class ServerManagementService
                 agent.DockerAvailable,
                 agent.DockerVersion,
                 agent.DockerApiVersion,
-                agent.DockerOs);
+                agent.DockerOs,
+                ServerCapabilitySupport.Parse(agent.CapabilityManifest));
 
         return new ServerResponse(
             server.Id,

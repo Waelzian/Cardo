@@ -11,37 +11,6 @@ namespace Cardo.GatewayControl.Services;
 
 public sealed partial class GatewayAgentService
 {
-    public async Task<AgentCommandEnvelope?> ClaimAsync(
-        GatewayAgent agent,
-        int waitSeconds,
-        CancellationToken cancellationToken)
-    {
-        if (agent.Status != GatewayAgentStatuses.Active)
-        {
-            return null;
-        }
-
-        var timeout = Math.Clamp(waitSeconds, 0, 30);
-        var deadline = clock.UtcNow.AddSeconds(timeout);
-
-        while (true)
-        {
-            var command = await TryClaimAsync(agent, cancellationToken);
-
-            if (command is not null)
-            {
-                return ToEnvelope(command);
-            }
-
-            if (clock.UtcNow >= deadline)
-            {
-                return null;
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken);
-        }
-    }
-
     public async Task<GatewayAgentCommand> ReportResultAsync(
         GatewayAgent agent,
         Guid commandId,
@@ -122,38 +91,6 @@ public sealed partial class GatewayAgentService
         }
 
         return (archive, $"plugin-{version.Version}.tar.gz");
-    }
-
-    private async Task<GatewayAgentCommand?> TryClaimAsync(
-        GatewayAgent agent,
-        CancellationToken cancellationToken)
-    {
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
-        var now = clock.UtcNow;
-        var command = await db.GatewayAgentCommands
-            .FromSqlInterpolated($"""
-                SELECT * FROM gateway.agent_commands
-                WHERE agent_id = {agent.Id} AND status = 'queued'
-                ORDER BY created_at
-                LIMIT 1
-                FOR UPDATE SKIP LOCKED
-                """)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (command is null)
-        {
-            await transaction.CommitAsync(cancellationToken);
-            return null;
-        }
-
-        command.Status = AgentCommandStatuses.Claimed;
-        command.ClaimedAt = now;
-        command.LeaseUntil = now.AddSeconds(options.Value.CommandTimeoutSeconds);
-        command.Attempts += 1;
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return command;
     }
 
     private AgentCommandEnvelope ToEnvelope(GatewayAgentCommand command)

@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Cardo.Data;
 using Cardo.Observability.Contracts;
 using Cardo.Observability.Infrastructure;
+using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -54,10 +55,15 @@ public sealed class OperationsAuditAdapter(
             }
         }
 
-        if (AuditCursorCodec.TryDecode(query.Cursor, out var cursor)
-            && cursor is not null
-            && long.TryParse(cursor.Id, out var cursorId))
+        if (!string.IsNullOrWhiteSpace(query.Cursor))
         {
+            if (!AuditCursorCodec.TryDecode(query.Cursor, out var cursor)
+                || cursor is null
+                || !long.TryParse(cursor.Id, out var cursorId))
+            {
+                throw BusinessErrorException.Invalid("invalid_cursor", "审计查询游标不合法。");
+            }
+
             source = source.Where(x =>
                 x.OccurredAt < cursor.At
                 || (x.OccurredAt == cursor.At && x.Id < cursorId));
@@ -89,13 +95,28 @@ public sealed class OperationsAuditAdapter(
             []);
     }
 
-    public Task<SecurityAuditSourceStatus> ProbeAsync(CancellationToken cancellationToken)
-        => Task.FromResult(new SecurityAuditSourceStatus(
-            SecurityAuditSources.Operations,
-            true,
-            SecurityAuditCoverage.Complete,
-            _options.OperationsRetentionDays,
-            null));
+    public async Task<SecurityAuditSourceStatus> ProbeAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync("SELECT 1", cancellationToken);
+            return new SecurityAuditSourceStatus(
+                SecurityAuditSources.Operations,
+                true,
+                SecurityAuditCoverage.Complete,
+                _options.OperationsRetentionDays,
+                null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return new SecurityAuditSourceStatus(
+                SecurityAuditSources.Operations,
+                false,
+                SecurityAuditCoverage.Complete,
+                _options.OperationsRetentionDays,
+                "probe_failed");
+        }
+    }
 
     private static SecurityAuditEvent ToEvent(Cardo.Data.Entities.AuditEvent row)
         => new(

@@ -8,7 +8,6 @@
   "keyPath": "C:/ProgramData/Cardo/Agent/client-key.pem",
   "serverCertSha256": "",
   "heartbeatSeconds": 15,
-  "protocol": "grpc",
   "executor": {
     "kind": "container.podman",
     "binary": "",

@@ -25,9 +25,8 @@ public sealed record AgentConnectionOptions(
 }
 
 /// <summary>
-/// 单个在线代理的会话连接：有界出站队列、请求-响应关联表与流式订阅表。
-/// 读写都在进程内完成，不落库。出站队列使用 <see cref="BoundedChannelFullMode.Wait"/>，
-/// 代理变慢时由调用方的 <see cref="SendAsync"/> 自然形成背压。
+/// 单个代理会话连接：有界出站队列、请求-响应关联表、流式订阅表与握手/心跳状态。
+/// 只有在 Hello 校验通过后才视为已建立会话；在线判定由心跳新鲜度派生。
 /// </summary>
 public sealed class AgentConnection(Guid serverId, AgentConnectionOptions options)
 {
@@ -51,10 +50,19 @@ public sealed class AgentConnection(Guid serverId, AgentConnectionOptions option
     private ServerAgentPeer? _peer;
     private AgentBulkConnection? _bulk;
     private ulong _configVersion;
+    private ulong _appliedConfigVersion;
     private Action? _requestAbort;
     private readonly object _configGate = new();
+    private readonly object _heartbeatGate = new();
+    private long _establishedTicks;
+    private long _lastHeartbeatTicks;
+    private long _terminationRequested;
+    private string _sessionId = string.Empty;
+    private string _agentInstanceId = string.Empty;
+    private int _protocolVersion;
+    private int _heartbeatIntervalMs = 10_000;
+    private ulong _lastHeartbeatSeq;
 
-    // 以下状态分别由读循环、会话收尾与后台任务跨线程读写，统一用 Volatile 保证可见性。
     public ServerAgentPeer? Peer
     {
         get => Volatile.Read(ref _peer);
@@ -68,19 +76,92 @@ public sealed class AgentConnection(Guid serverId, AgentConnectionOptions option
         set => Volatile.Write(ref _bulk, value);
     }
 
-    /// <summary>最近一次下发给代理的配置版本；用于增量更新与避免回退。</summary>
+    /// <summary>最近一次下发给代理的期望配置版本。</summary>
     public ulong ConfigVersion
     {
         get => Volatile.Read(ref _configVersion);
         set => Volatile.Write(ref _configVersion, value);
     }
 
-    /// <summary>关闭底层 gRPC 流的兜底回调；由 <c>Session</c> 设置。</summary>
+    public ulong AppliedConfigVersion => Volatile.Read(ref _appliedConfigVersion);
+
+    public bool IsEstablished => Volatile.Read(ref _establishedTicks) != 0;
+
+    public bool IsTerminationRequested => Volatile.Read(ref _terminationRequested) != 0;
+
+    public string SessionId => _sessionId;
+
+    public string AgentInstanceId => _agentInstanceId;
+
+    public int ProtocolVersion => Volatile.Read(ref _protocolVersion);
+
+    public int HeartbeatIntervalMs => Volatile.Read(ref _heartbeatIntervalMs);
+
     public Action? RequestAbort
     {
         get => Volatile.Read(ref _requestAbort);
         set => Volatile.Write(ref _requestAbort, value);
     }
+
+    /// <summary>Hello 校验通过后调用；此前连接不对外视为在线。</summary>
+    public void Establish(string sessionId, int protocolVersion, int heartbeatIntervalMs, string agentInstanceId)
+    {
+        _sessionId = sessionId;
+        _agentInstanceId = agentInstanceId;
+        Volatile.Write(ref _protocolVersion, protocolVersion);
+        Volatile.Write(ref _heartbeatIntervalMs, Math.Clamp(heartbeatIntervalMs, 1_000, 300_000));
+        var now = DateTime.UtcNow.Ticks;
+        Volatile.Write(ref _lastHeartbeatTicks, now);
+        Volatile.Write(ref _establishedTicks, now);
+    }
+
+    /// <summary>记录一次应用层心跳；重复/回退序号不刷新心跳时间。</summary>
+    public bool TouchHeartbeat(ulong seq, out bool advanced)
+    {
+        lock (_heartbeatGate)
+        {
+            if (seq != 0 && seq <= _lastHeartbeatSeq)
+            {
+                advanced = false;
+                return false;
+            }
+
+            _lastHeartbeatSeq = seq;
+            advanced = true;
+            Volatile.Write(ref _lastHeartbeatTicks, DateTime.UtcNow.Ticks);
+            return true;
+        }
+    }
+
+    public void MarkAppliedConfig(ulong version)
+    {
+        lock (_configGate)
+        {
+            if (version > _appliedConfigVersion)
+            {
+                _appliedConfigVersion = version;
+            }
+        }
+    }
+
+    /// <summary>协议 v4 代理必须持续发送心跳；v3 旧代理按已建立会话兼容。</summary>
+    public bool IsHeartbeatFresh(TimeSpan timeout)
+    {
+        if (!IsEstablished)
+        {
+            return false;
+        }
+
+        if (ProtocolVersion < 4)
+        {
+            return true;
+        }
+
+        var last = Volatile.Read(ref _lastHeartbeatTicks);
+        return DateTime.UtcNow.Ticks - last <= timeout.Ticks;
+    }
+
+    public void MarkTerminationRequested() => Interlocked.Exchange(ref _terminationRequested, 1);
 
     /// <summary>
     /// 生成严格递增的配置版本。以 UpdatedAt 毫秒为基准，但绝不小于“当前版本 + 1”，
@@ -162,6 +243,7 @@ public sealed class AgentConnection(Guid serverId, AgentConnectionOptions option
 
     public void FailAll(Exception error)
     {
+        Volatile.Write(ref _establishedTicks, 0);
         _outbound.Writer.TryComplete();
 
         foreach (var entry in _pending)

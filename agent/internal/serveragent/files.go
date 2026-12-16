@@ -53,7 +53,7 @@ func (s *controlSession) handleFileList(ctx context.Context, request *agentv1.Fi
 	}
 	defer directory.Close()
 
-	entries, err := directory.ReadDir(-1)
+	entries, err := directory.ReadDir(maxListEntries + 1)
 	if err != nil {
 		result.Error = err.Error()
 		s.enqueue(fileListMessage(result))

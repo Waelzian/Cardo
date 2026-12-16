@@ -4,49 +4,38 @@ using Cardo.ServerControl.Stores;
 namespace Cardo.ServerControl.Services;
 
 /// <summary>
-/// 1s 实时遥测的内存窗口：只保留最近 15 分钟，供详情页实时图使用。
-/// 落库仍是 15s 原始样本；进程重启后实时窗口自然清空。
-/// 只有被详情页订阅的服务器才保留窗口，避免大量代理把内存撑爆。
+/// 实时遥测内存窗口：只保留最近 15 分钟且按时间排序去重，供详情页实时图使用。
+/// 只有被详情页订阅的服务器才保留，单个窗口与保留期都有硬上限。
 /// </summary>
 public sealed class ServerLiveTelemetryBuffer : IDisposable
 {
     private static readonly TimeSpan Retention = TimeSpan.FromMinutes(15);
-
-    /// <summary>详情页每 10s 轮询一次实时接口；租约留出 45s，页面关闭后窗口随即停止增长。</summary>
     private static readonly TimeSpan ViewerLease = TimeSpan.FromSeconds(45);
-
     private static readonly TimeSpan PruneInterval = TimeSpan.FromMinutes(1);
+    private const int MaxSamplesPerServer = 1_200;
+    private static readonly TimeSpan FutureAllowance = TimeSpan.FromSeconds(60);
 
     private sealed class ServerWindow
     {
-        public readonly Queue<ServerMetricRow> Samples = new();
+        public readonly SortedDictionary<DateTime, ServerMetricRow> Samples = new();
     }
 
     private readonly ConcurrentDictionary<Guid, ServerWindow> _windows = new();
     private readonly ConcurrentDictionary<Guid, DateTime> _viewers = new();
-
-    // 页面关闭后不再有 Append/TouchViewer 触发惰性清理，后台定时器兜底回收残留窗口。
     private readonly Timer _janitor;
-
     private long _lastPruneTicks;
 
     public ServerLiveTelemetryBuffer()
     {
-        _janitor = new Timer(
-            _ => Prune(force: true),
-            null,
-            PruneInterval,
-            PruneInterval);
+        _janitor = new Timer(_ => Prune(), null, PruneInterval, PruneInterval);
     }
 
-    /// <summary>续约一次查看租约；前端每次请求实时序列时调用。</summary>
     public void TouchViewer(Guid serverId)
     {
         _viewers[serverId] = DateTime.UtcNow.Add(ViewerLease);
         PruneIfDue();
     }
 
-    /// <summary>租约仍有效时返回 true；过期的租约在这里顺手清除。</summary>
     public bool IsWatched(Guid serverId)
     {
         if (!_viewers.TryGetValue(serverId, out var expiresAt))
@@ -66,19 +55,23 @@ public sealed class ServerLiveTelemetryBuffer : IDisposable
     public void Append(Guid serverId, IEnumerable<ServerMetricRow> samples)
     {
         var window = _windows.GetOrAdd(serverId, _ => new ServerWindow());
-        var cutoff = DateTime.UtcNow - Retention;
+        var now = DateTime.UtcNow;
+        var cutoff = now - Retention;
+        var latestAllowed = now + FutureAllowance;
 
         lock (window.Samples)
         {
             foreach (var sample in samples)
             {
-                window.Samples.Enqueue(sample);
+                if (sample.SampledAt < cutoff || sample.SampledAt > latestAllowed)
+                {
+                    continue;
+                }
+
+                window.Samples[sample.SampledAt] = sample;
             }
 
-            while (window.Samples.Count > 0 && window.Samples.Peek().SampledAt < cutoff)
-            {
-                window.Samples.Dequeue();
-            }
+            TrimLocked(window.Samples, cutoff);
         }
 
         PruneIfDue();
@@ -92,44 +85,51 @@ public sealed class ServerLiveTelemetryBuffer : IDisposable
         }
 
         var cutoff = DateTime.UtcNow - Retention;
-        var result = new List<ServerMetricRow>();
 
         lock (window.Samples)
         {
-            while (window.Samples.Count > 0 && window.Samples.Peek().SampledAt < cutoff)
-            {
-                window.Samples.Dequeue();
-            }
-
-            result.AddRange(window.Samples);
+            TrimLocked(window.Samples, cutoff);
+            return window.Samples.Values.ToList();
         }
-
-        return result;
     }
 
-    /// <summary>
-    /// 淘汰超过保留期且没有有效查看租约的服务器键；每分钟最多扫描一次，
-    /// 避免每个遥测批次都遍历整个字典。
-    /// </summary>
-    private void PruneIfDue() => Prune(force: false);
+    private static void TrimLocked(SortedDictionary<DateTime, ServerMetricRow> samples, DateTime cutoff)
+    {
+        while (samples.Count > 0)
+        {
+            var first = samples.First();
+            if (first.Key < cutoff)
+            {
+                samples.Remove(first.Key);
+                continue;
+            }
 
-    private void Prune(bool force)
+            break;
+        }
+
+        while (samples.Count > MaxSamplesPerServer)
+        {
+            samples.Remove(samples.First().Key);
+        }
+    }
+
+    private void PruneIfDue() => Prune();
+
+    private void Prune()
     {
         var now = DateTime.UtcNow;
         var last = Interlocked.Read(ref _lastPruneTicks);
-
-        if (!force && last != 0 && now - new DateTime(last, DateTimeKind.Utc) < PruneInterval)
+        if (last != 0 && now - new DateTime(last, DateTimeKind.Utc) < PruneInterval)
         {
             return;
         }
 
-        if (!force && Interlocked.CompareExchange(ref _lastPruneTicks, now.Ticks, last) != last)
+        if (Interlocked.CompareExchange(ref _lastPruneTicks, now.Ticks, last) != last)
         {
             return;
         }
 
         var cutoff = now - Retention;
-
         try
         {
             foreach (var (serverId, window) in _windows)
@@ -142,7 +142,8 @@ public sealed class ServerLiveTelemetryBuffer : IDisposable
                 bool stale;
                 lock (window.Samples)
                 {
-                    stale = window.Samples.Count == 0 || window.Samples.Last().SampledAt < cutoff;
+                    TrimLocked(window.Samples, cutoff);
+                    stale = window.Samples.Count == 0;
                 }
 
                 if (stale)

@@ -49,7 +49,7 @@ cardo-agent run --data-dir /var/lib/cardo-agent
 
 ### 遥测与限制
 
-- 1s 采集 CPU/内存/负载/网络/进程数，15s 采集磁盘与磁盘 IO（Windows 30s）；批量上报周期由 `reportIntervalSeconds`（或环境变量 `CARDO_REPORT_INTERVAL`）配置，范围 5–60 秒，默认 10 秒；断线时保留最近 60s 样本，上报失败不拆 Session。
+- 采集/上报策略由服务端 `SessionAck` 与 `TelemetryPolicy` 下发：默认 15 秒采样与上报，详情页查看时 1 秒采样租约，租约到期自动回退；磁盘与磁盘 IO 按 15s（Windows 30s）采集。断线时保留最多 300 个样本，按服务端确认序号移除，上报失败不拆 Session；在线状态由 `SessionHeartbeat` 独立维持。
 - 终端并发 8、命令并发 2、命令输出 1MiB 截断、命令结果缓存 10 分钟；文件列表 10s、文件操作 300s（递归 600s）、容器日志 30s 超时。
 - 终端行列会夹取到 20–500 / 5–200；输入队列满时丢弃并回报 `TerminalInputDropped`。
 
@@ -131,7 +131,7 @@ cardo-agent enroll `
 cardo-agent run --data-dir C:\ProgramData\Cardo\Agent
 ```
 
-网关代理默认通过 gRPC `AgentControl.Session` 连接面板（protocolVersion 3，握手 `roles=["gateway"]`）。`agent.json` 可设置 `"protocol": "grpc"`（默认）或 `"protocol": "http"`（回退旧 HTTP v1 兼容端点，也可用环境变量 `CARDO_AGENT_PROTOCOL` 覆盖）。
+网关代理通过 gRPC `AgentControl.Session` 连接面板（`roles=["gateway"]`）；旧 HTTP v1 运行时端点已下线，`/agent/v1` 只保留入网与插件包下载。服务器代理同样通过 `AgentControl` 连接，协商 `protocolVersion=4`，在 `Session` 上发送 `SessionHeartbeat` 并结构化上报能力清单；遥测采集策略由 `SessionAck` 与 `TelemetryPolicy` 下发（默认 15 秒，查看租约 1 秒）。
 
 网关代理只执行固定命令（`plugin.install/uninstall/rollback/verify/reload`、`stream.applyProfile/verify`、`status`），不提供任意 shell。配置修改前会备份 `config.yaml` 与受管插件文件，失败时恢复。
 
@@ -139,10 +139,10 @@ cardo-agent run --data-dir C:\ProgramData\Cardo\Agent
 
 - 面板支持按命令类别并发槽（安装 / 观测 / 重载各 1）；命令以服务端命令 ID 作为幂等键。
 - 数据目录持久化 `command-cache.json`（最近 64 条命令结果）与 `events.json`（最近 200 条事件）；断线重连后补发未确认结果和事件摘要，重复命令直接返回缓存结果，不重复执行安装。
-- 收到 `SessionTerminate{reason:"revoked"}` 或 HTTP 401/gRPC `Unauthenticated` 时，代理停止重连并以退出码 0 退出。
+- 收到 `SessionTerminate{reason:"revoked"}` 或 gRPC `Unauthenticated` 时，代理停止重连并以退出码 0 退出。
 - 面板「排空」后代理停止领取新命令，等待当前命令完成并回报结果，再以退出码 0 退出；面板状态显示 `draining` 并提示可安全重启。
 - 心跳携带结构化的 `lastError{code,message,at}`；面板展示原因码而不是只显示离线。
-- 证书续期在 gRPC 模式下调用 `RenewCertificate` RPC，HTTP 兼容模式调用 `/agent/v1/renew`；成功后续期证书写入磁盘并用于后续握手，旧序列由服务端保留 24 小时过渡。
+- 证书续期统一调用 `RenewCertificate` RPC，独立于遥测上报按 6 小时检查、失败按 5 秒到 5 分钟退避；成功后续期证书原子写入磁盘并触发重新握手，旧序列由服务端保留 24 小时过渡。服务器代理在剩余寿命低于 7 天时续期；网关代理在剩余寿命低于 1/3 时续期。
 
 ### 端口段
 

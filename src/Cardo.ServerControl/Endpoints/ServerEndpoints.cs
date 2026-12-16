@@ -124,8 +124,12 @@ public static class ServerEndpoints
 
     private static IResult TelemetryLiveAsync(
         Guid id,
-        ServerTelemetryService telemetry)
-        => Results.Ok(telemetry.GetLive(id));
+        ServerTelemetryService telemetry,
+        ServerTelemetryWatchService watch)
+    {
+        watch.Touch(id);
+        return Results.Ok(telemetry.GetLive(id));
+    }
 
     private static async Task<IResult> CertificateAsync(
         Guid id,

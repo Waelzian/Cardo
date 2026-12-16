@@ -10,27 +10,39 @@ namespace Cardo.ServerControl.Services;
 /// 进程内在线代理注册表。每个服务器最多一个 <c>Session</c> 双向流；
 /// 新连接顶掉旧连接，断线时所有挂起请求与流立即失败。
 /// </summary>
-public sealed partial class ServerAgentSessionHub(IOptions<ServerRecordingOptions> options)
+public sealed partial class ServerAgentSessionHub(
+    IOptions<ServerRecordingOptions> options,
+    IOptions<ServerOptions> serverOptions)
 {
     private readonly ConcurrentDictionary<Guid, AgentConnection> _connections = new();
     private readonly ConcurrentDictionary<Guid, AgentBulkConnection> _bulkConnections = new();
+    private readonly TimeSpan _heartbeatTimeout = TimeSpan.FromSeconds(
+        Math.Clamp(serverOptions.Value.OfflineAfterSeconds, 5, 3600));
 
     private AgentConnectionOptions ConnectionOptions => new(
         options.Value.AgentOutboundCapacity,
         options.Value.AgentStreamCapacity,
         TimeSpan.FromSeconds(Math.Clamp(options.Value.AgentStreamStallSeconds, 1, 300)));
 
-    public bool IsOnline(Guid serverId) => _connections.ContainsKey(serverId);
+    public bool IsOnline(Guid serverId)
+        => _connections.TryGetValue(serverId, out var connection)
+           && connection.IsHeartbeatFresh(_heartbeatTimeout);
 
     /// <summary>在线代理的握手信息；离线或尚未 Hello 时返回 null。</summary>
     public ServerAgentPeer? GetPeer(Guid serverId)
-        => _connections.TryGetValue(serverId, out var connection) ? connection.Peer : null;
+        => IsOnline(serverId) && _connections.TryGetValue(serverId, out var connection)
+            ? connection.Peer
+            : null;
 
+    /// <summary>创建一份待握手连接；Hello 校验通过并发送 Ack 后才通过 Promote 上线。</summary>
     public AgentConnection Register(Guid serverId)
-    {
-        var connection = new AgentConnection(serverId, ConnectionOptions);
+        => new(serverId, ConnectionOptions);
 
-        if (_connections.TryRemove(serverId, out var previous))
+    /// <summary>新连接握手完成：替换旧连接并立即通知/中止旧流。</summary>
+    public void Promote(AgentConnection connection)
+    {
+        if (_connections.TryGetValue(connection.ServerId, out var previous)
+            && !ReferenceEquals(previous, connection))
         {
             previous.TrySend(new ServerMessage
             {
@@ -43,10 +55,15 @@ public sealed partial class ServerAgentSessionHub(IOptions<ServerRecordingOption
                 "服务器代理已建立新连接，旧连接被替换。"));
 
             RemoveBulk(previous);
+            // 给旧会话的出站泵留出排空 SessionTerminate 的时间，再强制取消底层流。
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
+                AbortSafely(previous);
+            }, CancellationToken.None);
         }
 
-        _connections[serverId] = connection;
-        return connection;
+        _connections[connection.ServerId] = connection;
     }
 
     public void Unregister(AgentConnection connection)
@@ -62,6 +79,18 @@ public sealed partial class ServerAgentSessionHub(IOptions<ServerRecordingOption
             409,
             "agent_disconnected",
             "服务器代理连接已断开。"));
+    }
+
+    private static void AbortSafely(AgentConnection connection)
+    {
+        try
+        {
+            connection.RequestAbort?.Invoke();
+        }
+        catch (ObjectDisposedException)
+        {
+            // 会话已自然结束并释放取消源。
+        }
     }
 
     /// <summary>注册代理的 bulk 数据通道；控制连接必须仍在线。</summary>
@@ -175,8 +204,10 @@ public sealed partial class ServerAgentSessionHub(IOptions<ServerRecordingOption
     }
 
     public AgentConnection Require(Guid serverId)
-        => _connections.TryGetValue(serverId, out var connection)
-            ? connection
+        => _connections.TryGetValue(serverId, out var connection) && connection.IsEstablished
+            ? connection.IsHeartbeatFresh(_heartbeatTimeout)
+                ? connection
+                : throw new BusinessErrorException(409, "agent_offline", "服务器代理心跳超时，当前不在线。")
             : throw new BusinessErrorException(409, "agent_offline", "服务器代理不在线。");
 
     /// <summary>在线时生成严格递增的配置版本；离线时直接返回候选值（重连后 Ack 会覆盖）。</summary>
@@ -200,8 +231,10 @@ public sealed partial class ServerAgentSessionHub(IOptions<ServerRecordingOption
         return connection.SendAsync(message, cancellationToken).AsTask();
     }
 
-    /// <summary>收尾路径专用：连接不存在或队列已满时返回 false，不阻塞。</summary>
+    /// <summary>收尾路径专用：连接不存在、离线或队列已满时返回 false，不阻塞。</summary>
     public bool TrySend(Guid serverId, ServerMessage message)
-        => _connections.TryGetValue(serverId, out var connection) && connection.TrySend(message);
+        => IsOnline(serverId)
+           && _connections.TryGetValue(serverId, out var connection)
+           && connection.TrySend(message);
 
 }

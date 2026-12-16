@@ -24,7 +24,11 @@ const inventoryInterval = 30 * time.Second
 var errTerminated = errors.New("agent terminated by panel")
 
 // controlLoop 建立并维持 Session 双向流；任一端断开都返回，由外层按退避重连。
-func (r *Runner) controlLoop(ctx context.Context, client agentv1.AgentControlClient) error {
+func (r *Runner) controlLoop(
+	ctx context.Context,
+	client agentv1.AgentControlClient,
+	runtimeState *telemetryRuntime,
+) error {
 	stream, err := client.Session(ctx)
 	if err != nil {
 		return fmt.Errorf("建立会话流失败: %w", err)
@@ -34,52 +38,62 @@ func (r *Runner) controlLoop(ctx context.Context, client agentv1.AgentControlCli
 	defer cancel()
 
 	session := &controlSession{
-		cfg:             r.cfg,
-		dataDir:         r.dataDir,
-		runner:          r,
-		ctx:             runCtx,
-		outControl:      make(chan *agentv1.AgentMessage, 64),
-		outTerminal:     make(chan *agentv1.AgentMessage, 64),
-		outFile:         make(chan *agentv1.AgentMessage, 32),
-		outLogs:         make(chan *agentv1.AgentMessage, 32),
-		outInventory:    make(chan *agentv1.AgentMessage, 4),
-		stop:            cancel,
-		terminals:       make(map[string]*terminalSession),
-		uploads:         make(map[string]*uploadState),
-		pendingUploads:  make(map[string][]uploadItem),
-		pendingTerminal: make(map[string][][]byte),
-		rejected:        make(map[string]string),
-		state:           sessionState{readOnly: true}, // Ack 前一律按只读处理，避免 fail-open。
-		commandCache:    make(map[string]cachedCommand),
-		commandSlots:    make(chan struct{}, commandConcurrency),
-		cancels:         make(map[string]context.CancelFunc),
-		downloadSlots:   make(chan struct{}, 2),
-		listSlots:       make(chan struct{}, 4),
-		logSlots:        make(chan struct{}, 2),
-		uploadSlots:     make(chan struct{}, 2),
+		cfg:                r.cfg,
+		dataDir:            r.dataDir,
+		runner:             r,
+		ctx:                runCtx,
+		runtime:            runtimeState,
+		ready:              make(chan struct{}),
+		capabilityRevision: 1,
+		outControl:         make(chan *agentv1.AgentMessage, 64),
+		outTerminal:        make(chan *agentv1.AgentMessage, 64),
+		outFile:            make(chan *agentv1.AgentMessage, 32),
+		outLogs:            make(chan *agentv1.AgentMessage, 32),
+		outInventory:       make(chan *agentv1.AgentMessage, 4),
+		stop:               cancel,
+		terminals:          make(map[string]*terminalSession),
+		uploads:            make(map[string]*uploadState),
+		pendingUploads:     make(map[string][]uploadItem),
+		pendingTerminal:    make(map[string][][]byte),
+		rejected:           make(map[string]string),
+		state:              sessionState{readOnly: true}, // Ack 前一律按只读处理，避免 fail-open。
+		commandCache:       make(map[string]cachedCommand),
+		commandSlots:       make(chan struct{}, commandConcurrency),
+		cancels:            make(map[string]context.CancelFunc),
+		downloadSlots:      make(chan struct{}, 2),
+		listSlots:          make(chan struct{}, 4),
+		logSlots:           make(chan struct{}, 2),
+		uploadSlots:        make(chan struct{}, 2),
 	}
 	defer session.closeAllTerminals()
 	defer session.closeAllUploads()
 
 	dockerAvailable, _, _, _ := r.dockerFacts(runCtx)
-	caps := probeCapabilities(runCtx, dockerAvailable)
+	statuses := collectCapabilityStatuses(runCtx, dockerAvailable)
+	caps := availableCapabilities(statuses)
+	capabilityReport := buildCapabilityReport(statuses, 1, time.Now())
+	session.capabilityHash, _ = capabilityReportFingerprint(capabilityReport)
 
 	session.enqueue(&agentv1.AgentMessage{
 		ServerId:   r.cfg.ServerID,
 		SentAtUnix: time.Now().Unix(),
 		Payload: &agentv1.AgentMessage_Hello{Hello: &agentv1.SessionHello{
-			AgentVersion:    agent.Version,
-			Os:              runtime.GOOS,
-			Arch:            runtime.GOARCH,
-			ProtocolVersion: 3,
-			SentAtUnix:      time.Now().Unix(),
-			Roles:           []string{"server"},
-			Capabilities:    caps,
+			AgentVersion:     agent.Version,
+			Os:               runtime.GOOS,
+			Arch:             runtime.GOARCH,
+			ProtocolVersion:  4,
+			SentAtUnix:       time.Now().Unix(),
+			Roles:            []string{"server"},
+			Capabilities:     caps,
+			AgentInstanceId:  r.instanceID,
+			CapabilityReport: capabilityReport,
 		}},
 	})
 
 	sendErr := make(chan error, 1)
 	go func() { sendErr <- session.sendLoop(stream) }()
+	go session.heartbeatLoop()
+	go session.capabilitiesLoop()
 	go session.inventoryLoop()
 	go r.bulkLoop(runCtx, client, session)
 
@@ -187,6 +201,12 @@ func (s *sessionState) terminalAllowed() bool {
 	return s.terminalEnabled
 }
 
+func (s *sessionState) currentVersion() uint64 {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.configVersion
+}
+
 func (s *controlSession) attachBulk(bulk *bulkSession) {
 	s.bulkMu.Lock()
 	s.bulk = bulk
@@ -217,6 +237,18 @@ type controlSession struct {
 	ctx     context.Context
 	stop    context.CancelFunc
 	runner  *Runner
+	runtime *telemetryRuntime
+
+	ready             chan struct{}
+	readyOnce         sync.Once
+	metaMu            sync.Mutex
+	sessionID         string
+	heartbeatInterval time.Duration
+	heartbeatSeq      uint64
+
+	capMu              sync.Mutex
+	capabilityRevision uint64
+	capabilityHash     string
 
 	// 出站按类别隔离：控制消息优先，文件/日志/库存满载不阻塞命令与心跳。
 	outControl   chan *agentv1.AgentMessage
@@ -419,8 +451,26 @@ func (s *controlSession) pushInventory(requestID string) {
 func (s *controlSession) dispatch(message *agentv1.ServerMessage) bool {
 	switch payload := message.Payload.(type) {
 	case *agentv1.ServerMessage_Ack:
-		s.state.set(payload.Ack.ReadOnly, payload.Ack.FilesEnabled, payload.Ack.TerminalEnabled, payload.Ack.ConfigVersion)
+		s.handleAck(payload.Ack)
+		changed := s.state.set(payload.Ack.ReadOnly, payload.Ack.FilesEnabled, payload.Ack.TerminalEnabled, payload.Ack.ConfigVersion)
+		if changed && payload.Ack.ConfigVersion > 0 {
+			s.enqueue(&agentv1.AgentMessage{
+				ServerId: s.cfg.ServerID,
+				Payload: &agentv1.AgentMessage_ConfigApplied{ConfigApplied: &agentv1.ConfigApplied{
+					ConfigVersion: payload.Ack.ConfigVersion,
+				}},
+			})
+		}
 		s.state.setUpdatePublicKey(payload.Ack.UpdatePublicKey)
+
+	case *agentv1.ServerMessage_TelemetryPolicy:
+		s.runtime.ApplyPolicy(payload.TelemetryPolicy, time.Now())
+
+	case *agentv1.ServerMessage_SessionHeartbeatAck:
+		s.runtime.RecordClock(payload.SessionHeartbeatAck.ServerTimeUnixMs)
+
+	case *agentv1.ServerMessage_RefreshCapabilities:
+		go s.refreshCapabilities(true)
 
 	case *agentv1.ServerMessage_SessionConfigUpdate:
 		update := payload.SessionConfigUpdate

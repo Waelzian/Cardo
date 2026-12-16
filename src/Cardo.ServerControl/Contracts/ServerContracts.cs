@@ -9,6 +9,9 @@ public sealed class ServerOptions
     /// <summary>最后心跳距今超过该秒数视为离线。</summary>
     public int OfflineAfterSeconds { get; set; } = 45;
 
+    /// <summary>协议 v4 会话应用层心跳周期（秒）。</summary>
+    public int HeartbeatIntervalSeconds { get; set; } = 10;
+
     /// <summary>入网 token 有效期（分钟）。</summary>
     public int EnrollmentTokenMinutes { get; set; } = 15;
 
@@ -40,7 +43,8 @@ public sealed record ServerAgentStatusResponse(
     bool DockerAvailable,
     string? DockerVersion,
     string? DockerApiVersion,
-    string? DockerOs);
+    string? DockerOs,
+    ServerCapabilityManifest? CapabilityManifest = null);
 
 public sealed record ServerResponse(
     Guid Id,

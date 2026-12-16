@@ -16,14 +16,17 @@ import {
 
 export function ServerTelemetryTab({ server }: { server: Server }) {
   const { t, lang } = useI18n();
-  const online = isOnline(server);
+  const serverOnline = isOnline(server);
   const [windowKey, setWindowKey] = useState<TelemetryWindowKey>(readTelemetryWindow);
   const telemetry = useQuery({
     queryKey: ["server-telemetry", server.id, windowKey],
     queryFn: () => serversApi.telemetry(server.id, windowKey),
     // 离线时放慢但仍轮询，代理重连后无需等服务器详情刷新。
-    refetchInterval: online ? 10_000 : 30_000,
+    refetchInterval: serverOnline ? 10_000 : 30_000,
   });
+
+  const agentStatus = telemetry.data?.agent?.status ?? server.agent?.status;
+  const online = agentStatus === "online" || agentStatus === "degraded";
 
   // 10 分钟窗口优先使用控制面 1s 内存序列；历史窗口仍读 15s/1min 落库数据。
   const liveEnabled = online && windowKey === "10m";

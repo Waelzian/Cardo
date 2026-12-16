@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Cardo.Platform;
+using Cardo.Platform.Health;
 using Cardo.Platform.Observability;
 using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Stores;
@@ -24,6 +25,7 @@ public sealed class ServerMetricStorageGuardService(
     IServiceScopeFactory scopeFactory,
     IClock clock,
     CardoMetrics metrics,
+    BackgroundServiceHealthRegistry backgroundHealth,
     ILogger<ServerMetricStorageGuardService> logger) : BackgroundService
 {
     private const string AdvisoryLockSql =
@@ -40,6 +42,7 @@ public sealed class ServerMetricStorageGuardService(
     {
         var interval = TimeSpan.FromMinutes(
             Math.Clamp(options.CurrentValue.Storage.GuardIntervalMinutes, 1, 1_440));
+        var validity = interval + TimeSpan.FromMinutes(2);
 
         using var timer = new PeriodicTimer(interval);
 
@@ -48,6 +51,7 @@ public sealed class ServerMetricStorageGuardService(
             try
             {
                 await GuardAsync(stoppingToken);
+                backgroundHealth.Report("telemetry-storage-guard", true, null, validity);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -55,6 +59,7 @@ public sealed class ServerMetricStorageGuardService(
             }
             catch (Exception ex)
             {
+                backgroundHealth.Report("telemetry-storage-guard", false, ex.Message, validity);
                 logger.LogError(ex, "遥测容量守卫执行失败。");
             }
         }

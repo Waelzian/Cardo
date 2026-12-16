@@ -213,6 +213,9 @@ func (s *controlSession) rejectUpload(transferID, code, reason string) {
 
 func (s *controlSession) rememberRejected(transferID string, reason string) {
 	s.rejectedMu.Lock()
+	if len(s.rejected) >= 1024 {
+		clear(s.rejected)
+	}
 	s.rejected[transferID] = reason
 	s.rejectedMu.Unlock()
 }
@@ -506,7 +509,12 @@ func (s *controlSession) uploadJournalPath() string {
 }
 
 func (s *controlSession) recordUploadJournal(tempPath string) {
-	file, err := os.OpenFile(s.uploadJournalPath(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	journal := s.uploadJournalPath()
+	if info, err := os.Stat(journal); err == nil && info.Size() > 512*1024 {
+		_ = os.Remove(journal)
+	}
+
+	file, err := os.OpenFile(journal, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return
 	}

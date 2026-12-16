@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Cardo.Data;
@@ -19,10 +20,13 @@ public sealed class ServerAgentCertificateService(
     CardoDbContext db,
     AgentCaService ca,
     AgentEndpointCertificate endpoint,
+    ServerAgentCertificateValidationCache validationCache,
     IOptions<ServerOptions> options,
     AuditEventWriter audit,
     IClock clock)
 {
+    private static readonly TimeSpan ValidationCacheTtl = TimeSpan.FromSeconds(30);
+
     public string PanelUrl => options.Value.PublicUrl;
 
     public string? ServerCertificateSha256 => endpoint.Sha256;
@@ -49,42 +53,76 @@ public sealed class ServerAgentCertificateService(
         }
     }
 
-    public async Task<ServerNode?> ValidateAsync(
+    public async Task<ServerAgentIdentity?> ValidateIdentityAsync(
         X509Certificate2? certificate,
         CancellationToken cancellationToken)
     {
+        if (certificate is null)
+        {
+            return null;
+        }
+
+        var cacheKey = Convert.ToHexString(SHA256.HashData(certificate.RawData));
+        if (validationCache.TryGet(cacheKey, out var cached))
+        {
+            return cached;
+        }
+
         if (!await ca.ValidateChainAsync(certificate, cancellationToken))
         {
             return null;
         }
 
-        var serial = certificate!.SerialNumber;
+        var serial = certificate.SerialNumber;
         var now = clock.UtcNow;
 
         var record = await db.ServerAgentCertificates
             .AsNoTracking()
+            .Where(x => x.RevokedAt == null
+                        && (x.Serial == serial
+                            || (x.PreviousSerial == serial && x.PreviousSerialExpiresAt > now)))
+            .OrderByDescending(x => x.IssuedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (record is null || !MatchesSubjectAlternativeName(certificate, record.ServerId))
+        {
+            return null;
+        }
+
+        var server = await db.Servers
+            .AsNoTracking()
             .FirstOrDefaultAsync(
-                x => x.RevokedAt == null
-                     && (x.Serial == serial
-                         || (x.PreviousSerial == serial && x.PreviousSerialExpiresAt > now)),
+                x => x.Id == record.ServerId
+                     && x.DeletedAt == null
+                     && x.Status == ServerStatuses.Active,
                 cancellationToken);
 
-        if (record is null)
+        if (server is null)
         {
             return null;
         }
 
-        // 序列号之外再复核 SAN 归属，防止同 CA 签发的其他身份证书冒用记录。
-        if (!MatchesSubjectAlternativeName(certificate, record.ServerId))
-        {
-            return null;
-        }
+        var identity = new ServerAgentIdentity(server.Id, server.Name);
+        validationCache.Set(cacheKey, identity, ValidationCacheTtl);
+        return identity;
+    }
 
-        return await db.Servers.FirstOrDefaultAsync(
-            x => x.Id == record.ServerId
-                 && x.DeletedAt == null
-                 && x.Status == ServerStatuses.Active,
-            cancellationToken);
+    public void InvalidateValidationCache(Guid serverId) => validationCache.InvalidateServer(serverId);
+
+    public async Task RevokeActiveForEnrollmentAsync(
+        Guid serverId,
+        CancellationToken cancellationToken)
+    {
+        var now = clock.UtcNow;
+        await db.ServerAgentCertificates
+            .Where(x => x.ServerId == serverId && x.RevokedAt == null)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.RevokedAt, now)
+                    .SetProperty(x => x.PreviousSerial, (string?)null)
+                    .SetProperty(x => x.PreviousSerialExpiresAt, (DateTimeOffset?)null),
+                cancellationToken);
+        validationCache.InvalidateServer(serverId);
     }
 
     public async Task<(string CertificatePem, string CaPem, DateTimeOffset ExpiresAt)> RenewAsync(
@@ -103,10 +141,18 @@ public sealed class ServerAgentCertificateService(
         var signed = await SignAsync(serverId, csrPem, cancellationToken);
         var now = clock.UtcNow;
 
-        var record = await db.ServerAgentCertificates
+        var records = await db.ServerAgentCertificates
             .Where(x => x.ServerId == serverId && x.RevokedAt == null)
             .OrderByDescending(x => x.IssuedAt)
-            .FirstOrDefaultAsync(cancellationToken);
+            .ToListAsync(cancellationToken);
+
+        var record = records.FirstOrDefault();
+        foreach (var extra in records.Skip(1))
+        {
+            extra.RevokedAt = now;
+            extra.PreviousSerial = null;
+            extra.PreviousSerialExpiresAt = null;
+        }
 
         if (record is null)
         {
@@ -129,6 +175,8 @@ public sealed class ServerAgentCertificateService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        validationCache.InvalidateServer(serverId);
+
         await audit.WriteAsync(
             "server.agent.certificate_renewed",
             null,
@@ -137,7 +185,8 @@ public sealed class ServerAgentCertificateService(
             server.Id.ToString(),
             JsonSerializer.Serialize(new { serial = signed.Serial }),
             null,
-            cancellationToken);
+            cancellationToken,
+            actorType: "agent");
 
         return (signed.CertificatePem, await GetCaPemAsync(cancellationToken), signed.ExpiresAt);
     }
@@ -161,5 +210,6 @@ public sealed class ServerAgentCertificateService(
                     .SetProperty(x => x.PreviousSerial, (string?)null)
                     .SetProperty(x => x.PreviousSerialExpiresAt, (DateTimeOffset?)null),
                 cancellationToken);
+        validationCache.InvalidateServer(serverId);
     }
 }

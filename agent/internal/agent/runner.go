@@ -53,10 +53,6 @@ func (r *Runner) Run(ctx context.Context) error {
 
 	go r.renewalLoop(runCtx)
 
-	if r.cfg.Protocol == config.ProtocolHTTP {
-		return r.runHTTP(runCtx)
-	}
-
 	backoff := time.Second
 	for {
 		if runCtx.Err() != nil {

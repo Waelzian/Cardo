@@ -47,7 +47,32 @@ internal static class SecurityAuditQuerySupport
             From = from,
             To = to,
             Limit = limit,
+            Action = CleanFilter(query.Action, 128, "action"),
+            Result = CleanFilter(query.Result, 64, "result"),
+            GatewayId = CleanFilter(query.GatewayId, 128, "gateway_id"),
+            RouteId = CleanFilter(query.RouteId, 256, "route_id"),
+            RequestId = CleanFilter(query.RequestId, 256, "request_id"),
+            Reason = CleanFilter(query.Reason, 128, "reason"),
         };
+    }
+
+    private static string? CleanFilter(string? value, int maxLength, string field)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.Length > maxLength)
+        {
+            throw BusinessErrorException.InvalidField(
+                "invalid_filter",
+                field,
+                $"{field} 长度不能超过 {maxLength} 个字符。");
+        }
+
+        return trimmed;
     }
 
     public static string Csv(string? value)

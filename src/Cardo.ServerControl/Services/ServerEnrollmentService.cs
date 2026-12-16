@@ -75,11 +75,17 @@ public sealed class ServerEnrollmentService(
 
     public async Task<ServerEnrollmentResponse> EnrollAsync(
         ServerEnrollmentRequest request,
+        string? ipAddress,
         CancellationToken cancellationToken)
     {
         var token = (request.Token ?? string.Empty).Trim();
+        var csrPem = (request.CsrPem ?? string.Empty).Trim();
 
-        if (token.Length == 0 || string.IsNullOrWhiteSpace(request.CsrPem))
+        if (token.Length == 0
+            || token.Length > 512
+            || csrPem.Length == 0
+            || csrPem.Length > 16_384
+            || !csrPem.Contains("CERTIFICATE REQUEST", StringComparison.Ordinal))
         {
             throw BusinessErrorException.Invalid("server_enrollment_invalid", "入网 token 或 CSR 不合法。");
         }
@@ -125,7 +131,10 @@ public sealed class ServerEnrollmentService(
                 "入网 token 无效、已使用或已过期。");
         }
 
-        var signed = await certificates.SignAsync(server.Id, request.CsrPem, cancellationToken);
+        var signed = await certificates.SignAsync(server.Id, csrPem, cancellationToken);
+
+        // 新入网证书取代该服务器此前所有有效证书，避免旧证书在有效期内继续以节点身份连接。
+        await certificates.RevokeActiveForEnrollmentAsync(server.Id, cancellationToken);
 
         db.ServerAgentCertificates.Add(new ServerAgentCertificate
         {
@@ -145,7 +154,7 @@ public sealed class ServerEnrollmentService(
 
         await audit.WriteAsync(
             "server.agent.enrolled",
-            candidate.CreatedByUserId,
+            null,
             "server-agent",
             "server",
             server.Id.ToString(),
@@ -155,9 +164,11 @@ public sealed class ServerEnrollmentService(
                 os = Trim(request.Os, 50),
                 arch = Trim(request.Arch, 50),
                 serial = signed.Serial,
+                tokenCreatedByUserId = candidate.CreatedByUserId,
             }),
-            null,
-            cancellationToken);
+            ipAddress,
+            cancellationToken,
+            actorType: "agent");
 
         await transaction.CommitAsync(cancellationToken);
 

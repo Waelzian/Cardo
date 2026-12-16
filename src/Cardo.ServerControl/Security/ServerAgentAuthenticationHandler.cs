@@ -24,17 +24,17 @@ public sealed class ServerAgentAuthenticationHandler(
             return AuthenticateResult.Fail("缺少服务器代理客户端证书。");
         }
 
-        var server = await certificates.ValidateAsync(certificate, Context.RequestAborted);
+        var identityInfo = await certificates.ValidateIdentityAsync(certificate, Context.RequestAborted);
 
-        if (server is null)
+        if (identityInfo is null)
         {
             return AuthenticateResult.Fail("服务器代理证书无效或已撤销。");
         }
 
         var claims = new[]
         {
-            new Claim(CardoDefaults.ServerAgentIdClaim, server.Id.ToString()),
-            new Claim(ClaimTypes.Name, server.Name),
+            new Claim(CardoDefaults.ServerAgentIdClaim, identityInfo.ServerId.ToString()),
+            new Claim(ClaimTypes.Name, identityInfo.Name),
         };
 
         var identity = new ClaimsIdentity(claims, CardoDefaults.ServerAgentScheme);

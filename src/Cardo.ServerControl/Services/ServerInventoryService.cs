@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Cardo.Agent.V1;
 using Cardo.Data;
+using Cardo.Data.Entities;
 using Cardo.Platform;
 using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Infrastructure;
@@ -10,20 +11,33 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Cardo.ServerControl.Services;
 
-/// <summary>服务/容器快照：读取最新快照，或向在线代理请求刷新并落库。</summary>
+/// <summary>服务/容器快照：读取最新快照，或向在线代理请求刷新并等待落库。</summary>
 public sealed class ServerInventoryService(
     CardoDbContext db,
     ServerAgentSessionHub hub,
+    ServerAgentRuntimeStore runtime,
     ServerInventoryStore store,
     AuditEventWriter audit)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly TimeSpan RefreshTimeout = TimeSpan.FromSeconds(20);
 
     public async Task<ServerInventoryResponse> GetAsync(Guid serverId, CancellationToken cancellationToken)
     {
-        await EnsureServerAsync(serverId, cancellationToken);
+        var serverStatus = await db.Servers
+            .Where(x => x.Id == serverId && x.DeletedAt == null)
+            .Select(x => x.Status)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (serverStatus is null)
+        {
+            throw BusinessErrorException.NotFound("服务器");
+        }
+
         var snapshot = await store.GetAsync(serverId, cancellationToken);
-        return ToResponse(serverId, snapshot);
+        var agent = await runtime.GetAsync(serverId, cancellationToken);
+        var online = serverStatus == ServerStatuses.Active && agent?.IsOnline == true;
+        return ToResponse(serverId, snapshot, online);
     }
 
     public async Task<ServerInventoryRefreshResponse> RefreshAsync(
@@ -39,11 +53,26 @@ public sealed class ServerInventoryService(
         }
 
         var requestId = Guid.NewGuid().ToString("N");
+        var response = await hub.RequestAsync(
+            serverId,
+            requestId,
+            new ServerMessage
+            {
+                RefreshInventory = new RefreshInventory { RequestId = requestId },
+            },
+            RefreshTimeout,
+            cancellationToken);
 
-        await hub.SendAsync(serverId, new ServerMessage
+        if (response.PayloadCase != AgentMessage.PayloadOneofCase.Inventory)
         {
-            RefreshInventory = new RefreshInventory { RequestId = requestId },
-        }, cancellationToken);
+            throw new BusinessErrorException(502, "agent_response_invalid", "代理返回了非预期的库存响应。");
+        }
+
+        // 手动刷新同时请求能力重新探测，结果由代理异步回报。
+        hub.TrySend(serverId, new ServerMessage
+        {
+            RefreshCapabilities = new RefreshCapabilitiesRequest { RequestId = $"cap-{requestId}" },
+        });
 
         await audit.WriteAsync(
             "server.inventory.refreshed",
@@ -51,7 +80,13 @@ public sealed class ServerInventoryService(
             actor.Name,
             "server",
             serverId.ToString(),
-            JsonSerializer.Serialize(new { requestId }),
+            JsonSerializer.Serialize(new
+            {
+                requestId,
+                services = response.Inventory.Services.Count,
+                containers = response.Inventory.Containers.Count,
+                error = response.Inventory.Error,
+            }),
             actor.IpAddress,
             cancellationToken);
 
@@ -78,6 +113,7 @@ public sealed class ServerInventoryService(
             x.CreatedAt));
 
         var collectedAt = inventory.CollectedAtUnix > 0
+            && inventory.CollectedAtUnix <= DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds()
             ? DateTimeOffset.FromUnixTimeSeconds(inventory.CollectedAtUnix)
             : DateTimeOffset.UtcNow;
 
@@ -105,16 +141,17 @@ public sealed class ServerInventoryService(
 
     private ServerInventoryResponse ToResponse(
         Guid serverId,
-        ServerInventorySnapshotRow? snapshot)
+        ServerInventorySnapshotRow? snapshot,
+        bool online)
     {
         if (snapshot is null)
         {
-            return new ServerInventoryResponse(serverId, hub.IsOnline(serverId), null, [], [], null, false);
+            return new ServerInventoryResponse(serverId, online, null, [], [], null, false);
         }
 
         return new ServerInventoryResponse(
             serverId,
-            hub.IsOnline(serverId),
+            online,
             ServerTime.ToOffset(snapshot.CollectedAt),
             Deserialize<ServerServiceInfo>(snapshot.Services),
             Deserialize<ServerContainerInfo>(snapshot.Containers),

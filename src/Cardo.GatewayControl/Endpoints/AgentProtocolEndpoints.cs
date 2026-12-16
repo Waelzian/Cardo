@@ -4,6 +4,7 @@ using Cardo.GatewayControl.Services;
 using Cardo.Shared;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 
 namespace Cardo.GatewayControl.Endpoints;
@@ -13,28 +14,16 @@ public static class AgentProtocolEndpoints
 {
     public static void MapAgentProtocolEndpoints(this IEndpointRouteBuilder app)
     {
+        // /agent/v1 只保留 HTTP 引导与制品端点：
+        //   enroll  —— 网关代理一次性 token 入网（gRPC 会话建立前的引导步骤）
+        //   packages —— gRPC 命令执行期间按命令 ID 下载插件包
+        // 运行时心跳、命令领取/结果、续期全部走 AgentControl gRPC。
         var group = app.MapGroup("/agent/v1");
 
-        // HTTP v1 保留一个发布周期，旧代理升级期间返回弃用提示。
-        group.AddEndpointFilter(async (invocationContext, next) =>
-        {
-            var response = invocationContext.HttpContext.Response;
-            response.OnStarting(() =>
-            {
-                response.Headers["Deprecation"] = "true";
-                response.Headers["X-Cardo-Protocol-Successor"] =
-                    "cardo.agent.v1.AgentControl/Session; protocolVersion=3";
-                return Task.CompletedTask;
-            });
-            return await next(invocationContext);
-        });
-
-        group.MapPost("/enroll", EnrollAsync).AllowAnonymous();
-        group.MapPost("/heartbeat", HeartbeatAsync).RequireAuthorization(CardoDefaults.AgentPolicy);
-        group.MapPost("/commands/claim", ClaimAsync).RequireAuthorization(CardoDefaults.AgentPolicy);
-        group.MapPost("/commands/{id:guid}/result", ResultAsync).RequireAuthorization(CardoDefaults.AgentPolicy);
+        group.MapPost("/enroll", EnrollAsync)
+            .AllowAnonymous()
+            .RequireRateLimiting(AccountRateLimitPolicies.PublicWrite);
         group.MapGet("/packages/{versionId:guid}", PackageAsync).RequireAuthorization(CardoDefaults.AgentPolicy);
-        group.MapPost("/renew", RenewAsync).RequireAuthorization(CardoDefaults.AgentPolicy);
     }
 
     private static async Task<IResult> EnrollAsync(
@@ -42,46 +31,6 @@ public static class AgentProtocolEndpoints
         GatewayAgentService agents,
         CancellationToken cancellationToken)
         => Results.Ok(await agents.EnrollAsync(request, cancellationToken));
-
-    private static async Task<IResult> HeartbeatAsync(
-        AgentHeartbeatRequest request,
-        HttpContext context,
-        GatewayAgentService agents,
-        CancellationToken cancellationToken)
-    {
-        var agent = await agents.GetEntityAsync(AgentId(context), cancellationToken);
-        return Results.Ok(await agents.HeartbeatAsync(agent, request, cancellationToken));
-    }
-
-    private static async Task<IResult> ClaimAsync(
-        AgentClaimRequest? request,
-        HttpContext context,
-        GatewayAgentService agents,
-        CancellationToken cancellationToken)
-    {
-        var agent = await agents.GetEntityAsync(AgentId(context), cancellationToken);
-        var command = await agents.ClaimAsync(agent, request?.WaitSeconds ?? 20, cancellationToken);
-        return command is null ? Results.NoContent() : Results.Ok(command);
-    }
-
-    private static async Task<IResult> ResultAsync(
-        Guid id,
-        AgentCommandResultRequest request,
-        HttpContext context,
-        GatewayAgentService agents,
-        PluginInstallationService installations,
-        CancellationToken cancellationToken)
-    {
-        var agent = await agents.GetEntityAsync(AgentId(context), cancellationToken);
-        var command = await agents.ReportResultAsync(agent, id, request, cancellationToken);
-
-        if (command.InstallationId is not null)
-        {
-            await installations.HandleCommandResultAsync(command, cancellationToken);
-        }
-
-        return Results.Ok(new { status = command.Status });
-    }
 
     private static async Task<IResult> PackageAsync(
         Guid versionId,
@@ -98,16 +47,6 @@ public static class AgentProtocolEndpoints
             cancellationToken);
 
         return Results.File(archive, "application/gzip", fileName);
-    }
-
-    private static async Task<IResult> RenewAsync(
-        AgentRenewRequest request,
-        HttpContext context,
-        GatewayAgentService agents,
-        CancellationToken cancellationToken)
-    {
-        var agent = await agents.GetEntityAsync(AgentId(context), cancellationToken);
-        return Results.Ok(await agents.RenewAsync(agent, request.CsrPem, cancellationToken));
     }
 
     private static Guid AgentId(HttpContext context)

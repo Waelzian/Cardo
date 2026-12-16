@@ -2,7 +2,7 @@ package serveragent
 
 import (
 	"context"
-	"log"
+	"fmt"
 	"runtime"
 	"sync"
 	"time"
@@ -16,15 +16,17 @@ import (
 )
 
 const (
-	telemetryBufferSize   = 60
+	telemetryBufferSize   = 300
 	telemetryDiskInterval = 15 * time.Second
 	telemetryDiskWindows  = 30 * time.Second
+	telemetryReportRetry  = 3 * time.Second
 )
 
-// sampleBuffer 保存最近 60 秒的 1s 样本；跨重连保留，发送成功后再移除。
+// sampleBuffer 保存最近的有界样本；跨重连保留，收到服务端确认后移除。
 type sampleBuffer struct {
-	mu    sync.Mutex
-	items []*agentv1.TelemetrySample
+	mu      sync.Mutex
+	items   []*agentv1.TelemetrySample
+	nextSeq uint64
 }
 
 func (b *sampleBuffer) add(sample *agentv1.TelemetrySample) {
@@ -35,6 +37,8 @@ func (b *sampleBuffer) add(sample *agentv1.TelemetrySample) {
 		b.items = b.items[1:]
 	}
 
+	b.nextSeq++
+	sample.Seq = b.nextSeq
 	b.items = append(b.items, sample)
 }
 
@@ -45,30 +49,38 @@ func (b *sampleBuffer) snapshot() []*agentv1.TelemetrySample {
 	return append([]*agentv1.TelemetrySample(nil), b.items...)
 }
 
-func (b *sampleBuffer) drop(count int) {
+func (b *sampleBuffer) len() int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	return len(b.items)
+}
 
-	if count >= len(b.items) {
-		b.items = nil
+func (b *sampleBuffer) dropThrough(seq uint64) {
+	if seq == 0 {
 		return
 	}
 
-	b.items = b.items[count:]
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	cut := 0
+	for cut < len(b.items) && b.items[cut].Seq <= seq {
+		cut++
+	}
+	if cut > 0 {
+		b.items = b.items[cut:]
+	}
 }
 
-// dropSent 只移除已成功上报的样点。RPC 期间新采集的样点仍保留在缓冲，
-// 不能按发送时的长度整体截断，否则重连补发期间会丢掉新样点。
+// dropSent 只在服务端未返回序号确认时按已发送前缀移除样点。
 func (b *sampleBuffer) dropSent(sent []*agentv1.TelemetrySample) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
 	for _, sample := range sent {
 		if len(b.items) == 0 || b.items[0] != sample {
-			// 环形缓冲可能已裁掉部分旧样点；继续按顺序找仍在前缀中的已上报样点。
 			continue
 		}
-
 		b.items = b.items[1:]
 	}
 }
@@ -93,9 +105,6 @@ func collectSpecs() hostSpecs {
 		agentVersion: agent.Version,
 		os:           runtime.GOOS,
 		arch:         runtime.GOARCH,
-		capabilities: []string{
-			"telemetry", "certificate-renew", "session-control", "inventory", "terminal", "files",
-		},
 	}
 
 	if info, err := host.Info(); err == nil {
@@ -117,14 +126,17 @@ func collectSpecs() hostSpecs {
 	return specs
 }
 
-// telemetryLoop 分频采集并按 reportIntervalSeconds（5–60s）批量上报。上报失败只记录 last_error，不拆 Session；
-// 证书续期成功时返回 nil，让外层用新证书重新握手。
-func (r *Runner) telemetryLoop(ctx context.Context, client agentv1.AgentControlClient) error {
+// telemetryLoop 按服务端协商的策略采集样本并批量上报；上报失败只记录 last_error，不拆 Session。
+func (r *Runner) telemetryLoop(
+	ctx context.Context,
+	client agentv1.AgentControlClient,
+	runtimeState *telemetryRuntime,
+) error {
 	specs := collectSpecs()
 	specs.dockerAvailable, specs.dockerVersion, specs.dockerAPIVersion, specs.dockerOS =
 		r.dockerFacts(ctx)
-	specs.capabilities = probeCapabilities(ctx, specs.dockerAvailable)
-	batchInterval := time.Duration(r.cfg.ReportIntervalSeconds) * time.Second
+	statuses := collectCapabilityStatuses(ctx, specs.dockerAvailable)
+	specs.capabilities = availableCapabilities(statuses)
 	sampler := &sampler{}
 	primeTelemetry(sampler)
 
@@ -132,79 +144,122 @@ func (r *Runner) telemetryLoop(ctx context.Context, client agentv1.AgentControlC
 	if runtime.GOOS == "windows" {
 		diskInterval = telemetryDiskWindows
 	}
-
 	disks, diskIO := collectDiskSnapshot()
 
-	// 对齐到整秒，便于控制面按 15s 边界落库。
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-time.After(time.Until(time.Now().Truncate(time.Second).Add(time.Second))):
-	}
-
-	sampleTicker := time.NewTicker(time.Second)
-	defer sampleTicker.Stop()
-
-	batchTicker := time.NewTicker(batchInterval)
-	defer batchTicker.Stop()
-
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
 	diskTicker := time.NewTicker(diskInterval)
 	defer diskTicker.Stop()
+
+	var lastSampleAt time.Time
+	var lastReportAt time.Time
 
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 
-		case <-sampleTicker.C:
-			sample, err := collectSample(sampler, disks, diskIO)
-			if err != nil {
-				r.setTelemetryError(err)
-				continue
-			}
-
-			r.telemetry.add(sample)
-
 		case <-diskTicker.C:
 			nextDisks, nextIO := collectDiskSnapshot()
 			disks, diskIO = nextDisks, nextIO
 
-		case <-batchTicker.C:
-			samples := r.telemetry.snapshot()
-			if len(samples) == 0 {
+		case now := <-ticker.C:
+			sampleInterval := runtimeState.SampleInterval()
+			if lastSampleAt.IsZero() || now.Sub(lastSampleAt) >= sampleInterval {
+				lastSampleAt = now
+				sample, err := collectSample(sampler, disks, diskIO)
+				if err != nil {
+					r.setTelemetryError(err)
+				} else {
+					timestamp := runtimeState.ServerNowMs()
+					if intervalMs := sampleInterval.Milliseconds(); intervalMs > 0 {
+						timestamp -= timestamp % intervalMs
+					}
+					sample.SampledAtUnixMs = timestamp
+					r.telemetry.add(sample)
+				}
+			}
+
+			reportInterval := runtimeState.ReportInterval()
+			if r.telemetry.len() == 0 {
+				continue
+			}
+			if !lastReportAt.IsZero() && now.Sub(lastReportAt) < reportInterval {
 				continue
 			}
 
-			batch := buildBatch(r.cfg.ServerID, specs, samples, r.cfg.FilesRoots, r.cfg.ReportIntervalSeconds, r.telemetryError())
-			rpcCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
-			_, err := client.ReportTelemetry(rpcCtx, batch)
-			cancel()
-
-			if err != nil {
+			if err := r.sendTelemetryBatch(ctx, client, specs, runtimeState); err != nil {
 				r.setTelemetryError(err)
+				lastReportAt = now.Add(telemetryReportRetry - reportInterval)
 				continue
 			}
 
-			r.telemetry.dropSent(samples)
+			lastReportAt = now
 			r.clearTelemetryError()
-
-			renewed, err := r.maybeRenew(ctx, client)
-			if err != nil {
-				log.Printf("证书续期失败: %v", err)
-			} else if renewed {
-				return nil
-			}
 		}
 	}
 }
 
+func (r *Runner) sendTelemetryBatch(
+	ctx context.Context,
+	client agentv1.AgentControlClient,
+	specs hostSpecs,
+	runtimeState *telemetryRuntime,
+) error {
+	samples := r.telemetry.snapshot()
+	maxBatch := runtimeState.MaxBatchSamples()
+	if maxBatch <= 0 {
+		maxBatch = defaultTelemetryMaxBatch
+	}
+	if len(samples) > maxBatch {
+		samples = samples[:maxBatch]
+	}
+	if len(samples) == 0 {
+		return nil
+	}
+
+	batch := buildBatch(
+		r.cfg.ServerID,
+		r.instanceID,
+		specs,
+		samples,
+		r.cfg.FilesRoots,
+		r.telemetryError(),
+		runtimeState)
+
+	rpcCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+
+	response, err := client.ReportTelemetry(rpcCtx, batch)
+	if err != nil {
+		return err
+	}
+
+	if response != nil && response.ServerTimeUnixMs > 0 {
+		runtimeState.RecordClock(response.ServerTimeUnixMs)
+	}
+
+	if response != nil && response.Status != "" && response.Status != "accepted" {
+		return fmt.Errorf("遥测批次被拒绝: %s", response.Status)
+	}
+
+	if response != nil && response.AcceptedThroughSampleSeq > 0 {
+		r.telemetry.dropThrough(response.AcceptedThroughSampleSeq)
+	} else {
+		r.telemetry.dropSent(samples)
+	}
+
+	return nil
+}
+
 func buildBatch(
 	serverID string,
+	instanceID string,
 	specs hostSpecs,
 	samples []*agentv1.TelemetrySample,
 	filesRoots []string,
-	reportIntervalSeconds int,
 	lastError string,
+	runtimeState *telemetryRuntime,
 ) *agentv1.TelemetryBatch {
 	return &agentv1.TelemetryBatch{
 		ServerId:              serverID,
@@ -216,7 +271,7 @@ func buildBatch(
 		MemoryTotalBytes:      specs.memoryTotalBytes,
 		Capabilities:          specs.capabilities,
 		HostInstance:          specs.hostInstance,
-		ReportIntervalSeconds: uint32(reportIntervalSeconds),
+		ReportIntervalSeconds: uint32(runtimeState.ReportIntervalSeconds()),
 		LastError:             lastError,
 		Samples:               samples,
 		FilesRoots:            filesRoots,
@@ -224,6 +279,10 @@ func buildBatch(
 		DockerVersion:         specs.dockerVersion,
 		DockerApiVersion:      specs.dockerAPIVersion,
 		DockerOs:              specs.dockerOS,
+		AgentInstanceId:       instanceID,
+		BatchSeq:              runtimeState.NextBatchSeq(),
+		PolicyRevision:        runtimeState.PolicyRevision(),
+		SampleIntervalMs:      runtimeState.SampleIntervalMs(),
 	}
 }
 

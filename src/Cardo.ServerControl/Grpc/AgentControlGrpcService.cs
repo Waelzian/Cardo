@@ -17,7 +17,6 @@ public sealed partial class AgentControlGrpcService(
     ServerAgentCertificateService certificates,
     ServerAgentSessionHub hub,
     AgentSessionDispatcher dispatcher,
-    IClock clock,
     ILogger<AgentControlGrpcService> logger)
     : AgentControl.AgentControlBase
 {
@@ -26,11 +25,17 @@ public sealed partial class AgentControlGrpcService(
         ServerCallContext context)
     {
         var serverId = ResolveServerId(context, request.ServerId);
-        await telemetry.ReportAsync(serverId, request, context.CancellationToken);
+        var result = await telemetry.ReportAsync(serverId, request, context.CancellationToken);
 
         return new TelemetryAck
         {
-            ServerTimeUnix = clock.UtcNow.ToUnixTimeSeconds(),
+            ServerTimeUnix = result.ServerTime.ToUnixTimeSeconds(),
+            ServerTimeUnixMs = result.ServerTime.ToUnixTimeMilliseconds(),
+            Status = result.Status,
+            AcceptedThroughBatchSeq = result.AcceptedThroughBatchSeq,
+            AcceptedThroughSampleSeq = result.AcceptedThroughSampleSeq,
+            PolicyRevision = result.PolicyRevision,
+            RetryAfterMs = result.RetryAfterMs,
         };
     }
 
@@ -70,11 +75,25 @@ public sealed partial class AgentControlGrpcService(
         {
             await foreach (var message in requestStream.ReadAllAsync(linked.Token))
             {
-                if (message.PayloadCase == AgentMessage.PayloadOneofCase.Inventory
-                    && !string.IsNullOrWhiteSpace(message.ServerId)
+                if (!string.IsNullOrWhiteSpace(message.ServerId)
                     && (!Guid.TryParse(message.ServerId, out var claimed) || claimed != serverId))
                 {
-                    continue;
+                    logger.LogWarning("服务器 {ServerId} 的代理消息声明的身份与证书不一致。", serverId);
+                    await connection.SendAsync(new ServerMessage
+                    {
+                        SessionTerminate = new SessionTerminate { Reason = "protocol_error" },
+                    }, linked.Token);
+                    break;
+                }
+
+                if (!connection.IsEstablished
+                    && message.PayloadCase != AgentMessage.PayloadOneofCase.Hello)
+                {
+                    await connection.SendAsync(new ServerMessage
+                    {
+                        SessionTerminate = new SessionTerminate { Reason = "protocol_error" },
+                    }, linked.Token);
+                    break;
                 }
 
                 try
@@ -84,6 +103,11 @@ public sealed partial class AgentControlGrpcService(
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     logger.LogWarning(ex, "处理服务器 {ServerId} 的代理消息失败。", serverId);
+                }
+
+                if (connection.IsTerminationRequested)
+                {
+                    break;
                 }
             }
         }

@@ -94,8 +94,13 @@ public sealed class ClickHouseLogStore(
             parameters["param_p_reason"] = query.Reason.Trim();
         }
 
-        if (AuditCursorCodec.TryDecode(query.Cursor, out var cursor) && cursor is not null)
+        if (!string.IsNullOrWhiteSpace(query.Cursor))
         {
+            if (!AuditCursorCodec.TryDecode(query.Cursor, out var cursor) || cursor is null)
+            {
+                throw BusinessErrorException.Invalid("invalid_cursor", "审计查询游标不合法。");
+            }
+
             where.Append(
                 " AND (occurred_at < {p_cursor_at:DateTime64(3)}"
                 + " OR (occurred_at = {p_cursor_at:DateTime64(3)} AND id < {p_cursor_id:String}))");

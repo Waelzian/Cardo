@@ -39,7 +39,7 @@ public sealed partial class ServerMetricClickHouseStore
         }
 
         var valueExpression = BuildValueExpression(metric);
-        var take = Math.Clamp(limit, 1, 1_000);
+        var take = Math.Clamp(limit, 1, 1_440);
 
         for (var offset = 0; offset < serverIds.Count; offset += AlertIdChunk)
         {

@@ -26,15 +26,6 @@ type EnrollResponse struct {
 	RuntimeKind          string `json:"runtimeKind,omitempty"`
 }
 
-type RenewRequest struct {
-	CsrPem string `json:"csrPem"`
-}
-
-type RenewResponse struct {
-	CertificatePem string `json:"certificatePem"`
-	ExpiresAt      string `json:"expiresAt"`
-}
-
 type ServerEnrollRequest struct {
 	Token        string `json:"token"`
 	Name         string `json:"name"`
@@ -49,27 +40,6 @@ type ServerEnrollResponse struct {
 	CertificatePem string `json:"certificatePem"`
 	CaPem          string `json:"caPem"`
 	ExpiresAt      string `json:"expiresAt"`
-}
-
-type HeartbeatRequest struct {
-	AgentVersion   string          `json:"agentVersion"`
-	OS             string          `json:"os"`
-	Arch           string          `json:"arch"`
-	Capabilities   json.RawMessage `json:"capabilities"`
-	ManagedPlugins json.RawMessage `json:"managedPlugins"`
-	StreamProxy    json.RawMessage `json:"streamProxy"`
-	ConfigHash     string          `json:"configHash"`
-	LastError      string          `json:"lastError"`
-}
-
-type HeartbeatResponse struct {
-	ServerTime            string `json:"serverTime"`
-	PendingCommands       int    `json:"pendingCommands"`
-	DesiredStreamRevision *int   `json:"desiredStreamRevision"`
-}
-
-type ClaimRequest struct {
-	WaitSeconds int `json:"waitSeconds"`
 }
 
 type CommandEnvelope struct {

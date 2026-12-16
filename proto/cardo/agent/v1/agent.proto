@@ -36,6 +36,13 @@ message TelemetryBatch {
   string docker_version = 15;
   string docker_api_version = 16;
   string docker_os = 17;
+  // v4：进程启动标识、批次序号与服务端下发的采集策略版本。
+  string agent_instance_id = 18;
+  uint64 batch_seq = 19;
+  uint64 policy_revision = 20;
+  uint64 facts_revision = 21;
+  // 本批样本的采集周期（毫秒）；0 表示旧版代理（按整 15 秒边界落库）。
+  int32 sample_interval_ms = 22;
 }
 
 message TelemetrySample {
@@ -56,6 +63,8 @@ message TelemetrySample {
   // 网络速率（字节/秒），由代理按相邻采样计算，供图表直接使用。
   double net_rx_bytes_sec = 15;
   double net_tx_bytes_sec = 16;
+  // v4：进程实例内单调递增的样本序号。
+  uint64 seq = 17;
 }
 
 message NetworkCounters {
@@ -72,6 +81,13 @@ message DiskUsage {
 
 message TelemetryAck {
   int64 server_time_unix = 1;
+  // v4：接受的批次/样本序号与降速提示；status 为空或 accepted 表示已接受。
+  string status = 2;
+  uint64 accepted_through_batch_seq = 3;
+  uint64 accepted_through_sample_seq = 4;
+  uint64 policy_revision = 5;
+  int32 retry_after_ms = 6;
+  int64 server_time_unix_ms = 7;
 }
 
 message RenewCertificateRequest {
@@ -120,6 +136,8 @@ message AgentMessage {
     GatewayCommandResult gateway_command_result = 34;
     GatewayHeartbeat gateway_heartbeat = 35;
     GatewayEventBatch gateway_events = 36;
+    SessionHeartbeat session_heartbeat = 37;
+    CapabilityReport capability_report = 38;
   }
 }
 
@@ -154,6 +172,9 @@ message ServerMessage {
     GatewayCommand gateway_command = 27;
     GatewayCommandCancel gateway_command_cancel = 28;
     GatewayHeartbeatAck gateway_heartbeat_ack = 29;
+    SessionHeartbeatAck session_heartbeat_ack = 30;
+    TelemetryPolicy telemetry_policy = 31;
+    RefreshCapabilitiesRequest refresh_capabilities = 32;
   }
 }
 
@@ -179,6 +200,25 @@ message SessionHello {
   string nonce = 10;
   // 代理当前配置修订号，用于判断是否需要重新应用配置。
   int64 config_revision = 11;
+  // v4：进程启动实例标识；能力清单结构化上报（可信来源、观测时间与原因码）。
+  string agent_instance_id = 12;
+  CapabilityReport capability_report = 13;
+}
+
+message CapabilityEntry {
+  string name = 1;
+  int32 version = 2;
+  bool available = 3;
+  string reason_code = 4;
+  string reason_detail = 5;
+  string facts_json = 6;
+}
+
+message CapabilityReport {
+  int32 schema_version = 1;
+  uint64 revision = 2;
+  int64 observed_at_unix_ms = 3;
+  repeated CapabilityEntry capabilities = 4;
 }
 
 message SessionAck {
@@ -198,6 +238,41 @@ message SessionAck {
   repeated string features = 12;
   // 网关代理状态：active / draining 等。
   string agent_status = 13;
+  // v4：应用层心跳与遥测策略。
+  int32 heartbeat_interval_ms = 14;
+  int32 telemetry_sample_interval_ms = 15;
+  int32 telemetry_report_interval_ms = 16;
+  uint64 telemetry_policy_revision = 17;
+  int32 max_batch_samples = 18;
+}
+
+// ---- v4 会话心跳与策略 ----
+
+message SessionHeartbeat {
+  string session_id = 1;
+  uint64 seq = 2;
+  int64 sent_at_unix_ms = 3;
+  uint64 applied_config_version = 4;
+}
+
+message SessionHeartbeatAck {
+  string session_id = 1;
+  uint64 seq = 2;
+  int64 server_time_unix_ms = 3;
+  int64 received_at_unix_ms = 4;
+}
+
+message TelemetryPolicy {
+  uint64 revision = 1;
+  int32 sample_interval_ms = 2;
+  int32 report_interval_ms = 3;
+  string lease_id = 4;
+  int64 expires_at_unix_ms = 5;
+  int32 max_batch_samples = 6;
+}
+
+message RefreshCapabilitiesRequest {
+  string request_id = 1;
 }
 
 // 能力/只读变更的增量下发；版本单调递增，代理忽略旧版本。

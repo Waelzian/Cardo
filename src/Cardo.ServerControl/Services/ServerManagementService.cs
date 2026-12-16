@@ -199,6 +199,11 @@ public sealed partial class ServerManagementService(
                             || previous.TerminalEnabled != server.TerminalEnabled
                             || previous.Status != server.Status;
 
+        if (previous.Status != server.Status || !string.Equals(previous.Name, server.Name, StringComparison.Ordinal))
+        {
+            certificates.InvalidateValidationCache(id);
+        }
+
         if (configChanged && server.Status == ServerStatuses.Active)
         {
             // 能力/只读变更实时下发；版本必须严格递增，同一毫秒内的多次修改才不会被代理忽略。
@@ -206,16 +211,23 @@ public sealed partial class ServerManagementService(
                 server.Id,
                 (ulong)server.UpdatedAt.ToUnixTimeMilliseconds());
 
-            hub.TrySend(server.Id, new ServerMessage
+            try
             {
-                SessionConfigUpdate = new SessionConfigUpdate
+                await hub.SendAsync(server.Id, new ServerMessage
                 {
-                    ReadOnly = server.ReadOnly,
-                    FilesEnabled = server.FilesEnabled,
-                    TerminalEnabled = server.TerminalEnabled,
-                    ConfigVersion = version,
-                },
-            });
+                    SessionConfigUpdate = new SessionConfigUpdate
+                    {
+                        ReadOnly = server.ReadOnly,
+                        FilesEnabled = server.FilesEnabled,
+                        TerminalEnabled = server.TerminalEnabled,
+                        ConfigVersion = version,
+                    },
+                }, cancellationToken);
+            }
+            catch (BusinessErrorException)
+            {
+                // 代理离线或出站队列不可用：重连后的 SessionAck 会下发最新配置。
+            }
         }
 
         var agent = await runtime.GetAsync(id, cancellationToken);

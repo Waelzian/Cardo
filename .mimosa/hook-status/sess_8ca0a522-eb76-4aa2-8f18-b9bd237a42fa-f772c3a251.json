@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "mimosa-hook-status/v1",
+  "recordedAt": "2026-12-16T14:39:34.009Z",
+  "sessionId": "sess_8ca0a522-eb76-4aa2-8f18-b9bd237a42fa",
+  "event": "PostToolUse",
+  "toolName": "Edit",
+  "file": "agent/internal/serveragent/telemetry.go",
+  "outcome": "clear",
+  "coverage": "complete",
+  "findingCount": 0,
+  "durationMs": 4,
+  "hostState": "hook_complete",
+  "reportHint": ".mimosa/reports/"
+}

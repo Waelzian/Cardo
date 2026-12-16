@@ -24,23 +24,6 @@ public sealed record AgentEnrollmentResponse(
     int? StreamPortRangeEnd,
     string? RuntimeKind);
 
-public sealed record AgentHeartbeatRequest(
-    string? AgentVersion,
-    string? Os,
-    string? Arch,
-    JsonElement? Capabilities,
-    JsonElement? ManagedPlugins,
-    JsonElement? StreamProxy,
-    string? ConfigHash,
-    string? LastError);
-
-public sealed record AgentHeartbeatResponse(
-    DateTimeOffset ServerTime,
-    int PendingCommands,
-    int? DesiredStreamRevision);
-
-public sealed record AgentClaimRequest(int WaitSeconds);
-
 public sealed record AgentCommandEnvelope(
     Guid Id,
     string Kind,
@@ -53,8 +36,6 @@ public sealed record AgentCommandResultRequest(
     JsonElement? Result,
     string? Error,
     string? ErrorCode = null);
-
-public sealed record AgentRenewRequest(string CsrPem);
 
 public sealed record AgentCertificateResponse(string CertificatePem, DateTimeOffset ExpiresAt);
 

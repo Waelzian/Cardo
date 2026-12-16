@@ -25,7 +25,8 @@ export function ServerFilesTab({ server }: { server: Server }) {
   const { notify } = useToast();
   const queryClient = useQueryClient();
   const canFiles = hasPermission(user, "servers.files");
-  const canWrite = canFiles && !server.readOnly && server.filesEnabled;
+  const filesCapable = supportsCapability(server, "files");
+  const canWrite = canFiles && filesCapable && !server.readOnly && server.filesEnabled;
 
   const roots = server.agent?.filesRoots ?? [];
   const [path, setPath] = useState(() => roots[0] ?? defaultBrowsePath());
@@ -51,7 +52,7 @@ export function ServerFilesTab({ server }: { server: Server }) {
   const files = useQuery({
     queryKey: ["server-files", server.id, path],
     queryFn: () => serversApi.files.list(server.id, path),
-    enabled: canFiles,
+    enabled: canFiles && filesCapable && server.filesEnabled,
   });
 
   const invalidate = () => {

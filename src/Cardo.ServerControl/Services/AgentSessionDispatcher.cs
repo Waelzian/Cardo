@@ -1,16 +1,21 @@
 using Cardo.Agent.V1;
-using Cardo.Data;
 using Cardo.ServerControl.Contracts;
 using Cardo.Shared.Abstractions;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using System.Text.Json;
 
 namespace Cardo.ServerControl.Services;
 
 /// <summary>把代理流中的消息路由到挂起请求、流式订阅与业务服务。</summary>
 public sealed partial class AgentSessionDispatcher(
     IServiceScopeFactory scopeFactory,
+    ServerAgentSessionHub hub,
+    ServerAgentPresenceBuffer presence,
+    ServerAgentCapabilityBuffer capabilities,
+    IOptions<ServerOptions> serverOptions,
+    IOptionsMonitor<ServerTelemetryOptions> telemetryOptions,
     IClock clock,
     ILogger<AgentSessionDispatcher> logger)
 {
@@ -23,6 +28,14 @@ public sealed partial class AgentSessionDispatcher(
         {
             case AgentMessage.PayloadOneofCase.Hello:
                 await OnHelloAsync(connection, message.Hello, cancellationToken);
+                break;
+
+            case AgentMessage.PayloadOneofCase.SessionHeartbeat:
+                await OnSessionHeartbeatAsync(connection, message.SessionHeartbeat, cancellationToken);
+                break;
+
+            case AgentMessage.PayloadOneofCase.CapabilityReport:
+                OnCapabilityReport(connection.ServerId, message.CapabilityReport);
                 break;
 
             case AgentMessage.PayloadOneofCase.Inventory:
@@ -130,11 +143,7 @@ public sealed partial class AgentSessionDispatcher(
                 break;
 
             case AgentMessage.PayloadOneofCase.ConfigApplied:
-                if (message.ConfigApplied.ConfigVersion >= connection.ConfigVersion)
-                {
-                    connection.ConfigVersion = message.ConfigApplied.ConfigVersion;
-                }
-
+                connection.MarkAppliedConfig(message.ConfigApplied.ConfigVersion);
                 break;
 
             case AgentMessage.PayloadOneofCase.AgentError:
@@ -160,110 +169,4 @@ public sealed partial class AgentSessionDispatcher(
                 break;
         }
     }
-
-    private async Task OnHelloAsync(
-        AgentConnection connection,
-        SessionHello hello,
-        CancellationToken cancellationToken)
-    {
-        if (hello.ProtocolVersion < 2)
-        {
-            await connection.SendAsync(new ServerMessage
-            {
-                SessionTerminate = new SessionTerminate { Reason = "unsupported_version" },
-            }, cancellationToken);
-            connection.RequestAbort?.Invoke();
-            return;
-        }
-
-        if (hello.Roles.Count > 0
-            && !hello.Roles.Contains("server", StringComparer.OrdinalIgnoreCase))
-        {
-            await connection.SendAsync(new ServerMessage
-            {
-                SessionTerminate = new SessionTerminate { Reason = "role_mismatch" },
-            }, cancellationToken);
-            connection.RequestAbort?.Invoke();
-            return;
-        }
-
-        connection.Peer = new ServerAgentPeer(
-            hello.AgentVersion,
-            hello.Os,
-            hello.Arch,
-            hello.Capabilities.ToList());
-
-        var readOnly = true;
-        var filesEnabled = false;
-        var terminalEnabled = false;
-        var configVersion = 1UL;
-
-        try
-        {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<CardoDbContext>();
-            var server = await db.Servers
-                .AsNoTracking()
-                .FirstOrDefaultAsync(x => x.Id == connection.ServerId && x.DeletedAt == null, cancellationToken);
-
-            if (server is not null)
-            {
-                readOnly = server.ReadOnly || server.Status != Data.Entities.ServerStatuses.Active;
-                filesEnabled = server.FilesEnabled;
-                terminalEnabled = server.TerminalEnabled;
-                configVersion = Math.Max(1, (ulong)server.UpdatedAt.ToUnixTimeMilliseconds());
-            }
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "读取服务器 {ServerId} 会话配置失败，按只读下发。", connection.ServerId);
-        }
-
-        connection.ConfigVersion = configVersion;
-
-        string updatePublicKey;
-        await using (var keyScope = scopeFactory.CreateAsyncScope())
-        {
-            var keys = keyScope.ServiceProvider.GetRequiredService<AgentUpdateKeyService>();
-            updatePublicKey = (await keys.GetAsync(cancellationToken)).PublicKeyBase64;
-        }
-
-        await connection.SendAsync(new ServerMessage
-        {
-            Ack = new SessionAck
-            {
-                ServerTimeUnix = clock.UtcNow.ToUnixTimeSeconds(),
-                ReadOnly = readOnly,
-                FilesEnabled = filesEnabled,
-                TerminalEnabled = terminalEnabled,
-                ConfigVersion = configVersion,
-                UpdatePublicKey = updatePublicKey,
-                ProtocolVersion = 3,
-            },
-        }, cancellationToken);
-
-        await using (var updateScope = scopeFactory.CreateAsyncScope())
-        {
-            var updates = updateScope.ServiceProvider.GetRequiredService<AgentUpdateService>();
-            await updates.HandleHelloAsync(connection.ServerId, hello.AgentVersion, cancellationToken);
-        }
-
-        await using var commandScope = scopeFactory.CreateAsyncScope();
-        var commands = commandScope.ServiceProvider.GetRequiredService<ServerCommandService>();
-        await commands.DispatchQueuedAsync(connection.ServerId, cancellationToken);
-
-        // 应用部署与命令一样在 Hello 后补发；Apps 未装配时桥接器不存在。
-        if (commandScope.ServiceProvider.GetService<IAppDeploymentBridge>() is { } bridge)
-        {
-            try
-            {
-                await bridge.ResumeAsync(connection.ServerId, cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "恢复服务器 {ServerId} 的待执行应用部署失败。", connection.ServerId);
-            }
-        }
-    }
-
 }

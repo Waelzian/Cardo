@@ -16,6 +16,7 @@ namespace Cardo.Platform.Security;
 public sealed class AgentCaService(
     CardoDbContext db,
     IDataProtectionProvider dataProtection,
+    AgentCaPemCache caCache,
     IClock clock)
 {
     public const string ProtectorPurpose = "cardo.gateway.agent-ca.v1";
@@ -35,6 +36,7 @@ public sealed class AgentCaService(
 
         if (ca is not null)
         {
+            caCache.Set(ca.CertificatePem);
             return ca;
         }
 
@@ -48,6 +50,7 @@ public sealed class AgentCaService(
 
             if (ca is not null)
             {
+                caCache.Set(ca.CertificatePem);
                 return ca;
             }
 
@@ -82,6 +85,7 @@ public sealed class AgentCaService(
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
+                caCache.Set(ca.CertificatePem);
                 return ca;
             }
             catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, out _))
@@ -89,9 +93,11 @@ public sealed class AgentCaService(
                 // 另一个实例已抢先创建：丢弃本地实体并重读。
                 db.Entry(ca).State = EntityState.Detached;
 
-                return await db.GatewayAgentCas
+                var existing = await db.GatewayAgentCas
                     .AsNoTracking()
                     .FirstAsync(x => x.Id == GatewayAgentCa.SingletonId, cancellationToken);
+                caCache.Set(existing.CertificatePem);
+                return existing;
             }
         }
         finally
@@ -178,16 +184,23 @@ public sealed class AgentCaService(
             return false;
         }
 
-        var ca = await db.GatewayAgentCas
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == GatewayAgentCa.SingletonId, cancellationToken);
-
-        if (ca is null)
+        string? caPem;
+        if (!caCache.TryGet(out caPem))
         {
-            return false;
+            var ca = await db.GatewayAgentCas
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == GatewayAgentCa.SingletonId, cancellationToken);
+
+            if (ca is null)
+            {
+                return false;
+            }
+
+            caPem = ca.CertificatePem;
+            caCache.Set(caPem);
         }
 
-        using var caCertificate = X509Certificate2.CreateFromPem(ca.CertificatePem);
+        using var caCertificate = X509Certificate2.CreateFromPem(caPem);
         using var chain = new X509Chain();
         chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
         chain.ChainPolicy.CustomTrustStore.Add(caCertificate);
@@ -198,7 +211,13 @@ public sealed class AgentCaService(
 
     public async Task<string> GetCaPemAsync(CancellationToken cancellationToken)
     {
+        if (caCache.TryGet(out var cached))
+        {
+            return cached;
+        }
+
         var ca = await EnsureCaAsync(cancellationToken);
+        caCache.Set(ca.CertificatePem);
         return ca.CertificatePem;
     }
 

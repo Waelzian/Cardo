@@ -1,5 +1,6 @@
 using Cardo.Data;
 using Cardo.Data.Entities;
+using Cardo.Platform.Health;
 using Cardo.ServerControl.Contracts;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
@@ -17,10 +18,12 @@ namespace Cardo.ServerControl.Services;
 public sealed class ServerOpsReconciliationService(
     IServiceScopeFactory scopeFactory,
     IOptions<ServerRecordingOptions> options,
+    BackgroundServiceHealthRegistry backgroundHealth,
     IClock clock,
     ILogger<ServerOpsReconciliationService> logger) : BackgroundService
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan HealthValidity = TimeSpan.FromMinutes(3);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -102,6 +105,8 @@ public sealed class ServerOpsReconciliationService(
                     transfers,
                     terminals);
             }
+
+            backgroundHealth.Report("server-ops-reconcile", true, null, HealthValidity);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -109,6 +114,7 @@ public sealed class ServerOpsReconciliationService(
         }
         catch (Exception ex)
         {
+            backgroundHealth.Report("server-ops-reconcile", false, ex.Message, HealthValidity);
             logger.LogError(ex, "状态对账任务执行失败。");
         }
     }

@@ -14,8 +14,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"cardo-agent/internal/api"
-	"cardo-agent/internal/config"
 	agentv1 "cardo-agent/internal/proto/agentv1"
 
 	"google.golang.org/grpc"
@@ -126,37 +124,27 @@ func (r *Runner) maybeRenew(ctx context.Context) (bool, error) {
 }
 
 func (r *Runner) renewCertificate(ctx context.Context, csrPem string) (string, error) {
-	if r.cfg.Protocol == config.ProtocolGRPC {
-		creds, err := gatewayCredentials(r.cfg)
-		if err != nil {
-			return "", err
-		}
-		target, err := gatewayTarget(r.cfg.PanelURL)
-		if err != nil {
-			return "", err
-		}
-		conn, err := grpc.NewClient(target, grpc.WithTransportCredentials(creds))
-		if err != nil {
-			return "", err
-		}
-		defer conn.Close()
-
-		client := agentv1.NewAgentControlClient(conn)
-		response, err := client.RenewCertificate(ctx, &agentv1.RenewCertificateRequest{
-			AgentId: r.cfg.AgentID,
-			CsrPem:  csrPem,
-		})
-		if err != nil {
-			return "", classifySessionError(err)
-		}
-		return response.CertificatePem, nil
-	}
-
-	var response api.RenewResponse
-	if err := r.client.PostJSON(ctx, "/agent/v1/renew", api.RenewRequest{
-		CsrPem: csrPem,
-	}, &response); err != nil {
+	creds, err := gatewayCredentials(r.cfg)
+	if err != nil {
 		return "", err
+	}
+	target, err := gatewayTarget(r.cfg.PanelURL)
+	if err != nil {
+		return "", err
+	}
+	conn, err := grpc.NewClient(target, grpc.WithTransportCredentials(creds))
+	if err != nil {
+		return "", err
+	}
+	defer conn.Close()
+
+	client := agentv1.NewAgentControlClient(conn)
+	response, err := client.RenewCertificate(ctx, &agentv1.RenewCertificateRequest{
+		AgentId: r.cfg.AgentID,
+		CsrPem:  csrPem,
+	})
+	if err != nil {
+		return "", classifySessionError(err)
 	}
 	return response.CertificatePem, nil
 }

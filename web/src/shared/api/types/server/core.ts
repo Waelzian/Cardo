@@ -1,5 +1,21 @@
 export type ServerStatus = "active" | "disabled";
 
+export interface ServerCapabilityEntry {
+  name: string;
+  version: number;
+  available: boolean;
+  reasonCode: string;
+  reasonDetail: string;
+  factsJson: string | null;
+}
+
+export interface ServerCapabilityManifest {
+  schemaVersion: number;
+  revision: number;
+  observedAt: string;
+  capabilities: ServerCapabilityEntry[];
+}
+
 export interface ServerAgentStatus {
   status: string;
   agentVersion: string | null;
@@ -19,6 +35,7 @@ export interface ServerAgentStatus {
   dockerVersion: string | null;
   dockerApiVersion: string | null;
   dockerOs: string | null;
+  capabilityManifest?: ServerCapabilityManifest | null;
 }
 
 export interface Server {

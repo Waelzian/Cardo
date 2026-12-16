@@ -2,6 +2,7 @@ using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Observability.Infrastructure;
 using Cardo.Platform;
+using Cardo.Platform.Health;
 using Cardo.Platform.Observability;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
@@ -20,10 +21,13 @@ public sealed class PlatformAlertEvaluator(
     IServiceScopeFactory scopeFactory,
     PlatformAlertCandidateCollector candidates,
     CardoMetrics metrics,
+    BackgroundServiceHealthRegistry backgroundHealth,
     IOptions<PlatformAlertOptions> options,
     ILogger<PlatformAlertEvaluator> logger) : BackgroundService
 {
     private readonly PlatformAlertOptions _options = options.Value;
+    private TimeSpan HealthValidity =>
+        TimeSpan.FromSeconds(Math.Max(30, _options.EvaluateSeconds * 3));
 
     public async Task EvaluateOnceAsync(CancellationToken cancellationToken)
     {
@@ -124,6 +128,9 @@ public sealed class PlatformAlertEvaluator(
             await db.SaveChangesAsync(cancellationToken);
         }
 
+        // 先释放评估锁与事务，再执行审计写入和 SMTP/Webhook 通知，避免网络耗时占用数据库事务。
+        await evaluationLock.CommitAsync(cancellationToken);
+
         foreach (var alert in newAlerts)
         {
             await audit.WriteAsync(
@@ -162,8 +169,6 @@ public sealed class PlatformAlertEvaluator(
         }
 
         await RefreshGaugesAsync(db, cancellationToken);
-
-        await evaluationLock.CommitAsync(cancellationToken);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -174,12 +179,14 @@ public sealed class PlatformAlertEvaluator(
         }
 
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(Math.Max(10, _options.EvaluateSeconds)));
+        backgroundHealth.Report("platform-alerts", true, null, HealthValidity);
 
         do
         {
             try
             {
                 await EvaluateOnceAsync(stoppingToken);
+                backgroundHealth.Report("platform-alerts", true, null, HealthValidity);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -187,6 +194,7 @@ public sealed class PlatformAlertEvaluator(
             }
             catch (Exception ex)
             {
+                backgroundHealth.Report("platform-alerts", false, ex.Message, HealthValidity);
                 logger.LogError(ex, "平台告警评估失败。");
             }
         }

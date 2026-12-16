@@ -1,3 +1,4 @@
+using Cardo.Platform.Health;
 using Cardo.ServerControl.Contracts;
 using Cardo.Shared.Abstractions;
 using Dapper;
@@ -18,6 +19,7 @@ public sealed class ServerMetricRollupService(
     IOptions<ServerRetentionOptions> retention,
     IOptionsMonitor<ServerTelemetryOptions> telemetry,
     IClock clock,
+    BackgroundServiceHealthRegistry backgroundHealth,
     ILogger<ServerMetricRollupService> logger) : BackgroundService
 {
     /// <summary>没有任何 rollup 时的默认回看窗口。</summary>
@@ -91,12 +93,14 @@ public sealed class ServerMetricRollupService(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
+        var validity = TimeSpan.FromMinutes(3);
 
         do
         {
             try
             {
                 await RollupAsync(stoppingToken);
+                backgroundHealth.Report("telemetry-rollup", true, null, validity);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -104,6 +108,7 @@ public sealed class ServerMetricRollupService(
             }
             catch (Exception ex)
             {
+                backgroundHealth.Report("telemetry-rollup", false, ex.Message, validity);
                 logger.LogError(ex, "遥测 rollup 失败。");
             }
         }

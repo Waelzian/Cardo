@@ -1,5 +1,6 @@
 using Cardo.Data;
 using Cardo.Data.Entities;
+using Cardo.Platform.Health;
 using Cardo.ServerControl.Contracts;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
@@ -19,12 +20,14 @@ public sealed class ServerRetentionService(
     TerminalRecordingService recordings,
     IOptions<ServerRetentionOptions> options,
     IOptionsMonitor<ServerTelemetryOptions> telemetry,
+    BackgroundServiceHealthRegistry backgroundHealth,
     IClock clock,
     ILogger<ServerRetentionService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var interval = TimeSpan.FromMinutes(Math.Clamp(options.Value.IntervalMinutes, 5, 1440));
+        var validity = interval + TimeSpan.FromMinutes(5);
         using var timer = new PeriodicTimer(interval);
 
         do
@@ -32,6 +35,7 @@ public sealed class ServerRetentionService(
             try
             {
                 await CleanupAsync(stoppingToken);
+                backgroundHealth.Report("server-retention", true, null, validity);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -39,6 +43,7 @@ public sealed class ServerRetentionService(
             }
             catch (Exception ex)
             {
+                backgroundHealth.Report("server-retention", false, ex.Message, validity);
                 logger.LogError(ex, "保留清理任务执行失败。");
             }
         }

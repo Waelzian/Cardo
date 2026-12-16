@@ -6,8 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
-	"strings"
 )
 
 type Executor struct {
@@ -27,9 +25,6 @@ type Executor struct {
 const (
 	RoleGateway = "gateway"
 	RoleServer  = "server"
-
-	ProtocolGRPC = "grpc"
-	ProtocolHTTP = "http"
 )
 
 type Config struct {
@@ -45,10 +40,6 @@ type Config struct {
 	CAPath           string `json:"caPath,omitempty"`
 	ServerCertSHA256 string `json:"serverCertSha256"`
 	HeartbeatSeconds int    `json:"heartbeatSeconds"`
-	// 网关代理协议：grpc（默认，protocolVersion=3）或 http（旧 v1 回退）。
-	Protocol string `json:"protocol,omitempty"`
-	// 服务器角色的遥测上报周期；环境变量 CARDO_REPORT_INTERVAL 优先。
-	ReportIntervalSeconds int `json:"reportIntervalSeconds,omitempty"`
 	// 服务器角色的文件根目录白名单；为空时拒绝一切文件访问。
 	FilesRoots []string `json:"filesRoots,omitempty"`
 	// 服务器角色的 Docker Engine API 地址；为空时使用 DOCKER_HOST 或平台默认 socket。
@@ -60,16 +51,6 @@ type Config struct {
 
 func (c *Config) IsServer() bool {
 	return c.Role == RoleServer
-}
-
-func clampInt(value, low, high int) int {
-	if value < low {
-		return low
-	}
-	if value > high {
-		return high
-	}
-	return value
 }
 
 func DefaultDir() (string, error) {
@@ -105,25 +86,6 @@ func Load(path string) (*Config, error) {
 	if cfg.HeartbeatSeconds <= 0 {
 		cfg.HeartbeatSeconds = 15
 	}
-	if cfg.Protocol == "" {
-		cfg.Protocol = ProtocolGRPC
-	}
-	if raw := os.Getenv("CARDO_AGENT_PROTOCOL"); raw != "" {
-		cfg.Protocol = raw
-	}
-	cfg.Protocol = strings.ToLower(strings.TrimSpace(cfg.Protocol))
-	if cfg.Protocol != ProtocolGRPC && cfg.Protocol != ProtocolHTTP {
-		cfg.Protocol = ProtocolGRPC
-	}
-	if cfg.ReportIntervalSeconds <= 0 {
-		cfg.ReportIntervalSeconds = 10
-	}
-
-	if raw := os.Getenv("CARDO_REPORT_INTERVAL"); raw != "" {
-		if seconds, err := strconv.Atoi(raw); err == nil {
-			cfg.ReportIntervalSeconds = seconds
-		}
-	}
 
 	if raw := os.Getenv("CARDO_FILES_ROOTS"); raw != "" {
 		cfg.FilesRoots = filepath.SplitList(raw)
@@ -148,8 +110,6 @@ func Load(path string) (*Config, error) {
 			cfg.AppDataRoot = "/var/lib/cardo/apps"
 		}
 	}
-
-	cfg.ReportIntervalSeconds = clampInt(cfg.ReportIntervalSeconds, 5, 60)
 
 	if cfg.IsServer() {
 		return &cfg, nil

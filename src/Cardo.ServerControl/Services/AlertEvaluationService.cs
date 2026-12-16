@@ -2,6 +2,7 @@ using System.Text.Json;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Platform;
+using Cardo.Platform.Health;
 using Cardo.ServerControl.Infrastructure;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
@@ -18,20 +19,24 @@ namespace Cardo.ServerControl.Services;
 public sealed partial class AlertEvaluationService(
     IServiceScopeFactory scopeFactory,
     AlertNotificationQueue notifications,
+    BackgroundServiceHealthRegistry backgroundHealth,
     ILogger<AlertEvaluationService> logger) : BackgroundService
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan HealthValidity = TimeSpan.FromMinutes(3);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(Interval);
+        backgroundHealth.Report("metric-alerts", true, null, HealthValidity);
 
         do
         {
             try
             {
                 await EvaluateAsync(stoppingToken);
+                backgroundHealth.Report("metric-alerts", true, null, HealthValidity);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -39,6 +44,7 @@ public sealed partial class AlertEvaluationService(
             }
             catch (Exception ex)
             {
+                backgroundHealth.Report("metric-alerts", false, ex.Message, HealthValidity);
                 logger.LogError(ex, "告警评估失败。");
             }
         }

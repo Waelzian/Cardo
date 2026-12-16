@@ -3,19 +3,13 @@ package serveragent
 import (
 	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"log"
 	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -39,7 +33,9 @@ const (
 type Runner struct {
 	cfg        *config.Config
 	dataDir    string
+	instanceID string
 	terminated atomic.Bool
+	renewed    chan struct{}
 
 	telemetry          sampleBuffer
 	telemetryMu        sync.Mutex
@@ -52,7 +48,12 @@ type Runner struct {
 }
 
 func New(cfg *config.Config, dataDir string) *Runner {
-	return &Runner{cfg: cfg, dataDir: dataDir}
+	return &Runner{
+		cfg:        cfg,
+		dataDir:    dataDir,
+		instanceID: newAgentInstanceID(),
+		renewed:    make(chan struct{}),
+	}
 }
 
 // Run 保持 gRPC 长连接，断线按 1s→30s 指数退避重连。
@@ -60,6 +61,7 @@ func (r *Runner) Run(ctx context.Context) error {
 	sweepUploadJournal(r.dataDir)
 	cleanupUpdateArtifacts()
 
+	go r.renewalLoop(ctx)
 	backoff := minBackoff
 
 	for {
@@ -114,17 +116,27 @@ func (r *Runner) session(ctx context.Context) error {
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	runtimeState := newTelemetryRuntime()
 	results := make(chan error, 2)
-	go func() { results <- r.telemetryLoop(runCtx, client) }()
-	go func() { results <- r.controlLoop(runCtx, client) }()
+	go func() { results <- r.telemetryLoop(runCtx, client, runtimeState) }()
+	go func() { results <- r.controlLoop(runCtx, client, runtimeState) }()
 
-	err = <-results
+	var resultErr error
+	select {
+	case resultErr = <-results:
+	case <-r.renewed:
+		// 证书已轮换，使用新证书重新握手。
+		resultErr = nil
+	case <-runCtx.Done():
+		resultErr = runCtx.Err()
+	}
+
 	cancel()
 
 	if r.terminated.Load() {
 		return errTerminated
 	}
-	return err
+	return resultErr
 }
 
 func (r *Runner) credentials() (credentials.TransportCredentials, error) {
@@ -165,70 +177,4 @@ func (r *Runner) credentials() (credentials.TransportCredentials, error) {
 	}
 
 	return credentials.NewTLS(tlsConfig), nil
-}
-
-func (r *Runner) maybeRenew(
-	ctx context.Context,
-	client agentv1.AgentControlClient) (bool, error) {
-	payload, err := os.ReadFile(r.cfg.CertPath)
-	if err != nil {
-		return false, err
-	}
-
-	block, _ := pem.Decode(payload)
-	if block == nil {
-		return false, fmt.Errorf("证书 PEM 无效")
-	}
-
-	certificate, err := x509.ParseCertificate(block.Bytes)
-	if err != nil {
-		return false, err
-	}
-
-	if time.Until(certificate.NotAfter) > renewThreshold {
-		return false, nil
-	}
-
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return false, err
-	}
-
-	request := &x509.CertificateRequest{Subject: pkix.Name{CommonName: r.cfg.ServerID}}
-	der, err := x509.CreateCertificateRequest(rand.Reader, request, key)
-	if err != nil {
-		return false, err
-	}
-	csrPem := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})
-	keyDer, err := x509.MarshalPKCS8PrivateKey(key)
-	if err != nil {
-		return false, err
-	}
-	keyPem := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDer})
-
-	rpcCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-
-	response, err := client.RenewCertificate(rpcCtx, &agentv1.RenewCertificateRequest{
-		ServerId: r.cfg.ServerID,
-		CsrPem:   string(csrPem),
-	})
-	if err != nil {
-		return false, err
-	}
-
-	if err := writeFileAtomic(r.cfg.KeyPath, keyPem); err != nil {
-		return false, err
-	}
-	if err := writeFileAtomic(r.cfg.CertPath, []byte(response.CertificatePem)); err != nil {
-		return false, err
-	}
-	if response.CaPem != "" && r.cfg.CAPath != "" {
-		if err := writeFileAtomic(r.cfg.CAPath, []byte(response.CaPem)); err != nil {
-			return false, err
-		}
-	}
-
-	log.Printf("证书续期完成，将于 %s 过期", time.Unix(response.ExpiresAtUnix, 0).Format(time.RFC3339))
-	return true, nil
 }

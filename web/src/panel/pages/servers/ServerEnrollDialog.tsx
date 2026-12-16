@@ -14,21 +14,36 @@ function shellQuote(value: string): string {
   return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
-function enrollCommand(server: Server, token: ServerEnrollmentToken): string {
+function powerShellQuote(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`;
+}
+
+function enrollArguments(server: Server, token: ServerEnrollmentToken, quote: (value: string) => string): string[] {
   const name = server.hostname || server.name;
-  const parts = [
-    `CARDO_ENROLL_TOKEN=${shellQuote(token.token)}`,
+  const args = [
     "cardo-agent enroll",
     "--role server",
-    `--panel ${shellQuote(token.panelUrl)}`,
-    `--name ${shellQuote(name)}`,
+    `--panel ${quote(token.panelUrl)}`,
+    `--name ${quote(name)}`,
   ];
-
   if (token.serverCertificateSha256) {
-    parts.push(`--server-cert-sha256 ${shellQuote(token.serverCertificateSha256)}`);
+    args.push(`--server-cert-sha256 ${quote(token.serverCertificateSha256)}`);
   }
+  return args;
+}
 
-  return parts.join(" ");
+function enrollCommand(server: Server, token: ServerEnrollmentToken): string {
+  return [
+    `CARDO_ENROLL_TOKEN=${shellQuote(token.token)}`,
+    ...enrollArguments(server, token, shellQuote),
+  ].join(" ");
+}
+
+function enrollCommandPowerShell(server: Server, token: ServerEnrollmentToken): string {
+  return [
+    `$env:CARDO_ENROLL_TOKEN=${powerShellQuote(token.token)};`,
+    ...enrollArguments(server, token, powerShellQuote),
+  ].join(" ");
 }
 
 export function ServerEnrollDialog({ server, onClose }: {
@@ -90,10 +105,18 @@ export function ServerEnrollDialog({ server, onClose }: {
 
           <div className="f-field">
             <div className="f-field__label-row">
-              <span className="f-field__label">{t("servers.enroll.command")}</span>
+              <span className="f-field__label">{t("servers.enroll.command")} · Bash</span>
               <CopyButton value={enrollCommand(server, token)} />
             </div>
             <pre className="servers-log-pre">{enrollCommand(server, token)}</pre>
+          </div>
+
+          <div className="f-field">
+            <div className="f-field__label-row">
+              <span className="f-field__label">{t("servers.enroll.command")} · PowerShell</span>
+              <CopyButton value={enrollCommandPowerShell(server, token)} />
+            </div>
+            <pre className="servers-log-pre">{enrollCommandPowerShell(server, token)}</pre>
             <p className="f-field__hint">{t("servers.enroll.hint")}</p>
           </div>
         </div>

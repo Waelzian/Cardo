@@ -25,7 +25,6 @@ type doctorReport struct {
 	CertExpiresAt string                 `json:"certExpiresAt,omitempty"`
 	PanelURL      string                 `json:"panelUrl,omitempty"`
 	PanelStatus   string                 `json:"panelStatus,omitempty"`
-	Protocol      string                 `json:"protocol,omitempty"`
 	Manifest      *agentruntime.Manifest `json:"manifest,omitempty"`
 	Error         string                 `json:"error,omitempty"`
 }
@@ -53,7 +52,7 @@ func doctor(args []string) error {
 		path = config.Path(dir)
 	}
 
-	report := doctorReport{ConfigPath: path, DataDir: dir, Protocol: config.ProtocolGRPC}
+	report := doctorReport{ConfigPath: path, DataDir: dir}
 	options := containercli.Options{
 		Kind:         *runtimeKind,
 		Binary:       *binary,
@@ -73,7 +72,6 @@ func doctor(args []string) error {
 
 	if cfg, loadErr := config.Load(path); loadErr == nil {
 		options = executorOptions(cfg, dir)
-		report.Protocol = cfg.Protocol
 		if strings.TrimSpace(*runtimeKind) != "" {
 			options.Kind = *runtimeKind
 		}

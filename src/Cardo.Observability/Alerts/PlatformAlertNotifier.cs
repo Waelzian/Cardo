@@ -5,6 +5,7 @@ using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Platform;
 using Cardo.Platform.Email;
+using Cardo.Platform.Http;
 using Cardo.Observability.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -74,12 +75,18 @@ public sealed class PlatformAlertNotifier(
 
             try
             {
+                if (!Uri.TryCreate(platform.WebhookUrl, UriKind.Absolute, out var webhookUri))
+                {
+                    throw new InvalidOperationException("Webhook 地址不合法。");
+                }
+
+                await SafeOutboundHttp.EnsureAllowedAsync(webhookUri, cancellationToken);
                 var client = httpClientFactory.CreateClient("observability-alert-webhook");
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeout.CancelAfter(TimeSpan.FromMilliseconds(_options.WebhookTimeoutMs));
 
                 using var response = await client.PostAsJsonAsync(
-                    platform.WebhookUrl,
+                    webhookUri,
                     new
                     {
                         evt = resolved ? "alert.resolved" : "alert.fired",

@@ -43,6 +43,14 @@ func SetAllowedRoots(roots []string) error {
 	return nil
 }
 
+func hasAllowedRoots() bool {
+	return len(allowedRoots) > 0
+}
+
+func allowedRootCount() int {
+	return len(allowedRoots)
+}
+
 // rootHandle 把一次文件访问固定到某个允许根目录上。
 // 后续所有操作都通过 os.Root 完成，由操作系统保证路径不会在检查后被符号链接换出根目录。
 type rootHandle struct {

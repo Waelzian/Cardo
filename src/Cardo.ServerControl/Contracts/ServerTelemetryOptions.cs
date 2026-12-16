@@ -37,6 +37,29 @@ public sealed class ServerTelemetryOptions
 
     public ServerTelemetryStorageOptions Storage { get; set; } = new();
 
+    /// <summary>默认采集/上报周期（毫秒）：所有节点低频采集，详情页查看时再下发查看租约。</summary>
+    public int DefaultSampleIntervalMs { get; set; } = 15_000;
+
+    public int DefaultReportIntervalMs { get; set; } = 15_000;
+
+    /// <summary>查看租约下的高分辨率采集/上报周期。</summary>
+    public int WatchSampleIntervalMs { get; set; } = 1_000;
+
+    public int WatchReportIntervalMs { get; set; } = 2_000;
+
+    /// <summary>查看租约有效期（秒）；前端轮询实时接口续约。</summary>
+    public int WatchLeaseSeconds { get; set; } = 45;
+
+    /// <summary>单批允许的最大样本数与硬上限；超过硬上限直接拒绝。</summary>
+    public int MaxBatchSamples { get; set; } = 120;
+
+    public int HardMaxBatchSamples { get; set; } = 240;
+
+    /// <summary>样本时间戳允许的未来偏差与过去跨度（秒）。</summary>
+    public int MaxFutureSkewSeconds { get; set; } = 120;
+
+    public int MaxPastSampleSeconds { get; set; } = 900;
+
     public string StoreMode => ServerTelemetryStoreModes.Normalize(Store);
 
     public bool WritesPostgresSamples => StoreMode is ServerTelemetryStoreModes.Postgres or ServerTelemetryStoreModes.Dual;
