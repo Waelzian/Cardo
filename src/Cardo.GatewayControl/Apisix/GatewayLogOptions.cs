@@ -1,8 +1,8 @@
 namespace Cardo.GatewayControl.Apisix;
 
 /// <summary>
-/// 网关日志管道编译参数：APISIX log 阶段采样后批量写入 ClickHouse。
-/// sink 口令只以占位符进入快照，真实值进入 snapshot_secrets。
+/// 网关日志管道编译参数：APISIX log 阶段采样后批量写入 Cardo Observer（VictoriaLogs）。
+/// sink 令牌只以占位符进入快照，真实值进入 snapshot_secrets。
 /// </summary>
 public sealed class GatewayLogOptions
 {
@@ -10,22 +10,17 @@ public sealed class GatewayLogOptions
 
     public bool Enabled { get; set; } = true;
 
-    /// <summary>APISIX 容器内可达的 ClickHouse HTTP 地址。</summary>
-    public string SinkUrl { get; set; } = "http://clickhouse:8123";
+    /// <summary>APISIX 容器内可达的 observe-gateway HTTP 地址。</summary>
+    public string SinkUrl { get; set; } = "http://observe-gateway:4318";
 
-    public string Database { get; set; } = "cardo";
+    /// <summary>observe-gateway 写入令牌（OBSERVE_INGEST_TOKEN）。</summary>
+    public string Token { get; set; } = string.Empty;
 
-    public string Table { get; set; } = "gateway_logs";
-
-    /// <summary>实时流表：大屏使用的 24h 表；与审计表分开，允许记录客户端 IP。</summary>
+    /// <summary>实时流表：大屏使用；与审计日志分开，允许记录客户端 IP。</summary>
     public GatewayStreamLogOptions Stream { get; set; } = new();
 
     /// <summary>系统注入的 real-ip 配置；保证日志与流表拿到代理链中的客户端地址。</summary>
     public GatewayRealIpOptions RealIp { get; set; } = new();
-
-    public string Username { get; set; } = "cardo";
-
-    public string Password { get; set; } = string.Empty;
 
     /// <summary>放行请求的采样率。</summary>
     public double SampleAllow { get; set; } = 0.01;

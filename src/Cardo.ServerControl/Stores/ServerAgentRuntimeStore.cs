@@ -44,7 +44,7 @@ public sealed record ServerMetricReport(
     long UptimeSeconds,
     int ProcessCount)
 {
-    /// <summary>网络累计计数器总和；ClickHouse 原始表使用扁平列，PostgreSQL 仍存 JSON。</summary>
+    /// <summary>网络累计计数器总和；由 networks JSON 汇总得到。</summary>
     public long NetRxBytesTotal { get; init; }
 
     public long NetTxBytesTotal { get; init; }
@@ -141,7 +141,7 @@ public sealed partial class ServerAgentRuntimeStore(
         "SELECT " + SampleColumns +
         "\nFROM server.server_metric_samples" +
         "\nWHERE server_id = @serverId AND sampled_at >= @from AND sampled_at <= @to" +
-        "\nORDER BY sampled_at ASC" +
+        "\nORDER BY sampled_at DESC" +
         "\nLIMIT @limit";
 
     private const string SelectRollupSamplesSql = """
@@ -156,7 +156,7 @@ public sealed partial class ServerAgentRuntimeStore(
             uptime_seconds, process_count
         FROM server.server_metric_rollups
         WHERE server_id = @serverId AND bucket_at >= @from AND bucket_at <= @to
-        ORDER BY bucket_at ASC
+        ORDER BY bucket_at DESC
         LIMIT @limit
         """;
 
@@ -250,7 +250,8 @@ public sealed partial class ServerAgentRuntimeStore(
             new { serverId, from, to, limit = rollup ? 2000 : 4000 },
             cancellationToken: cancellationToken));
 
-        return rows.ToList();
+        // SQL 取最新 N 条（DESC），这里反转回时间升序供图表与速率推导使用。
+        return rows.Reverse().ToList();
     }
 
     public async Task<ServerMetricRow?> GetLatestSampleAsync(

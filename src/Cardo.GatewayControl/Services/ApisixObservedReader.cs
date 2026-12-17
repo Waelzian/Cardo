@@ -141,7 +141,19 @@ public sealed class ApisixObservedReader(
             deploymentId.ToString(),
             cancellationToken);
 
-        if (!read.Ok || read.Value is null)
+        if (!read.Ok)
+        {
+            if (read.StatusCode == 404)
+            {
+                return;
+            }
+
+            throw new ApisixException(
+                read.StatusCode,
+                $"读取 global_rule 失败（HTTP {read.StatusCode}）。");
+        }
+
+        if (read.Value is null)
         {
             return;
         }
@@ -187,14 +199,14 @@ public sealed class ApisixObservedReader(
             }
             catch (ApisixException ex)
             {
-                // 凭据读取失败不能静默：否则漂移会持续报告整批凭据缺失。
+                // 凭据读取失败不能静默，也不能用部分观测集覆盖已存观测。
                 logger.LogWarning(
                     ex,
                     "读取调用方 {Consumer} 的凭据失败（部署 {DeploymentId}，状态 {StatusCode}）。",
                     username,
                     deploymentId,
                     ex.StatusCode);
-                continue;
+                throw;
             }
 
             foreach (var credential in credentials)

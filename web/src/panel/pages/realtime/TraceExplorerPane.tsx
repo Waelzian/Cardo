@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { observerLiveApi, type JaegerSpan, type JaegerTrace } from "@/panel/api";
+import { errorMessage, observerLiveApi, type JaegerSpan, type JaegerTrace } from "@/panel/api";
 import { Button } from "@/shared/components/ui/Button";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 
@@ -63,10 +63,22 @@ export function TraceExplorerPane() {
         </Button>
       </div>
 
+      {servicesQuery.isError || tracesQuery.isError ? (
+        <p className="servers-note" role="alert">
+          {t("common.loadFailed")} · {errorMessage(
+            (servicesQuery.error ?? tracesQuery.error) as Error,
+          )}
+        </p>
+      ) : null}
+
       <div className="trace-list">
         {traces.length === 0 ? (
           <div className="trace-card">
-            <div className="trace-card-head">{t("liveObserve.traces.empty")}</div>
+            <div className="trace-card-head">
+              {servicesQuery.isError || tracesQuery.isError
+                ? t("common.loadFailed")
+                : t("liveObserve.traces.empty")}
+            </div>
           </div>
         ) : (
           traces.map((trace) => {

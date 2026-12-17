@@ -37,7 +37,7 @@ cardo-agent enroll \
 cardo-agent run --data-dir /var/lib/cardo-agent
 ```
 
-能力开关由控制面板下发：`read_only`、`files_enabled`、`terminal_enabled`。收到 `SessionAck` 前一律按只读处理。在线修改能力通过 `SessionConfigUpdate` 实时生效。
+能力开关由控制面板下发：`read_only`、`files_enabled`、`terminal_enabled`。收到 `SessionAck` 前一律按只读处理。在线修改能力通过 `SessionConfigUpdate` 实时生效。`read_only` 在代理侧强制执行：拒绝文件写入、容器变更、应用部署、自更新、定时任务修改、终端打开与网关配置/插件写操作并返回 `read_only`；只读查询、列表与文件读取不受影响。
 
 代理在握手与遥测中只上报实际探测到的能力（`capabilities`）：`systemd` / `cron` 依赖可用的 D-Bus 与可写 `/etc/cron.d`，`container-ops` / `app-deploy` 依赖可连接的 Docker Engine，`process-deploy` 依赖 Linux root + systemd 或 Windows 管理员权限。缺失能力不会广告，控制面据此禁用入口并显示原因码与修复建议。
 
@@ -49,7 +49,8 @@ cardo-agent run --data-dir /var/lib/cardo-agent
 
 ### 遥测与限制
 
-- 采集/上报策略由服务端 `SessionAck` 与 `TelemetryPolicy` 下发：默认 15 秒采样与上报，详情页查看时 1 秒采样租约，租约到期自动回退；磁盘与磁盘 IO 按 15s（Windows 30s）采集。断线时保留最多 300 个样本，按服务端确认序号移除，上报失败不拆 Session；在线状态由 `SessionHeartbeat` 独立维持。
+- 采集/上报策略由服务端 `SessionAck` 与 `TelemetryPolicy` 下发：默认 15 秒采样与上报，详情页查看时 1 秒采样租约，租约到期自动回退；磁盘与磁盘 IO 按 15s（Windows 30s）采集。服务端成功持久化后才确认已收样本序号，失败返回 `retry`，代理保留未确认样本并重试；超出服务端时间窗口的样本被丢弃且不再重传（服务端计入 `clock_skew`）。断线时保留最多 300 个样本，按服务端确认序号移除；在线状态由 `SessionHeartbeat` 独立维持。
+- 容器日志单次超过 1MiB 时以 `truncated` 错误帧结束，并在结果中显式标记截断，不伪装正常结束。
 - 终端并发 8、命令并发 2、命令输出 1MiB 截断、命令结果缓存 10 分钟；文件列表 10s、文件操作 300s（递归 600s）、容器日志 30s 超时。
 - 终端行列会夹取到 20–500 / 5–200；输入队列满时丢弃并回报 `TerminalInputDropped`。
 
@@ -131,7 +132,7 @@ cardo-agent enroll `
 cardo-agent run --data-dir C:\ProgramData\Cardo\Agent
 ```
 
-网关代理通过 gRPC `AgentControl.Session` 连接面板（`roles=["gateway"]`）；旧 HTTP v1 运行时端点已下线，`/agent/v1` 只保留入网与插件包下载。服务器代理同样通过 `AgentControl` 连接，协商 `protocolVersion=4`，在 `Session` 上发送 `SessionHeartbeat` 并结构化上报能力清单；遥测采集策略由 `SessionAck` 与 `TelemetryPolicy` 下发（默认 15 秒，查看租约 1 秒）。
+网关代理与服务器代理通过 gRPC `AgentControl` 连接面板（网关使用 `roles=["gateway"]`；服务器协商 `protocolVersion=4`，在 `Session` 上发送 `SessionHeartbeat` 并结构化上报能力清单）；`/agent/v1` 仅保留一次性入网与插件包下载，遥测采集策略由 `SessionAck` 与 `TelemetryPolicy` 下发（默认 15 秒，查看租约 1 秒）。
 
 网关代理只执行固定命令（`plugin.install/uninstall/rollback/verify/reload`、`stream.applyProfile/verify`、`status`），不提供任意 shell。配置修改前会备份 `config.yaml` 与受管插件文件，失败时恢复。
 
@@ -164,7 +165,7 @@ cardo-agent run --data-dir C:\ProgramData\Cardo\Agent
 - `container.docker`：同一套固定 argv，二进制换成 `docker`（`--runtime container.docker` 或自动探测）。
 - 当前不提供 `host.systemd` 与 Kubernetes 运行时；代理不会上报这些运行时，能力清单只列探测过的容器提供者。
 
-能力清单 v2 同时上报 `paths`、`writable`、`operations`、`limits.streamListenerRange` 与 `observed.portMappings`；面板按 `operations` 过滤命令，不再按平台字面量猜测。
+能力清单 v2 同时上报 `paths`、`writable`、`operations`、`limits.streamListenerRange` 与 `observed.portMappings`；面板按 `operations` 过滤命令，不再按平台字面量猜测。控制面保留最近一份有效网关能力清单，解析失败或超出大小上限的上报被拒绝并返回 `manifest_invalid`/`manifest_too_large`，能力矩阵附带 `observedAt`、`agentLastSeenAt`、`stale` 与 `manifestError`。代理的路径可写性与端口发布判断基于实际挂载和运行时信息，不做写入试探。
 
 ## 注意
 

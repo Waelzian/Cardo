@@ -19,8 +19,8 @@ type Handler struct {
 	targets []targetProbe
 }
 
-// NewHandler creates a readiness probe handler for VM, VL, VT, vmalert, and Perses.
-func NewHandler(vmURL, vlURL, vtURL, vmalertURL, persesURL string) *Handler {
+// NewHandler creates a readiness probe handler for the deployed observer components.
+func NewHandler(vmURL, vlURL, vtURL, vmalertURL string) *Handler {
 	return &Handler{
 		client: &http.Client{Timeout: 2 * time.Second},
 		targets: []targetProbe{
@@ -28,7 +28,6 @@ func NewHandler(vmURL, vlURL, vtURL, vmalertURL, persesURL string) *Handler {
 			{Name: "victorialogs", URL: vlURL + "/health"},
 			{Name: "victoriatraces", URL: vtURL + "/health"},
 			{Name: "vmalert", URL: vmalertURL + "/health"},
-			{Name: "cardo-observer", URL: persesURL + "/api/v1/health"},
 		},
 	}
 }

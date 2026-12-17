@@ -26,19 +26,24 @@ public sealed class PlatformAlertCandidateCollector(
 {
     private readonly PlatformAlertOptions _options = options.Value;
 
-    public async Task<(List<PlatformAlertCandidate> Candidates, HashSet<string> EvaluatedKinds)>
+    public async Task<(
+        List<PlatformAlertCandidate> Candidates,
+        HashSet<string> EvaluatedKinds,
+        HashSet<string> UnavailableKeys)>
         CollectAsync(CardoDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var (gatewayCandidates, gatewayKinds) = await gatewayAuth.CollectAsync(db, now, cancellationToken);
+        var (gatewayCandidates, gatewayKinds, gatewayUnavailable) =
+            await gatewayAuth.CollectAsync(db, now, cancellationToken);
         var candidates = new List<PlatformAlertCandidate>(gatewayCandidates);
         var evaluatedKinds = new HashSet<string>(gatewayKinds, StringComparer.Ordinal);
+        var unavailableKeys = new HashSet<string>(gatewayUnavailable, StringComparer.Ordinal);
 
         await AddDriftAsync(db, now, candidates, evaluatedKinds, cancellationToken);
         await AddOfflineAsync(db, now, candidates, evaluatedKinds, cancellationToken);
         await AddCertificatesAsync(db, now, candidates, evaluatedKinds, cancellationToken);
         await AddAgentsAsync(candidates, evaluatedKinds, cancellationToken);
 
-        return (candidates, evaluatedKinds);
+        return (candidates, evaluatedKinds, unavailableKeys);
     }
 
     private async Task AddDriftAsync(
@@ -108,8 +113,8 @@ public sealed class PlatformAlertCandidateCollector(
             .AsNoTracking()
             .Where(x => x.DeletedAt == null
                         && x.LastHealthStatus != DeploymentHealthStatuses.Healthy
-                        && x.LastHealthAt != null
-                        && x.LastHealthAt <= cutoff)
+                        && x.LastHealthChangedAt != null
+                        && x.LastHealthChangedAt <= cutoff)
             .Select(x => new { x.Id, x.Name, x.LastHealthStatus, x.LastHealthAt, x.LastHealthError })
             .ToListAsync(cancellationToken);
 

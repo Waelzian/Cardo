@@ -1,4 +1,4 @@
--- Cardo 网关日志适配器：log 阶段采样/抑制/批量投递 ClickHouse。
+-- Cardo 网关日志适配器：log 阶段采样/抑制/批量投递 Cardo Observer（VictoriaLogs）。
 -- 审计表只读 ngx.ctx.cardo_auth 与请求状态；不记录令牌、Authorization、Cookie 或完整 IP。
 -- 实时流表（gateway_access_stream，24h TTL）单独记录 real-ip 后的客户端地址，用于大屏飞线与拉黑；
 -- 见 docs/adr/0050-realtime-traffic-map.md。
@@ -34,13 +34,8 @@ local schema = {
         sink = {
             type = "object",
             properties = {
-                provider = { type = "string", enum = { "clickhouse", "observer" } },
                 url = { type = "string" },
                 token = { type = "string" },
-                database = { type = "string" },
-                table = { type = "string" },
-                username = { type = "string" },
-                password = { type = "string" },
             },
             required = { "url" },
         },
@@ -266,15 +261,10 @@ end
 local function sink_url(conf, table_name, kind)
     local sink = conf.sink
     local base = string.gsub(sink.url, "/+$", "")
-    if sink.provider == "observer" then
-        if kind == "stream" then
-            return base .. "/ingest/gateway/stream"
-        end
-        return base .. "/ingest/gateway/logs"
+    if kind == "stream" then
+        return base .. "/ingest/gateway/stream"
     end
-    local query = "INSERT INTO " .. (sink.database or "cardo") .. "."
-        .. table_name .. " FORMAT JSONEachRow"
-    return base .. "/?query=" .. ngx.escape_uri(query)
+    return base .. "/ingest/gateway/logs"
 end
 
 local function buffer_for(conf, kind, table_name, interval_ms)
@@ -317,17 +307,8 @@ local function flush_buffer(buffer)
     httpc:set_timeouts(buffer.connect_ms, buffer.read_ms, buffer.read_ms)
 
     local headers = { ["Content-Type"] = "application/x-ndjson" }
-    if buffer.sink.provider == "observer" then
-        if buffer.sink.token and buffer.sink.token ~= "" then
-            headers["Authorization"] = "Bearer " .. buffer.sink.token
-        end
-    else
-        if buffer.sink.username and buffer.sink.username ~= "" then
-            headers["X-ClickHouse-User"] = buffer.sink.username
-        end
-        if buffer.sink.password and buffer.sink.password ~= "" then
-            headers["X-ClickHouse-Key"] = buffer.sink.password
-        end
+    if buffer.sink.token and buffer.sink.token ~= "" then
+        headers["Authorization"] = "Bearer " .. buffer.sink.token
     end
 
     local res, err = httpc:request_uri(buffer.url, {

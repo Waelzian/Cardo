@@ -5,9 +5,22 @@ using Microsoft.Extensions.Options;
 
 namespace Cardo.ServerControl.Services;
 
-public sealed record ServerTelemetrySampleBatch(
-    Guid ServerId,
-    IReadOnlyList<ServerMetricReport> Samples);
+/// <summary>服务端对一批遥测样本的持久化结果；失败时 Agent 必须保留样本重试。</summary>
+public sealed record ServerTelemetryBatchResult(bool Success, string? Error);
+
+public sealed class ServerTelemetrySampleBatch(
+    Guid serverId,
+    IReadOnlyList<ServerMetricReport> samples,
+    TaskCompletionSource<ServerTelemetryBatchResult>? completion = null)
+{
+    public Guid ServerId { get; } = serverId;
+
+    public IReadOnlyList<ServerMetricReport> Samples { get; } = samples;
+
+    public TaskCompletionSource<ServerTelemetryBatchResult> Completion { get; } =
+        completion ?? new TaskCompletionSource<ServerTelemetryBatchResult>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+}
 
 /// <summary>
 /// 15s 样本的写入队列。满时等待而不是丢弃，让 gRPC 上报形成背压；

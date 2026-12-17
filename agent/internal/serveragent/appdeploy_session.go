@@ -15,6 +15,24 @@ import (
 const maxAppPlanTimeout = time.Hour
 
 func (s *controlSession) handleApplyAppPlan(payload *agentv1.ApplyAppPlan) {
+	if s.state.isReadOnly() {
+		s.enqueue(&agentv1.AgentMessage{
+			ServerId:   s.cfg.ServerID,
+			SentAtUnix: time.Now().Unix(),
+			Payload: &agentv1.AgentMessage_AppPlanResult{AppPlanResult: &agentv1.AppPlanResult{
+				DeploymentId:   payload.DeploymentId,
+				OperationId:    payload.OperationId,
+				RevisionId:     payload.RevisionId,
+				Action:         payload.Action,
+				Success:        false,
+				ErrorCode:      "read_only",
+				ErrorMessage:   "服务器处于只读模式，禁止应用部署操作。",
+				ObservedAtUnix: time.Now().Unix(),
+			}},
+		})
+		return
+	}
+
 	result := appdeploy.Result{}
 	var err error
 

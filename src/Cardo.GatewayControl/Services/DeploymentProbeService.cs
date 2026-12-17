@@ -77,7 +77,9 @@ public sealed class DeploymentProbeService(
         }
 
         var status = admin.Reachable
-            ? (viewerOk ? DeploymentHealthStatuses.Healthy : DeploymentHealthStatuses.Unauthorized)
+            ? viewerOk
+                ? (pluginError is null ? DeploymentHealthStatuses.Healthy : DeploymentHealthStatuses.Degraded)
+                : DeploymentHealthStatuses.Unauthorized
             : admin.ErrorKind == ApisixProbeErrorKind.Unauthorized
                 ? DeploymentHealthStatuses.Unauthorized
                 : DeploymentHealthStatuses.Unreachable;
@@ -99,6 +101,9 @@ public sealed class DeploymentProbeService(
                     .SetProperty(x => x.LastHealthLatencyMs, (int)Math.Min(admin.LatencyMs, int.MaxValue))
                     .SetProperty(x => x.LastHealthError, healthError)
                     .SetProperty(x => x.LastHealthAt, now)
+                    .SetProperty(
+                        x => x.LastHealthChangedAt,
+                        x => x.LastHealthStatus == status ? (x.LastHealthChangedAt ?? now) : now)
                     .SetProperty(x => x.UpdatedAt, now)
                     .SetProperty(x => x.ApisixVersion, version),
                 cancellationToken);
@@ -115,7 +120,7 @@ public sealed class DeploymentProbeService(
             streamSupported,
             streamError,
             catalogHash,
-            deployment.LastHealthError,
+            healthError,
             now,
             catalogWarning,
             cardoAuthPresent,

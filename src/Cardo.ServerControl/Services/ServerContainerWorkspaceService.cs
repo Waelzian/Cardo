@@ -203,6 +203,11 @@ public sealed partial class ServerContainerWorkspaceService(CardoDbContext db, S
             throw new BusinessErrorException(409, "server_disabled", "服务器已停用，禁止容器操作。");
         }
 
+        if (server.ReadOnly && !IsReadOnlyOperation(operation))
+        {
+            throw new BusinessErrorException(409, "server_read_only", "服务器处于只读模式，禁止容器写操作。");
+        }
+
         var requestId = Guid.NewGuid().ToString("N");
         var message = new ServerMessage
         {
@@ -244,6 +249,11 @@ public sealed partial class ServerContainerWorkspaceService(CardoDbContext db, S
             throw new BusinessErrorException(502, "agent_response_invalid", "代理返回的容器结果无法解析。");
         }
     }
+
+    private static bool IsReadOnlyOperation(string operation)
+        => operation is "container.list" or "container.inspect" or "container.stats"
+            or "image.list" or "volume.list" or "network.list"
+            or "stack.list" or "stack.validate";
 
     private static BusinessErrorException MapError(string? code, string? message)
     {

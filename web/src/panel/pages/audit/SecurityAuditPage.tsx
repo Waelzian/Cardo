@@ -161,6 +161,13 @@ export function SecurityAuditPage() {
         <p className="audit-note">{t("audit.source.sampledHint")}</p>
       ) : null}
 
+      {firstPage?.warnings?.length ? (
+        <div className="audit-callout" role="status">
+          <strong>{t("common.loadFailed")}</strong>
+          <span>{firstPage.warnings.join(" · ")}</span>
+        </div>
+      ) : null}
+
       {query.isError ? (
         <div className="f-load-error" role="alert">
           <h2>{t("audit.error.title")}</h2>

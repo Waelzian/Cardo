@@ -24,6 +24,7 @@ public sealed partial class DeclarativeImportService(
     CardoDbContext db,
     IGatewayDataPlane plane,
     DeploymentCredentialStore credentials,
+    IGatewayAdminEndpointSelector adminEndpoints,
     NativeResourceService nativeResources,
     AuditEventWriter audit,
     ILogger<DeclarativeImportService> logger)

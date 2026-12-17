@@ -58,7 +58,7 @@ public sealed class PlatformAlertEvaluator(
             return;
         }
 
-        var (collected, evaluatedKinds) = await candidates.CollectAsync(db, now, cancellationToken);
+        var (collected, evaluatedKinds, unavailableKeys) = await candidates.CollectAsync(db, now, cancellationToken);
 
         var open = await db.PlatformAlertEvents
             .Where(x => x.State == PlatformAlertStates.Firing)
@@ -83,7 +83,9 @@ public sealed class PlatformAlertEvaluator(
                 existing.LastSeenAt = now;
 
                 if (existing.NotifiedAt is null
-                    || existing.NotifiedAt < now.AddMinutes(-_options.NotifyIntervalMinutes))
+                    || existing.NotifiedAt < now.AddMinutes(-_options.NotifyIntervalMinutes)
+                    || (existing.NotifyError is not null
+                        && existing.NotifiedAt < now.AddMinutes(-1)))
                 {
                     repeatAlerts.Add(existing);
                 }
@@ -112,7 +114,9 @@ public sealed class PlatformAlertEvaluator(
 
         foreach (var stale in open)
         {
-            if (!evaluatedKinds.Contains(stale.Kind) || seen.Contains(Key(stale)))
+            if (!evaluatedKinds.Contains(stale.Kind)
+                || seen.Contains(Key(stale))
+                || unavailableKeys.Contains(Key(stale)))
             {
                 continue;
             }
@@ -165,6 +169,22 @@ public sealed class PlatformAlertEvaluator(
                 cancellationToken,
                 actorType: "system");
 
+            await notifier.NotifyAsync(alert, true, cancellationToken);
+        }
+
+        // 已恢复但通知失败的事件在后续评估中重试（最多回看 1 小时）。
+        var retryResolved = await db.PlatformAlertEvents
+            .Where(x => x.State == PlatformAlertStates.Resolved
+                        && x.ResolvedAt != null
+                        && x.ResolvedAt > now.AddHours(-1)
+                        && x.NotifyError != null
+                        && x.NotifiedAt != null
+                        && x.NotifiedAt < now.AddMinutes(-1))
+            .OrderBy(x => x.NotifiedAt)
+            .Take(20)
+            .ToListAsync(cancellationToken);
+        foreach (var alert in retryResolved)
+        {
             await notifier.NotifyAsync(alert, true, cancellationToken);
         }
 

@@ -15,7 +15,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Cardo.Observability;
 
 /// <summary>
-/// 审计与可观测模块：联邦审计三源、ClickHouse 日志查询、网关指标 rollup、平台告警与控制面 /metrics。
+/// 审计与可观测模块：联邦审计三源、Observer 日志查询、网关指标 rollup、平台告警与控制面 /metrics。
 /// 身份审计源由 Host 注入（IIdentityAuditSource），模块本身不直连 IdP。
 /// </summary>
 public static class ObservabilityModule
@@ -37,11 +37,9 @@ public static class ObservabilityModule
 
         services.AddScoped<OperationsAuditAdapter>();
         services.AddScoped<SecurityAuditService>();
-        services.AddHttpClient<ClickHouseLogStore>(
-            client => client.Timeout = Timeout.InfiniteTimeSpan);
         services.AddHttpClient<ObserverGatewayLogStore>(
             client => client.Timeout = Timeout.InfiniteTimeSpan);
-        services.AddScoped<IGatewayLogStore, GatewayLogStoreRouter>();
+        services.AddScoped<IGatewayLogStore, ObserverGatewayLogStore>();
         services.AddHttpClient("observability-gateway-metrics");
         services.AddHttpClient("observability-alert-webhook");
 

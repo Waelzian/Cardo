@@ -14,7 +14,7 @@ Cardo 是基础设施纳管平台：以节点池与应用商店纳管服务器�
 | 身份面 `Cardo.IdpHost` | OIDC、登录与授权、MFA/WebAuthn、令牌签发、用户/角色/客户端管理、内部令牌解析 |
 | 代理面 `cardo-agent` | 网关 Agent 与服务器 Agent；运行时探测、固定操作执行、遥测/文件/终端/容器命令、证书续期与撤销退出 |
 | 数据面 APISIX | 路由、上游、插件、四层监听、指标暴露与日志投递 |
-| 编排面 `deploy/` | compose 剖面、APISIX 配置与插件、ClickHouse、Prometheus、k6、镜像构建与示例 |
+| 编排面 `deploy/` | compose 剖面、APISIX 配置与插件、Cardo Observer、Prometheus、k6、镜像构建与示例 |
 
 核心模型以**网关部署**（控制单元）和**网关实例**（运行单元，携带端点、端口段与运行时绑定）为中心；控制环为“声明 → 编译/计划 → 预检 → 执行 → 验证 → 观测 → 漂移 → 收敛”。插件安装、四层监听、证书推送与配置发布按实例执行并汇总状态；代理只上报探测到的能力，控制面按能力决定操作可用性并返回原因码与修复建议。
 
@@ -38,7 +38,7 @@ Cardo 是基础设施纳管平台：以节点池与应用商店纳管服务器�
 | `observer/` | 轻量观测网关（`cmd/observe-gateway`）与全栈模拟数据发生器（`cmd/sample-gen`，Go） |
 | `web/` | 面板与门户前端（React + TypeScript + Vite） |
 | `proto/` | Agent gRPC 协议定义 |
-| `deploy/` | 本地与部署编排：compose（含 `observer.yaml`）、APISIX、Victoria* 配置（`deploy/observer/`）、ClickHouse（兼容）、HAProxy、Prometheus、k6 与镜像构建文件 |
+| `deploy/` | 本地与部署编排：compose（含 `observer.yaml`）、APISIX、Victoria* 配置（`deploy/observer/`）、HAProxy、Prometheus、k6 与镜像构建文件 |
 | `samples/` | 示例上游、插件与应用包（`samples/windows/` 为可选 PowerShell 样例） |
 | `tools/` | 跨平台工具项目：CLI、数据库迁移、插件打包、种子数据、行数治理（`Cardo.ArchCheck`） |
 | `AGENTS.md` | 项目开发契约（强制） |
@@ -90,7 +90,7 @@ docker compose --env-file deploy/secrets/cardo.env \
   -f deploy/compose/postgres.yaml \
   -f deploy/compose/redis.yaml \
   -f deploy/compose/mailpit.yaml \
-  -f deploy/compose/clickhouse.yaml \
+  -f deploy/compose/observer.yaml \
   -f deploy/compose/apisix.yaml \
   -f deploy/compose/apisix-b.yaml up -d --build
 ```
@@ -98,7 +98,7 @@ docker compose --env-file deploy/secrets/cardo.env \
 - Postgres 首次初始化会创建 `cardo` 与 `cardo_idp`；已有数据卷时需手工执行 `CREATE DATABASE cardo_idp OWNER cardo`。
 - 本地 etcd **不启用鉴权**，只挂在 compose 内部网络，不发布宿主端口。不要直接套用此配置到生产：APISIX 3.21 的 etcd 客户端在 worker 重启时会在 `init_worker` 中刷新 JWT，与 cosocket 上下文冲突并导致 worker 循环崩溃。生产请使用经过验证的 etcd 鉴权/TLS 方案（`deploy/images/etcd-auth.Dockerfile` 提供带 shell 的一次性初始化容器素材，默认编排不引用）。
 - APISIX 容器内存 512MiB，配置固定 `nginx_config.worker_processes: 2`；不要改回 `auto`，否则会按宿主 CPU 数启动 worker 并触发 OOM/重启循环。
-- ClickHouse 绑定 `127.0.0.1:18123`；APISIX 在 `cardo` 网络内以 `clickhouse:8123` 写入网关日志。
+- Cardo Observer 是唯一观测底座：VictoriaMetrics / VictoriaLogs / VictoriaTraces / vmalert / observe-gateway；网关日志与服务器遥测通过 observe-gateway 写入，控制面经 `/query/*` 查询。
 - Mailpit 提供本地 SMTP（`127.0.0.1:1025`）与收件箱（`http://localhost:8025`）。
 - `apisix.yaml` / `apisix-b.yaml` 是**演示实例**：配置以只读方式挂载，内置 `cardo-auth` 与 `cardo-auth-logger`，但**不支持**面板下发插件包或改写四层监听。需要这些能力时使用下文的 `gateway-managed` 剖面。
 
@@ -117,7 +117,7 @@ docker compose --env-file deploy/secrets/cardo.env \
 
 ### 可管理网关实例（gateway-managed）
 
-演示实例的配置与插件目录只读；需要面板下发插件包或改写四层监听时，先确认主编排已启动（提供 `cardo` 网络以及 Redis/ClickHouse），再启动可管理剖面：
+演示实例的配置与插件目录只读；需要面板下发插件包或改写四层监听时，先确认主编排已启动（提供 `cardo` 网络以及 Redis/Observer），再启动可管理剖面：
 
 ```bash
 docker compose --env-file deploy/secrets/cardo.env \
@@ -125,7 +125,7 @@ docker compose --env-file deploy/secrets/cardo.env \
 ```
 
 - 配置与插件目录可写：`deploy/compose/managed/apisix/config.yaml` 与 `deploy/compose/managed/apisix/cardo/`。
-- 使用独立 etcd（`cardo-managed-etcd`）与独立服务名（`etcd-managed` / `apisix-managed`），与演示实例不共享配置且可同时运行；共享主编排的 `cardo` 网络以访问 Redis/ClickHouse；编排已发布 `9300-9399` 整段端口。
+- 使用独立 etcd（`cardo-managed-etcd`）与独立服务名（`etcd-managed` / `apisix-managed`），与演示实例不共享配置且可同时运行；共享主编排的 `cardo` 网络以访问 Redis/Observer；编排已发布 `9300-9399` 整段端口。
 - 在面板为部署新增实例（端口段填 `9300-9399`），生成入网码后在网关主机执行：
 
 ```bash
@@ -152,7 +152,7 @@ cardo-agent enroll --panel https://<面板地址>:5443 --token <token> \
 - 点击实例的「生成入网命令」，在节点上执行后即可安装插件、应用四层监听与采集指标；未入网前插件与四层入口禁用。
 - 应用清单声明 `apisix-plugins` 卷与可写 `config.yaml`。应用重部署会重写基础配置，网关 Agent 检测到配置哈希变化后自动重新应用第三方插件与四层监听。
 - `agent.mode=sidecar` 的自动入网尚未启用，当前按 `external` 处理（生成一次性入网命令）；`agent.mode=none` 时仅保留 Admin API 能力。
-- 旧版 APISIX 应用包如未声明 metrics/stream 端口与可写配置，需升级到支持网关扩展的版本后重新部署。
+- APISIX 应用包必须声明 metrics/stream 端口与可写配置才能使用网关增强能力；未声明的应用包需升级后重新部署。
 
 启动服务（`ASPNETCORE_ENVIRONMENT=Development` 时密钥环与非开发证书要求放宽）：
 
@@ -187,9 +187,10 @@ ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/Cardo.IdpHost # http
 | `Gateway__CardoAuth__Redis__{Host,Port,Password,HealthHost}` | cardo-auth 插件使用的 Redis 连接；HealthHost 是控制面健康检查地址（宿主运行且 Redis 在容器时填 `127.0.0.1`，留空复用 Host） |
 | `Gateway__CardoAuth__ResolveUrl` | 令牌解析地址，必须是 APISIX 容器可达的地址（本地为 `http://cardo-host:5081/...`） |
 | `Gateway__CardoAuth__ServiceToken` | 令牌解析服务令牌；与 `Idp__InternalApiToken` 同值 |
-| `Gateway__LogPipeline__Password`、`Observability__LogStore__Password`、`Server__Telemetry__ClickHouse__Password` | ClickHouse 口令（回退兼容时使用） |
-| `Observability__LogStore__Provider`、`Observability__LogStore__Url`、`Observability__LogStore__BearerToken` | 网关日志与实时观测提供方：默认 `observer` 指向 `observe-gateway`（`http://127.0.0.1:4318`），可设为 `clickhouse` 回退 |
-| `Server__Telemetry__Store`、`Server__Telemetry__ReadStore`、`Server__Telemetry__Observer__*` | 服务器遥测读写模式（`postgres`/`dual`/`clickhouse`/`observer`）及 `observe-gateway` 读写地址与令牌 |
+| `OBSERVE_INGEST_TOKEN` / `OBSERVE_M2M_TOKEN` | Cardo Observer 写入/查询令牌；由 `bootstrap` 生成，compose 与控制面共用 |
+| `Gateway__LogPipeline__SinkUrl` / `Gateway__LogPipeline__Token` | APISIX 日志插件向 observe-gateway 投递的地址与令牌；默认 `http://observe-gateway:4318` |
+| `Observability__LogStore__Url`、`Observability__LogStore__BearerToken` | 网关日志与实时观测查询地址与只读令牌；默认指向 `observe-gateway`（`http://127.0.0.1:4318`） |
+| `Server__Telemetry__Store`、`Server__Telemetry__ReadStore`、`Server__Telemetry__Observer__*` | 服务器遥测读写模式（默认 `observer`，可选内置 `postgres` 内部表）及 `observe-gateway` 读写地址与令牌 |
 | `Observability__RealtimeMap__GeoIp__Enabled` | 默认 `false`；开启时必须在 `Observability:RealtimeMap:DataDirectory` 准备 `GeoLite2-City.mmdb` / `ip2region.xdb`，否则控制面拒绝启动 |
 | `ReverseProxy__Mode` | `none`（默认直连，不信任转发头）或 `trusted`；经反向代理部署时必须设为 `trusted`，否则审计 IP 失真、全站登录/MFA 限流退化为共享桶、内网来源判断不可靠 |
 | `ReverseProxy__KnownProxies` / `ReverseProxy__KnownIPNetworks` | 可信代理 IP / CIDR 列表；`trusted` 时至少配置一个（本地反向代理也需显式配置） |
@@ -224,17 +225,19 @@ dotnet run --project tools/Cardo.Cli -- admin breakglass enable
 
 `repair-panel-client` 读取 `ConnectionStrings__Idp`、`Panel__Oidc__ClientId`、`Panel__Oidc__ClientSecret`、`Panel__PublicBaseUrl`，并在可能时通知运行中的 IdP 失效客户端缓存。IdP 正常时，平台管理员也可以在面板“平台设置”页强再认证后轮换或禁用本地恢复口令。
 
-Agent 的构建、入网与运行说明见 `agent/README.md`。网关代理与服务器代理统一使用 gRPC `AgentControl`（`Session` 控制流、`BulkSession` 数据流、`ReportTelemetry` 遥测、`RenewCertificate` 续期；服务器代理协商 `protocolVersion=4` 并发送应用层 `SessionHeartbeat`）。网关运行时的旧 HTTP v1 端点已下线；`/agent/v1` 仅保留一次性入网 `POST /agent/v1/enroll` 与 gRPC 命令执行期间的插件包下载 `GET /agent/v1/packages/{versionId}`。
+Agent 的构建、入网与运行说明见 `agent/README.md`。网关代理与服务器代理统一使用 gRPC `AgentControl`（`Session` 控制流、`BulkSession` 数据流、`ReportTelemetry` 遥测、`RenewCertificate` 续期；服务器代理协商 `protocolVersion=4` 并发送应用层 `SessionHeartbeat`）。`/agent/v1` 仅保留一次性入网 `POST /agent/v1/enroll` 与 gRPC 命令执行期间的插件包下载 `GET /agent/v1/packages/{versionId}`。
 
 ### 健康检查、错误契约与能力化
 
 - 统一错误响应：`{ "code", "message", "details?", "fieldErrors?", "traceId" }`；所有请求响应头返回 `X-Request-Id`，可通过 `Errors:LegacyEnvelope=true` 回退旧错误包络。BFF 下游错误映射默认开启，可用 `Bff:ErrorMapping:Enabled=false` 回退。
-- 就绪检查：Host 暴露 `/health/live`、`/health/ready` 与兼容别名 `/health`（返回 `healthy / degraded / unhealthy` 及带 `code`、`remediation` 的检查项）；IdP 同样暴露 `/health/live`、`/health/ready`。Host 检查 PostgreSQL、配置自检、IdP、已启用的 ClickHouse/Redis 与关键后台服务；面板顶部显示降级项。
-- 能力化：`GET /api/gateway/instances/{id}/capabilities` 返回实例运行时、路径可写性、端口段、插件、证书、指标及操作决策；不可用操作在面板禁用并显示原因码与修复建议，外部部署隐藏代理入口。服务器能力随 `ServerResponse.agent.capabilities` 与结构化 `capabilityManifest`（含 `observedAt`、`revision`、原因码）返回，缺失能力显示实际原因。
+- 就绪检查：Host 暴露 `/health/live`、`/health/ready` 与兼容别名 `/health`（返回 `healthy / degraded / unhealthy` 及带 `code`、`remediation` 的检查项）；IdP 同样暴露 `/health/live`、`/health/ready`。Host 检查 PostgreSQL、配置自检、IdP、Cardo Observer（经 `observe-gateway /health/ready`，或启用时的内置 PostgreSQL 遥测）、Redis（AUTH+PING）与关键后台服务；面板顶部在依赖降级或健康请求失败时显示不可用/错误项。
+- 能力化：`GET /api/gateway/instances/{id}/capabilities` 返回实例运行时、路径可写性、端口段、插件、证书、指标及操作决策，并附带 `observedAt`、`agentLastSeenAt`、`stale` 与 `manifestError`；运行时清单超限或解析失败时拒绝覆盖上一次有效清单，过期能力显式标注 `stale`，不可用操作显示原因码与修复建议。服务器能力随 `ServerResponse.agent.capabilities` 与结构化 `capabilityManifest`（含 `observedAt`、`revision`、原因码）返回。
+- 只读约束：`read_only` 在控制面与代理双层生效；只读节点不参与应用部署，只读代理拒绝文件写入、容器变更、应用部署、自更新以及网关配置/插件写操作并返回 `read_only`，只读查询与文件读取不受影响。容器日志单次超过 1MiB 时以 `truncated` 错误帧结束并在接口响应中标记。
+- 观测与告警语义：遥测批次在目标持久化成功后才确认序号，失败返回 `retry`；超出服务端时间窗口的样本丢弃并计入 `cardo_server_telemetry_dropped_total{reason="clock_skew"}`。审计事件统一携带 `request_id`（`cardo.trace_id`），网关日志游标按 `(occurredAt, id)` 稳定翻页；指标与告警只汇总成功抓取，无数据或抓取失败不会自动解除已有告警，通知失败会在后续评估中重试。
 - 默认值：`GET /api/servers/defaults` 提供服务端表单默认值；网关新建向导默认 `managed`、两步收集基本信息与实例端点，可稍后由代理登记。
 - 服务器遥测默认按服务端下发的 15 秒采集/上报策略运行；详情页查看时下发 1 秒采样查看租约，租约结束后自动恢复默认频率。在线状态由协议 v4 `SessionHeartbeat` 驱动，与遥测写入解耦。
 
-### Cardo Observer 轻量观测底座（替代 ClickHouse）
+### Cardo Observer 轻量观测底座
 
 主仓库内置完整的 **Cardo Observer** 轻量底层观测体系（`VictoriaMetrics + VictoriaLogs + VictoriaTraces + vmalert + observe-gateway`），通过 `deploy/compose/observer.yaml` 接入 `cardo` 网络，直接服务于现有 `Cardo.Host` 与管理面板（不部署独立第三方 UI 进程，稳态总内存约 250–400 MiB，硬上限 ~704 MiB）：
 
@@ -251,7 +254,7 @@ Agent 的构建、入网与运行说明见 `agent/README.md`。网关代理与�
 | `observe-gateway` | `deploy/images/observe-gateway.Dockerfile` | `64m` / — | `127.0.0.1:4318` |
 
 #### 2. 启动、停止与模拟数据回填
-可用 `deploy/compose/observer.yaml` 替代主编排中的 `clickhouse.yaml`（共享 `cardo` 网络，APISIX `cardo-auth-logger` 通过 `sink.provider="observer"` 直接向 `http://observe-gateway:4318` 投递）：
+默认本地主编排通过 `-f deploy/compose/observer.yaml` 启用（共享 `cardo` 网络，APISIX `cardo-auth-logger` 直接向 `http://observe-gateway:4318` 投递）：
 
 ```bash
 # 校验编排配置（只读）
@@ -268,9 +271,10 @@ cd observer && go run ./cmd/sample-gen -target http://127.0.0.1:4318 -vm http://
 ```
 
 #### 3. 面板功能与控制面适配器映射
-- **网关实时大屏（`/audit/realtime`）与网关审计**：`Observability:LogStore:Provider=observer`（默认）时，`ObserverGatewayLogStore`、`RealtimeTrafficStore.Observer`（并行执行 3 条 VictoriaLogs `stats_query` 进行 1 秒聚合）直连 `observe-gateway`；保留 `clickhouse` 配置可随时回退。
-- **服务器遥测**：配置 `Server:Telemetry:Store=observer` 与 `ReadStore=observer` 后，`ServerMetricObserverStore` 与 `ObserverServerMetricReader` 读写 VictoriaMetrics（同时保留控制面 10 分钟 1 秒内存实时缓冲）。
-- **实时日志与链路追踪（`/audit/live`）**：`ObserverStreamEndpoints` 提供 `/api/observability/logs/{query,tail}`（SSE 零缓冲转发）与 `/api/observability/traces*`，支持来源/关键词过滤、500 条环形缓冲（后台页签自动暂停）及分布式 Span 耗时瀑布图。
+- **网关日志与网关审计**：`ObserverGatewayLogStore` 经 `observe-gateway /query/logs/*` 访问 VictoriaLogs，游标按 `(occurredAt, id)` 稳定分页，缺失时间戳或非法 JSON 行跳过并向调用方返回 warning；`RealtimeTrafficStore.Observer` 并行执行 3 条 `stats_query` 为实时大屏提供 1 秒聚合帧。APISIX `cardo-auth-logger` 直接向 `/ingest/gateway/{logs,stream}` 投递。
+- **服务器遥测**：默认 `Server:Telemetry:Store=observer` 与 `ReadStore=observer`，`ServerMetricObserverStore` 批量写入 `observe-gateway`，`ObserverServerMetricReader` 按 PromQL 查询并还原真实网卡、磁盘与磁盘 IO；`postgres` 仅作为平台内置表存储选项。批次在持久化成功后才向 Agent 确认序号，失败返回 `retry`；超窗样本丢弃并计入 `cardo_server_telemetry_dropped_total{reason="clock_skew"}`；控制面保留 10 分钟 1 秒内存实时缓冲。
+- **实时日志与链路追踪（`/audit/live`）**：`ObserverStreamEndpoints` 提供 `/api/observability/logs/{query,tail}`（SSE 零缓冲转发）与 `/api/observability/traces*`，支持来源/关键词过滤、500 条环形缓冲（后台页签自动暂停）及分布式 Span 耗时瀑布图；上游错误在面板显式展示。
+- **平台告警与网关健康**：网关指标与告警只汇总成功抓取，窗口内无成功抓取或抓取失败会产生 `gateway_scrape_failed`；无数据或不可用键不会自动解除已有告警，通知失败会在后续评估与恢复事件中重试。网关健康同时探测数据面端口与 Admin 插件可读性，失败或超时标记为 `unknown` 并记录健康变更时间。
 
 #### 4. `observe-gateway (:4318)` 端点参考
 
@@ -287,7 +291,7 @@ cd observer && go run ./cmd/sample-gen -target http://127.0.0.1:4318 -vm http://
 | 查询 | `GET /query/traces/*` | Jaeger Query API（`/api/services`、`/api/traces`） | VictoriaTraces `/select/jaeger/*` |
 | 探针 | `GET /health/live` / `GET /health/ready` | 网关存活与下游存储就绪探测 | VM / VL / VT / vmalert |
 
-### 观测与压测（旧版 Compose 剖面）
+### 观测与压测（可选 Compose 剖面）
 
 Prometheus 与 k6 通过独立 compose 剖面启用，默认不随主编排启动。需先启动主编排以创建外部 `cardo` 网络：
 
@@ -295,7 +299,7 @@ Prometheus 与 k6 通过独立 compose 剖面启用，默认不随主编排启�
 # Prometheus 指标抓取（127.0.0.1:9090，抓取 A/B 网关 /apisix/prometheus/metrics，保留 24h）
 docker compose --env-file deploy/secrets/cardo.env \
   -f deploy/compose/postgres.yaml -f deploy/compose/redis.yaml \
-  -f deploy/compose/mailpit.yaml -f deploy/compose/clickhouse.yaml \
+  -f deploy/compose/mailpit.yaml -f deploy/compose/observer.yaml \
   -f deploy/compose/apisix.yaml -f deploy/compose/apisix-b.yaml \
   -f deploy/compose/observability.yaml --profile observability up -d --build
 
@@ -311,7 +315,7 @@ docker compose --env-file deploy/secrets/cardo.env \
 # 压测前确认目标路由存在（默认 /shared/ping），或通过 K6_ROUTE_PATH 覆盖
 docker compose --env-file deploy/secrets/cardo.env \
   -f deploy/compose/postgres.yaml -f deploy/compose/redis.yaml \
-  -f deploy/compose/mailpit.yaml -f deploy/compose/clickhouse.yaml \
+  -f deploy/compose/mailpit.yaml -f deploy/compose/observer.yaml \
   -f deploy/compose/apisix.yaml -f deploy/compose/apisix-b.yaml \
   -f deploy/compose/observability.yaml --profile loadtest run --rm k6
 ```

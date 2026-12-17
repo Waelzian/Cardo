@@ -66,7 +66,12 @@ public sealed class ObservabilityQueryService(
 
         var items = deployments.Select(deployment =>
         {
-            var gatewayRollups = rollups.Where(x => x.DeploymentId == deployment.Id).ToList();
+            var gatewayRollups = rollups
+                .Where(x => x.DeploymentId == deployment.Id && x.ScrapeOk)
+                .ToList();
+            var metricsRead = _metrics.Enabled
+                              && deployment.Kind == GatewayKinds.Managed
+                              && gatewayRollups.Count > 0;
             var requests = gatewayRollups.Sum(x => x.Requests);
             var denied = gatewayRollups.Sum(x => x.Denied);
 
@@ -76,7 +81,7 @@ public sealed class ObservabilityQueryService(
                 deployment.Kind,
                 deployment.LastHealthStatus,
                 deployment.LastHealthAt,
-                _metrics.Enabled && deployment.Kind == GatewayKinds.Managed,
+                metricsRead,
                 _logStore.Enabled,
                 requests,
                 denied,
@@ -125,6 +130,7 @@ public sealed class ObservabilityQueryService(
         var raw = await db.GatewayMetricRollups
             .AsNoTracking()
             .Where(x => x.DeploymentId == deploymentId
+                        && x.ScrapeOk
                         && (instanceId == null || x.InstanceId == instanceId)
                         && x.BucketAt >= from
                         && x.BucketAt <= now)

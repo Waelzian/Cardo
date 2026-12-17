@@ -25,7 +25,7 @@ func main() {
 	otlp := ingest.NewOTLPHandler(client, cfg.VMURL, cfg.VLURL, cfg.VTURL, cfg.MaxBodyBytes)
 	logs := ingest.NewLogsHandler(client, cfg.VLURL, cfg.MaxBodyBytes)
 	metrics := ingest.NewMetricsHandler(client, cfg.VMURL, cfg.MaxBodyBytes)
-	healthH := health.NewHandler(cfg.VMURL, cfg.VLURL, cfg.VTURL, cfg.VMAlertURL, cfg.PersesURL)
+	healthH := health.NewHandler(cfg.VMURL, cfg.VLURL, cfg.VTURL, cfg.VMAlertURL)
 
 	queryRouter, err := proxy.NewQueryRouter(cfg.VMURL, cfg.VLURL, cfg.VTURL)
 	if err != nil {
@@ -49,6 +49,13 @@ func main() {
 	mux.Handle("POST /ingest/containers/logs", ingestGuard(http.HandlerFunc(logs.ContainerLogs)))
 	mux.Handle("POST /ingest/servers/metrics", ingestGuard(http.HandlerFunc(metrics.ServerMetrics)))
 	mux.Handle("POST /api/v1/write", ingestGuard(http.HandlerFunc(metrics.RemoteWrite)))
+
+	// Cardo control-plane query prefixes: /query/{metrics,logs,traces}/... -> engine APIs.
+	mux.Handle("GET /query/metrics/", m2mGuard(http.HandlerFunc(queryRouter.Metrics)))
+	mux.Handle("POST /query/metrics/", m2mGuard(http.HandlerFunc(queryRouter.Metrics)))
+	mux.Handle("GET /query/logs/", m2mGuard(http.HandlerFunc(queryRouter.Logs)))
+	mux.Handle("POST /query/logs/", m2mGuard(http.HandlerFunc(queryRouter.Logs)))
+	mux.Handle("GET /query/traces/", m2mGuard(http.HandlerFunc(queryRouter.Traces)))
 
 	// M2M query routes (for Cardo Control Plane or external automation)
 	mux.Handle("GET /api/v1/query", m2mGuard(http.HandlerFunc(queryRouter.Metrics)))

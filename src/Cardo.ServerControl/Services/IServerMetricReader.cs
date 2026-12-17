@@ -2,7 +2,7 @@ using Cardo.ServerControl.Infrastructure;
 
 namespace Cardo.ServerControl.Services;
 
-/// <summary>历史/最新遥测与告警分钟桶的统一读取入口；PG 与 ClickHouse 可切换。</summary>
+/// <summary>历史/最新遥测与告警分钟桶的统一读取入口；支持 Observer 与内置 PostgreSQL 存储。</summary>
 public interface IServerMetricReader
 {
     Task<IReadOnlyList<ServerMetricPoint>> GetSamplesAsync(

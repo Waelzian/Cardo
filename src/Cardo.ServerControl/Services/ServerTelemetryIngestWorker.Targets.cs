@@ -5,26 +5,6 @@ namespace Cardo.ServerControl.Services;
 
 public sealed partial class ServerTelemetryIngestWorker
 {
-    private async Task WriteClickHouseAsync(
-        IReadOnlyList<ServerTelemetrySampleBatch> batches,
-        ServerTelemetryOptions current,
-        CancellationToken cancellationToken)
-    {
-        if (!clickHouse.IsConfigured)
-        {
-            throw new InvalidOperationException("ClickHouse 未启用或未配置。");
-        }
-
-        var dedupToken = Guid.NewGuid().ToString("N");
-        var maxRows = Math.Max(1_000, current.Ingest.MaxRowsPerInsert);
-        await WriteBatchedTargetAsync(
-            batches,
-            "clickhouse",
-            maxRows,
-            (chunk, offset, ct) => clickHouse.InsertSamplesAsync(chunk, $"{dedupToken}-{offset}", ct),
-            cancellationToken);
-    }
-
     private Task WriteObserverAsync(
         IReadOnlyList<ServerTelemetrySampleBatch> batches,
         ServerTelemetryOptions current,

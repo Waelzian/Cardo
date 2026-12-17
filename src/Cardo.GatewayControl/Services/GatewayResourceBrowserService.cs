@@ -17,6 +17,7 @@ namespace Cardo.GatewayControl.Services;
 public sealed class GatewayResourceBrowserService(
     CardoDbContext db,
     DeploymentCredentialStore credentials,
+    IGatewayAdminEndpointSelector adminEndpoints,
     PluginPolicyService pluginPolicies,
     ApisixObservedReader observedReader,
     DriftService drift,
@@ -119,7 +120,10 @@ public sealed class GatewayResourceBrowserService(
         var keys = await credentials.FindAsync(deploymentId, cancellationToken)
                    ?? throw BusinessErrorException.Conflict("credential_missing", "该部署缺少可用凭据。");
 
-        var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+        var connection = new ApisixConnection(
+            await adminEndpoints.ResolveAsync(deployment, cancellationToken),
+            keys.AdminKey,
+            keys.ViewerKey);
         var schemas = await pluginPolicies.GetSchemaSetAsync(deploymentId, cancellationToken);
         var observed = await observedReader.ReadAsync(connection, deploymentId, schemas, cancellationToken);
 

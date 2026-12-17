@@ -23,21 +23,10 @@ public sealed class GatewayLogStoreOptions
 
     public bool Enabled { get; set; } = true;
 
-    /// <summary>日志存储提供方：observer（VictoriaLogs / observe-gateway）或 clickhouse。</summary>
-    public string Provider { get; set; } = "observer";
-
     public string Url { get; set; } = "http://127.0.0.1:4318";
 
     /// <summary>observe-gateway 查询只读 Bearer 口令（OBSERVE_M2M_TOKEN）。</summary>
     public string BearerToken { get; set; } = string.Empty;
-
-    public string Database { get; set; } = "cardo";
-
-    public string Table { get; set; } = "gateway_logs";
-
-    public string Username { get; set; } = "cardo";
-
-    public string Password { get; set; } = string.Empty;
 
     public int RetentionDays { get; set; } = 30;
 

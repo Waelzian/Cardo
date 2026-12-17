@@ -484,6 +484,18 @@ func (s *controlSession) dispatch(message *agentv1.ServerMessage) bool {
 		}
 
 	case *agentv1.ServerMessage_AgentUpdate:
+		if s.state.isReadOnly() {
+			s.enqueue(&agentv1.AgentMessage{
+				ServerId:   s.cfg.ServerID,
+				Payload: &agentv1.AgentMessage_AgentUpdateResult{AgentUpdateResult: &agentv1.AgentUpdateResult{
+					ReleaseId: payload.AgentUpdate.ReleaseId,
+					Success:   false,
+					Error:     "服务器处于只读模式，禁止更新代理。",
+					ErrorCode: "read_only",
+				}},
+			})
+			return false
+		}
 		go s.handleAgentUpdate(payload.AgentUpdate)
 
 	case *agentv1.ServerMessage_RefreshInventory:
@@ -875,13 +887,11 @@ func (s *controlSession) sendContainerLogs(ctx context.Context, request *agentv1
 	const maxBytes = 1 << 20
 	buffer := make([]byte, chunkSize)
 	hasher := sha256.New()
-	sent := false
 	total := 0
 
 	for {
 		read, readErr := reader.Read(buffer)
 		if read > 0 {
-			sent = true
 			if total+read > maxBytes {
 				read = maxBytes - total
 			}
@@ -903,19 +913,18 @@ func (s *controlSession) sendContainerLogs(ctx context.Context, request *agentv1
 			}
 
 			if total >= maxBytes {
-				_ = bulk.writeEnd(requestID, bulkStreamLogs, hex.EncodeToString(hasher.Sum(nil)), uint64(total))
+				bulk.writeError(requestID, bulkStreamLogs, "truncated", "日志超过 1MiB 已截断")
 				return
 			}
 		}
 
 		if readErr != nil {
-			// 非零退出在已有输出时按正常结束处理，仅把错误附在最后一帧。
-			if readErr != io.EOF && !sent {
-				bulk.writeError(requestID, bulkStreamLogs, "internal", readErr.Error())
+			if readErr == io.EOF {
+				_ = bulk.writeEnd(requestID, bulkStreamLogs, hex.EncodeToString(hasher.Sum(nil)), uint64(total))
 				return
 			}
 
-			_ = bulk.writeEnd(requestID, bulkStreamLogs, hex.EncodeToString(hasher.Sum(nil)), uint64(total))
+			bulk.writeError(requestID, bulkStreamLogs, "internal", readErr.Error())
 			return
 		}
 	}

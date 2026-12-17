@@ -38,7 +38,10 @@ export function TelemetryCharts({ data, cores, windowKey, onWindowChange }: {
       ?? "servers.telemetry.window.10m",
   );
   const latestAt = latest ? Date.parse(latest.sampledAt) : null;
-  const ageSeconds = latestAt != null ? Math.max(0, Math.round((Date.now() - latestAt) / 1000)) : null;
+  const referenceMs = data ? Date.parse(data.to) : Date.now();
+  const ageSeconds = latestAt != null
+    ? Math.max(0, Math.round((referenceMs - latestAt) / 1000))
+    : null;
   const stale = ageSeconds != null && ageSeconds > Math.max(reportInterval * 3, 60);
   const formatTime = (time: number) => formatClock(time, lang);
   const gapMs = Math.max(bucketSeconds, reportInterval) * 3_000;

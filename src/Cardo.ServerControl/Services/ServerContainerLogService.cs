@@ -27,13 +27,19 @@ public sealed class ServerContainerLogService(
         Actor actor,
         CancellationToken cancellationToken)
     {
-        var exists = await db.Servers.AnyAsync(
-            x => x.Id == serverId && x.DeletedAt == null,
-            cancellationToken);
+        var serverStatus = await db.Servers
+            .Where(x => x.Id == serverId && x.DeletedAt == null)
+            .Select(x => x.Status)
+            .FirstOrDefaultAsync(cancellationToken);
 
-        if (!exists)
+        if (serverStatus is null)
         {
             throw BusinessErrorException.NotFound("服务器");
+        }
+
+        if (serverStatus != Cardo.Data.Entities.ServerStatuses.Active)
+        {
+            throw new BusinessErrorException(409, "server_disabled", "服务器已停用，禁止读取容器日志。");
         }
 
         var id = (containerId ?? string.Empty).Trim();
@@ -66,6 +72,7 @@ public sealed class ServerContainerLogService(
         using var buffer = new MemoryStream();
         long total = 0;
         var completed = false;
+        var truncated = false;
         var abortReason = "user_cancelled";
 
         var idleTimeout = TimeSpan.FromSeconds(
@@ -82,6 +89,12 @@ public sealed class ServerContainerLogService(
                 if (chunk.Kind == BulkEventKind.Error)
                 {
                     completed = true;
+                    if (string.Equals(chunk.ErrorCode, "truncated", StringComparison.Ordinal))
+                    {
+                        truncated = true;
+                        break;
+                    }
+
                     throw BulkErrorMapper.ToException(chunk.ErrorCode, chunk.ErrorMessage);
                 }
 
@@ -134,10 +147,10 @@ public sealed class ServerContainerLogService(
             actor.Name,
             "server",
             serverId.ToString(),
-            JsonSerializer.Serialize(new { containerId = id, lines, bytes = text.Length }),
+            JsonSerializer.Serialize(new { containerId = id, lines, bytes = text.Length, truncated }),
             actor.IpAddress,
             cancellationToken);
 
-        return new ServerContainerLogsResponse(id, lines, text.ToString());
+        return new ServerContainerLogsResponse(id, lines, text, truncated);
     }
 }

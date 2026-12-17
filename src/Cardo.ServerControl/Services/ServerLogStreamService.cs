@@ -34,6 +34,10 @@ public sealed class ServerLogStreamService(
         CancellationToken cancellationToken)
     {
         var server = await RequireServerAsync(db, serverId, cancellationToken);
+        if (server.Status != Cardo.Data.Entities.ServerStatuses.Active)
+        {
+            throw new BusinessErrorException(409, "server_disabled", "服务器已停用，禁止读取日志。");
+        }
 
         var logSource = (source ?? string.Empty).Trim().ToLowerInvariant();
         if (!ServerLogSources.IsValid(logSource))

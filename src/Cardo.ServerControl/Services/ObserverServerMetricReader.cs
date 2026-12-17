@@ -11,7 +11,8 @@ public sealed class ObserverServerMetricReader(
     private const string MetricPattern =
         "cardo_server_(cpu_percent|memory_used_bytes|memory_total_bytes|memory_available_bytes"
         + "|swap_used_bytes|load_1m|load_5m|load_15m|net_rx_bytes_sec|net_tx_bytes_sec"
-        + "|disk_max_used_percent|uptime_seconds|process_count)";
+        + "|net_rx_bytes_total|net_tx_bytes_total|disk_io_read_bytes|disk_io_write_bytes"
+        + "|disk_total_bytes|disk_used_bytes|disk_max_used_percent|uptime_seconds|process_count)";
 
     public bool IsAvailable => store.IsConfigured;
 
@@ -30,27 +31,11 @@ public sealed class ObserverServerMetricReader(
 
         var series = await store.QueryRangeAsync(selector, from, to, step, cancellationToken);
         var buckets = new SortedDictionary<DateTime, MutablePoint>();
-
-        foreach (var s in series)
-        {
-            if (!s.Metric.TryGetValue("__name__", out var name))
-            {
-                continue;
-            }
-
-            foreach (var (ts, val) in s.Points)
-            {
-                if (!buckets.TryGetValue(ts, out var pt))
-                {
-                    pt = new MutablePoint(ts);
-                    buckets[ts] = pt;
-                }
-
-                ApplyMetric(pt, name, val);
-            }
-        }
-
-        return buckets.Values.Select(x => x.ToPoint()).ToList();
+        ApplySeries(series, buckets);
+        return buckets.Values
+            .Where(x => x.HasCore)
+            .Select(x => x.ToPoint())
+            .ToList();
     }
 
     public async Task<ServerMetricPoint?> GetLatestAsync(
@@ -64,24 +49,9 @@ public sealed class ObserverServerMetricReader(
             return null;
         }
 
-        MutablePoint? pt = null;
-        foreach (var s in series)
-        {
-            if (!s.Metric.TryGetValue("__name__", out var name) || s.Points.Count == 0)
-            {
-                continue;
-            }
-
-            var (ts, val) = s.Points[0];
-            pt ??= new MutablePoint(ts);
-            if (ts > pt.SampledAt)
-            {
-                pt.SampledAt = ts;
-            }
-            ApplyMetric(pt, name, val);
-        }
-
-        return pt?.ToPoint();
+        var buckets = new SortedDictionary<DateTime, MutablePoint>();
+        ApplySeries(series, buckets);
+        return buckets.Values.LastOrDefault(x => x.HasCore)?.ToPoint();
     }
 
     public async Task<IReadOnlyDictionary<Guid, List<ServerMetricPointValue>>> QueryRollupPointsAsync(
@@ -127,6 +97,41 @@ public sealed class ObserverServerMetricReader(
         return result;
     }
 
+    private static void ApplySeries(
+        IReadOnlyList<PromSeriesResult> series,
+        SortedDictionary<DateTime, MutablePoint> buckets)
+    {
+        foreach (var s in series)
+        {
+            if (!s.Metric.TryGetValue("__name__", out var name))
+            {
+                continue;
+            }
+
+            var isDisk = name is "cardo_server_disk_total_bytes" or "cardo_server_disk_used_bytes";
+            var mount = s.Metric.GetValueOrDefault("mount") ?? string.Empty;
+            var device = s.Metric.GetValueOrDefault("device") ?? string.Empty;
+
+            foreach (var (ts, val) in s.Points)
+            {
+                if (!buckets.TryGetValue(ts, out var pt))
+                {
+                    pt = new MutablePoint(ts);
+                    buckets[ts] = pt;
+                }
+
+                if (isDisk)
+                {
+                    pt.ApplyDisk(name, mount, device, val);
+                }
+                else
+                {
+                    ApplyMetric(pt, name, val);
+                }
+            }
+        }
+    }
+
     private static string? MapAlertMetricName(AlertMetricDefinition metric) => metric.Key switch
     {
         "cpu.used_percent" => "cardo_server_cpu_percent",
@@ -147,24 +152,38 @@ public sealed class ObserverServerMetricReader(
     {
         switch (name)
         {
-            case "cardo_server_cpu_percent": pt.CpuPercent = val; break;
-            case "cardo_server_memory_used_bytes": pt.MemoryUsedBytes = (long)Math.Max(0, val); break;
-            case "cardo_server_memory_total_bytes": pt.MemoryTotalBytes = (long)Math.Max(0, val); break;
-            case "cardo_server_memory_available_bytes": pt.MemoryAvailableBytes = (long)Math.Max(0, val); break;
+            case "cardo_server_cpu_percent": pt.CpuPercent = val; pt.CpuSet = true; break;
+            case "cardo_server_memory_used_bytes": pt.MemoryUsedBytes = (long)Math.Max(0, val); pt.MemoryUsedSet = true; break;
+            case "cardo_server_memory_total_bytes": pt.MemoryTotalBytes = (long)Math.Max(0, val); pt.MemoryTotalSet = true; break;
+            case "cardo_server_memory_available_bytes": pt.MemoryAvailableBytes = (long)Math.Max(0, val); pt.MemoryAvailableSet = true; break;
             case "cardo_server_swap_used_bytes": pt.SwapUsedBytes = (long)Math.Max(0, val); break;
-            case "cardo_server_load_1m": pt.Load1m = val; break;
+            case "cardo_server_load_1m": pt.Load1m = val; pt.Load1Set = true; break;
             case "cardo_server_load_5m": pt.Load5m = val; break;
             case "cardo_server_load_15m": pt.Load15m = val; break;
             case "cardo_server_net_rx_bytes_sec": pt.NetRxBytesSec = val; break;
             case "cardo_server_net_tx_bytes_sec": pt.NetTxBytesSec = val; break;
-            case "cardo_server_disk_max_used_percent": pt.DiskMaxUsedPercent = val; break;
-            case "cardo_server_uptime_seconds": pt.UptimeSeconds = (long)Math.Max(0, val); break;
-            case "cardo_server_process_count": pt.ProcessCount = (int)Math.Max(0, val); break;
+            case "cardo_server_net_rx_bytes_total": pt.NetRxBytesTotal = (long)Math.Max(0, val); break;
+            case "cardo_server_net_tx_bytes_total": pt.NetTxBytesTotal = (long)Math.Max(0, val); break;
+            case "cardo_server_disk_io_read_bytes": pt.DiskIoReadBytes = (long)Math.Max(0, val); break;
+            case "cardo_server_disk_io_write_bytes": pt.DiskIoWriteBytes = (long)Math.Max(0, val); break;
+            case "cardo_server_uptime_seconds": pt.UptimeSeconds = (long)Math.Max(0, val); pt.UptimeSet = true; break;
+            case "cardo_server_process_count": pt.ProcessCount = (int)Math.Max(0, val); pt.ProcessSet = true; break;
+            // disk_max_used_percent 只用于告警查询；磁盘列表来自带 label 的真实磁盘指标。
         }
+    }
+
+    private sealed class MutableDisk
+    {
+        public string Mount { get; init; } = string.Empty;
+        public string Device { get; init; } = string.Empty;
+        public long TotalBytes { get; set; }
+        public long UsedBytes { get; set; }
     }
 
     private sealed class MutablePoint(DateTime sampledAt)
     {
+        private readonly Dictionary<string, MutableDisk> _disks = new(StringComparer.Ordinal);
+
         public DateTime SampledAt { get; set; } = sampledAt;
         public double CpuPercent { get; set; }
         public long MemoryUsedBytes { get; set; }
@@ -176,20 +195,60 @@ public sealed class ObserverServerMetricReader(
         public double Load15m { get; set; }
         public double NetRxBytesSec { get; set; }
         public double NetTxBytesSec { get; set; }
-        public double DiskMaxUsedPercent { get; set; }
+        public long NetRxBytesTotal { get; set; }
+        public long NetTxBytesTotal { get; set; }
+        public long DiskIoReadBytes { get; set; }
+        public long DiskIoWriteBytes { get; set; }
         public long UptimeSeconds { get; set; }
         public int ProcessCount { get; set; }
 
+        public bool CpuSet { get; set; }
+        public bool MemoryUsedSet { get; set; }
+        public bool MemoryTotalSet { get; set; }
+        public bool MemoryAvailableSet { get; set; }
+        public bool Load1Set { get; set; }
+        public bool UptimeSet { get; set; }
+        public bool ProcessSet { get; set; }
+
+        public bool HasCore => CpuSet && MemoryUsedSet && MemoryTotalSet
+                               && MemoryAvailableSet && Load1Set && UptimeSet && ProcessSet;
+
+        public void ApplyDisk(string name, string mount, string device, double value)
+        {
+            var key = mount + "\u0000" + device;
+            if (!_disks.TryGetValue(key, out var disk))
+            {
+                disk = new MutableDisk { Mount = mount, Device = device };
+                _disks[key] = disk;
+            }
+
+            if (name == "cardo_server_disk_total_bytes")
+            {
+                disk.TotalBytes = (long)Math.Max(0, value);
+            }
+            else
+            {
+                disk.UsedBytes = (long)Math.Max(0, value);
+            }
+        }
+
         public ServerMetricPoint ToPoint()
         {
-            IReadOnlyList<ServerDiskUsageResponse> disks = DiskMaxUsedPercent > 0
-                ? [new ServerDiskUsageResponse("/", "disk_max", 10_000, (long)Math.Round(DiskMaxUsedPercent * 100), DiskMaxUsedPercent)]
-                : [];
+            var disks = _disks.Values
+                .Where(disk => disk.TotalBytes > 0)
+                .Select(disk => new ServerDiskUsageResponse(
+                    disk.Mount,
+                    disk.Device,
+                    disk.TotalBytes,
+                    disk.UsedBytes,
+                    disk.TotalBytes > 0 ? disk.UsedBytes * 100.0 / disk.TotalBytes : 0))
+                .ToList();
 
             return new ServerMetricPoint(
                 SampledAt, CpuPercent, MemoryUsedBytes, MemoryTotalBytes, MemoryAvailableBytes,
                 SwapUsedBytes, Load1m, Load5m, Load15m, NetRxBytesSec, NetTxBytesSec,
-                0, 0, 0, 0, disks, UptimeSeconds, ProcessCount);
+                NetRxBytesTotal, NetTxBytesTotal, DiskIoReadBytes, DiskIoWriteBytes,
+                disks, UptimeSeconds, ProcessCount);
         }
     }
 }

@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Cardo.Observability.Contracts;
 using Cardo.Observability.Infrastructure;
 using Cardo.Observability.SecurityAudit;
@@ -17,7 +17,7 @@ namespace Cardo.Observability.GatewayLogs;
 /// VictoriaLogs 只读查询适配器（经 observe-gateway /query/logs/*）。
 /// 只构造受控 LogsQL 过滤表达式，不接受客户端原始查询语句。
 /// </summary>
-public sealed class ObserverGatewayLogStore(
+public sealed partial class ObserverGatewayLogStore(
     HttpClient http,
     IOptions<GatewayLogStoreOptions> options,
     ILogger<ObserverGatewayLogStore> logger) : IGatewayLogStore
@@ -37,6 +37,8 @@ public sealed class ObserverGatewayLogStore(
 
         var take = Math.Clamp(query.Limit, 1, _options.MaxLimit);
         var effectiveTo = query.To;
+        DateTimeOffset? cursorAt = null;
+        string? cursorId = null;
 
         if (!string.IsNullOrWhiteSpace(query.Cursor))
         {
@@ -45,29 +47,36 @@ public sealed class ObserverGatewayLogStore(
                 throw BusinessErrorException.Invalid("invalid_cursor", "审计查询游标不合法。");
             }
 
+            cursorAt = cursor.At;
+            cursorId = cursor.Id;
             if (cursor.At < effectiveTo)
             {
                 effectiveTo = cursor.At;
             }
         }
 
-        if (effectiveTo <= query.From)
+        if (effectiveTo <= query.From && cursorAt is null)
         {
             return EmptyPage();
         }
 
-        var filter = BuildLogsQl(query, query.From, effectiveTo, take + 1);
+        var fetchLimit = Math.Min(2000, take + 501);
+        var filter = BuildLogsQl(query, query.From, effectiveTo, fetchLimit, cursorAt is not null);
         var url = QueryHelpers.AddQueryString(
             _options.Url.TrimEnd('/') + "/query/logs/select/logsql/query",
-            new Dictionary<string, string?>
-            {
-                ["query"] = filter,
-            });
+            new Dictionary<string, string?> { ["query"] = filter });
 
         var body = await SendGetAsync(url, cancellationToken);
-        var rows = ParseRows(body);
-        var hasMore = rows.Count > take;
-        var page = rows.Take(take).ToList();
+        var (rows, warnings) = ParseRows(body);
+
+        var filtered = rows
+            .Where(row => cursorAt is null || IsAfterCursor(row, cursorAt.Value, cursorId))
+            .OrderByDescending(row => row.OccurredAt)
+            .ThenByDescending(row => row.Id, StringComparer.Ordinal)
+            .ToList();
+
+        var hasMore = filtered.Count > take;
+        var page = filtered.Take(take).ToList();
         var items = page.Select(GatewayLogMapper.ToEvent).ToList();
         var nextCursor = hasMore && page.Count > 0
             ? AuditCursorCodec.Encode(page[^1].OccurredAt, page[^1].Id)
@@ -81,7 +90,7 @@ public sealed class ObserverGatewayLogStore(
             hasMore,
             SecurityAuditCoverage.Sampled,
             _options.RetentionDays,
-            []);
+            warnings);
     }
 
     public async Task<SecurityAuditSourceStatus> ProbeAsync(CancellationToken cancellationToken)
@@ -98,7 +107,8 @@ public sealed class ObserverGatewayLogStore(
 
         try
         {
-            var url = _options.Url.TrimEnd('/') + "/health/ready";
+            // VictoriaLogs /health 经 observe-gateway 的 /query/logs 前缀转发，只代表日志存储自身可达。
+            var url = _options.Url.TrimEnd('/') + "/query/logs/health";
             await SendGetAsync(url, cancellationToken);
             return new SecurityAuditSourceStatus(
                 SecurityAuditSources.Gateway,
@@ -118,14 +128,34 @@ public sealed class ObserverGatewayLogStore(
         }
     }
 
-    private static string BuildLogsQl(GatewayLogQuery q, DateTimeOffset from, DateTimeOffset to, int limit)
+    private static bool IsAfterCursor(GatewayLogRow row, DateTimeOffset cursorAt, string? cursorId)
+    {
+        if (row.OccurredAt < cursorAt)
+        {
+            return true;
+        }
+
+        if (row.OccurredAt > cursorAt)
+        {
+            return false;
+        }
+
+        return string.CompareOrdinal(row.Id, cursorId ?? string.Empty) < 0;
+    }
+
+    private static string BuildLogsQl(
+        GatewayLogQuery q,
+        DateTimeOffset from,
+        DateTimeOffset to,
+        int limit,
+        bool inclusiveEnd)
     {
         var sb = new StringBuilder("source:gateway_log");
         sb.Append(" _time:[")
           .Append(from.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture))
           .Append(", ")
           .Append(to.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture))
-          .Append(')');
+          .Append(inclusiveEnd ? "]" : ')');
 
         AppendExact(sb, "event_type", q.Action);
         AppendExact(sb, "result", q.Result);
@@ -138,7 +168,8 @@ public sealed class ObserverGatewayLogStore(
             sb.Append(" status:").Append(status.ToString(CultureInfo.InvariantCulture));
         }
 
-        sb.Append(" | sort by (_time desc) | limit ").Append(limit.ToString(CultureInfo.InvariantCulture));
+        sb.Append(" | sort by (_time desc, id desc) | limit ")
+          .Append(limit.ToString(CultureInfo.InvariantCulture));
         return sb.ToString();
     }
 
@@ -190,103 +221,7 @@ public sealed class ObserverGatewayLogStore(
         }
     }
 
-    private static List<GatewayLogRow> ParseRows(string body)
-    {
-        var rows = new List<GatewayLogRow>();
-        foreach (var line in body.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            using var doc = JsonDocument.Parse(line);
-            var root = doc.RootElement;
-            var occurredAt = ReadTime(root, "occurred_at") ?? ReadTime(root, "_time") ?? DateTimeOffset.UtcNow;
-            var path = ReadStr(root, "path");
-            if (string.IsNullOrEmpty(path))
-            {
-                path = ReadStr(root, "_msg");
-            }
-
-            var id = ReadStr(root, "id");
-            if (string.IsNullOrEmpty(id))
-            {
-                id = occurredAt.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
-            }
-
-            rows.Add(new GatewayLogRow(
-                id,
-                occurredAt,
-                ReadStr(root, "gateway_id"),
-                ReadStr(root, "route_id"),
-                ReadStr(root, "event_type"),
-                ReadStr(root, "plane"),
-                ReadStr(root, "result"),
-                ReadStr(root, "reason"),
-                (int)ReadLong(root, "status"),
-                ReadStr(root, "method"),
-                path,
-                ReadStr(root, "client_id"),
-                ReadStr(root, "subject"),
-                ReadStr(root, "token_hash_prefix"),
-                ReadStr(root, "refresh"),
-                ReadLong(root, "latency_ms"),
-                ReadDouble(root, "sample_rate", 1.0),
-                ReadLong(root, "window_count"),
-                ReadLong(root, "suppressed"),
-                ReadStr(root, "request_id"),
-                ReadStr(root, "coverage"),
-                ReadStr(root, "details")));
-        }
-
-        return rows;
-    }
-
     private SecurityAuditPage EmptyPage() => new(
         SecurityAuditSources.Gateway, 1, [], null, false,
         SecurityAuditCoverage.Sampled, _options.RetentionDays, []);
-
-    private static string ReadStr(JsonElement root, string name)
-        => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String
-            ? v.GetString() ?? string.Empty
-            : string.Empty;
-
-    private static DateTimeOffset? ReadTime(JsonElement root, string name)
-        => root.TryGetProperty(name, out var v)
-           && v.ValueKind == JsonValueKind.String
-           && DateTimeOffset.TryParse(v.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dt)
-            ? dt
-            : null;
-
-    private static long ReadLong(JsonElement root, string name)
-    {
-        if (!root.TryGetProperty(name, out var v))
-        {
-            return 0;
-        }
-        if (v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n))
-        {
-            return n;
-        }
-        if (v.ValueKind == JsonValueKind.String
-            && long.TryParse(v.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
-        {
-            return parsed;
-        }
-        return 0;
-    }
-
-    private static double ReadDouble(JsonElement root, string name, double fallback)
-    {
-        if (!root.TryGetProperty(name, out var v))
-        {
-            return fallback;
-        }
-        if (v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var n))
-        {
-            return n;
-        }
-        if (v.ValueKind == JsonValueKind.String
-            && double.TryParse(v.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
-        {
-            return parsed;
-        }
-        return fallback;
-    }
 }

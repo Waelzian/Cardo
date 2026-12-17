@@ -50,6 +50,13 @@ func (s *controlSession) handleContainerOps(request *agentv1.ContainerOpsRequest
 		return
 	}
 
+	if s.state.isReadOnly() && !isContainerReadOperation(request.Operation) {
+		result.ErrorCode = "read_only"
+		result.Error = "服务器处于只读模式，禁止容器写操作。"
+		s.finishContainerOps(result)
+		return
+	}
+
 	client, err := s.runner.ensureDocker(s.ctx)
 	if err != nil {
 		result.ErrorCode = "docker_unavailable"
@@ -85,6 +92,16 @@ func (s *controlSession) handleContainerOps(request *agentv1.ContainerOpsRequest
 	result.Success = true
 	result.ResultJson = string(encoded)
 	s.finishContainerOps(result)
+}
+
+func isContainerReadOperation(operation string) bool {
+	switch operation {
+	case "container.list", "container.inspect", "container.stats",
+		"image.list", "volume.list", "network.list", "stack.list", "stack.validate":
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *controlSession) finishContainerOps(result *agentv1.ContainerOpsResult) {

@@ -20,6 +20,7 @@ public sealed partial class CapabilityProfileService(
     CardoDbContext db,
     DeploymentCredentialStore credentials,
     IGatewayDataPlane apisix,
+    IGatewayAdminEndpointSelector adminEndpoints,
     IOptions<CardoAuthOptions> cardoAuth,
     IClock clock,
     ILogger<CapabilityProfileService> logger)
@@ -107,7 +108,10 @@ public sealed partial class CapabilityProfileService(
             return BuildFailure("凭据缺失或无法解密，无法探测。", stored);
         }
 
-        var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+        var connection = new ApisixConnection(
+            await adminEndpoints.ResolveAsync(deployment, cancellationToken),
+            keys.AdminKey,
+            keys.ViewerKey);
         var probe = await apisix.ProbeAsync(connection, DataPlaneKey.Viewer, cancellationToken);
 
         if (!probe.Reachable)

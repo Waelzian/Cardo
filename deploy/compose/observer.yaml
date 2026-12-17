@@ -1,5 +1,5 @@
 # Cardo 轻量观测底座（VictoriaMetrics + VictoriaLogs + VictoriaTraces + vmalert + observe-gateway）
-# 默认所有端口仅绑定回环地址 127.0.0.1；接入 cardo 网络并与现有 Cardo 面板直连，替代 ClickHouse。
+# 默认所有端口仅绑定回环地址 127.0.0.1；接入 cardo 网络并与现有 Cardo 面板直连，作为唯一观测底座。
 
 services:
   victoriametrics:
@@ -111,7 +111,7 @@ services:
       - -datasource.showURL=true
       - -remoteWrite.url=http://victoriametrics:8428
       - -remoteRead.url=http://victoriametrics:8428
-      - -notifier.url=${ALERT_WEBHOOK_URL:-http://observe-gateway:4318/health/live}
+      # 告警通知：需要外部 Alertmanager/Webhook 时显式追加 -notifier.url=<webhook>，默认不伪造无效地址。
       - -httpListenAddr=:8880
     volumes:
       - ../observer/alerts/rules.yaml:/etc/vmalert/rules.yaml:ro

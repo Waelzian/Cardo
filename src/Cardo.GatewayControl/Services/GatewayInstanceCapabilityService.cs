@@ -39,31 +39,47 @@ public sealed class GatewayInstanceCapabilityService(
             .OrderByDescending(x => x.UpdatedAt)
             .FirstOrDefaultAsync(cancellationToken);
 
-        var manifest = GatewayRuntimeManifestReader.Parse(agent?.Capabilities);
-        var agentOnline = IsAgentOnline(agent, clock.UtcNow);
+        var now = clock.UtcNow;
+        var manifestValid = GatewayRuntimeManifestReader.TryParse(
+            agent?.Capabilities,
+            out var manifest,
+            out var manifestError);
+        if (!manifestValid)
+        {
+            manifest = GatewayRuntimeManifest.Empty;
+        }
+        var agentOnline = IsAgentOnline(agent, now);
         var metricsEndpoint = instance.Endpoints.FirstOrDefault(
             x => x.DeletedAt == null
                  && x.Enabled
                  && x.Role == GatewayEndpointRoles.Metrics);
         var portRange = BuildPortRange(instance);
-        var runtime = manifest.AvailableRuntime();
+        var runtime = manifestValid ? manifest.AvailableRuntime() : null;
+        var staleAfter = TimeSpan.FromSeconds(
+            Math.Max(agentOptions.Value.OfflineAfterSeconds, agentOptions.Value.HeartbeatSeconds * 3));
+        var stale = agent is not null
+                    && (!agentOnline
+                        || instance.ObservedAt is null
+                        || instance.ObservedAt < now - staleAfter);
 
-        var runtimes = manifest.Runtimes
-            .Select(x => new GatewayInstanceRuntimeCapability(
-                x.Kind,
-                x.Available,
-                x.ReasonCode,
-                x.EngineName,
-                x.EngineVersion,
-                x.Running,
-                x.Image,
-                x.ResourceRef,
-                x.ConfigPath,
-                x.PluginsPath,
-                x.ConfigWritable,
-                x.PluginsWritable,
-                x.Operations))
-            .ToList();
+        IReadOnlyList<GatewayInstanceRuntimeCapability> runtimes = manifestValid
+            ? manifest.Runtimes
+                .Select(x => new GatewayInstanceRuntimeCapability(
+                    x.Kind,
+                    x.Available,
+                    x.ReasonCode,
+                    x.EngineName,
+                    x.EngineVersion,
+                    x.Running,
+                    x.Image,
+                    x.ResourceRef,
+                    x.ConfigPath,
+                    x.PluginsPath,
+                    x.ConfigWritable,
+                    x.PluginsWritable,
+                    x.Operations))
+                .ToList()
+            : [];
 
         var actions = GatewayInstanceCapabilityEvaluator.Evaluate(
             deployment.Kind,
@@ -87,6 +103,10 @@ public sealed class GatewayInstanceCapabilityService(
             agent?.Name,
             agent?.Status,
             agentOnline,
+            instance.ObservedAt,
+            agent?.LastSeenAt,
+            stale,
+            manifestError,
             runtimes,
             portRange,
             new GatewayInstancePluginCapability(

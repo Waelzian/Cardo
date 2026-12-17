@@ -123,6 +123,7 @@ public sealed class PlatformAlertNotifier(
             return;
         }
 
+        // 失败时记录 NotifyError 并由评估器在下一轮重试；不把失败伪装成“已成功通知”。
         alert.NotifiedAt = DateTimeOffset.UtcNow;
         alert.NotifyError = errors.Count == 0 ? null : string.Join("；", errors);
         await db.SaveChangesAsync(cancellationToken);

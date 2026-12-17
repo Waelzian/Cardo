@@ -44,6 +44,7 @@ type gatewaySession struct {
 	closed bool
 
 	draining atomic.Bool
+	readOnly atomic.Bool
 }
 
 func newGatewaySession(
@@ -139,6 +140,7 @@ func (r *Runner) runSession(ctx context.Context) error {
 	}
 
 	session := newGatewaySession(r, stream, runCtx, cancel)
+	session.readOnly.Store(ack.ReadOnly)
 	sendErr := make(chan error, 1)
 	go func() { sendErr <- session.sendLoop() }()
 

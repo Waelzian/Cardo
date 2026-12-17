@@ -20,6 +20,7 @@ public sealed partial class DeploymentService(
     CardoDbContext db,
     DeploymentCredentialProtector protector,
     IGatewayDataPlane apisix,
+    IGatewayAdminEndpointSelector adminEndpoints,
     IOptions<CardoAuthOptions> cardoAuthOptions,
     AuditEventWriter audit,
     IClock clock)

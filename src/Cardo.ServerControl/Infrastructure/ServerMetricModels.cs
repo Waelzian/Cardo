@@ -4,7 +4,7 @@ using Cardo.ServerControl.Stores;
 
 namespace Cardo.ServerControl.Infrastructure;
 
-/// <summary>历史/实时序列的统一读模型；PostgreSQL 与 ClickHouse 都映射到它。</summary>
+/// <summary>历史/实时序列的统一读模型；Observer 与 PostgreSQL 都映射到它。</summary>
 public sealed record ServerMetricPoint(
     DateTime SampledAt,
     double CpuPercent,

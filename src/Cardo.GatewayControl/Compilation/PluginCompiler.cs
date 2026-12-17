@@ -70,7 +70,7 @@ public static partial class PluginCompiler
 
     /// <summary>
     /// 系统日志插件：所有 HTTP 路由统一注入，用户不可覆盖。
-    /// 只把低基数标签与采样参数写进插件配置；ClickHouse 口令以占位符入快照。
+    /// 只把低基数标签与采样参数写进插件配置；Observer 写入令牌以占位符入快照。
     /// </summary>
     private static void ApplyLogPipeline(
         CompileContext context,
@@ -92,10 +92,7 @@ public static partial class PluginCompiler
             ["sink"] = new JsonObject
             {
                 ["url"] = options.SinkUrl,
-                ["database"] = options.Database,
-                ["table"] = options.Table,
-                ["username"] = options.Username,
-                ["password"] = string.IsNullOrWhiteSpace(options.Password)
+                ["token"] = string.IsNullOrWhiteSpace(options.Token)
                     ? string.Empty
                     : SecretMarker.Generic,
             },
@@ -168,13 +165,13 @@ public static partial class PluginCompiler
             plugins["real-ip"] = realIp;
         }
 
-        if (!string.IsNullOrWhiteSpace(options.Password))
+        if (!string.IsNullOrWhiteSpace(options.Token))
         {
             secrets.Add(new CompiledSecret(
                 SnapshotResourceKinds.Route,
                 route.Id.ToString(),
-                "plugins.cardo-auth-logger.sink.password",
-                options.Password));
+                "plugins.cardo-auth-logger.sink.token",
+                options.Token));
         }
     }
 

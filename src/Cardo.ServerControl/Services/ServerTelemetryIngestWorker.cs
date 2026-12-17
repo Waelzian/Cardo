@@ -10,13 +10,12 @@ using Microsoft.Extensions.Options;
 namespace Cardo.ServerControl.Services;
 
 /// <summary>
-/// 遥测摄取 worker：每个 tick 推进 PostgreSQL 状态/样本与 ClickHouse 样本，
-/// 各目标独立重试、有界排队，任一目标失败都不阻塞其他目标与节点心跳。
+/// 遥测摄取 worker：每个 tick 推进 PostgreSQL 状态/样本与 Observer（VictoriaMetrics）样本。
+/// 只有批次成功持久化后才回报成功给上报请求；失败由 Agent 保留缓冲后重试，不在服务端静默丢弃。
 /// </summary>
 public sealed partial class ServerTelemetryIngestWorker(
     ServerTelemetryIngestQueue queue,
     ServerAgentStateBuffer states,
-    ServerMetricClickHouseStore clickHouse,
     ServerMetricObserverStore observerStore,
     IServiceScopeFactory scopeFactory,
     IOptionsMonitor<ServerTelemetryOptions> options,
@@ -29,21 +28,16 @@ public sealed partial class ServerTelemetryIngestWorker(
 
     private readonly Dictionary<(Guid ServerId, DateTime SampledAt), DateTime> _recentSamples = new();
     private readonly Dictionary<Guid, ServerAgentReport> _pendingAgents = new();
-    private readonly List<ServerTelemetrySampleBatch> _pendingPostgres = new();
-    private readonly List<ServerTelemetrySampleBatch> _pendingClickHouse = new();
-    private readonly List<ServerTelemetrySampleBatch> _pendingObserver = new();
     private readonly HashSet<string> _failingTargets = new(StringComparer.Ordinal);
 
     private DateTime _lastSamplePrune = DateTime.UtcNow;
     private TimeSpan _healthValidity = TimeSpan.FromSeconds(15);
-    private int _pendingCap = 20_000;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var interval = TimeSpan.FromMilliseconds(
             Math.Clamp(options.CurrentValue.Ingest.FlushIntervalMs, 250, 10_000));
         _healthValidity = TimeSpan.FromSeconds(Math.Clamp(interval.TotalSeconds * 5, 15, 120));
-        _pendingCap = Math.Clamp(options.CurrentValue.Ingest.QueueCapacity, 256, 500_000);
 
         using var timer = new PeriodicTimer(interval);
         backgroundHealth.Report("server-telemetry", true, null, _healthValidity);
@@ -59,10 +53,9 @@ public sealed partial class ServerTelemetryIngestWorker(
                 {
                     lastReport = DateTime.UtcNow;
                     logger.LogInformation(
-                        "遥测摄取队列深度 {Depth}，待写样本批次 {Postgres}/{ClickHouse}，模式 write={Store} read={ReadStore}。",
+                        "遥测摄取队列深度 {Depth}，待写代理状态 {Agents}，模式 write={Store} read={ReadStore}。",
                         queue.Depth,
-                        _pendingPostgres.Count,
-                        _pendingClickHouse.Count,
+                        _pendingAgents.Count,
                         options.CurrentValue.Store,
                         options.CurrentValue.ReadStore);
                 }
@@ -88,49 +81,13 @@ public sealed partial class ServerTelemetryIngestWorker(
             _pendingAgents[serverId] = report;
         }
 
-        foreach (var batch in DrainBatches(current.Ingest.MaxBatchesPerFlush))
-        {
-            if (current.WritesPostgresSamples)
-            {
-                AddPending(_pendingPostgres, batch);
-            }
-
-            if (current.WritesClickHouse)
-            {
-                AddPending(_pendingClickHouse, batch);
-            }
-
-            if (current.WritesObserver)
-            {
-                AddPending(_pendingObserver, batch);
-            }
-        }
-
-        if (!current.WritesPostgresSamples)
-        {
-            _pendingPostgres.Clear();
-        }
-
-        if (!current.WritesClickHouse)
-        {
-            _pendingClickHouse.Clear();
-        }
-
-        if (!current.WritesObserver)
-        {
-            _pendingObserver.Clear();
-        }
-
+        var batches = DrainBatches(current.Ingest.MaxBatchesPerFlush);
         metrics.SetGauge(
             "cardo_server_telemetry_queue_depth",
             "Queued telemetry batches.",
             queue.Depth);
-        metrics.SetGauge(
-            "cardo_server_telemetry_pending_batches",
-            "Pending telemetry batches retained for retry.",
-            _pendingPostgres.Count + _pendingClickHouse.Count + _pendingObserver.Count);
 
-        if (_pendingAgents.Count == 0 && _pendingPostgres.Count == 0 && _pendingClickHouse.Count == 0 && _pendingObserver.Count == 0)
+        if (batches.Count == 0 && _pendingAgents.Count == 0)
         {
             UpdateHealth();
             return;
@@ -138,6 +95,11 @@ public sealed partial class ServerTelemetryIngestWorker(
 
         await using var scope = scopeFactory.CreateAsyncScope();
         var runtime = scope.ServiceProvider.GetRequiredService<ServerAgentRuntimeStore>();
+
+        if (batches.Count > 0)
+        {
+            await PersistBatchesAsync(batches, current, runtime, cancellationToken);
+        }
 
         if (_pendingAgents.Count > 0)
         {
@@ -158,14 +120,29 @@ public sealed partial class ServerTelemetryIngestWorker(
             }
         }
 
-        if (current.WritesPostgresSamples && _pendingPostgres.Count > 0)
+        UpdateHealth();
+    }
+
+    private async Task PersistBatchesAsync(
+        IReadOnlyList<ServerTelemetrySampleBatch> batches,
+        ServerTelemetryOptions current,
+        ServerAgentRuntimeStore runtime,
+        CancellationToken cancellationToken)
+    {
+        var success = false;
+        string? error = null;
+
+        try
         {
-            var snapshot = new List<ServerTelemetrySampleBatch>(_pendingPostgres);
-            var samples = Flatten(snapshot);
-            try
+            if (current.WritesObserver)
             {
+                await WriteObserverAsync(batches, current, cancellationToken);
+                MarkTargetHealthy("observer");
+            }
+            else
+            {
+                var samples = Flatten(batches);
                 await runtime.InsertSamplesAsync(samples, cancellationToken);
-                _pendingPostgres.RemoveRange(0, snapshot.Count);
                 metrics.Add(
                     "cardo_server_telemetry_samples_written_total",
                     "Telemetry samples written.",
@@ -174,57 +151,21 @@ public sealed partial class ServerTelemetryIngestWorker(
                     ("store", "postgres"));
                 MarkTargetHealthy("postgres-samples");
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                MarkTargetFailed("postgres-samples", ex);
-            }
-        }
 
-        if (current.WritesClickHouse && _pendingClickHouse.Count > 0)
+            success = true;
+        }
+        catch (Exception ex)
         {
-            var snapshot = new List<ServerTelemetrySampleBatch>(_pendingClickHouse);
-            try
-            {
-                await WriteClickHouseAsync(snapshot, current, cancellationToken);
-                _pendingClickHouse.RemoveRange(0, snapshot.Count);
-                MarkTargetHealthy("clickhouse");
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                MarkTargetFailed("clickhouse", ex);
-            }
+            var target = current.WritesObserver ? "observer" : "postgres-samples";
+            error = ex.Message;
+            MarkTargetFailed(target, ex);
         }
 
-        if (current.WritesObserver && _pendingObserver.Count > 0)
+        var result = new ServerTelemetryBatchResult(success, error);
+        foreach (var batch in batches)
         {
-            var snapshot = new List<ServerTelemetrySampleBatch>(_pendingObserver);
-            try
-            {
-                await WriteObserverAsync(snapshot, current, cancellationToken);
-                _pendingObserver.RemoveRange(0, snapshot.Count);
-                MarkTargetHealthy("observer");
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                MarkTargetFailed("observer", ex);
-            }
+            batch.Completion.TrySetResult(result);
         }
-
-        UpdateHealth();
-    }
-
-    private void AddPending(List<ServerTelemetrySampleBatch> pending, ServerTelemetrySampleBatch batch)
-    {
-        if (pending.Count >= _pendingCap)
-        {
-            pending.RemoveAt(0);
-            metrics.Increment(
-                "cardo_server_telemetry_dropped_total",
-                "Telemetry batches dropped due to bounded retry buffer.",
-                ("reason", "retry_buffer_full"));
-        }
-
-        pending.Add(batch);
     }
 
     private void MarkTargetFailed(string target, Exception ex)
@@ -235,7 +176,7 @@ public sealed partial class ServerTelemetryIngestWorker(
             ("target", target));
         if (_failingTargets.Add(target))
         {
-            logger.LogWarning(ex, "遥测写入目标 {Target} 失败，将按 tick 独立重试。", target);
+            logger.LogWarning(ex, "遥测写入目标 {Target} 失败。", target);
         }
     }
 

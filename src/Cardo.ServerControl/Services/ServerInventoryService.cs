@@ -74,6 +74,21 @@ public sealed class ServerInventoryService(
             RefreshCapabilities = new RefreshCapabilitiesRequest { RequestId = $"cap-{requestId}" },
         });
 
+        if (!string.IsNullOrWhiteSpace(response.Inventory.Error))
+        {
+            await audit.WriteAsync(
+                "server.inventory.refresh_failed",
+                actor.Id,
+                actor.Name,
+                "server",
+                serverId.ToString(),
+                JsonSerializer.Serialize(new { requestId, error = response.Inventory.Error }),
+                actor.IpAddress,
+                cancellationToken,
+                result: "failure");
+            throw new BusinessErrorException(502, "inventory_refresh_failed", response.Inventory.Error);
+        }
+
         await audit.WriteAsync(
             "server.inventory.refreshed",
             actor.Id,
@@ -112,17 +127,23 @@ public sealed class ServerInventoryService(
             x.Status,
             x.CreatedAt));
 
-        var collectedAt = inventory.CollectedAtUnix > 0
-            && inventory.CollectedAtUnix <= DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds()
+        var futureLimit = DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds();
+        var skewedFuture = inventory.CollectedAtUnix > futureLimit;
+        var collectedAt = inventory.CollectedAtUnix > 0 && !skewedFuture
             ? DateTimeOffset.FromUnixTimeSeconds(inventory.CollectedAtUnix)
             : DateTimeOffset.UtcNow;
+        var error = string.IsNullOrWhiteSpace(inventory.Error) ? null : inventory.Error;
+        if (skewedFuture)
+        {
+            error = string.IsNullOrWhiteSpace(error) ? "agent_clock_skew" : $"{error}; agent_clock_skew";
+        }
 
         await store.UpsertAsync(
             serverId,
             collectedAt,
             JsonSerializer.Serialize(services, JsonOptions),
             JsonSerializer.Serialize(containers, JsonOptions),
-            string.IsNullOrWhiteSpace(inventory.Error) ? null : inventory.Error,
+            error,
             inventory.Truncated,
             cancellationToken);
     }

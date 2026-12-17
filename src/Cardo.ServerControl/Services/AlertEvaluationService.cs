@@ -114,7 +114,19 @@ public sealed partial class AlertEvaluationService(
                 var outcome = Evaluate(points, expected, rule, now);
                 openByKey.TryGetValue(key, out var open);
 
-                if (!outcome.HasData || !outcome.Breached)
+                if (!outcome.HasData)
+                {
+                    // 数据缺失/陈旧/缺桶不是“恢复”：保持 firing，等待数据恢复后再判定。
+                    if (open is not null)
+                    {
+                        open.LastEvaluatedAt = now;
+                        await db.SaveChangesAsync(cancellationToken);
+                    }
+
+                    continue;
+                }
+
+                if (!outcome.Breached)
                 {
                     if (open is null)
                     {
@@ -127,8 +139,8 @@ public sealed partial class AlertEvaluationService(
                         open,
                         rule,
                         server,
-                        outcome.HasData ? outcome.Value : open.ObservedValue,
-                        outcome.HasData ? "recovered" : "data_unavailable",
+                        outcome.Value,
+                        "recovered",
                         now,
                         cancellationToken);
                     openByKey.Remove(key);

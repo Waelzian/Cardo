@@ -21,6 +21,10 @@ public sealed partial class AgentSessionDispatcher
         catch (Exception ex)
         {
             logger.LogWarning(ex, "写入服务器 {ServerId} 库存快照失败。", connection.ServerId);
+            var existing = message.Inventory.Error;
+            message.Inventory.Error = string.IsNullOrWhiteSpace(existing)
+                ? "库存快照保存失败"
+                : $"{existing}; 库存快照保存失败";
         }
 
         if (!string.IsNullOrWhiteSpace(message.Inventory.RequestId))

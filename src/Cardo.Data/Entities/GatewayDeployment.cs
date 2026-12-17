@@ -101,6 +101,9 @@ public sealed class GatewayDeployment
 
     public DateTimeOffset? LastHealthAt { get; set; }
 
+    /// <summary>最近一次健康状态发生变化的时间；用于“持续不健康”判定。</summary>
+    public DateTimeOffset? LastHealthChangedAt { get; set; }
+
     /// <summary>应运行的发布；漂移期望值来源。</summary>
     /// <summary>取值见 <see cref="GatewayIdentityModes"/>；默认由 Cardo 身份链路保护。</summary>
     public string IdentityMode { get; set; } = GatewayIdentityModes.Cardo;

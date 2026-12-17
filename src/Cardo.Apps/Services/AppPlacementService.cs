@@ -106,6 +106,11 @@ public sealed class AppPlacementService(
             reasons.Add("节点处于维护状态");
         }
 
+        if (node.ReadOnly)
+        {
+            reasons.Add("节点处于只读模式");
+        }
+
         if (isProcess)
         {
             if (node.Os is not ("linux" or "windows"))

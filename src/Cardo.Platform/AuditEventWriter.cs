@@ -1,5 +1,6 @@
 using Cardo.Data;
 using Cardo.Data.Entities;
+using Cardo.Platform.Http;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.AspNetCore.Http;
@@ -13,7 +14,7 @@ public sealed class AuditEventWriter(
     IHttpContextAccessor httpContext)
 {
     /// <summary>服务器控制面请求 ID 的 HttpContext.Items 键，与错误包络保持一致。</summary>
-    public const string RequestIdItemKey = "cardo.request_id";
+    public const string RequestIdItemKey = RequestTrace.ItemKey;
 
     public async Task WriteAsync(
         string action,

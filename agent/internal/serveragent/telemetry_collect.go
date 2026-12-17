@@ -30,13 +30,13 @@ func primeTelemetry(s *sampler) {
 
 func (s *sampler) rates() (float64, float64) {
 	counters, err := gnet.IOCounters(false)
-	now := time.Now()
-
-	var rx, tx uint64
-	if err == nil && len(counters) > 0 {
-		rx = counters[0].BytesRecv
-		tx = counters[0].BytesSent
+	if err != nil || len(counters) == 0 {
+		// 读取失败保持旧基线，避免下次成功时把累计值当成一轮增量制造尖峰。
+		return 0, 0
 	}
+	now := time.Now()
+	rx := counters[0].BytesRecv
+	tx := counters[0].BytesSent
 
 	var rxRate, txRate float64
 	if !s.lastAt.IsZero() {

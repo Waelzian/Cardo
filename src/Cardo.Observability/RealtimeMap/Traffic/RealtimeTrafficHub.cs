@@ -10,7 +10,7 @@ namespace Cardo.Observability.RealtimeMap.Traffic;
 
 /// <summary>
 /// 按需激活的 1s 聚合器：第一个 SSE 订阅者到来时启动循环，最后一个离开时停止；
-/// 没有观看者时不做 ClickHouse 查询，也不做 GeoIP 解析。
+/// 没有观看者时不做日志存储查询，也不做 GeoIP 解析。
 /// </summary>
 public sealed class RealtimeTrafficHub(
     IServiceScopeFactory scopeFactory,

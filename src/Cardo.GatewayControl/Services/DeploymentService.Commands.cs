@@ -127,7 +127,10 @@ public sealed partial class DeploymentService
 
         if (verify)
         {
-            var connection = new ApisixConnection(deployment.AdminUrl, adminKey, viewerKey);
+            var connection = new ApisixConnection(
+                await adminEndpoints.ResolveAsync(deployment, cancellationToken),
+                adminKey,
+                viewerKey);
             var adminProbe = await apisix.ProbeAsync(connection, DataPlaneKey.Admin, cancellationToken);
             var viewerProbe = await apisix.ValidateKeyAsync(connection, DataPlaneKey.Viewer, cancellationToken);
             adminValid = adminProbe.Reachable;

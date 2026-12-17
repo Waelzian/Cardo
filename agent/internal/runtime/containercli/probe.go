@@ -22,13 +22,18 @@ type inspectResult struct {
 		Env []string `json:"Env"`
 	} `json:"Config"`
 	HostConfig struct {
-		Binds         []string                 `json:"Binds"`
-		NetworkMode   string                   `json:"NetworkMode"`
-		PortBindings  map[string][]portBinding `json:"PortBindings"`
-		RestartPolicy struct {
+		Binds          []string                 `json:"Binds"`
+		NetworkMode    string                   `json:"NetworkMode"`
+		PortBindings   map[string][]portBinding `json:"PortBindings"`
+		ReadonlyRootfs bool                     `json:"ReadonlyRootfs"`
+		RestartPolicy  struct {
 			Name string `json:"Name"`
 		} `json:"RestartPolicy"`
 	} `json:"HostConfig"`
+	Mounts []struct {
+		Destination string `json:"Destination"`
+		RW          bool   `json:"RW"`
+	} `json:"Mounts"`
 	NetworkSettings struct {
 		Networks map[string]struct {
 			IPAddress string `json:"IPAddress"`

@@ -34,7 +34,10 @@ public sealed partial class DeclarativeImportService
             return;
         }
 
-        var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+        var connection = new ApisixConnection(
+            await adminEndpoints.ResolveAsync(deployment, cancellationToken),
+            keys.AdminKey,
+            keys.ViewerKey);
 
         foreach (var plan in plans.Where(x => x.Action == "adopt"))
         {
@@ -99,7 +102,10 @@ public sealed partial class DeclarativeImportService
             return (null, null);
         }
 
-        var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+        var connection = new ApisixConnection(
+            await adminEndpoints.ResolveAsync(deployment, cancellationToken),
+            keys.AdminKey,
+            keys.ViewerKey);
 
         try
         {

@@ -11,6 +11,7 @@ public sealed record AppNodePlacement(
     string Name,
     bool Online,
     bool MaintenanceMode,
+    bool ReadOnly,
     string? Os,
     string? Arch,
     int CpuCores,

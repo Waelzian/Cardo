@@ -23,6 +23,7 @@ public static class PlatformAlertKinds
     public const string GatewayRefreshFailure = "gateway_refresh_failure";
     public const string GatewayBreakerOpen = "gateway_breaker_open";
     public const string GatewayUnknownReason = "gateway_unknown_reason";
+    public const string GatewayScrapeFailed = "gateway_scrape_failed";
     public const string GatewayDriftOpen = "gateway_drift_open";
     public const string GatewayOffline = "gateway_offline";
     public const string AgentOffline = "agent_offline";
@@ -36,6 +37,7 @@ public static class PlatformAlertKinds
         GatewayRefreshFailure,
         GatewayBreakerOpen,
         GatewayUnknownReason,
+        GatewayScrapeFailed,
         GatewayDriftOpen,
         GatewayOffline,
         AgentOffline,

@@ -11,23 +11,36 @@ import (
 	"time"
 )
 
+// DiskSample is one filesystem usage point.
+type DiskSample struct {
+	Mount      string `json:"mount"`
+	Device     string `json:"device"`
+	TotalBytes uint64 `json:"total_bytes"`
+	UsedBytes  uint64 `json:"used_bytes"`
+}
+
 // ServerSample mirrors Cardo server telemetry sample fields.
 type ServerSample struct {
-	ServerID             string   `json:"server_id"`
-	SampledAt            string   `json:"sampled_at"`
-	CPUPercent           *float64 `json:"cpu_percent"`
-	MemoryUsedBytes      *uint64  `json:"memory_used_bytes"`
-	MemoryTotalBytes     *uint64  `json:"memory_total_bytes"`
-	MemoryAvailableBytes *uint64  `json:"memory_available_bytes"`
-	SwapUsedBytes        *uint64  `json:"swap_used_bytes"`
-	Load1m               *float64 `json:"load_1m"`
-	Load5m               *float64 `json:"load_5m"`
-	Load15m              *float64 `json:"load_15m"`
-	NetRxBytesSec        *float64 `json:"net_rx_bytes_sec"`
-	NetTxBytesSec        *float64 `json:"net_tx_bytes_sec"`
-	DiskMaxUsedPercent   *float64 `json:"disk_max_used_percent"`
-	UptimeSeconds        *uint64  `json:"uptime_seconds"`
-	ProcessCount         *uint32  `json:"process_count"`
+	ServerID             string       `json:"server_id"`
+	SampledAt            string       `json:"sampled_at"`
+	CPUPercent           *float64     `json:"cpu_percent"`
+	MemoryUsedBytes      *uint64      `json:"memory_used_bytes"`
+	MemoryTotalBytes     *uint64      `json:"memory_total_bytes"`
+	MemoryAvailableBytes *uint64      `json:"memory_available_bytes"`
+	SwapUsedBytes        *uint64      `json:"swap_used_bytes"`
+	Load1m               *float64     `json:"load_1m"`
+	Load5m               *float64     `json:"load_5m"`
+	Load15m              *float64     `json:"load_15m"`
+	NetRxBytesSec        *float64     `json:"net_rx_bytes_sec"`
+	NetTxBytesSec        *float64     `json:"net_tx_bytes_sec"`
+	NetRxBytesTotal      *uint64      `json:"net_rx_bytes_total"`
+	NetTxBytesTotal      *uint64      `json:"net_tx_bytes_total"`
+	DiskIoReadBytes      *uint64      `json:"disk_io_read_bytes"`
+	DiskIoWriteBytes     *uint64      `json:"disk_io_write_bytes"`
+	Disks                []DiskSample `json:"disks"`
+	DiskMaxUsedPercent   *float64     `json:"disk_max_used_percent"`
+	UptimeSeconds        *uint64      `json:"uptime_seconds"`
+	ProcessCount         *uint32      `json:"process_count"`
 }
 
 // MetricsHandler ingests Cardo server telemetry and Prometheus remote write into VictoriaMetrics.
@@ -71,13 +84,21 @@ func (h *MetricsHandler) ServerMetrics(w http.ResponseWriter, r *http.Request) {
 
 	var buf bytes.Buffer
 	seriesCount := 0
-	for _, s := range samples {
+	timestamps := make([]int64, len(samples))
+	for index, s := range samples {
 		if strings.TrimSpace(s.ServerID) == "" {
 			writeError(w, http.StatusBadRequest, "missing_server_id", "server_id is required")
 			return
 		}
-		tsMs := parseTimestampMs(s.SampledAt)
-		seriesCount += writeSamplePromLines(&buf, s, tsMs)
+		tsMs, err := parseTimestampMs(s.SampledAt)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_timestamp", err.Error())
+			return
+		}
+		timestamps[index] = tsMs
+	}
+	for index, s := range samples {
+		seriesCount += writeSamplePromLines(&buf, s, timestamps[index])
 	}
 
 	if seriesCount == 0 {
@@ -169,14 +190,15 @@ func parseServerSamples(raw []byte) ([]ServerSample, error) {
 	return []ServerSample{single}, nil
 }
 
-func parseTimestampMs(raw string) int64 {
-	if raw == "" {
-		return time.Now().UTC().UnixMilli()
+func parseTimestampMs(raw string) (int64, error) {
+	if strings.TrimSpace(raw) == "" {
+		return 0, fmt.Errorf("sampled_at is required")
 	}
-	if t, err := time.Parse(time.RFC3339Nano, raw); err == nil {
-		return t.UTC().UnixMilli()
+	t, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		return 0, fmt.Errorf("sampled_at must be RFC3339: %w", err)
 	}
-	return time.Now().UTC().UnixMilli()
+	return t.UTC().UnixMilli(), nil
 }
 
 func writeSamplePromLines(buf *bytes.Buffer, s ServerSample, tsMs int64) int {
@@ -205,15 +227,30 @@ func writeSamplePromLines(buf *bytes.Buffer, s ServerSample, tsMs int64) int {
 	writeFloat("cardo_server_load_15m", s.Load15m)
 	writeFloat("cardo_server_net_rx_bytes_sec", s.NetRxBytesSec)
 	writeFloat("cardo_server_net_tx_bytes_sec", s.NetTxBytesSec)
+	writeUint("cardo_server_net_rx_bytes_total", s.NetRxBytesTotal)
+	writeUint("cardo_server_net_tx_bytes_total", s.NetTxBytesTotal)
+	writeUint("cardo_server_disk_io_read_bytes", s.DiskIoReadBytes)
+	writeUint("cardo_server_disk_io_write_bytes", s.DiskIoWriteBytes)
 	writeFloat("cardo_server_disk_max_used_percent", s.DiskMaxUsedPercent)
 	writeUint("cardo_server_uptime_seconds", s.UptimeSeconds)
 	if s.ProcessCount != nil {
 		v := uint64(*s.ProcessCount)
 		writeUint("cardo_server_process_count", &v)
 	}
+	for _, disk := range s.Disks {
+		mount := escapeLabel(disk.Mount)
+		device := escapeLabel(disk.Device)
+		labels := fmt.Sprintf("server_id=%q,mount=%q,device=%q", id, mount, device)
+		fmt.Fprintf(buf, "cardo_server_disk_total_bytes{%s} %d %d\n", labels, disk.TotalBytes, tsMs)
+		fmt.Fprintf(buf, "cardo_server_disk_used_bytes{%s} %d %d\n", labels, disk.UsedBytes, tsMs)
+		count += 2
+	}
 	return count
 }
 
 func escapeLabel(v string) string {
-	return strings.ReplaceAll(strings.TrimSpace(v), "\n", "")
+	v = strings.TrimSpace(v)
+	v = strings.ReplaceAll(v, "\\", "\\\\")
+	v = strings.ReplaceAll(v, "\"", "\\\"")
+	return strings.ReplaceAll(v, "\n", "\\n")
 }

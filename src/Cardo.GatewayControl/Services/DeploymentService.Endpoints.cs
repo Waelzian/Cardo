@@ -55,6 +55,17 @@ public sealed partial class DeploymentService
                 GatewayEndpointScopes.Public,
                 now);
         }
+        else
+        {
+            foreach (var stale in instance.Endpoints.Where(x =>
+                         x.DeletedAt == null
+                         && x.Source == GatewayEndpointSources.Declared
+                         && x.Role is GatewayEndpointRoles.Http or GatewayEndpointRoles.Https))
+            {
+                stale.DeletedAt = now;
+                stale.UpdatedAt = now;
+            }
+        }
 
         instance.UpdatedAt = now;
     }

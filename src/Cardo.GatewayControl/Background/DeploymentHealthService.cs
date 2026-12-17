@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Apisix;
@@ -15,7 +16,7 @@ namespace Cardo.GatewayControl.Background;
 /// 每 30 秒按实例探测 Admin API，记录实例健康并聚合部署健康。
 /// 不可达/未授权不阻止查看配置，但发布与 reconcile 的预检会阻断。
 /// </summary>
-public sealed class DeploymentHealthService(
+public sealed partial class DeploymentHealthService(
     IServiceScopeFactory scopeFactory,
     IClock clock,
     ILogger<DeploymentHealthService> logger) : BackgroundService
@@ -145,11 +146,22 @@ public sealed class DeploymentHealthService(
                             : probe.ErrorKind == ApisixProbeErrorKind.Unauthorized
                                 ? DeploymentHealthStatuses.Unauthorized
                                 : DeploymentHealthStatuses.Unreachable;
+                        var probeError = probe.Reachable ? null : probe.Error;
+
+                        if (status == DeploymentHealthStatuses.Healthy)
+                        {
+                            var dataPlaneError = await ProbeDataPlaneAsync(instance, timeout.Token);
+                            if (dataPlaneError is not null)
+                            {
+                                status = DeploymentHealthStatuses.Degraded;
+                                probeError = dataPlaneError;
+                            }
+                        }
 
                         results.Add(new InstanceProbeResult(
                             instance.Id,
                             status,
-                            probe.Reachable ? null : probe.Error,
+                            probeError,
                             null,
                             string.IsNullOrWhiteSpace(probe.Version) ? instance.ApisixVersion : probe.Version,
                             (int)Math.Min(probe.LatencyMs, int.MaxValue)));
@@ -183,102 +195,16 @@ public sealed class DeploymentHealthService(
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
-                    logger.LogWarning("部署 {DeploymentId} 健康探测超时，本轮跳过。", deployment.Id);
+                    logger.LogWarning("部署 {DeploymentId} 健康探测超时，标记为 unknown。", deployment.Id);
+                    await MarkUnknownAsync(db, deployment, "probe_timeout");
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    // 单个部署的凭据解密/数据库异常不能中止整轮探测。
-                    logger.LogWarning(ex, "部署 {DeploymentId} 健康探测失败，本轮跳过。", deployment.Id);
+                    // 单个部署的凭据解密/数据库异常不能中止整轮探测；不保留旧 healthy。
+                    logger.LogWarning(ex, "部署 {DeploymentId} 健康探测失败，标记为 unknown。", deployment.Id);
+                    await MarkUnknownAsync(db, deployment, "probe_failed");
                 }
             });
     }
 
-    private async Task ProbeLegacyDeploymentAsync(
-        CardoDbContext db,
-        IGatewayDataPlane apisix,
-        GatewayDeployment deployment,
-        DeploymentKeys keys,
-        CancellationToken cancellationToken)
-    {
-        var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
-        var probe = await apisix.ProbeAsync(connection, DataPlaneKey.Viewer, cancellationToken);
-        var status = probe.Reachable
-            ? DeploymentHealthStatuses.Healthy
-            : probe.ErrorKind == ApisixProbeErrorKind.Unauthorized
-                ? DeploymentHealthStatuses.Unauthorized
-                : DeploymentHealthStatuses.Unreachable;
-
-        await UpdateDeploymentHealthAsync(
-            db,
-            deployment.Id,
-            status,
-            (int)Math.Min(probe.LatencyMs, int.MaxValue),
-            probe.Reachable ? null : probe.Error,
-            string.IsNullOrWhiteSpace(probe.Version) ? deployment.ApisixVersion : probe.Version,
-            cancellationToken);
-    }
-
-    private async Task MarkAllAsync(
-        CardoDbContext db,
-        GatewayDeployment deployment,
-        string status,
-        string error,
-        CancellationToken cancellationToken)
-    {
-        var now = clock.UtcNow;
-
-        await db.GatewayInstances
-            .Where(x => x.DeploymentId == deployment.Id
-                        && x.DeletedAt == null
-                        && x.Enabled)
-            .ExecuteUpdateAsync(
-                setters => setters
-                    .SetProperty(x => x.LastHealthStatus, status)
-                    .SetProperty(x => x.LastHealthError, error)
-                    .SetProperty(x => x.LastHealthAt, now),
-                cancellationToken);
-
-        await UpdateDeploymentHealthAsync(
-            db,
-            deployment.Id,
-            status,
-            null,
-            error,
-            deployment.ApisixVersion,
-            cancellationToken);
-    }
-
-    private async Task UpdateInstanceHealthAsync(
-        CardoDbContext db,
-        InstanceProbeResult result,
-        CancellationToken cancellationToken)
-        => await db.GatewayInstances
-            .Where(x => x.Id == result.InstanceId)
-            .ExecuteUpdateAsync(
-                setters => setters
-                    .SetProperty(x => x.LastHealthStatus, result.Status)
-                    .SetProperty(x => x.LastHealthLatencyMs, result.LatencyMs)
-                    .SetProperty(x => x.LastHealthError, result.Error)
-                    .SetProperty(x => x.LastHealthAt, clock.UtcNow)
-                    .SetProperty(x => x.ApisixVersion, result.Version),
-                cancellationToken);
-
-    private async Task UpdateDeploymentHealthAsync(
-        CardoDbContext db,
-        Guid deploymentId,
-        string status,
-        int? latencyMs,
-        string? error,
-        string? version,
-        CancellationToken cancellationToken)
-        => await db.GatewayDeployments
-            .Where(x => x.Id == deploymentId)
-            .ExecuteUpdateAsync(
-                setters => setters
-                    .SetProperty(x => x.LastHealthStatus, status)
-                    .SetProperty(x => x.LastHealthLatencyMs, latencyMs)
-                    .SetProperty(x => x.LastHealthError, error)
-                    .SetProperty(x => x.LastHealthAt, clock.UtcNow)
-                    .SetProperty(x => x.ApisixVersion, version),
-                cancellationToken);
 }

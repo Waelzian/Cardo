@@ -22,6 +22,7 @@ public sealed class NativeResourceService(
     DeploymentService deployments,
     NativeResourceFactory factory,
     DeploymentCredentialStore credentials,
+    IGatewayAdminEndpointSelector adminEndpoints,
     IGatewayDataPlane apisix,
     AuditEventWriter audit,
     IClock clock)
@@ -189,7 +190,10 @@ public sealed class NativeResourceService(
                        "data_plane_unreachable",
                        "缺少部署 Admin/Viewer 凭据，无法从数据面导入。");
 
-        var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+        var connection = new ApisixConnection(
+            await adminEndpoints.ResolveAsync(deployment, cancellationToken),
+            keys.AdminKey,
+            keys.ViewerKey);
         ApisixResourceRead read;
 
         try

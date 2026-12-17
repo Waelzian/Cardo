@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Cardo.ServerControl.Contracts;
+using Cardo.ServerControl.Infrastructure;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -56,6 +57,17 @@ public sealed class ServerMetricObserverStore(
             load_15m = x.Sample.Load15m,
             net_rx_bytes_sec = x.Sample.NetRxBytesSec,
             net_tx_bytes_sec = x.Sample.NetTxBytesSec,
+            net_rx_bytes_total = x.Sample.NetRxBytesTotal,
+            net_tx_bytes_total = x.Sample.NetTxBytesTotal,
+            disk_io_read_bytes = x.Sample.DiskIoReadBytes,
+            disk_io_write_bytes = x.Sample.DiskIoWriteBytes,
+            disks = ServerMetricMapping.ParseDisks(x.Sample.Disks).Select(disk => new
+            {
+                mount = disk.Mount,
+                device = disk.Device,
+                total_bytes = disk.TotalBytes,
+                used_bytes = disk.UsedBytes,
+            }).ToList(),
             disk_max_used_percent = x.Sample.DiskMaxUsedPercent,
             uptime_seconds = x.Sample.UptimeSeconds,
             process_count = x.Sample.ProcessCount,

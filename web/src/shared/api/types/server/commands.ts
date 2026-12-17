@@ -52,6 +52,7 @@ export interface ServerContainerLogs {
   containerId: string;
   tailLines: number;
   text: string;
+  truncated?: boolean;
 }
 
 export interface TerminalSession {

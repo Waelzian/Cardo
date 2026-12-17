@@ -207,6 +207,10 @@ public sealed partial class RealtimeTrafficStore
         {
             throw new BusinessErrorException(503, "realtime_map_unavailable", "实时流量存储暂不可用。");
         }
+        catch (System.Text.Json.JsonException)
+        {
+            throw new BusinessErrorException(503, "realtime_map_unavailable", "实时流量存储返回了无效响应。");
+        }
     }
 
     private static List<(Dictionary<string, string> Metric, double Count)> ParseStatsVector(string json)
@@ -217,7 +221,7 @@ public sealed partial class RealtimeTrafficStore
             || !data.TryGetProperty("result", out var result)
             || result.ValueKind != JsonValueKind.Array)
         {
-            return list;
+            throw new JsonException("VictoriaLogs stats_query 缺少 data.result。");
         }
 
         foreach (var entry in result.EnumerateArray())

@@ -101,7 +101,7 @@ internal static class HostServiceComposition
             .AddCheck<PanelClientRegistrationHealthCheck>("panel-client", tags: ["ready"])
             .AddCheck<Cardo.Host.Infrastructure.HealthChecks.ConfigurationHealthCheck>("configuration", tags: ["ready"])
             .AddCheck<Cardo.Host.Infrastructure.HealthChecks.IdpReadinessHealthCheck>("idp", tags: ["ready"])
-            .AddCheck<Cardo.Host.Infrastructure.HealthChecks.ClickHouseReadinessHealthCheck>("clickhouse", tags: ["ready"])
+            .AddCheck<Cardo.Host.Infrastructure.HealthChecks.ObserverReadinessHealthCheck>("observer", tags: ["ready"])
             .AddCheck<Cardo.Host.Infrastructure.HealthChecks.RedisReadinessHealthCheck>("redis", tags: ["ready"])
             .AddCheck<Cardo.Platform.Health.BackgroundServiceHealthCheck>("background-services", tags: ["ready"]);
     }

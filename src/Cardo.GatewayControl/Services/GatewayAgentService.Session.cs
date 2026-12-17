@@ -35,8 +35,7 @@ public sealed partial class GatewayAgentService
 
         if (!string.IsNullOrWhiteSpace(runtimeManifest))
         {
-            agent.Capabilities = Truncate(runtimeManifest, 20000);
-            await ApplyRuntimeSnapshotAsync(agent, runtimeManifest, now, cancellationToken);
+            await ApplyManifestAsync(agent, runtimeManifest, now, cancellationToken);
         }
 
         if (agent.Status == GatewayAgentStatuses.Pending)
@@ -88,8 +87,7 @@ public sealed partial class GatewayAgentService
 
         if (!string.IsNullOrWhiteSpace(update.RuntimeManifest))
         {
-            agent.Capabilities = Truncate(update.RuntimeManifest, 20000);
-            await ApplyRuntimeSnapshotAsync(agent, update.RuntimeManifest, now, cancellationToken);
+            await ApplyManifestAsync(agent, update.RuntimeManifest, now, cancellationToken);
         }
 
         ApplyLastError(agent, update.LastErrorCode, update.LastErrorMessage, update.LastErrorAt, now);
@@ -154,6 +152,31 @@ public sealed partial class GatewayAgentService
             now);
         agent.UpdatedAt = now;
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task ApplyManifestAsync(
+        GatewayAgent agent,
+        string capabilitiesJson,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var tooLarge = capabilitiesJson.Length > 20_000;
+        string? parseError = "manifest_too_large";
+        if (!tooLarge)
+        {
+            GatewayRuntimeManifestReader.TryParse(capabilitiesJson, out _, out parseError);
+        }
+
+        if (tooLarge || parseError is not null)
+        {
+            agent.LastErrorCode = tooLarge ? "manifest_too_large" : (parseError ?? "manifest_invalid");
+            agent.LastError = "网关代理上报的运行时能力清单不合法。";
+            agent.LastErrorAt = now;
+            return;
+        }
+
+        agent.Capabilities = capabilitiesJson;
+        await ApplyRuntimeSnapshotAsync(agent, capabilitiesJson, now, cancellationToken);
     }
 
     private async Task ApplyRuntimeSnapshotAsync(

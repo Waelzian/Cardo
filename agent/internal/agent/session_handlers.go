@@ -127,6 +127,17 @@ func (s *gatewaySession) handleCommand(command *agentv1.GatewayCommand) {
 		s.enqueueResult(&cached, nil)
 		return
 	}
+	if s.readOnly.Load() && isMutatingCommand(command.Kind) {
+		s.enqueueResult(&cachedResult{
+			CommandID:      command.CommandId,
+			IdempotencyKey: command.IdempotencyKey,
+			Status:         "failed",
+			Error:          "网关处于只读模式，禁止执行变更命令。",
+			ErrorCode:      "read_only",
+			CompletedAt:    time.Now().UnixMilli(),
+		}, nil)
+		return
+	}
 
 	s.mu.Lock()
 	if _, active := s.active[command.CommandId]; active || s.closed {

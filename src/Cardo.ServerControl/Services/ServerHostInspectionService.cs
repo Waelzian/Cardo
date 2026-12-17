@@ -19,6 +19,10 @@ public sealed class ServerHostInspectionService(CardoDbContext db, ServerAgentSe
         CancellationToken cancellationToken)
     {
         var server = await RequireServerAsync(db, serverId, cancellationToken);
+        if (server.Status != Cardo.Data.Entities.ServerStatuses.Active)
+        {
+            throw new BusinessErrorException(409, "server_disabled", "服务器已停用。");
+        }
 
         var requestId = Guid.NewGuid().ToString("N");
         var message = new ServerMessage
@@ -78,7 +82,11 @@ public sealed class ServerHostInspectionService(CardoDbContext db, ServerAgentSe
         string unit,
         CancellationToken cancellationToken)
     {
-        await RequireServerAsync(db, serverId, cancellationToken);
+        var server = await RequireServerAsync(db, serverId, cancellationToken);
+        if (server.Status != Cardo.Data.Entities.ServerStatuses.Active)
+        {
+            throw new BusinessErrorException(409, "server_disabled", "服务器已停用。");
+        }
 
         var name = (unit ?? string.Empty).Trim();
         if (name.Length is 0 or > 255)

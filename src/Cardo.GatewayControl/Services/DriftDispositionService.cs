@@ -20,6 +20,7 @@ public sealed partial class DriftDispositionService(
     CardoDbContext db,
     ReconcileService reconcile,
     DeploymentCredentialStore credentials,
+    IGatewayAdminEndpointSelector adminEndpoints,
     IGatewayDataPlane apisix,
     ClusterLeaseStore leases,
     AuditEventWriter audit,
@@ -209,7 +210,10 @@ public sealed partial class DriftDispositionService(
 
             try
             {
-                var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+                var connection = new ApisixConnection(
+                    await adminEndpoints.ResolveAsync(deployment, cancellationToken),
+                    keys.AdminKey,
+                    keys.ViewerKey);
                 var result = await apisix.DeleteResourceAsync(
                     connection,
                     item.Kind,

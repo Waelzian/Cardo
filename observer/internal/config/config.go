@@ -14,7 +14,6 @@ type Config struct {
 	VLURL        string
 	VTURL        string
 	VMAlertURL   string
-	PersesURL    string
 	IngestToken  string
 	M2MToken     string
 	HTTPTimeout  time.Duration
@@ -29,7 +28,6 @@ func Load() Config {
 		VLURL:        trimURL(envOr("VL_URL", "http://victorialogs:9428")),
 		VTURL:        trimURL(envOr("VT_URL", "http://victoriatraces:10428")),
 		VMAlertURL:   trimURL(envOr("VMALERT_URL", "http://vmalert:8880")),
-		PersesURL:    trimURL(envOr("PERSES_URL", "http://cardo-observer:8080")),
 		IngestToken:  strings.TrimSpace(os.Getenv("OBSERVE_INGEST_TOKEN")),
 		M2MToken:     strings.TrimSpace(os.Getenv("OBSERVE_M2M_TOKEN")),
 		HTTPTimeout:  time.Duration(envInt("HTTP_TIMEOUT_SECONDS", 15)) * time.Second,

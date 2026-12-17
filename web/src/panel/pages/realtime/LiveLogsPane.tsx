@@ -1,6 +1,6 @@
 import { Pause, Play, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { observerLiveApi, type LiveLogEntry, type LiveLogSource } from "@/panel/api";
+import { errorMessage, observerLiveApi, type LiveLogEntry, type LiveLogSource } from "@/panel/api";
 import { Button } from "@/shared/components/ui/Button";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 
@@ -20,6 +20,7 @@ export function LiveLogsPane() {
   const [query, setQuery] = useState("");
   const [live, setLive] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [rows, setRows] = useState<LiveLogEntry[]>([]);
   const [hidden, setHidden] = useState(() => document.hidden);
 
@@ -31,9 +32,15 @@ export function LiveLogsPane() {
 
   async function loadRecent() {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await observerLiveApi.queryLogs({ source, q: query || undefined, minutes: 60, limit: 150 });
       setRows((res.items ?? []).slice(0, MAX_LOG_BUFFER));
+      if (res.error) {
+        setLoadError(res.error);
+      }
+    } catch (err) {
+      setLoadError(errorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -54,8 +61,21 @@ export function LiveLogsPane() {
       try {
         const entry = JSON.parse((evt as MessageEvent<string>).data) as LiveLogEntry;
         setRows((prev) => [entry, ...prev].slice(0, MAX_LOG_BUFFER));
+        setLoadError(null);
       } catch {
         // 忽略非 JSON 行。
+      }
+    });
+    es.addEventListener("error", (evt) => {
+      const raw = (evt as MessageEvent<string>).data;
+      if (!raw) {
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw) as { code?: string; status?: number; message?: string };
+        setLoadError(parsed.message ?? parsed.code ?? `upstream_${parsed.status ?? "error"}`);
+      } catch {
+        setLoadError(String(raw));
       }
     });
     return () => es.close();
@@ -109,10 +129,16 @@ export function LiveLogsPane() {
         </span>
       </div>
 
+      {loadError ? (
+        <p className="servers-note" role="alert">{t("common.loadFailed")} · {loadError}</p>
+      ) : null}
+
       <div className="live-logs-box">
         {rows.length === 0 ? (
           <div className="live-log-row">
-            <span className="live-log-msg">{t("liveObserve.logs.empty")}</span>
+            <span className="live-log-msg">
+              {loadError ? t("common.loadFailed") : t("liveObserve.logs.empty")}
+            </span>
           </div>
         ) : (
           rows.map((row, idx) => {

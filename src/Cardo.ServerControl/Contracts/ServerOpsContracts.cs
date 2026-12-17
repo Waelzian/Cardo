@@ -168,4 +168,4 @@ public sealed record ServerCommandListResponse(
     IReadOnlyList<ServerCommandSummaryResponse> Items,
     string? NextCursor);
 
-public sealed record ServerContainerLogsResponse(string ContainerId, int TailLines, string Text);
+public sealed record ServerContainerLogsResponse(string ContainerId, int TailLines, string Text, bool Truncated = false);

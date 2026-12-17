@@ -116,6 +116,10 @@ export interface GatewayInstanceCapabilities {
   agentName: string | null;
   agentStatus: string | null;
   agentOnline: boolean;
+  observedAt: string | null;
+  agentLastSeenAt: string | null;
+  stale: boolean;
+  manifestError: string | null;
   runtimes: GatewayInstanceRuntimeCapability[];
   portRange: GatewayInstancePortRangeCapability;
   plugins: {

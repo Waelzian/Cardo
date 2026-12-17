@@ -65,7 +65,7 @@ public static class InternalAuditEndpoints
 
         var query = db.IdpAuditEvents
             .AsNoTracking()
-            .Where(x => x.OccurredAt >= rangeStart && x.OccurredAt <= rangeEnd);
+            .Where(x => x.OccurredAt >= rangeStart && x.OccurredAt < rangeEnd);
 
         if (!string.IsNullOrWhiteSpace(action))
         {
@@ -99,8 +99,13 @@ public static class InternalAuditEndpoints
             query = query.Where(x => prefixes.Any(prefix => x.Action.StartsWith(prefix)));
         }
 
-        if (TryDecodeCursor(cursor, out var cursorAt, out var cursorId))
+        if (!string.IsNullOrWhiteSpace(cursor))
         {
+            if (!TryDecodeCursor(cursor, out var cursorAt, out var cursorId))
+            {
+                return Results.BadRequest(new { code = "invalid_cursor", message = "审计查询游标不合法。" });
+            }
+
             query = query.Where(x =>
                 x.OccurredAt < cursorAt || (x.OccurredAt == cursorAt && x.Id < cursorId));
         }

@@ -1,5 +1,6 @@
 using Cardo.Data;
 using Cardo.Data.Entities;
+using Cardo.Platform.Http;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.AspNetCore.Http;
@@ -13,7 +14,7 @@ public sealed class IdpAuditEventWriter(
     IClock clock,
     IHttpContextAccessor httpContext)
 {
-    public const string RequestIdItemKey = "cardo.request_id";
+    public const string RequestIdItemKey = Cardo.Platform.Http.RequestTrace.ItemKey;
 
     public async Task WriteAsync(
         string action,

@@ -48,12 +48,6 @@ public sealed partial class ServerTelemetryIngestWorker
         }
 
         _lastSamplePrune = now;
-        if (_recentSamples.Count > MaxRecentSamples)
-        {
-            _recentSamples.Clear();
-            return;
-        }
-
         var cutoff = now - RecentSampleRetention;
         foreach (var key in _recentSamples
                      .Where(pair => pair.Value < cutoff)
@@ -61,6 +55,19 @@ public sealed partial class ServerTelemetryIngestWorker
                      .ToList())
         {
             _recentSamples.Remove(key);
+        }
+
+        if (_recentSamples.Count > MaxRecentSamples)
+        {
+            var excess = _recentSamples.Count - MaxRecentSamples;
+            foreach (var key in _recentSamples
+                         .OrderBy(pair => pair.Value)
+                         .Take(excess)
+                         .Select(pair => pair.Key)
+                         .ToList())
+            {
+                _recentSamples.Remove(key);
+            }
         }
     }
 }

@@ -19,7 +19,6 @@ public sealed class ServerRetentionService(
     IServiceScopeFactory scopeFactory,
     TerminalRecordingService recordings,
     IOptions<ServerRetentionOptions> options,
-    IOptionsMonitor<ServerTelemetryOptions> telemetry,
     BackgroundServiceHealthRegistry backgroundHealth,
     IClock clock,
     ILogger<ServerRetentionService> logger) : BackgroundService
@@ -139,26 +138,23 @@ public sealed class ServerRetentionService(
             .Where(x => x.Status != AgentUpdateJobStatuses.Running && x.CreatedAt < updateCutoff)
             .ExecuteDeleteAsync(cancellationToken);
 
-        // ClickHouse 模式下 PostgreSQL 指标表只读，保留/分区维护全部交给 ClickHouse TTL 与容量守卫。
-        if (telemetry.CurrentValue.WritesPostgresSamples)
-        {
-            await DropPartitionsAsync(db, "server_metric_samples", rawCutoff, cancellationToken);
-            await DropPartitionsAsync(db, "server_metric_rollups", rollupCutoff, cancellationToken);
+        // 保留策略独立于写入模式：即使当前写 Observer，也要清理遗留的 PostgreSQL 遥测分区。
+        await DropPartitionsAsync(db, "server_metric_samples", rawCutoff, cancellationToken);
+        await DropPartitionsAsync(db, "server_metric_rollups", rollupCutoff, cancellationToken);
 
-            // 软删服务器保留 7 天后清理指标样本；证书与其余台账在下方继续清理。
-            await db.Database.ExecuteSqlRawAsync(
-                """
-                DELETE FROM server.server_metric_samples samples
-                WHERE EXISTS (
-                    SELECT 1 FROM server.servers servers
-                    WHERE servers.id = samples.server_id
-                      AND servers.deleted_at IS NOT NULL
-                      AND servers.deleted_at < @cutoff
-                )
-                """,
-                new[] { new Npgsql.NpgsqlParameter("cutoff", deletedCutoff) },
-                cancellationToken);
-        }
+        // 软删服务器保留 7 天后清理指标样本；证书与其余台账在下方继续清理。
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            DELETE FROM server.server_metric_samples samples
+            WHERE EXISTS (
+                SELECT 1 FROM server.servers servers
+                WHERE servers.id = samples.server_id
+                  AND servers.deleted_at IS NOT NULL
+                  AND servers.deleted_at < @cutoff
+            )
+            """,
+            new[] { new Npgsql.NpgsqlParameter("cutoff", deletedCutoff) },
+            cancellationToken);
 
         // 平台审计（platform.audit_events）由平台统一治理，服务器保留策略不得跨模块删除。
 

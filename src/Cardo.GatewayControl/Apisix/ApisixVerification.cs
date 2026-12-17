@@ -58,10 +58,22 @@ public static class ApisixVerification
 
                 foreach (var pair in expectedObject)
                 {
-                    if (!actualObject.TryGetPropertyValue(pair.Key, out var actualValue)
-                        || actualValue is null
-                        || pair.Value is null
-                        || !Matches(pair.Value, actualValue))
+                    if (!actualObject.TryGetPropertyValue(pair.Key, out var actualValue))
+                    {
+                        return false;
+                    }
+
+                    if (pair.Value is null)
+                    {
+                        if (actualValue is not null)
+                        {
+                            return false;
+                        }
+
+                        continue;
+                    }
+
+                    if (actualValue is null || !Matches(pair.Value, actualValue))
                     {
                         return false;
                     }

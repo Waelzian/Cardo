@@ -1,50 +1,12 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cardo.Observability.Contracts;
 
 namespace Cardo.Observability.GatewayLogs;
 
-/// <summary>ClickHouse JSONEachRow → 统一审计事件；不在这里拼接 SQL。</summary>
+/// <summary>网关日志行 → 统一审计事件。</summary>
 internal static class GatewayLogMapper
 {
-    internal static List<GatewayLogRow> ParseRows(string body)
-    {
-        var rows = new List<GatewayLogRow>();
-
-        foreach (var line in body.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-        {
-            using var document = JsonDocument.Parse(line);
-            var root = document.RootElement;
-
-            rows.Add(new GatewayLogRow(
-                ReadString(root, "id"),
-                DateTimeOffset.FromUnixTimeMilliseconds(ReadInt64(root, "occurred_at_ms")),
-                ReadString(root, "gateway_id"),
-                ReadString(root, "route_id"),
-                ReadString(root, "event_type"),
-                ReadString(root, "plane"),
-                ReadString(root, "result"),
-                ReadString(root, "reason"),
-                (int)ReadInt64(root, "status"),
-                ReadString(root, "method"),
-                ReadString(root, "path"),
-                ReadString(root, "client_id"),
-                ReadString(root, "subject"),
-                ReadString(root, "token_hash_prefix"),
-                ReadString(root, "refresh"),
-                ReadInt64(root, "latency_ms"),
-                ReadDouble(root, "sample_rate"),
-                ReadInt64(root, "window_count"),
-                ReadInt64(root, "suppressed"),
-                ReadString(root, "request_id"),
-                ReadString(root, "coverage"),
-                ReadString(root, "details")));
-        }
-
-        return rows;
-    }
-
     internal static SecurityAuditEvent ToEvent(GatewayLogRow row)
     {
         var details = new JsonObject
@@ -99,44 +61,6 @@ internal static class GatewayLogMapper
 
     private static string? NullIfEmpty(string value)
         => string.IsNullOrWhiteSpace(value) ? null : value;
-
-    private static string ReadString(JsonElement root, string name)
-        => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString() ?? string.Empty
-            : string.Empty;
-
-    private static long ReadInt64(JsonElement root, string name)
-    {
-        if (!root.TryGetProperty(name, out var value))
-        {
-            return 0;
-        }
-
-        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number))
-        {
-            return number;
-        }
-
-        // ClickHouse JSONEachRow 默认把 64 位整数输出为带引号的字符串。
-        if (value.ValueKind == JsonValueKind.String
-            && long.TryParse(
-                value.GetString(),
-                NumberStyles.Integer,
-                CultureInfo.InvariantCulture,
-                out var text))
-        {
-            return text;
-        }
-
-        return 0;
-    }
-
-    private static double ReadDouble(JsonElement root, string name)
-        => root.TryGetProperty(name, out var value)
-           && value.ValueKind == JsonValueKind.Number
-           && value.TryGetDouble(out var parsed)
-            ? parsed
-            : 0;
 }
 
 internal sealed record GatewayLogRow(

@@ -52,26 +52,52 @@ public static class ObserverStreamEndpoints
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(1000, opts.QueryTimeoutMs)));
 
-        using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-        if (!resp.IsSuccessStatusCode)
+        try
         {
-            return Results.Json(new { items = Array.Empty<object>(), error = $"upstream_{(int)resp.StatusCode}" });
-        }
-
-        await using var stream = await resp.Content.ReadAsStreamAsync(timeout.Token);
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-        var items = new List<JsonElement>(Math.Min(take, 256));
-        while (items.Count < take && await reader.ReadLineAsync(timeout.Token) is { } line)
-        {
-            if (string.IsNullOrWhiteSpace(line))
+            using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            if (!resp.IsSuccessStatusCode)
             {
-                continue;
+                var error = $"upstream_{(int)resp.StatusCode}";
+                return Results.Json(
+                    new { code = "observer_unavailable", message = "观测日志查询失败。", items = Array.Empty<object>(), error },
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
             }
-            using var doc = JsonDocument.Parse(line);
-            items.Add(doc.RootElement.Clone());
-        }
 
-        return Results.Ok(new { items });
+            await using var stream = await resp.Content.ReadAsStreamAsync(timeout.Token);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            var items = new List<JsonElement>(Math.Min(take, 256));
+            while (items.Count < take && await reader.ReadLineAsync(timeout.Token) is { } line)
+            {
+                if (string.IsNullOrWhiteSpace(line))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    using var doc = JsonDocument.Parse(line);
+                    items.Add(doc.RootElement.Clone());
+                }
+                catch (JsonException)
+                {
+                    // 单行非法不阻断整个实时查询。
+                }
+            }
+
+            return Results.Ok(new { items });
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Results.Json(
+                new { code = "observer_unavailable", message = "观测日志查询超时。", items = Array.Empty<object>(), error = "timeout" },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+        catch (HttpRequestException)
+        {
+            return Results.Json(
+                new { code = "observer_unavailable", message = "观测日志存储暂不可用。", items = Array.Empty<object>(), error = "unreachable" },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
     }
 
     private static async Task TailLogsAsync(
@@ -103,7 +129,7 @@ public static class ObserverStreamEndpoints
             if (!resp.IsSuccessStatusCode)
             {
                 await context.Response.WriteAsync(
-                    $"event: error\ndata: {{\"status\":{(int)resp.StatusCode}}}\n\n",
+                    $"event: error\ndata: {{\"code\":\"upstream_unavailable\",\"status\":{(int)resp.StatusCode}}}\n\n",
                     cancellationToken);
                 await context.Response.Body.FlushAsync(cancellationToken);
                 return;
@@ -128,9 +154,24 @@ public static class ObserverStreamEndpoints
         {
             // 客户端关闭连接。
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException)
         {
-            // 连接已断开。
+            if (context.RequestAborted.IsCancellationRequested)
+            {
+                return;
+            }
+
+            try
+            {
+                await context.Response.WriteAsync(
+                    "event: error\ndata: {\"code\":\"upstream_unavailable\",\"message\":\"观测日志流不可用\"}\n\n",
+                    CancellationToken.None);
+                await context.Response.Body.FlushAsync(CancellationToken.None);
+            }
+            catch (IOException)
+            {
+                // 客户端已断开。
+            }
         }
     }
 
@@ -185,14 +226,31 @@ public static class ObserverStreamEndpoints
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(1000, opts.QueryTimeoutMs)));
 
-        using var resp = await client.SendAsync(req, timeout.Token);
-        var body = await resp.Content.ReadAsStringAsync(timeout.Token);
-        if (!resp.IsSuccessStatusCode)
+        try
         {
-            return Results.Json(new { data = Array.Empty<object>(), error = $"upstream_{(int)resp.StatusCode}" });
-        }
+            using var resp = await client.SendAsync(req, timeout.Token);
+            var body = await resp.Content.ReadAsStringAsync(timeout.Token);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return Results.Json(
+                    new { code = "observer_unavailable", message = "观测链路查询失败。", data = Array.Empty<object>(), error = $"upstream_{(int)resp.StatusCode}" },
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
 
-        return Results.Content(body, "application/json; charset=utf-8");
+            return Results.Content(body, "application/json; charset=utf-8");
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Results.Json(
+                new { code = "observer_unavailable", message = "观测链路查询超时。", data = Array.Empty<object>(), error = "timeout" },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+        catch (HttpRequestException)
+        {
+            return Results.Json(
+                new { code = "observer_unavailable", message = "观测链路存储暂不可用。", data = Array.Empty<object>(), error = "unreachable" },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
     }
 
     private static HttpRequestMessage CreateRequest(HttpMethod method, string url, string bearerToken)

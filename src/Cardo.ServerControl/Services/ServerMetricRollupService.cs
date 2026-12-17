@@ -117,7 +117,7 @@ public sealed class ServerMetricRollupService(
 
     private async Task RollupAsync(CancellationToken cancellationToken)
     {
-        // ClickHouse 模式由物化视图聚合，PostgreSQL rollup 不再推进。
+        // Observer 模式下遥测不写 PostgreSQL，PostgreSQL rollup 不再推进。
         if (!telemetry.CurrentValue.WritesPostgresSamples)
         {
             return;

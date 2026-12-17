@@ -15,6 +15,7 @@ public sealed record SchemaValidationOutcome(bool Validated, IReadOnlyList<strin
 /// </summary>
 public sealed class GatewaySchemaValidator(
     DeploymentCredentialStore credentials,
+    IGatewayAdminEndpointSelector adminEndpoints,
     IGatewayDataPlane apisix,
     SecretScrubber scrubber)
 {
@@ -34,7 +35,10 @@ public sealed class GatewaySchemaValidator(
                 ["缺少部署 Admin 凭据，已跳过远程 schema 校验。"]);
         }
 
-        var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+        var connection = new ApisixConnection(
+            await adminEndpoints.ResolveAsync(deployment, cancellationToken),
+            keys.AdminKey,
+            keys.ViewerKey);
         ApisixCallResult result;
 
         try

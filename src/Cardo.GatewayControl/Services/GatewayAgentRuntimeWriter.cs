@@ -18,7 +18,12 @@ internal static class GatewayAgentRuntimeWriter
         string capabilitiesJson,
         DateTimeOffset now)
     {
-        var manifest = GatewayRuntimeManifestReader.Parse(capabilitiesJson);
+        if (!GatewayRuntimeManifestReader.TryParse(capabilitiesJson, out var manifest, out var error))
+        {
+            instance.RuntimeValidationError = error ?? "manifest_invalid";
+            return;
+        }
+
         var runtime = manifest.AvailableRuntime();
 
         if (runtime is not null)
@@ -64,10 +69,14 @@ internal static class GatewayAgentRuntimeWriter
     {
         if (instance.StreamPortRangeStart is not { } start
             || instance.StreamPortRangeEnd is not { } end
-            || end < start
-            || manifest.PortMappings.Count == 0)
+            || end < start)
         {
             return null;
+        }
+
+        if (manifest.PortMappings.Count == 0)
+        {
+            return "port_not_published";
         }
 
         for (var port = start; port <= end; port++)

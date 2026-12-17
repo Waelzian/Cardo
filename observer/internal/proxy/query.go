@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -37,19 +38,37 @@ func NewQueryRouter(vmURL, vlURL, vtURL string) (*QueryRouter, error) {
 
 // Metrics forwards PromQL / Prometheus HTTP API requests to VictoriaMetrics.
 func (q *QueryRouter) Metrics(w http.ResponseWriter, r *http.Request) {
-	q.vmProxy.ServeHTTP(w, r)
+	q.vmProxy.ServeHTTP(w, withPath(r, stripPrefix(r.URL.Path, "/query/metrics")))
 }
 
 // Logs forwards LogsQL HTTP API requests to VictoriaLogs.
 func (q *QueryRouter) Logs(w http.ResponseWriter, r *http.Request) {
-	q.vlProxy.ServeHTTP(w, r)
+	q.vlProxy.ServeHTTP(w, withPath(r, stripPrefix(r.URL.Path, "/query/logs")))
 }
 
 // Traces forwards Jaeger Query API requests to VictoriaTraces (/select/jaeger/...).
 func (q *QueryRouter) Traces(w http.ResponseWriter, r *http.Request) {
+	path := stripPrefix(r.URL.Path, "/query/traces")
+	q.vtProxy.ServeHTTP(w, withPath(r, "/select/jaeger"+path))
+}
+
+func stripPrefix(path, prefix string) string {
+	if path == prefix {
+		return "/"
+	}
+	if strings.HasPrefix(path, prefix+"/") {
+		return path[len(prefix):]
+	}
+	return path
+}
+
+func withPath(r *http.Request, path string) *http.Request {
 	r2 := r.Clone(r.Context())
-	r2.URL.Path = "/select/jaeger" + r.URL.Path
-	q.vtProxy.ServeHTTP(w, r2)
+	u := *r.URL
+	u.Path = path
+	u.RawPath = ""
+	r2.URL = &u
+	return r2
 }
 
 func newSingleHostProxy(rawURL string, flushInterval time.Duration) (http.Handler, error) {

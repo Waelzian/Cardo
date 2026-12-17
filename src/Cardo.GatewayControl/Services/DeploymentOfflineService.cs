@@ -20,6 +20,7 @@ public sealed class DeploymentOfflineService(
     CardoDbContext db,
     DeploymentService deployments,
     DeploymentCredentialStore credentials,
+    IGatewayAdminEndpointSelector adminEndpoints,
     ApisixObservedReader observedReader,
     PluginPolicyService pluginPolicies,
     IGatewayDataPlane apisix,
@@ -69,7 +70,10 @@ public sealed class DeploymentOfflineService(
                            "credential_missing",
                            "缺少部署 Admin/Viewer 凭据，无法下线数据面资源。");
 
-            var connection = new ApisixConnection(deployment.AdminUrl, keys.AdminKey, keys.ViewerKey);
+            var connection = new ApisixConnection(
+                await adminEndpoints.ResolveAsync(deployment, cancellationToken),
+                keys.AdminKey,
+                keys.ViewerKey);
             var schemas = await pluginPolicies.GetSchemaSetAsync(id, cancellationToken);
             Dictionary<string, ObservedState> observed;
 

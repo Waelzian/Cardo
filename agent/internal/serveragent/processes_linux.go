@@ -121,23 +121,29 @@ func listListenPorts(ctx context.Context, names map[int32]string) []listenPortEn
 		}
 
 		for _, connection := range connections {
-			if !strings.EqualFold(connection.Status, "LISTEN") {
+			isUdp := connection.Type == syscall.SOCK_DGRAM
+			if !isUdp && !strings.EqualFold(connection.Status, "LISTEN") {
 				continue
 			}
 
 			protocol := "tcp"
-			if connection.Type == syscall.SOCK_DGRAM {
+			if isUdp {
 				protocol = "udp"
 			}
 			if kind == "inet6" {
 				protocol += "6"
 			}
 
+			state := connection.Status
+			if isUdp && (state == "" || strings.EqualFold(state, "NONE")) {
+				state = "LISTEN"
+			}
+
 			ports = append(ports, listenPortEntry{
 				Protocol:    protocol,
 				Address:     connection.Laddr.IP,
 				Port:        int32(connection.Laddr.Port),
-				State:       connection.Status,
+				State:       state,
 				PID:         int32(connection.Pid),
 				ProcessName: names[int32(connection.Pid)],
 			})

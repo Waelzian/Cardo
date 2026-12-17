@@ -2,6 +2,7 @@ using System.Text.Json;
 using Cardo.Agent.V1;
 using Cardo.Data;
 using Cardo.Data.Entities;
+using Cardo.Platform.Observability;
 using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Infrastructure;
 using Cardo.ServerControl.Stores;
@@ -11,7 +12,7 @@ using Microsoft.Extensions.Options;
 
 namespace Cardo.ServerControl.Services;
 
-/// <summary>服务器代理遥测：校验/派生样本后入队，由 worker 批量落库；读取按配置切换 PG/CH。</summary>
+/// <summary>服务器代理遥测：校验/派生样本后入队，由 worker 批量落库；读取在 Observer 与 PostgreSQL 间切换。</summary>
 public sealed partial class ServerTelemetryService(
     CardoDbContext db,
     ServerAgentRuntimeStore runtime,
@@ -22,7 +23,8 @@ public sealed partial class ServerTelemetryService(
     ServerAgentCapabilityBuffer capabilityBuffer,
     ServerMetricRateBaselineStore rateBaselines,
     IOptionsMonitor<ServerTelemetryOptions> options,
-    IClock clock)
+    IClock clock,
+    CardoMetrics cardoMetrics)
 {
     public async Task<ServerTelemetryReportResult> ReportAsync(
         Guid serverId,
@@ -41,6 +43,7 @@ public sealed partial class ServerTelemetryService(
         var futureLimit = now.AddSeconds(Math.Clamp(current.MaxFutureSkewSeconds, 0, 3_600));
         var pastLimit = now.AddSeconds(-Math.Clamp(current.MaxPastSampleSeconds, 60, 86_400));
         var parsed = new List<(TelemetrySample Sample, DateTime SampledAt)>(batch.Samples.Count);
+        var droppedClockSkew = 0;
 
         foreach (var sample in batch.Samples)
         {
@@ -48,10 +51,22 @@ public sealed partial class ServerTelemetryService(
                 || sampledAt > futureLimit.UtcDateTime
                 || sampledAt < pastLimit.UtcDateTime)
             {
-                return ServerTelemetryReportResult.Rejected("clock_skew", now);
+                // 超窗样本丢弃并照常确认，避免单个陈旧/未来样本导致整批永久被拒、Agent 无限重试。
+                droppedClockSkew++;
+                continue;
             }
 
             parsed.Add((sample, sampledAt));
+        }
+
+        if (droppedClockSkew > 0)
+        {
+            cardoMetrics.Add(
+                "cardo_server_telemetry_dropped_total",
+                "Telemetry samples dropped by validation.",
+                "counter",
+                droppedClockSkew,
+                ("reason", "clock_skew"));
         }
 
         var legacy = string.IsNullOrEmpty(batch.AgentInstanceId);
@@ -193,14 +208,29 @@ public sealed partial class ServerTelemetryService(
 
         if (persist.Count > 0)
         {
-            await ingest.EnqueueAsync(new ServerTelemetrySampleBatch(serverId, persist), cancellationToken);
+            var persistBatch = new ServerTelemetrySampleBatch(serverId, persist);
+            await ingest.EnqueueAsync(persistBatch, cancellationToken);
+            var persisted = await persistBatch.Completion.Task.WaitAsync(cancellationToken);
+            if (!persisted.Success)
+            {
+                return new ServerTelemetryReportResult(
+                    "retry",
+                    0,
+                    0,
+                    batch.PolicyRevision,
+                    3_000,
+                    now);
+            }
+
             if (previousAt is { } baselineAt)
             {
                 rateBaselines.Set(serverId, baselineAt, previousCounters.Rx, previousCounters.Tx);
             }
         }
 
-        var maxSampleSeq = parsed.Count == 0 ? 0UL : parsed.Max(x => x.Sample.Seq);
+        var maxSampleSeq = batch.Samples.Count == 0
+            ? 0UL
+            : batch.Samples.Max(x => x.Seq);
         return new ServerTelemetryReportResult(
             "accepted",
             batch.BatchSeq,
@@ -215,10 +245,10 @@ public sealed partial class ServerTelemetryService(
         DateTime nowUtc,
         out DateTime sampledAt)
     {
+        sampledAt = default;
         if (sample.SampledAtUnixMs <= 0)
         {
-            sampledAt = nowUtc;
-            return true;
+            return false;
         }
 
         try
@@ -228,7 +258,6 @@ public sealed partial class ServerTelemetryService(
         }
         catch (ArgumentOutOfRangeException)
         {
-            sampledAt = default;
             return false;
         }
     }

@@ -32,7 +32,8 @@ public static class CliBootstrap
 
         var dbPassword = Secret(32);
         var redisPassword = Secret(32);
-        var clickhousePassword = Secret(32);
+        var observeIngestToken = Secret(32);
+        var observeM2mToken = Secret(32);
         var adminKey = Secret(32);
         var viewerKey = Secret(32);
         var adminKeyB = Secret(32);
@@ -45,7 +46,8 @@ public static class CliBootstrap
             .AppendLine("# Compose / container secrets")
             .AppendLine($"CARDO_DB_PASSWORD={dbPassword}")
             .AppendLine($"CARDO_REDIS_PASSWORD={redisPassword}")
-            .AppendLine($"CARDO_CLICKHOUSE_PASSWORD={clickhousePassword}")
+            .AppendLine($"OBSERVE_INGEST_TOKEN={observeIngestToken}")
+            .AppendLine($"OBSERVE_M2M_TOKEN={observeM2mToken}")
             .AppendLine($"CARDO_ADMIN_KEY={adminKey}")
             .AppendLine($"CARDO_VIEWER_KEY={viewerKey}")
             .AppendLine($"CARDO_ADMIN_KEY_B={adminKeyB}")
@@ -70,9 +72,11 @@ public static class CliBootstrap
             .AppendLine($"Gateway__CardoAuth__Redis__Password={redisPassword}")
             .AppendLine($"Gateway__CardoAuth__ServiceToken={internalToken}")
             .AppendLine($"Gateway__CardoAuth__ResolveUrl={resolveUrl}")
-            .AppendLine($"Gateway__LogPipeline__Password={clickhousePassword}")
-            .AppendLine($"Observability__LogStore__Password={clickhousePassword}")
-            .AppendLine($"Server__Telemetry__ClickHouse__Password={clickhousePassword}")
+            .AppendLine("Gateway__LogPipeline__SinkUrl=http://observe-gateway:4318")
+            .AppendLine($"Gateway__LogPipeline__Token={observeIngestToken}")
+            .AppendLine($"Observability__LogStore__BearerToken={observeM2mToken}")
+            .AppendLine($"Server__Telemetry__Observer__IngestToken={observeIngestToken}")
+            .AppendLine($"Server__Telemetry__Observer__QueryToken={observeM2mToken}")
             .ToString();
 
         Directory.CreateDirectory(outDir);

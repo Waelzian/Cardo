@@ -23,10 +23,19 @@ public static class GatewayRuntimeManifestReader
     ];
 
     public static GatewayRuntimeManifest Parse(string? json)
+        => TryParse(json, out var manifest, out _) ? manifest : GatewayRuntimeManifest.Empty;
+
+    public static bool TryParse(
+        string? json,
+        out GatewayRuntimeManifest manifest,
+        out string? error)
     {
+        manifest = GatewayRuntimeManifest.Empty;
+        error = null;
+
         if (string.IsNullOrWhiteSpace(json))
         {
-            return GatewayRuntimeManifest.Empty;
+            return true;
         }
 
         try
@@ -36,7 +45,8 @@ public static class GatewayRuntimeManifestReader
 
             if (root.ValueKind != JsonValueKind.Object)
             {
-                return GatewayRuntimeManifest.Empty;
+                error = "manifest_invalid";
+                return false;
             }
 
             var schemaVersion = Integer(root, "schemaVersion") ?? 1;
@@ -53,7 +63,7 @@ public static class GatewayRuntimeManifestReader
             var apisix = Object(root, "apisix");
             var observed = Object(root, "observed");
 
-            return new GatewayRuntimeManifest(
+            manifest = new GatewayRuntimeManifest(
                 schemaVersion,
                 runtimes,
                 apisix is { } apisixNode ? String(apisixNode, "version") : null,
@@ -63,10 +73,12 @@ public static class GatewayRuntimeManifestReader
                 portMappings,
                 String(root, "configHash")
                 ?? (observed is { } observedNode ? String(observedNode, "configHash") : null));
+            return true;
         }
         catch (JsonException)
         {
-            return GatewayRuntimeManifest.Empty;
+            error = "manifest_invalid";
+            return false;
         }
     }
 
@@ -142,8 +154,8 @@ public static class GatewayRuntimeManifestReader
                 String(executor, "container"),
                 String(executor, "configPath"),
                 String(executor, "pluginsRoot"),
-                available,
-                available,
+                false,
+                false,
                 available ? LegacyOperations : [],
                 null,
                 null));

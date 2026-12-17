@@ -10,7 +10,7 @@ public sealed class RealtimeMapOptions
     /// <summary>地理定位默认关闭；未准备数据文件时地图明确提示，而不是静默回退坐标。</summary>
     public GeoIpOptions GeoIp { get; set; } = new();
 
-    /// <summary>ClickHouse 实时流表；与 <c>Observability:LogStore</c> 共用连接与账号。</summary>
+    /// <summary>实时流来源标识；observer 模式下沿用该名称。</summary>
     public string Table { get; set; } = "gateway_access_stream";
 
     /// <summary>GeoIP 文件目录；相对路径按 ContentRoot 及其上级解析。</summary>

@@ -16,7 +16,21 @@ export function PlatformHealthBanner() {
   });
 
   const data = health.data;
-  if (!data || data.status === "healthy") {
+  if (!data) {
+    if (!health.isError) {
+      return null;
+    }
+    return (
+      <div className="shell-service-alert shell-health-banner shell-health-banner--danger" role="alert">
+        <strong>{t("health.banner.unhealthy")}</strong>
+        <ul className="shell-health-list">
+          <li><span>{t("common.loadFailed")}</span></li>
+        </ul>
+      </div>
+    );
+  }
+
+  if (data.status === "healthy") {
     return null;
   }
 

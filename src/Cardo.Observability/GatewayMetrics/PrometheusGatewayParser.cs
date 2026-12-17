@@ -30,20 +30,13 @@ public static class PrometheusGatewayParser
         double breakerOpen = 0;
         double mappingWriteFailed = 0;
         var reasons = new Dictionary<string, double>(StringComparer.Ordinal);
-        var sawMetric = false;
-        var sawType = false;
+        var sawCardoMetric = false;
 
         foreach (var rawLine in body.Split('\n'))
         {
             var line = rawLine.Trim();
-            if (line.Length == 0)
+            if (line.Length == 0 || line[0] == '#')
             {
-                continue;
-            }
-
-            if (line[0] == '#')
-            {
-                sawType |= line.StartsWith("# TYPE ", StringComparison.Ordinal);
                 continue;
             }
 
@@ -52,7 +45,10 @@ public static class PrometheusGatewayParser
                 continue;
             }
 
-            sawMetric = true;
+            if (name.StartsWith("apisix_cardo_auth_", StringComparison.Ordinal))
+            {
+                sawCardoMetric = true;
+            }
 
             switch (name)
             {
@@ -113,7 +109,7 @@ public static class PrometheusGatewayParser
             breakerOpen,
             mappingWriteFailed);
 
-        return sawMetric || sawType;
+        return sawCardoMetric;
     }
 
     /// <summary>

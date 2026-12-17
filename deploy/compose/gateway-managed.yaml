@@ -1,5 +1,5 @@
 # 可管理网关实例：配置与插件目录以可写方式挂载，供 cardo-agent 执行
-# plugin.install / listeners.apply。需先启动主编排以创建 cardo 网络并提供 Redis/ClickHouse；
+# plugin.install / listeners.apply。需先启动主编排以创建 cardo 网络并提供 Redis/Observer；
 # 服务名与演示实例隔离，可同时运行。
 services:
   etcd-managed:

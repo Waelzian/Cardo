@@ -1,20 +1,18 @@
 using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Infrastructure;
-using Microsoft.Extensions.Logging;
+using Cardo.Shared.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace Cardo.ServerControl.Services;
 
 /// <summary>
-/// 按 <c>Server:Telemetry:ReadStore</c> 选择读取端；ClickHouse 未配置时回退 PostgreSQL，
-/// 保证切换配置错误不会让历史页整体不可用。
+/// 按 <c>Server:Telemetry:ReadStore</c> 选择读取端：observer（VictoriaMetrics）或 postgres。
+/// 配置为 observer 但未配置时直接报错，不静默回退到另一份数据。
 /// </summary>
 public sealed class ServerMetricReaderRouter(
     PostgresServerMetricReader postgres,
-    ClickHouseServerMetricReader clickHouse,
     ObserverServerMetricReader observer,
-    IOptionsMonitor<ServerTelemetryOptions> options,
-    ILogger<ServerMetricReaderRouter> logger) : IServerMetricReader
+    IOptionsMonitor<ServerTelemetryOptions> options) : IServerMetricReader
 {
     public Task<IReadOnlyList<ServerMetricPoint>> GetSamplesAsync(
         Guid serverId,
@@ -46,30 +44,19 @@ public sealed class ServerMetricReaderRouter(
 
     private IServerMetricReader Select()
     {
-        var current = options.CurrentValue;
-
-        if (current.ReadsObserver)
-        {
-            if (observer.IsAvailable)
-            {
-                return observer;
-            }
-
-            logger.LogWarning("ReadStore=observer 但 Observer 未启用或未配置，已回退 PostgreSQL。");
-            return postgres;
-        }
-
-        if (!current.ReadsClickHouse)
+        if (!options.CurrentValue.ReadsObserver)
         {
             return postgres;
         }
 
-        if (clickHouse.IsAvailable)
+        if (observer.IsAvailable)
         {
-            return clickHouse;
+            return observer;
         }
 
-        logger.LogWarning("ReadStore=clickhouse 但 ClickHouse 未启用或未配置，已回退 PostgreSQL。");
-        return postgres;
+        throw new BusinessErrorException(
+            503,
+            "telemetry_store_unavailable",
+            "Server:Telemetry:ReadStore=observer，但 observe-gateway 未启用或未配置。");
     }
 }

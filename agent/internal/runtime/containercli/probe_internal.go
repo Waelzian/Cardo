@@ -56,20 +56,41 @@ func inspectReason(err error) string {
 	}
 }
 
+// writablePath 通过容器 inspect 的挂载/根文件系统只读标志判断可写性，避免执行 touch/mkdir 产生副作用。
+func (e *Executor) writablePath(path string) bool {
+	inspected, err := e.inspect()
+	if err != nil {
+		return false
+	}
+
+	best := ""
+	writable := !inspected.HostConfig.ReadonlyRootfs
+	for _, mount := range inspected.Mounts {
+		dest := strings.TrimRight(mount.Destination, "/")
+		if dest == "" {
+			dest = "/"
+		}
+		p := path
+		if dest != "/" {
+			if p != dest && !strings.HasPrefix(p, dest+"/") {
+				continue
+			}
+		}
+		if len(dest) >= len(best) {
+			best = dest
+			writable = mount.RW
+		}
+	}
+
+	return writable
+}
+
 func (e *Executor) writableFile(path string) bool {
-	return e.exec("touch", path) == nil
+	return e.writablePath(path)
 }
 
 func (e *Executor) writableDirectory(path string) bool {
-	if err := e.exec("mkdir", "-p", path); err != nil {
-		return false
-	}
-	marker := path + "/.cardo-write-test"
-	if err := e.exec("touch", marker); err != nil {
-		return false
-	}
-	_ = e.exec("rm", "-f", marker)
-	return true
+	return e.writablePath(path)
 }
 
 func (e *Executor) managedPlugins() []runtime.ManagedPlugin {

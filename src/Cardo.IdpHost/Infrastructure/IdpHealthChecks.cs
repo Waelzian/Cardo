@@ -89,7 +89,7 @@ public sealed class IdpRedisTokenMappingHealthCheck(
             return HealthCheckResult.Healthy("未配置 Redis 令牌映射。");
         }
 
-        if (!TryParseEndpoint(connectionString, out var host, out var port))
+        if (!TryParseEndpoint(connectionString, out var host, out var port, out var password))
         {
             return HealthCheckData.Degraded(
                 "TokenMapping:ConnectionString 无法解析出 Redis 地址。",
@@ -97,30 +97,62 @@ public sealed class IdpRedisTokenMappingHealthCheck(
                 "检查 TokenMapping:ConnectionString 格式，例如 redis:6379,password=***,abortConnect=false。");
         }
 
-        var connected = await TcpDependencyProbe.CanConnectAsync(
+        var result = await RedisHealthProbe.ProbeAsync(
             host,
             port,
+            password,
             TimeSpan.FromSeconds(1),
             cancellationToken);
 
-        return connected
-            ? HealthCheckResult.Healthy("Redis 令牌映射连接正常。")
-            : HealthCheckData.Degraded(
-                "Redis 令牌映射不可达。",
-                "redis_unavailable",
-                "确认 Redis 服务运行，或清空 TokenMapping:ConnectionString 仅使用 resolve 兜底。");
+        if (result == RedisProbeResult.Ok)
+        {
+            return HealthCheckResult.Healthy("Redis 令牌映射连接正常。");
+        }
+
+        if (result == RedisProbeResult.AuthFailed)
+        {
+            return HealthCheckData.Degraded(
+                "Redis 令牌映射认证失败。",
+                "redis_auth_failed",
+                "检查 TokenMapping:ConnectionString 中的 password 与 Redis requirepass 是否一致。");
+        }
+
+        return HealthCheckData.Degraded(
+            "Redis 令牌映射不可达。",
+            "redis_unavailable",
+            "确认 Redis 服务运行，或清空 TokenMapping:ConnectionString 仅使用 resolve 兜底。");
     }
 
-    private static bool TryParseEndpoint(string connectionString, out string host, out int port)
+    private static bool TryParseEndpoint(
+        string connectionString,
+        out string host,
+        out int port,
+        out string? password)
     {
         host = string.Empty;
         port = 6379;
+        password = null;
 
         foreach (var part in connectionString.Split(',', ';', StringSplitOptions.RemoveEmptyEntries))
         {
             var token = part.Trim();
-            if (token.Length == 0 || token.Contains('=', StringComparison.Ordinal))
+            if (token.Length == 0)
             {
+                continue;
+            }
+
+            if (token.Contains('=', StringComparison.Ordinal))
+            {
+                var eq = token.IndexOf('=');
+                var key = token[..eq].Trim();
+                var value = token[(eq + 1)..].Trim();
+                if ((key.Equals("password", StringComparison.OrdinalIgnoreCase)
+                     || key.Equals("pwd", StringComparison.OrdinalIgnoreCase))
+                    && value.Length > 0)
+                {
+                    password = value;
+                }
+
                 continue;
             }
 
@@ -135,14 +167,18 @@ public sealed class IdpRedisTokenMappingHealthCheck(
             {
                 host = token[..separator];
                 port = parsedPort;
-                return host.Length > 0 && port is > 0 and <= 65535;
+                if (host.Length == 0 || port is <= 0 or > 65535)
+                {
+                    return false;
+                }
+
+                continue;
             }
 
             host = token;
-            return host.Length > 0;
         }
 
-        return false;
+        return host.Length > 0 && port is > 0 and <= 65535;
     }
 }
 
@@ -177,7 +213,7 @@ public sealed class IdpInitializedHealthCheck(IServiceScopeFactory scopeFactory)
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return HealthCheckData.Unhealthy(
-                $"身份服务初始化状态检查失败：{ex.Message}",
+                "身份服务初始化状态检查失败。",
                 "idp_initialization_check_failed",
                 "检查身份数据库连接与迁移是否完成。");
         }

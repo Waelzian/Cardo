@@ -28,6 +28,13 @@ export function InstanceCapabilityMatrix({ instanceId }: { instanceId: string })
 
   return (
     <div className="instance-capabilities">
+      {data.stale ? (
+        <p className="f-notice" role="status">
+          {t("servers.telemetry.stale")}
+          {data.observedAt ? ` · ${formatDateTime(data.observedAt, lang)}` : ""}
+          {data.manifestError ? ` · ${data.manifestError}` : ""}
+        </p>
+      ) : null}
       {!external ? (
         <div className="instance-capability-block">
           <h4>{t("gateway.instances.capabilities.agent")}</h4>
@@ -37,6 +44,7 @@ export function InstanceCapabilityMatrix({ instanceId }: { instanceId: string })
                 ? t("gateway.instances.capabilities.online")
                 : t("gateway.instances.capabilities.offline")}${data.agentStatus ? ` · ${data.agentStatus}` : ""}`
               : t("gateway.instances.agentNotEnrolled")}
+            {data.observedAt ? ` · ${formatDateTime(data.observedAt, lang)}` : ""}
           </p>
         </div>
       ) : null}
@@ -90,6 +98,13 @@ export function InstanceCapabilityMatrix({ instanceId }: { instanceId: string })
             : t("gateway.capability.reason.port_range_missing")}
           {data.portRange.validationError ? ` · ${data.portRange.validationError}` : ""}
         </p>
+        {data.portRange.observedMappings.length > 0 ? (
+          <p className="f-field__hint mono">
+            {data.portRange.observedMappings
+              .map((item) => `${item.hostIp || "0.0.0.0"}:${item.hostPort}→${item.containerPort}/${item.protocol}`)
+              .join(" · ")}
+          </p>
+        ) : null}
       </div>
 
       <div className="instance-capability-block">
