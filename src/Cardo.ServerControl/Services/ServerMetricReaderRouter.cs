@@ -12,6 +12,7 @@ namespace Cardo.ServerControl.Services;
 public sealed class ServerMetricReaderRouter(
     PostgresServerMetricReader postgres,
     ClickHouseServerMetricReader clickHouse,
+    ObserverServerMetricReader observer,
     IOptionsMonitor<ServerTelemetryOptions> options,
     ILogger<ServerMetricReaderRouter> logger) : IServerMetricReader
 {
@@ -46,6 +47,17 @@ public sealed class ServerMetricReaderRouter(
     private IServerMetricReader Select()
     {
         var current = options.CurrentValue;
+
+        if (current.ReadsObserver)
+        {
+            if (observer.IsAvailable)
+            {
+                return observer;
+            }
+
+            logger.LogWarning("ReadStore=observer 但 Observer 未启用或未配置，已回退 PostgreSQL。");
+            return postgres;
+        }
 
         if (!current.ReadsClickHouse)
         {

@@ -17,7 +17,7 @@ namespace Cardo.Observability.GatewayLogs;
 public sealed class ClickHouseLogStore(
     HttpClient http,
     IOptions<GatewayLogStoreOptions> options,
-    ILogger<ClickHouseLogStore> logger)
+    ILogger<ClickHouseLogStore> logger) : IGatewayLogStore
 {
     private readonly GatewayLogStoreOptions _options = options.Value;
 

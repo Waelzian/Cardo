@@ -39,6 +39,9 @@ public static class ObservabilityModule
         services.AddScoped<SecurityAuditService>();
         services.AddHttpClient<ClickHouseLogStore>(
             client => client.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddHttpClient<ObserverGatewayLogStore>(
+            client => client.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddScoped<IGatewayLogStore, GatewayLogStoreRouter>();
         services.AddHttpClient("observability-gateway-metrics");
         services.AddHttpClient("observability-alert-webhook");
 
@@ -58,6 +61,9 @@ public static class ObservabilityModule
         services.AddHttpClient(
             RealtimeTrafficStore.HttpClientName,
             client => client.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddHttpClient(
+            ObserverStreamEndpoints.HttpClientName,
+            client => client.Timeout = Timeout.InfiniteTimeSpan);
         services.AddSingleton<GeoIpResolver>();
         services.AddHostedService<GeoIpWarmupService>();
         services.AddSingleton<RealtimeTrafficStore>();
@@ -71,6 +77,7 @@ public static class ObservabilityModule
     {
         app.MapSecurityAuditEndpoints();
         app.MapObservabilityApiEndpoints();
+        app.MapObserverStreamEndpoints();
         app.MapRealtimeMapEndpoints();
         return app;
     }

@@ -10,8 +10,15 @@ export { serversContainersApi } from "./serversContainers";
 export { commandTemplatesApi } from "./serversTemplates";
 export { appsApi } from "./apps";
 export { panelAuthApi } from "./panelAuth";
-export { observabilityApi, securityAuditApi } from "./observability";
-export type { AlertQueryParams, SecurityAuditQueryParams } from "./observability";
+export { observabilityApi, observerLiveApi, securityAuditApi } from "./observability";
+export type {
+  AlertQueryParams,
+  JaegerSpan,
+  JaegerTrace,
+  LiveLogEntry,
+  LiveLogSource,
+  SecurityAuditQueryParams,
+} from "./observability";
 export { realtimeMapApi, realtimeMapStreamUrl } from "./realtime";
 export {
   deploymentsApi,

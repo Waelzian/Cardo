@@ -34,7 +34,9 @@ local schema = {
         sink = {
             type = "object",
             properties = {
+                provider = { type = "string", enum = { "clickhouse", "observer" } },
                 url = { type = "string" },
+                token = { type = "string" },
                 database = { type = "string" },
                 table = { type = "string" },
                 username = { type = "string" },
@@ -261,15 +263,22 @@ local function gc_state(window_seconds)
     end
 end
 
-local function sink_url(conf, table_name)
+local function sink_url(conf, table_name, kind)
     local sink = conf.sink
+    local base = string.gsub(sink.url, "/+$", "")
+    if sink.provider == "observer" then
+        if kind == "stream" then
+            return base .. "/ingest/gateway/stream"
+        end
+        return base .. "/ingest/gateway/logs"
+    end
     local query = "INSERT INTO " .. (sink.database or "cardo") .. "."
         .. table_name .. " FORMAT JSONEachRow"
-    return string.gsub(sink.url, "/+$", "") .. "/?query=" .. ngx.escape_uri(query)
+    return base .. "/?query=" .. ngx.escape_uri(query)
 end
 
 local function buffer_for(conf, kind, table_name, interval_ms)
-    local url = sink_url(conf, table_name)
+    local url = sink_url(conf, table_name, kind)
     local buffer = state.buffers[url]
 
     if not buffer then
@@ -308,11 +317,17 @@ local function flush_buffer(buffer)
     httpc:set_timeouts(buffer.connect_ms, buffer.read_ms, buffer.read_ms)
 
     local headers = { ["Content-Type"] = "application/x-ndjson" }
-    if buffer.sink.username and buffer.sink.username ~= "" then
-        headers["X-ClickHouse-User"] = buffer.sink.username
-    end
-    if buffer.sink.password and buffer.sink.password ~= "" then
-        headers["X-ClickHouse-Key"] = buffer.sink.password
+    if buffer.sink.provider == "observer" then
+        if buffer.sink.token and buffer.sink.token ~= "" then
+            headers["Authorization"] = "Bearer " .. buffer.sink.token
+        end
+    else
+        if buffer.sink.username and buffer.sink.username ~= "" then
+            headers["X-ClickHouse-User"] = buffer.sink.username
+        end
+        if buffer.sink.password and buffer.sink.password ~= "" then
+            headers["X-ClickHouse-Key"] = buffer.sink.password
+        end
     end
 
     local res, err = httpc:request_uri(buffer.url, {

@@ -20,7 +20,7 @@ namespace Cardo.Observability.SecurityAudit;
 public sealed partial class SecurityAuditService(
     OperationsAuditAdapter operations,
     IIdentityAuditSource identity,
-    ClickHouseLogStore gateway,
+    IGatewayLogStore gateway,
     AuditEventWriter audit,
     CardoMetrics metrics,
     IOptions<SecurityAuditOptions> options,

@@ -193,6 +193,7 @@ export const modules: NavModule[] = [
           { to: "/audit", labelKey: "nav.audit", permission: "audit.read", match: exact("/audit") },
           { to: "/audit/observability", labelKey: "nav.gatewayObservability", permission: "platform.read" },
           { to: "/audit/realtime", labelKey: "nav.realtimeMap", permission: "gateway.read" },
+          { to: "/audit/live", labelKey: "nav.liveObserve", permission: "platform.read" },
         ],
       },
     ],

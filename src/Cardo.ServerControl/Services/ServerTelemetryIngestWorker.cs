@@ -17,6 +17,7 @@ public sealed partial class ServerTelemetryIngestWorker(
     ServerTelemetryIngestQueue queue,
     ServerAgentStateBuffer states,
     ServerMetricClickHouseStore clickHouse,
+    ServerMetricObserverStore observerStore,
     IServiceScopeFactory scopeFactory,
     IOptionsMonitor<ServerTelemetryOptions> options,
     CardoMetrics metrics,
@@ -30,6 +31,7 @@ public sealed partial class ServerTelemetryIngestWorker(
     private readonly Dictionary<Guid, ServerAgentReport> _pendingAgents = new();
     private readonly List<ServerTelemetrySampleBatch> _pendingPostgres = new();
     private readonly List<ServerTelemetrySampleBatch> _pendingClickHouse = new();
+    private readonly List<ServerTelemetrySampleBatch> _pendingObserver = new();
     private readonly HashSet<string> _failingTargets = new(StringComparer.Ordinal);
 
     private DateTime _lastSamplePrune = DateTime.UtcNow;
@@ -97,6 +99,11 @@ public sealed partial class ServerTelemetryIngestWorker(
             {
                 AddPending(_pendingClickHouse, batch);
             }
+
+            if (current.WritesObserver)
+            {
+                AddPending(_pendingObserver, batch);
+            }
         }
 
         if (!current.WritesPostgresSamples)
@@ -109,6 +116,11 @@ public sealed partial class ServerTelemetryIngestWorker(
             _pendingClickHouse.Clear();
         }
 
+        if (!current.WritesObserver)
+        {
+            _pendingObserver.Clear();
+        }
+
         metrics.SetGauge(
             "cardo_server_telemetry_queue_depth",
             "Queued telemetry batches.",
@@ -116,9 +128,9 @@ public sealed partial class ServerTelemetryIngestWorker(
         metrics.SetGauge(
             "cardo_server_telemetry_pending_batches",
             "Pending telemetry batches retained for retry.",
-            _pendingPostgres.Count + _pendingClickHouse.Count);
+            _pendingPostgres.Count + _pendingClickHouse.Count + _pendingObserver.Count);
 
-        if (_pendingAgents.Count == 0 && _pendingPostgres.Count == 0 && _pendingClickHouse.Count == 0)
+        if (_pendingAgents.Count == 0 && _pendingPostgres.Count == 0 && _pendingClickHouse.Count == 0 && _pendingObserver.Count == 0)
         {
             UpdateHealth();
             return;
@@ -183,50 +195,22 @@ public sealed partial class ServerTelemetryIngestWorker(
             }
         }
 
+        if (current.WritesObserver && _pendingObserver.Count > 0)
+        {
+            var snapshot = new List<ServerTelemetrySampleBatch>(_pendingObserver);
+            try
+            {
+                await WriteObserverAsync(snapshot, current, cancellationToken);
+                _pendingObserver.RemoveRange(0, snapshot.Count);
+                MarkTargetHealthy("observer");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                MarkTargetFailed("observer", ex);
+            }
+        }
+
         UpdateHealth();
-    }
-
-    private async Task WriteClickHouseAsync(
-        IReadOnlyList<ServerTelemetrySampleBatch> batches,
-        ServerTelemetryOptions current,
-        CancellationToken cancellationToken)
-    {
-        if (!clickHouse.IsConfigured)
-        {
-            throw new InvalidOperationException("ClickHouse 未启用或未配置。");
-        }
-
-        var samples = Flatten(batches);
-        var fresh = FilterNewSamples(samples);
-        var maxRows = Math.Max(1_000, current.Ingest.MaxRowsPerInsert);
-        var dedupToken = Guid.NewGuid().ToString("N");
-
-        for (var offset = 0; offset < fresh.Count; offset += maxRows)
-        {
-            var chunk = fresh.Skip(offset).Take(maxRows).ToList();
-            await clickHouse.InsertSamplesAsync(chunk, $"{dedupToken}-{offset}", cancellationToken);
-            MarkInserted(chunk);
-        }
-
-        if (fresh.Count > 0)
-        {
-            metrics.Add(
-                "cardo_server_telemetry_samples_written_total",
-                "Telemetry samples written.",
-                "counter",
-                fresh.Count,
-                ("store", "clickhouse"));
-        }
-
-        if (samples.Count > fresh.Count)
-        {
-            metrics.Add(
-                "cardo_server_telemetry_samples_deduplicated_total",
-                "Telemetry samples skipped as replayed duplicates.",
-                "counter",
-                samples.Count - fresh.Count,
-                ("store", "clickhouse"));
-        }
     }
 
     private void AddPending(List<ServerTelemetrySampleBatch> pending, ServerTelemetrySampleBatch batch)

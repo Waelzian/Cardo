@@ -35,9 +35,10 @@ Cardo 是基础设施纳管平台：以节点池与应用商店纳管服务器�
 |---|---|
 | `src/` | .NET 控制面与身份服务：`Cardo.Host`（控制面/面板 BFF/Agent 接入）、`Cardo.IdpHost`（OIDC 身份服务）、`Cardo.Identity`、`Cardo.Platform`、`Cardo.AgentProtocol`（统一 Agent gRPC 协议契约）、`Cardo.ServerControl`、`Cardo.Apps`、`Cardo.GatewayControl`、`Cardo.Certificates`、`Cardo.Observability`、`Cardo.Data`、`Cardo.Shared` |
 | `agent/` | 节点与网关 Agent（Go） |
+| `observer/` | 轻量观测网关（`cmd/observe-gateway`）与全栈模拟数据发生器（`cmd/sample-gen`，Go） |
 | `web/` | 面板与门户前端（React + TypeScript + Vite） |
 | `proto/` | Agent gRPC 协议定义 |
-| `deploy/` | 本地与部署编排：compose、APISIX、ClickHouse、HAProxy、Prometheus、k6 与镜像构建文件 |
+| `deploy/` | 本地与部署编排：compose（含 `observer.yaml`）、APISIX、Victoria* 配置（`deploy/observer/`）、ClickHouse（兼容）、HAProxy、Prometheus、k6 与镜像构建文件 |
 | `samples/` | 示例上游、插件与应用包（`samples/windows/` 为可选 PowerShell 样例） |
 | `tools/` | 跨平台工具项目：CLI、数据库迁移、插件打包、种子数据、行数治理（`Cardo.ArchCheck`） |
 | `AGENTS.md` | 项目开发契约（强制） |
@@ -56,8 +57,9 @@ Cardo 是基础设施纳管平台：以节点池与应用商店纳管服务器�
 DOTNET_CLI_USE_MSBUILD_SERVER=0 dotnet build Cardo.slnx \
   --disable-build-servers -m:1 -nodeReuse:false -p:UseSharedCompilation=false
 
-# 节点 Agent
+# 节点 Agent 与观测网关
 cd agent && go build ./...
+cd ../observer && go vet ./... && go build ./...
 
 # 面板与门户
 cd web && npm ci && npm run build
@@ -185,7 +187,9 @@ ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/Cardo.IdpHost # http
 | `Gateway__CardoAuth__Redis__{Host,Port,Password,HealthHost}` | cardo-auth 插件使用的 Redis 连接；HealthHost 是控制面健康检查地址（宿主运行且 Redis 在容器时填 `127.0.0.1`，留空复用 Host） |
 | `Gateway__CardoAuth__ResolveUrl` | 令牌解析地址，必须是 APISIX 容器可达的地址（本地为 `http://cardo-host:5081/...`） |
 | `Gateway__CardoAuth__ServiceToken` | 令牌解析服务令牌；与 `Idp__InternalApiToken` 同值 |
-| `Gateway__LogPipeline__Password`、`Observability__LogStore__Password`、`Server__Telemetry__ClickHouse__Password` | ClickHouse 口令 |
+| `Gateway__LogPipeline__Password`、`Observability__LogStore__Password`、`Server__Telemetry__ClickHouse__Password` | ClickHouse 口令（回退兼容时使用） |
+| `Observability__LogStore__Provider`、`Observability__LogStore__Url`、`Observability__LogStore__BearerToken` | 网关日志与实时观测提供方：默认 `observer` 指向 `observe-gateway`（`http://127.0.0.1:4318`），可设为 `clickhouse` 回退 |
+| `Server__Telemetry__Store`、`Server__Telemetry__ReadStore`、`Server__Telemetry__Observer__*` | 服务器遥测读写模式（`postgres`/`dual`/`clickhouse`/`observer`）及 `observe-gateway` 读写地址与令牌 |
 | `Observability__RealtimeMap__GeoIp__Enabled` | 默认 `false`；开启时必须在 `Observability:RealtimeMap:DataDirectory` 准备 `GeoLite2-City.mmdb` / `ip2region.xdb`，否则控制面拒绝启动 |
 | `ReverseProxy__Mode` | `none`（默认直连，不信任转发头）或 `trusted`；经反向代理部署时必须设为 `trusted`，否则审计 IP 失真、全站登录/MFA 限流退化为共享桶、内网来源判断不可靠 |
 | `ReverseProxy__KnownProxies` / `ReverseProxy__KnownIPNetworks` | 可信代理 IP / CIDR 列表；`trusted` 时至少配置一个（本地反向代理也需显式配置） |
@@ -230,7 +234,60 @@ Agent 的构建、入网与运行说明见 `agent/README.md`。网关代理与�
 - 默认值：`GET /api/servers/defaults` 提供服务端表单默认值；网关新建向导默认 `managed`、两步收集基本信息与实例端点，可稍后由代理登记。
 - 服务器遥测默认按服务端下发的 15 秒采集/上报策略运行；详情页查看时下发 1 秒采样查看租约，租约结束后自动恢复默认频率。在线状态由协议 v4 `SessionHeartbeat` 驱动，与遥测写入解耦。
 
-### 观测与压测
+### Cardo Observer 轻量观测底座（替代 ClickHouse）
+
+主仓库内置完整的 **Cardo Observer** 轻量底层观测体系（`VictoriaMetrics + VictoriaLogs + VictoriaTraces + vmalert + observe-gateway`），通过 `deploy/compose/observer.yaml` 接入 `cardo` 网络，直接服务于现有 `Cardo.Host` 与管理面板（不部署独立第三方 UI 进程，稳态总内存约 250–400 MiB，硬上限 ~704 MiB）：
+
+#### 1. 读写隔离、存储引擎与实时性
+- **读写分离与安全边界**：外部写入统一走 `/ingest/*` 与 `/v1/*`（`OBSERVE_INGEST_TOKEN`），控制面查询与 `vmalert` 走 `/query/*`（`OBSERVE_M2M_TOKEN`）；浏览器仅访问 `Cardo.Host`，不直连底层存储端口。
+- **低时延参数**：VictoriaMetrics 已启用 `-search.latencyOffset=5s`、`-search.maxQueryDuration=15s`（新写入或抓取指标 5 秒内可查，默认保留 `30d`）；VictoriaLogs 通过 `observe-gateway` 启用 `FlushInterval = -1` 零缓冲流式转发 `/select/logsql/tail`（默认保留 `30d`）；VictoriaTraces 保留 `14d`；`vmalert` 每 `30s` 评估一次 [rules.yaml](deploy/observer/alerts/rules.yaml) 规则。
+
+| 容器服务 | 镜像 / 构建源 | 内存上限 / 缓存上限 | 默认回环端口 |
+|---|---|---|---|
+| `victoriametrics` | `victoriametrics/victoria-metrics:v1.132.0` | `192m` / `128MiB` | `127.0.0.1:18428` |
+| `victorialogs` | `victoriametrics/victoria-logs:v1.43.1` | `192m` / `128MiB` | `127.0.0.1:19428` |
+| `victoriatraces` | `victoriametrics/victoria-traces:v0.5.0` | `192m` / `128MiB` | `127.0.0.1:10428`, `:4317` |
+| `vmalert` | `victoriametrics/vmalert:v1.132.0` | `64m` / — | 内部 `:8880` |
+| `observe-gateway` | `deploy/images/observe-gateway.Dockerfile` | `64m` / — | `127.0.0.1:4318` |
+
+#### 2. 启动、停止与模拟数据回填
+可用 `deploy/compose/observer.yaml` 替代主编排中的 `clickhouse.yaml`（共享 `cardo` 网络，APISIX `cardo-auth-logger` 通过 `sink.provider="observer"` 直接向 `http://observe-gateway:4318` 投递）：
+
+```bash
+# 校验编排配置（只读）
+docker compose -f deploy/compose/observer.yaml config -q
+
+# 启动 5 容器轻量观测底座
+docker compose --env-file deploy/secrets/cardo.env -f deploy/compose/observer.yaml up -d --build
+
+# 停止底座（保留数据卷）
+docker compose -f deploy/compose/observer.yaml down
+
+# 可选：发送 60 分钟历史回填并持续推送实时模拟数据（用于无外部流量时验证大屏/审计/日志流/链路）
+cd observer && go run ./cmd/sample-gen -target http://127.0.0.1:4318 -vm http://127.0.0.1:18428 -window 60m -step 30s -live
+```
+
+#### 3. 面板功能与控制面适配器映射
+- **网关实时大屏（`/audit/realtime`）与网关审计**：`Observability:LogStore:Provider=observer`（默认）时，`ObserverGatewayLogStore`、`RealtimeTrafficStore.Observer`（并行执行 3 条 VictoriaLogs `stats_query` 进行 1 秒聚合）直连 `observe-gateway`；保留 `clickhouse` 配置可随时回退。
+- **服务器遥测**：配置 `Server:Telemetry:Store=observer` 与 `ReadStore=observer` 后，`ServerMetricObserverStore` 与 `ObserverServerMetricReader` 读写 VictoriaMetrics（同时保留控制面 10 分钟 1 秒内存实时缓冲）。
+- **实时日志与链路追踪（`/audit/live`）**：`ObserverStreamEndpoints` 提供 `/api/observability/logs/{query,tail}`（SSE 零缓冲转发）与 `/api/observability/traces*`，支持来源/关键词过滤、500 条环形缓冲（后台页签自动暂停）及分布式 Span 耗时瀑布图。
+
+#### 4. `observe-gateway (:4318)` 端点参考
+
+| 方向 | 端点 | 用途 | 后端映射 |
+|---|---|---|---|
+| 写入 | `POST /v1/metrics` / `/v1/logs` / `/v1/traces` | OTLP/HTTP 全信号接入 | VM / VL / VT |
+| 写入 | `POST /ingest/gateway/logs` | 网关访问与鉴权审计日志（JSON / NDJSON） | VictoriaLogs `/insert/jsonline` |
+| 写入 | `POST /ingest/gateway/stream` | 网关实时访问流（JSON / NDJSON） | VictoriaLogs `/insert/jsonline` |
+| 写入 | `POST /ingest/containers/logs` | 主机与容器日志（JSON / NDJSON） | VictoriaLogs `/insert/jsonline` |
+| 写入 | `POST /ingest/servers/metrics` | 服务器遥测样本（转 `cardo_server_*`） | VictoriaMetrics `/api/v1/import/prometheus` |
+| 写入 | `POST /api/v1/write` | Prometheus Remote Write 透传 | VictoriaMetrics `/api/v1/write` |
+| 查询 | `GET/POST /query/metrics/*` | PromQL 即时/范围查询 | VictoriaMetrics |
+| 查询 | `GET/POST /query/logs/*` | LogsQL 查询、`stats_query` 与 `/tail` 实时流 | VictoriaLogs |
+| 查询 | `GET /query/traces/*` | Jaeger Query API（`/api/services`、`/api/traces`） | VictoriaTraces `/select/jaeger/*` |
+| 探针 | `GET /health/live` / `GET /health/ready` | 网关存活与下游存储就绪探测 | VM / VL / VT / vmalert |
+
+### 观测与压测（旧版 Compose 剖面）
 
 Prometheus 与 k6 通过独立 compose 剖面启用，默认不随主编排启动。需先启动主编排以创建外部 `cardo` 网络：
 

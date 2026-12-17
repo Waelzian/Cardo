@@ -5,6 +5,7 @@ import { AppDeploymentsPage } from "@/panel/pages/apps/AppDeploymentsPage";
 import { AppPackageDetailPage } from "@/panel/pages/apps/AppPackageDetailPage";
 import { AppStorePage } from "@/panel/pages/apps/AppStorePage";
 import { OverviewPage } from "@/panel/pages/overview/OverviewPage";
+import { LiveObservePage } from "@/panel/pages/realtime/LiveObservePage";
 import { RealtimeMapPage } from "@/panel/pages/realtime/RealtimeMapPage";
 import { AgentUpdateJobPage } from "@/panel/pages/servers/AgentUpdateJobPage";
 import { AgentUpdatesPage } from "@/panel/pages/servers/AgentUpdatesPage";
@@ -30,6 +31,14 @@ export const nodeRoutes = (
       element={
         <Guard permission="gateway.read">
           <RealtimeMapPage />
+        </Guard>
+      }
+    />
+    <Route
+      path="/audit/live"
+      element={
+        <Guard permission="platform.read">
+          <LiveObservePage />
         </Guard>
       }
     />

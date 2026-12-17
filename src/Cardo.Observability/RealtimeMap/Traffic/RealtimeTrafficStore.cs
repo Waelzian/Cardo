@@ -33,6 +33,11 @@ public sealed partial class RealtimeTrafficStore(
         DateTimeOffset to,
         CancellationToken cancellationToken)
     {
+        if (string.Equals(_log.Provider, "observer", StringComparison.OrdinalIgnoreCase))
+        {
+            return await QueryObserverAsync(from, to, cancellationToken);
+        }
+
         // 三个只读查询互相独立，并行下发以压缩单帧延迟。
         var rowsTask = QueryRowsAsync(from, to, cancellationToken);
         var totalsTask = QueryTotalsAsync(from, to, cancellationToken);

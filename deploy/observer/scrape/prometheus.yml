@@ -1,0 +1,30 @@
+global:
+  scrape_interval: 15s
+  scrape_timeout: 10s
+
+scrape_configs:
+  - job_name: "victoriametrics"
+    static_configs:
+      - targets: ["victoriametrics:8428"]
+
+  - job_name: "victorialogs"
+    static_configs:
+      - targets: ["victorialogs:9428"]
+
+  - job_name: "victoriatraces"
+    static_configs:
+      - targets: ["victoriatraces:10428"]
+
+  - job_name: "vmalert"
+    static_configs:
+      - targets: ["vmalert:8880"]
+
+  # 如需抓取 Cardo 控制面或 APISIX 实例指标，可按实际目标配置或改用宿主地址：
+  # - job_name: "cardo-host"
+  #   metrics_path: /metrics
+  #   static_configs:
+  #     - targets: ["host.docker.internal:5080"]
+  # - job_name: "cardo-apisix"
+  #   metrics_path: /apisix/prometheus/metrics
+  #   static_configs:
+  #     - targets: ["apisix:9091", "apisix-b:9091"]

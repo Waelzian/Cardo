@@ -1,0 +1,179 @@
+# Cardo 轻量观测底座（VictoriaMetrics + VictoriaLogs + VictoriaTraces + vmalert + observe-gateway）
+# 默认所有端口仅绑定回环地址 127.0.0.1；接入 cardo 网络并与现有 Cardo 面板直连，替代 ClickHouse。
+
+services:
+  victoriametrics:
+    image: docker.io/victoriametrics/victoria-metrics:v1.132.0
+    container_name: cardo-observe-vm
+    command:
+      - -storageDataPath=/storage
+      - -httpListenAddr=:8428
+      - -retentionPeriod=${VM_RETENTION:-30d}
+      - -memory.allowedBytes=128MiB
+      - -promscrape.config=/etc/prometheus/prometheus.yml
+      - -search.maxUniqueTimeseries=100000
+      - -search.latencyOffset=5s
+      - -search.maxQueryDuration=15s
+    ports:
+      - "127.0.0.1:${VM_PORT:-18428}:8428"
+    volumes:
+      - cardo-observe-vm-data:/storage
+      - ../observer/scrape/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8428/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    cpus: 0.75
+    mem_limit: 192m
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - cardo
+
+  victorialogs:
+    image: docker.io/victoriametrics/victoria-logs:v1.43.1
+    container_name: cardo-observe-vl
+    command:
+      - -storageDataPath=/storage
+      - -httpListenAddr=:9428
+      - -retentionPeriod=${VL_RETENTION:-30d}
+      - -memory.allowedBytes=128MiB
+    ports:
+      - "127.0.0.1:${VL_PORT:-19428}:9428"
+    volumes:
+      - cardo-observe-vl-data:/storage
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9428/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    cpus: 0.75
+    mem_limit: 192m
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - cardo
+
+  victoriatraces:
+    image: docker.io/victoriametrics/victoria-traces:v0.5.0
+    container_name: cardo-observe-vt
+    command:
+      - -storageDataPath=/storage
+      - -httpListenAddr=:10428
+      - -otlpGRPCListenAddr=:4317
+      - -otlpGRPC.tls=false
+      - -retentionPeriod=${VT_RETENTION:-14d}
+      - -memory.allowedBytes=128MiB
+    ports:
+      - "127.0.0.1:${VT_PORT:-10428}:10428"
+      - "127.0.0.1:${OTLP_GRPC_PORT:-4317}:4317"
+    volumes:
+      - cardo-observe-vt-data:/storage
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:10428/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    cpus: 0.75
+    mem_limit: 192m
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - cardo
+
+  vmalert:
+    image: docker.io/victoriametrics/vmalert:v1.132.0
+    container_name: cardo-observe-vmalert
+    depends_on:
+      victoriametrics:
+        condition: service_healthy
+      victorialogs:
+        condition: service_healthy
+      observe-gateway:
+        condition: service_healthy
+    command:
+      - -rule=/etc/vmalert/rules.yaml
+      - -datasource.url=http://observe-gateway:4318
+      - -datasource.bearerToken=${OBSERVE_M2M_TOKEN:-}
+      - -datasource.showURL=true
+      - -remoteWrite.url=http://victoriametrics:8428
+      - -remoteRead.url=http://victoriametrics:8428
+      - -notifier.url=${ALERT_WEBHOOK_URL:-http://observe-gateway:4318/health/live}
+      - -httpListenAddr=:8880
+    volumes:
+      - ../observer/alerts/rules.yaml:/etc/vmalert/rules.yaml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8880/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    cpus: 0.25
+    mem_limit: 64m
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - cardo
+
+  observe-gateway:
+    build:
+      context: ../..
+      dockerfile: deploy/images/observe-gateway.Dockerfile
+    container_name: cardo-observe-gateway
+    depends_on:
+      victoriametrics:
+        condition: service_healthy
+      victorialogs:
+        condition: service_healthy
+      victoriatraces:
+        condition: service_healthy
+    environment:
+      OBSERVE_HTTP_ADDR: ":4318"
+      VM_URL: "http://victoriametrics:8428"
+      VL_URL: "http://victorialogs:9428"
+      VT_URL: "http://victoriatraces:10428"
+      VMALERT_URL: "http://vmalert:8880"
+      OBSERVE_INGEST_TOKEN: ${OBSERVE_INGEST_TOKEN:-}
+      OBSERVE_M2M_TOKEN: ${OBSERVE_M2M_TOKEN:-}
+    ports:
+      - "127.0.0.1:${OTLP_HTTP_PORT:-4318}:4318"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:4318/health/live"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    cpus: 0.25
+    mem_limit: 64m
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - cardo
+
+networks:
+  cardo:
+    name: cardo
+
+volumes:
+  cardo-observe-vm-data:
+  cardo-observe-vl-data:
+  cardo-observe-vt-data:

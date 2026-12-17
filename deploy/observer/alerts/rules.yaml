@@ -1,0 +1,50 @@
+groups:
+  - name: cardo-observer-platform
+    interval: 30s
+    rules:
+      - alert: ObserveTargetDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "观测目标 {{ $labels.job }} ({{ $labels.instance }}) 不可达"
+
+  - name: cardo-servers
+    interval: 30s
+    rules:
+      - alert: ServerHighCPU
+        expr: cardo_server_cpu_percent > 90
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "节点 {{ $labels.server_id }} CPU 使用率超过 90% (当前 {{ $value }}%)"
+
+      - alert: ServerHighMemory
+        expr: (100 * cardo_server_memory_used_bytes / cardo_server_memory_total_bytes) > 90
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "节点 {{ $labels.server_id }} 内存使用率超过 90% (当前 {{ $value }}%)"
+
+      - alert: ServerHighDisk
+        expr: cardo_server_disk_max_used_percent > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "节点 {{ $labels.server_id }} 磁盘使用率超过 85% (当前 {{ $value }}%)"
+
+  - name: cardo-gateway-logs
+    type: vlogs
+    interval: 30s
+    rules:
+      - alert: GatewayDenySpike
+        expr: 'source:gateway_log result:deny | stats by (gateway_id) count() denials | filter denials:>20'
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "网关 {{ $labels.gateway_id }} 近窗口鉴权拒绝次数激增 ({{ $value }})"

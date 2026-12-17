@@ -6,6 +6,7 @@ public static class ServerTelemetryStoreModes
     public const string Postgres = "postgres";
     public const string Dual = "dual";
     public const string ClickHouse = "clickhouse";
+    public const string Observer = "observer";
 
     public static string Normalize(string? value)
     {
@@ -15,6 +16,7 @@ public static class ServerTelemetryStoreModes
         {
             Dual => Dual,
             ClickHouse => ClickHouse,
+            Observer => Observer,
             _ => Postgres,
         };
     }
@@ -25,13 +27,15 @@ public sealed class ServerTelemetryOptions
 {
     public const string SectionName = "Server:Telemetry";
 
-    /// <summary>写入模式：postgres / dual / clickhouse。</summary>
+    /// <summary>写入模式：postgres / dual / clickhouse / observer。</summary>
     public string Store { get; set; } = ServerTelemetryStoreModes.Postgres;
 
-    /// <summary>读取模式：postgres / clickhouse；与写入模式解耦，支持切读后回滚。</summary>
+    /// <summary>读取模式：postgres / clickhouse / observer；与写入模式解耦，支持切读后回滚。</summary>
     public string ReadStore { get; set; } = ServerTelemetryStoreModes.Postgres;
 
     public ServerTelemetryClickHouseOptions ClickHouse { get; set; } = new();
+
+    public ServerTelemetryObserverOptions Observer { get; set; } = new();
 
     public ServerTelemetryIngestOptions Ingest { get; set; } = new();
 
@@ -66,7 +70,26 @@ public sealed class ServerTelemetryOptions
 
     public bool WritesClickHouse => StoreMode is ServerTelemetryStoreModes.ClickHouse or ServerTelemetryStoreModes.Dual;
 
+    public bool WritesObserver => StoreMode == ServerTelemetryStoreModes.Observer;
+
     public bool ReadsClickHouse => ServerTelemetryStoreModes.Normalize(ReadStore) == ServerTelemetryStoreModes.ClickHouse;
+
+    public bool ReadsObserver => ServerTelemetryStoreModes.Normalize(ReadStore) == ServerTelemetryStoreModes.Observer;
+}
+
+public sealed class ServerTelemetryObserverOptions
+{
+    public bool Enabled { get; set; } = true;
+
+    public string Url { get; set; } = "http://127.0.0.1:4318";
+
+    public string IngestToken { get; set; } = string.Empty;
+
+    public string QueryToken { get; set; } = string.Empty;
+
+    public int QueryTimeoutMs { get; set; } = 5000;
+
+    public int InsertTimeoutMs { get; set; } = 15000;
 }
 
 public sealed class ServerTelemetryClickHouseOptions
