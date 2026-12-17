@@ -76,6 +76,16 @@ public sealed partial class AppDeploymentOperationsService
         var node = await nodes.GetNodeAsync(deployment.NodeId, cancellationToken)
                    ?? throw BusinessErrorException.NotFound("节点");
 
+        if (!node.Online)
+        {
+            throw BusinessErrorException.Conflict("node_offline", "节点代理不在线，不能执行变更。");
+        }
+
+        if (node.ReadOnly)
+        {
+            throw BusinessErrorException.Conflict("node_read_only", "节点处于只读模式，不能执行变更。");
+        }
+
         if (node.MaintenanceMode)
         {
             throw BusinessErrorException.Conflict("node_maintenance", "节点处于维护状态，不能执行变更。");
@@ -112,18 +122,36 @@ public sealed partial class AppDeploymentOperationsService
         return operation;
     }
 
-    private static void EnsureDifferentUser(AppDeploymentOperation operation, AppActor actor)
+    private async Task EnsureDifferentUserAsync(
+        AppDeploymentOperation operation,
+        AppActor actor,
+        CancellationToken cancellationToken)
     {
         var sameId = operation.RequestedByUserId is not null
                      && actor.Id is not null
                      && operation.RequestedByUserId == actor.Id;
+
+        if (sameId)
+        {
+            if (actor.Id is null
+                || await approvalPeers.HasOtherApproverAsync(actor.Id.Value, cancellationToken))
+            {
+                throw BusinessErrorException.Forbidden(
+                    "self_approval_forbidden",
+                    "申请人不能审批自己的操作。");
+            }
+
+            // 平台只有一名可审批管理员时允许其本人确认。
+            return;
+        }
+
         var sameName = !string.IsNullOrWhiteSpace(actor.Name)
                        && string.Equals(
                            operation.RequestedByName,
                            actor.Name,
                            StringComparison.OrdinalIgnoreCase);
 
-        if (sameId || sameName)
+        if (sameName)
         {
             throw BusinessErrorException.Forbidden(
                 "self_approval_forbidden",

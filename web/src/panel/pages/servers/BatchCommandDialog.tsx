@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { errorMessage, serversApi } from "@/panel/api";
+import { createIdempotencyKey } from "@/panel/api/servers/shared";
 import type { CreateServerTaskPayload } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
 import { FormField, Input, Select } from "@/shared/components/ui/FormControls";
@@ -25,6 +26,7 @@ export function BatchCommandDialog({ serverIds, tag, onClose, onCreated }: Props
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [idempotencyKey] = useState(() => createIdempotencyKey());
 
   const canSubmit = mode === "selected"
     ? serverIds.length > 0
@@ -51,7 +53,7 @@ export function BatchCommandDialog({ serverIds, tag, onClose, onCreated }: Props
     setBusy(true);
     setError(null);
     try {
-      const task = await serversApi.createTask(payload);
+      const task = await serversApi.createTask(payload, idempotencyKey);
       onCreated(task.task.id);
     } catch (err) {
       setError(errorMessage(err));

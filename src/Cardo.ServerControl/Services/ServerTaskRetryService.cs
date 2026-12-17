@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Platform;
@@ -26,23 +27,37 @@ public sealed class ServerTaskRetryService(
         var existing = await db.ServerTasks
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.IdempotencyKey == key, cancellationToken);
-
         if (existing is not null)
         {
-            if (existing.RequestedByUserId != actor.Id)
-            {
-                throw BusinessErrorException.Conflict(
-                    "idempotency_conflict",
-                    "同一 Idempotency-Key 已用于其他请求。");
-            }
-
-            return await GetAsync(existing.Id, cancellationToken);
+            return await ResolveIdempotentRetryAsync(existing, id, actor, cancellationToken);
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // 锁定原任务行，避免并发重试各自看到 active=0 后重复创建重试任务。
         var task = await db.ServerTasks
-                       .AsNoTracking()
-                       .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+                       .FromSqlInterpolated($"""
+                           SELECT * FROM server.server_tasks
+                           WHERE id = {id}
+                           FOR UPDATE
+                           """)
+                       .FirstOrDefaultAsync(cancellationToken)
                    ?? throw BusinessErrorException.NotFound("批量任务");
+
+        existing = await db.ServerTasks
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.IdempotencyKey == key, cancellationToken);
+        if (existing is not null)
+        {
+            return await ResolveIdempotentRetryAsync(existing, id, actor, cancellationToken);
+        }
+
+        if (await RetryExistsForSourceAsync(id, cancellationToken))
+        {
+            throw BusinessErrorException.Conflict(
+                "already_retried",
+                "该任务已创建过重试任务，请在重试任务上继续处理失败节点。");
+        }
 
         var commands = await db.ServerCommands
             .AsNoTracking()
@@ -90,8 +105,7 @@ public sealed class ServerTaskRetryService(
             Action = task.Action,
             Target = task.Target,
             TargetMode = "servers",
-            TargetDetail = System.Text.Json.JsonSerializer.Serialize(
-                servers.Select(x => x.Id).OrderBy(x => x)),
+            TargetDetail = JsonSerializer.Serialize(servers.Select(x => x.Id).OrderBy(x => x)),
             Reason = task.Reason,
             RequestedByUserId = actor.Id,
             RequestedByName = ServerCommandSupport.Trim(actor.Name, 128),
@@ -110,16 +124,15 @@ public sealed class ServerTaskRetryService(
                 task.Reason,
                 actor,
                 now);
-
             command.ParametersJson = parameters.GetValueOrDefault(server.Id);
             retry.Commands.Add(command);
         }
 
+        ServerTaskSupport.ApplyUniformApproval(retry);
         db.ServerTasks.Add(retry);
 
         try
         {
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
 
             await audit.WriteAsync(
@@ -128,13 +141,22 @@ public sealed class ServerTaskRetryService(
                 actor.Name,
                 "server_task",
                 retry.Id.ToString(),
-                System.Text.Json.JsonSerializer.Serialize(new
+                JsonSerializer.Serialize(new
                 {
                     sourceTaskId = id,
                     retry.Id,
                     targets = servers.Count,
+                    failed = retry.Commands.Count(x => x.Status == ServerCommandStatuses.Failed),
                 }),
                 actor.IpAddress,
+                cancellationToken);
+
+            await ServerTaskSupport.WriteFailedCommandAuditsAsync(
+                db,
+                retry,
+                audit,
+                actor,
+                now,
                 cancellationToken);
 
             await transaction.CommitAsync(cancellationToken);
@@ -142,6 +164,7 @@ public sealed class ServerTaskRetryService(
         catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, out _))
         {
             db.ChangeTracker.Clear();
+            await transaction.RollbackAsync(cancellationToken);
             var stored = await db.ServerTasks
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x => x.IdempotencyKey == key, cancellationToken);
@@ -151,7 +174,7 @@ public sealed class ServerTaskRetryService(
                 throw;
             }
 
-            return await GetAsync(stored.Id, cancellationToken);
+            return await ResolveIdempotentRetryAsync(stored, id, actor, cancellationToken);
         }
 
         foreach (var command in retry.Commands
@@ -162,6 +185,52 @@ public sealed class ServerTaskRetryService(
         }
 
         return await GetAsync(retry.Id, cancellationToken);
+    }
+
+    private async Task<ServerTaskResponse> ResolveIdempotentRetryAsync(
+        ServerTask existing,
+        Guid sourceTaskId,
+        Actor actor,
+        CancellationToken cancellationToken)
+    {
+        if (existing.RequestedByUserId != actor.Id)
+        {
+            throw BusinessErrorException.Conflict(
+                "idempotency_conflict",
+                "同一 Idempotency-Key 已用于其他请求。");
+        }
+
+        var linked = await db.Database
+            .SqlQuery<int>($"""
+                SELECT COUNT(*)::int AS "Value"
+                FROM platform.audit_events
+                WHERE action = 'server.task.retried'
+                  AND target_id = {existing.Id.ToString()}
+                  AND detail->>'sourceTaskId' = {sourceTaskId.ToString()}
+                """)
+            .SingleAsync(cancellationToken);
+
+        if (linked == 0)
+        {
+            throw BusinessErrorException.Conflict(
+                "idempotency_conflict",
+                "同一 Idempotency-Key 已用于其他批量请求。");
+        }
+
+        return await GetAsync(existing.Id, cancellationToken);
+    }
+
+    private async Task<bool> RetryExistsForSourceAsync(Guid sourceTaskId, CancellationToken cancellationToken)
+    {
+        var count = await db.Database
+            .SqlQuery<int>($"""
+                SELECT COUNT(*)::int AS "Value"
+                FROM platform.audit_events
+                WHERE action = 'server.task.retried'
+                  AND detail->>'sourceTaskId' = {sourceTaskId.ToString()}
+                """)
+            .SingleAsync(cancellationToken);
+        return count > 0;
     }
 
     private async Task<ServerTaskResponse> GetAsync(Guid taskId, CancellationToken cancellationToken)

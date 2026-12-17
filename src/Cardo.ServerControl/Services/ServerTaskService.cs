@@ -17,6 +17,7 @@ public sealed partial class ServerTaskService(
     CardoDbContext db,
     ServerCommandService commands,
     ServerCommandDispatcher dispatcher,
+    IApprovalPeerDirectory approvalPeers,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -103,40 +104,14 @@ public sealed partial class ServerTaskService(
 
         if (existing is not null)
         {
-            // 幂等键由客户端生成，但不允许命中其他用户的任务。
-            if (existing.RequestedByUserId != actor.Id)
-            {
-                throw BusinessErrorException.Conflict(
-                    "idempotency_conflict",
-                    "同一 Idempotency-Key 已用于其他请求。");
-            }
-
-            if (!string.Equals(existing.Action, action, StringComparison.Ordinal)
-                || !string.Equals(existing.Target, target, StringComparison.Ordinal)
-                || !string.Equals(existing.TargetMode, selector.Mode, StringComparison.Ordinal)
-                || !string.Equals(existing.TargetDetail, selector.Detail, StringComparison.Ordinal))
-            {
-                throw BusinessErrorException.Conflict(
-                    "idempotency_conflict",
-                    "同一 Idempotency-Key 已用于不同的批量请求。");
-            }
-
-            var storedParameters = await db.ServerCommands
-                .AsNoTracking()
-                .Where(x => x.TaskId == existing.Id)
-                .Select(x => x.ParametersJson)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (!string.Equals(
-                    storedParameters ?? string.Empty,
-                    parametersJson ?? string.Empty,
-                    StringComparison.Ordinal))
-            {
-                throw BusinessErrorException.Conflict(
-                    "idempotency_conflict",
-                    "同一 Idempotency-Key 已用于不同的批量请求。");
-            }
-
+            await EnsureTaskReplayMatchesAsync(
+                existing,
+                actor,
+                action,
+                target,
+                selector,
+                parametersJson,
+                cancellationToken);
             return await GetAsync(existing.Id, cancellationToken);
         }
 
@@ -176,6 +151,7 @@ public sealed partial class ServerTaskService(
             task.Commands.Add(built);
         }
 
+        ServerTaskSupport.ApplyUniformApproval(task);
         db.ServerTasks.Add(task);
 
         try
@@ -195,8 +171,18 @@ public sealed partial class ServerTaskService(
                     task.Target,
                     task.TargetMode,
                     servers = servers.Count,
+                    pendingApproval = task.Commands.Count(x => x.Status == ServerCommandStatuses.PendingApproval),
+                    failed = task.Commands.Count(x => x.Status == ServerCommandStatuses.Failed),
                 }),
                 actor.IpAddress,
+                cancellationToken);
+
+            await ServerTaskSupport.WriteFailedCommandAuditsAsync(
+                db,
+                task,
+                audit,
+                actor,
+                now,
                 cancellationToken);
 
             await transaction.CommitAsync(cancellationToken);
@@ -213,13 +199,14 @@ public sealed partial class ServerTaskService(
                 throw;
             }
 
-            if (stored.RequestedByUserId != actor.Id)
-            {
-                throw BusinessErrorException.Conflict(
-                    "idempotency_conflict",
-                    "同一 Idempotency-Key 已用于其他请求。");
-            }
-
+            await EnsureTaskReplayMatchesAsync(
+                stored,
+                actor,
+                action,
+                target,
+                selector,
+                parametersJson,
+                cancellationToken);
             return await GetAsync(stored.Id, cancellationToken);
         }
 

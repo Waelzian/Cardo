@@ -123,7 +123,8 @@ public sealed partial class ServerFileService(
                     error = result.Error,
                 }),
                 actor.IpAddress,
-                cancellationToken);
+                cancellationToken,
+                result: "failure");
 
             throw MapFileError(result.ErrorCode, result.Error);
         }

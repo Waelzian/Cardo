@@ -22,7 +22,7 @@ public sealed partial class AppDeploymentOperationsService
         CancellationToken cancellationToken)
     {
         var operation = await LoadPendingAsync(operationId, cancellationToken);
-        EnsureDifferentUser(operation, actor);
+        await EnsureDifferentUserAsync(operation, actor, cancellationToken);
 
         var deployment = await LoadDeploymentAsync(operation.DeploymentId, cancellationToken);
         var revision = operation.RevisionId is null
@@ -60,17 +60,23 @@ public sealed partial class AppDeploymentOperationsService
         }
 
         deployment.UpdatedAt = now;
-        await db.SaveChangesAsync(cancellationToken);
 
-        await audit.WriteAsync(
-            "app.deployment.approved",
-            actor.Id,
-            actor.Name,
-            "app_deployment",
-            deployment.Id.ToString(),
-            JsonSerializer.Serialize(new { operation = operation.Id, operation.Action }),
-            actor.IpAddress,
-            cancellationToken);
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await db.SaveChangesAsync(cancellationToken);
+
+            await audit.WriteAsync(
+                "app.deployment.approved",
+                actor.Id,
+                actor.Name,
+                "app_deployment",
+                deployment.Id.ToString(),
+                JsonSerializer.Serialize(new { operation = operation.Id, operation.Action }),
+                actor.IpAddress,
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+        }
 
         await TryDispatchAsync(deployment.NodeId, cancellationToken);
         return AppDeploymentMapper.ToOperation(operation, []);
@@ -82,7 +88,7 @@ public sealed partial class AppDeploymentOperationsService
         CancellationToken cancellationToken)
     {
         var operation = await LoadPendingAsync(operationId, cancellationToken);
-        EnsureDifferentUser(operation, actor);
+        await EnsureDifferentUserAsync(operation, actor, cancellationToken);
 
         var deployment = await LoadDeploymentAsync(operation.DeploymentId, cancellationToken);
         operation.Status = AppOperationStatuses.Rejected;
@@ -100,19 +106,25 @@ public sealed partial class AppDeploymentOperationsService
         }
 
         deployment.UpdatedAt = clock.UtcNow;
-        await db.SaveChangesAsync(cancellationToken);
+
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await db.SaveChangesAsync(cancellationToken);
+
+            await audit.WriteAsync(
+                "app.deployment.rejected",
+                actor.Id,
+                actor.Name,
+                "app_deployment",
+                deployment.Id.ToString(),
+                JsonSerializer.Serialize(new { operation = operation.Id, operation.Action }),
+                actor.IpAddress,
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+        }
 
         await NotifyLifecycleObserversAsync(deployment.Id, cancellationToken);
-
-        await audit.WriteAsync(
-            "app.deployment.rejected",
-            actor.Id,
-            actor.Name,
-            "app_deployment",
-            deployment.Id.ToString(),
-            JsonSerializer.Serialize(new { operation = operation.Id, operation.Action }),
-            actor.IpAddress,
-            cancellationToken);
 
         return AppDeploymentMapper.ToOperation(operation, []);
     }

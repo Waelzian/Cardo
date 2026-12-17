@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Cardo.ServerControl;
 
@@ -52,6 +53,7 @@ public static class ServerControlModule
         services.AddScoped<ServerEnrollmentService>();
         services.AddScoped<ServerTelemetryService>();
         services.AddScoped<ServerInventoryService>();
+        services.TryAddScoped<IApprovalPeerDirectory, StrictApprovalPeerDirectory>();
         services.AddScoped<ServerCommandService>();
         services.AddScoped<ServerTaskService>();
         services.AddScoped<ServerTaskRetryService>();

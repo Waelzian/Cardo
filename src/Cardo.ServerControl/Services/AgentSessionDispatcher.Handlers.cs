@@ -60,15 +60,29 @@ public sealed partial class AgentSessionDispatcher
         CommandResult result,
         CancellationToken cancellationToken)
     {
-        try
+        for (var attempt = 1; attempt <= 3; attempt++)
         {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var commands = scope.ServiceProvider.GetRequiredService<ServerCommandService>();
-            await commands.HandleResultAsync(serverId, result, cancellationToken);
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "回写命令 {CommandId} 结果失败。", result.CommandId);
+            try
+            {
+                await using var scope = scopeFactory.CreateAsyncScope();
+                var commands = scope.ServiceProvider.GetRequiredService<ServerCommandService>();
+                await commands.HandleResultAsync(serverId, result, cancellationToken);
+                return;
+            }
+            catch (Exception ex) when (attempt < 3 && ex is not OperationCanceledException)
+            {
+                logger.LogWarning(
+                    ex,
+                    "回写命令 {CommandId} 结果失败（第 {Attempt} 次），准备重试。",
+                    result.CommandId,
+                    attempt);
+                await Task.Delay(200, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "回写命令 {CommandId} 结果失败。", result.CommandId);
+                return;
+            }
         }
     }
 

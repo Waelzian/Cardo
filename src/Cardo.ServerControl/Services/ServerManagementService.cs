@@ -19,6 +19,7 @@ public sealed partial class ServerManagementService(
     ServerAgentRuntimeStore runtime,
     ServerAgentCertificateService certificates,
     ServerAgentSessionHub hub,
+    ServerCommandService commands,
     AuditEventWriter audit,
     IClock clock,
     IEnumerable<INodeDeletionGuard> deletionGuards)
@@ -130,6 +131,21 @@ public sealed partial class ServerManagementService(
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
+
+            var disabledTransition = previous.Status != ServerStatuses.Disabled
+                                     && server.Status == ServerStatuses.Disabled;
+            var readOnlyTransition = !previous.ReadOnly
+                                     && server.ReadOnly
+                                     && server.Status == ServerStatuses.Active;
+            if (disabledTransition || readOnlyTransition)
+            {
+                await commands.FailBlockedByServerStateAsync(
+                    id,
+                    disabledTransition,
+                    readOnlyTransition && !disabledTransition,
+                    actor,
+                    cancellationToken);
+            }
 
             var beforeJson = JsonSerializer.Serialize(previous);
             var afterJson = JsonSerializer.Serialize(new
@@ -251,6 +267,13 @@ public sealed partial class ServerManagementService(
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
             await db.SaveChangesAsync(cancellationToken);
+
+            await commands.FailBlockedByServerStateAsync(
+                id,
+                disabled: true,
+                readOnly: false,
+                actor,
+                cancellationToken);
 
             await audit.WriteAsync(
                 "server.deleted",

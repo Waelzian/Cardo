@@ -65,23 +65,24 @@ public sealed class ServerFileEditService(
             baseSha256: expected,
             actor,
             cancellationToken,
-            onCompleted: completed => completed.Status == "succeeded"
-                ? audit.WriteAsync(
-                    "server.file.edit",
-                    actor.Id,
-                    actor.Name,
-                    "server",
-                    serverId.ToString(),
-                    JsonSerializer.Serialize(new
-                    {
-                        path,
-                        beforeSha256 = expected,
-                        afterSha256 = completed.Sha256,
-                        bytes = bytes.Length,
-                    }),
-                    actor.IpAddress,
-                    cancellationToken)
-                : Task.CompletedTask);
+            onCompleted: completed => audit.WriteAsync(
+                "server.file.edit",
+                actor.Id,
+                actor.Name,
+                "server",
+                serverId.ToString(),
+                JsonSerializer.Serialize(new
+                {
+                    path,
+                    beforeSha256 = expected,
+                    afterSha256 = completed.Sha256,
+                    bytes = bytes.Length,
+                    success = completed.Status == "succeeded",
+                    error = completed.Error,
+                }),
+                actor.IpAddress,
+                cancellationToken,
+                result: completed.Status == "succeeded" ? "success" : "failure"));
 
         if (!string.Equals(transfer.Status, "succeeded", StringComparison.Ordinal))
         {

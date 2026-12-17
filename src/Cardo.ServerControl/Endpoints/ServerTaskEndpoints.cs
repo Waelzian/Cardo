@@ -35,6 +35,7 @@ public static class ServerTaskEndpoints
         tasks.MapPost("/{id:guid}/retry-failed", RetryFailedAsync)
             .RequireAuthorization(Operate)
             .RequireRateLimiting(ServerRateLimitPolicies.TaskCreate);
+        tasks.MapPost("/{id:guid}/cancel", CancelAsync).RequireAuthorization(Operate);
     }
 
     private static async Task<IResult> ListAsync(
@@ -91,6 +92,16 @@ public static class ServerTaskEndpoints
         => Results.Ok(await retries.RetryFailedAsync(
             id,
             context.Request.Headers["Idempotency-Key"].ToString(),
+            ActorContext.From(context),
+            cancellationToken));
+
+    private static async Task<IResult> CancelAsync(
+        Guid id,
+        HttpContext context,
+        ServerTaskService service,
+        CancellationToken cancellationToken)
+        => Results.Ok(await service.CancelAsync(
+            id,
             ActorContext.From(context),
             cancellationToken));
 }

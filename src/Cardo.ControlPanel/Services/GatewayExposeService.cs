@@ -57,6 +57,8 @@ public sealed partial class GatewayExposeService
                          ?? throw BusinessErrorException.NotFound("网关部署");
 
         var upstreamHost = await ResolveUpstreamHostAsync(request, deployment, cancellationToken);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var application = await EnsureApplicationAsync(request, actor, cancellationToken);
         var cluster = await clusters.CreateAsync(
             request.GatewayDeploymentId,
@@ -94,6 +96,8 @@ public sealed partial class GatewayExposeService
             }),
             actor.IpAddress,
             cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
 
         var (published, releaseId, warning) = await TryPublishAsync(
             request.GatewayDeploymentId,

@@ -171,24 +171,30 @@ public sealed partial class AgentUpdateService(
         }
 
         db.AgentUpdateJobs.Add(job);
-        await db.SaveChangesAsync(cancellationToken);
 
-        await audit.WriteAsync(
-            "server.agent_update_job.created",
-            actor.Id,
-            actor.Name,
-            "agent_update_job",
-            job.Id.ToString(),
-            JsonSerializer.Serialize(new
-            {
-                release.Version,
-                release.Platform,
-                release.Arch,
-                job.ScopeMode,
-                targets = total,
-            }),
-            actor.IpAddress,
-            cancellationToken);
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await db.SaveChangesAsync(cancellationToken);
+
+            await audit.WriteAsync(
+                "server.agent_update_job.created",
+                actor.Id,
+                actor.Name,
+                "agent_update_job",
+                job.Id.ToString(),
+                JsonSerializer.Serialize(new
+                {
+                    release.Version,
+                    release.Platform,
+                    release.Arch,
+                    job.ScopeMode,
+                    targets = total,
+                }),
+                actor.IpAddress,
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+        }
 
         return await GetAsync(job.Id, cancellationToken);
     }

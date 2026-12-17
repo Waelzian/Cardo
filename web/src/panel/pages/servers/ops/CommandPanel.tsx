@@ -10,22 +10,24 @@ import { FormField, Input, Select } from "@/shared/components/ui/FormControls";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
-import { formatDateTime } from "@/shared/lib/format";
 import { hasPermission } from "@/shared/lib/permissions";
-import { CommandStatusBadge, TabError } from "../ServerBits";
+import { TabError } from "../ServerBits";
 import { PROCESS_SIGNALS, SERVER_ACTIONS, actionKey } from "../serverFormat";
 import { useServerCommand } from "../useServerCommand";
 import { CommandDetailDialog } from "./CommandDetailDialog";
 import { CommandHistoryTable } from "./CommandHistoryTable";
+import { PendingCommandList } from "./PendingCommandList";
 import { TemplateManager } from "./TemplateManager";
 import { TemplatePicker } from "./TemplatePicker";
 
 export function CommandPanel({ server }: { server: Server }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const { user } = useSession();
   const { notify } = useToast();
   const queryClient = useQueryClient();
-  const canOperate = hasPermission(user, "servers.operate") && !server.readOnly;
+  const canOperate = hasPermission(user, "servers.operate")
+    && server.status === "active"
+    && !server.readOnly;
   const canApprove = hasPermission(user, "servers.approve");
   const canCleanup = hasPermission(user, "servers.write");
   const [action, setAction] = useState<string>("service.restart");
@@ -44,11 +46,22 @@ export function CommandPanel({ server }: { server: Server }) {
   });
 
   const decide = useMutation({
-    mutationFn: (input: { id: string; kind: "approve" | "reject" }) => input.kind === "approve"
-      ? serversApi.approveCommand(server.id, input.id)
-      : serversApi.rejectCommand(server.id, input.id, null),
+    mutationFn: (input: { id: string; kind: "approve" | "reject"; reason?: string | null }) =>
+      input.kind === "approve"
+        ? serversApi.approveCommand(server.id, input.id)
+        : serversApi.rejectCommand(server.id, input.id, input.reason ?? null),
     onSuccess: (_result, input) => {
       notify("success", t(input.kind === "approve" ? "servers.ops.approved" : "servers.ops.rejected"));
+      queryClient.invalidateQueries({ queryKey: ["server-commands", server.id] });
+      queryClient.invalidateQueries({ queryKey: ["overview"] });
+    },
+    onError: (error) => notify("error", errorMessage(error)),
+  });
+
+  const cancelCommand = useMutation({
+    mutationFn: (commandId: string) => serversApi.cancelCommand(server.id, commandId),
+    onSuccess: () => {
+      notify("success", t("servers.ops.commandCancelled"));
       queryClient.invalidateQueries({ queryKey: ["server-commands", server.id] });
       queryClient.invalidateQueries({ queryKey: ["overview"] });
     },
@@ -151,33 +164,13 @@ export function CommandPanel({ server }: { server: Server }) {
         {pending.length === 0 ? (
           <EmptyState title={t("servers.ops.noPending")} />
         ) : (
-          <ul className="servers-pending-list">
-            {pending.map((row) => (
-              <li key={row.id}>
-                <div className="servers-pending-head">
-                  <strong>{t(actionKey(row.action))} · <span className="servers-mono">{row.target}</span></strong>
-                  <CommandStatusBadge status={row.status} />
-                </div>
-                <div className="servers-pending-meta">
-                  {t("servers.ops.requestedBy")}: {row.requestedByName ?? "—"} ·{" "}
-                  {formatDateTime(row.requestedAt, lang)}
-                  {row.reason ? ` · ${row.reason}` : ""}
-                </div>
-                {canApprove ? (
-                  <div className="workspace-inline-actions">
-                    <Button size="small" variant="primary" busy={decide.isPending}
-                      onClick={() => decide.mutate({ id: row.id, kind: "approve" })}>
-                      {t("servers.ops.approve")}
-                    </Button>
-                    <Button size="small" variant="danger" busy={decide.isPending}
-                      onClick={() => decide.mutate({ id: row.id, kind: "reject" })}>
-                      {t("servers.ops.reject")}
-                    </Button>
-                  </div>
-                ) : null}
-              </li>
-            ))}
-          </ul>
+          <PendingCommandList
+            items={pending}
+            canApprove={canApprove}
+            busy={decide.isPending}
+            onApprove={(id) => decide.mutate({ id, kind: "approve" })}
+            onReject={(id, rejectReason) => decide.mutate({ id, kind: "reject", reason: rejectReason })}
+          />
         )}
       </WorkspaceSection>
 
@@ -188,8 +181,11 @@ export function CommandPanel({ server }: { server: Server }) {
           <CommandHistoryTable
             items={items}
             canCleanup={canCleanup}
+            canCancel={canOperate}
+            busy={cancelCommand.isPending}
             onDetail={setDetailId}
             onDelete={setPendingDelete}
+            onCancel={(row) => cancelCommand.mutate(row.id)}
           />
         )}
       </WorkspaceSection>

@@ -34,12 +34,20 @@ public static class ServerContainerEndpoints
             .RequireAuthorization(Operate)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa)
             .RequireRateLimiting(ServerRateLimitPolicies.CommandCreate);
-        servers.MapPost("/{id:guid}/images/tag", TagImageAsync).RequireAuthorization(Operate);
-        servers.MapPost("/{id:guid}/images/prune", PruneImagesAsync).RequireAuthorization(Operate);
-        servers.MapDelete("/{id:guid}/images", RemoveImageAsync).RequireAuthorization(Operate);
+        servers.MapPost("/{id:guid}/images/tag", TagImageAsync)
+            .RequireAuthorization(Operate)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+        servers.MapPost("/{id:guid}/images/prune", PruneImagesAsync)
+            .RequireAuthorization(Operate)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+        servers.MapDelete("/{id:guid}/images", RemoveImageAsync)
+            .RequireAuthorization(Operate)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
 
         servers.MapGet("/{id:guid}/volumes", ListVolumesAsync).RequireAuthorization(Read);
-        servers.MapPost("/{id:guid}/volumes", CreateVolumeAsync).RequireAuthorization(Operate);
+        servers.MapPost("/{id:guid}/volumes", CreateVolumeAsync)
+            .RequireAuthorization(Operate)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         servers.MapPost("/{id:guid}/volumes/prune", PruneVolumesAsync)
             .RequireAuthorization(Operate)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
@@ -48,10 +56,15 @@ public static class ServerContainerEndpoints
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
 
         servers.MapGet("/{id:guid}/networks", ListNetworksAsync).RequireAuthorization(Read);
-        servers.MapPost("/{id:guid}/networks", CreateNetworkAsync).RequireAuthorization(Operate);
-        servers.MapPost("/{id:guid}/networks/prune", PruneNetworksAsync).RequireAuthorization(Operate);
+        servers.MapPost("/{id:guid}/networks", CreateNetworkAsync)
+            .RequireAuthorization(Operate)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+        servers.MapPost("/{id:guid}/networks/prune", PruneNetworksAsync)
+            .RequireAuthorization(Operate)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         servers.MapPost("/{id:guid}/networks/{name}/members", AttachNetworkAsync)
-            .RequireAuthorization(Operate);
+            .RequireAuthorization(Operate)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         servers.MapDelete("/{id:guid}/networks/{name}", RemoveNetworkAsync)
             .RequireAuthorization(Operate)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);

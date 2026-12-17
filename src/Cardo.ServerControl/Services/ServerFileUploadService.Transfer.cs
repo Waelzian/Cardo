@@ -50,7 +50,8 @@ public sealed partial class ServerFileUploadService
                 serverId.ToString(),
                 JsonSerializer.Serialize(new { transfer.Id, path, total, error = exception.Message }),
                 actor.IpAddress,
-                CancellationToken.None);
+                CancellationToken.None,
+                result: "failure");
         }
         catch (Exception auditError)
         {
@@ -159,7 +160,8 @@ public sealed partial class ServerFileUploadService
             transfer.ServerId.ToString(),
             JsonSerializer.Serialize(new { transfer.Id, path, total, sha256, transfer.Status }),
             actor.IpAddress,
-            cancellationToken);
+            cancellationToken,
+            result: transfer.Status == ServerFileTransferStatuses.Succeeded ? "success" : "failure");
 
         // 调用方补充的审计（如在线编辑）与上传台账落在同一事务。
         if (onCompleted is not null)

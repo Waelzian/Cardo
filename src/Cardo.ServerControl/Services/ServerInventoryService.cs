@@ -45,7 +45,20 @@ public sealed class ServerInventoryService(
         Actor actor,
         CancellationToken cancellationToken)
     {
-        await EnsureServerAsync(serverId, cancellationToken);
+        var status = await db.Servers
+            .Where(x => x.Id == serverId && x.DeletedAt == null)
+            .Select(x => x.Status)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (status is null)
+        {
+            throw BusinessErrorException.NotFound("服务器");
+        }
+
+        if (status != ServerStatuses.Active)
+        {
+            throw new BusinessErrorException(409, "server_disabled", "服务器已停用，禁止刷新库存。");
+        }
 
         if (!hub.IsOnline(serverId))
         {

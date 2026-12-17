@@ -486,7 +486,7 @@ func (s *controlSession) dispatch(message *agentv1.ServerMessage) bool {
 	case *agentv1.ServerMessage_AgentUpdate:
 		if s.state.isReadOnly() {
 			s.enqueue(&agentv1.AgentMessage{
-				ServerId:   s.cfg.ServerID,
+				ServerId: s.cfg.ServerID,
 				Payload: &agentv1.AgentMessage_AgentUpdateResult{AgentUpdateResult: &agentv1.AgentUpdateResult{
 					ReleaseId: payload.AgentUpdate.ReleaseId,
 					Success:   false,
@@ -710,7 +710,8 @@ func acquireSlot(ctx context.Context, slots chan struct{}) bool {
 }
 
 const (
-	commandTimeout     = 60 * time.Second
+	// 小于控制面 300 秒 running 对账超时，保证代理超时结果先回到面板。
+	commandTimeout     = 240 * time.Second
 	commandCacheTTL    = 10 * time.Minute
 	maxCommandOutput   = 1 << 20
 	commandConcurrency = 2
@@ -723,18 +724,32 @@ func (s *controlSession) executeCommand(command *agentv1.ExecuteCommand) {
 		return
 	}
 
-	// 同一代理最多并发执行 2 个命令，避免控制动作互相争抢。
-	select {
-	case s.commandSlots <- struct{}{}:
-		defer func() { <-s.commandSlots }()
-	case <-s.ctx.Done():
-		return
-	}
-
 	result := &agentv1.CommandResult{
 		CommandId:       command.CommandId,
 		CompletedAtUnix: time.Now().Unix(),
 	}
+
+	ctx, cancel := context.WithTimeout(s.ctx, commandTimeout)
+	defer cancel()
+	s.trackCancel(command.CommandId, cancel)
+	defer s.untrackCancel(command.CommandId)
+
+	// 同一代理最多并发执行 2 个命令；等待槽位同样受命令超时与取消约束，避免服务端判失败后仍执行。
+	if !acquireSlot(ctx, s.commandSlots) {
+		result.Success = false
+		result.ExitCode = 1
+		if ctx.Err() == context.Canceled {
+			result.Error = "命令已取消。"
+			result.ErrorCode = "cancelled"
+		} else {
+			result.Error = "等待执行槽超时。"
+			result.ErrorCode = "timeout"
+		}
+		result.CompletedAtUnix = time.Now().Unix()
+		s.finishCommand(result)
+		return
+	}
+	defer func() { <-s.commandSlots }()
 
 	action, operation, valid := parseAction(command.Action)
 	if !valid {
@@ -753,16 +768,13 @@ func (s *controlSession) executeCommand(command *agentv1.ExecuteCommand) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(s.ctx, commandTimeout)
-	defer cancel()
-
 	var output string
 	var err error
 
 	switch {
 	case action == actionSyncInventory:
-		go s.pushInventory("")
-		output = "库存刷新已排队"
+		s.pushInventory(command.CommandId)
+		output = "库存快照已刷新并上报"
 
 	case strings.HasPrefix(action, "service."):
 		output, err = controlService(ctx, operation, command.Target)
@@ -807,11 +819,16 @@ func (s *controlSession) executeCommand(command *agentv1.ExecuteCommand) {
 		if ctx.Err() == context.DeadlineExceeded {
 			result.ErrorCode = "timeout"
 		}
+		if ctx.Err() == context.Canceled {
+			result.Error = "命令已取消。"
+			result.ErrorCode = "cancelled"
+		}
 	} else {
 		result.Success = true
 		result.ExitCode = 0
 	}
 
+	result.CompletedAtUnix = time.Now().Unix()
 	s.finishCommand(result)
 }
 

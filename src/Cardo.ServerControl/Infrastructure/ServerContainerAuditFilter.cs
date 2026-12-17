@@ -62,7 +62,8 @@ public sealed class ServerContainerAuditFilter(
                         at = clock.UtcNow,
                     }),
                     actor.IpAddress,
-                    CancellationToken.None);
+                    CancellationToken.None,
+                    result: failure is null ? "success" : "failure");
             }
             catch
             {

@@ -41,6 +41,13 @@ public sealed class ServerLedgerCleanupService(
                 "只能删除已结束的命令记录。");
         }
 
+        if (command.TaskId is not null)
+        {
+            throw BusinessErrorException.Conflict(
+                "command_locked_by_task",
+                "批量任务子命令不属于节点历史，不能单独删除。");
+        }
+
         var detail = JsonSerializer.Serialize(new
         {
             command.Id,

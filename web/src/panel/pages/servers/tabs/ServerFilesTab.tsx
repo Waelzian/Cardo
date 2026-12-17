@@ -26,7 +26,10 @@ export function ServerFilesTab({ server }: { server: Server }) {
   const queryClient = useQueryClient();
   const canFiles = hasPermission(user, "servers.files");
   const filesCapable = supportsCapability(server, "files");
-  const canWrite = canFiles && filesCapable && !server.readOnly && server.filesEnabled;
+  const canWrite = canFiles && filesCapable
+    && server.status === "active"
+    && !server.readOnly
+    && server.filesEnabled;
 
   const roots = server.agent?.filesRoots ?? [];
   const [path, setPath] = useState(() => roots[0] ?? defaultBrowsePath());

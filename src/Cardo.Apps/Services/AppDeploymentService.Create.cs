@@ -101,24 +101,29 @@ public sealed partial class AppDeploymentService
         db.AppDeploymentPorts.AddRange(prepared.Ports);
         db.AppDeploymentOperations.Add(operation);
 
-        await db.SaveChangesAsync(cancellationToken);
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await db.SaveChangesAsync(cancellationToken);
 
-        await audit.WriteAsync(
-            "app.deployment.created",
-            actor.Id,
-            actor.Name,
-            "app_deployment",
-            deployment.Id.ToString(),
-            JsonSerializer.Serialize(new
-            {
-                deployment.Name,
-                package.Slug,
-                Version = version.Version,
-                node = node.Name,
-                operation = operation.Status,
-            }),
-            actor.IpAddress,
-            cancellationToken);
+            await audit.WriteAsync(
+                "app.deployment.created",
+                actor.Id,
+                actor.Name,
+                "app_deployment",
+                deployment.Id.ToString(),
+                JsonSerializer.Serialize(new
+                {
+                    deployment.Name,
+                    package.Slug,
+                    Version = version.Version,
+                    node = node.Name,
+                    operation = operation.Status,
+                }),
+                actor.IpAddress,
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+        }
 
         if (operation.Status == AppOperationStatuses.Queued)
         {

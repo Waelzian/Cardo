@@ -15,7 +15,7 @@ namespace Cardo.ServerControl.Services;
 /// 批量、权限与压缩操作：与单文件操作写同一份传输台账，
 /// 路径在面板侧规范化，符号链接逃逸仍由代理的 os.Root 兜底。
 /// </summary>
-public sealed class ServerFileExtendedService(
+public sealed partial class ServerFileExtendedService(
     CardoDbContext db,
     ServerAgentSessionHub hub,
     AuditEventWriter audit,
@@ -203,17 +203,27 @@ public sealed class ServerFileExtendedService(
         }
         catch (Exception exception)
         {
-            entity.Status = ServerFileTransferStatuses.Failed;
-            entity.CompletedAt = clock.UtcNow;
-            entity.Error = exception is BusinessErrorException business
+            var error = exception is BusinessErrorException business
                 ? business.Message
                 : exception.GetBaseException().Message;
-            await db.SaveChangesAsync(CancellationToken.None);
+            await FailRequestAsync(
+                entity, serverId, auditAction, actor, paths, destination, mode, format, error, CancellationToken.None);
             throw;
         }
 
         if (response.PayloadCase != AgentMessage.PayloadOneofCase.FileOp)
         {
+            await FailRequestAsync(
+                entity,
+                serverId,
+                auditAction,
+                actor,
+                paths,
+                destination,
+                mode,
+                format,
+                "代理返回了非预期的文件操作结果。",
+                CancellationToken.None);
             throw new BusinessErrorException(502, "agent_response_invalid", "代理返回了非预期的文件操作结果。");
         }
 
@@ -244,7 +254,8 @@ public sealed class ServerFileExtendedService(
                     result.Error,
                 }),
                 actor.IpAddress,
-                CancellationToken.None);
+                CancellationToken.None,
+                result: result.Success ? "success" : "failure");
 
             await transaction.CommitAsync(CancellationToken.None);
         }

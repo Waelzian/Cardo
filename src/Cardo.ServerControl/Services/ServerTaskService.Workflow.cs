@@ -16,9 +16,10 @@ public sealed partial class ServerTaskService
         CancellationToken cancellationToken)
     {
         var task = await GetTaskAsync(id, cancellationToken);
-        EnsureCanApprove(task, actor);
+        await EnsureCanApproveAsync(task, actor, cancellationToken);
         var pending = await PendingCommandsAsync(id, cancellationToken);
         var approved = new List<ServerCommand>(pending.Count);
+        var failedCommands = new List<ServerCommand>();
         var failed = 0;
 
         // 整个任务的审批与审计放在一个事务里，避免中途失败留下部分已审批。
@@ -36,16 +37,30 @@ public sealed partial class ServerTaskService
                 }
                 catch (BusinessErrorException ex) when (IsTargetUnavailable(ex))
                 {
-                    // 审批瞬间目标已停用/只读/删除：只失败这一条，不让整批任务回滚。
-                    failed += await MarkUnavailableAsync(
+                    // 审批瞬间目标已停用/只读/删除或审批过期：只失败这一条，不让整批任务回滚。
+                    var failedCommand = await MarkUnavailableAsync(
                         pendingCommand.Id,
                         pendingCommand.ServerId,
                         ex.Message,
                         cancellationToken);
+                    if (failedCommand is not null)
+                    {
+                        failedCommands.Add(failedCommand);
+                        failed++;
+                    }
                 }
             }
 
             await db.SaveChangesAsync(cancellationToken);
+
+            foreach (var command in failedCommands)
+            {
+                await commands.WriteCompletedFailureAuditAsync(
+                    command,
+                    command.Reason ?? "目标节点不可用，命令审批失败。",
+                    "task_approval",
+                    cancellationToken);
+            }
 
             foreach (var command in approved)
             {
@@ -80,7 +95,7 @@ public sealed partial class ServerTaskService
         CancellationToken cancellationToken)
     {
         var task = await GetTaskAsync(id, cancellationToken);
-        EnsureCanApprove(task, actor);
+        await EnsureCanApproveAsync(task, actor, cancellationToken);
         var pending = await PendingCommandsAsync(id, cancellationToken);
         var decisionReason = ServerCommandSupport.Trim(reason, 500) ?? "批量任务审批被拒绝。";
         var rejected = new List<ServerCommand>(pending.Count);
@@ -121,10 +136,10 @@ public sealed partial class ServerTaskService
     }
 
     private static bool IsTargetUnavailable(BusinessErrorException exception)
-        => exception.Code is "server_disabled" or "server_read_only" or "not_found";
+        => exception.Code is "server_disabled" or "server_read_only" or "not_found" or "approval_expired";
 
-    /// <summary>把因目标状态变化无法审批的子命令收敛为 failed，并保留申请原因。</summary>
-    private async Task<int> MarkUnavailableAsync(
+    /// <summary>把因目标状态变化或审批过期无法审批的子命令收敛为 failed，并保留申请原因。</summary>
+    private async Task<ServerCommand?> MarkUnavailableAsync(
         Guid commandId,
         Guid serverId,
         string reason,
@@ -136,7 +151,7 @@ public sealed partial class ServerTaskService
 
         if (command is null)
         {
-            return 0;
+            return null;
         }
 
         var now = clock.UtcNow;
@@ -144,13 +159,36 @@ public sealed partial class ServerTaskService
         command.Reason = ServerCommandSupport.WithDecisionNote(command.Reason, reason);
         command.CompletedAt = now;
         command.UpdatedAt = now;
-        return 1;
+        return command;
     }
 
-    private static void EnsureCanApprove(ServerTask task, Actor actor)
+    private async Task EnsureCanApproveAsync(
+        ServerTask task,
+        Actor actor,
+        CancellationToken cancellationToken)
     {
-        if (actor.Id is null || actor.Id == task.RequestedByUserId)
+        if (actor.Id is null)
         {
+            throw BusinessErrorException.Forbidden(
+                "forbidden",
+                "申请人不能审批自己的批量任务。",
+                new Dictionary<string, object?> { ["reason"] = "self_approval" });
+        }
+
+        if (actor.Id == task.RequestedByUserId
+            && await approvalPeers.HasOtherApproverAsync(actor.Id.Value, cancellationToken))
+        {
+            await audit.WriteAsync(
+                "server.task.approval_denied",
+                actor.Id,
+                actor.Name,
+                "server_task",
+                task.Id.ToString(),
+                JsonSerializer.Serialize(new { task.Id, reason = "self_approval" }),
+                actor.IpAddress,
+                cancellationToken,
+                result: "failure");
+
             throw BusinessErrorException.Forbidden(
                 "forbidden",
                 "申请人不能审批自己的批量任务。",

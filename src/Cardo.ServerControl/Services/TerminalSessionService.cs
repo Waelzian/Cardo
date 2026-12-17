@@ -11,7 +11,7 @@ using Microsoft.Extensions.Options;
 namespace Cardo.ServerControl.Services;
 
 /// <summary>Web 终端会话：只读/在线/能力校验、ticket 签发、列表与录制读取。</summary>
-public sealed class TerminalSessionService(
+public sealed partial class TerminalSessionService(
     CardoDbContext db,
     ServerAgentSessionHub hub,
     TerminalTicketStore tickets,
@@ -33,21 +33,25 @@ public sealed class TerminalSessionService(
 
         if (server.Status != ServerStatuses.Active)
         {
+            await WriteOpenDeniedAsync(serverId, actor, "server_disabled", "服务器已停用，禁止打开终端。", cancellationToken);
             throw new BusinessErrorException(409, "server_disabled", "服务器已停用，禁止打开终端。");
         }
 
         if (!server.TerminalEnabled)
         {
+            await WriteOpenDeniedAsync(serverId, actor, "terminal_disabled", "服务器未开启终端能力。", cancellationToken);
             throw new BusinessErrorException(403, "terminal_disabled", "服务器未开启终端能力。");
         }
 
         if (server.ReadOnly)
         {
+            await WriteOpenDeniedAsync(serverId, actor, "server_read_only", "服务器处于只读模式，禁止打开终端。", cancellationToken);
             throw new BusinessErrorException(409, "server_read_only", "服务器处于只读模式，禁止打开终端。");
         }
 
         if (!hub.IsOnline(serverId))
         {
+            await WriteOpenDeniedAsync(serverId, actor, "agent_offline", "服务器代理不在线。", cancellationToken);
             throw new BusinessErrorException(409, "agent_offline", "服务器代理不在线。");
         }
 
@@ -84,10 +88,9 @@ public sealed class TerminalSessionService(
 
         if (open >= limit)
         {
-            throw new BusinessErrorException(
-                429,
-                "quota_exceeded",
-                $"服务器并发终端会话已达到上限（{limit}）。");
+            var message = $"服务器并发终端会话已达到上限（{limit}）。";
+            await WriteOpenDeniedAsync(serverId, actor, "quota_exceeded", message, cancellationToken);
+            throw new BusinessErrorException(429, "quota_exceeded", message);
         }
 
         var containerId = NormalizeContainerId(request.ContainerId);

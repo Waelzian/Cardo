@@ -20,8 +20,12 @@ public static class ServerTemplateEndpoints
         var templates = app.MapGroup("/api/servers/command-templates");
 
         templates.MapGet(string.Empty, ListAsync).RequireAuthorization(Read);
-        templates.MapPost(string.Empty, CreateAsync).RequireAuthorization(Operate);
-        templates.MapPut("/{id:guid}", UpdateAsync).RequireAuthorization(Operate);
+        templates.MapPost(string.Empty, CreateAsync)
+            .RequireAuthorization(Operate)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+        templates.MapPut("/{id:guid}", UpdateAsync)
+            .RequireAuthorization(Operate)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         templates.MapDelete("/{id:guid}", DeleteAsync)
             .RequireAuthorization(Operate)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);

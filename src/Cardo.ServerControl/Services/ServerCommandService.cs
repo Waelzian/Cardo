@@ -7,6 +7,7 @@ using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Infrastructure;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using static Cardo.ServerControl.Services.ServerCommandSupport;
 
 namespace Cardo.ServerControl.Services;
@@ -15,6 +16,9 @@ namespace Cardo.ServerControl.Services;
 public sealed partial class ServerCommandService(
     CardoDbContext db,
     ServerCommandDispatcher dispatcher,
+    ServerAgentSessionHub hub,
+    IApprovalPeerDirectory approvalPeers,
+    IOptions<ServerRecordingOptions> options,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -138,12 +142,14 @@ public sealed partial class ServerCommandService(
 
         if (existing is not null)
         {
-            var sameRequest = string.Equals(existing.Action, requestedAction, StringComparison.Ordinal)
-                              && string.Equals(existing.Target, requestedTarget, StringComparison.Ordinal)
-                              && string.Equals(existing.Reason ?? string.Empty, requestedReason ?? string.Empty, StringComparison.Ordinal)
-                              && string.Equals(existing.ParametersJson ?? string.Empty, requestedParams ?? string.Empty, StringComparison.Ordinal);
+            if (existing.RequestedByUserId != actor.Id)
+            {
+                throw BusinessErrorException.Conflict(
+                    "idempotency_conflict",
+                    "同一 Idempotency-Key 已用于其他请求。");
+            }
 
-            if (!sameRequest)
+            if (!MatchesCommandRequest(existing, requestedAction, requestedTarget, requestedReason, requestedParams))
             {
                 throw BusinessErrorException.Conflict(
                     "idempotency_conflict",
@@ -158,11 +164,29 @@ public sealed partial class ServerCommandService(
 
         if (server.Status != ServerStatuses.Active)
         {
+            await WriteDeniedAuditAsync(
+                serverId,
+                null,
+                actor,
+                "create",
+                "server_disabled",
+                action,
+                requestedTarget,
+                cancellationToken);
             throw BusinessErrorException.Conflict("server_disabled", "服务器已停用，禁止执行控制动作。");
         }
 
         if (!ServerActions.IsReadOnlyAllowed(action) && server.ReadOnly)
         {
+            await WriteDeniedAuditAsync(
+                serverId,
+                null,
+                actor,
+                "create",
+                "server_read_only",
+                action,
+                requestedTarget,
+                cancellationToken);
             throw BusinessErrorException.Conflict("server_read_only", "服务器处于只读模式，禁止执行控制动作。");
         }
 
@@ -213,12 +237,23 @@ public sealed partial class ServerCommandService(
                 .AsNoTracking()
                 .FirstAsync(x => x.ServerId == serverId && x.IdempotencyKey == normalizedKey, cancellationToken);
 
+            if (stored.RequestedByUserId != actor.Id
+                || !MatchesCommandRequest(stored, requestedAction, requestedTarget, requestedReason, requestedParams))
+            {
+                throw BusinessErrorException.Conflict(
+                    "idempotency_conflict",
+                    "同一 Idempotency-Key 已用于不同的请求内容。");
+            }
+
             return ToResponse(stored);
         }
 
         if (!approvalRequired)
         {
             await dispatcher.DispatchAsync(command, cancellationToken);
+            command = await db.ServerCommands
+                .AsNoTracking()
+                .FirstAsync(x => x.Id == command.Id, cancellationToken);
         }
 
         return ToResponse(command);

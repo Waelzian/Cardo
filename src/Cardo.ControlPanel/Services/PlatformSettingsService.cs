@@ -1,10 +1,12 @@
 using System.Net.Mail;
 using Cardo.ControlPanel.Contracts;
+using Cardo.Data;
 using Cardo.Platform;
 using Cardo.Platform.Email;
 using Cardo.Platform.Security;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace Cardo.ControlPanel.Services;
@@ -15,6 +17,7 @@ namespace Cardo.ControlPanel.Services;
 /// </summary>
 public sealed class PlatformSettingsService(
     PlatformSettingsStore store,
+    CardoDbContext db,
     SmtpSecretProtector smtpSecrets,
     IEmailSender emailSender,
     AuditEventWriter audit,
@@ -87,6 +90,7 @@ public sealed class PlatformSettingsService(
             values[PlatformSettingKeys.PlatformAlertWebhookUrl] = string.IsNullOrWhiteSpace(webhook) ? null : webhook;
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await store.SaveAsync(values, actorId, cancellationToken);
         await audit.WriteAsync(
             "platform.settings.updated",
@@ -97,6 +101,7 @@ public sealed class PlatformSettingsService(
             null,
             ip,
             cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return ToResponse(await store.GetAsync(cancellationToken));
     }

@@ -19,7 +19,10 @@ export function ServerInventoryTab({ server }: { server: Server }) {
   const { user } = useSession();
   const { notify } = useToast();
   const queryClient = useQueryClient();
-  const canOperate = hasPermission(user, "servers.operate") && !server.readOnly;
+  const canOperate = hasPermission(user, "servers.operate")
+    && server.status === "active"
+    && !server.readOnly;
+  const canRefresh = hasPermission(user, "servers.operate") && server.status === "active";
 
   const inventory = useQuery({
     queryKey: ["server-inventory", server.id],
@@ -46,6 +49,7 @@ export function ServerInventoryTab({ server }: { server: Server }) {
     <>
       <TabToolbar>
         <Button size="small" variant="secondary" busy={refresh.isPending}
+          disabled={!canRefresh}
           onClick={() => refresh.mutate()}>
           <RefreshCw size={15} aria-hidden="true" />{t("servers.inventory.refresh")}
         </Button>

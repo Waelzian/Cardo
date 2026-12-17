@@ -127,7 +127,8 @@ public sealed class AgentUpdateCoordinator(
                     $$"""{"stage":{{job.Stage}}}""",
                     null,
                     cancellationToken,
-                    actorType: "system");
+                    actorType: "system",
+                    result: "failure");
 
                 continue;
             }

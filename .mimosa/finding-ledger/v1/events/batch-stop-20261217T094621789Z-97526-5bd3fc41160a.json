@@ -1,0 +1,183 @@
+{
+  "schemaVersion": "mimosa-finding-ledger-batch/v1",
+  "batchId": "stop-20261217T094621789Z-97526-5bd3fc41160a",
+  "runId": "20261217T094621789Z-97526-5bd3fc41160a",
+  "runStatus": "inconclusive",
+  "coverage": {
+    "status": "partial",
+    "reasons": [
+      {
+        "code": "candidate_limit_exceeded",
+        "stage": "candidate-select",
+        "target": "src/Cardo.GatewayControl/Compilation/PluginCompiler.cs",
+        "detail": "84 changed reviewable file(s) were not scanned because the limit is 20",
+        "affectsCompletion": true
+      },
+      {
+        "code": "project_check_failed",
+        "stage": "candidate-select",
+        "target": "src/Cardo.GatewayControl/Compilation/PluginCompiler.cs",
+        "detail": "candidate_limit_exceeded: 84 changed reviewable file(s) were not scanned because the limit is 20",
+        "affectsCompletion": true
+      }
+    ]
+  },
+  "source": {
+    "component": "zcode-hook",
+    "operationId": "Stop"
+  },
+  "revision": "6ae3264024d7aaa5343656db21cc02e2fe4a6bc7",
+  "diffHash": "bafd5b91faa2ade2d0612e3f2b2d4f79b2ce8d46e607ea9a8e9e19255348c967",
+  "rulesVersion": "unavailable",
+  "sessionHash": "99dac4da8d3d133a0ccb5d78425e5bac750ea9d4b8912fd4c4577dbbc97c1f2b",
+  "reportRef": ".mimosa/reports/task-review-sess_afeac62b-a0dd-4a60-a44b-7bb7917fec9c-20261217T094621789Z-97526-5bd3fc41160a.json",
+  "events": [
+    {
+      "eventId": "hook-2eadbb7ed2946887b42ffd3fd49e1363",
+      "findingId": "mimosa-badecfc2b4706f03f7d746df",
+      "type": "finding_blocked",
+      "at": "2026-12-17T09:23:06.008Z",
+      "identity": {
+        "projectRelativeFile": "agent/internal/runtime/containercli/command.go",
+        "ruleId": "security",
+        "codeEvidenceHash": "8c810515ed31eb4bddc8f7317a68f839b77be1386e50df773dc27d100254073d",
+        "confidence": "stable"
+      },
+      "scope": "direct",
+      "line": 37,
+      "endLine": 37,
+      "reasonCode": "deny",
+      "reportedToAgent": true,
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "evidenceHash": "8c810515ed31eb4bddc8f7317a68f839b77be1386e50df773dc27d100254073d"
+      },
+      "sequence": 0
+    },
+    {
+      "eventId": "hook-0ce7e2b4d555f7d317e05520aead126e",
+      "findingId": "mimosa-ab1fbfac2319303fec61eb97",
+      "type": "finding_blocked",
+      "at": "2026-12-17T09:23:06.008Z",
+      "identity": {
+        "projectRelativeFile": "agent/internal/runtime/containercli/command.go",
+        "ruleId": "security",
+        "codeEvidenceHash": "11a77189160a7d4186f0f1993fe265ce658af1077906a8dd356a7e59c9b2a1eb",
+        "confidence": "stable"
+      },
+      "scope": "direct",
+      "line": 38,
+      "endLine": 38,
+      "reasonCode": "deny",
+      "reportedToAgent": true,
+      "evidence": {
+        "kind": "source",
+        "boundary": "candidate",
+        "producer": "deterministic",
+        "evidenceHash": "11a77189160a7d4186f0f1993fe265ce658af1077906a8dd356a7e59c9b2a1eb"
+      },
+      "sequence": 1
+    }
+  ],
+  "observedFindingIds": [],
+  "verifiedFiles": [
+    {
+      "file": "observer/internal/proxy/query.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "observer/cmd/observe-gateway/main.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "observer/internal/health/handler.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "observer/internal/config/config.go",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Observability/Infrastructure/ObservabilityOptions.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Observability/ObservabilityModule.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Observability/GatewayLogs/IGatewayLogStore.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Observability/RealtimeMap/Traffic/RealtimeTrafficStore.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Observability/RealtimeMap/RealtimeMapOptions.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.ServerControl/Contracts/ServerTelemetryOptions.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.ServerControl/Services/ServerMetricReaderRouter.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.ServerControl/ServerControlModule.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.ServerControl/Services/ServerTelemetryIngestQueue.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.ServerControl/Services/ServerTelemetryIngestWorker.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.ServerControl/Services/ServerTelemetryIngestWorker.Dedup.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.ServerControl/Services/ServerTelemetryService.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Host/Infrastructure/HealthChecks/ObserverReadinessHealthCheck.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Host/Composition/HostServiceComposition.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.GatewayControl/Apisix/GatewayLogOptions.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    }
+  ],
+  "recordedAt": "2026-12-17T09:46:22.038Z"
+}

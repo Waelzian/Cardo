@@ -22,7 +22,9 @@ public static class AgentUpdateEndpoints
         releases.MapPost(string.Empty, UploadReleaseAsync)
             .RequireAuthorization(Write)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
-        releases.MapDelete("/{id:guid}", DeleteReleaseAsync).RequireAuthorization(Write);
+        releases.MapDelete("/{id:guid}", DeleteReleaseAsync)
+            .RequireAuthorization(Write)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
 
         var jobs = app.MapGroup("/api/servers/agent-update-jobs");
         jobs.MapGet(string.Empty, ListJobsAsync).RequireAuthorization(Read);

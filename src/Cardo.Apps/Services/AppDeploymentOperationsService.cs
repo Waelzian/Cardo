@@ -23,6 +23,7 @@ public sealed partial class AppDeploymentOperationsService(
     AppDeploymentPlanner planner,
     AppDeploymentDispatcher dispatcher,
     INodeDirectory nodes,
+    IApprovalPeerDirectory approvalPeers,
     AuditEventWriter audit,
     IClock clock,
     IOptions<AppStoreOptions> options,
@@ -153,29 +154,34 @@ public sealed partial class AppDeploymentOperationsService(
 
         db.AppDeploymentOperations.Add(operation);
 
-        if (!isSystem)
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
-            await ApplyTargetAsync(deployment, newRevision, newPorts, action, now, cancellationToken);
-        }
-
-        deployment.UpdatedAt = now;
-        await db.SaveChangesAsync(cancellationToken);
-
-        await audit.WriteAsync(
-            "app.deployment.operation_requested",
-            actor.Id,
-            actor.Name,
-            "app_deployment",
-            deployment.Id.ToString(),
-            JsonSerializer.Serialize(new
+            if (!isSystem)
             {
-                action,
-                operation = operation.Id,
-                status,
-                revision = newRevision?.Number,
-            }),
-            actor.IpAddress,
-            cancellationToken);
+                await ApplyTargetAsync(deployment, newRevision, newPorts, action, now, cancellationToken);
+            }
+
+            deployment.UpdatedAt = now;
+            await db.SaveChangesAsync(cancellationToken);
+
+            await audit.WriteAsync(
+                "app.deployment.operation_requested",
+                actor.Id,
+                actor.Name,
+                "app_deployment",
+                deployment.Id.ToString(),
+                JsonSerializer.Serialize(new
+                {
+                    action,
+                    operation = operation.Id,
+                    status,
+                    revision = newRevision?.Number,
+                }),
+                actor.IpAddress,
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+        }
 
         if (status == AppOperationStatuses.Queued)
         {

@@ -38,6 +38,8 @@ public static class ServerOpsEndpoints
         servers.MapPost("/{id:guid}/commands/{commandId:guid}/reject", RejectCommandAsync)
             .RequireAuthorization(Approve)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+        servers.MapPost("/{id:guid}/commands/{commandId:guid}/cancel", CancelCommandAsync)
+            .RequireAuthorization(Operate);
         servers.MapDelete("/{id:guid}/commands/{commandId:guid}", DeleteCommandAsync)
             .RequireAuthorization(Write)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
@@ -140,6 +142,18 @@ public static class ServerOpsEndpoints
             id,
             commandId,
             request?.Reason,
+            ActorContext.From(context),
+            cancellationToken));
+
+    private static async Task<IResult> CancelCommandAsync(
+        Guid id,
+        Guid commandId,
+        HttpContext context,
+        ServerCommandService commands,
+        CancellationToken cancellationToken)
+        => Results.Ok(await commands.CancelAsync(
+            id,
+            commandId,
             ActorContext.From(context),
             cancellationToken));
 

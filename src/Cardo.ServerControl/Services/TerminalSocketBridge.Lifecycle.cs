@@ -67,6 +67,8 @@ public sealed partial class TerminalSocketBridge
             var row = await db.ServerTerminalSessions.FirstOrDefaultAsync(
                 x => x.Id == session.Id);
 
+            await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
+
             if (row is not null)
             {
                 row.Status = ServerTerminalStatuses.Closed;
@@ -75,7 +77,7 @@ public sealed partial class TerminalSocketBridge
                 row.RecordingSha256 = result.Sha256;
                 row.LastError = error ?? (result.Truncated ? "录制达到上限，已截断。" : null);
                 row.CloseReason = exitReason;
-                await db.SaveChangesAsync();
+                await db.SaveChangesAsync(CancellationToken.None);
             }
 
             var audit = scope.ServiceProvider.GetRequiredService<AuditEventWriter>();
@@ -95,7 +97,10 @@ public sealed partial class TerminalSocketBridge
                     error,
                 }),
                 null,
-                CancellationToken.None);
+                CancellationToken.None,
+                result: string.IsNullOrWhiteSpace(error) ? "success" : "failure");
+
+            await transaction.CommitAsync(CancellationToken.None);
         }
         catch (Exception ex)
         {

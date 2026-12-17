@@ -132,6 +132,18 @@ internal static class ServerCommandSupport
         }
     }
 
+    /// <summary>幂等重放时确认已存命令与本次请求内容一致。</summary>
+    public static bool MatchesCommandRequest(
+        ServerCommand existing,
+        string action,
+        string target,
+        string? reason,
+        string? parametersJson)
+        => string.Equals(existing.Action, action, StringComparison.Ordinal)
+           && string.Equals(existing.Target, target, StringComparison.Ordinal)
+           && string.Equals(existing.Reason ?? string.Empty, reason ?? string.Empty, StringComparison.Ordinal)
+           && string.Equals(existing.ParametersJson ?? string.Empty, parametersJson ?? string.Empty, StringComparison.Ordinal);
+
     public static string? Trim(string? value, int maxLength)
     {
         if (string.IsNullOrWhiteSpace(value))

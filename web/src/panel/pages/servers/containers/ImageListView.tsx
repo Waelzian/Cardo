@@ -19,7 +19,9 @@ export function ImageListView({ server }: { server: Server }) {
   const { t, lang } = useI18n();
   const { user } = useSession();
   const { notify } = useToast();
-  const canOperate = hasPermission(user, "servers.operate") && !server.readOnly;
+  const canOperate = hasPermission(user, "servers.operate")
+    && server.status === "active"
+    && !server.readOnly;
   const [pullOpen, setPullOpen] = useState(false);
   const [reference, setReference] = useState("");
   const [registry, setRegistry] = useState("");

@@ -3,9 +3,11 @@ using Cardo.Agent.V1;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Platform;
+using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Infrastructure;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Cardo.ServerControl.Services;
 
@@ -13,10 +15,20 @@ namespace Cardo.ServerControl.Services;
 public sealed class ServerCommandDispatcher(
     CardoDbContext db,
     ServerAgentSessionHub hub,
+    IOptions<ServerRecordingOptions> options,
     AuditEventWriter audit,
     IClock clock)
 {
     private const int BatchSize = 20;
+
+    private enum DispatchOutcome
+    {
+        Dispatched,
+        Failed,
+        Offline,
+        Limited,
+        Skipped,
+    }
 
     // 控制面单实例：按任务串行化「计数 + 抢占」，保证并发上限严格生效。
     // 用引用计数回收，避免任务结束后 semaphore 永久驻留。
@@ -86,12 +98,25 @@ public sealed class ServerCommandDispatcher(
                 return;
             }
 
+            var progressed = false;
+
             foreach (var command in commands)
             {
-                if (!await DispatchAsync(command, server, cancellationToken))
+                var outcome = await DispatchAsync(command, server, cancellationToken);
+                if (outcome is DispatchOutcome.Dispatched or DispatchOutcome.Failed)
+                {
+                    progressed = true;
+                }
+                else if (outcome == DispatchOutcome.Offline)
                 {
                     return;
                 }
+            }
+
+            // 本批全部因并发上限/抢占失败而没有进展时退出，避免空转；单条失败不阻断后续命令。
+            if (!progressed)
+            {
+                return;
             }
 
             if (commands.Count < BatchSize)
@@ -110,7 +135,7 @@ public sealed class ServerCommandDispatcher(
         await DispatchAsync(command, server, cancellationToken);
     }
 
-    private async Task<bool> DispatchAsync(
+    private async Task<DispatchOutcome> DispatchAsync(
         ServerCommand command,
         ServerNode? server,
         CancellationToken cancellationToken)
@@ -118,14 +143,23 @@ public sealed class ServerCommandDispatcher(
         if (server is null)
         {
             await FailAsync(command, "服务器已删除，命令取消。", cancellationToken);
-            return false;
+            return DispatchOutcome.Failed;
         }
 
         if (!ServerActions.IsReadOnlyAllowed(command.Action)
             && (server.ReadOnly || server.Status != ServerStatuses.Active))
         {
             await FailAsync(command, "服务器已切换为只读或停用，命令取消。", cancellationToken);
-            return false;
+            return DispatchOutcome.Failed;
+        }
+
+        var queuedSince = command.ApprovedAt ?? command.RequestedAt;
+        var queuedExpiry = TimeSpan.FromHours(
+            Math.Clamp(options.Value.QueuedCommandExpiryHours, 1, 24 * 30));
+        if (queuedSince.Add(queuedExpiry) <= clock.UtcNow)
+        {
+            await FailAsync(command, "排队超时已过期。", cancellationToken);
+            return DispatchOutcome.Failed;
         }
 
         if (!hub.IsOnline(command.ServerId))
@@ -134,7 +168,7 @@ public sealed class ServerCommandDispatcher(
             command.Status = ServerCommandStatuses.Queued;
             command.UpdatedAt = clock.UtcNow;
             await db.SaveChangesAsync(cancellationToken);
-            return false;
+            return DispatchOutcome.Offline;
         }
 
         var key = command.Id.ToString("N");
@@ -171,7 +205,7 @@ public sealed class ServerCommandDispatcher(
 
                 if (running >= ServerTaskLimits.MaxConcurrentCommands)
                 {
-                    return false;
+                    return DispatchOutcome.Limited;
                 }
             }
 
@@ -188,7 +222,7 @@ public sealed class ServerCommandDispatcher(
             if (claimed == 0)
             {
                 db.Entry(command).State = EntityState.Detached;
-                return false;
+                return DispatchOutcome.Skipped;
             }
 
             // 受跟踪实体已被底层更新跳过，避免后续 SaveChanges 覆盖状态。
@@ -213,22 +247,29 @@ public sealed class ServerCommandDispatcher(
         try
         {
             await hub.SendAsync(command.ServerId, message, cancellationToken);
-            return true;
+            return DispatchOutcome.Dispatched;
         }
         catch (BusinessErrorException)
         {
             // 连接在保存状态后断开：条件回退到 queued，等下一次重连补发，避免永久停在 running。
-            await db.ServerCommands
-                .Where(x => x.Id == command.Id && x.Status == ServerCommandStatuses.Running)
-                .ExecuteUpdateAsync(
-                    setters => setters
-                        .SetProperty(x => x.Status, ServerCommandStatuses.Queued)
-                        .SetProperty(x => x.UpdatedAt, clock.UtcNow),
-                    CancellationToken.None);
-
-            return false;
+            await RevertToQueuedAsync(command);
+            return DispatchOutcome.Offline;
+        }
+        catch (OperationCanceledException)
+        {
+            await RevertToQueuedAsync(command);
+            throw;
         }
     }
+
+    private Task RevertToQueuedAsync(ServerCommand command)
+        => db.ServerCommands
+            .Where(x => x.Id == command.Id && x.Status == ServerCommandStatuses.Running)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.Status, ServerCommandStatuses.Queued)
+                    .SetProperty(x => x.UpdatedAt, clock.UtcNow),
+                CancellationToken.None);
 
     private async Task FailAsync(ServerCommand command, string reason, CancellationToken cancellationToken)
     {
@@ -248,7 +289,8 @@ public sealed class ServerCommandDispatcher(
             command.ServerId.ToString(),
             JsonSerializer.Serialize(new { command.Id, command.Action, command.Status, reason }),
             null,
-            cancellationToken);
+            cancellationToken,
+            result: "failure");
 
         await transaction.CommitAsync(cancellationToken);
     }

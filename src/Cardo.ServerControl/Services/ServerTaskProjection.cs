@@ -79,7 +79,7 @@ internal static class ServerTaskProjection
             return ServerTaskStatuses.Rejected;
         }
 
-        if (succeeded == 0 && rejected == 0)
+        if (succeeded == 0)
         {
             return ServerTaskStatuses.Failed;
         }

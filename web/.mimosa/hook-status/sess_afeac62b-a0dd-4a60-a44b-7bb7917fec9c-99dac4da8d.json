@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "mimosa-hook-status/v1",
+  "recordedAt": "2026-12-17T09:42:33.946Z",
+  "sessionId": "sess_afeac62b-a0dd-4a60-a44b-7bb7917fec9c",
+  "event": "PostToolUse",
+  "toolName": "Write",
+  "file": "/home/waelzian/Documents/Infrastructure Hosting Platform/Cardo/tools/Cardo.Cli/CliDoctor.Checks.cs",
+  "outcome": "inconclusive",
+  "coverage": "partial",
+  "findingCount": 0,
+  "durationMs": 3,
+  "hostState": "hook_complete",
+  "reportHint": ".mimosa/reports/"
+}

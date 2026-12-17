@@ -1,0 +1,147 @@
+{
+  "schema_version": "mimosa-task-review/v2",
+  "run_id": "20261217T095705893Z-101556-968acf024928",
+  "run_status": "completed",
+  "errors": [],
+  "coverage": {
+    "schema_version": "mimosa-hook-coverage/v1",
+    "status": "complete",
+    "scope": "hook_observed_diff",
+    "baseline": {
+      "complete": true,
+      "captured_files": 2065,
+      "candidate_limit": 5000,
+      "truncated": false,
+      "enumeration_error_count": 0,
+      "snapshot_error_count": 0,
+      "compensated_target_count": 3
+    },
+    "change_tracking": {
+      "touched_observed": 3,
+      "touched_retained": 3,
+      "truncated": false,
+      "bash_mutation": true,
+      "bash_discovered": 3,
+      "bash_discovery_limit": 80,
+      "bash_discovery_truncated": false
+    },
+    "candidates": {
+      "eligible_files": 3,
+      "selected_files": 3,
+      "limit": 20,
+      "truncated": false
+    },
+    "scanning": {
+      "required_files": 3,
+      "scanned_files": 3,
+      "skipped_files": 0,
+      "failed_files": 0,
+      "project_checks_required": 0,
+      "project_checks_completed": 0
+    },
+    "notification": {
+      "eligible_findings": 0,
+      "detailed_findings": 0,
+      "detail_limit": 3,
+      "truncated": false
+    },
+    "reason_counts": {},
+    "reasons": [],
+    "reasons_truncated": false
+  },
+  "generated_at": "2026-12-17T09:57:05.893Z",
+  "session_id": "sess_afeac62b-a0dd-4a60-a44b-7bb7917fec9c",
+  "target": ".",
+  "revision": "056aba8af5e0ddf6136dbb1e0a992a3d11b3dca9",
+  "rules_version": "unavailable",
+  "diff_hash": "8900e331e4c7ebffbb32980f4b9fc2588d83cceb360087aef68137a450322de1",
+  "diff": {
+    "algorithm": "sha256",
+    "changed_file_count": 3,
+    "changed_files": [
+      {
+        "file": "src/Cardo.Observability/GatewayLogs/GatewayLogMapper.cs",
+        "ranges": [
+          {
+            "start": 7,
+            "end": 7
+          }
+        ],
+        "before_hash": "61d6c8b1e26152d94c0032f5fe319d9af1273dde9ffe5dabfe6599bb07e9ea38",
+        "after_hash": "950a1437233f709155b32a99bec9843cf2ad747dbe8304b126ddd45fca79beb7"
+      },
+      {
+        "file": "src/Cardo.ServerControl/Infrastructure/ServerMetricModels.cs",
+        "ranges": [
+          {
+            "start": 7,
+            "end": 7
+          }
+        ],
+        "before_hash": "ef020a66c771fbbaf6fcced018c8feb7fb94b12c5f9ff871f6aa736365626ae9",
+        "after_hash": "c48d35f6871ed405d98260751280f5b251ccacad3125984a5d6395233f6bca0e"
+      },
+      {
+        "file": "src/Cardo.ServerControl/Services/IServerMetricReader.cs",
+        "ranges": [
+          {
+            "start": 5,
+            "end": 5
+          }
+        ],
+        "before_hash": "4a384011890827be41df675919659249dac38c43a641285b0e2f35b9e559dbeb",
+        "after_hash": "5b1445ed516f9350256b5327f3b29f56c5fc1f7f0dd95c4aaf3aad8cd76a93c9"
+      }
+    ]
+  },
+  "timing": {
+    "started_at": "2026-12-17T09:57:05.328Z",
+    "completed_at": "2026-12-17T09:57:05.893Z",
+    "duration_ms": 565,
+    "measurement": "hook_wall_clock"
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 0,
+    "model_calls": 0,
+    "measurement": "known-zero"
+  },
+  "telemetry": {
+    "schemaVersion": "mimosa-gate-telemetry/v1",
+    "profile": "gate",
+    "operation": "Stop",
+    "outcome": "complete",
+    "latencyMs": 565,
+    "peakMemoryBytes": 181497856,
+    "memoryMeasurement": "max-observed-process-rss",
+    "scannedFiles": 3,
+    "cache": {
+      "hits": 0,
+      "misses": 0,
+      "measurement": "not-applicable"
+    },
+    "denyCount": 0,
+    "tokens": {
+      "input": 0,
+      "output": 0,
+      "total": 0,
+      "modelCalls": 0,
+      "measurement": "known-zero"
+    }
+  },
+  "finding_count": 0,
+  "rewake_finding_count": 0,
+  "evidence_boundary": {
+    "scan": "candidate",
+    "static_fix_verification": "observed_static_only",
+    "runtime_verification": "not_performed"
+  },
+  "finding_events": [],
+  "findings": [],
+  "artifacts": {
+    "immutable_report": ".mimosa/reports/task-review-sess_afeac62b-a0dd-4a60-a44b-7bb7917fec9c-20261217T095705893Z-101556-968acf024928.json",
+    "latest_report": ".mimosa/reports/task-review-sess_afeac62b-a0dd-4a60-a44b-7bb7917fec9c.json",
+    "history_summary": ".mimosa/history/run-20261217T095705893Z-101556-968acf024928.json"
+  }
+}

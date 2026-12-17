@@ -69,54 +69,63 @@ public sealed class ServerCronService(
         var command = RequireCommand(request.Command);
 
         var requestId = Guid.NewGuid().ToString("N");
-        var response = await hub.RequestAsync(
-            serverId,
-            requestId,
-            new ServerMessage
-            {
-                CronSaveRequest = new CronSaveRequest
+
+        try
+        {
+            var response = await hub.RequestAsync(
+                serverId,
+                requestId,
+                new ServerMessage
                 {
-                    RequestId = requestId,
-                    Id = (request.Id ?? string.Empty).Trim(),
-                    Name = name,
-                    Schedule = schedule,
-                    Command = command,
-                    Enabled = request.Enabled,
+                    CronSaveRequest = new CronSaveRequest
+                    {
+                        RequestId = requestId,
+                        Id = (request.Id ?? string.Empty).Trim(),
+                        Name = name,
+                        Schedule = schedule,
+                        Command = command,
+                        Enabled = request.Enabled,
+                    },
                 },
-            },
-            Timeout,
-            cancellationToken);
+                Timeout,
+                cancellationToken);
 
-        if (response.PayloadCase != AgentMessage.PayloadOneofCase.CronSaveResult)
-        {
-            throw new BusinessErrorException(502, "agent_response_invalid", "代理返回了非预期的 cron 保存结果。");
-        }
-
-        var result = response.CronSaveResult;
-        if (!string.IsNullOrWhiteSpace(result.Error) || result.Entry is null)
-        {
-            throw ServerHostSupport.MapAgentError(
-                result.ErrorCode,
-                string.IsNullOrWhiteSpace(result.Error) ? "保存 cron 任务失败。" : result.Error);
-        }
-
-        await audit.WriteAsync(
-            "server.cron.save",
-            actor.Id,
-            actor.Name,
-            "server",
-            serverId.ToString(),
-            JsonSerializer.Serialize(new
+            if (response.PayloadCase != AgentMessage.PayloadOneofCase.CronSaveResult)
             {
-                id = result.Entry.Id,
-                name = result.Entry.Name,
-                schedule = result.Entry.Schedule,
-                enabled = result.Entry.Enabled,
-            }),
-            actor.IpAddress,
-            cancellationToken);
+                throw new BusinessErrorException(502, "agent_response_invalid", "代理返回了非预期的 cron 保存结果。");
+            }
 
-        return ToResponse(result.Entry);
+            var result = response.CronSaveResult;
+            if (!string.IsNullOrWhiteSpace(result.Error) || result.Entry is null)
+            {
+                throw ServerHostSupport.MapAgentError(
+                    result.ErrorCode,
+                    string.IsNullOrWhiteSpace(result.Error) ? "保存 cron 任务失败。" : result.Error);
+            }
+
+            await audit.WriteAsync(
+                "server.cron.save",
+                actor.Id,
+                actor.Name,
+                "server",
+                serverId.ToString(),
+                JsonSerializer.Serialize(new
+                {
+                    id = result.Entry.Id,
+                    name = result.Entry.Name,
+                    schedule = result.Entry.Schedule,
+                    enabled = result.Entry.Enabled,
+                }),
+                actor.IpAddress,
+                cancellationToken);
+
+            return ToResponse(result.Entry);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await WriteFailureAsync("server.cron.save", serverId, actor, name, ex.Message, CancellationToken.None);
+            throw;
+        }
     }
 
     public async Task DeleteAsync(
@@ -129,43 +138,71 @@ public sealed class ServerCronService(
         EnsureWritable(server);
 
         var requestId = Guid.NewGuid().ToString("N");
-        var response = await hub.RequestAsync(
-            serverId,
-            requestId,
-            new ServerMessage
-            {
-                CronDeleteRequest = new CronDeleteRequest
+        var trimmedId = (id ?? string.Empty).Trim();
+
+        try
+        {
+            var response = await hub.RequestAsync(
+                serverId,
+                requestId,
+                new ServerMessage
                 {
-                    RequestId = requestId,
-                    Id = (id ?? string.Empty).Trim(),
+                    CronDeleteRequest = new CronDeleteRequest
+                    {
+                        RequestId = requestId,
+                        Id = trimmedId,
+                    },
                 },
-            },
-            Timeout,
-            cancellationToken);
+                Timeout,
+                cancellationToken);
 
-        if (response.PayloadCase != AgentMessage.PayloadOneofCase.CronDeleteResult)
-        {
-            throw new BusinessErrorException(502, "agent_response_invalid", "代理返回了非预期的 cron 删除结果。");
+            if (response.PayloadCase != AgentMessage.PayloadOneofCase.CronDeleteResult)
+            {
+                throw new BusinessErrorException(502, "agent_response_invalid", "代理返回了非预期的 cron 删除结果。");
+            }
+
+            var result = response.CronDeleteResult;
+            if (!result.Success)
+            {
+                throw ServerHostSupport.MapAgentError(
+                    result.ErrorCode,
+                    string.IsNullOrWhiteSpace(result.Error) ? "删除 cron 任务失败。" : result.Error);
+            }
+
+            await audit.WriteAsync(
+                "server.cron.delete",
+                actor.Id,
+                actor.Name,
+                "server",
+                serverId.ToString(),
+                JsonSerializer.Serialize(new { id = trimmedId }),
+                actor.IpAddress,
+                cancellationToken);
         }
-
-        var result = response.CronDeleteResult;
-        if (!result.Success)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            throw ServerHostSupport.MapAgentError(
-                result.ErrorCode,
-                string.IsNullOrWhiteSpace(result.Error) ? "删除 cron 任务失败。" : result.Error);
+            await WriteFailureAsync("server.cron.delete", serverId, actor, trimmedId, ex.Message, CancellationToken.None);
+            throw;
         }
+    }
 
-        await audit.WriteAsync(
-            "server.cron.delete",
+    private async Task WriteFailureAsync(
+        string action,
+        Guid serverId,
+        Actor actor,
+        string? target,
+        string error,
+        CancellationToken cancellationToken)
+        => await audit.WriteAsync(
+            action,
             actor.Id,
             actor.Name,
             "server",
             serverId.ToString(),
-            JsonSerializer.Serialize(new { id }),
+            JsonSerializer.Serialize(new { target, success = false, error }),
             actor.IpAddress,
-            cancellationToken);
-    }
+            cancellationToken,
+            result: "failure");
 
     private static void EnsureWritable(ServerNode server)
     {

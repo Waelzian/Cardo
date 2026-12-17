@@ -47,6 +47,24 @@ public sealed partial class AgentUpdateService
             target.Job!.Status = AgentUpdateJobStatuses.Paused;
             target.Job.UpdatedAt = clock.UtcNow;
             await db.SaveChangesAsync(cancellationToken);
+
+            await audit.WriteAsync(
+                "server.agent_update_job.paused",
+                null,
+                "agent",
+                "agent_update_job",
+                target.JobId.ToString(),
+                System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    jobId = target.JobId,
+                    serverId,
+                    stage = target.Job.Stage,
+                    error = target.Error,
+                }),
+                null,
+                cancellationToken,
+                actorType: "system",
+                result: "failure");
         }
     }
 
@@ -86,6 +104,23 @@ public sealed partial class AgentUpdateService
         AgentUpdateTarget target,
         CancellationToken cancellationToken)
     {
+        var serverState = await db.Servers
+            .AsNoTracking()
+            .Where(x => x.Id == target.ServerId && x.DeletedAt == null)
+            .Select(x => new { x.Status, x.ReadOnly })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (serverState is null
+            || serverState.Status != ServerStatuses.Active
+            || serverState.ReadOnly)
+        {
+            target.Status = AgentUpdateTargetStatuses.Skipped;
+            target.Error = "节点已停用或只读，已跳过代理更新。";
+            target.CompletedAt = clock.UtcNow;
+            target.UpdatedAt = clock.UtcNow;
+            job.UpdatedAt = clock.UtcNow;
+            return false;
+        }
+
         var peer = hub.GetPeer(target.ServerId);
         if (peer is null)
         {
@@ -166,7 +201,9 @@ public sealed partial class AgentUpdateService
     {
         IQueryable<ServerNode> query = db.Servers
             .AsNoTracking()
-            .Where(x => x.DeletedAt == null && x.Status == ServerStatuses.Active);
+            .Where(x => x.DeletedAt == null
+                        && x.Status == ServerStatuses.Active
+                        && !x.ReadOnly);
 
         switch ((request.ScopeMode ?? "all").Trim().ToLowerInvariant())
         {

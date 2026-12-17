@@ -53,22 +53,25 @@ public sealed class ServerCommandTemplateService(
 
         try
         {
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
+
+            await audit.WriteAsync(
+                "server.template.created",
+                actor.Id,
+                actor.Name,
+                "server_template",
+                entity.Id.ToString(),
+                JsonSerializer.Serialize(new { entity.Name, entity.Action }),
+                actor.IpAddress,
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, out _))
         {
             throw BusinessErrorException.Conflict("template_exists", "同名命令模板已存在。");
         }
-
-        await audit.WriteAsync(
-            "server.template.created",
-            actor.Id,
-            actor.Name,
-            "server_template",
-            entity.Id.ToString(),
-            JsonSerializer.Serialize(new { entity.Name, entity.Action }),
-            actor.IpAddress,
-            cancellationToken);
 
         return ToResponse(entity);
     }
@@ -93,22 +96,25 @@ public sealed class ServerCommandTemplateService(
 
         try
         {
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
+
+            await audit.WriteAsync(
+                "server.template.updated",
+                actor.Id,
+                actor.Name,
+                "server_template",
+                entity.Id.ToString(),
+                JsonSerializer.Serialize(new { entity.Name, entity.Action }),
+                actor.IpAddress,
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, out _))
         {
             throw BusinessErrorException.Conflict("template_exists", "同名命令模板已存在。");
         }
-
-        await audit.WriteAsync(
-            "server.template.updated",
-            actor.Id,
-            actor.Name,
-            "server_template",
-            entity.Id.ToString(),
-            JsonSerializer.Serialize(new { entity.Name, entity.Action }),
-            actor.IpAddress,
-            cancellationToken);
 
         return ToResponse(entity);
     }
@@ -119,6 +125,8 @@ public sealed class ServerCommandTemplateService(
                      ?? throw BusinessErrorException.NotFound("命令模板");
 
         db.ServerCommandTemplates.Remove(entity);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
         await audit.WriteAsync(
@@ -130,6 +138,8 @@ public sealed class ServerCommandTemplateService(
             JsonSerializer.Serialize(new { entity.Name, entity.Action }),
             actor.IpAddress,
             cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
     }
 
     private static (string Name, string Category, string Action, string? Target, string? Description)

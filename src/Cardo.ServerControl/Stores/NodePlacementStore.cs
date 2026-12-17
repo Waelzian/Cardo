@@ -57,7 +57,9 @@ public sealed class NodePlacementStore(
             COALESCE(a.capabilities::text, '[]') AS capabilities
         FROM server.servers s
         LEFT JOIN server.server_agents a ON a.server_id = s.id
-        WHERE s.deleted_at IS NULL AND s.id = @nodeId
+        WHERE s.deleted_at IS NULL
+          AND s.status = 'active'
+          AND s.id = @nodeId
         """;
 
     public async Task<IReadOnlyList<AppNodePlacement>> ListAsync(

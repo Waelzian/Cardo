@@ -18,7 +18,7 @@ namespace Cardo.ServerControl.Services;
 /// 流式分块下载：每块直接写入响应的 <see cref="PipeWriter"/>，形成端到端背压；
 /// 首块携带文件总长并设置 <c>Content-Length</c>，校验失败时中断连接而不是返回 200 + 截断内容。
 /// </summary>
-public sealed class ServerFileDownloadService(
+public sealed partial class ServerFileDownloadService(
     CardoDbContext db,
     ServerAgentSessionHub hub,
     ServerConcurrencyLimiter limiter,
@@ -172,6 +172,35 @@ public sealed class ServerFileDownloadService(
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             abortReason = "timeout";
+            transfer.Status = ServerFileTransferStatuses.Failed;
+            transfer.SizeBytes = total;
+            transfer.CompletedAt = clock.UtcNow;
+            transfer.Error = "等待代理文件数据超时。";
+            try
+            {
+                await db.SaveChangesAsync(CancellationToken.None);
+                await audit.WriteAsync(
+                    "server.file.download_failed",
+                    actor.Id,
+                    actor.Name,
+                    "server",
+                    serverId.ToString(),
+                    JsonSerializer.Serialize(new
+                    {
+                        transfer.Id,
+                        path = normalized,
+                        total,
+                        error = transfer.Error,
+                    }),
+                    actor.IpAddress,
+                    CancellationToken.None,
+                    result: "failure");
+            }
+            catch (Exception saveError)
+            {
+                logger.LogWarning(saveError, "记录下载超时状态时出错。");
+            }
+
             throw new BusinessErrorException(504, "agent_timeout", "等待代理文件数据超时。");
         }
         catch (Exception ex)
@@ -200,7 +229,8 @@ public sealed class ServerFileDownloadService(
                     serverId.ToString(),
                     JsonSerializer.Serialize(new { transfer.Id, path = normalized, total, error = ex.Message }),
                     actor.IpAddress,
-                    CancellationToken.None);
+                    CancellationToken.None,
+                    result: "failure");
             }
             catch (Exception auditError)
             {
@@ -233,47 +263,5 @@ public sealed class ServerFileDownloadService(
 
             hub.CloseStream(serverId, transferId, stream);
         }
-    }
-
-    private async Task CompleteAsync(
-        ServerFileTransfer transfer,
-        bool verified,
-        Actor actor,
-        string path,
-        long total,
-        string sha256,
-        string? failure,
-        CancellationToken cancellationToken = default)
-    {
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
-
-        await audit.WriteAsync(
-            verified ? "server.file.download" : "server.file.download_failed",
-            actor.Id,
-            actor.Name,
-            "server",
-            transfer.ServerId.ToString(),
-            JsonSerializer.Serialize(new { transfer.Id, path, total, sha256, failure }),
-            actor.IpAddress,
-            cancellationToken);
-
-        await transaction.CommitAsync(cancellationToken);
-    }
-
-    private static void ApplyHeaders(HttpResponse response, string path, long? contentLength)
-    {
-        var name = FileName(path);
-        var ascii = new string(name.Select(c => c is >= (char)32 and < (char)127 && c != '"' ? c : '_').ToArray());
-
-        response.ContentType = "application/octet-stream";
-
-        if (contentLength is { } length)
-        {
-            response.ContentLength = length;
-        }
-
-        response.Headers.ContentDisposition =
-            $"attachment; filename=\"{ascii}\"; filename*=UTF-8''{Uri.EscapeDataString(name)}";
     }
 }

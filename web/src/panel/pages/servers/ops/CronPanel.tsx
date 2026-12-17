@@ -22,7 +22,9 @@ export function CronPanel({ server }: { server: Server }) {
   const { user } = useSession();
   const { notify } = useToast();
   const queryClient = useQueryClient();
-  const canOperate = hasPermission(user, "servers.operate") && !server.readOnly;
+  const canOperate = hasPermission(user, "servers.operate")
+    && server.status === "active"
+    && !server.readOnly;
   const [editing, setEditing] = useState<ServerCronEntry | null>(null);
   const [creating, setCreating] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<ServerCronEntry | null>(null);

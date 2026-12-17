@@ -19,7 +19,29 @@ public sealed partial class ServerCommandService
         Actor actor,
         CancellationToken cancellationToken)
     {
-        var command = await PrepareApproveAsync(serverId, commandId, actor, cancellationToken);
+        ServerCommand command;
+        try
+        {
+            command = await PrepareApproveAsync(serverId, commandId, actor, cancellationToken);
+        }
+        catch (BusinessErrorException ex) when (ex.Code == "forbidden")
+        {
+            await WriteDeniedAuditAsync(
+                serverId,
+                commandId,
+                actor,
+                "approve",
+                "self_approval",
+                null,
+                null,
+                cancellationToken);
+            throw;
+        }
+        catch (BusinessErrorException ex) when (ex.Code == "approval_expired")
+        {
+            await ExpirePendingCommandAsync(serverId, commandId, "审批超时已过期。", cancellationToken);
+            throw;
+        }
 
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
@@ -29,6 +51,9 @@ public sealed partial class ServerCommandService
         }
 
         await dispatcher.DispatchAsync(command, cancellationToken);
+        command = await db.ServerCommands
+            .AsNoTracking()
+            .FirstAsync(x => x.Id == commandId, cancellationToken);
 
         return ToResponse(command);
     }
@@ -48,7 +73,13 @@ public sealed partial class ServerCommandService
             throw BusinessErrorException.Conflict("invalid_transition", "命令不在待审批状态。");
         }
 
-        if (actor.Id is null || actor.Id == command.RequestedByUserId)
+        var now = clock.UtcNow;
+        if (command.RequestedAt.Add(PendingApprovalExpiry) <= now)
+        {
+            throw BusinessErrorException.Conflict("approval_expired", "审批已过期，请重新发起。");
+        }
+
+        if (!await CanDecideAsync(command, actor, cancellationToken))
         {
             throw BusinessErrorException.Forbidden(
                 "forbidden",
@@ -66,7 +97,6 @@ public sealed partial class ServerCommandService
             throw BusinessErrorException.Conflict("server_read_only", "服务器处于只读模式，禁止执行控制动作。");
         }
 
-        var now = clock.UtcNow;
         command.Status = ServerCommandStatuses.Queued;
         command.ApprovedByUserId = actor.Id;
         command.ApprovedByName = Trim(actor.Name, 128);
@@ -98,7 +128,24 @@ public sealed partial class ServerCommandService
         Actor actor,
         CancellationToken cancellationToken)
     {
-        var command = await PrepareRejectAsync(serverId, commandId, reason, actor, cancellationToken);
+        ServerCommand command;
+        try
+        {
+            command = await PrepareRejectAsync(serverId, commandId, reason, actor, cancellationToken);
+        }
+        catch (BusinessErrorException ex) when (ex.Code == "forbidden")
+        {
+            await WriteDeniedAuditAsync(
+                serverId,
+                commandId,
+                actor,
+                "reject",
+                "self_approval",
+                null,
+                null,
+                cancellationToken);
+            throw;
+        }
 
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
@@ -125,7 +172,7 @@ public sealed partial class ServerCommandService
             throw BusinessErrorException.Conflict("invalid_transition", "命令不在待审批状态。");
         }
 
-        if (actor.Id is null || actor.Id == command.RequestedByUserId)
+        if (!await CanDecideAsync(command, actor, cancellationToken))
         {
             throw BusinessErrorException.Forbidden(
                 "forbidden",

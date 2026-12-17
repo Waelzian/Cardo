@@ -92,25 +92,32 @@ public sealed class AppDeploymentResultService(
         }
 
         deployment.UpdatedAt = now;
-        await db.SaveChangesAsync(cancellationToken);
+
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await db.SaveChangesAsync(cancellationToken);
+
+            await audit.WriteAsync(
+                result.Success ? "app.deployment.applied" : "app.deployment.failed",
+                null,
+                "system",
+                "app_deployment",
+                deployment.Id.ToString(),
+                JsonSerializer.Serialize(new
+                {
+                    operation = operation.Id,
+                    operation.Action,
+                    success = result.Success,
+                    error = operation.Error,
+                }),
+                null,
+                cancellationToken,
+                result: result.Success ? "success" : "failure");
+
+            await transaction.CommitAsync(cancellationToken);
+        }
 
         await NotifyLifecycleObserversAsync(deployment.Id, cancellationToken);
-
-        await audit.WriteAsync(
-            result.Success ? "app.deployment.applied" : "app.deployment.failed",
-            null,
-            "system",
-            "app_deployment",
-            deployment.Id.ToString(),
-            JsonSerializer.Serialize(new
-            {
-                operation = operation.Id,
-                operation.Action,
-                success = result.Success,
-                error = operation.Error,
-            }),
-            null,
-            cancellationToken);
     }
 
     private void ApplySuccess(

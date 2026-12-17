@@ -117,9 +117,49 @@ public sealed partial class ServerFileService
         // 代理侧同一操作的上限是 300s（递归 600s）；这里留 15s 传输余量，
         // 保证代理自己的超时结果先到达，避免“面板已 504、代理仍在执行”。
         var timeout = TimeSpan.FromSeconds(recursive ? 615 : 315);
-        var response = await hub.RequestAsync(serverId, requestId, message, timeout, cancellationToken);
+        AgentMessage response;
+        try
+        {
+            response = await hub.RequestAsync(serverId, requestId, message, timeout, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            var error = exception is BusinessErrorException business
+                ? business.Message
+                : exception.GetBaseException().Message;
+            entity.Status = ServerFileTransferStatuses.Failed;
+            entity.CompletedAt = clock.UtcNow;
+            entity.Error = error;
+            await db.SaveChangesAsync(CancellationToken.None);
+            await audit.WriteAsync(
+                auditAction,
+                actor.Id,
+                actor.Name,
+                "server",
+                serverId.ToString(),
+                JsonSerializer.Serialize(new { path, destination, success = false, error }),
+                actor.IpAddress,
+                CancellationToken.None,
+                result: "failure");
+            throw;
+        }
+
         if (response.PayloadCase != AgentMessage.PayloadOneofCase.FileOp)
         {
+            entity.Status = ServerFileTransferStatuses.Failed;
+            entity.CompletedAt = clock.UtcNow;
+            entity.Error = "代理返回了非预期的文件操作结果。";
+            await db.SaveChangesAsync(CancellationToken.None);
+            await audit.WriteAsync(
+                auditAction,
+                actor.Id,
+                actor.Name,
+                "server",
+                serverId.ToString(),
+                JsonSerializer.Serialize(new { path, destination, success = false, error = entity.Error }),
+                actor.IpAddress,
+                CancellationToken.None,
+                result: "failure");
             throw new BusinessErrorException(502, "agent_response_invalid", "代理返回了非预期的文件操作结果。");
         }
 
@@ -142,7 +182,8 @@ public sealed partial class ServerFileService
             serverId.ToString(),
             JsonSerializer.Serialize(new { path, destination, result.Success, result.Error }),
             actor.IpAddress,
-            CancellationToken.None);
+            CancellationToken.None,
+            result: result.Success ? "success" : "failure");
 
         await transaction.CommitAsync(CancellationToken.None);
 

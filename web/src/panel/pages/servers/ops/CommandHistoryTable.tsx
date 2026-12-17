@@ -9,13 +9,19 @@ import { actionKey } from "../serverFormat";
 export function CommandHistoryTable({
   items,
   canCleanup,
+  canCancel,
+  busy,
   onDetail,
   onDelete,
+  onCancel,
 }: {
   items: ServerCommandSummary[];
   canCleanup: boolean;
+  canCancel: boolean;
+  busy: boolean;
   onDetail: (id: string) => void;
   onDelete: (row: ServerCommandSummary) => void;
+  onCancel: (row: ServerCommandSummary) => void;
 }) {
   const { t, lang } = useI18n();
 
@@ -39,6 +45,11 @@ export function CommandHistoryTable({
           <Button size="small" variant="quiet" onClick={() => onDetail(row.id)}>
             {t("servers.ops.viewDetail")}
           </Button>
+          {canCancel && !isTerminalStatus(row.status) ? (
+            <Button size="small" variant="danger" busy={busy} onClick={() => onCancel(row)}>
+              {t("servers.ops.cancelCommand")}
+            </Button>
+          ) : null}
           {canCleanup && isTerminalStatus(row.status) ? (
             <Button size="small" variant="danger" onClick={() => onDelete(row)}>
               {t("common.delete")}

@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { errorMessage, serversApi } from "@/panel/api";
+import { createIdempotencyKey } from "@/panel/api/servers/shared";
 import type { ServerTaskItem } from "@/shared/api/types";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
 import { ResourceTable, type ResourceColumn } from "@/shared/components/layout/ResourceTable";
 import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
+import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { FormField, Input } from "@/shared/components/ui/FormControls";
 import { FormSkeleton } from "@/shared/components/ui/Feedback";
 import { useToast } from "@/shared/components/ui/Toast";
@@ -27,6 +29,8 @@ export function ServerTaskDetailPage() {
   const { taskId = "" } = useParams();
   const [reason, setReason] = useState("");
   const [detail, setDetail] = useState<{ serverId: string; commandId: string } | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const retryKey = useRef<string | null>(null);
 
   const task = useQuery({
     queryKey: ["server-task", taskId],
@@ -39,10 +43,25 @@ export function ServerTaskDetailPage() {
   });
 
   const retry = useMutation({
-    mutationFn: () => serversApi.retryFailedTask(taskId),
+    mutationFn: () => {
+      retryKey.current ??= createIdempotencyKey();
+      return serversApi.retryFailedTask(taskId, retryKey.current);
+    },
     onSuccess: (result) => {
+      retryKey.current = null;
       notify("success", t("servers.tasks.retried"));
       navigate(`/nodes/tasks/${result.task.id}`);
+    },
+    onError: (error) => notify("error", errorMessage(error)),
+  });
+
+  const cancel = useMutation({
+    mutationFn: () => serversApi.cancelTask(taskId),
+    onSuccess: () => {
+      notify("success", t("servers.tasks.cancelled"));
+      setConfirmCancel(false);
+      queryClient.invalidateQueries({ queryKey: ["server-task", taskId] });
+      queryClient.invalidateQueries({ queryKey: ["server-tasks"] });
     },
     onError: (error) => notify("error", errorMessage(error)),
   });
@@ -60,8 +79,7 @@ export function ServerTaskDetailPage() {
   });
 
   const row = task.data;
-  const canApprove = hasPermission(user, "servers.approve")
-    && row?.task.requestedByUserId !== user?.id;
+  const canApprove = hasPermission(user, "servers.approve");
 
   if (task.isLoading) {
     return <FormSkeleton label={t("common.loading")} fields={4} columns={2} />;
@@ -86,7 +104,7 @@ export function ServerTaskDetailPage() {
       cell: (item) => item.startedAt ? formatDateTime(item.startedAt, lang) : "—" },
     { key: "completed", label: t("servers.ops.completedAt"),
       cell: (item) => item.completedAt ? formatDateTime(item.completedAt, lang) : "—" },
-    { key: "reason", label: t("servers.ops.output"),
+    { key: "reason", label: t("servers.ops.reason"),
       cell: (item) => <span className="servers-mono">{item.reason ?? "—"}</span> },
     { key: "actions", label: t("servers.actions"),
       cell: (item) => item.commandId ? (
@@ -107,12 +125,17 @@ export function ServerTaskDetailPage() {
         description={`${t(actionKey(summary.action))} · ${summary.target}`}
         actions={
           <>
+            {row.task.pendingApproval + row.task.queued + row.task.running > 0 ? (
+              <Button variant="danger" busy={cancel.isPending} onClick={() => setConfirmCancel(true)}>
+                {t("servers.tasks.cancel")}
+              </Button>
+            ) : null}
             {row.task.failed > 0
               && row.task.running === 0
               && row.task.queued === 0
               && row.task.pendingApproval === 0 ? (
                 <Button variant="secondary" busy={retry.isPending} onClick={() => retry.mutate()}>
-                  {t("servers.tasks.retried")}
+                  {t("servers.tasks.retryFailed")}
                 </Button>
               ) : null}
             <Button variant="quiet" onClick={() => navigate("/nodes/tasks")}>
@@ -159,7 +182,7 @@ export function ServerTaskDetailPage() {
           caption={t("servers.tasks.detailTitle")}
           rows={items}
           columns={columns}
-          rowKey={(item) => item.serverId}
+          rowKey={(item) => item.commandId ?? item.serverId}
         />
       </section>
 
@@ -168,6 +191,16 @@ export function ServerTaskDetailPage() {
           serverId={detail.serverId}
           commandId={detail.commandId}
           onClose={() => setDetail(null)}
+        />
+      ) : null}
+
+      {confirmCancel ? (
+        <ConfirmDialog
+          title={t("servers.tasks.cancelTitle")}
+          message={t("servers.tasks.cancelConfirm")}
+          busy={cancel.isPending}
+          onConfirm={() => cancel.mutate()}
+          onClose={() => setConfirmCancel(false)}
         />
       ) : null}
     </div>

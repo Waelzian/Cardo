@@ -1,6 +1,7 @@
 using Cardo.Identity.Security;
 using Cardo.Observability.SecurityAudit;
 using Cardo.Platform;
+using Cardo.ServerControl.Contracts;
 using Cardo.Shared;
 using Cardo.Platform.Http;
 using Cardo.Shared.Abstractions;
@@ -33,6 +34,7 @@ public static class PanelAuthModule
         services.AddScoped<BreakGlassService>();
         services.AddScoped<ControlSetupService>();
         services.AddScoped<IIdentityOverviewProvider, IdpIdentityOverviewProvider>();
+        services.AddScoped<IApprovalPeerDirectory, IdpApprovalPeerDirectory>();
         services.AddScoped<IResourceCatalog, IdpResourceCatalog>();
         services.AddScoped<IIdentityAuditSource, IdpAuditSource>();
         services.AddScoped<IAuthorizationHandler, PanelSensitiveOperationAuthorizationHandler>();

@@ -51,7 +51,15 @@ public sealed partial class ServerCommandService
             : ServerCommandStatuses.Failed;
         var errorCode = result.ErrorCode?.Trim();
         command.ExitCode = result.ExitCode;
-        command.Output = Trim(result.Output, MaxOutputLength);
+        var output = result.Output ?? string.Empty;
+        var outputTruncated = result.Truncated || output.Length > MaxOutputLength;
+        command.Output = Trim(output, MaxOutputLength);
+        if (outputTruncated && !string.IsNullOrEmpty(command.Output)
+            && !command.Output.EndsWith("…(输出已截断)", StringComparison.Ordinal))
+        {
+            command.Output += "\n…(输出已截断)";
+        }
+
         command.Error = Trim(
             string.IsNullOrEmpty(errorCode)
                 ? result.Error
@@ -76,7 +84,8 @@ public sealed partial class ServerCommandService
                 JsonSerializer.Serialize(new { command.Id, command.Action, command.Status, command.ExitCode }),
                 null,
                 cancellationToken,
-                actorType: "agent");
+                actorType: "agent",
+                result: result.Success ? "success" : "failure");
 
             await transaction.CommitAsync(cancellationToken);
         }

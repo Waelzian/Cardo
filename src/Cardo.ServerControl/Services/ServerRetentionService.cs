@@ -67,10 +67,10 @@ public sealed class ServerRetentionService(
             .CountAsync(x => x.ExpiresAt < now || x.UsedAt != null, cancellationToken);
 
         var commands = await db.ServerCommands
-            .CountAsync(x => x.RequestedAt < commandCutoff, cancellationToken);
+            .CountAsync(x => x.RequestedAt < commandCutoff && x.TaskId == null, cancellationToken);
 
         var tasks = await db.ServerTasks
-            .CountAsync(x => x.CreatedAt < commandCutoff && !x.Commands.Any(), cancellationToken);
+            .CountAsync(x => x.CreatedAt < commandCutoff, cancellationToken);
 
         var transfers = await db.ServerFileTransfers
             .CountAsync(x => x.StartedAt < transferCutoff, cancellationToken);
@@ -109,12 +109,13 @@ public sealed class ServerRetentionService(
             .Where(x => x.ExpiresAt < now || x.UsedAt != null)
             .ExecuteDeleteAsync(cancellationToken);
 
-        await db.ServerCommands
-            .Where(x => x.RequestedAt < commandCutoff)
+        // 先删过期任务（级联清理子命令），避免把任务子命令当独立历史删掉后留下空任务。
+        await db.ServerTasks
+            .Where(x => x.CreatedAt < commandCutoff)
             .ExecuteDeleteAsync(cancellationToken);
 
-        await db.ServerTasks
-            .Where(x => x.CreatedAt < commandCutoff && !x.Commands.Any())
+        await db.ServerCommands
+            .Where(x => x.RequestedAt < commandCutoff && x.TaskId == null)
             .ExecuteDeleteAsync(cancellationToken);
 
         await db.ServerFileTransfers

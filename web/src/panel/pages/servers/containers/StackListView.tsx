@@ -28,7 +28,9 @@ export function StackListView({ server }: { server: Server }) {
   const { t } = useI18n();
   const { user } = useSession();
   const { notify } = useToast();
-  const canOperate = hasPermission(user, "servers.operate") && !server.readOnly;
+  const canOperate = hasPermission(user, "servers.operate")
+    && server.status === "active"
+    && !server.readOnly;
   const [editor, setEditor] = useState<{ name: string; yaml: string } | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [remove, setRemove] = useState<ServerStackSummary | null>(null);

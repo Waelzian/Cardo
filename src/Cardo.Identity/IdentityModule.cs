@@ -58,6 +58,7 @@ public static class IdentityModule
         services.AddScoped<SessionSecurityReconciler>();
         services.AddScoped<AccountSessionDirectory>();
         services.AddScoped<PermissionService>();
+        services.AddScoped<ApprovalPeerService>();
         services.AddScoped<RoleService>();
         services.AddScoped<UserDetailBuilder>();
         services.AddScoped<UserQueryService>();
@@ -194,6 +195,7 @@ public static class IdentityModule
         app.MapInternalPanelClientEndpoints();
         app.MapInternalAuditEndpoints();
         app.MapInternalOverviewEndpoints();
+        app.MapInternalApprovalPeersEndpoints();
         app.MapInternalResourceCatalogEndpoints();
         app.MapInternalTokenEndpoints();
         app.MapInternalAuthStateEndpoints();

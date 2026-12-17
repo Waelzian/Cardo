@@ -50,6 +50,12 @@ public sealed class ServerRecordingOptions
     /// <summary>命令 running 状态的最长存活时间（秒），超时由对账任务收敛。</summary>
     public int CommandRunningTimeoutSeconds { get; set; } = 300;
 
+    /// <summary>待审批命令超时时间（小时）；超时后按失败收敛并审计。</summary>
+    public int PendingApprovalExpiryHours { get; set; } = 24;
+
+    /// <summary>排队命令最长等待时间（小时）；超时后按失败收敛并审计。</summary>
+    public int QueuedCommandExpiryHours { get; set; } = 24;
+
     /// <summary>传输 pending 状态的最长存活时间（秒）。</summary>
     public int TransferPendingTimeoutSeconds { get; set; } = 1800;
 

@@ -23,7 +23,9 @@ export function ServerProcessesTab({ server }: { server: Server }) {
   const { t } = useI18n();
   const { user } = useSession();
   const { notify } = useToast();
-  const canOperate = hasPermission(user, "servers.operate") && !server.readOnly;
+  const canOperate = hasPermission(user, "servers.operate")
+    && server.status === "active"
+    && !server.readOnly;
   const [sort, setSort] = useState<"cpu" | "memory">("cpu");
   const [search, setSearch] = useState("");
   const [pending, setPending] = useState<ServerProcessInfo | null>(null);

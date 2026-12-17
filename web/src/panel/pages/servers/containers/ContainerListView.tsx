@@ -22,7 +22,9 @@ export function ContainerListView({ server }: { server: Server }) {
   const { t } = useI18n();
   const { notify } = useToast();
   const { user } = useSession();
-  const canOperate = hasPermission(user, "servers.operate") && !server.readOnly;
+  const canOperate = hasPermission(user, "servers.operate")
+    && server.status === "active"
+    && !server.readOnly;
   const [inspectId, setInspectId] = useState<string | null>(null);
   const [logsId, setLogsId] = useState<string | null>(null);
   const [execId, setExecId] = useState<string | null>(null);
