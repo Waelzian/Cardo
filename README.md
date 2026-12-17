@@ -14,7 +14,7 @@ Cardo 是基础设施纳管平台：以节点池与应用商店纳管服务器�
 | 身份面 `Cardo.IdpHost` | OIDC、登录与授权、MFA/WebAuthn、令牌签发、用户/角色/客户端管理、内部令牌解析 |
 | 代理面 `cardo-agent` | 网关 Agent 与服务器 Agent；运行时探测、固定操作执行、遥测/文件/终端/容器命令、证书续期与撤销退出 |
 | 数据面 APISIX | 路由、上游、插件、四层监听、指标暴露与日志投递 |
-| 编排面 `deploy/` | compose 剖面、APISIX 配置与插件、Cardo Observer、Prometheus、k6、镜像构建与示例 |
+| 编排面 `deploy/` | compose 剖面、APISIX 配置与插件、Cardo Observer、镜像构建与示例 |
 
 核心模型以**网关部署**（控制单元）和**网关实例**（运行单元，携带端点、端口段与运行时绑定）为中心；控制环为“声明 → 编译/计划 → 预检 → 执行 → 验证 → 观测 → 漂移 → 收敛”。插件安装、四层监听、证书推送与配置发布按实例执行并汇总状态；代理只上报探测到的能力，控制面按能力决定操作可用性并返回原因码与修复建议。
 
@@ -38,7 +38,7 @@ Cardo 是基础设施纳管平台：以节点池与应用商店纳管服务器�
 | `observer/` | 轻量观测网关（`cmd/observe-gateway`）与全栈模拟数据发生器（`cmd/sample-gen`，Go） |
 | `web/` | 面板与门户前端（React + TypeScript + Vite） |
 | `proto/` | Agent gRPC 协议定义 |
-| `deploy/` | 本地与部署编排：compose（含 `observer.yaml`）、APISIX、Victoria* 配置（`deploy/observer/`）、HAProxy、Prometheus、k6 与镜像构建文件 |
+| `deploy/` | 本地与部署编排：compose（含 `observer.yaml`）、APISIX、Victoria* 配置（`deploy/observer/`）、HAProxy 与镜像构建文件 |
 | `samples/` | 示例上游、插件与应用包（`samples/windows/` 为可选 PowerShell 样例） |
 | `tools/` | 跨平台工具项目：CLI、数据库迁移、插件打包、种子数据、行数治理（`Cardo.ArchCheck`） |
 | `AGENTS.md` | 项目开发契约（强制） |
@@ -109,7 +109,7 @@ docker compose --env-file deploy/secrets/cardo.env \
 | `9080` / `9081` | HTTP 数据面（A / B） |
 | `9443` / `9444` | HTTPS 数据面（A / B） |
 | `9180` / `9181` | Admin API（A / B；B 容器内为 9180） |
-| `9091` / `9191` | Prometheus 指标（A / B；B 容器内为 9091） |
+| `9091` / `9191` | APISIX 指标端点（A / B；B 容器内为 9091） |
 | `9100` / `9101` | 四层监听示例（A / B） |
 | `9090` / `9092` | APISIX Control API，仅容器内 `127.0.0.1`，不发布 |
 | `9280` / `9543` / `9281` / `9291` | 可管理实例的 HTTP / HTTPS / Admin / 指标 |
@@ -145,7 +145,7 @@ cardo-agent enroll --panel https://<面板地址>:5443 --token <token> \
 |---|---|
 | `19080` | HTTP 数据面 |
 | `19180` | Admin API（`allow_admin` 只允许回环与私网；公网节点需配合主机防火墙） |
-| `19091` | Prometheus 指标（`/apisix/prometheus/metrics`） |
+| `19091` | APISIX 指标端点（`/apisix/prometheus/metrics`） |
 | `19100` | 四层监听端口（容器内 9100） |
 
 - 实例列表出现 `default` 实例及 admin/metrics/http 端点；`agent.mode=external` 时显示 `agent_not_enrolled`。
@@ -285,42 +285,11 @@ cd observer && go run ./cmd/sample-gen -target http://127.0.0.1:4318 -vm http://
 | 写入 | `POST /ingest/gateway/stream` | 网关实时访问流（JSON / NDJSON） | VictoriaLogs `/insert/jsonline` |
 | 写入 | `POST /ingest/containers/logs` | 主机与容器日志（JSON / NDJSON） | VictoriaLogs `/insert/jsonline` |
 | 写入 | `POST /ingest/servers/metrics` | 服务器遥测样本（转 `cardo_server_*`） | VictoriaMetrics `/api/v1/import/prometheus` |
-| 写入 | `POST /api/v1/write` | Prometheus Remote Write 透传 | VictoriaMetrics `/api/v1/write` |
+| 写入 | `POST /api/v1/write` | Remote Write 协议透传 | VictoriaMetrics `/api/v1/write` |
 | 查询 | `GET/POST /query/metrics/*` | PromQL 即时/范围查询 | VictoriaMetrics |
 | 查询 | `GET/POST /query/logs/*` | LogsQL 查询、`stats_query` 与 `/tail` 实时流 | VictoriaLogs |
 | 查询 | `GET /query/traces/*` | Jaeger Query API（`/api/services`、`/api/traces`） | VictoriaTraces `/select/jaeger/*` |
 | 探针 | `GET /health/live` / `GET /health/ready` | 网关存活与下游存储就绪探测 | VM / VL / VT / vmalert |
-
-### 观测与压测（可选 Compose 剖面）
-
-Prometheus 与 k6 通过独立 compose 剖面启用，默认不随主编排启动。需先启动主编排以创建外部 `cardo` 网络：
-
-```bash
-# Prometheus 指标抓取（127.0.0.1:9090，抓取 A/B 网关 /apisix/prometheus/metrics，保留 24h）
-docker compose --env-file deploy/secrets/cardo.env \
-  -f deploy/compose/postgres.yaml -f deploy/compose/redis.yaml \
-  -f deploy/compose/mailpit.yaml -f deploy/compose/observer.yaml \
-  -f deploy/compose/apisix.yaml -f deploy/compose/apisix-b.yaml \
-  -f deploy/compose/observability.yaml --profile observability up -d --build
-
-# 停止观测服务
-docker compose --env-file deploy/secrets/cardo.env \
-  -f deploy/compose/observability.yaml --profile observability down
-```
-
-- `prometheus`：CPU 0.5、内存 256m、pids 128、日志 10m×3，仅绑定回环端口 `127.0.0.1:9090`。
-- `k6`：一次性压测服务，默认执行 `public.js`，低负载默认值 100 req/s、10s、10–50 VUs；CPU 0.5、内存 256m、pids 64、日志 10m×3，运行结束即退出。
-
-```bash
-# 压测前确认目标路由存在（默认 /shared/ping），或通过 K6_ROUTE_PATH 覆盖
-docker compose --env-file deploy/secrets/cardo.env \
-  -f deploy/compose/postgres.yaml -f deploy/compose/redis.yaml \
-  -f deploy/compose/mailpit.yaml -f deploy/compose/observer.yaml \
-  -f deploy/compose/apisix.yaml -f deploy/compose/apisix-b.yaml \
-  -f deploy/compose/observability.yaml --profile loadtest run --rm k6
-```
-
-可用环境变量覆盖：`K6_SCRIPT`（如 `/scripts/tls.js`）、`K6_BASE_URL`、`K6_ROUTE_PATH`、`K6_RATE`、`K6_DURATION`、`K6_PRE_VUS`、`K6_MAX_VUS`；Bearer 场景需 `K6_TOKEN`，API Key 场景使用 `K6_BASE_URL` 与对应请求头。k6 只作为项目负责人手动执行的性能验收工具，不属于自动化测试套件。
 
 ### 依赖与镜像
 
