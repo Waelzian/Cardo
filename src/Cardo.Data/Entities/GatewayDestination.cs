@@ -5,6 +5,8 @@ public sealed class GatewayDestination
 {
     public Guid Id { get; set; }
 
+    public Guid EnvironmentId { get; set; } = Cardo.Shared.WorkspaceDefaults.DefaultEnvironmentId;
+
     public Guid ClusterId { get; set; }
 
     public string Host { get; set; } = string.Empty;

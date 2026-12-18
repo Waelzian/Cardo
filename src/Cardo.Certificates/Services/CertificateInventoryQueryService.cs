@@ -3,6 +3,8 @@ using Cardo.Certificates.Contracts;
 using Cardo.Certificates.Models;
 using Cardo.Data;
 using Cardo.Data.Entities;
+using Cardo.Platform.Http;
+using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,6 +14,7 @@ namespace Cardo.Certificates.Services;
 public sealed class CertificateInventoryQueryService(
     CardoDbContext db,
     IEnumerable<ICertificateTarget> targets,
+    IEnvironmentContext envContext,
     IClock clock)
 {
     public async Task<PagedResponse<CertificateResponse>> ListAsync(
@@ -22,6 +25,7 @@ public sealed class CertificateInventoryQueryService(
     {
         var data = db.Certificates
             .Include(x => x.AcmeIssuer)
+            .Where(x => x.EnvironmentId == envContext.EnvironmentId)
             .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(sourceFilter))
@@ -80,6 +84,7 @@ public sealed class CertificateInventoryQueryService(
         var certificates = await db.Certificates
             .Include(x => x.AcmeIssuer)
             .AsNoTracking()
+            .Where(x => x.EnvironmentId == envContext.EnvironmentId)
             .ToListAsync(cancellationToken);
 
         var now = clock.UtcNow;
@@ -124,6 +129,14 @@ public sealed class CertificateInventoryQueryService(
         Guid certificateId,
         CancellationToken cancellationToken)
     {
+        var exists = await db.Certificates
+            .AsNoTracking()
+            .AnyAsync(x => x.Id == certificateId && x.EnvironmentId == envContext.EnvironmentId, cancellationToken);
+        if (!exists)
+        {
+            throw BusinessErrorException.NotFound("证书");
+        }
+
         var bindings = await LoadBindingsAsync([certificateId], cancellationToken);
         return (bindings.GetValueOrDefault(certificateId) ?? [])
             .Select(x => new CertificateBindingSummary(

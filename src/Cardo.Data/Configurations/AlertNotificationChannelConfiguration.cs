@@ -17,6 +17,12 @@ public sealed class AlertNotificationChannelConfiguration : IEntityTypeConfigura
         entity.Property(x => x.UrlHint).HasMaxLength(256).IsRequired();
         entity.Property(x => x.EncryptedSecret).HasMaxLength(2048);
         entity.Property(x => x.LastTestError).HasMaxLength(512);
-        entity.HasIndex(x => x.Name).IsUnique();
+        entity.HasIndex(x => new { x.EnvironmentId, x.Name }).IsUnique();
+        entity.HasIndex(x => x.EnvironmentId);
+
+        entity.HasOne<WorkspaceEnvironment>()
+            .WithMany()
+            .HasForeignKey(x => x.EnvironmentId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

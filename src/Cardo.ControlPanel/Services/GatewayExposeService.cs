@@ -6,6 +6,7 @@ using Cardo.GatewayControl.Contracts;
 using Cardo.GatewayControl.Infrastructure;
 using Cardo.GatewayControl.Services;
 using Cardo.Platform;
+using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -24,6 +25,7 @@ public sealed partial class GatewayExposeService
     private readonly RouteService routes;
     private readonly ReleaseService releases;
     private readonly AuditEventWriter audit;
+    private readonly IEnvironmentContext envContext;
     private readonly ILogger<GatewayExposeService> logger;
 
     public GatewayExposeService(
@@ -33,6 +35,7 @@ public sealed partial class GatewayExposeService
         RouteService routes,
         ReleaseService releases,
         AuditEventWriter audit,
+        IEnvironmentContext envContext,
         ILogger<GatewayExposeService> logger)
     {
         this.db = db;
@@ -41,6 +44,7 @@ public sealed partial class GatewayExposeService
         this.routes = routes;
         this.releases = releases;
         this.audit = audit;
+        this.envContext = envContext;
         this.logger = logger;
     }
 
@@ -127,7 +131,9 @@ public sealed partial class GatewayExposeService
             .AsNoTracking()
             .Include(x => x.Application)
             .Include(x => x.UpstreamCluster)
-            .Where(x => x.SourceType == sourceType && x.SourceId == sourceId)
+            .Where(x => x.EnvironmentId == envContext.EnvironmentId
+                        && x.SourceType == sourceType
+                        && x.SourceId == sourceId)
             .OrderByDescending(x => x.CreatedAt)
             .Take(100)
             .ToListAsync(cancellationToken);
@@ -174,7 +180,9 @@ public sealed partial class GatewayExposeService
     {
         var route = await db.GatewayRoutes
                         .AsNoTracking()
-                        .FirstOrDefaultAsync(x => x.Id == routeId, cancellationToken)
+                        .FirstOrDefaultAsync(
+                            x => x.Id == routeId && x.EnvironmentId == envContext.EnvironmentId,
+                            cancellationToken)
                     ?? throw BusinessErrorException.NotFound("网关路由");
 
         await routes.DeleteAsync(routeId, actor, cancellationToken);

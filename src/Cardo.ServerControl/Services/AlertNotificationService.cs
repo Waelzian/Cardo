@@ -107,7 +107,8 @@ public sealed class AlertNotificationService(
                     ["条件"] = $"{alert.Comparator} {thresholdText}",
                     ["观测值"] = observedText,
                 }),
-            cancellationToken);
+            cancellationToken,
+            rule.EnvironmentId);
         if (dispatch.Attempted > 0)
         {
             attempted = true;

@@ -8,6 +8,8 @@ public sealed class GatewayConsumer
 {
     public Guid Id { get; set; }
 
+    public Guid EnvironmentId { get; set; } = Cardo.Shared.WorkspaceDefaults.DefaultEnvironmentId;
+
     public Guid DeploymentId { get; set; }
 
     /// <summary>不可变 slug；APISIX consumer 的 username。</summary>
@@ -36,6 +38,8 @@ public sealed class GatewayConsumer
 public sealed class GatewayConsumerGroup
 {
     public Guid Id { get; set; }
+
+    public Guid EnvironmentId { get; set; } = Cardo.Shared.WorkspaceDefaults.DefaultEnvironmentId;
 
     public Guid DeploymentId { get; set; }
 

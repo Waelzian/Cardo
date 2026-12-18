@@ -50,6 +50,8 @@ public sealed class CertificateOrder
 {
     public Guid Id { get; set; }
 
+    public Guid EnvironmentId { get; set; } = Cardo.Shared.WorkspaceDefaults.DefaultEnvironmentId;
+
     public Guid CertificateId { get; set; }
 
     /// <summary>本次订单是续期还是首次签发，用于审计动作。</summary>

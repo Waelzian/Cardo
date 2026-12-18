@@ -14,8 +14,14 @@ public sealed class GatewayApplicationConfiguration : IEntityTypeConfiguration<G
         entity.Property(x => x.Description).HasMaxLength(500);
         entity.Property(x => x.ResourceIdentifier).HasMaxLength(512);
 
-        entity.HasIndex(x => new { x.DeploymentId, x.Name }).IsUnique();
+        entity.HasIndex(x => new { x.EnvironmentId, x.DeploymentId, x.Name }).IsUnique();
+        entity.HasIndex(x => x.EnvironmentId);
         entity.HasIndex(x => x.DeploymentId);
+
+        entity.HasOne<WorkspaceEnvironment>()
+            .WithMany()
+            .HasForeignKey(x => x.EnvironmentId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         entity.HasOne(x => x.Deployment)
             .WithMany()

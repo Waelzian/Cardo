@@ -3,6 +3,7 @@ import { authZh } from "./base/auth.zh";
 import { accountZh } from "./base/account.zh";
 import { identityZh } from "./base/identity.zh";
 import { settingsZh } from "./base/settings.zh";
+import { workspacesZh } from "./base/workspaces.zh";
 import { alertChannelsZh } from "./base/alertChannels.zh";
 import { overviewZh } from "./base/overview.zh";
 import { setupZh } from "./base/setup.zh";
@@ -32,6 +33,7 @@ export const zh = {
   ...accountZh,
   ...identityZh,
   ...settingsZh,
+  ...workspacesZh,
   ...alertChannelsZh,
   ...overviewZh,
   ...setupZh,

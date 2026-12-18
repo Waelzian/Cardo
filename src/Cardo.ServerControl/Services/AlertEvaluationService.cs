@@ -152,6 +152,7 @@ public sealed partial class AlertEvaluationService(
                     open = new AlertEvent
                     {
                         Id = Guid.CreateVersion7(),
+                        EnvironmentId = rule.EnvironmentId,
                         RuleId = rule.Id,
                         ServerId = server.Id,
                         Metric = rule.Metric,

@@ -23,6 +23,7 @@ public sealed partial class CredentialService(
     PluginSchemaStore schemas,
     GatewaySecretProtector protector,
     Background.CredentialSyncService credentialSync,
+    IEnvironmentContext envContext,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -221,7 +222,11 @@ public sealed partial class CredentialService(
         CancellationToken cancellationToken)
     {
         var credential = await db.GatewayConsumerCredentials
-                             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+                             .FirstOrDefaultAsync(
+                                 x => x.Id == id
+                                      && db.GatewayConsumers.Any(
+                                          c => c.Id == x.ConsumerId && c.EnvironmentId == envContext.EnvironmentId),
+                                 cancellationToken)
                          ?? throw BusinessErrorException.NotFound("凭据");
 
         if (credential.RevokedAt is not null)
@@ -253,6 +258,8 @@ public sealed partial class CredentialService(
         Guid consumerId,
         CancellationToken cancellationToken)
         => await db.GatewayConsumers
-               .FirstOrDefaultAsync(x => x.Id == consumerId, cancellationToken)
+               .FirstOrDefaultAsync(
+                   x => x.Id == consumerId && x.EnvironmentId == envContext.EnvironmentId,
+                   cancellationToken)
            ?? throw BusinessErrorException.NotFound("消费者");
 }

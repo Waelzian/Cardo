@@ -36,6 +36,7 @@ public sealed partial class ClusterService
         var destination = new GatewayDestination
         {
             Id = Guid.CreateVersion7(),
+            EnvironmentId = cluster.EnvironmentId,
             ClusterId = clusterId,
             Host = host,
             Port = port,
@@ -69,7 +70,9 @@ public sealed partial class ClusterService
         CancellationToken cancellationToken)
     {
         var destination = await db.GatewayDestinations
-                              .FirstOrDefaultAsync(x => x.Id == destinationId, cancellationToken)
+                              .FirstOrDefaultAsync(
+                                  x => x.Id == destinationId && x.EnvironmentId == envContext.EnvironmentId,
+                                  cancellationToken)
                           ?? throw BusinessErrorException.NotFound("上游目标");
 
         var (host, port, weight) = ValidateDestination(request.Host, request.Port, request.Weight);
@@ -110,7 +113,9 @@ public sealed partial class ClusterService
         CancellationToken cancellationToken)
     {
         var destination = await db.GatewayDestinations
-                              .FirstOrDefaultAsync(x => x.Id == destinationId, cancellationToken)
+                              .FirstOrDefaultAsync(
+                                  x => x.Id == destinationId && x.EnvironmentId == envContext.EnvironmentId,
+                                  cancellationToken)
                           ?? throw BusinessErrorException.NotFound("上游目标");
 
         var clusterId = await db.GatewayUpstreamClusters

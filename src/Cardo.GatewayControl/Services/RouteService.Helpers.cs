@@ -25,7 +25,7 @@ public sealed partial class RouteService
                    .ThenInclude(x => x.Consumer)
                .Include(x => x.ConsumerBindings)
                    .ThenInclude(x => x.ConsumerGroup)
-               .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+               .FirstOrDefaultAsync(x => x.Id == id && x.EnvironmentId == envContext.EnvironmentId, cancellationToken)
            ?? throw BusinessErrorException.NotFound("路由");
 
     private async Task<GatewayUpstreamCluster> FindClusterAsync(
@@ -40,7 +40,9 @@ public sealed partial class RouteService
 
         var cluster = await db.GatewayUpstreamClusters
                           .Include(x => x.Destinations)
-                          .FirstOrDefaultAsync(x => x.Id == clusterId, cancellationToken)
+                          .FirstOrDefaultAsync(
+                              x => x.Id == clusterId && x.EnvironmentId == envContext.EnvironmentId,
+                              cancellationToken)
                       ?? throw BusinessErrorException.NotFound("上游集群");
 
         if (cluster.DeploymentId != deploymentId)

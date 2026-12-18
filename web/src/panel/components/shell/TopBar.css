@@ -47,6 +47,14 @@
   min-inline-size: min(100%, 14rem);
 }
 
+.shell-toolbar-context--multi {
+  display: flex;
+  align-items: center;
+  gap: var(--c-space-2);
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+
 .shell-scope {
   display: flex;
   align-items: stretch;

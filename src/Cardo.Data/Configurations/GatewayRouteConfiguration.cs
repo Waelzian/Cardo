@@ -41,11 +41,17 @@ public sealed class GatewayRouteConfiguration : IEntityTypeConfiguration<Gateway
         entity.Property(x => x.Snis).HasColumnType("text[]");
         entity.Property(x => x.Plugins).HasColumnType("jsonb").IsRequired();
 
+        entity.HasIndex(x => x.EnvironmentId);
         entity.HasIndex(x => new { x.ApplicationId, x.Name }).IsUnique();
         entity.HasIndex(x => new { x.DeploymentId, x.Enabled });
         entity.HasIndex(x => x.UpstreamClusterId);
         entity.HasIndex(x => new { x.SourceType, x.SourceId })
             .HasDatabaseName("ix_gateway_routes_source");
+
+        entity.HasOne<WorkspaceEnvironment>()
+            .WithMany()
+            .HasForeignKey(x => x.EnvironmentId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         entity.HasOne(x => x.Deployment)
             .WithMany()

@@ -1,22 +1,27 @@
 using Cardo.Data;
 using Cardo.Data.Entities;
+using Cardo.Shared;
+using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Cardo.GatewayControl.Stores;
 
 /// <summary>gateway.route_policies 的读写。Phase 2 起仅作编辑态读模型，不再供网关运行时查询。</summary>
-public sealed class RoutePolicyStore(CardoDbContext db)
+public sealed class RoutePolicyStore(CardoDbContext db, IEnvironmentContext envContext)
 {
     public async Task<IReadOnlyList<GatewayRoutePolicy>> ListAsync(CancellationToken cancellationToken)
         => await db.GatewayRoutePolicies
             .AsNoTracking()
+            .Where(x => x.EnvironmentId == envContext.EnvironmentId)
             .OrderBy(x => x.RouteId)
             .ToListAsync(cancellationToken);
 
     public Task<GatewayRoutePolicy?> FindAsync(string routeId, CancellationToken cancellationToken)
         => db.GatewayRoutePolicies
             .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.RouteId == routeId, cancellationToken);
+            .FirstOrDefaultAsync(
+                x => x.RouteId == routeId && x.EnvironmentId == envContext.EnvironmentId,
+                cancellationToken);
 
     public async Task<GatewayRoutePolicy> UpsertAsync(
         GatewayRoutePolicy policy,
@@ -28,6 +33,10 @@ public sealed class RoutePolicyStore(CardoDbContext db)
         if (existing is null)
         {
             db.GatewayRoutePolicies.Add(policy);
+        }
+        else if (existing.EnvironmentId != policy.EnvironmentId)
+        {
+            throw BusinessErrorException.Conflict("route_policy_conflict", "该路由 ID 已被其他环境占用。");
         }
         else
         {
@@ -46,7 +55,9 @@ public sealed class RoutePolicyStore(CardoDbContext db)
     public async Task<bool> DeleteAsync(string routeId, CancellationToken cancellationToken)
     {
         var existing = await db.GatewayRoutePolicies
-            .FirstOrDefaultAsync(x => x.RouteId == routeId, cancellationToken);
+            .FirstOrDefaultAsync(
+                x => x.RouteId == routeId && x.EnvironmentId == envContext.EnvironmentId,
+                cancellationToken);
 
         if (existing is null)
         {

@@ -2,13 +2,16 @@ using Cardo.Data.Entities;
 using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Infrastructure;
 using Dapper;
+using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Npgsql;
 
 namespace Cardo.ServerControl.Services;
 
 /// <summary>告警事件查询（Dapper 只读，按开始时间游标分页）。</summary>
-public sealed class AlertEventStore(NpgsqlDataSource dataSource)
+public sealed class AlertEventStore(
+    NpgsqlDataSource dataSource,
+    IEnvironmentContext envContext)
 {
     private const string SelectSql = """
         SELECT e.id, e.rule_id, r.name AS rule_name, e.server_id, s.name AS server_name,
@@ -36,7 +39,8 @@ public sealed class AlertEventStore(NpgsqlDataSource dataSource)
 
         var sql = SelectSql + """
 
-            WHERE (@state::text IS NULL OR e.state = @state)
+            WHERE e.environment_id = @environmentId
+              AND (@state::text IS NULL OR e.state = @state)
               AND (@cursorTime::timestamptz IS NULL
                    OR (e.started_at, e.id) < (@cursorTime::timestamptz, @cursorId::uuid))
             ORDER BY e.started_at DESC, e.id DESC
@@ -48,6 +52,7 @@ public sealed class AlertEventStore(NpgsqlDataSource dataSource)
                 sql,
                 new
                 {
+                    environmentId = envContext.EnvironmentId,
                     state = string.IsNullOrWhiteSpace(state) ? null : state,
                     cursorTime = position?.Timestamp,
                     cursorId = position?.Id,

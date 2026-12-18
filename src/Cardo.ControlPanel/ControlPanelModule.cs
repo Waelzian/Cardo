@@ -15,6 +15,8 @@ public static class ControlPanelModule
         services.AddScoped<PlatformSettingsService>();
         services.AddScoped<AlertChannelService>();
         services.AddScoped<GatewayExposeService>();
+        services.AddScoped<WorkspaceService>();
+        services.AddScoped<WorkspaceMemberService>();
         return services;
     }
 
@@ -25,6 +27,7 @@ public static class ControlPanelModule
         app.MapControlSettingsEndpoints();
         app.MapAlertChannelEndpoints();
         app.MapGatewayExposeEndpoints();
+        app.MapWorkspaceEndpoints();
         return app;
     }
 }

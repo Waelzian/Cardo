@@ -24,6 +24,7 @@ public sealed partial class CertificateInventoryService
     private readonly CertificateIssuerService issuers;
     private readonly IEnumerable<ICertificateTarget> targets;
     private readonly AcmeIssuanceQueue issuanceQueue;
+    private readonly IEnvironmentContext envContext;
     private readonly AuditEventWriter audit;
     private readonly IClock clock;
 
@@ -33,6 +34,7 @@ public sealed partial class CertificateInventoryService
         CertificateIssuerService issuers,
         IEnumerable<ICertificateTarget> targets,
         AcmeIssuanceQueue issuanceQueue,
+        IEnvironmentContext envContext,
         AuditEventWriter audit,
         IClock clock)
     {
@@ -41,6 +43,7 @@ public sealed partial class CertificateInventoryService
         this.issuers = issuers;
         this.targets = targets;
         this.issuanceQueue = issuanceQueue;
+        this.envContext = envContext;
         this.audit = audit;
         this.clock = clock;
     }
@@ -61,6 +64,7 @@ public sealed partial class CertificateInventoryService
         var certificate = new Certificate
         {
             Id = Guid.CreateVersion7(),
+            EnvironmentId = envContext.EnvironmentId,
             Name = values.Name,
             Source = values.Source,
             Status = values.Source == CertificateSources.Acme
@@ -254,7 +258,7 @@ public sealed partial class CertificateInventoryService
     internal async Task<Certificate> FindAsync(Guid id, CancellationToken cancellationToken)
         => await db.Certificates
                .Include(x => x.AcmeIssuer)
-               .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+               .FirstOrDefaultAsync(x => x.Id == id && x.EnvironmentId == envContext.EnvironmentId, cancellationToken)
            ?? throw BusinessErrorException.NotFound("证书");
 
     internal async Task<CertificateResponse> GetAsync(Guid id, CancellationToken cancellationToken)

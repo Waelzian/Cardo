@@ -5,6 +5,7 @@ using Cardo.Data.Entities;
 using Cardo.Platform;
 using Cardo.Platform.Http;
 using Cardo.Platform.Notifications;
+using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,12 +16,14 @@ public sealed class AlertChannelService(
     CardoDbContext db,
     AlertChannelSecretProtector protector,
     AlertChannelDispatcher dispatcher,
+    IEnvironmentContext envContext,
     AuditEventWriter audit,
     IClock clock)
 {
     public async Task<IReadOnlyList<AlertChannelView>> ListAsync(CancellationToken cancellationToken)
         => (await db.AlertNotificationChannels
                 .AsNoTracking()
+                .Where(x => x.EnvironmentId == envContext.EnvironmentId)
                 .OrderBy(x => x.Name)
                 .ToListAsync(cancellationToken))
             .Select(ToView)
@@ -40,7 +43,9 @@ public sealed class AlertChannelService(
         var secret = string.IsNullOrWhiteSpace(request.Secret) ? null : request.Secret.Trim();
         var now = clock.UtcNow;
 
-        if (await db.AlertNotificationChannels.AnyAsync(x => x.Name == name, cancellationToken))
+        if (await db.AlertNotificationChannels.AnyAsync(
+                x => x.EnvironmentId == envContext.EnvironmentId && x.Name == name,
+                cancellationToken))
         {
             throw BusinessErrorException.Conflict("alert_channel_name_exists", "通知渠道名称已存在。");
         }
@@ -48,6 +53,7 @@ public sealed class AlertChannelService(
         var entity = new AlertNotificationChannel
         {
             Id = Guid.CreateVersion7(),
+            EnvironmentId = envContext.EnvironmentId,
             Name = name,
             Kind = kind,
             Enabled = request.Enabled,
@@ -85,11 +91,15 @@ public sealed class AlertChannelService(
         string? ip,
         CancellationToken cancellationToken)
     {
-        var entity = await db.AlertNotificationChannels.FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+        var entity = await db.AlertNotificationChannels.FirstOrDefaultAsync(
+                x => x.Id == id && x.EnvironmentId == envContext.EnvironmentId,
+                cancellationToken)
             ?? throw BusinessErrorException.NotFound("通知渠道");
 
         var name = request.Name.Trim();
-        if (await db.AlertNotificationChannels.AnyAsync(x => x.Name == name && x.Id != id, cancellationToken))
+        if (await db.AlertNotificationChannels.AnyAsync(
+                x => x.EnvironmentId == envContext.EnvironmentId && x.Name == name && x.Id != id,
+                cancellationToken))
         {
             throw BusinessErrorException.Conflict("alert_channel_name_exists", "通知渠道名称已存在。");
         }
@@ -141,7 +151,9 @@ public sealed class AlertChannelService(
         string? ip,
         CancellationToken cancellationToken)
     {
-        var entity = await db.AlertNotificationChannels.FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+        var entity = await db.AlertNotificationChannels.FirstOrDefaultAsync(
+                x => x.Id == id && x.EnvironmentId == envContext.EnvironmentId,
+                cancellationToken)
             ?? throw BusinessErrorException.NotFound("通知渠道");
 
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -161,7 +173,9 @@ public sealed class AlertChannelService(
 
     public async Task<TestAlertChannelResponse> TestAsync(Guid id, CancellationToken cancellationToken)
     {
-        var entity = await db.AlertNotificationChannels.FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+        var entity = await db.AlertNotificationChannels.FirstOrDefaultAsync(
+                x => x.Id == id && x.EnvironmentId == envContext.EnvironmentId,
+                cancellationToken)
             ?? throw BusinessErrorException.NotFound("通知渠道");
 
         var now = clock.UtcNow;

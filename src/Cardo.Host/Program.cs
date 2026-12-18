@@ -93,6 +93,7 @@ app.UseCors();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<EnvironmentContextMiddleware>();
 
 app.MapCardoHealth();
 app.MapPanelAuthEndpoints();

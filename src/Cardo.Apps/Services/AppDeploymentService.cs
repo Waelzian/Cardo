@@ -5,6 +5,7 @@ using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Platform;
 using Cardo.ServerControl.Contracts;
+using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -23,6 +24,7 @@ public sealed partial class AppDeploymentService(
     AuditEventWriter audit,
     IClock clock,
     IOptions<AppStoreOptions> options,
+    IEnvironmentContext envContext,
     ILogger<AppDeploymentService> logger)
 {
     public async Task<AppDeploymentListResponse> ListAsync(
@@ -43,7 +45,9 @@ public sealed partial class AppDeploymentService(
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
-        var query = db.AppDeployments.AsNoTracking().Where(x => x.DeletedAt == null);
+        var query = db.AppDeployments
+            .AsNoTracking()
+            .Where(x => x.DeletedAt == null && x.EnvironmentId == envContext.EnvironmentId);
         if (nodeId is not null)
         {
             query = query.Where(x => x.NodeId == nodeId);
@@ -86,7 +90,9 @@ public sealed partial class AppDeploymentService(
     {
         var deployment = await db.AppDeployments
                              .AsNoTracking()
-                             .FirstOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, cancellationToken)
+                             .FirstOrDefaultAsync(
+                                 x => x.Id == id && x.DeletedAt == null && x.EnvironmentId == envContext.EnvironmentId,
+                                 cancellationToken)
                          ?? throw BusinessErrorException.NotFound("应用部署");
 
         var package = await db.AppPackages

@@ -13,6 +13,8 @@ public static class PlatformModule
     {
         services.AddMemoryCache();
         services.AddHttpContextAccessor();
+        services.AddScoped<EnvironmentContext>();
+        services.AddScoped<Cardo.Shared.IEnvironmentContext>(sp => sp.GetRequiredService<EnvironmentContext>());
         services.AddScoped<PlatformSettingsStore>();
         services.AddScoped<IInitializationState, InitializationState>();
         services.AddScoped<AuditEventWriter>();

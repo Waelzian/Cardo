@@ -27,10 +27,16 @@ public sealed class CertificateOrderConfiguration : IEntityTypeConfiguration<Cer
         entity.Property(x => x.DnsRecords).HasColumnType("jsonb").IsRequired();
         entity.Property(x => x.LastError).HasMaxLength(1000);
 
+        entity.HasIndex(x => x.EnvironmentId);
         entity.HasIndex(x => new { x.CertificateId, x.CreatedAt });
         entity.HasIndex(x => x.CertificateId)
             .IsUnique()
             .HasFilter("status NOT IN ('completed', 'failed')");
+
+        entity.HasOne<WorkspaceEnvironment>()
+            .WithMany()
+            .HasForeignKey(x => x.EnvironmentId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         entity.HasOne(x => x.Certificate)
             .WithMany()

@@ -4,6 +4,7 @@ using Cardo.Apps.Infrastructure;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Platform;
+using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -21,6 +22,7 @@ public sealed partial class AppPackageService(
     AuditEventWriter audit,
     IClock clock,
     IOptions<AppStoreOptions> options,
+    IEnvironmentContext envContext,
     ILogger<AppPackageService> logger)
 {
     public async Task<AppPackageListResponse> ListAsync(
@@ -67,7 +69,7 @@ public sealed partial class AppPackageService(
             .ToDictionaryAsync(x => x.PackageId, x => x.Count, cancellationToken);
         var deploymentCounts = await db.AppDeployments
             .AsNoTracking()
-            .Where(x => x.DeletedAt == null && ids.Contains(x.PackageId))
+            .Where(x => x.DeletedAt == null && x.EnvironmentId == envContext.EnvironmentId && ids.Contains(x.PackageId))
             .GroupBy(x => x.PackageId)
             .Select(x => new { PackageId = x.Key, Count = x.Count() })
             .ToDictionaryAsync(x => x.PackageId, x => x.Count, cancellationToken);
@@ -93,7 +95,11 @@ public sealed partial class AppPackageService(
             .ToListAsync(cancellationToken);
         var deployments = await db.AppDeployments
             .AsNoTracking()
-            .CountAsync(x => x.DeletedAt == null && x.Status != AppDeploymentStatuses.Removed, cancellationToken);
+            .CountAsync(
+                x => x.DeletedAt == null
+                     && x.EnvironmentId == envContext.EnvironmentId
+                     && x.Status != AppDeploymentStatuses.Removed,
+                cancellationToken);
 
         return new AppStoreSummary(
             packages.Sum(x => x.Count),
@@ -127,7 +133,9 @@ public sealed partial class AppPackageService(
 
         var deployments = await db.AppDeployments
             .AsNoTracking()
-            .CountAsync(x => x.PackageId == id && x.DeletedAt == null, cancellationToken);
+            .CountAsync(
+                x => x.PackageId == id && x.DeletedAt == null && x.EnvironmentId == envContext.EnvironmentId,
+                cancellationToken);
 
         return new AppPackageDetail(
             ToSummary(package, current.Version, versions.Count, deployments),

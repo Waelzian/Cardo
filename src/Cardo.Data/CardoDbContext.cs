@@ -156,6 +156,12 @@ public sealed class CardoDbContext(DbContextOptions<CardoDbContext> options) : D
 
     public DbSet<GatewayMetricRollup> GatewayMetricRollups => Set<GatewayMetricRollup>();
 
+    public DbSet<Project> Projects => Set<Project>();
+
+    public DbSet<WorkspaceEnvironment> Environments => Set<WorkspaceEnvironment>();
+
+    public DbSet<EnvironmentMembership> EnvironmentMemberships => Set<EnvironmentMembership>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
         => modelBuilder.ApplyConfigurationsFromAssembly(
             typeof(CardoDbContext).Assembly,

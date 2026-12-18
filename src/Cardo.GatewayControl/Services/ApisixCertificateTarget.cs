@@ -1,6 +1,7 @@
 using Cardo.Certificates.Abstractions;
 using Cardo.Data;
 using Cardo.Data.Entities;
+using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -14,6 +15,7 @@ namespace Cardo.GatewayControl.Services;
 public sealed class ApisixCertificateTarget(
     CardoDbContext db,
     GatewayCertificatePushService push,
+    IEnvironmentContext envContext,
     IClock clock,
     ILogger<ApisixCertificateTarget> logger) : ICertificateTarget
 {
@@ -61,7 +63,9 @@ public sealed class ApisixCertificateTarget(
         var rows = await db.GatewayCertificateBindings
             .Include(x => x.Deployment)
             .AsNoTracking()
-            .Where(x => x.Deployment != null && x.Deployment.DeletedAt == null)
+            .Where(x => x.Deployment != null
+                        && x.Deployment.DeletedAt == null
+                        && (!envContext.IsResolved || x.EnvironmentId == envContext.EnvironmentId))
             .Select(x => new { x.Usage, x.Status })
             .ToListAsync(cancellationToken);
 

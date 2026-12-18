@@ -8,6 +8,8 @@ public sealed class GatewayApplication
 {
     public Guid Id { get; set; }
 
+    public Guid EnvironmentId { get; set; } = Cardo.Shared.WorkspaceDefaults.DefaultEnvironmentId;
+
     public Guid DeploymentId { get; set; }
 
     public string Name { get; set; } = string.Empty;

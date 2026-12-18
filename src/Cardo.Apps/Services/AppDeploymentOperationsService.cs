@@ -28,6 +28,7 @@ public sealed partial class AppDeploymentOperationsService(
     AuditEventWriter audit,
     IClock clock,
     IOptions<AppStoreOptions> options,
+    IEnvironmentContext envContext,
     IEnumerable<IAppDeploymentLifecycleObserver> lifecycleObservers,
     ILogger<AppDeploymentOperationsService> logger)
 {

@@ -10,6 +10,8 @@ public sealed class GatewayRoutePolicy
 {
     public string RouteId { get; set; } = string.Empty;
 
+    public Guid EnvironmentId { get; set; } = Cardo.Shared.WorkspaceDefaults.DefaultEnvironmentId;
+
     public Guid? DeploymentId { get; set; }
 
     /// <summary>bearer / api_key / anonymous；session 留待 M5。</summary>

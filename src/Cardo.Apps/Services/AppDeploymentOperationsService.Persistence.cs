@@ -122,7 +122,9 @@ public sealed partial class AppDeploymentOperationsService
         Guid id,
         CancellationToken cancellationToken)
         => await db.AppDeployments
-               .FirstOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, cancellationToken)
+               .FirstOrDefaultAsync(
+                   x => x.Id == id && x.DeletedAt == null && x.EnvironmentId == envContext.EnvironmentId,
+                   cancellationToken)
            ?? throw BusinessErrorException.NotFound("应用部署");
 
     private async Task<AppDeploymentOperation> LoadPendingAsync(
@@ -130,7 +132,13 @@ public sealed partial class AppDeploymentOperationsService
         CancellationToken cancellationToken)
     {
         var operation = await db.AppDeploymentOperations
-                            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+                            .FirstOrDefaultAsync(
+                                x => x.Id == id
+                                     && db.AppDeployments.Any(
+                                         d => d.Id == x.DeploymentId
+                                              && d.DeletedAt == null
+                                              && d.EnvironmentId == envContext.EnvironmentId),
+                                cancellationToken)
                         ?? throw BusinessErrorException.NotFound("部署操作");
 
         if (operation.Status != AppOperationStatuses.PendingApproval)

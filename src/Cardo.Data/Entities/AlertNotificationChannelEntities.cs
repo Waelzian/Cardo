@@ -34,6 +34,8 @@ public sealed class AlertNotificationChannel
 {
     public Guid Id { get; set; }
 
+    public Guid EnvironmentId { get; set; } = Cardo.Shared.WorkspaceDefaults.DefaultEnvironmentId;
+
     public string Name { get; set; } = string.Empty;
 
     /// <summary>渠道类型，取值见 <see cref="AlertChannelKinds"/>。</summary>

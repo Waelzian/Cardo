@@ -25,7 +25,9 @@ public sealed partial class AppDeploymentService
             throw BusinessErrorException.Invalid("invalid_name", "部署名称必须为 2-200 字符。");
         }
 
-        if (await db.AppDeployments.AnyAsync(x => x.DeletedAt == null && x.Name == name, cancellationToken))
+        if (await db.AppDeployments.AnyAsync(
+                x => x.DeletedAt == null && x.EnvironmentId == envContext.EnvironmentId && x.Name == name,
+                cancellationToken))
         {
             throw BusinessErrorException.Conflict("deployment_name_exists", $"部署名称 {name} 已存在。");
         }
@@ -51,6 +53,7 @@ public sealed partial class AppDeploymentService
         var deployment = new AppDeployment
         {
             Id = deploymentId,
+            EnvironmentId = envContext.EnvironmentId,
             Name = name,
             PackageId = package.Id,
             NodeId = node.Id,

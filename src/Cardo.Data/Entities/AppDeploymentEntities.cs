@@ -77,6 +77,8 @@ public sealed class AppDeployment
 {
     public Guid Id { get; set; }
 
+    public Guid EnvironmentId { get; set; } = Cardo.Shared.WorkspaceDefaults.DefaultEnvironmentId;
+
     public string Name { get; set; } = string.Empty;
 
     public Guid PackageId { get; set; }

@@ -24,9 +24,15 @@ public sealed class CertificateConfiguration : IEntityTypeConfiguration<Certific
         entity.Property(x => x.Status).HasMaxLength(20).IsRequired();
         entity.Property(x => x.LastError).HasMaxLength(1000);
 
-        entity.HasIndex(x => x.Name).IsUnique();
+        entity.HasIndex(x => new { x.EnvironmentId, x.Name }).IsUnique();
+        entity.HasIndex(x => x.EnvironmentId);
         entity.HasIndex(x => x.AcmeIssuerId);
         entity.HasIndex(x => new { x.Source, x.AutoRenew, x.ExpiresAt });
+
+        entity.HasOne<WorkspaceEnvironment>()
+            .WithMany()
+            .HasForeignKey(x => x.EnvironmentId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         entity.HasOne(x => x.AcmeIssuer)
             .WithMany()

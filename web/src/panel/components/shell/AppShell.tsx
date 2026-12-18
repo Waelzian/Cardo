@@ -1,5 +1,6 @@
 import { Outlet, useLocation } from "react-router-dom";
 import { DeploymentScopeProvider } from "@/panel/hooks/deploymentScope";
+import { EnvironmentScopeProvider } from "@/panel/hooks/environmentScope";
 import { useSession } from "@/panel/hooks/panelSession";
 import { modules, hasSubnav } from "@/panel/routing";
 import { useI18n } from "@/shared/i18n/I18nProvider";
@@ -22,28 +23,30 @@ export function AppShell() {
   const module = modules.find((item) => item.match(pathname));
 
   return (
-    <DeploymentScopeProvider enabled={gatewayScope}>
-      <ShellFrame
-        hasSubnav={subnav}
-        moduleLabel={module ? t(module.labelKey) : undefined}
-        navigation={<Rail />}
-        subnav={<SubNav />}
-        toolbar={<TopBar />}
-      >
-        {user?.breakGlass ? (
-          <div className="shell-break-glass" role="status">
-            <span>{t("breakGlass.banner")}</span>
-            <button type="button" onClick={() => { void logout(); }}>
-              {t("breakGlass.exit")}
-            </button>
-          </div>
-        ) : null}
-        {unavailable ? (
-          <div className="shell-service-alert" role="status">{t("serviceUnavailable.banner")}</div>
-        ) : null}
-        <PlatformHealthBanner />
-        <Outlet />
-      </ShellFrame>
-    </DeploymentScopeProvider>
+    <EnvironmentScopeProvider>
+      <DeploymentScopeProvider enabled={gatewayScope}>
+        <ShellFrame
+          hasSubnav={subnav}
+          moduleLabel={module ? t(module.labelKey) : undefined}
+          navigation={<Rail />}
+          subnav={<SubNav />}
+          toolbar={<TopBar />}
+        >
+          {user?.breakGlass ? (
+            <div className="shell-break-glass" role="status">
+              <span>{t("breakGlass.banner")}</span>
+              <button type="button" onClick={() => { void logout(); }}>
+                {t("breakGlass.exit")}
+              </button>
+            </div>
+          ) : null}
+          {unavailable ? (
+            <div className="shell-service-alert" role="status">{t("serviceUnavailable.banner")}</div>
+          ) : null}
+          <PlatformHealthBanner />
+          <Outlet />
+        </ShellFrame>
+      </DeploymentScopeProvider>
+    </EnvironmentScopeProvider>
   );
 }

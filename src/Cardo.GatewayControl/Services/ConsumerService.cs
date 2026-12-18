@@ -14,6 +14,7 @@ public sealed class ConsumerService(
     CardoDbContext db,
     DeploymentService deployments,
     Background.CredentialSyncService credentialSync,
+    IEnvironmentContext envContext,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -27,7 +28,7 @@ public sealed class ConsumerService(
         var source = db.GatewayConsumers
             .Include(x => x.ConsumerGroup)
             .Include(x => x.Credentials)
-            .Where(x => x.DeploymentId == deploymentId);
+            .Where(x => x.DeploymentId == deploymentId && x.EnvironmentId == envContext.EnvironmentId);
 
         if (query.NormalizedSearch is { } search)
         {
@@ -76,7 +77,9 @@ public sealed class ConsumerService(
         var groupId = await ValidateGroupAsync(request.ConsumerGroupId, deploymentId, cancellationToken);
 
         if (await db.GatewayConsumers.AnyAsync(
-                x => x.DeploymentId == deploymentId && x.Username == username,
+                x => x.DeploymentId == deploymentId
+                     && x.EnvironmentId == envContext.EnvironmentId
+                     && x.Username == username,
                 cancellationToken))
         {
             throw BusinessErrorException.Conflict("duplicate_consumer", "该部署下已存在同名消费者。");
@@ -86,6 +89,7 @@ public sealed class ConsumerService(
         var consumer = new GatewayConsumer
         {
             Id = Guid.CreateVersion7(),
+            EnvironmentId = envContext.EnvironmentId,
             DeploymentId = deploymentId,
             Username = username,
             DisplayName = displayName,
@@ -185,7 +189,9 @@ public sealed class ConsumerService(
         => await db.GatewayConsumers
                .Include(x => x.ConsumerGroup)
                .Include(x => x.Credentials)
-               .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+               .FirstOrDefaultAsync(
+                   x => x.Id == id && x.EnvironmentId == envContext.EnvironmentId,
+                   cancellationToken)
            ?? throw BusinessErrorException.NotFound("消费者");
 
     private async Task<Guid?> ValidateGroupAsync(
@@ -199,7 +205,9 @@ public sealed class ConsumerService(
         }
 
         var group = await db.GatewayConsumerGroups
-                        .FirstOrDefaultAsync(x => x.Id == groupId, cancellationToken)
+                        .FirstOrDefaultAsync(
+                            x => x.Id == groupId && x.EnvironmentId == envContext.EnvironmentId,
+                            cancellationToken)
                     ?? throw BusinessErrorException.NotFound("消费者组");
 
         if (group.DeploymentId != deploymentId)

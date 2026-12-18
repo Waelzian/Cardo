@@ -17,6 +17,7 @@ public sealed class ApplicationService(
     CardoDbContext db,
     DeploymentService deployments,
     IResourceCatalog catalog,
+    IEnvironmentContext envContext,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -27,7 +28,8 @@ public sealed class ApplicationService(
     {
         await deployments.FindAsync(deploymentId, cancellationToken);
 
-        var source = db.GatewayApplications.Where(x => x.DeploymentId == deploymentId);
+        var source = db.GatewayApplications
+            .Where(x => x.DeploymentId == deploymentId && x.EnvironmentId == envContext.EnvironmentId);
 
         if (query.NormalizedSearch is { } search)
         {
@@ -84,6 +86,7 @@ public sealed class ApplicationService(
         var application = new GatewayApplication
         {
             Id = Guid.CreateVersion7(),
+            EnvironmentId = envContext.EnvironmentId,
             DeploymentId = deploymentId,
             Name = name,
             Description = GatewayValidation.OptionalText(request.Description, 500, "应用描述"),
@@ -169,20 +172,14 @@ public sealed class ApplicationService(
     }
 
     internal async Task<GatewayApplication> FindAsync(Guid id, CancellationToken cancellationToken)
-        => await db.GatewayApplications
-               .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+        => await db.GatewayApplications.FirstOrDefaultAsync(
+               x => x.Id == id && x.EnvironmentId == envContext.EnvironmentId, cancellationToken)
            ?? throw BusinessErrorException.NotFound("业务应用");
 
-    private async Task EnsureNameAvailableAsync(
-        Guid deploymentId,
-        Guid? excludeId,
-        string name,
-        CancellationToken cancellationToken)
+    private async Task EnsureNameAvailableAsync(Guid deploymentId, Guid? excludeId, string name, CancellationToken cancellationToken)
     {
         var exists = await db.GatewayApplications.AnyAsync(
-            x => x.DeploymentId == deploymentId
-                 && x.Name == name
-                 && (excludeId == null || x.Id != excludeId),
+            x => x.DeploymentId == deploymentId && x.EnvironmentId == envContext.EnvironmentId && x.Name == name && (excludeId == null || x.Id != excludeId),
             cancellationToken);
 
         if (exists)
@@ -260,41 +257,12 @@ public sealed class ApplicationService(
         return resources.ToDictionary(x => x.Identifier, x => x.DisplayName, StringComparer.Ordinal);
     }
 
-    private static string? ResourceName(
-        IReadOnlyDictionary<string, string> resources,
-        string? identifier)
+    private static string? ResourceName(IReadOnlyDictionary<string, string> resources, string? identifier)
         => identifier is null ? null : resources.GetValueOrDefault(identifier);
 
-    private static ApplicationResponse ToResponse(
-        CardoDbContext db,
-        GatewayApplication application,
-        int routeCount,
-        string? resourceDisplayName)
-        => new(
-            application.Id,
-            application.DeploymentId,
-            application.Name,
-            application.Description,
-            application.ResourceIdentifier,
-            resourceDisplayName,
-            application.Enabled,
-            routeCount,
-            application.CreatedAt,
-            application.UpdatedAt,
-            RowVersion.Read(db, application));
+    private static ApplicationResponse ToResponse(CardoDbContext db, GatewayApplication app, int routeCount, string? resourceDisplayName)
+        => new(app.Id, app.DeploymentId, app.Name, app.Description, app.ResourceIdentifier, resourceDisplayName, app.Enabled, routeCount, app.CreatedAt, app.UpdatedAt, RowVersion.Read(db, app));
 
-    private Task WriteAuditAsync(
-        string action,
-        Guid targetId,
-        Actor actor,
-        CancellationToken cancellationToken)
-        => audit.WriteAsync(
-            action,
-            actor.Id,
-            actor.Name,
-            "gateway_application",
-            targetId.ToString(),
-            null,
-            actor.IpAddress,
-            cancellationToken);
+    private Task WriteAuditAsync(string action, Guid targetId, Actor actor, CancellationToken ct)
+        => audit.WriteAsync(action, actor.Id, actor.Name, "gateway_application", targetId.ToString(), null, actor.IpAddress, ct);
 }

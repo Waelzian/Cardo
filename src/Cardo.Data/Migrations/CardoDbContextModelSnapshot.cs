@@ -240,6 +240,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("character varying(4)")
                         .HasColumnName("comparator");
 
+                    b.Property<Guid>("EnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("environment_id");
+
                     b.Property<DateTimeOffset>("LastEvaluatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_evaluated_at");
@@ -292,6 +296,9 @@ namespace Cardo.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_alert_events");
 
+                    b.HasIndex("EnvironmentId")
+                        .HasDatabaseName("ix_alert_events_environment_id");
+
                     b.HasIndex("ServerId")
                         .HasDatabaseName("ix_alert_events_server_id");
 
@@ -335,6 +342,10 @@ namespace Cardo.Data.Migrations
                         .HasMaxLength(4096)
                         .HasColumnType("character varying(4096)")
                         .HasColumnName("encrypted_url");
+
+                    b.Property<Guid>("EnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("environment_id");
 
                     b.Property<string>("Kind")
                         .IsRequired()
@@ -384,9 +395,12 @@ namespace Cardo.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_alert_notification_channels");
 
-                    b.HasIndex("Name")
+                    b.HasIndex("EnvironmentId")
+                        .HasDatabaseName("ix_alert_notification_channels_environment_id");
+
+                    b.HasIndex("EnvironmentId", "Name")
                         .IsUnique()
-                        .HasDatabaseName("ix_alert_notification_channels_name");
+                        .HasDatabaseName("ix_alert_notification_channels_environment_id_name");
 
                     b.ToTable("alert_notification_channels", "platform");
                 });
@@ -433,6 +447,10 @@ namespace Cardo.Data.Migrations
                     b.Property<bool>("Enabled")
                         .HasColumnType("boolean")
                         .HasColumnName("enabled");
+
+                    b.Property<Guid>("EnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("environment_id");
 
                     b.Property<string>("Metric")
                         .IsRequired()
@@ -490,6 +508,9 @@ namespace Cardo.Data.Migrations
                     b.HasIndex("Enabled")
                         .HasDatabaseName("ix_alert_rules_enabled");
 
+                    b.HasIndex("EnvironmentId")
+                        .HasDatabaseName("ix_alert_rules_environment_id");
+
                     b.ToTable("alert_rules", "platform", t =>
                         {
                             t.HasCheckConstraint("ck_alert_rules_comparator", "comparator IN ('gt', 'ge', 'lt', 'le')");
@@ -525,6 +546,10 @@ namespace Cardo.Data.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
+
+                    b.Property<Guid>("EnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("environment_id");
 
                     b.Property<string>("Health")
                         .IsRequired()
@@ -597,9 +622,12 @@ namespace Cardo.Data.Migrations
                     b.HasIndex("AppliedRevisionId")
                         .HasDatabaseName("ix_deployments_applied_revision_id");
 
-                    b.HasIndex("Name")
+                    b.HasIndex("EnvironmentId")
+                        .HasDatabaseName("ix_app_deployments_environment_id");
+
+                    b.HasIndex("EnvironmentId", "Name")
                         .IsUnique()
-                        .HasDatabaseName("ix_app_deployments_name")
+                        .HasDatabaseName("ix_app_deployments_environment_name")
                         .HasFilter("deleted_at IS NULL");
 
                     b.HasIndex("NodeId")
@@ -1212,6 +1240,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
 
+                    b.Property<Guid>("EnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("environment_id");
+
                     b.Property<DateTimeOffset?>("ExpiresAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
@@ -1280,9 +1312,12 @@ namespace Cardo.Data.Migrations
                     b.HasIndex("AcmeIssuerId")
                         .HasDatabaseName("ix_certificates_acme_issuer_id");
 
-                    b.HasIndex("Name")
+                    b.HasIndex("EnvironmentId")
+                        .HasDatabaseName("ix_certificates_environment_id");
+
+                    b.HasIndex("EnvironmentId", "Name")
                         .IsUnique()
-                        .HasDatabaseName("ix_certificates_name");
+                        .HasDatabaseName("ix_certificates_environment_id_name");
 
                     b.HasIndex("Source", "AutoRenew", "ExpiresAt")
                         .HasDatabaseName("ix_certificates_source_auto_renew_expires_at");
@@ -1404,6 +1439,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("dns_records");
 
+                    b.Property<Guid>("EnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("environment_id");
+
                     b.PrimitiveCollection<List<string>>("Domains")
                         .IsRequired()
                         .HasColumnType("text[]")
@@ -1446,6 +1485,9 @@ namespace Cardo.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_certificate_orders");
+
+                    b.HasIndex("EnvironmentId")
+                        .HasDatabaseName("ix_certificate_orders_environment_id");
 
                     b.HasIndex("CertificateId")
                         .IsUnique()
@@ -1785,6 +1827,51 @@ namespace Cardo.Data.Migrations
                         .HasDatabaseName("ix_drift_reports_deployment_id_status");
 
                     b.ToTable("drift_reports", "gateway");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.EnvironmentMembership", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("EnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("environment_id");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("role");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_environment_memberships");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_environment_memberships_user_id");
+
+                    b.HasIndex("EnvironmentId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_environment_memberships_environment_id_user_id");
+
+                    b.ToTable("environment_memberships", "platform", t =>
+                        {
+                            t.HasCheckConstraint("ck_environment_memberships_role", "role IN ('admin', 'operator', 'viewer')");
+                        });
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.GatewayAgent", b =>
@@ -2131,6 +2218,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("enabled");
 
+                    b.Property<Guid>("EnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("environment_id");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -2158,9 +2249,12 @@ namespace Cardo.Data.Migrations
                     b.HasIndex("DeploymentId")
                         .HasDatabaseName("ix_applications_deployment_id");
 
-                    b.HasIndex("DeploymentId", "Name")
+                    b.HasIndex("EnvironmentId")
+                        .HasDatabaseName("ix_applications_environment_id");
+
+                    b.HasIndex("EnvironmentId", "DeploymentId", "Name")
                         .IsUnique()
-                        .HasDatabaseName("ix_applications_deployment_id_name");
+                        .HasDatabaseName("ix_applications_environment_id_deployment_id_name");
 
                     b.ToTable("applications", "gateway");
                 });
@@ -2195,6 +2289,10 @@ namespace Cardo.Data.Migrations
                     b.Property<Guid?>("CreatedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
+
+                    b.Property<Guid>("EnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("environment_id");
 
                     b.Property<Guid>("DeploymentId")
                         .HasColumnType("uuid")
@@ -2260,16 +2358,19 @@ namespace Cardo.Data.Migrations
                     b.HasIndex("DeploymentId")
                         .HasDatabaseName("ix_certificate_bindings_deployment_id");
 
+                    b.HasIndex("EnvironmentId")
+                        .HasDatabaseName("ix_certificate_bindings_environment_id");
+
                     b.HasIndex("Status")
                         .HasDatabaseName("ix_certificate_bindings_status");
-
-                    b.HasIndex("DeploymentId", "Name")
-                        .IsUnique()
-                        .HasDatabaseName("ix_certificate_bindings_deployment_id_name");
 
                     b.HasIndex("DeploymentId", "CertificateId", "Usage")
                         .IsUnique()
                         .HasDatabaseName("ix_certificate_bindings_deployment_id_certificate_id_usage");
+
+                    b.HasIndex("EnvironmentId", "DeploymentId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_certificate_bindings_environment_id_deployment_id_name");
 
                     b.ToTable("certificate_bindings", "gateway", t =>
                         {
@@ -2314,6 +2415,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("enabled");
 
+                    b.Property<Guid>("EnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("environment_id");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -2336,9 +2441,12 @@ namespace Cardo.Data.Migrations
                     b.HasIndex("ConsumerGroupId")
                         .HasDatabaseName("ix_consumers_consumer_group_id");
 
-                    b.HasIndex("DeploymentId", "Username")
+                    b.HasIndex("EnvironmentId")
+                        .HasDatabaseName("ix_consumers_environment_id");
+
+                    b.HasIndex("EnvironmentId", "DeploymentId", "Username")
                         .IsUnique()
-                        .HasDatabaseName("ix_consumers_deployment_id_username");
+                        .HasDatabaseName("ix_consumers_environment_id_deployment_id_username");
 
                     b.ToTable("consumers", "gateway");
                 });
@@ -2483,6 +2591,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("enabled");
 
+                    b.Property<Guid>("EnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("environment_id");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -2507,9 +2619,12 @@ namespace Cardo.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_consumer_groups");
 
-                    b.HasIndex("DeploymentId", "Name")
+                    b.HasIndex("EnvironmentId")
+                        .HasDatabaseName("ix_consumer_groups_environment_id");
+
+                    b.HasIndex("EnvironmentId", "DeploymentId", "Name")
                         .IsUnique()
-                        .HasDatabaseName("ix_consumer_groups_deployment_id_name");
+                        .HasDatabaseName("ix_consumer_groups_environment_id_deployment_id_name");
 
                     b.ToTable("consumer_groups", "gateway");
                 });
@@ -2754,6 +2869,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("enabled");
 
+                    b.Property<Guid>("EnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("environment_id");
+
                     b.Property<string>("Host")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -2780,6 +2899,9 @@ namespace Cardo.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_destinations");
+
+                    b.HasIndex("EnvironmentId")
+                        .HasDatabaseName("ix_destinations_environment_id");
 
                     b.HasIndex("ClusterId", "Host", "Port")
                         .IsUnique()
@@ -4167,6 +4289,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("enabled");
 
+                    b.Property<Guid>("EnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("environment_id");
+
                     b.PrimitiveCollection<List<string>>("Hosts")
                         .IsRequired()
                         .HasColumnType("text[]")
@@ -4284,6 +4410,9 @@ namespace Cardo.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_routes");
 
+                    b.HasIndex("EnvironmentId")
+                        .HasDatabaseName("ix_routes_environment_id");
+
                     b.HasIndex("UpstreamClusterId")
                         .HasDatabaseName("ix_routes_upstream_cluster_id");
 
@@ -4368,6 +4497,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("enabled");
 
+                    b.Property<Guid>("EnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("environment_id");
+
                     b.Property<string>("MethodScopes")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -4396,6 +4529,9 @@ namespace Cardo.Data.Migrations
 
                     b.HasIndex("Enabled")
                         .HasDatabaseName("ix_route_policies_enabled");
+
+                    b.HasIndex("EnvironmentId")
+                        .HasDatabaseName("ix_route_policies_environment_id");
 
                     b.ToTable("route_policies", "gateway");
                 });
@@ -4490,6 +4626,10 @@ namespace Cardo.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("description");
+
+                    b.Property<Guid>("EnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("environment_id");
 
                     b.Property<string>("HashKey")
                         .HasMaxLength(255)
@@ -4664,12 +4804,15 @@ namespace Cardo.Data.Migrations
                     b.HasIndex("DeploymentId")
                         .HasDatabaseName("ix_upstream_clusters_deployment_id");
 
+                    b.HasIndex("EnvironmentId")
+                        .HasDatabaseName("ix_upstream_clusters_environment_id");
+
                     b.HasIndex("TlsClientCertBindingId")
                         .HasDatabaseName("ix_upstream_clusters_tls_client_cert_binding_id");
 
-                    b.HasIndex("DeploymentId", "Name")
+                    b.HasIndex("EnvironmentId", "DeploymentId", "Name")
                         .IsUnique()
-                        .HasDatabaseName("ix_upstream_clusters_deployment_id_name");
+                        .HasDatabaseName("ix_upstream_clusters_environment_id_deployment_id_name");
 
                     b.ToTable("upstream_clusters", "gateway", t =>
                         {
@@ -4957,6 +5100,52 @@ namespace Cardo.Data.Migrations
                         .HasName("pk_platform_settings");
 
                     b.ToTable("platform_settings", "platform");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.Project", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_default");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("slug");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_projects");
+
+                    b.HasIndex("Slug")
+                        .IsUnique()
+                        .HasDatabaseName("ix_projects_slug");
+
+                    b.ToTable("projects", "platform");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.ReconcileRun", b =>
@@ -5902,6 +6091,65 @@ namespace Cardo.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.WorkspaceEnvironment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_default");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("slug");
+
+                    b.Property<string>("Tier")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("tier");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_environments");
+
+                    b.HasIndex("ProjectId", "Slug")
+                        .IsUnique()
+                        .HasDatabaseName("ix_environments_project_id_slug");
+
+                    b.ToTable("environments", "platform", t =>
+                        {
+                            t.HasCheckConstraint("ck_environments_tier", "tier IN ('development', 'staging', 'production')");
+                        });
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.AgentUpdateJob", b =>
                 {
                     b.HasOne("Cardo.Data.Entities.AgentRelease", "Release")
@@ -5937,6 +6185,13 @@ namespace Cardo.Data.Migrations
 
             modelBuilder.Entity("Cardo.Data.Entities.AlertEvent", b =>
                 {
+                    b.HasOne("Cardo.Data.Entities.WorkspaceEnvironment", null)
+                        .WithMany()
+                        .HasForeignKey("EnvironmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_alert_events_environments_environment_id");
+
                     b.HasOne("Cardo.Data.Entities.AlertRule", "Rule")
                         .WithMany()
                         .HasForeignKey("RuleId")
@@ -5956,8 +6211,35 @@ namespace Cardo.Data.Migrations
                     b.Navigation("Server");
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.AlertNotificationChannel", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.WorkspaceEnvironment", null)
+                        .WithMany()
+                        .HasForeignKey("EnvironmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_alert_notification_channels_environments_environment_id");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.AlertRule", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.WorkspaceEnvironment", null)
+                        .WithMany()
+                        .HasForeignKey("EnvironmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_alert_rules_environments_environment_id");
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.AppDeployment", b =>
                 {
+                    b.HasOne("Cardo.Data.Entities.WorkspaceEnvironment", null)
+                        .WithMany()
+                        .HasForeignKey("EnvironmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_deployments_environments_environment_id");
+
                     b.HasOne("Cardo.Data.Entities.ServerNode", "Node")
                         .WithMany()
                         .HasForeignKey("NodeId")
@@ -6055,6 +6337,13 @@ namespace Cardo.Data.Migrations
 
             modelBuilder.Entity("Cardo.Data.Entities.Certificate", b =>
                 {
+                    b.HasOne("Cardo.Data.Entities.WorkspaceEnvironment", null)
+                        .WithMany()
+                        .HasForeignKey("EnvironmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_certificates_environments_environment_id");
+
                     b.HasOne("Cardo.Data.Entities.CertificateIssuer", "AcmeIssuer")
                         .WithMany()
                         .HasForeignKey("AcmeIssuerId")
@@ -6073,7 +6362,26 @@ namespace Cardo.Data.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_certificate_orders_certificates_certificate_id");
 
+                    b.HasOne("Cardo.Data.Entities.WorkspaceEnvironment", null)
+                        .WithMany()
+                        .HasForeignKey("EnvironmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_certificate_orders_environments_environment_id");
+
                     b.Navigation("Certificate");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.EnvironmentMembership", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.WorkspaceEnvironment", "Environment")
+                        .WithMany("Memberships")
+                        .HasForeignKey("EnvironmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_environment_memberships_environments_environment_id");
+
+                    b.Navigation("Environment");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.DeploymentCapability", b =>
@@ -6192,6 +6500,13 @@ namespace Cardo.Data.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_applications_gateway_deployments_deployment_id");
 
+                    b.HasOne("Cardo.Data.Entities.WorkspaceEnvironment", null)
+                        .WithMany()
+                        .HasForeignKey("EnvironmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_applications_environments_environment_id");
+
                     b.Navigation("Deployment");
                 });
 
@@ -6210,6 +6525,13 @@ namespace Cardo.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_certificate_bindings_gateway_deployments_deployment_id");
+
+                    b.HasOne("Cardo.Data.Entities.WorkspaceEnvironment", null)
+                        .WithMany()
+                        .HasForeignKey("EnvironmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_certificate_bindings_environments_environment_id");
 
                     b.Navigation("Certificate");
 
@@ -6230,6 +6552,13 @@ namespace Cardo.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_consumers_gateway_deployments_deployment_id");
+
+                    b.HasOne("Cardo.Data.Entities.WorkspaceEnvironment", null)
+                        .WithMany()
+                        .HasForeignKey("EnvironmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_consumers_environments_environment_id");
 
                     b.Navigation("ConsumerGroup");
 
@@ -6269,6 +6598,13 @@ namespace Cardo.Data.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_consumer_groups_gateway_deployments_deployment_id");
 
+                    b.HasOne("Cardo.Data.Entities.WorkspaceEnvironment", null)
+                        .WithMany()
+                        .HasForeignKey("EnvironmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_consumer_groups_environments_environment_id");
+
                     b.Navigation("Deployment");
                 });
 
@@ -6291,6 +6627,13 @@ namespace Cardo.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_destinations_gateway_upstream_clusters_cluster_id");
+
+                    b.HasOne("Cardo.Data.Entities.WorkspaceEnvironment", null)
+                        .WithMany()
+                        .HasForeignKey("EnvironmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_destinations_environments_environment_id");
 
                     b.Navigation("Cluster");
                 });
@@ -6521,6 +6864,13 @@ namespace Cardo.Data.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_routes_gateway_deployments_deployment_id");
 
+                    b.HasOne("Cardo.Data.Entities.WorkspaceEnvironment", null)
+                        .WithMany()
+                        .HasForeignKey("EnvironmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_routes_environments_environment_id");
+
                     b.HasOne("Cardo.Data.Entities.GatewayUpstreamCluster", "UpstreamCluster")
                         .WithMany()
                         .HasForeignKey("UpstreamClusterId")
@@ -6562,6 +6912,16 @@ namespace Cardo.Data.Migrations
                     b.Navigation("Route");
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayRoutePolicy", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.WorkspaceEnvironment", null)
+                        .WithMany()
+                        .HasForeignKey("EnvironmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_route_policies_environments_environment_id");
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.GatewayStreamProfile", b =>
                 {
                     b.HasOne("Cardo.Data.Entities.GatewayDeployment", "Deployment")
@@ -6582,6 +6942,13 @@ namespace Cardo.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_upstream_clusters_gateway_deployments_deployment_id");
+
+                    b.HasOne("Cardo.Data.Entities.WorkspaceEnvironment", null)
+                        .WithMany()
+                        .HasForeignKey("EnvironmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_upstream_clusters_environments_environment_id");
 
                     b.HasOne("Cardo.Data.Entities.GatewayCertificateBinding", "TlsClientCertificateBinding")
                         .WithMany()
@@ -6708,6 +7075,18 @@ namespace Cardo.Data.Migrations
                     b.Navigation("Deployment");
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.WorkspaceEnvironment", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.Project", "Project")
+                        .WithMany("Environments")
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_environments_projects_project_id");
+
+                    b.Navigation("Project");
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.AgentUpdateJob", b =>
                 {
                     b.Navigation("Targets");
@@ -6785,6 +7164,16 @@ namespace Cardo.Data.Migrations
             modelBuilder.Entity("Cardo.Data.Entities.ServerTask", b =>
                 {
                     b.Navigation("Commands");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.Project", b =>
+                {
+                    b.Navigation("Environments");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.WorkspaceEnvironment", b =>
+                {
+                    b.Navigation("Memberships");
                 });
 #pragma warning restore 612, 618
         }

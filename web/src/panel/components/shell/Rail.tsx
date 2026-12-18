@@ -1,6 +1,7 @@
-import { Moon, Settings, Sun } from "lucide-react";
+import { Layers, Moon, Settings, Sun } from "lucide-react";
 import { useRef, type MouseEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { useEnvironmentScope } from "@/panel/hooks/environmentScope";
 import { useSession } from "@/panel/hooks/panelSession";
 import { moduleHome, modules, moduleVisible, settingsItem } from "@/panel/routing";
 import { useSlidingIndicator } from "@/shared/hooks/useSlidingIndicator";
@@ -15,6 +16,7 @@ export function Rail() {
   const { t } = useI18n();
   const { pathname } = useLocation();
   const { user, logout } = useSession();
+  const { canManageAny } = useEnvironmentScope();
   const theme = useTheme();
   const can = (permission: string) => hasPermission(user, permission);
   const visible = modules.filter((module) =>
@@ -55,6 +57,18 @@ export function Rail() {
       </div>
 
       <div className="shell-rail-foot">
+        {canManageAny ? (
+          <Link
+            to="/environments"
+            className="shell-rail-link shell-rail-link--static"
+            aria-current={pathname === "/environments" ? "page" : undefined}
+            title={t("nav.environmentsTitle")}
+          >
+            <Layers size={20} strokeWidth={1.75} aria-hidden="true" />
+            <span>{t("nav.environments")}</span>
+          </Link>
+        ) : null}
+
         {settingsItem.permission && can(settingsItem.permission) ? (
           <Link
             to={settingsItem.to}

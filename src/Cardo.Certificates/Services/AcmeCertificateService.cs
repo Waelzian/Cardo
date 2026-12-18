@@ -193,6 +193,7 @@ public sealed partial class AcmeCertificateService
             createdOrder = new CertificateOrder
             {
                 Id = Guid.CreateVersion7(),
+                EnvironmentId = certificate.EnvironmentId,
                 CertificateId = certificate.Id,
                 Renewal = isRenewal,
                 OrderUrl = orderUrl,

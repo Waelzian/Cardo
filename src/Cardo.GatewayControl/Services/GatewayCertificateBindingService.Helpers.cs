@@ -11,16 +11,21 @@ namespace Cardo.GatewayControl.Services;
 
 public sealed partial class GatewayCertificateBindingService
 {
-    public Task<CertificateBindingUsageResponse> GetUsageAsync(
+    public async Task<CertificateBindingUsageResponse> GetUsageAsync(
         Guid id,
         CancellationToken cancellationToken)
-        => usage.AnalyzeAsync(id, cancellationToken);
+    {
+        await FindAsync(id, cancellationToken);
+        return await usage.AnalyzeAsync(id, cancellationToken);
+    }
 
     internal async Task<GatewayCertificateBinding> FindAsync(
         Guid id,
         CancellationToken cancellationToken)
         => await db.GatewayCertificateBindings
-               .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+               .FirstOrDefaultAsync(
+                   x => x.Id == id && x.EnvironmentId == envContext.EnvironmentId,
+                   cancellationToken)
            ?? throw BusinessErrorException.NotFound("证书绑定");
 
     private async Task TryPushAsync(
@@ -81,6 +86,7 @@ public sealed partial class GatewayCertificateBindingService
     {
         var exists = await db.GatewayCertificateBindings.AnyAsync(
             x => x.DeploymentId == deploymentId
+                 && x.EnvironmentId == envContext.EnvironmentId
                  && x.Name == name
                  && (excludeId == null || x.Id != excludeId),
             cancellationToken);

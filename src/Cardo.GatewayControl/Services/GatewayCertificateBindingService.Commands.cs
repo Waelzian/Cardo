@@ -21,6 +21,13 @@ public sealed partial class GatewayCertificateBindingService
         await GatewayLocking.LockConfigurationAndDeploymentAsync(db, deploymentId, cancellationToken);
 
         var deployment = await deployments.FindAsync(deploymentId, cancellationToken);
+        if (!await db.Certificates.AnyAsync(
+                x => x.Id == request.CertificateId && x.EnvironmentId == envContext.EnvironmentId,
+                cancellationToken))
+        {
+            throw BusinessErrorException.NotFound("证书");
+        }
+
         var certificate = await certificates.FindAsync(request.CertificateId, cancellationToken)
                           ?? throw BusinessErrorException.NotFound("证书");
         var effective = request with { ClientCa = request.ClearClientCa ? null : request.ClientCa };
@@ -41,6 +48,7 @@ public sealed partial class GatewayCertificateBindingService
         var binding = new GatewayCertificateBinding
         {
             Id = Guid.CreateVersion7(),
+            EnvironmentId = envContext.EnvironmentId,
             DeploymentId = deploymentId,
             CertificateId = certificate.Id,
             Name = name,
@@ -87,7 +95,7 @@ public sealed partial class GatewayCertificateBindingService
     {
         var deploymentId = await db.GatewayCertificateBindings
             .AsNoTracking()
-            .Where(x => x.Id == id)
+            .Where(x => x.Id == id && x.EnvironmentId == envContext.EnvironmentId)
             .Select(x => (Guid?)x.DeploymentId)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw BusinessErrorException.NotFound("证书绑定");
@@ -108,9 +116,17 @@ public sealed partial class GatewayCertificateBindingService
         var certificateId = request.Binding.CertificateId == Guid.Empty
             ? binding.CertificateId
             : request.Binding.CertificateId;
+        var certificateChanged = certificateId != binding.CertificateId;
+        if (certificateChanged
+            && !await db.Certificates.AnyAsync(
+                x => x.Id == certificateId && x.EnvironmentId == envContext.EnvironmentId,
+                cancellationToken))
+        {
+            throw BusinessErrorException.NotFound("证书");
+        }
+
         var certificate = await certificates.FindAsync(certificateId, cancellationToken)
                           ?? throw BusinessErrorException.NotFound("证书");
-        var certificateChanged = certificateId != binding.CertificateId;
 
         EnsureCertificateUsable(certificate, deployment);
 

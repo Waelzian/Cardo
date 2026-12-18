@@ -31,10 +31,12 @@ public sealed class AppDeploymentConfiguration : IEntityTypeConfiguration<AppDep
         entity.Property(x => x.LastCheckJson).HasColumnType("jsonb");
         entity.Property(x => x.CreatedByName).HasMaxLength(200);
 
-        entity.HasIndex(x => x.Name)
+        entity.HasIndex(x => new { x.EnvironmentId, x.Name })
             .IsUnique()
-            .HasDatabaseName("ix_app_deployments_name")
+            .HasDatabaseName("ix_app_deployments_environment_name")
             .HasFilter("deleted_at IS NULL");
+        entity.HasIndex(x => x.EnvironmentId)
+            .HasDatabaseName("ix_app_deployments_environment_id");
         entity.HasIndex(x => x.NodeId)
             .HasDatabaseName("ix_app_deployments_node_id");
         entity.HasIndex(x => x.PackageId)
@@ -43,6 +45,11 @@ public sealed class AppDeploymentConfiguration : IEntityTypeConfiguration<AppDep
             .HasDatabaseName("ix_app_deployments_status");
         entity.HasIndex(x => x.TargetRevisionId);
         entity.HasIndex(x => x.AppliedRevisionId);
+
+        entity.HasOne<WorkspaceEnvironment>()
+            .WithMany()
+            .HasForeignKey(x => x.EnvironmentId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         entity.HasOne(x => x.Package)
             .WithMany()

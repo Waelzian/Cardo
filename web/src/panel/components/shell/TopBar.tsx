@@ -6,6 +6,7 @@ import { useI18n } from "@/shared/i18n/I18nProvider";
 import { useSession } from "@/panel/hooks/panelSession";
 import { hasPermission } from "@/shared/lib/permissions";
 import { DeploymentScopeSelect } from "./DeploymentScopeSelect";
+import { EnvironmentScopeSelect } from "./EnvironmentScopeSelect";
 import "./TopBar.css";
 
 const scopePaths = new Set([
@@ -33,6 +34,9 @@ export function TopBar() {
   const group = findActiveGroup(pathname);
   const item = findActiveItem(pathname);
   const settingsActive = pathname === settingsItem.to;
+  const environmentsActive = pathname === "/environments";
+  const showDeploymentScope = (module?.id === "gateway" && scopePaths.has(pathname))
+    || scopedPaths.has(pathname);
 
   return (
     <>
@@ -57,16 +61,18 @@ export function TopBar() {
             )
           ) : settingsActive ? (
             <span aria-current="page">{t(settingsItem.labelKey)}</span>
+          ) : environmentsActive ? (
+            <span aria-current="page">{t("nav.environmentsTitle")}</span>
           ) : (
             <span aria-current="page">{t("notFound.title")}</span>
           )}
         </span>
       </nav>
 
-      {(module?.id === "gateway" && scopePaths.has(pathname))
-        || scopedPaths.has(pathname) ? (
-        <div className="shell-toolbar-context"><DeploymentScopeSelect /></div>
-      ) : null}
+      <div className="shell-toolbar-context shell-toolbar-context--multi">
+        <EnvironmentScopeSelect />
+        {showDeploymentScope ? <DeploymentScopeSelect /> : null}
+      </div>
 
       <LanguageToggle />
     </>

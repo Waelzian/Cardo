@@ -20,7 +20,9 @@ public sealed partial class AppDeploymentService
         CancellationToken cancellationToken)
     {
         var deployment = await db.AppDeployments
-                             .FirstOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, cancellationToken)
+                             .FirstOrDefaultAsync(
+                                 x => x.Id == id && x.DeletedAt == null && x.EnvironmentId == envContext.EnvironmentId,
+                                 cancellationToken)
                          ?? throw BusinessErrorException.NotFound("应用部署");
 
         var revision = deployment.TargetRevisionId is null

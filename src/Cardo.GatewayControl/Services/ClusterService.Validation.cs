@@ -21,7 +21,9 @@ public sealed partial class ClusterService
 
         var binding = await db.GatewayCertificateBindings
                           .FirstOrDefaultAsync(
-                              x => x.Id == id && x.DeploymentId == deploymentId,
+                              x => x.Id == id
+                                   && x.DeploymentId == deploymentId
+                                   && x.EnvironmentId == envContext.EnvironmentId,
                               cancellationToken)
                       ?? throw BusinessErrorException.Invalid(
                           "invalid_client_certificate",
@@ -131,6 +133,7 @@ public sealed partial class ClusterService
     {
         var exists = await db.GatewayUpstreamClusters.AnyAsync(
             x => x.DeploymentId == deploymentId
+                 && x.EnvironmentId == envContext.EnvironmentId
                  && x.Name == name
                  && (excludeId == null || x.Id != excludeId),
             cancellationToken);

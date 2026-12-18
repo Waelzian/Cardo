@@ -28,7 +28,14 @@ public sealed class AlertRuleConfiguration : IEntityTypeConfiguration<AlertRule>
         entity.Property(x => x.WebhookUrl).HasMaxLength(2048);
         entity.Property(x => x.CreatedByName).HasMaxLength(128);
 
+        entity.HasIndex(x => x.EnvironmentId);
         entity.HasIndex(x => x.Enabled);
+
+        entity.HasOne<WorkspaceEnvironment>()
+            .WithMany()
+            .HasForeignKey(x => x.EnvironmentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         entity.Property<uint>("xmin").IsRowVersion();
     }
 }
@@ -48,6 +55,7 @@ public sealed class AlertEventConfiguration : IEntityTypeConfiguration<AlertEven
         entity.Property(x => x.State).HasMaxLength(16).IsRequired();
         entity.Property(x => x.NotifyError).HasMaxLength(512);
 
+        entity.HasIndex(x => x.EnvironmentId);
         entity.HasIndex(x => new { x.StartedAt, x.Id })
             .HasDatabaseName("ix_alert_events_started_at_id")
             .IsDescending(true, true);
@@ -55,6 +63,11 @@ public sealed class AlertEventConfiguration : IEntityTypeConfiguration<AlertEven
             .HasDatabaseName("ix_alert_events_open")
             .IsUnique()
             .HasFilter("resolved_at IS NULL");
+
+        entity.HasOne<WorkspaceEnvironment>()
+            .WithMany()
+            .HasForeignKey(x => x.EnvironmentId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         entity.HasOne(x => x.Rule)
             .WithMany()

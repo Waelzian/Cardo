@@ -44,9 +44,15 @@ public sealed class GatewayUpstreamClusterConfiguration : IEntityTypeConfigurati
         entity.Property(x => x.PassiveUnhealthyHttpStatuses).HasColumnType("integer[]");
         entity.Property(x => x.TlsCaCerts);
 
-        entity.HasIndex(x => new { x.DeploymentId, x.Name }).IsUnique();
+        entity.HasIndex(x => new { x.EnvironmentId, x.DeploymentId, x.Name }).IsUnique();
+        entity.HasIndex(x => x.EnvironmentId);
         entity.HasIndex(x => x.DeploymentId);
         entity.HasIndex(x => x.TlsClientCertBindingId);
+
+        entity.HasOne<WorkspaceEnvironment>()
+            .WithMany()
+            .HasForeignKey(x => x.EnvironmentId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         entity.HasOne(x => x.Deployment)
             .WithMany()
@@ -79,7 +85,14 @@ public sealed class GatewayDestinationConfiguration : IEntityTypeConfiguration<G
 
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Host).HasMaxLength(255).IsRequired();
+        entity.HasIndex(x => x.EnvironmentId);
         entity.HasIndex(x => new { x.ClusterId, x.Host, x.Port }).IsUnique();
+
+        entity.HasOne<WorkspaceEnvironment>()
+            .WithMany()
+            .HasForeignKey(x => x.EnvironmentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         entity.Property<uint>("xmin").IsRowVersion();
     }
 }

@@ -30,6 +30,8 @@ public sealed class AlertRule
 {
     public Guid Id { get; set; }
 
+    public Guid EnvironmentId { get; set; } = Cardo.Shared.WorkspaceDefaults.DefaultEnvironmentId;
+
     public string Name { get; set; } = string.Empty;
 
     /// <summary>指标键，取值见 <c>AlertMetrics</c> 白名单。</summary>
@@ -76,6 +78,8 @@ public sealed class AlertRule
 public sealed class AlertEvent
 {
     public Guid Id { get; set; }
+
+    public Guid EnvironmentId { get; set; } = Cardo.Shared.WorkspaceDefaults.DefaultEnvironmentId;
 
     public Guid RuleId { get; set; }
 

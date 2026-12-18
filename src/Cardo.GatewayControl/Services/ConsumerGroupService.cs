@@ -20,6 +20,7 @@ public sealed class ConsumerGroupService(
     PluginSecretService pluginSecrets,
     PluginPolicyService pluginPolicies,
     Background.CredentialSyncService credentialSync,
+    IEnvironmentContext envContext,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -32,7 +33,7 @@ public sealed class ConsumerGroupService(
 
         var source = db.GatewayConsumerGroups
             .Include(x => x.Consumers)
-            .Where(x => x.DeploymentId == deploymentId);
+            .Where(x => x.DeploymentId == deploymentId && x.EnvironmentId == envContext.EnvironmentId);
 
         if (query.NormalizedSearch is { } search)
         {
@@ -82,7 +83,9 @@ public sealed class ConsumerGroupService(
         var plugins = ValidatePlugins(request.Plugins, schemas, policy);
 
         if (await db.GatewayConsumerGroups.AnyAsync(
-                x => x.DeploymentId == deploymentId && x.Name == name,
+                x => x.DeploymentId == deploymentId
+                     && x.EnvironmentId == envContext.EnvironmentId
+                     && x.Name == name,
                 cancellationToken))
         {
             throw BusinessErrorException.Conflict("duplicate_consumer_group", "该部署下已存在同名消费者组。");
@@ -92,6 +95,7 @@ public sealed class ConsumerGroupService(
         var group = new GatewayConsumerGroup
         {
             Id = Guid.CreateVersion7(),
+            EnvironmentId = envContext.EnvironmentId,
             DeploymentId = deploymentId,
             Name = name,
             Description = GatewayValidation.OptionalText(request.Description, 500, "消费者组描述"),
@@ -144,6 +148,7 @@ public sealed class ConsumerGroupService(
 
         if (await db.GatewayConsumerGroups.AnyAsync(
                 x => x.DeploymentId == group.DeploymentId
+                     && x.EnvironmentId == group.EnvironmentId
                      && x.Name == name
                      && x.Id != id,
                 cancellationToken))
@@ -230,7 +235,9 @@ public sealed class ConsumerGroupService(
     internal async Task<GatewayConsumerGroup> FindAsync(Guid id, CancellationToken cancellationToken)
         => await db.GatewayConsumerGroups
                .Include(x => x.Consumers)
-               .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+               .FirstOrDefaultAsync(
+                   x => x.Id == id && x.EnvironmentId == envContext.EnvironmentId,
+                   cancellationToken)
            ?? throw BusinessErrorException.NotFound("消费者组");
 
     private static JsonObject ValidatePlugins(

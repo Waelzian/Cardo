@@ -27,6 +27,7 @@ public sealed partial class RouteService(
     PluginPolicyService pluginPolicies,
     IResourceCatalog catalog,
     ICertificateQuery certificates,
+    IEnvironmentContext envContext,
     AuditEventWriter audit,
     IClock clock,
     ILogger<RouteService> logger)
@@ -47,7 +48,7 @@ public sealed partial class RouteService(
                 .ThenInclude(x => x.Consumer)
             .Include(x => x.ConsumerBindings)
                 .ThenInclude(x => x.ConsumerGroup)
-            .Where(x => x.DeploymentId == deploymentId);
+            .Where(x => x.DeploymentId == deploymentId && x.EnvironmentId == envContext.EnvironmentId);
 
         if (applicationId is { } appId)
         {
@@ -98,7 +99,9 @@ public sealed partial class RouteService(
         var deployment = await deployments.FindAsync(deploymentId, cancellationToken);
 
         var application = await db.GatewayApplications
-                              .FirstOrDefaultAsync(x => x.Id == request.ApplicationId, cancellationToken)
+                              .FirstOrDefaultAsync(
+                                  x => x.Id == request.ApplicationId && x.EnvironmentId == envContext.EnvironmentId,
+                                  cancellationToken)
                           ?? throw BusinessErrorException.NotFound("业务应用");
 
         if (application.DeploymentId != deploymentId)
@@ -128,6 +131,7 @@ public sealed partial class RouteService(
         var route = new GatewayRoute
         {
             Id = Guid.CreateVersion7(),
+            EnvironmentId = envContext.EnvironmentId,
             DeploymentId = deploymentId,
             CreatedAt = now,
             UpdatedAt = now,
@@ -173,7 +177,9 @@ public sealed partial class RouteService(
         var deployment = await deployments.FindAsync(route.DeploymentId, cancellationToken);
 
         var application = await db.GatewayApplications
-                              .FirstOrDefaultAsync(x => x.Id == request.Route.ApplicationId, cancellationToken)
+                              .FirstOrDefaultAsync(
+                                  x => x.Id == request.Route.ApplicationId && x.EnvironmentId == envContext.EnvironmentId,
+                                  cancellationToken)
                           ?? throw BusinessErrorException.NotFound("业务应用");
 
         if (application.DeploymentId != route.DeploymentId)
