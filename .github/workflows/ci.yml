@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dotnet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.402"
+
+      - name: Build solution
+        env:
+          DOTNET_CLI_USE_MSBUILD_SERVER: "0"
+        run: |
+          dotnet build Cardo.slnx \
+            --disable-build-servers -m:1 -nodeReuse:false -p:UseSharedCompilation=false
+
+      - name: Architecture and line-limit check
+        run: dotnet run --project tools/Cardo.ArchCheck -- .
+
+      - name: Check vulnerable NuGet packages
+        run: |
+          output="$(dotnet list Cardo.slnx package --vulnerable --include-transitive)"
+          echo "$output"
+          if echo "$output" | grep -qE '^\s*>'; then
+            echo "Found vulnerable NuGet packages." >&2
+            exit 1
+          fi
+
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.x"
+
+      - name: Build cardo-agent
+        working-directory: agent
+        run: go build ./...
+
+      - name: Vet and build observer
+        working-directory: observer
+        run: |
+          go vet ./...
+          go build ./...
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.12.0"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Typecheck and build web
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate compose files (read-only)
+        run: |
+          tmp_env="$(mktemp)"
+          trap 'rm -f "$tmp_env"' EXIT
+          cat > "$tmp_env" <<'EOF'
+          CARDO_DB_PASSWORD=ci-placeholder-db
+          CARDO_REDIS_PASSWORD=ci-placeholder-redis
+          OBSERVE_INGEST_TOKEN=ci-placeholder-ingest
+          OBSERVE_M2M_TOKEN=ci-placeholder-m2m
+          CARDO_ADMIN_KEY=ci-placeholder-admin
+          CARDO_VIEWER_KEY=ci-placeholder-viewer
+          CARDO_ADMIN_KEY_B=ci-placeholder-admin-b
+          CARDO_VIEWER_KEY_B=ci-placeholder-viewer-b
+          Idp__Issuer=https://idp.example.test
+          Idp__InternalApiToken=ci-placeholder-internal
+          Panel__PublicBaseUrl=https://panel.example.test
+          Panel__Oidc__ClientSecret=ci-placeholder-panel-oidc-secret-32chars
+          Gateway__Apisix__AdminKey=ci-placeholder-admin
+          EOF
+          docker compose --env-file "$tmp_env" \
+            -f deploy/compose/postgres.yaml \
+            -f deploy/compose/redis.yaml \
+            -f deploy/compose/mailpit.yaml \
+            -f deploy/compose/observer.yaml \
+            -f deploy/compose/platform.yaml \
+            -f deploy/compose/apisix.yaml \
+            -f deploy/compose/apisix-b.yaml config -q
+          docker compose --env-file "$tmp_env" \
+            -f deploy/compose/gateway-managed.yaml config -q
+          docker compose --env-file "$tmp_env" \
+            -f deploy/compose/observer.yaml \
+            -f deploy/compose/ebpf-flow.yaml config -q

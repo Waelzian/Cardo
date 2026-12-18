@@ -115,6 +115,28 @@ docker compose --env-file deploy/secrets/cardo.env \
 | `9280` / `9543` / `9281` / `9291` | 可管理实例的 HTTP / HTTPS / Admin / 指标 |
 | `9300-9399` | 可管理实例的四层端口段（容器端口即宿主端口） |
 
+Compose 宿主机绑定地址与端口均支持通过环境变量覆盖（默认值保持不变）：
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `CARDO_BIND_IP` / `CARDO_AGENT_BIND_IP` | `127.0.0.1` / `0.0.0.0` | Postgres、Redis、Mailpit、IdP、Host 控制面与 Agent 监听绑定地址 |
+| `POSTGRES_PORT` / `REDIS_PORT` | `5432` / `6379` | Postgres 与 Redis 宿主机端口 |
+| `MAILPIT_SMTP_PORT` / `MAILPIT_UI_PORT` | `1025` / `8025` | Mailpit SMTP 与 Web UI 端口 |
+| `CARDO_HOST_PORT` / `CARDO_AGENT_PORT` / `CARDO_IDP_PORT` | `5080` / `5443` / `5081` | `platform.yaml` 发布的 Host、Agent gRPC 与 IdP 端口 |
+| `GATEWAY_BIND_IP` / `APISIX_*_PORT` / `GATEWAY_MANAGED_*` | `127.0.0.1` / 原端口 | 网关演示实例与 `gateway-managed` 的宿主绑定与端口/端口段 |
+
+### 平台底座容器编排（platform.yaml）
+
+`Cardo.Host` 与 `Cardo.IdpHost` 属于平台底座（不进入应用商店），可通过 `deploy/compose/platform.yaml` 与基础依赖编排组合部署；非 Development 模式需准备 Data Protection 与 Agent TLS 证书（默认挂载 `deploy/secrets/certs` 至 `/run/cardo/certs`）：
+
+```bash
+docker compose --env-file deploy/secrets/cardo.env \
+  -f deploy/compose/postgres.yaml \
+  -f deploy/compose/redis.yaml \
+  -f deploy/compose/observer.yaml \
+  -f deploy/compose/platform.yaml up -d --build
+```
+
 ### 可管理网关实例（gateway-managed）
 
 演示实例的配置与插件目录只读；需要面板下发插件包或改写四层监听时，先确认主编排已启动（提供 `cardo` 网络以及 Redis/Observer），再启动可管理剖面：
@@ -226,6 +248,21 @@ dotnet run --project tools/Cardo.Cli -- admin breakglass enable
 
 `repair-panel-client` 读取 `ConnectionStrings__Idp`、`Panel__Oidc__ClientId`、`Panel__Oidc__ClientSecret`、`Panel__PublicBaseUrl`，并在可能时通知运行中的 IdP 失效客户端缓存。IdP 正常时，平台管理员也可以在面板“平台设置”页强再认证后轮换或禁用本地恢复口令。
 
+### 平台备份与恢复（`cardo backup`）
+
+通过标准 `pg_dump` / `pg_restore`（本机或 `--pg-container` 容器内）备份与恢复控制库 `cardo`、身份库 `cardo_idp` 及可选的 Data Protection 密钥环，并生成带 SHA-256 清单的 `manifest.json`：
+
+```bash
+# 创建备份（若数据库运行在 cardo-postgres 容器内，可加 --pg-container cardo-postgres）
+dotnet run --project tools/Cardo.Cli -- backup create --out backups/2026-12-18 --include-keys
+
+# 校验备份完整性与 SHA-256
+dotnet run --project tools/Cardo.Cli -- backup verify --dir backups/2026-12-18
+
+# 恢复数据库与密钥环（先强制校验清单，需显式传入 --confirm）
+dotnet run --project tools/Cardo.Cli -- backup restore --dir backups/2026-12-18 --confirm --restore-keys
+```
+
 Agent 的构建、入网与运行说明见 `agent/README.md`。网关代理与服务器代理统一使用 gRPC `AgentControl`（`Session` 控制流、`BulkSession` 数据流、`ReportTelemetry` 遥测、`RenewCertificate` 续期；服务器代理协商 `protocolVersion=4` 并发送应用层 `SessionHeartbeat`）。`/agent/v1` 仅保留一次性入网 `POST /agent/v1/enroll` 与 gRPC 命令执行期间的插件包下载 `GET /agent/v1/packages/{versionId}`。
 
 ### 健康检查、错误契约与能力化
@@ -300,7 +337,9 @@ cd observer && go run ./cmd/sample-gen -target http://127.0.0.1:4318 -vm http://
 ### 依赖与镜像
 
 - 依赖固定 `Microsoft.Bcl.Cryptography 10.0.16` 以修复已知漏洞；发布前执行依赖漏洞扫描。
-- IdP 作为平台底座由部署编排或本机进程管理，不属于应用商店内置应用；镜像可由仓库根目录构建：`docker build -f deploy/images/idp.Dockerfile .`（多阶段构建，包含门户前端；镜像已设置 `Idp__ListenAddress=0.0.0.0`，运行容器需提供 `ConnectionStrings__Idp`、`Idp__Issuer`、`Idp__InternalApiToken`、`DataProtection__CertificatePath/Password` 等非 Development 配置）。
+- `Cardo.Host` 与 `Cardo.IdpHost` 作为平台底座由部署编排或本机进程管理，不属于应用商店内置应用；镜像可由仓库根目录构建：
+  - 控制面：`docker build -f deploy/images/host.Dockerfile .`（多阶段构建，包含面板前端，默认暴露 `5080` 与 `5443`，需提供 `ConnectionStrings__Default`、`Panel__*`、`Idp__*`、`Platform__AgentCertificatePath`、`DataProtection__CertificatePath` 等非 Development 配置）。
+  - 身份服务：`docker build -f deploy/images/idp.Dockerfile .`（多阶段构建，包含门户前端；镜像已设置 `Idp__ListenAddress=0.0.0.0`，运行容器需提供 `ConnectionStrings__Idp`、`Idp__Issuer`、`Idp__InternalApiToken`、`DataProtection__CertificatePath/Password` 等非 Development 配置）。
 
 ## 开发约定
 

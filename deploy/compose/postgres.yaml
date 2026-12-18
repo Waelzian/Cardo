@@ -10,7 +10,7 @@ services:
       POSTGRES_PASSWORD: ${CARDO_DB_PASSWORD:?set CARDO_DB_PASSWORD}
       POSTGRES_DB: cardo
     ports:
-      - "127.0.0.1:5432:5432"
+      - "${CARDO_BIND_IP:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - cardo-pgdata:/var/lib/postgresql/data
       - ./postgres-init.sql:/docker-entrypoint-initdb.d/10-cardo-idp.sql:ro
@@ -27,6 +27,12 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+    networks:
+      - cardo
+
+networks:
+  cardo:
+    name: cardo
 
 volumes:
   cardo-pgdata:

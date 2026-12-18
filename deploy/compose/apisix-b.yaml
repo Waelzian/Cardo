@@ -35,11 +35,11 @@ services:
       etcd-b:
         condition: service_healthy
     ports:
-      - "127.0.0.1:9081:9081"
-      - "127.0.0.1:9181:9180"
-      - "127.0.0.1:9444:9444"
-      - "127.0.0.1:9101:9101"
-      - "127.0.0.1:9191:9091"
+      - "${GATEWAY_BIND_IP:-127.0.0.1}:${APISIX_B_HTTP_PORT:-9081}:9081"
+      - "${GATEWAY_BIND_IP:-127.0.0.1}:${APISIX_B_ADMIN_PORT:-9181}:9180"
+      - "${GATEWAY_BIND_IP:-127.0.0.1}:${APISIX_B_HTTPS_PORT:-9444}:9444"
+      - "${GATEWAY_BIND_IP:-127.0.0.1}:${APISIX_B_STREAM_PORT:-9101}:9101"
+      - "${GATEWAY_BIND_IP:-127.0.0.1}:${APISIX_B_METRICS_PORT:-9191}:9091"
     environment:
       CARDO_ADMIN_KEY: ${CARDO_ADMIN_KEY_B:?set CARDO_ADMIN_KEY_B}
       CARDO_VIEWER_KEY: ${CARDO_VIEWER_KEY_B:?set CARDO_VIEWER_KEY_B}

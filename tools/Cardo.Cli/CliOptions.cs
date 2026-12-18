@@ -66,6 +66,11 @@ public sealed record CliOptions(
           cardo bootstrap [--out <目录>] [--control-url <origin>] [--idp-url <origin>]
                           [--idp-internal-url <origin>] [--gateway-resolve-url <url>] [--force]
           cardo doctor [--file <env 文件>] [--online] [--production] [--allow-loopback-resolve]
+          cardo backup create --out <目录> [--include-keys] [--keys-path <目录>] [--connection <控制库连接串>]
+                              [--idp-connection <身份库连接串>] [--pg-dump <路径>] [--pg-container <容器名>] [--container-cli docker|podman] [--force]
+          cardo backup verify --dir <备份目录>
+          cardo backup restore --dir <备份目录> --confirm [--restore-keys] [--keys-path <目录>] [--connection <控制库连接串>]
+                               [--idp-connection <身份库连接串>] [--pg-restore <路径>] [--pg-container <容器名>] [--container-cli docker|podman]
           cardo admin reset-mfa --user <登录名> [--connection <连接串>]
           cardo admin create-user --user <登录名> --password <口令> [--display <显示名>] [--role <角色名,...>] [--connection <连接串>]
           cardo admin unlock --user <登录名> [--connection <连接串>]

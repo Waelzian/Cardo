@@ -25,6 +25,11 @@ try
         return await CliDoctor.RunAsync(options);
     }
 
+    if (options.Group == "backup")
+    {
+        return await CliBackup.RunAsync(options);
+    }
+
     var controlConnection = Environment.GetEnvironmentVariable("ConnectionStrings__Default")
                             ?? "Host=localhost;Port=5432;Database=cardo;Username=cardo";
     // admin / security 命令操作身份库；--connection 必须指向 IdP 数据库。

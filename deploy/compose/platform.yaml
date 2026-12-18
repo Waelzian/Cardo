@@ -1,0 +1,137 @@
+# 平台底座编排（Cardo.IdpHost 与 Cardo.Host）；不属于应用商店。
+# 需与 postgres.yaml、redis.yaml、observer.yaml 组合启动：
+#   docker compose --env-file deploy/secrets/cardo.env \
+#     -f deploy/compose/postgres.yaml -f deploy/compose/redis.yaml \
+#     -f deploy/compose/observer.yaml -f deploy/compose/platform.yaml up -d --build
+services:
+  cardo-idp:
+    build:
+      context: ../..
+      dockerfile: deploy/images/idp.Dockerfile
+    container_name: cardo-idp
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${CARDO_BIND_IP:-127.0.0.1}:${CARDO_IDP_PORT:-5081}:5081"
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ConnectionStrings__Idp: Host=postgres;Port=5432;Database=cardo_idp;Username=cardo;Password=${CARDO_DB_PASSWORD:?set CARDO_DB_PASSWORD}
+      Idp__ListenAddress: 0.0.0.0
+      Idp__ListenPort: 5081
+      Idp__Issuer: ${Idp__Issuer:?set Idp__Issuer}
+      Idp__InternalApiToken: ${Idp__InternalApiToken:?set Idp__InternalApiToken}
+      DataProtection__KeysPath: /var/lib/cardo/keys
+      DataProtection__CertificatePath: ${CARDO_DP_CERT_CONTAINER_PATH:-/run/cardo/certs/dataprotection.pfx}
+      DataProtection__CertificatePassword: ${DataProtection__CertificatePassword:-}
+      ReverseProxy__Mode: ${ReverseProxy__Mode:-none}
+    volumes:
+      - cardo-idp-keys:/var/lib/cardo/keys
+      - ${CARDO_CERTS_DIR:-../secrets/certs}:/run/cardo/certs:ro
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - "exec 3<>/dev/tcp/127.0.0.1/5081 && printf 'GET /health/live HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"
+      interval: 10s
+      timeout: 3s
+      retries: 20
+    cpus: 1.0
+    mem_limit: 512m
+    pids_limit: 256
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - cardo
+
+  cardo-host:
+    build:
+      context: ../..
+      dockerfile: deploy/images/host.Dockerfile
+    container_name: cardo-host
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      observe-gateway:
+        condition: service_healthy
+      cardo-idp:
+        condition: service_healthy
+    ports:
+      - "${CARDO_BIND_IP:-127.0.0.1}:${CARDO_HOST_PORT:-5080}:5080"
+      - "${CARDO_AGENT_BIND_IP:-0.0.0.0}:${CARDO_AGENT_PORT:-5443}:5443"
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=cardo;Username=cardo;Password=${CARDO_DB_PASSWORD:?set CARDO_DB_PASSWORD}
+      Platform__ListenAddress: 0.0.0.0
+      Platform__ListenPort: 5080
+      Platform__AgentListenAddress: 0.0.0.0
+      Platform__AgentListenPort: 5443
+      Platform__AgentCertificatePath: ${CARDO_AGENT_CERT_CONTAINER_PATH:-/run/cardo/certs/agent.pfx}
+      Platform__AgentCertificatePassword: ${Platform__AgentCertificatePassword:-}
+      Panel__PublicBaseUrl: ${Panel__PublicBaseUrl:?set Panel__PublicBaseUrl}
+      Panel__Oidc__ClientId: ${Panel__Oidc__ClientId:-cardo-control-plane}
+      Panel__Oidc__ClientSecret: ${Panel__Oidc__ClientSecret:?set Panel__Oidc__ClientSecret}
+      Idp__Issuer: ${Idp__Issuer:?set Idp__Issuer}
+      Idp__InternalUrl: ${Idp__InternalUrl:-http://cardo-idp:5081}
+      Idp__InternalApiToken: ${Idp__InternalApiToken:?set Idp__InternalApiToken}
+      Gateway__Apisix__AdminUrl: ${Gateway__Apisix__AdminUrl:-http://apisix:9180}
+      Gateway__Apisix__AdminKey: ${Gateway__Apisix__AdminKey:?set Gateway__Apisix__AdminKey}
+      Gateway__CardoAuth__Redis__Host: redis
+      Gateway__CardoAuth__Redis__Port: 6379
+      Gateway__CardoAuth__Redis__HealthHost: redis
+      Gateway__CardoAuth__Redis__Password: ${CARDO_REDIS_PASSWORD:?set CARDO_REDIS_PASSWORD}
+      Gateway__CardoAuth__ServiceToken: ${Gateway__CardoAuth__ServiceToken:-${Idp__InternalApiToken:?set Idp__InternalApiToken}}
+      Gateway__CardoAuth__ResolveUrl: ${Gateway__CardoAuth__ResolveUrl:-http://cardo-idp:5081/api/internal/tokens/resolve}
+      Gateway__LogPipeline__SinkUrl: http://observe-gateway:4318
+      Gateway__LogPipeline__Token: ${OBSERVE_INGEST_TOKEN:?set OBSERVE_INGEST_TOKEN}
+      Gateway__PluginAgents__PublicUrl: ${Gateway__PluginAgents__PublicUrl:-https://127.0.0.1:${CARDO_AGENT_PORT:-5443}}
+      Observability__LogStore__Url: http://observe-gateway:4318
+      Observability__LogStore__BearerToken: ${OBSERVE_M2M_TOKEN:?set OBSERVE_M2M_TOKEN}
+      Server__Agents__PublicUrl: ${Server__Agents__PublicUrl:-https://127.0.0.1:${CARDO_AGENT_PORT:-5443}}
+      Server__Telemetry__Observer__Url: http://observe-gateway:4318
+      Server__Telemetry__Observer__IngestToken: ${OBSERVE_INGEST_TOKEN:?set OBSERVE_INGEST_TOKEN}
+      Server__Telemetry__Observer__QueryToken: ${OBSERVE_M2M_TOKEN:?set OBSERVE_M2M_TOKEN}
+      DataProtection__KeysPath: /var/lib/cardo/keys
+      DataProtection__CertificatePath: ${CARDO_DP_CERT_CONTAINER_PATH:-/run/cardo/certs/dataprotection.pfx}
+      DataProtection__CertificatePassword: ${DataProtection__CertificatePassword:-}
+      ReverseProxy__Mode: ${ReverseProxy__Mode:-none}
+    volumes:
+      - cardo-host-keys:/var/lib/cardo/keys
+      - cardo-recordings:/app/recordings
+      - cardo-agent-releases:/app/agent-releases
+      - ${CARDO_CERTS_DIR:-../secrets/certs}:/run/cardo/certs:ro
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - "exec 3<>/dev/tcp/127.0.0.1/5080 && printf 'GET /health/live HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"
+      interval: 10s
+      timeout: 3s
+      retries: 20
+    cpus: 2.0
+    mem_limit: 1024m
+    pids_limit: 512
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - cardo
+
+networks:
+  cardo:
+    name: cardo
+
+volumes:
+  cardo-idp-keys:
+  cardo-host-keys:
+  cardo-recordings:
+  cardo-agent-releases:

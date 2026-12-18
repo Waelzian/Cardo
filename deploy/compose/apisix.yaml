@@ -37,11 +37,11 @@ services:
       etcd:
         condition: service_healthy
     ports:
-      - "127.0.0.1:9080:9080"
-      - "127.0.0.1:9180:9180"
-      - "127.0.0.1:9443:9443"
-      - "127.0.0.1:9100:9100"
-      - "127.0.0.1:9091:9091"
+      - "${GATEWAY_BIND_IP:-127.0.0.1}:${APISIX_HTTP_PORT:-9080}:9080"
+      - "${GATEWAY_BIND_IP:-127.0.0.1}:${APISIX_ADMIN_PORT:-9180}:9180"
+      - "${GATEWAY_BIND_IP:-127.0.0.1}:${APISIX_HTTPS_PORT:-9443}:9443"
+      - "${GATEWAY_BIND_IP:-127.0.0.1}:${APISIX_STREAM_PORT:-9100}:9100"
+      - "${GATEWAY_BIND_IP:-127.0.0.1}:${APISIX_METRICS_PORT:-9091}:9091"
     environment:
       # 密钥由 deploy/secrets/dev.env 提供；config.yaml 用 ${{VAR}} 读取。
       CARDO_ADMIN_KEY: ${CARDO_ADMIN_KEY:?set CARDO_ADMIN_KEY}
