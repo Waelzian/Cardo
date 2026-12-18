@@ -500,6 +500,9 @@ deploy/secrets/
 # ZCode 会话产物
 .zcode/
 
+# Mimosa 会话与基线产物
+.mimosa/
+
 # Impeccable 本地设计产物（不入库）
 /.impeccable/
 

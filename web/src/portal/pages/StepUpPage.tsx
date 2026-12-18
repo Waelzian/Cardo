@@ -1,22 +1,20 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { accountApi, ApiError, errorMessage } from "@/portal/api";
 import { FocusPortalShell } from "@/shared/components/focus/FocusTask";
+import { WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import type { StepUpMethod } from "@/shared/components/stepup/StepUpForms";
 import { Button } from "@/shared/components/ui/Button";
 import { ListSkeleton } from "@/shared/components/ui/Feedback";
 import { FormField, Input } from "@/shared/components/ui/FormControls";
-import { OtpSetup } from "@/shared/components/ui/OtpSetup";
-import { RecoveryCodesPanel } from "@/shared/components/ui/RecoveryCodes";
-import { WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import {
-  createPasskey,
   describePasskeyError,
   getPasskeyAssertion,
   isPasskeySupported,
 } from "@/shared/lib/webauthn";
+import { StepUpBindSection } from "./StepUpBindSection";
 import "./account/AccountWorkspace.css";
 
 /** 身份中心 /step-up：面板跨 origin 无法完成 Passkey 或绑定时，在此完成验证后回跳。 */
@@ -91,11 +89,6 @@ export function StepUpPage() {
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
 
-  const [totpEnrollment, setTotpEnrollment] = useState<{ secret: string; otpAuthUri: string } | null>(null);
-  const [totpCode, setTotpCode] = useState("");
-  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
-  const [passkeyBusy, setPasskeyBusy] = useState(false);
-
   function completeVerification() {
     setStatus(t("stepUpPortal.verified"));
     if (returnValidation.kind === "allowed") {
@@ -136,51 +129,16 @@ export function StepUpPage() {
     }
   }
 
-  const beginTotp = useMutation({
-    mutationFn: accountApi.beginTotp,
-    onSuccess: (result) => {
-      setTotpEnrollment({ secret: result.secret, otpAuthUri: result.otpAuthUri });
-      setTotpCode("");
-      setError(null);
-    },
-    onError: (err) => setError(errorMessage(err)),
-  });
-
-  const confirmTotp = useMutation({
-    mutationFn: () => accountApi.confirmTotp(totpCode.trim()),
-    onSuccess: (result) => {
-      setTotpEnrollment(null);
-      setTotpCode("");
-      setRecoveryCodes(result.recoveryCodes.length > 0 ? result.recoveryCodes : null);
-      setStatus(t("account.totpBoundSuccess"));
-      void methodsQuery.refetch();
-      void securityQuery.refetch();
-    },
-    onError: (err) => setError(errorMessage(err)),
-  });
-
-  async function addPasskey() {
-    setPasskeyBusy(true);
-    setError(null);
-    try {
-      const begin = await accountApi.beginPasskey(null);
-      const attestation = await createPasskey(begin.options);
-      const result = await accountApi.completePasskey(begin.ceremonyId, attestation, null);
-      setRecoveryCodes(result.recoveryCodes.length > 0 ? result.recoveryCodes : null);
-      setStatus(t("account.passkeyCreated"));
-      void methodsQuery.refetch();
-      void securityQuery.refetch();
-    } catch (err) {
-      setError(err instanceof ApiError ? errorMessage(err) : describePasskeyError(err));
-    } finally {
-      setPasskeyBusy(false);
-    }
-  }
-
-  const security = securityQuery.data;
-  const canBindPasskey = security?.passkeyEnabled === true
-    && security.passkeySatisfiesMfa
-    && isPasskeySupported();
+  const methodLabels: Record<StepUpMethod, string> = {
+    pwd: t("stepUp.password"),
+    otp: t("stepUp.totp"),
+    fido: t("stepUp.passkey"),
+    recovery: t("stepUp.recovery"),
+  };
+  const submitDisabled = availableMethods.length === 0
+    || (method === "pwd" && !password)
+    || (method === "otp" && code.trim().length < 6)
+    || (method === "recovery" && code.replace(/[\s-]/g, "").length < 10);
 
   return (
     <FocusPortalShell wide>
@@ -223,13 +181,7 @@ export function StepUpPage() {
                         setCode("");
                       }}
                     >
-                      {option === "pwd"
-                        ? t("stepUp.password")
-                        : option === "otp"
-                          ? t("stepUp.totp")
-                          : option === "fido"
-                            ? t("stepUp.passkey")
-                            : t("stepUp.recovery")}
+                      {methodLabels[option]}
                     </Button>
                   ))}
                 </div>
@@ -274,21 +226,7 @@ export function StepUpPage() {
               ) : null}
 
               <div className="account-actions">
-                <Button
-                  variant="primary"
-                  busy={busy}
-                  disabled={
-                    availableMethods.length === 0
-                    || (method === "pwd"
-                      ? !password
-                      : method === "otp"
-                        ? code.trim().length < 6
-                        : method === "recovery"
-                          ? code.replace(/[\s-]/g, "").length < 10
-                          : false)
-                  }
-                  onClick={() => void verify()}
-                >
+                <Button variant="primary" busy={busy} disabled={submitDisabled} onClick={() => void verify()}>
                   {busy ? t("stepUp.verifying") : t("stepUp.continue")}
                 </Button>
               </div>
@@ -296,64 +234,15 @@ export function StepUpPage() {
           )}
         </WorkspaceSection>
 
-        <WorkspaceSection title={t("stepUpPortal.bindTitle")}>
-          <div className="f-stack">
-            {recoveryCodes ? (
-              <RecoveryCodesPanel codes={recoveryCodes} hint={t("account.recoveryCodesOnce")} />
-            ) : null}
-
-            {security?.totpEnabled ? (
-              totpEnrollment ? (
-                <div className="f-stack">
-                  <OtpSetup secret={totpEnrollment.secret} otpAuthUri={totpEnrollment.otpAuthUri} />
-                  <FormField id="step-up-bind-totp" label={t("auth.code")}>
-                    <Input
-                      value={totpCode}
-                      onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      maxLength={6}
-                    />
-                  </FormField>
-                  <div className="account-actions">
-                    <Button
-                      busy={confirmTotp.isPending}
-                      disabled={totpCode.trim().length < 6}
-                      onClick={() => confirmTotp.mutate()}
-                    >
-                      {t("account.confirmTotp")}
-                    </Button>
-                    <Button
-                      variant="quiet"
-                      onClick={() => {
-                        setTotpEnrollment(null);
-                        setTotpCode("");
-                      }}
-                    >
-                      {t("common.cancel")}
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <div className="account-actions">
-                  <Button busy={beginTotp.isPending} onClick={() => beginTotp.mutate()}>
-                    {t("stepUpPortal.bindTotp")}
-                  </Button>
-                </div>
-              )
-            ) : null}
-
-            {canBindPasskey ? (
-              <div className="account-actions">
-                <Button busy={passkeyBusy} onClick={() => void addPasskey()}>
-                  {t("stepUpPortal.bindPasskey")}
-                </Button>
-              </div>
-            ) : security?.passkeyEnabled && !security.passkeySatisfiesMfa ? (
-              <p className="f-field__hint">{t("stepUpPortal.bindPasskeyDisabled")}</p>
-            ) : null}
-          </div>
-        </WorkspaceSection>
+        <StepUpBindSection
+          security={securityQuery.data}
+          onStatus={setStatus}
+          onError={setError}
+          onBound={() => {
+            void methodsQuery.refetch();
+            void securityQuery.refetch();
+          }}
+        />
       </div>
     </FocusPortalShell>
   );
