@@ -3,8 +3,8 @@ kind: Application
 metadata:
   slug: etcd
   name: etcd
-  version: 0.1.0
-  description: Cardo 网关配置存储：单节点 etcd 3.5，仅接入应用内部网络，供 APISIX 读写路由、上游与插件配置。
+  version: 0.2.0
+  description: Cardo 网关配置存储：单节点 etcd 3.5，仅接入应用内部网络，支持自动压缩与配额调优，供 APISIX 读写路由、上游与插件配置。
   system: true
   vendor: Cardo
 spec:
@@ -27,6 +27,8 @@ spec:
         - http://etcd:2380
         - --initial-cluster
         - etcd=http://etcd:2380
+        - --auto-compaction-retention=${param:autoCompactionRetention}
+        - --quota-backend-bytes=${param:quotaBackendBytes}
       volumes:
         - name: data
           containerPath: /etcd-data
@@ -40,6 +42,16 @@ spec:
         timeoutSeconds: 3
         retries: 6
         startPeriodSeconds: 5
+  parameters:
+    - key: autoCompactionRetention
+      label: 自动压缩保留周期
+      type: string
+      default: "1"
+    - key: quotaBackendBytes
+      label: 后端存储配额（字节）
+      type: string
+      default: "2147483648"
+      pattern: "^[1-9][0-9]{6,11}$"
   constraints:
     os: linux
     arch: [amd64, arm64]

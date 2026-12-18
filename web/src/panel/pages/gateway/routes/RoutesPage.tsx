@@ -20,6 +20,7 @@ import { hasPermission } from "@/shared/lib/permissions";
 import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
 import { RouteFormWorkspace } from "./RouteFormWorkspace";
 import { RouteLeaf } from "./RouteLeaf";
+import { RouteSimulatorDialog } from "./RouteSimulatorDialog";
 import { RoutesTable } from "./RoutesTable";
 import { RoutesToolbar } from "./RoutesToolbar";
 import "./RoutesWorkspace.css";
@@ -72,6 +73,7 @@ function RoutesWorkspace({
     initialRouteId ? { kind: "detail", id: initialRouteId } : { kind: "list" },
   );
   const [confirm, setConfirm] = useState<GatewayRoute | null>(null);
+  const [simulatorOpen, setSimulatorOpen] = useState(false);
   const pane = useRef<HTMLDivElement>(null);
   const returnTargetId = useRef<string | null>(null);
   const listScroll = useRef(0);
@@ -161,6 +163,9 @@ function RoutesWorkspace({
                   : "gateway.security.modeHybrid",
             )}`}
             actions={<>
+            <Button variant="secondary" onClick={() => setSimulatorOpen(true)} disabled={rows.length === 0}>
+              {t("gateway.routes.sim.open")}
+            </Button>
             <Link className="f-button f-button--quiet" to={changes}>
               {t("gateway.routes.reviewChanges")}<ArrowUpRight size={16} aria-hidden="true" />
             </Link>
@@ -218,6 +223,17 @@ function RoutesWorkspace({
       {confirm && (
         <ConfirmDialog title={t("common.delete")} message={t("gateway.routes.deleteConfirm")} busy={remove.isPending}
           onConfirm={() => remove.mutate(confirm.id)} onClose={() => setConfirm(null)} />
+      )}
+      {simulatorOpen && (
+        <RouteSimulatorDialog
+          routes={rows}
+          onOpenRoute={(id) => {
+            setSelectedId(id);
+            returnTargetId.current = `route-${id}`;
+            move({ kind: "detail", id });
+          }}
+          onClose={() => setSimulatorOpen(false)}
+        />
       )}
     </div>
   );

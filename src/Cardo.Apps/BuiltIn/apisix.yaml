@@ -3,7 +3,7 @@ kind: Application
 metadata:
   slug: apisix
   name: APISIX
-  version: 0.4.0
+  version: 0.5.0
   description: Cardo 第一方网关运行时：APISIX 3.21 与 cardo-auth 插件，配置存于独立 etcd 包，承担路由、鉴权与上游管理。
   system: true
   vendor: Cardo
@@ -32,9 +32,11 @@ spec:
         - name: admin
           containerPort: 9180
           defaultHostPort: 19180
+          defaultHostIp: 127.0.0.1
         - name: metrics
           containerPort: 9091
           defaultHostPort: 19091
+          defaultHostIp: 127.0.0.1
         - name: stream
           containerPort: 9100
           defaultHostPort: 19100
@@ -45,6 +47,7 @@ spec:
         - cardo-deps
       extraHosts:
         - "cardo-host:${param:hostGateway}"
+        - "host.docker.internal:host-gateway"
       volumes:
         # 网关代理写入第三方插件；应用重部署不清空该卷。
         - name: apisix-plugins
@@ -71,8 +74,8 @@ spec:
                   - 9100
 
             nginx_config:
-              worker_processes: 2
-              worker_rlimit_nofile: 2048
+              worker_processes: ${param:workerProcesses}
+              worker_rlimit_nofile: ${param:workerRlimitNofile}
 
             deployment:
               role: traditional
@@ -98,7 +101,7 @@ spec:
                     role: viewer
               etcd:
                 host:
-                  - "http://${param:etcdHost}:2379"
+                  - "${param:etcdScheme}://${param:etcdHost}:2379"
                 prefix: "${param:etcdPrefix}"
                 timeout: 30
 
@@ -252,10 +255,23 @@ spec:
       label: etcd 主机
       type: string
       default: gateway-etcd-etcd
+    - key: etcdScheme
+      label: etcd 协议
+      type: string
+      default: http
+      pattern: "^(http|https)$"
     - key: etcdPrefix
       label: etcd 前缀
       type: string
       default: /apisix
+    - key: workerProcesses
+      label: Nginx Worker 进程数
+      type: int
+      default: "2"
+    - key: workerRlimitNofile
+      label: Worker 最大文件描述符
+      type: int
+      default: "65535"
     - key: hostGateway
       label: 宿主机网关地址
       type: string

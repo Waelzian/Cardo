@@ -90,7 +90,17 @@ export function NetworkTrafficFlowsTable({ groupBy, onGroupByChange, items }: Pr
                   <td>
                     <span className="nt-badge">{item.protocol}</span>
                   </td>
-                  <td>{item.direction}</td>
+                  <td>
+                    <span
+                      className={`nt-badge ${item.direction === "inbound"
+                        ? "nt-badge--in"
+                        : item.direction === "outbound"
+                          ? "nt-badge--out"
+                          : ""}`}
+                    >
+                      {item.direction}
+                    </span>
+                  </td>
                   <td className="nt-mono">
                     {isService ? `${(item.rps ?? 0).toFixed(2)} req/s` : formatBps(item.bytesPerSec)}
                   </td>

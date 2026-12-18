@@ -155,7 +155,7 @@ export function NetworkTrafficPane() {
             {t("networkTraffic.kpi.totalWindow", { value: formatBytes(overview?.totalBytesIn ?? 0) })}
           </span>
         </div>
-        <div className="nt-kpi">
+        <div className="nt-kpi nt-kpi--ok">
           <span className="nt-kpi__label">{t("networkTraffic.kpi.bytesOut")}</span>
           <strong className="nt-kpi__val">{formatBps(overview?.bytesOutPerSec ?? 0)}</strong>
           <span className="nt-kpi__sub">
@@ -172,7 +172,13 @@ export function NetworkTrafficPane() {
             })}
           </span>
         </div>
-        <div className="nt-kpi">
+        <div
+          className={`nt-kpi ${(overview?.l7ErrorRate ?? 0) >= 0.05
+            ? "nt-kpi--err"
+            : (overview?.l7ErrorRate ?? 0) >= 0.01
+              ? "nt-kpi--warn"
+              : "nt-kpi--ok"}`}
+        >
           <span className="nt-kpi__label">{t("networkTraffic.kpi.l7Health")}</span>
           <strong className="nt-kpi__val">{(overview?.l7Rps ?? 0).toFixed(1)} req/s</strong>
           <span className="nt-kpi__sub">

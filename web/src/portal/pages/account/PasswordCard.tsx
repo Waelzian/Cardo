@@ -38,6 +38,7 @@ export function PasswordCard() {
   return (
     <WorkspaceSection title={t("account.passwordTitle")} description={t("account.passwordSubtitle")}>
       <form
+        noValidate
         className="f-form-grid"
         onSubmit={(event) => {
           event.preventDefault();

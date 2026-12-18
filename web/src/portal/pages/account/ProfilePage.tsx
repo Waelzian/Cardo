@@ -76,6 +76,7 @@ export function ProfilePage() {
   return (
     <WorkspaceSection title={t("account.profileTitle")} description={t("account.profileSubtitle")}>
       <form
+        noValidate
         className="f-form-grid"
         onSubmit={(event) => {
           event.preventDefault();

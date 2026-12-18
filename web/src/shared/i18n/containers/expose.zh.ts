@@ -40,4 +40,9 @@ export const exposeZh = {
   "expose.removed": "已撤回网关暴露。",
   "expose.relatedTitle": "关联的网关路由",
   "expose.containerHint": "在容器列表使用「暴露到网关」按端口发布。",
+  "expose.probe": "测试连通性",
+  "expose.probeOk": "可达 · {{ms}}ms（{{via}}）",
+  "expose.probeFailed": "不可达（{{via}}）：{{reason}}",
+  "expose.probeViaAgent": "经由网关代理",
+  "expose.probeViaControlPlane": "经由控制面",
 } as const;

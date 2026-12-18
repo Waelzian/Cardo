@@ -230,6 +230,7 @@ public static class AppPlanBuilder
         Name = assignment.PortName,
         ContainerPort = assignment.ContainerPort,
         HostPort = assignment.HostPort,
+        HostIp = assignment.HostIp,
         Protocol = assignment.Protocol,
     };
 

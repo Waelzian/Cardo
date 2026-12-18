@@ -239,7 +239,11 @@
   cursor: default;
 }
 
-.servers-capability-chip.is-ok { color: var(--c-ok, #027a48); border-color: currentColor; }
+.servers-capability-chip.is-ok {
+  color: var(--c-ok-ink);
+  background: var(--c-ok-bg);
+  border-color: var(--c-ok-border);
+}
 .servers-capability-chip.is-missing { color: var(--c-muted); border-style: dashed; }
 
 @media (max-width: 560px) {

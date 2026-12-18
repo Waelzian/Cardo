@@ -59,7 +59,7 @@ public sealed partial class AppDeploymentOperationsService
         await sandbox.ValidateAsync(deployment.NodeId, manifest, deployment.Id, cancellationToken);
         await planner.EnsureDependenciesAsync(manifest, deployment.NodeId, deployment.PackageId, cancellationToken);
 
-        var (previousConfig, previousSecrets, previousPorts) =
+        var (previousConfig, previousSecrets, previousPorts, previousResources) =
             await PreviousInputsAsync(target, cancellationToken);
 
         var prepared = planner.PrepareNew(
@@ -76,7 +76,9 @@ public sealed partial class AppDeploymentOperationsService
             previousSecrets,
             previousPorts,
             actor,
-            clock.UtcNow);
+            clock.UtcNow,
+            request.Resources,
+            previousResources);
 
         return (prepared.Revision, prepared.Ports);
     }
@@ -107,7 +109,7 @@ public sealed partial class AppDeploymentOperationsService
         EnsureManifestOnNode(manifest, node);
         await sandbox.ValidateAsync(deployment.NodeId, manifest, deployment.Id, cancellationToken);
         await planner.EnsureDependenciesAsync(manifest, deployment.NodeId, deployment.PackageId, cancellationToken);
-        var (previousConfig, previousSecrets, previousPorts) =
+        var (previousConfig, previousSecrets, previousPorts, previousResources) =
             await PreviousInputsAsync(target, cancellationToken);
 
         var prepared = planner.PrepareNew(
@@ -124,7 +126,9 @@ public sealed partial class AppDeploymentOperationsService
             previousSecrets,
             previousPorts,
             actor,
-            clock.UtcNow);
+            clock.UtcNow,
+            request.Resources,
+            previousResources);
 
         return (prepared.Revision, prepared.Ports);
     }
@@ -177,7 +181,8 @@ public sealed partial class AppDeploymentOperationsService
 
     private async Task<(IReadOnlyDictionary<string, string> Config,
             IReadOnlyDictionary<string, string> Secrets,
-            IReadOnlyList<AppPortAssignment> Ports)>
+            IReadOnlyList<AppPortAssignment> Ports,
+            IReadOnlyList<AppContainerResourceOverride> Resources)>
         PreviousInputsAsync(
             AppDeploymentRevision? target,
             CancellationToken cancellationToken)
@@ -187,6 +192,7 @@ public sealed partial class AppDeploymentOperationsService
             return (
                 new Dictionary<string, string>(),
                 new Dictionary<string, string>(),
+                [],
                 []);
         }
 
@@ -196,6 +202,7 @@ public sealed partial class AppDeploymentOperationsService
         return (
             AppDeploymentPlanner.DeserializeMap(target.ConfigJson),
             secrets,
-            AppDeploymentPlanner.PortsFromRevision(target));
+            AppDeploymentPlanner.PortsFromRevision(target),
+            AppDeploymentPlanner.ResourcesFromRevision(target));
     }
 }

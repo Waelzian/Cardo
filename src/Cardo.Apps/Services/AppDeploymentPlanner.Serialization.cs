@@ -23,14 +23,16 @@ public sealed partial class AppDeploymentPlanner
                 port.Name,
                 port.ContainerPort,
                 port.Protocol,
-                port.HostPort)))
+                port.HostPort,
+                port.HostIp)))
             .Concat(plan.Processes
                 .SelectMany(process => process.Ports.Select(port => new AppPortAssignment(
                     process.Alias,
                     port.Name,
                     port.ContainerPort,
                     port.Protocol,
-                    port.HostPort))))
+                    port.HostPort,
+                    port.HostIp))))
             .ToList();
     }
 

@@ -22,6 +22,8 @@ export const commonZh = {
   "common.none": "无",
   "common.optional": "可选",
   "common.required": "必填",
+  "common.showPassword": "显示密码",
+  "common.hidePassword": "隐藏密码",
   "common.actions": "操作",
   "common.details": "详情",
   "common.name": "名称",

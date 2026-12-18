@@ -55,6 +55,12 @@
   border: 1px solid var(--c-border);
   border-radius: var(--c-radius-panel);
   background: var(--c-surface);
+  box-shadow: var(--c-shadow-card), var(--c-edge-light);
+  transition: border-color var(--c-duration-fast) var(--c-ease);
+}
+
+.instance-row:hover {
+  border-color: var(--c-border-strong);
 }
 
 .instance-row__main {
@@ -74,14 +80,16 @@
 }
 
 .instance-row__health--healthy {
-  color: var(--c-ink);
-  border-color: var(--c-ink);
+  color: var(--c-ok-ink);
+  background: var(--c-ok-bg);
+  border-color: var(--c-ok-border);
 }
 
 .instance-row__health--unreachable,
 .instance-row__health--unauthorized {
-  color: #b42318;
-  border-color: currentColor;
+  color: var(--c-err-ink);
+  background: var(--c-err-bg);
+  border-color: var(--c-err-border);
 }
 
 .instance-row__meta {
@@ -165,5 +173,5 @@
   gap: var(--c-space-2);
 }
 
-.instance-capability-actions .is-ok { color: var(--c-ok, #027a48); }
-.instance-capability-actions .is-blocked { color: var(--c-danger-ink, #b42318); }
+.instance-capability-actions .is-ok { color: var(--c-ok-ink); }
+.instance-capability-actions .is-blocked { color: var(--c-err-ink); }

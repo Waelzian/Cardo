@@ -69,6 +69,7 @@ public static class GatewayControlModule
         services.AddScoped<PluginSigningKeyService>();
         services.AddScoped<GatewayAgentCertificateService>();
         services.AddSingleton<GatewayAgentSessionHub>();
+        services.AddSingleton<GatewayAgentRelay>();
         services.AddScoped<GatewayAgentService>();
         services.AddScoped<Grpc.GatewayAgentGrpcEndpoint>();
         services.AddScoped<PluginInstallationService>();

@@ -85,7 +85,9 @@ public sealed record AppPlacementNode(
 
 public sealed record AppPlacementResponse(IReadOnlyList<AppPlacementNode> Items);
 
-public sealed record AppPortRequest(string ContainerName, string PortName, int HostPort);
+public sealed record AppPortRequest(string ContainerName, string PortName, int HostPort, string? HostIp = null);
+
+public sealed record AppContainerResourceOverride(string ContainerName, double? Cpus, long? MemoryBytes);
 
 public sealed record CreateAppDeploymentRequest(
     string Name,
@@ -95,7 +97,8 @@ public sealed record CreateAppDeploymentRequest(
     IReadOnlyList<string>? Tags,
     IReadOnlyDictionary<string, string>? Config,
     IReadOnlyDictionary<string, string>? Secrets,
-    IReadOnlyList<AppPortRequest> Ports);
+    IReadOnlyList<AppPortRequest> Ports,
+    IReadOnlyList<AppContainerResourceOverride>? Resources = null);
 
 public sealed record AppDeploymentOperationRequest(
     string Action,
@@ -104,7 +107,8 @@ public sealed record AppDeploymentOperationRequest(
     IReadOnlyDictionary<string, string>? Config,
     IReadOnlyDictionary<string, string>? Secrets,
     IReadOnlyList<AppPortRequest>? Ports,
-    bool PurgeVolumes);
+    bool PurgeVolumes,
+    IReadOnlyList<AppContainerResourceOverride>? Resources = null);
 
 public sealed record AppDeploymentListResponse(IReadOnlyList<AppDeploymentSummary> Items, int Total);
 
@@ -134,7 +138,8 @@ public sealed record AppDeploymentPortSummary(
     string PortName,
     string Protocol,
     int HostPort,
-    int ContainerPort);
+    int ContainerPort,
+    string? HostIp = null);
 
 public sealed record AppDeploymentDetail(
     AppDeploymentSummary Summary,
@@ -143,7 +148,8 @@ public sealed record AppDeploymentDetail(
     IReadOnlyList<string> SecretKeys,
     IReadOnlyList<AppDeploymentRevisionSummary> Revisions,
     IReadOnlyList<AppDeploymentOperationSummary> Operations,
-    AppCheckResponse? LastCheck);
+    AppCheckResponse? LastCheck,
+    IReadOnlyList<AppContainerResourceOverride>? Resources = null);
 
 public sealed record AppDeploymentRevisionSummary(
     Guid Id,

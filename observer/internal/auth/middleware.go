@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// RequireBearer protects an HTTP handler with a static Bearer token.
-// When token is empty, requests are allowed for local development and a startup warning should be logged.
+// RequireBearer protects an HTTP handler with a static Bearer token (fail-closed by default).
+// An empty token only reaches this middleware when OBSERVE_ALLOW_INSECURE_DEV=true is explicitly set at startup.
 func RequireBearer(token, scope string, logger *slog.Logger) func(http.Handler) http.Handler {
 	if token == "" && logger != nil {
 		logger.Warn("bearer token is empty; endpoint running in open local dev mode", "scope", scope)

@@ -82,6 +82,9 @@ type Container struct {
 	Binds          []Bind            `json:"binds"`
 	Files          []File            `json:"files"`
 	Resources      *Resources        `json:"resources"`
+	PidsLimit      *int64            `json:"pidsLimit,omitempty"`
+	LogMaxSize     string            `json:"logMaxSize,omitempty"`
+	LogMaxFile     string            `json:"logMaxFile,omitempty"`
 	RestartPolicy  string            `json:"restartPolicy"`
 	NetworkMode    string            `json:"networkMode"`
 	Networks       []string          `json:"networks"`
@@ -117,6 +120,7 @@ type Port struct {
 	Name          string `json:"name"`
 	ContainerPort int    `json:"containerPort"`
 	HostPort      int    `json:"hostPort"`
+	HostIP        string `json:"hostIp,omitempty"`
 	Protocol      string `json:"protocol"`
 }
 

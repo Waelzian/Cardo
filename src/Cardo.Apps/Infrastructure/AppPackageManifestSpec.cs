@@ -87,6 +87,9 @@ public sealed class AppManifestPort
 
     /// <summary>部署时可覆盖的默认 host 端口；不填则部署时必须显式指定。</summary>
     public int? DefaultHostPort { get; set; }
+
+    /// <summary>默认宿主绑定地址（例如 127.0.0.1 或 0.0.0.0）；缺省由运行时按 0.0.0.0 绑定。</summary>
+    public string? DefaultHostIp { get; set; }
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

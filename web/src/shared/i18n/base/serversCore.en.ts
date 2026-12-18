@@ -105,4 +105,9 @@ export const serversCoreEn: Record<keyof typeof serversCoreZh, string> = {
   "servers.enroll.command": "Enrollment command",
   "servers.enroll.hint": "The command uses POSIX syntax; on Windows PowerShell use $env:CARDO_ENROLL_TOKEN='...' instead. Agent certificates last 30 days and renew automatically.",
   "servers.enroll.failed": "Failed to issue the enrollment command.",
+  "servers.network.discovered": "Discovered host interfaces",
+  "servers.network.fill": "Use detected: {{ip}}",
+  "servers.network.scope.lan": "LAN",
+  "servers.network.scope.tunnel": "Tunnel",
+  "servers.network.scope.public": "Public",
 };

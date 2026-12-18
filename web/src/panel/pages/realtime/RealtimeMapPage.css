@@ -106,6 +106,7 @@
   border: 1px solid var(--rtm-hud-border);
   border-radius: 14px;
   background: var(--rtm-hud-bg);
+  box-shadow: inset 0 1px 0 rgba(148, 210, 255, 0.14), 0 8px 24px rgba(2, 6, 14, 0.36);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   color: var(--rtm-hud-ink);
@@ -595,6 +596,7 @@
   border: 1px solid var(--rtm-hud-border);
   border-radius: 14px;
   background: var(--rtm-hud-bg);
+  box-shadow: inset 0 1px 0 rgba(148, 210, 255, 0.14), 0 8px 24px rgba(2, 6, 14, 0.36);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   overflow: hidden;
@@ -704,6 +706,20 @@
   gap: 6px;
   padding: var(--c-space-3) var(--c-space-4);
   border-block-end: 1px solid rgba(56, 189, 248, 0.1);
+  border-inline-start: 2px solid transparent;
+  transition: background-color var(--c-duration-fast) var(--c-ease),
+    border-color var(--c-duration-fast) var(--c-ease);
+}
+
+.rtm-feed__item:hover {
+  background: rgba(56, 189, 248, 0.06);
+  border-inline-start-color: var(--rtm-attack);
+}
+
+.rtm-feed__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .rtm-feed__item:last-child {
@@ -974,6 +990,17 @@
 }
 
 /* ---------- 响应式 ---------- */
+
+@media (max-width: 1440px) {
+  .rtm-hud--kpi {
+    inline-size: 276px;
+  }
+
+  .rtm-hud--telemetry,
+  .rtm-feed {
+    inline-size: 296px;
+  }
+}
 
 @media (max-width: 1200px) {
   .rtm-hud--kpi {

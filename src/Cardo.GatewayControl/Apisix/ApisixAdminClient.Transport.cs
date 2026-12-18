@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Cardo.GatewayControl.Services;
 using Microsoft.Extensions.Options;
 
 namespace Cardo.GatewayControl.Apisix;
@@ -46,6 +47,34 @@ public sealed partial class ApisixAdminClient
     {
         for (var attempt = 0; ; attempt++)
         {
+            if (GatewayAgentRelayUri.TryParse(connection.AdminUrl, out var agentId))
+            {
+                string? bodyText = null;
+                if (contentFactory is not null)
+                {
+                    using var content = contentFactory();
+                    bodyText = await content.ReadAsStringAsync(cancellationToken);
+                }
+
+                var effectiveKey = key ?? connection.AdminKey;
+                var relayResp = await relay.InvokeApisixAdminAsync(
+                    agentId,
+                    method,
+                    path,
+                    effectiveKey,
+                    bodyText,
+                    options.CurrentValue.Timeout,
+                    cancellationToken);
+
+                if (attempt < MaxRetries && (relayResp.StatusCode == 0 || IsTransient(relayResp.StatusCode)))
+                {
+                    await Task.Delay(RetryDelays[attempt], cancellationToken);
+                    continue;
+                }
+
+                return new RawResponse(relayResp.StatusCode, relayResp.Body, relayResp.TransportError);
+            }
+
             using var timeout = CreateTimeoutSource(cancellationToken);
 
             try

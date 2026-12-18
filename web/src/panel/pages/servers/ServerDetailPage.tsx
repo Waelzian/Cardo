@@ -18,6 +18,7 @@ import { NodeGrantsDialog } from "./NodeGrantsDialog";
 import { ServerCapabilitySummary } from "./ServerCapabilitySummary";
 import { ServerEnrollDialog } from "./ServerEnrollDialog";
 import { ServerFormDialog } from "./ServerFormDialog";
+import { ServerNetworkPanel } from "./ServerNetworkPanel";
 import { ServerAppsTab } from "./tabs/ServerAppsTab";
 import { ServerFilesTab } from "./tabs/ServerFilesTab";
 import { ServerInventoryTab } from "./tabs/ServerInventoryTab";
@@ -167,6 +168,7 @@ export function ServerDetailPage() {
       </dl>
 
       <ServerCapabilitySummary server={server} />
+      <ServerNetworkPanel server={server} />
 
       <FocusTabs items={tabs} value={tab} onChange={setTab} ariaLabel={t("servers.title")} />
 

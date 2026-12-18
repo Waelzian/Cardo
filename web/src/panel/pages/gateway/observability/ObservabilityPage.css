@@ -24,10 +24,13 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--c-space-3);
-  padding-block: var(--c-space-3);
-  border-block-end: 1px solid var(--c-border);
+  padding: var(--c-space-3) var(--c-space-2);
+  border-block-end: 1px solid var(--c-border-subtle);
+  border-radius: var(--c-radius-ctrl-xs);
+  transition: background-color var(--c-duration-fast) var(--c-ease);
 }
 .obs-alert:first-child { border-block-start: 1px solid var(--c-border); }
+.obs-alert:hover { background: var(--c-surface-hover); }
 .obs-alert-main { display: grid; gap: var(--c-space-1); min-inline-size: 0; }
 .obs-alert-main strong { font-weight: var(--c-weight-strong); overflow-wrap: anywhere; }
 .obs-alert-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--c-space-2); }

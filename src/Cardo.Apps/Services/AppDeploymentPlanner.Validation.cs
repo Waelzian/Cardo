@@ -137,15 +137,24 @@ public sealed partial class AppDeploymentPlanner
         {
             var key = (componentName, port.Name);
             int hostPort;
+            string hostIp;
             if (requests is not null || previous is null)
             {
                 if (requested.TryGetValue(key, out var request))
                 {
                     hostPort = request.HostPort;
+                    hostIp = ResolveHostIpValue(
+                        request.HostIp,
+                        previousMap.GetValueOrDefault(key)?.HostIp,
+                        port.DefaultHostIp);
                 }
                 else if (port.DefaultHostPort is { } fallback)
                 {
                     hostPort = fallback;
+                    hostIp = ResolveHostIpValue(
+                        null,
+                        previousMap.GetValueOrDefault(key)?.HostIp,
+                        port.DefaultHostIp);
                 }
                 else
                 {
@@ -156,6 +165,7 @@ public sealed partial class AppDeploymentPlanner
             else if (previousMap.TryGetValue(key, out var carried))
             {
                 hostPort = carried.HostPort;
+                hostIp = ResolveHostIpValue(null, carried.HostIp, port.DefaultHostIp);
             }
             else
             {
@@ -169,12 +179,19 @@ public sealed partial class AppDeploymentPlanner
                 continue;
             }
 
+            if (!System.Net.IPAddress.TryParse(hostIp, out _))
+            {
+                errors[$"ports.{componentName}.{port.Name}.hostIp"] = ["host 绑定地址必须是合法的 IPv4/IPv6 地址。"];
+                continue;
+            }
+
             assignments.Add(new AppPortAssignment(
                 componentName,
                 port.Name,
                 port.ContainerPort,
                 port.Protocol,
-                hostPort));
+                hostPort,
+                hostIp));
         }
 
         foreach (var request in requested.Keys)
@@ -228,5 +245,25 @@ public sealed partial class AppDeploymentPlanner
                 yield return (process.Name, port);
             }
         }
+    }
+
+    private static string ResolveHostIpValue(string? requested, string? previous, string? manifestDefault)
+    {
+        if (!string.IsNullOrWhiteSpace(requested))
+        {
+            return requested.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(previous))
+        {
+            return previous.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(manifestDefault))
+        {
+            return manifestDefault.Trim();
+        }
+
+        return "0.0.0.0";
     }
 }

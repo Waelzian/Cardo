@@ -3,25 +3,31 @@ kind: Application
 metadata:
   slug: postgresql
   name: PostgreSQL
-  version: 0.1.0
-  description: Cardo 运行栈使用的 PostgreSQL 17；单节点部署，数据保存在本地命名卷，供 IdP 与控制面共用。
+  version: 0.2.0
+  description: Cardo 运行栈使用的 PostgreSQL 17；单节点部署，支持库名、用户与连接调优参数，数据保存在本地命名卷。
   system: true
   vendor: Cardo
 spec:
   containers:
     - name: postgres
       image: docker.io/library/postgres:17
+      args:
+        - -c
+        - "max_connections=${param:maxConnections}"
+        - -c
+        - "shared_buffers=${param:sharedBuffers}"
       env:
         - name: POSTGRES_USER
-          value: cardo
+          fromParameter: dbUser
         - name: POSTGRES_PASSWORD
           fromParameter: password
         - name: POSTGRES_DB
-          value: cardo_idp
+          fromParameter: dbName
       ports:
         - name: postgres
           containerPort: 5432
           defaultHostPort: 15432
+          defaultHostIp: 127.0.0.1
       volumes:
         - name: data
           containerPath: /var/lib/postgresql/data
@@ -29,7 +35,7 @@ spec:
         cpus: 1.0
         memoryBytes: 536870912
       healthCheck:
-        command: ["pg_isready", "-U", "cardo"]
+        command: ["pg_isready", "-U", "${param:dbUser}", "-d", "${param:dbName}"]
         intervalSeconds: 10
         timeoutSeconds: 5
         retries: 6
@@ -39,6 +45,22 @@ spec:
       label: 数据库口令
       type: secret
       required: true
+    - key: dbUser
+      label: 数据库用户名
+      type: string
+      default: cardo
+    - key: dbName
+      label: 初始数据库名
+      type: string
+      default: cardo_idp
+    - key: maxConnections
+      label: 最大连接数
+      type: int
+      default: "200"
+    - key: sharedBuffers
+      label: 共享缓冲区大小
+      type: string
+      default: 128MB
   constraints:
     os: linux
     arch: [amd64, arm64]

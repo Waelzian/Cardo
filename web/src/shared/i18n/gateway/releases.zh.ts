@@ -109,4 +109,8 @@ export const gatewayReleasesZh = {
   "gateway.releases.detail.retry": "重试",
   "gateway.releases.detail.finalize": "重试收尾",
   "gateway.releases.actionDone": "操作已提交。",
+  "gateway.releases.changes.filterAll": "全部",
+  "gateway.releases.changes.filterAdded": "新增",
+  "gateway.releases.changes.filterModified": "修改",
+  "gateway.releases.changes.filterRemoved": "删除",
 } as const;

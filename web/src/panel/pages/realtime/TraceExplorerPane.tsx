@@ -5,11 +5,18 @@ import { errorMessage, observerLiveApi, type JaegerSpan, type JaegerTrace } from
 import { Button } from "@/shared/components/ui/Button";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 
-export function TraceExplorerPane() {
+export function TraceExplorerPane({ initialTraceId = "" }: { initialTraceId?: string }) {
   const { t } = useI18n();
   const [service, setService] = useState("");
   const [lookback, setLookback] = useState("1h");
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [traceFilter, setTraceFilter] = useState(initialTraceId);
+  const [expandedId, setExpandedId] = useState<string | null>(initialTraceId || null);
+
+  useEffect(() => {
+    if (!initialTraceId) return;
+    setTraceFilter(initialTraceId);
+    setExpandedId(initialTraceId);
+  }, [initialTraceId]);
 
   const servicesQuery = useQuery({
     queryKey: ["observer-trace-services"],
@@ -32,7 +39,11 @@ export function TraceExplorerPane() {
     refetchInterval: 15_000,
   });
 
-  const traces = tracesQuery.data?.data ?? [];
+  const rawTraces = tracesQuery.data?.data ?? [];
+  const filterNorm = traceFilter.trim().toLowerCase();
+  const traces = filterNorm
+    ? rawTraces.filter((item) => item.traceID.toLowerCase().includes(filterNorm))
+    : rawTraces;
 
   return (
     <div>
@@ -57,6 +68,13 @@ export function TraceExplorerPane() {
           </select>
         </label>
 
+        <input
+          className="live-obs-input"
+          value={traceFilter}
+          onChange={(e) => setTraceFilter(e.target.value)}
+          placeholder={t("liveObserve.traces.filterPlaceholder")}
+        />
+
         <Button size="small" onClick={() => { void tracesQuery.refetch(); }}>
           <RefreshCw size={14} aria-hidden="true" />
           {t("liveObserve.traces.refresh")}
@@ -64,7 +82,7 @@ export function TraceExplorerPane() {
       </div>
 
       {servicesQuery.isError || tracesQuery.isError ? (
-        <p className="servers-note" role="alert">
+        <p className="live-obs-error" role="alert">
           {t("common.loadFailed")} · {errorMessage(
             (servicesQuery.error ?? tracesQuery.error) as Error,
           )}
@@ -91,19 +109,19 @@ export function TraceExplorerPane() {
                   className="trace-card-head"
                   onClick={() => setExpandedId(open ? null : trace.traceID)}
                 >
-                  <span>
-                    {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}{" "}
-                    <strong>{summary.rootName}</strong>{" "}
+                  <span className="trace-card-head__main">
+                    {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                    <strong>{summary.rootName}</strong>
                     <span className="live-log-time">({trace.traceID.slice(0, 12)})</span>
                   </span>
-                  <span style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                  <span className="trace-card-head__meta">
                     {summary.hasError ? <span className="live-log-badge live-log-badge--err">{t("liveObserve.traces.errorTag")}</span> : null}
                     <span className="live-log-badge">{t("liveObserve.traces.spans", { count: trace.spans.length })}</span>
                     <span className="live-log-time">{summary.durationMs} ms</span>
                   </span>
                 </button>
 
-                {open ? <Waterfall spans={trace.spans} processes={trace.processes} /> : null}
+                {open ? <Waterfall spans={trace.spans} processes={trace.processes} durationMs={summary.durationMs} /> : null}
               </div>
             );
           })
@@ -113,22 +131,45 @@ export function TraceExplorerPane() {
   );
 }
 
-function Waterfall({ spans, processes }: { spans: JaegerSpan[]; processes?: Record<string, { serviceName: string }> }) {
+function Waterfall({
+  spans,
+  processes,
+  durationMs,
+}: {
+  spans: JaegerSpan[];
+  processes?: Record<string, { serviceName: string }>;
+  durationMs: string;
+}) {
   const ordered = [...spans].sort((a, b) => a.startTime - b.startTime);
   const minStart = ordered[0]?.startTime ?? 0;
   const maxEnd = ordered.reduce((acc, s) => Math.max(acc, s.startTime + s.duration), minStart + 1);
   const totalUs = Math.max(1, maxEnd - minStart);
+  const totalMsNum = Number(durationMs) || 0;
 
   return (
     <div className="trace-waterfall">
+      <div className="trace-ruler" aria-hidden="true">
+        <span>Span</span>
+        <div className="trace-ruler__ticks">
+          <span>0ms</span>
+          <span>{(totalMsNum * 0.25).toFixed(1)}ms</span>
+          <span>{(totalMsNum * 0.5).toFixed(1)}ms</span>
+          <span>{(totalMsNum * 0.75).toFixed(1)}ms</span>
+          <span>{durationMs}ms</span>
+        </div>
+        <span style={{ textAlign: "end" }}>Duration</span>
+      </div>
       {ordered.map((span) => {
+        const offsetMs = ((span.startTime - minStart) / 1000).toFixed(2);
+        const spanMs = (span.duration / 1000).toFixed(2);
         const leftPct = ((span.startTime - minStart) / totalUs) * 100;
-        const widthPct = Math.max(0.5, (span.duration / totalUs) * 100);
+        const widthPct = Math.max(0.6, (span.duration / totalUs) * 100);
         const svc = (span.processID && processes?.[span.processID]?.serviceName) || "";
         const err = hasSpanError(span);
+        const tip = `${svc ? `[${svc}] ` : ""}${span.operationName} · +${offsetMs} ms · ${spanMs} ms${err ? " · ERROR" : ""}`;
         return (
-          <div className="trace-span-row" key={span.spanID}>
-            <span title={`${svc} ${span.operationName}`}>
+          <div className="trace-span-row" key={span.spanID} title={tip}>
+            <span className="trace-span-name">
               {svc ? `[${svc}] ` : ""}{span.operationName}
             </span>
             <div className="trace-span-track">
@@ -137,7 +178,7 @@ function Waterfall({ spans, processes }: { spans: JaegerSpan[]; processes?: Reco
                 style={{ left: `${leftPct}%`, width: `${Math.min(100 - leftPct, widthPct)}%` }}
               />
             </div>
-            <span className="live-log-time">{(span.duration / 1000).toFixed(1)} ms</span>
+            <span className="trace-span-dur">{(span.duration / 1000).toFixed(1)} ms</span>
           </div>
         );
       })}

@@ -271,3 +271,85 @@
     color: var(--c-accent);
   }
 }
+
+.routes-pipeline {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--c-space-4);
+}
+
+.routes-pipeline-stage {
+  position: relative;
+  display: grid;
+  gap: var(--c-space-2);
+  align-content: start;
+  padding: var(--c-space-3) var(--c-space-4);
+  border: 1px solid var(--c-border);
+  border-block-start: 2px solid var(--c-accent);
+  border-radius: var(--c-radius-panel);
+  background: var(--c-surface);
+  box-shadow: var(--c-shadow-card), var(--c-edge-light);
+  transition: border-color var(--c-duration-fast) var(--c-ease),
+    box-shadow var(--c-duration) var(--c-ease);
+}
+
+.routes-pipeline-stage:hover {
+  border-color: var(--c-border-strong);
+  border-block-start-color: var(--c-accent);
+  box-shadow: var(--c-shadow-raise), var(--c-edge-light);
+}
+
+.routes-pipeline-stage:not(:last-child)::after {
+  content: "›";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: calc(-1 * var(--c-space-3) - 2px);
+  transform: translateY(-50%);
+  color: var(--c-muted);
+  font-size: var(--c-text-md);
+  font-weight: var(--c-weight-strong);
+  pointer-events: none;
+}
+
+.routes-pipeline-stage__head {
+  display: flex;
+  align-items: center;
+  gap: var(--c-space-2);
+}
+
+.routes-pipeline-stage__step {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 20px;
+  block-size: 20px;
+  padding-inline: 4px;
+  border-radius: var(--c-radius-ctrl-sm);
+  background: var(--c-accent-subtle);
+  color: var(--c-accent);
+  font-family: var(--c-font-mono);
+  font-size: var(--c-text-2xs);
+  font-weight: var(--c-weight-strong);
+}
+
+.routes-pipeline-stage h3 {
+  margin: 0;
+  font-size: var(--c-text-xs);
+  font-weight: var(--c-weight-strong);
+  color: var(--c-muted);
+  letter-spacing: 0.02em;
+}
+
+.routes-pipeline-stage p {
+  margin: 0;
+  font-size: var(--c-text-sm);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 960px) {
+  .routes-pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .routes-pipeline-stage:not(:last-child)::after { display: none; }
+}
+
+@media (max-width: 600px) {
+  .routes-pipeline { grid-template-columns: minmax(0, 1fr); }
+}

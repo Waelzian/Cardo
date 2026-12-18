@@ -83,7 +83,9 @@ public sealed partial class AppDeploymentService
             previousSecrets: null,
             previousPorts: null,
             actor,
-            clock.UtcNow);
+            clock.UtcNow,
+            resourceRequests: request.Resources,
+            previousResources: null);
 
         await planner.EnsureDependenciesAsync(manifest, node.Id, package.Id, cancellationToken);
         await planner.EnsurePortsAvailableAsync(node.Id, prepared.Ports, null, cancellationToken);

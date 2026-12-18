@@ -3,6 +3,7 @@ export interface AppManifestPort {
   containerPort: number;
   protocol: string;
   defaultHostPort: number | null;
+  defaultHostIp?: string | null;
 }
 
 export interface AppManifestParameter {

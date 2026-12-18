@@ -135,6 +135,14 @@ public sealed partial class AppDeploymentService(
             .OrderBy(x => x.HostPort)
             .ToListAsync(cancellationToken);
 
+        var hostIps = target is null
+            ? null
+            : AppDeploymentPlanner.PortsFromRevision(target)
+                .ToDictionary(x => (x.ContainerName, x.PortName), x => x.HostIp);
+        var resources = target is null
+            ? null
+            : AppDeploymentPlanner.ResourcesFromRevision(target);
+
         var summary = AppDeploymentMapper.ToSummary(
             deployment,
             package,
@@ -142,7 +150,8 @@ public sealed partial class AppDeploymentService(
             target is null ? null : versions.GetValueOrDefault(target.PackageVersionId),
             target?.Number,
             revisions.FirstOrDefault(x => x.Id == deployment.AppliedRevisionId)?.Number,
-            ports);
+            ports,
+            hostIps);
 
         var config = target is null
             ? new Dictionary<string, string>()
@@ -173,7 +182,8 @@ public sealed partial class AppDeploymentService(
                     x,
                     steps.Where(s => s.OperationId == x.Id).ToList()))
                 .ToList(),
-            AppDeploymentMapper.ParseCheck(deployment.LastCheckJson));
+            AppDeploymentMapper.ParseCheck(deployment.LastCheckJson),
+            resources);
     }
 
     private async Task<AppDeploymentSummary> BuildSummaryAsync(

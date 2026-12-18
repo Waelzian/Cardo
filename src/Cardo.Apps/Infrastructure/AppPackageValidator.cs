@@ -214,6 +214,9 @@ public sealed partial class AppPackageValidator(IOptions<AppStoreOptions> option
             {
                 port.Name = port.Name.Trim();
                 port.Protocol = NormalizeProtocol(port.Protocol)!;
+                port.DefaultHostIp = string.IsNullOrWhiteSpace(port.DefaultHostIp)
+                    ? null
+                    : port.DefaultHostIp.Trim();
             }
 
             foreach (var volume in container.Volumes)

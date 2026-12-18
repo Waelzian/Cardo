@@ -83,6 +83,18 @@ export function Modal({
         return;
       }
 
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+        const dialog = dialogRef.current;
+        const submitBtn = dialog?.querySelector<HTMLButtonElement>(
+          '.f-modal-foot .f-button--primary:not(:disabled):not([aria-disabled="true"]):not([aria-busy="true"])',
+        );
+        if (submitBtn) {
+          event.preventDefault();
+          submitBtn.click();
+        }
+        return;
+      }
+
       if (event.key !== "Tab") {
         return;
       }

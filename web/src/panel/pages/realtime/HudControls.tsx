@@ -1,4 +1,4 @@
-import { Globe2, Map as MapIcon, Maximize2, Minimize2, PanelsTopLeft, Radar } from "lucide-react";
+import { Activity, Globe2, Map as MapIcon, Maximize2, Minimize2, PanelsTopLeft, Radar } from "lucide-react";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import type { RealtimeConnection } from "./useRealtimeMapStream";
 
@@ -23,6 +23,7 @@ type Props = {
   onToggleHud: () => void;
   immersive: boolean;
   onToggleImmersive: () => void;
+  onOpenObserve: () => void;
   connection: RealtimeConnection;
 };
 
@@ -36,6 +37,7 @@ export function HudControls({
   onToggleHud,
   immersive,
   onToggleImmersive,
+  onOpenObserve,
   connection,
 }: Props) {
   const { t } = useI18n();
@@ -84,6 +86,15 @@ export function HudControls({
       >
         <PanelsTopLeft size={14} aria-hidden="true" />
         {showHud ? t("realtime.hud.hideHud") : t("realtime.hud.showHud")}
+      </button>
+
+      <button
+        type="button"
+        className="rtm-hud__btn"
+        onClick={onOpenObserve}
+      >
+        <Activity size={14} aria-hidden="true" />
+        {t("realtime.hud.openObserve")}
       </button>
 
       <button

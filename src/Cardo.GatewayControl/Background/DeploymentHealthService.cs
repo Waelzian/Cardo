@@ -3,6 +3,7 @@ using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Apisix;
 using Cardo.GatewayControl.Infrastructure;
+using Cardo.GatewayControl.Services;
 using Cardo.GatewayControl.Stores;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +19,8 @@ namespace Cardo.GatewayControl.Background;
 /// </summary>
 public sealed partial class DeploymentHealthService(
     IServiceScopeFactory scopeFactory,
+    GatewayAgentSessionHub sessionHub,
+    GatewayAgentRelay relay,
     IClock clock,
     ILogger<DeploymentHealthService> logger) : BackgroundService
 {
@@ -64,6 +67,8 @@ public sealed partial class DeploymentHealthService(
                 .AsNoTracking()
                 .Include(x => x.Instances.Where(i => i.DeletedAt == null))
                 .ThenInclude(i => i.Endpoints.Where(e => e.DeletedAt == null))
+                .Include(x => x.Instances.Where(i => i.DeletedAt == null))
+                .ThenInclude(i => i.Agent)
                 .Where(x => x.DeletedAt == null)
                 .ToListAsync(cancellationToken);
         }
@@ -119,10 +124,15 @@ public sealed partial class DeploymentHealthService(
                             continue;
                         }
 
+                        var onlineAgentId = instance.Agent is { RevokedAt: null } agent
+                                            && sessionHub.IsOnline(agent.Id)
+                            ? agent.Id
+                            : (Guid?)null;
+
                         var admin = instance.Endpoints.FirstOrDefault(x =>
                             x.Role == GatewayEndpointRoles.Admin && x.Enabled);
 
-                        if (admin is null)
+                        if (admin is null && onlineAgentId is null)
                         {
                             results.Add(new InstanceProbeResult(
                                 instance.Id,
@@ -133,11 +143,13 @@ public sealed partial class DeploymentHealthService(
                             continue;
                         }
 
-                        var url = GatewayEndpointUrl.Build(
-                            admin.Scheme,
-                            admin.Host,
-                            admin.Port,
-                            admin.Path);
+                        var url = onlineAgentId is { } relayId
+                            ? GatewayAgentRelayUri.Build(relayId)
+                            : GatewayEndpointUrl.Build(
+                                admin!.Scheme,
+                                admin.Host,
+                                admin.Port,
+                                admin.Path);
 
                         var connection = new ApisixConnection(url, keys.AdminKey, keys.ViewerKey);
                         var probe = await apisix.ProbeAsync(connection, DataPlaneKey.Viewer, timeout.Token);
@@ -150,7 +162,7 @@ public sealed partial class DeploymentHealthService(
 
                         if (status == DeploymentHealthStatuses.Healthy)
                         {
-                            var dataPlaneError = await ProbeDataPlaneAsync(instance, timeout.Token);
+                            var dataPlaneError = await ProbeDataPlaneAsync(instance, onlineAgentId, timeout.Token);
                             if (dataPlaneError is not null)
                             {
                                 status = DeploymentHealthStatuses.Degraded;

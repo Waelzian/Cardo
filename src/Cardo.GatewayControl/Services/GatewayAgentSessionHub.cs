@@ -21,6 +21,14 @@ public sealed class GatewayAgentSessionHub
         }
     }
 
+    public bool TryGetConnection(Guid agentId, out GatewaySessionConnection? connection)
+    {
+        lock (_gate)
+        {
+            return _connections.TryGetValue(agentId, out connection);
+        }
+    }
+
     public GatewaySessionConnection Register(Guid agentId, string sessionId)
     {
         var connection = new GatewaySessionConnection(agentId, sessionId);
@@ -35,6 +43,7 @@ public sealed class GatewayAgentSessionHub
         if (previous is not null)
         {
             previous.MarkTerminating("replaced");
+            previous.FailAllEphemeral("agent_replaced");
             previous.TryEnqueue(new ServerMessage
             {
                 SessionTerminate = new SessionTerminate { Reason = "replaced" },
@@ -56,6 +65,8 @@ public sealed class GatewayAgentSessionHub
                 _connections.Remove(connection.AgentId);
             }
         }
+
+        connection.FailAllEphemeral("agent_disconnected");
     }
 
     public bool TryEnqueue(Guid agentId, ServerMessage message)
@@ -176,6 +187,8 @@ public sealed class GatewaySessionConnection
         });
 
     private readonly ConcurrentDictionary<Guid, string> _inFlight = new();
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<GatewayCommandResult>> _ephemeral =
+        new(StringComparer.Ordinal);
     private readonly Channel<bool> _commandSignal = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
     {
         SingleReader = true,
@@ -254,4 +267,26 @@ public sealed class GatewaySessionConnection
         => _inFlight.TryRemove(commandId, out _);
 
     public IReadOnlyList<Guid> InFlightIds() => _inFlight.Keys.ToList();
+
+    public bool TryRegisterEphemeral(string commandId, TaskCompletionSource<GatewayCommandResult> tcs)
+        => !_terminated && _ephemeral.TryAdd(commandId, tcs);
+
+    public bool TryCompleteEphemeral(GatewayCommandResult result)
+        => !string.IsNullOrEmpty(result.CommandId)
+           && _ephemeral.TryRemove(result.CommandId, out var tcs)
+           && tcs.TrySetResult(result);
+
+    public void RemoveEphemeral(string commandId)
+        => _ephemeral.TryRemove(commandId, out _);
+
+    public void FailAllEphemeral(string reason)
+    {
+        foreach (var entry in _ephemeral.ToArray())
+        {
+            if (_ephemeral.TryRemove(entry.Key, out var tcs))
+            {
+                tcs.TrySetException(new InvalidOperationException(reason));
+            }
+        }
+    }
 }

@@ -88,6 +88,12 @@ public sealed partial class AppPackageValidator
                     Add(errors, $"{prefix}.ports[{port.Name}]", "默认 host 端口必须在 1-65535。");
                 }
 
+                if (!string.IsNullOrWhiteSpace(port.DefaultHostIp)
+                    && !System.Net.IPAddress.TryParse(port.DefaultHostIp.Trim(), out _))
+                {
+                    Add(errors, $"{prefix}.ports[{port.Name}]", "默认 host 绑定地址必须是合法的 IPv4/IPv6 地址。");
+                }
+
                 if (!portKeys.Add($"{protocol}/{port.ContainerPort}"))
                 {
                     Add(errors, $"{prefix}.ports[{port.Name}]", "同一容器内协议+端口重复。");

@@ -20,6 +20,8 @@ import {
   splitCommas,
 } from "./serverFormat";
 import { initialServerFormState, type ServerFormState as FormState } from "./serverFormModel";
+import { extractNetworkFacts } from "./serverCapabilities";
+import { SuggestedIpChip } from "./ServerNetworkPanel";
 
 export function ServerFormDialog({ server, onClose, onSaved }: {
   server: Server | null;
@@ -52,6 +54,7 @@ export function ServerFormDialog({ server, onClose, onSaved }: {
   }, [defaults.data, server]);
 
   const patch = (value: Partial<FormState>) => setState((current) => ({ ...current, ...value }));
+  const networkFacts = extractNetworkFacts(server);
 
   const mutation = useMutation({
     mutationFn: () => {
@@ -125,7 +128,7 @@ export function ServerFormDialog({ server, onClose, onSaved }: {
         <FormField
           id="server-private-ip"
           label={t("servers.form.privateIp")}
-          hint={t("servers.form.privateIpHint")}
+          hint={<>{t("servers.form.privateIpHint")} <SuggestedIpChip ip={networkFacts?.suggestedPrivateIp} current={state.privateIp} onApply={(ip) => patch({ privateIp: ip })} /></>}
           className="f-span-2"
         >
           <Input value={state.privateIp} placeholder="10.0.0.12"
@@ -135,7 +138,7 @@ export function ServerFormDialog({ server, onClose, onSaved }: {
         <FormField
           id="server-tunnel-ip"
           label={t("servers.form.tunnelIp")}
-          hint={t("servers.form.tunnelIpHint")}
+          hint={<>{t("servers.form.tunnelIpHint")} <SuggestedIpChip ip={networkFacts?.suggestedTunnelIp} current={state.tunnelIp} onApply={(ip) => patch({ tunnelIp: ip })} /></>}
           className="f-span-2"
         >
           <Input value={state.tunnelIp} placeholder="100.64.0.12"
@@ -145,7 +148,7 @@ export function ServerFormDialog({ server, onClose, onSaved }: {
         <FormField
           id="server-public-ip"
           label={t("servers.form.publicIp")}
-          hint={t("servers.form.publicIpHint")}
+          hint={<>{t("servers.form.publicIpHint")} <SuggestedIpChip ip={networkFacts?.suggestedPublicIp} current={state.publicIp} onApply={(ip) => patch({ publicIp: ip })} /></>}
           className="f-span-2"
         >
           <Input value={state.publicIp} placeholder="203.0.113.12"

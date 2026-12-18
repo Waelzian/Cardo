@@ -42,4 +42,9 @@ export const exposeEn: Record<keyof typeof exposeZh, string> = {
   "expose.removed": "Gateway exposure withdrawn.",
   "expose.relatedTitle": "Related gateway routes",
   "expose.containerHint": "Use \"Expose to gateway\" on a container row to publish by port.",
+  "expose.probe": "Test connectivity",
+  "expose.probeOk": "Reachable · {{ms}}ms ({{via}})",
+  "expose.probeFailed": "Unreachable ({{via}}): {{reason}}",
+  "expose.probeViaAgent": "via gateway agent",
+  "expose.probeViaControlPlane": "via control plane",
 };

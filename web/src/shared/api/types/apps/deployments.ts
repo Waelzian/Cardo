@@ -2,6 +2,13 @@ export interface AppPortRequest {
   containerName: string;
   portName: string;
   hostPort: number;
+  hostIp?: string | null;
+}
+
+export interface AppContainerResourceOverride {
+  containerName: string;
+  cpus?: number | null;
+  memoryBytes?: number | null;
 }
 
 export interface CreateAppDeploymentPayload {
@@ -13,6 +20,7 @@ export interface CreateAppDeploymentPayload {
   config?: Record<string, string> | null;
   secrets?: Record<string, string> | null;
   ports: AppPortRequest[];
+  resources?: AppContainerResourceOverride[] | null;
 }
 
 export interface AppOperationPayload {
@@ -23,6 +31,7 @@ export interface AppOperationPayload {
   secrets?: Record<string, string> | null;
   ports?: AppPortRequest[] | null;
   purgeVolumes?: boolean;
+  resources?: AppContainerResourceOverride[] | null;
 }
 
 export interface AppDeploymentPortSummary {
@@ -31,6 +40,7 @@ export interface AppDeploymentPortSummary {
   protocol: string;
   hostPort: number;
   containerPort: number;
+  hostIp?: string | null;
 }
 
 export interface AppDeploymentSummary {
@@ -122,6 +132,7 @@ export interface AppDeploymentDetail {
   revisions: AppDeploymentRevisionSummary[];
   operations: AppDeploymentOperationSummary[];
   lastCheck: AppCheckResponse | null;
+  resources?: AppContainerResourceOverride[] | null;
 }
 
 export interface AppSigningKeyResponse {

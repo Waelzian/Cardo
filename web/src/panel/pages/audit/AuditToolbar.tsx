@@ -35,6 +35,7 @@ export function AuditToolbar({
 
   return (
     <form
+      noValidate
       className="workspace-toolbar audit-toolbar"
       onSubmit={(event) => {
         event.preventDefault();

@@ -15,7 +15,8 @@ public static class AppDeploymentMapper
         string? packageVersion,
         int? targetRevisionNumber,
         int? appliedRevisionNumber,
-        IReadOnlyList<AppDeploymentPort> ports)
+        IReadOnlyList<AppDeploymentPort> ports,
+        IReadOnlyDictionary<(string ContainerName, string PortName), string?>? hostIps = null)
         => new(
             deployment.Id,
             deployment.Name,
@@ -37,7 +38,8 @@ public static class AppDeploymentMapper
                     x.PortName,
                     x.Protocol,
                     x.HostPort,
-                    x.ContainerPort))
+                    x.ContainerPort,
+                    hostIps?.GetValueOrDefault((x.ContainerName, x.PortName))))
                 .ToList(),
             deployment.LastCheckedAt,
             deployment.CreatedAt,

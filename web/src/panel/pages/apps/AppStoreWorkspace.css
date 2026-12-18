@@ -94,6 +94,29 @@
 
 .apps-ports legend { padding-inline: var(--c-space-2); font-weight: var(--c-weight-strong); }
 
+.apps-port-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(110px, 140px) auto;
+  gap: var(--c-space-2);
+  align-items: center;
+}
+
+.apps-resources-details {
+  border: 1px solid var(--c-border);
+  padding: var(--c-space-3) var(--c-space-4);
+}
+
+.apps-resources-details summary {
+  cursor: pointer;
+  font-weight: var(--c-weight-strong);
+}
+
+.apps-resources-grid {
+  display: grid;
+  gap: var(--c-space-3);
+  margin-top: var(--c-space-3);
+}
+
 /* 向导步骤条：序号圆点 + 步间连线；走过的步骤点亮，当前步用信号色渐变。 */
 .apps-steps {
   display: flex;

@@ -16,6 +16,8 @@ type Executor struct {
 	ApisixHome  string `json:"apisixHome"`
 	ConfigPath  string `json:"configPath"`
 	PluginsRoot string `json:"pluginsRoot"`
+	AdminURL    string `json:"adminUrl,omitempty"`
+	MetricsURL  string `json:"metricsUrl,omitempty"`
 	Reload      string `json:"reload,omitempty"`
 	// 实例声明的四层端口段（容器端口），闭区间；0 表示未声明。
 	StreamPortRangeStart int `json:"streamPortRangeStart,omitempty"`
@@ -128,6 +130,18 @@ func Load(path string) (*Config, error) {
 	}
 	if cfg.Executor.PluginsRoot == "" {
 		cfg.Executor.PluginsRoot = cfg.Executor.ApisixHome + "/cardo/plugins"
+	}
+	if raw := os.Getenv("CARDO_APISIX_ADMIN_URL"); raw != "" {
+		cfg.Executor.AdminURL = raw
+	}
+	if cfg.Executor.AdminURL == "" {
+		cfg.Executor.AdminURL = "http://127.0.0.1:9180"
+	}
+	if raw := os.Getenv("CARDO_APISIX_METRICS_URL"); raw != "" {
+		cfg.Executor.MetricsURL = raw
+	}
+	if cfg.Executor.MetricsURL == "" {
+		cfg.Executor.MetricsURL = "http://127.0.0.1:9091"
 	}
 	return &cfg, nil
 }

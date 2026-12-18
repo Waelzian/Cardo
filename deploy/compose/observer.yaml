@@ -5,11 +5,12 @@ services:
   victoriametrics:
     image: docker.io/victoriametrics/victoria-metrics:v1.132.0
     container_name: cardo-observe-vm
+    restart: ${CARDO_RESTART_POLICY:-unless-stopped}
     command:
       - -storageDataPath=/storage
       - -httpListenAddr=:8428
       - -retentionPeriod=${VM_RETENTION:-30d}
-      - -memory.allowedBytes=128MiB
+      - -memory.allowedBytes=${VM_ALLOWED_MEM:-128MiB}
       - -promscrape.config=/etc/prometheus/prometheus.yml
       - -opentelemetry.usePrometheusNaming=true
       - -search.maxUniqueTimeseries=100000
@@ -26,7 +27,7 @@ services:
       timeout: 3s
       retries: 10
     cpus: 0.75
-    mem_limit: 192m
+    mem_limit: ${VM_MEM_LIMIT:-192m}
     pids_limit: 128
     logging:
       driver: json-file
@@ -39,11 +40,12 @@ services:
   victorialogs:
     image: docker.io/victoriametrics/victoria-logs:v1.43.1
     container_name: cardo-observe-vl
+    restart: ${CARDO_RESTART_POLICY:-unless-stopped}
     command:
       - -storageDataPath=/storage
       - -httpListenAddr=:9428
       - -retentionPeriod=${VL_RETENTION:-30d}
-      - -memory.allowedBytes=128MiB
+      - -memory.allowedBytes=${VL_ALLOWED_MEM:-128MiB}
     ports:
       - "127.0.0.1:${VL_PORT:-19428}:9428"
     volumes:
@@ -54,7 +56,7 @@ services:
       timeout: 3s
       retries: 10
     cpus: 0.75
-    mem_limit: 192m
+    mem_limit: ${VL_MEM_LIMIT:-192m}
     pids_limit: 128
     logging:
       driver: json-file
@@ -67,13 +69,14 @@ services:
   victoriatraces:
     image: docker.io/victoriametrics/victoria-traces:v0.5.0
     container_name: cardo-observe-vt
+    restart: ${CARDO_RESTART_POLICY:-unless-stopped}
     command:
       - -storageDataPath=/storage
       - -httpListenAddr=:10428
       - -otlpGRPCListenAddr=:4317
       - -otlpGRPC.tls=false
       - -retentionPeriod=${VT_RETENTION:-14d}
-      - -memory.allowedBytes=128MiB
+      - -memory.allowedBytes=${VT_ALLOWED_MEM:-128MiB}
     ports:
       - "127.0.0.1:${VT_PORT:-10428}:10428"
       - "127.0.0.1:${OTLP_GRPC_PORT:-4317}:4317"
@@ -85,7 +88,7 @@ services:
       timeout: 3s
       retries: 10
     cpus: 0.75
-    mem_limit: 192m
+    mem_limit: ${VT_MEM_LIMIT:-192m}
     pids_limit: 128
     logging:
       driver: json-file
@@ -98,6 +101,7 @@ services:
   vmalert:
     image: docker.io/victoriametrics/vmalert:v1.132.0
     container_name: cardo-observe-vmalert
+    restart: ${CARDO_RESTART_POLICY:-unless-stopped}
     depends_on:
       victoriametrics:
         condition: service_healthy
@@ -112,8 +116,11 @@ services:
       - -datasource.showURL=true
       - -remoteWrite.url=http://victoriametrics:8428
       - -remoteRead.url=http://victoriametrics:8428
-      # 告警通知：需要外部 Alertmanager/Webhook 时显式追加 -notifier.url=<webhook>，默认不伪造无效地址。
+      - -notifier.url=${VMALERT_NOTIFIER_URL:-http://cardo-host:5080/api/internal/alerts/vmalert}
+      - -notifier.headers=Authorization:Bearer ${OBSERVE_M2M_TOKEN:-}
       - -httpListenAddr=:8880
+    extra_hosts:
+      - "cardo-host:${CARDO_HOST_GATEWAY:-host-gateway}"
     volumes:
       - ../observer/alerts/rules.yaml:/etc/vmalert/rules.yaml:ro
     healthcheck:
@@ -122,7 +129,7 @@ services:
       timeout: 3s
       retries: 10
     cpus: 0.25
-    mem_limit: 64m
+    mem_limit: ${VMALERT_MEM_LIMIT:-64m}
     pids_limit: 64
     logging:
       driver: json-file
@@ -137,6 +144,7 @@ services:
       context: ../..
       dockerfile: deploy/images/observe-gateway.Dockerfile
     container_name: cardo-observe-gateway
+    restart: ${CARDO_RESTART_POLICY:-unless-stopped}
     depends_on:
       victoriametrics:
         condition: service_healthy
@@ -152,6 +160,7 @@ services:
       VMALERT_URL: "http://vmalert:8880"
       OBSERVE_INGEST_TOKEN: ${OBSERVE_INGEST_TOKEN:-}
       OBSERVE_M2M_TOKEN: ${OBSERVE_M2M_TOKEN:-}
+      OBSERVE_ALLOW_INSECURE_DEV: ${OBSERVE_ALLOW_INSECURE_DEV:-false}
     ports:
       - "127.0.0.1:${OTLP_HTTP_PORT:-4318}:4318"
     healthcheck:
@@ -160,7 +169,7 @@ services:
       timeout: 3s
       retries: 10
     cpus: 0.25
-    mem_limit: 64m
+    mem_limit: ${OBSERVE_GW_MEM_LIMIT:-64m}
     pids_limit: 64
     logging:
       driver: json-file

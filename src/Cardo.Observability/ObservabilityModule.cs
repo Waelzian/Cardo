@@ -84,6 +84,7 @@ public static class ObservabilityModule
         app.MapObserverStreamEndpoints();
         app.MapNetworkTrafficEndpoints();
         app.MapRealtimeMapEndpoints();
+        app.MapVmAlertWebhookEndpoints();
         return app;
     }
 }

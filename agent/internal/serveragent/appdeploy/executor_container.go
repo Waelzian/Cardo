@@ -18,6 +18,7 @@ func toSpec(plan *Plan, container Container, binds []dockerapi.Mount) dockerapi.
 		ports = append(ports, dockerapi.Port{
 			ContainerPort: port.ContainerPort,
 			HostPort:      port.HostPort,
+			HostIP:        port.HostIP,
 			Protocol:      port.Protocol,
 		})
 	}
@@ -77,6 +78,12 @@ func toSpec(plan *Plan, container Container, binds []dockerapi.Mount) dockerapi.
 			spec.Memory = *container.Resources.MemoryBytes
 		}
 	}
+
+	if container.PidsLimit != nil {
+		spec.PidsLimit = *container.PidsLimit
+	}
+	spec.LogMaxSize = container.LogMaxSize
+	spec.LogMaxFile = container.LogMaxFile
 
 	if health := containerHealth(container.HealthCheck); health != nil {
 		spec.HealthCheck = health

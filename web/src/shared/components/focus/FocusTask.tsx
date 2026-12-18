@@ -66,7 +66,7 @@ export function FocusTask({ title, description, children, actions, onSubmit, inl
         <h1 id={id}>{title}</h1>
         {description && <p>{description}</p>}
       </header>
-      {onSubmit ? <form className="f-task-form" onSubmit={onSubmit}>{body}</form> : body}
+      {onSubmit ? <form noValidate className="f-task-form" onSubmit={onSubmit}>{body}</form> : body}
     </section>
   );
 }

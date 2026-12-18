@@ -145,7 +145,7 @@
 
 .topo-inspector__split-head small {
   color: var(--c-muted);
-  font-size: 10px;
+  font-size: var(--c-text-2xs);
   font-weight: var(--c-weight-medium);
 }
 
@@ -173,7 +173,7 @@
   justify-content: space-between;
   gap: 4px;
   color: var(--c-muted);
-  font-size: 10px;
+  font-size: var(--c-text-2xs);
 }
 
 .topo-inspector__legend dt { display: flex; align-items: center; gap: 4px; }

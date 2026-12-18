@@ -103,4 +103,9 @@ export const serversCoreZh = {
   "servers.enroll.command": "入网命令",
   "servers.enroll.hint": "命令使用 POSIX 语法；Windows PowerShell 请把前缀改为 $env:CARDO_ENROLL_TOKEN='...'。代理证书默认 30 天有效并会自动续期。",
   "servers.enroll.failed": "生成入网命令失败。",
+  "servers.network.discovered": "已探测到的本机网卡",
+  "servers.network.fill": "填入探测值：{{ip}}",
+  "servers.network.scope.lan": "内网",
+  "servers.network.scope.tunnel": "隧道",
+  "servers.network.scope.public": "公网",
 } as const;

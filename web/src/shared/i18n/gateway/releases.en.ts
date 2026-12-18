@@ -111,4 +111,8 @@ export const gatewayReleasesEn: Record<keyof typeof gatewayReleasesZh, string> =
   "gateway.releases.detail.retry": "Retry",
   "gateway.releases.detail.finalize": "Retry finalize",
   "gateway.releases.actionDone": "Action submitted.",
+  "gateway.releases.changes.filterAll": "All",
+  "gateway.releases.changes.filterAdded": "Added",
+  "gateway.releases.changes.filterModified": "Modified",
+  "gateway.releases.changes.filterRemoved": "Removed",
 };

@@ -22,7 +22,9 @@ import {
   ROW_GAP,
   type BuildTopologyInput,
 } from "./topologyModel";
+import { filterTopologySource } from "./topologyFilter";
 import { rankServerCandidates } from "./topologyItems";
+import { TopologyToolbar } from "./TopologyToolbar";
 import type { TopologyEdge, TopologyItem, TopologyLayer, TopologyNode } from "./topologyTypes";
 import { useServerTelemetry, useTopologySource } from "./useTopologyData";
 import "./OverviewTopology.css";
@@ -44,6 +46,8 @@ export function OverviewTopology({ canGateway, canServers, canApps }: {
     app: PAGE_SIZE,
   });
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [onlyIssues, setOnlyIssues] = useState(false);
   const flowRef = useRef<ReactFlowInstance<TopologyNode, TopologyEdge> | null>(null);
 
   const onExpand = useCallback((layer: TopologyLayer) => {
@@ -54,9 +58,20 @@ export function OverviewTopology({ canGateway, canServers, canApps }: {
   }, []);
   const closeInspector = useCallback(() => setSelectedId(null), []);
 
+  const filtered = useMemo(
+    () => filterTopologySource({
+      gateways: source.gateways,
+      servers: source.servers,
+      apps: source.apps,
+      search,
+      onlyIssues,
+    }),
+    [source.gateways, source.servers, source.apps, search, onlyIssues],
+  );
+
   const candidates = useMemo(
-    () => rankServerCandidates(source.gateways, source.servers, source.apps, canServers),
-    [canServers, source.apps, source.gateways, source.servers],
+    () => rankServerCandidates(filtered.gateways, filtered.servers, filtered.apps, canServers),
+    [canServers, filtered.apps, filtered.gateways, filtered.servers],
   );
   const telemetryIds = useMemo(
     () => candidates.slice(0, visible.server).map((server) => server.id),
@@ -67,9 +82,9 @@ export function OverviewTopology({ canGateway, canServers, canApps }: {
   const flow = useMemo(() => {
     const input: BuildTopologyInput = {
       t,
-      gateways: source.gateways,
-      servers: source.servers,
-      apps: source.apps,
+      gateways: filtered.gateways,
+      servers: filtered.servers,
+      apps: filtered.apps,
       realtime: source.realtime,
       telemetry,
       canServers,
@@ -82,9 +97,9 @@ export function OverviewTopology({ canGateway, canServers, canApps }: {
     return buildTopology(input);
   }, [
     t,
-    source.gateways,
-    source.servers,
-    source.apps,
+    filtered.gateways,
+    filtered.servers,
+    filtered.apps,
     source.realtime,
     telemetry,
     canServers,
@@ -118,7 +133,7 @@ export function OverviewTopology({ canGateway, canServers, canApps }: {
     );
   }
 
-  if (flow.nodes.length === 0) {
+  if (flow.nodes.length === 0 && !filtered.active) {
     return source.error ? (
       <EmptyState
         title={t("common.loadFailed")}
@@ -137,6 +152,17 @@ export function OverviewTopology({ canGateway, canServers, canApps }: {
 
   return (
     <div className="overview-topology" style={{ blockSize: viewportHeight }}>
+      <TopologyToolbar
+        search={search}
+        onSearch={setSearch}
+        onlyIssues={onlyIssues}
+        onOnlyIssues={setOnlyIssues}
+      />
+      {flow.nodes.length === 0 ? (
+        <div className="overview-topology--pending" style={{ blockSize: MIN_CANVAS_HEIGHT - 44 }}>
+          <p className="f-field__hint">{t("overview.topology.noMatches")}</p>
+        </div>
+      ) : (
       <div className="overview-topology__scroll">
         <div className="overview-topology__canvas" style={{ blockSize: contentHeight }}>
           <ReactFlow
@@ -164,6 +190,7 @@ export function OverviewTopology({ canGateway, canServers, canApps }: {
           </ReactFlow>
         </div>
       </div>
+      )}
       <div className="overview-topology__zoom" role="group" aria-label={t("overview.topology.viewControls")}>
         <button
           type="button"

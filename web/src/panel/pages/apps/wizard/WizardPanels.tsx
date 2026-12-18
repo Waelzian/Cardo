@@ -3,7 +3,9 @@ import { appsApi } from "@/panel/api";
 import type { AppPackageVersionSummary } from "@/shared/api/types";
 import { FormField, Input, Select } from "@/shared/components/ui/FormControls";
 import { useI18n } from "@/shared/i18n/I18nProvider";
+import { ContainerResourcesFields } from "../ContainerResourcesFields";
 import type { useDeployWizard } from "./useDeployWizard";
+import { WizardPortFields } from "./WizardPortFields";
 
 type Wizard = ReturnType<typeof useDeployWizard>;
 
@@ -152,32 +154,14 @@ export function PlacementPanel({ wizard }: { wizard: Wizard }) {
         );
       })()}
 
-      {wizard.portEntries.length > 0 && (
-        <fieldset className="apps-ports">
-          <legend>{t("apps.wizard.ports")}</legend>
-          <p className="f-field__hint">{t("apps.wizard.portHint")}</p>
-          {wizard.portEntries.map((entry) => (
-            <FormField
-              key={entry.key}
-              id={`port-${entry.key}`}
-              label={t("apps.wizard.port", { container: entry.containerName, port: entry.portName })}
-              hint={`${entry.containerPort}/${entry.protocol}`}
-            >
-              <Input
-                id={`port-${entry.key}`}
-                type="number"
-                min={1}
-                max={65535}
-                value={wizard.ports[entry.key] ?? ""}
-                onChange={(event) => {
-                  const value = Number(event.target.value);
-                  wizard.setPorts((current) => ({ ...current, [entry.key]: value }));
-                }}
-              />
-            </FormField>
-          ))}
-        </fieldset>
-      )}
+      <WizardPortFields wizard={wizard} />
+      <ContainerResourcesFields
+        manifest={wizard.manifest}
+        values={wizard.resources}
+        onChange={wizard.setResources}
+        t={t}
+        idPrefix="wizard-res"
+      />
     </div>
   );
 }
@@ -208,7 +192,7 @@ export function ReviewPanel({ wizard }: { wizard: Wizard }) {
         <div><dt>{t("apps.wizard.reviewPackage")}</dt><dd>{wizard.summary.name} · {wizard.versions.find((item) => item.id === wizard.versionId)?.version}</dd></div>
         <div><dt>{t("apps.wizard.name")}</dt><dd>{wizard.name}</dd></div>
         <div><dt>{t("apps.wizard.reviewNode")}</dt><dd className="mono">{node}</dd></div>
-        <div><dt>{t("apps.wizard.reviewPorts")}</dt><dd className="mono">{wizard.portEntries.map((entry) => `${entry.containerPort}→${wizard.ports[entry.key] ?? "?"}`).join(" · ") || "—"}</dd></div>
+        <div><dt>{t("apps.wizard.reviewPorts")}</dt><dd className="mono">{wizard.portEntries.map((entry) => `${(wizard.hostIps[entry.key] ?? entry.defaultHostIp).trim() || "0.0.0.0"}:${wizard.ports[entry.key] ?? "?"}→${entry.containerPort}`).join(" · ") || "—"}</dd></div>
       </dl>
       {wizard.parameters.length > 0 && (
         <dl className="apps-meta">

@@ -110,7 +110,7 @@ export function PanelLoginPage() {
           {config.data?.breakGlassEnabled === false ? (
             <p className="f-task-note">{t("panelLogin.breakGlassDisabled")}</p>
           ) : (
-            <form className="f-stack" onSubmit={submitBreakGlass}>
+            <form noValidate className="f-stack" onSubmit={submitBreakGlass}>
               <FormField id="panel-break-glass-password" label={t("panelLogin.breakGlassPassword")}>
                 <Input
                   type="password"

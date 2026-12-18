@@ -8,14 +8,16 @@ import { Modal } from "@/shared/components/ui/Modal";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import {
-  DeploymentActionFields,
-  buildActionConfig,
-  buildActionPortRequests,
+  buildInitialResourceDrafts,
+  type ResourceDraft,
+} from "./ContainerResourcesFields";
+import { DeploymentActionFields } from "./DeploymentActionFields";
+import {
   buildActionPortRows,
-  buildActionSecrets,
+  buildOperationPayload,
   validateActionInputs,
   type ActionPortRow,
-} from "./DeploymentActionFields";
+} from "./deploymentActionModel";
 
 export type DeploymentAction = "upgrade" | "reconfigure" | "rollback" | "remove";
 
@@ -36,6 +38,7 @@ export function DeploymentActionDialog({ kind, detail, onClose, onDone }: {
   const [config, setConfig] = useState<Record<string, string>>(detail.config);
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   const [ports, setPorts] = useState<ActionPortRow[]>([]);
+  const [resources, setResources] = useState<Record<string, ResourceDraft>>({});
   const [purgeVolumes, setPurgeVolumes] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -88,40 +91,26 @@ export function DeploymentActionDialog({ kind, detail, onClose, onDone }: {
       return next;
     });
     setPorts(buildActionPortRows(manifest, detail.summary.ports));
+    setResources(buildInitialResourceDrafts(manifest, detail.resources));
     // 仅在 manifest 切换时重置表单，详情页定时刷新不应覆盖正在编辑的端口。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manifest]);
 
   const mutation = useMutation({
-    mutationFn: () => {
-      switch (kind) {
-        case "upgrade":
-          return appsApi.deployments.requestOperation(detail.summary.id, {
-            action: "upgrade",
-            packageVersionId: versionId,
-            config: buildActionConfig(manifest!, config),
-            secrets: buildActionSecrets(manifest!, secrets),
-            ports: buildActionPortRequests(ports),
-          });
-        case "reconfigure":
-          return appsApi.deployments.requestOperation(detail.summary.id, {
-            action: "reconfigure",
-            config: buildActionConfig(manifest!, config),
-            secrets: buildActionSecrets(manifest!, secrets),
-            ports: buildActionPortRequests(ports),
-          });
-        case "rollback":
-          return appsApi.deployments.requestOperation(detail.summary.id, {
-            action: "rollback",
-            targetRevisionId: revisionId,
-          });
-        case "remove":
-          return appsApi.deployments.requestOperation(detail.summary.id, {
-            action: "remove",
-            purgeVolumes,
-          });
-      }
-    },
+    mutationFn: () => appsApi.deployments.requestOperation(
+      detail.summary.id,
+      buildOperationPayload({
+        kind,
+        versionId,
+        revisionId,
+        purgeVolumes,
+        manifest,
+        config,
+        secrets,
+        ports,
+        resources,
+      }),
+    ),
     onSuccess: () => {
       notify("success", t("apps.operation.done"));
       onDone();
@@ -143,6 +132,7 @@ export function DeploymentActionDialog({ kind, detail, onClose, onDone }: {
         secrets,
         detail.secretKeys,
         ports,
+        resources,
         t,
       );
       if (problem) {
@@ -223,6 +213,8 @@ export function DeploymentActionDialog({ kind, detail, onClose, onDone }: {
             existingSecretKeys={detail.secretKeys}
             ports={ports}
             setPorts={setPorts}
+            resources={resources}
+            setResources={setResources}
             t={t}
           />
         )}

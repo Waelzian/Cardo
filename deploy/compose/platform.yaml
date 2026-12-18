@@ -9,6 +9,7 @@ services:
       context: ../..
       dockerfile: deploy/images/idp.Dockerfile
     container_name: cardo-idp
+    restart: ${CARDO_RESTART_POLICY:-unless-stopped}
     depends_on:
       postgres:
         condition: service_healthy
@@ -53,6 +54,7 @@ services:
       context: ../..
       dockerfile: deploy/images/host.Dockerfile
     container_name: cardo-host
+    restart: ${CARDO_RESTART_POLICY:-unless-stopped}
     depends_on:
       postgres:
         condition: service_healthy

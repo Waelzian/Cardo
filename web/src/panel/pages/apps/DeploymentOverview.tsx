@@ -30,7 +30,10 @@ export function DeploymentOverview({ detail, canExpose, onExpose }: {
         <p className="mono">
           {summary.ports.length === 0
             ? "—"
-            : summary.ports.map((port) => `${port.containerName}/${port.portName} ${port.hostPort}→${port.containerPort}/${port.protocol}`).join(" · ")}
+            : summary.ports.map((port) => {
+              const bind = port.hostIp ? `${port.hostIp}:${port.hostPort}` : `${port.hostPort}`;
+              return `${port.containerName}/${port.portName} ${bind}→${port.containerPort}/${port.protocol}`;
+            }).join(" · ")}
         </p>
         {canExpose && summary.ports.length > 0 ? (
           <div className="apps-section-foot">

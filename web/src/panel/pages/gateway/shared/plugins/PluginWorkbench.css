@@ -59,6 +59,15 @@
   color: var(--c-muted);
   font-size: var(--c-text-sm);
   font-weight: 600;
+  transition:
+    background-color var(--c-duration-fast) var(--c-ease),
+    border-color var(--c-duration-fast) var(--c-ease),
+    color var(--c-duration-fast) var(--c-ease);
+}
+
+.f-plugin-scope button:hover {
+  background: var(--c-surface-subtle);
+  color: var(--c-ink);
 }
 
 .f-plugin-scope button[aria-pressed="true"] {

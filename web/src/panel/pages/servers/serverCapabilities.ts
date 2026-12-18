@@ -79,3 +79,30 @@ export function tabUnavailableReasonKey(tab: string): string | null {
       return null;
   }
 }
+
+export interface DiscoveredInterface {
+  name: string;
+  ip: string;
+  scope: "lan" | "tunnel" | "public";
+  family: "ipv4" | "ipv6";
+}
+
+export interface DiscoveredNetworkFacts {
+  interfaces: DiscoveredInterface[];
+  suggestedPrivateIp?: string;
+  suggestedTunnelIp?: string;
+  suggestedPublicIp?: string;
+}
+
+export function extractNetworkFacts(server: Pick<Server, "agent"> | null | undefined): DiscoveredNetworkFacts | null {
+  if (!server) return null;
+  const entry = manifestEntry(server, "network-interfaces");
+  if (!entry?.factsJson) return null;
+  try {
+    const parsed = JSON.parse(entry.factsJson) as DiscoveredNetworkFacts;
+    if (!Array.isArray(parsed.interfaces)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}

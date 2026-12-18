@@ -166,6 +166,13 @@ export interface DeploymentProbe {
   cardoAuthVersion: string | null;
 }
 
+export interface NetworkProbeResult {
+  reachable: boolean;
+  latencyMs: number;
+  error: string | null;
+  via: string;
+}
+
 export interface CloneResult {
   sourceDeploymentId: string;
   targetDeploymentId: string;

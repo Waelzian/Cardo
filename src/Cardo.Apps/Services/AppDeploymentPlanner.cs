@@ -37,7 +37,9 @@ public sealed partial class AppDeploymentPlanner(
         IReadOnlyDictionary<string, string>? previousSecrets,
         IReadOnlyList<AppPortAssignment>? previousPorts,
         AppActor actor,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        IReadOnlyList<AppContainerResourceOverride>? resourceRequests = null,
+        IReadOnlyList<AppContainerResourceOverride>? previousResources = null)
     {
         var (config, secrets) = ResolveParameters(
             manifest,
@@ -47,6 +49,7 @@ public sealed partial class AppDeploymentPlanner(
             previousSecrets);
 
         var assignments = ResolvePorts(manifest, portRequests, previousPorts);
+        var resources = ResolveResourceOverrides(manifest, resourceRequests, previousResources);
 
         return Build(
             deployment,
@@ -56,6 +59,7 @@ public sealed partial class AppDeploymentPlanner(
             reason,
             sourceRevisionId,
             assignments,
+            resources,
             config,
             secrets,
             actor,
@@ -77,8 +81,10 @@ public sealed partial class AppDeploymentPlanner(
             ? new Dictionary<string, string>()
             : protector.Unprotect(source.SecretsCiphertext);
         var previousPorts = PortsFromRevision(source);
+        var previousResources = ResourcesFromRevision(source);
 
         var assignments = ResolvePorts(manifest, null, previousPorts);
+        var resources = ResolveResourceOverrides(manifest, null, previousResources);
 
         return Build(
             deployment,
@@ -88,6 +94,7 @@ public sealed partial class AppDeploymentPlanner(
             AppOperationActions.Rollback,
             source.Id,
             assignments,
+            resources,
             config,
             secrets,
             actor,
@@ -102,6 +109,7 @@ public sealed partial class AppDeploymentPlanner(
         string reason,
         Guid? sourceRevisionId,
         IReadOnlyList<AppPortAssignment> assignments,
+        IReadOnlyDictionary<string, AppPlanResources> resourceOverrides,
         IReadOnlyDictionary<string, string> config,
         IReadOnlyDictionary<string, string> secrets,
         AppActor actor,
@@ -121,6 +129,7 @@ public sealed partial class AppDeploymentPlanner(
             manifest.Metadata.Slug,
             deployment.Name,
             runtimeKey);
+        ApplyResourceOverrides(plan, resourceOverrides);
 
         var planJson = JsonSerializer.Serialize(plan, AppPackageManifestParser.JsonOptions);
         var configJson = JsonSerializer.Serialize(config, AppPackageManifestParser.JsonOptions);

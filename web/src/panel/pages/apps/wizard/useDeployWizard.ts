@@ -11,6 +11,12 @@ import type {
 } from "@/shared/api/types";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
+import {
+  buildInitialResourceDrafts,
+  buildResourceOverridesPayload,
+  validateResourceDrafts,
+  type ResourceDraft,
+} from "../ContainerResourcesFields";
 
 export type PortEntry = {
   key: string;
@@ -19,6 +25,7 @@ export type PortEntry = {
   containerPort: number;
   protocol: string;
   defaultHostPort: number | null;
+  defaultHostIp: string;
 };
 
 export function useDeployWizard(detail: AppPackageDetail) {
@@ -54,6 +61,8 @@ export function useDeployWizard(detail: AppPackageDetail) {
   const [nodeId, setNodeId] = useState(preselectNodeId);
   const [tags, setTags] = useState("");
   const [ports, setPorts] = useState<Record<string, number>>({});
+  const [hostIps, setHostIps] = useState<Record<string, string>>({});
+  const [resources, setResources] = useState<Record<string, ResourceDraft>>({});
   const [error, setError] = useState<string | null>(null);
 
   const runtime = manifest.spec.runtime ?? "container";
@@ -69,6 +78,7 @@ export function useDeployWizard(detail: AppPackageDetail) {
           containerPort: port.containerPort,
           protocol: port.protocol,
           defaultHostPort: port.defaultHostPort,
+          defaultHostIp: port.defaultHostIp ?? "0.0.0.0",
         }))),
       ...processes.flatMap((process) =>
         (process.ports ?? []).map((port) => ({
@@ -78,6 +88,7 @@ export function useDeployWizard(detail: AppPackageDetail) {
           containerPort: port.containerPort,
           protocol: port.protocol,
           defaultHostPort: port.defaultHostPort,
+          defaultHostIp: port.defaultHostIp ?? "0.0.0.0",
         }))),
     ];
   }, [manifest]);
@@ -93,13 +104,17 @@ export function useDeployWizard(detail: AppPackageDetail) {
       }
     }
     const nextPorts: Record<string, number> = {};
+    const nextHostIps: Record<string, string> = {};
     for (const entry of portEntries) {
       if (entry.defaultHostPort) {
         nextPorts[entry.key] = entry.defaultHostPort;
       }
+      nextHostIps[entry.key] = entry.defaultHostIp;
     }
     setConfig(nextConfig);
     setPorts(nextPorts);
+    setHostIps(nextHostIps);
+    setResources(buildInitialResourceDrafts(manifest));
   }, [manifestText]);
 
   function validateVersion(): string | null {
@@ -122,7 +137,10 @@ export function useDeployWizard(detail: AppPackageDetail) {
     for (const entry of portEntries) {
       const value = ports[entry.key];
       if (!value || value < 1 || value > 65535) return `${t("apps.wizard.ports")}: ${entry.key}`;
+      if (!(hostIps[entry.key] ?? entry.defaultHostIp).trim()) return `${t("apps.wizard.hostIp")}: ${entry.key}`;
     }
+    const resourceError = validateResourceDrafts(manifest, resources, t);
+    if (resourceError) return resourceError;
     if (mode === "node" && !nodeId) return t("apps.wizard.needNode");
     return null;
   }
@@ -158,7 +176,9 @@ export function useDeployWizard(detail: AppPackageDetail) {
           containerName: entry.containerName,
           portName: entry.portName,
           hostPort: ports[entry.key],
+          hostIp: (hostIps[entry.key] ?? entry.defaultHostIp).trim() || "0.0.0.0",
         })),
+        resources: buildResourceOverridesPayload(manifest, resources),
       };
       return appsApi.deployments.create(payload);
     },
@@ -214,6 +234,10 @@ export function useDeployWizard(detail: AppPackageDetail) {
     setTags,
     ports,
     setPorts,
+    hostIps,
+    setHostIps,
+    resources,
+    setResources,
     error,
     next,
     back,

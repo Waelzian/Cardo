@@ -24,6 +24,8 @@ export const commonEn: Record<keyof typeof commonZh, string> = {
   "common.none": "None",
   "common.optional": "Optional",
   "common.required": "Required",
+  "common.showPassword": "Show password",
+  "common.hidePassword": "Hide password",
   "common.actions": "Actions",
   "common.details": "Details",
   "common.name": "Name",

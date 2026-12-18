@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Cardo.GatewayControl.Services;
 using Microsoft.Extensions.Options;
 
 namespace Cardo.GatewayControl.Apisix;
@@ -13,7 +14,10 @@ namespace Cardo.GatewayControl.Apisix;
 /// 每次调用显式传入部署连接，Admin key 用于写入、Viewer key 用于只读与对账。
 /// 超时从 <see cref="IOptionsMonitor{TOptions}"/> 每次读取，配置热更新立即生效。
 /// </summary>
-public sealed partial class ApisixAdminClient(HttpClient httpClient, IOptionsMonitor<ApisixOptions> options)
+public sealed partial class ApisixAdminClient(
+    HttpClient httpClient,
+    IOptionsMonitor<ApisixOptions> options,
+    GatewayAgentRelay relay)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private const int PageSize = 100;
@@ -45,6 +49,52 @@ public sealed partial class ApisixAdminClient(HttpClient httpClient, IOptionsMon
         CancellationToken cancellationToken)
     {
         var stopwatch = Stopwatch.StartNew();
+        if (GatewayAgentRelayUri.TryParse(connection.AdminUrl, out var agentId))
+        {
+            var effectiveTimeout = options.CurrentValue.Timeout;
+            var relayResponse = await relay.InvokeApisixAdminAsync(
+                agentId,
+                HttpMethod.Get,
+                "apisix/admin/routes?page=1&page_size=10",
+                key,
+                null,
+                effectiveTimeout,
+                cancellationToken);
+            stopwatch.Stop();
+
+            if (relayResponse.StatusCode == 0)
+            {
+                var transportError = relayResponse.TransportError ?? "网关代理不可达。";
+                var kind = transportError.Contains("超时", StringComparison.Ordinal)
+                    ? ApisixProbeErrorKind.Timeout
+                    : ApisixProbeErrorKind.Unreachable;
+                return new ApisixProbeResult(
+                    false,
+                    null,
+                    stopwatch.ElapsedMilliseconds,
+                    null,
+                    null,
+                    transportError,
+                    kind);
+            }
+
+            var ok = relayResponse.StatusCode is >= 200 and < 300;
+            var relayErrorKind = ok
+                ? ApisixProbeErrorKind.None
+                : relayResponse.StatusCode is 401 or 403
+                    ? ApisixProbeErrorKind.Unauthorized
+                    : ApisixProbeErrorKind.ServerError;
+            var relayVersion = ParseVersion(relayResponse.ServerHeader);
+            return new ApisixProbeResult(
+                ok,
+                relayResponse.StatusCode,
+                stopwatch.ElapsedMilliseconds,
+                relayResponse.ServerHeader,
+                relayVersion,
+                ok ? null : $"Admin API 返回 {relayResponse.StatusCode}。",
+                relayErrorKind);
+        }
+
         using var timeout = CreateTimeoutSource(cancellationToken);
 
         try

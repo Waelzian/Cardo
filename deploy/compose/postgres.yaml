@@ -2,6 +2,7 @@ services:
   postgres:
     image: docker.io/library/postgres:17
     container_name: cardo-postgres
+    restart: ${CARDO_RESTART_POLICY:-unless-stopped}
     # 官方镜像默认以 postgres（uid 999）运行；显式固定，避免镜像默认变化。
     user: "999:999"
     environment:

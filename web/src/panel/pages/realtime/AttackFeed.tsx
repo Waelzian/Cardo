@@ -1,4 +1,4 @@
-import { Ban, ChevronsLeft, ChevronsRight } from "lucide-react";
+import { Ban, ChevronsLeft, ChevronsRight, ScrollText } from "lucide-react";
 import { Button } from "@/shared/components/ui/Button";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatClock, reasonKey } from "./mapTheme";
@@ -8,12 +8,14 @@ export function AttackFeed({
   attacks,
   canWrite,
   onBlock,
+  onInspectIp,
   collapsed = false,
   onToggle,
 }: {
   attacks: RealtimeAttackEntry[];
   canWrite: boolean;
   onBlock: (attack: RealtimeAttackEntry) => void;
+  onInspectIp?: (ip: string) => void;
   collapsed?: boolean;
   onToggle?: () => void;
 }) {
@@ -82,22 +84,34 @@ export function AttackFeed({
                   <span className="rtm-mono">
                     {t("realtime.feed.count", { count: attack.count })}
                   </span>
-                  <Button
-                    size="small"
-                    variant="quiet"
-                    disabled={blocked}
-                    title={
-                      !attack.dstGatewayId
-                        ? t("realtime.block.noGateway")
-                        : !canWrite
-                          ? t("realtime.block.noPermission")
-                          : undefined
-                    }
-                    onClick={() => onBlock(attack)}
-                  >
-                    <Ban size={14} aria-hidden="true" />
-                    {t("realtime.feed.block")}
-                  </Button>
+                  <div className="rtm-feed__actions">
+                    {onInspectIp ? (
+                      <Button
+                        size="small"
+                        variant="quiet"
+                        onClick={() => onInspectIp(attack.srcIp)}
+                      >
+                        <ScrollText size={14} aria-hidden="true" />
+                        {t("realtime.feed.logs")}
+                      </Button>
+                    ) : null}
+                    <Button
+                      size="small"
+                      variant="quiet"
+                      disabled={blocked}
+                      title={
+                        !attack.dstGatewayId
+                          ? t("realtime.block.noGateway")
+                          : !canWrite
+                            ? t("realtime.block.noPermission")
+                            : undefined
+                      }
+                      onClick={() => onBlock(attack)}
+                    >
+                      <Ban size={14} aria-hidden="true" />
+                      {t("realtime.feed.block")}
+                    </Button>
+                  </div>
                 </div>
               </li>
             );

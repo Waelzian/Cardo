@@ -8,6 +8,39 @@
   overflow: hidden;
 }
 
+.overview-topology__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--c-space-2);
+  padding: var(--c-space-2) var(--c-space-3);
+  border-block-end: 1px solid var(--c-border-subtle);
+  background: var(--c-surface-subtle);
+}
+
+.overview-topology__search {
+  min-inline-size: 180px;
+  max-inline-size: 260px;
+  block-size: 28px;
+  padding: 0 var(--c-space-2);
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius-ctrl-sm);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  font-size: var(--c-text-sm);
+  transition: border-color var(--c-duration-fast) var(--c-ease);
+}
+
+.overview-topology__search:hover {
+  border-color: var(--c-border-strong);
+}
+
+.overview-topology__search:focus-visible {
+  border-color: var(--c-accent);
+  outline: 2px solid var(--c-accent-subtle);
+  outline-offset: 0;
+}
+
 .overview-topology__scroll {
   block-size: 100%;
   overflow-x: hidden;
@@ -178,20 +211,25 @@
 
 .topo-edge__label {
   position: absolute;
-  padding: 1px 5px;
-  border: 1px solid var(--c-border-subtle);
-  border-radius: 2px;
+  padding: 1px 6px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius-ctrl-sm);
   background: var(--c-surface);
-  color: var(--c-muted);
+  box-shadow: var(--c-shadow-card);
+  color: var(--c-ink-secondary);
   font-family: var(--c-font-mono);
-  font-size: 10px;
+  font-size: var(--c-text-2xs);
   font-variant-numeric: tabular-nums;
   line-height: 1.5;
   white-space: nowrap;
   pointer-events: none;
 }
 
-[data-theme="night"] .topo-edge__label { background: var(--c-surface-subtle); }
+[data-theme="night"] .topo-edge__label {
+  background: var(--c-surface);
+  border-color: var(--c-border-strong);
+  color: var(--c-ink);
+}
 
 /* ---------- 缩放控件：固定在内容板右下角，不随内部画布滚动 ---------- */
 
@@ -253,6 +291,14 @@
 @keyframes topo-pending {
   0%, 100% { opacity: 0.35; transform: scale(0.94); }
   50% { opacity: 0.9; transform: scale(1); }
+}
+
+@media (max-width: 720px) {
+  .overview-topology__search {
+    flex: 1 1 100%;
+    min-inline-size: 0;
+    max-inline-size: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

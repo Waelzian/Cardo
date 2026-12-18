@@ -153,6 +153,12 @@ public sealed class AppPlanContainer
 
     public AppPlanResources? Resources { get; set; }
 
+    public long? PidsLimit { get; set; }
+
+    public string? LogMaxSize { get; set; }
+
+    public string? LogMaxFile { get; set; }
+
     public string? RestartPolicy { get; set; }
 
     public string? NetworkMode { get; set; }
@@ -212,6 +218,8 @@ public sealed class AppPlanPort
     public int ContainerPort { get; set; }
 
     public int HostPort { get; set; }
+
+    public string? HostIp { get; set; }
 
     public string Protocol { get; set; } = "tcp";
 }
@@ -278,4 +286,5 @@ public sealed record AppPortAssignment(
     string PortName,
     int ContainerPort,
     string Protocol,
-    int HostPort);
+    int HostPort,
+    string? HostIp = null);

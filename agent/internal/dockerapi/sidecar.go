@@ -92,11 +92,19 @@ func (c *Client) EnsureGatewaySidecar(ctx context.Context, opts GatewaySidecarOp
 		env["CARDO_SERVER_CERT_SHA256"] = strings.TrimSpace(opts.ServerCertSha)
 	}
 
+	targetNet := c.resolveTargetNetwork(ctx, opts.TargetContainer)
+	if targetNet != "" {
+		env["CARDO_APISIX_ADMIN_URL"] = "http://" + opts.TargetContainer + ":9180"
+		env["CARDO_APISIX_METRICS_URL"] = "http://" + opts.TargetContainer + ":9091"
+	}
+
 	spec := ContainerSpec{
-		Name:  opts.ContainerName,
-		Image: strings.TrimSpace(opts.Image),
-		Args:  []string{"run", "--auto-enroll", "--data-dir", "/var/lib/cardo-agent"},
-		Env:   env,
+		Name:    opts.ContainerName,
+		Alias:   opts.ContainerName,
+		Network: targetNet,
+		Image:   strings.TrimSpace(opts.Image),
+		Args:    []string{"run", "--auto-enroll", "--data-dir", "/var/lib/cardo-agent"},
+		Env:     env,
 		Volumes: []Mount{
 			{Volume: volumeName, ContainerPath: "/var/lib/cardo-agent"},
 		},
@@ -156,4 +164,17 @@ func validateSidecarName(name string) error {
 		return fmt.Errorf("invalid_request: 非法的 sidecar 容器名 %q", name)
 	}
 	return nil
+}
+
+func (c *Client) resolveTargetNetwork(ctx context.Context, targetContainer string) string {
+	inspected, err := c.api.ContainerInspect(ctx, targetContainer, client.ContainerInspectOptions{})
+	if err != nil || inspected.Container.NetworkSettings == nil {
+		return ""
+	}
+	for name := range inspected.Container.NetworkSettings.Networks {
+		if name != "" && name != "bridge" && name != "host" && name != "none" {
+			return name
+		}
+	}
+	return ""
 }

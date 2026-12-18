@@ -25,6 +25,11 @@ public sealed partial class GatewayAgentGrpcEndpoint
                 break;
 
             case AgentMessage.PayloadOneofCase.GatewayCommandResult:
+                if (connection.TryCompleteEphemeral(message.GatewayCommandResult))
+                {
+                    break;
+                }
+
                 try
                 {
                     await HandleResultAsync(agentId, message.GatewayCommandResult, cancellationToken);

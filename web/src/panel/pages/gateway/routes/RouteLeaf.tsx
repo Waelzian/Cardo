@@ -7,6 +7,7 @@ import { formatDateTime } from "@/shared/lib/format";
 import { AdvancedPatchButton } from "../shared/AdvancedPatchButton";
 import { pluginCopy } from "../shared/plugins/copy/catalog";
 import { useGatewayLabels } from "../shared/gatewayFormat";
+import { RoutePipelineView } from "./RoutePipelineView";
 
 export function RouteLeaf({
   route,
@@ -40,6 +41,7 @@ export function RouteLeaf({
           : `${route.applicationName} · ${route.paths.map((path) => path.value).join(", ")}`}
         status={<StatusBadge>{t("gateway.routes.draftStatus")} · {t(route.enabled ? "common.enabled" : "common.disabled")}</StatusBadge>}
         actions={canWrite && <Button variant="primary" onClick={onEdit}>{t("common.edit")}</Button>} />
+      <RoutePipelineView route={route} />
       <WorkspaceSection title={`${t("gateway.routes.leafRecord")} · ${route.id.slice(0, 8)}`}>
       <dl className="f-meta">
         <div>

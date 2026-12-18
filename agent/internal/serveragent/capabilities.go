@@ -120,6 +120,13 @@ func collectCapabilityStatuses(ctx context.Context, dockerAvailable bool) []capa
 		reasonCode: processDeployReason, reasonDetail: processDeployDetail,
 	})
 
+	statuses = append(statuses, capabilityStatus{
+		name:      "network-interfaces",
+		version:   1,
+		available: true,
+		facts:     collectNetworkFacts(),
+	})
+
 	return statuses
 }
 

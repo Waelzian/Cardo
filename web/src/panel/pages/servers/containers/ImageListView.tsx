@@ -138,7 +138,7 @@ export function ImageListView({ server }: { server: Server }) {
                 <Input value={username} onChange={(event) => setUsername(event.target.value)} />
               </FormField>
               <FormField id="image-password" label={t("containers.images.password")}>
-                <Input type="password" value={password} onChange={(event) => setPassword(event.target.value)} />
+                <Input type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
               </FormField>
             </div>
           </div>

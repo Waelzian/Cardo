@@ -196,7 +196,14 @@ export function buildTopology(input: BuildTopologyInput): TopologyFlow {
       const serverTone: TopologyTone = healthTone(gateway.healthStatus) === "danger"
         ? "danger"
         : server && !isOnline(server) ? "danger" : "idle";
-      edges.push(makeEdge(target, serverNode, serverTone, 1.4, false));
+      const channelLabel = server?.tunnelIp
+        ? "Tunnel"
+        : server?.privateIp
+          ? "LAN"
+          : server?.publicIp
+            ? "Public"
+            : undefined;
+      edges.push(makeEdge(target, serverNode, serverTone, 1.4, false, channelLabel));
     }
   });
 

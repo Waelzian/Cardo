@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { FormField, Input, Select } from "@/shared/components/ui/FormControls";
+import { FormField, Input, Select, Switch, Textarea } from "@/shared/components/ui/FormControls";
 
 /** 自由部署表单的紧凑字段集合；所有控件受控于同一个 state。 */
 export function Text({
@@ -38,7 +38,7 @@ export function Area({
 }) {
   return (
     <FormField id={id} label={label} hint={hint}>
-      <textarea id={id} className={`f-input${mono ? " mono" : ""}`} rows={rows}
+      <Textarea id={id} className={mono ? "f-control--code" : undefined} rows={rows}
         placeholder={placeholder} value={value}
         onChange={(event) => onChange(event.target.value)} />
     </FormField>
@@ -54,11 +54,8 @@ export function Toggle({ id, label, checked, onChange, hint }: {
 }) {
   return (
     <FormField id={id} label={label} hint={hint}>
-      <label className="freeform-toggle">
-        <input id={id} type="checkbox" checked={checked}
-          onChange={(event) => onChange(event.target.checked)} />
-        <span>{checked ? "✓" : "—"}</span>
-      </label>
+      <Switch id={id} checked={checked}
+        onChange={(event) => onChange(event.target.checked)} />
     </FormField>
   );
 }

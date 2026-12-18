@@ -21,6 +21,11 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	cfg := config.Load()
 
+	if (cfg.IngestToken == "" || cfg.M2MToken == "") && !cfg.AllowInsecureDev {
+		logger.Error("OBSERVE_INGEST_TOKEN and OBSERVE_M2M_TOKEN are required unless OBSERVE_ALLOW_INSECURE_DEV=true")
+		os.Exit(1)
+	}
+
 	client := &http.Client{Timeout: cfg.HTTPTimeout}
 	otlp := ingest.NewOTLPHandler(client, cfg.VMURL, cfg.VLURL, cfg.VTURL, cfg.MaxBodyBytes)
 	logs := ingest.NewLogsHandler(client, cfg.VLURL, cfg.MaxBodyBytes)

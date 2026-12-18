@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { realtimeMapApi } from "@/panel/api";
 import { useSession } from "@/panel/hooks/panelSession";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
@@ -23,6 +24,7 @@ type View = "world" | "china";
 export function RealtimeMapPage() {
   const { t, lang } = useI18n();
   const { user } = useSession();
+  const navigate = useNavigate();
   const [view, setView] = useState<View>("world");
   const [showHud, setShowHud] = useState(true);
   const [showGateways, setShowGateways] = useState(true);
@@ -118,6 +120,7 @@ export function RealtimeMapPage() {
           onToggleHud={() => setShowHud((previous) => !previous)}
           immersive={immersive}
           onToggleImmersive={toggleImmersive}
+          onOpenObserve={() => navigate("/audit/live")}
           connection={realtime.connection}
         />
 
@@ -134,6 +137,7 @@ export function RealtimeMapPage() {
           attacks={realtime.attacks}
           canWrite={canWrite}
           onBlock={setSelected}
+          onInspectIp={(ip) => navigate(`/audit/live?tab=logs&q=${encodeURIComponent(ip)}`)}
           collapsed={feedCollapsed}
           onToggle={() => setFeedCollapsed((previous) => !previous)}
         />

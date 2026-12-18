@@ -24,6 +24,7 @@ type Client struct {
 type Port struct {
 	ContainerPort int
 	HostPort      int
+	HostIP        string
 	Protocol      string
 }
 
@@ -57,6 +58,9 @@ type ContainerSpec struct {
 	NanoCPUs      int64
 	Memory        int64
 	ShmSize       int64
+	PidsLimit     int64
+	LogMaxSize    string
+	LogMaxFile    string
 	HealthCheck   *HealthCheck
 	RestartPolicy string
 	NetworkMode   string
@@ -195,9 +199,17 @@ func (c *Client) CreateContainer(ctx context.Context, spec ContainerSpec) (strin
 		if err != nil {
 			return "", fmt.Errorf("端口 %d/%s 不合法: %w", port.ContainerPort, port.Protocol, err)
 		}
+		hostAddr := netip.MustParseAddr("0.0.0.0")
+		if trimmed := strings.TrimSpace(port.HostIP); trimmed != "" {
+			parsed, err := netip.ParseAddr(trimmed)
+			if err != nil {
+				return "", fmt.Errorf("宿主监听地址 %q 不合法: %w", port.HostIP, err)
+			}
+			hostAddr = parsed
+		}
 		exposed[key] = struct{}{}
 		bindings[key] = append(bindings[key], network.PortBinding{
-			HostIP:   netip.MustParseAddr("0.0.0.0"),
+			HostIP:   hostAddr,
 			HostPort: fmt.Sprintf("%d", port.HostPort),
 		})
 	}
@@ -266,15 +278,36 @@ func (c *Client) CreateContainer(ctx context.Context, spec ContainerSpec) (strin
 		ulimits = append(ulimits, &container.Ulimit{Name: item.Name, Soft: item.Soft, Hard: item.Hard})
 	}
 
+	pidsLimit := spec.PidsLimit
+	if pidsLimit <= 0 {
+		pidsLimit = 512
+	}
+	logMaxSize := strings.TrimSpace(spec.LogMaxSize)
+	if logMaxSize == "" {
+		logMaxSize = "20m"
+	}
+	logMaxFile := strings.TrimSpace(spec.LogMaxFile)
+	if logMaxFile == "" {
+		logMaxFile = "5"
+	}
+
 	hostConfig := &container.HostConfig{
 		PortBindings:   bindings,
 		Mounts:         mounts,
 		ExtraHosts:     spec.ExtraHosts,
 		ReadonlyRootfs: spec.ReadOnlyRoot,
 		Resources: container.Resources{
-			NanoCPUs: spec.NanoCPUs,
-			Memory:   spec.Memory,
-			Ulimits:  ulimits,
+			NanoCPUs:  spec.NanoCPUs,
+			Memory:    spec.Memory,
+			PidsLimit: &pidsLimit,
+			Ulimits:   ulimits,
+		},
+		LogConfig: container.LogConfig{
+			Type: "json-file",
+			Config: map[string]string{
+				"max-size": logMaxSize,
+				"max-file": logMaxFile,
+			},
 		},
 		RestartPolicy: container.RestartPolicy{
 			Name: container.RestartPolicyUnlessStopped,

@@ -12,6 +12,7 @@ import { Modal } from "@/shared/components/ui/Modal";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { ExposeAuthFields, type AuthMode } from "./ExposeAuthFields";
+import { ExposeProbeControl } from "./ExposeProbeControl";
 import { ExposeTargetFields } from "./ExposeTargetFields";
 import { defaultExposeMode, resolveExposeHost, type ExposeMode } from "./exposeModel";
 
@@ -173,6 +174,12 @@ export function ExposeGatewayDialog({ source, onClose }: { source: ExposeSource;
           customHost={customHost}
           onMode={setNetworkMode}
           onCustomHost={setCustomHost}
+        />
+
+        <ExposeProbeControl
+          gatewayId={gatewayId}
+          host={upstreamHost}
+          port={port?.hostPort ?? null}
         />
 
         <div className="expose-pair">

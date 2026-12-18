@@ -5,6 +5,7 @@ services:
   etcd-managed:
     image: quay.io/coreos/etcd:v3.5.36
     container_name: cardo-managed-etcd
+    restart: ${CARDO_RESTART_POLICY:-unless-stopped}
     command:
       - etcd
       - --name=cardo-managed-etcd
@@ -34,6 +35,7 @@ services:
   apisix-managed:
     image: docker.io/apache/apisix:3.21.0-debian
     container_name: cardo-apisix-managed
+    restart: ${CARDO_RESTART_POLICY:-unless-stopped}
     depends_on:
       etcd-managed:
         condition: service_healthy

@@ -4,12 +4,14 @@ services:
   redis:
     image: docker.io/library/redis:7.4-alpine
     container_name: cardo-redis
+    restart: ${CARDO_RESTART_POLICY:-unless-stopped}
     command:
       - sh
       - -c
       - >-
         exec redis-server
         --requirepass "$$CARDO_REDIS_PASSWORD"
+        --maxmemory "${REDIS_MAXMEMORY:-192mb}"
         --maxmemory-policy noeviction
         --appendonly no
     environment:

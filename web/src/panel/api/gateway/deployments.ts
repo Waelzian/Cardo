@@ -4,6 +4,7 @@ import type {
   DeploymentDetail,
   DeploymentProbe,
   DeploymentSummary,
+  NetworkProbeResult,
   PagedResponse,
   CredentialRotation,
   ObservedResourceList,
@@ -114,6 +115,11 @@ export const deploymentsApi = {
     }),
   probe: (id: string) =>
     request<DeploymentProbe>(`/api/gateway/deployments/${id}/probe`, { method: "POST" }),
+  probeTarget: (id: string, payload: { host: string; port: number; timeoutMs?: number }) =>
+    request<NetworkProbeResult>(`/api/gateway/deployments/${id}/probe-target`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   clone: (id: string, targetDeploymentId: string) =>
     request<CloneResult>(`/api/gateway/deployments/${id}/clone`, {
       method: "POST",

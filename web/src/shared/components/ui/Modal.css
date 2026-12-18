@@ -6,6 +6,8 @@
   place-items: center;
   padding: var(--c-space-6);
   background: rgb(0 0 0 / 45%);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   animation: f-modal-backdrop-in var(--c-duration) ease-out both;
 }
 
@@ -18,7 +20,7 @@
   border: 1px solid var(--c-border);
   border-radius: var(--c-radius-modal);
   background: var(--c-surface);
-  box-shadow: var(--c-shadow-overlay);
+  box-shadow: var(--c-shadow-overlay), var(--c-edge-light);
   color: var(--c-ink);
   font-family: var(--c-font-sans);
   animation: f-modal-in var(--c-duration-enter) var(--c-ease) both;
@@ -39,6 +41,7 @@
   gap: var(--c-space-4);
   padding: var(--c-space-3) var(--c-space-6);
   border-block-end: 1px solid var(--c-border);
+  background: var(--c-surface-subtle);
 }
 
 .f-modal-head h2 {

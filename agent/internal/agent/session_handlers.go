@@ -123,6 +123,10 @@ func (s *gatewaySession) handleCommand(command *agentv1.GatewayCommand) {
 	if s.draining.Load() {
 		return
 	}
+	if isEphemeralCommand(command.Kind) {
+		s.handleEphemeralCommand(command)
+		return
+	}
 	if cached, ok := s.r.cache.Get(command.CommandId); ok {
 		s.enqueueResult(&cached, nil)
 		return
@@ -212,6 +216,52 @@ func (s *gatewaySession) handleCommand(command *agentv1.GatewayCommand) {
 		})
 		cached := s.r.cacheResult(command.CommandId, command.IdempotencyKey, result)
 		s.enqueueResult(&cached, func() { s.r.cache.MarkReported(command.CommandId) })
+	}()
+}
+
+func (s *gatewaySession) handleEphemeralCommand(command *agentv1.GatewayCommand) {
+	s.mu.Lock()
+	if _, active := s.active[command.CommandId]; active || s.closed {
+		s.mu.Unlock()
+		return
+	}
+	var commandCtx context.Context
+	var cancel context.CancelFunc
+	if command.DeadlineUnixMs > 0 {
+		commandCtx, cancel = context.WithDeadline(s.ctx, time.UnixMilli(command.DeadlineUnixMs))
+	} else {
+		commandCtx, cancel = context.WithCancel(s.ctx)
+	}
+	s.active[command.CommandId] = cancel
+	s.mu.Unlock()
+
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		defer cancel()
+		defer s.untrackCommand(command.CommandId)
+
+		result := s.r.executeEphemeral(commandCtx, s.readOnly.Load(), api.CommandEnvelope{
+			ID:      command.CommandId,
+			Kind:    command.Kind,
+			Payload: json.RawMessage(command.PayloadJson),
+		})
+		resultJSON, err := marshalCommandResult(result)
+		if err != nil && result.Status == "succeeded" {
+			result.Status = "failed"
+			result.Error = err.Error()
+			result.ErrorCode = "marshal_failed"
+			resultJSON = ""
+		}
+		s.enqueueResult(&cachedResult{
+			CommandID:      command.CommandId,
+			IdempotencyKey: command.IdempotencyKey,
+			Status:         result.Status,
+			ResultJSON:     resultJSON,
+			Error:          result.Error,
+			ErrorCode:      result.ErrorCode,
+			CompletedAt:    time.Now().UnixMilli(),
+		}, nil)
 	}()
 }
 

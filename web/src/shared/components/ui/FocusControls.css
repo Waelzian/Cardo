@@ -155,6 +155,48 @@
   opacity: 1;
 }
 
+.f-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.f-password-wrap > .f-control {
+  padding-inline-end: 36px;
+}
+
+.f-password-toggle {
+  position: absolute;
+  inset-inline-end: 4px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  inline-size: 26px;
+  block-size: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--c-radius-ctrl-sm);
+  background: transparent;
+  color: var(--c-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--c-duration-fast) var(--c-ease),
+    color var(--c-duration-fast) var(--c-ease);
+}
+
+.f-password-toggle:hover {
+  background-color: var(--c-surface-hover);
+  color: var(--c-ink);
+}
+
+.f-password-toggle:focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 0;
+  color: var(--c-ink);
+}
+
 .f-choice {
   appearance: none;
   position: relative;
@@ -399,6 +441,7 @@
 /* 校验失败时边框向外脉冲一次，把注意力带到出错字段。 */
 .f-control[aria-invalid]:not([aria-invalid="false"], :disabled) {
   border-color: var(--c-err-ink);
+  background-color: color-mix(in srgb, var(--c-err-bg) 32%, var(--c-surface));
   animation: m-invalid-pulse 600ms var(--c-ease);
 }
 
@@ -436,9 +479,15 @@
   gap: var(--c-space-1);
   margin-inline-start: auto;
 }
+.f-field--error > .f-field__label,
+.f-field--error > .f-field__label-row .f-field__label {
+  color: var(--c-err-ink);
+}
+
 .f-field__required {
   margin-inline-start: var(--c-space-1);
-  color: var(--c-muted);
+  color: var(--c-err-ink);
+  font-size: var(--c-text-2xs);
   font-weight: var(--c-weight-regular);
 }
 .f-field__hint, .f-field__error { font-size: var(--c-text-xs); }

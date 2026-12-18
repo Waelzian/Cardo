@@ -32,8 +32,9 @@ public sealed partial class DeploymentHealthService
         }
     }
 
-    private static async Task<string?> ProbeDataPlaneAsync(
+    private async Task<string?> ProbeDataPlaneAsync(
         GatewayInstance instance,
+        Guid? onlineAgentId,
         CancellationToken cancellationToken)
     {
         foreach (var endpoint in instance.Endpoints.Where(x =>
@@ -43,6 +44,16 @@ public sealed partial class DeploymentHealthService
             if (host is "0.0.0.0" or "::" or "*")
             {
                 host = "127.0.0.1";
+            }
+
+            if (onlineAgentId is { } agentId && !string.Equals(host, "127.0.0.1", StringComparison.Ordinal))
+            {
+                var probe = await relay.ProbeNetworkAsync(agentId, host, endpoint.Port, 2000, cancellationToken);
+                if (!probe.Reachable)
+                {
+                    return $"data_plane_unreachable:{endpoint.Host}:{endpoint.Port}";
+                }
+                continue;
             }
 
             using var client = new TcpClient();

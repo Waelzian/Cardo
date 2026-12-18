@@ -3,8 +3,8 @@ kind: Application
 metadata:
   slug: redis
   name: Redis
-  version: 0.1.0
-  description: Cardo IdP 与 cardo-auth 共用的令牌映射 Redis；noeviction + AOF，保证会话与令牌映射不丢。
+  version: 0.2.0
+  description: Cardo IdP 与 cardo-auth 共用的令牌映射 Redis；noeviction + AOF + maxmemory 保护，保证会话与令牌映射不丢。
   system: true
   vendor: Cardo
 spec:
@@ -17,6 +17,8 @@ spec:
         - "${param:password}"
         - --appendonly
         - "yes"
+        - --maxmemory
+        - "${param:maxMemory}"
         - --maxmemory-policy
         - noeviction
       env:
@@ -26,6 +28,7 @@ spec:
         - name: redis
           containerPort: 6379
           defaultHostPort: 16379
+          defaultHostIp: 127.0.0.1
       volumes:
         - name: data
           containerPath: /data
@@ -46,6 +49,10 @@ spec:
       label: 访问口令
       type: secret
       required: true
+    - key: maxMemory
+      label: 最大内存上限
+      type: string
+      default: 192mb
   constraints:
     os: linux
     arch: [amd64, arm64]

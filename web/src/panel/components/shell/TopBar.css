@@ -129,7 +129,7 @@
   border: 0;
   background: transparent;
   color: var(--c-muted);
-  font-size: 10.5px;
+  font-size: var(--c-text-2xs);
   letter-spacing: 0.04em;
 }
 
