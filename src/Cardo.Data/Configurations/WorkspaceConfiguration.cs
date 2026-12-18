@@ -36,6 +36,8 @@ public sealed class WorkspaceEnvironmentConfiguration : IEntityTypeConfiguration
         entity.Property(x => x.Name).HasMaxLength(100).IsRequired();
         entity.Property(x => x.Tier).HasMaxLength(16).IsRequired();
         entity.Property(x => x.Description).HasMaxLength(500);
+        entity.Property(x => x.RequireApprovalForDeploy).HasDefaultValue(false);
+        entity.Property(x => x.RequireMfaForRelease).HasDefaultValue(false);
         entity.HasIndex(x => new { x.ProjectId, x.Slug }).IsUnique();
 
         entity.HasMany(x => x.Memberships)

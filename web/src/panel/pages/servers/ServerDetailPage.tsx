@@ -14,6 +14,7 @@ import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
 import { AgentStatusBadge, ReadOnlyBadge } from "./ServerBits";
+import { NodeGrantsDialog } from "./NodeGrantsDialog";
 import { ServerCapabilitySummary } from "./ServerCapabilitySummary";
 import { ServerEnrollDialog } from "./ServerEnrollDialog";
 import { ServerFormDialog } from "./ServerFormDialog";
@@ -48,8 +49,10 @@ export function ServerDetailPage() {
   const [tab, setTab] = useState<ServerTab>("telemetry");
   const [form, setForm] = useState(false);
   const [enroll, setEnroll] = useState(false);
+  const [grantsOpen, setGrantsOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const canWrite = hasPermission(user, "servers.write");
+  const canManageGrants = hasPermission(user, "platform.admin");
 
   const detail = useQuery({
     queryKey: ["server", serverId],
@@ -129,17 +132,24 @@ export function ServerDetailPage() {
             )}
           </div>
         )}
-        actions={canWrite ? (
+        actions={
           <>
-            <Button variant="secondary" onClick={() => setForm(true)}>{t("common.edit")}</Button>
-            <Button variant="primary" onClick={() => setEnroll(true)}>
-              {t("servers.enroll.create")}
-            </Button>
-            <Button variant="danger" onClick={() => setConfirmDelete(true)}>
-              {t("common.delete")}
-            </Button>
+            {canManageGrants ? (
+              <Button variant="quiet" onClick={() => setGrantsOpen(true)}>{t("servers.grants.manage")}</Button>
+            ) : null}
+            {canWrite ? (
+              <>
+                <Button variant="secondary" onClick={() => setForm(true)}>{t("common.edit")}</Button>
+                <Button variant="primary" onClick={() => setEnroll(true)}>
+                  {t("servers.enroll.create")}
+                </Button>
+                <Button variant="danger" onClick={() => setConfirmDelete(true)}>
+                  {t("common.delete")}
+                </Button>
+              </>
+            ) : null}
           </>
-        ) : null}
+        }
       />
 
       <dl className="f-meta" aria-label={t("servers.detail.networks")}>
@@ -173,6 +183,9 @@ export function ServerDetailPage() {
       ) : null}
 
       {enroll ? <ServerEnrollDialog server={server} onClose={() => setEnroll(false)} /> : null}
+      {grantsOpen ? (
+        <NodeGrantsDialog nodeId={server.id} nodeName={server.name} onClose={() => setGrantsOpen(false)} />
+      ) : null}
 
       {confirmDelete ? (
         <ConfirmDialog

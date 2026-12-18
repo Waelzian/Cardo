@@ -4891,6 +4891,71 @@ namespace Cardo.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.NodeEnvironmentGrant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("AllowHostNetwork")
+                        .HasColumnType("boolean")
+                        .HasColumnName("allow_host_network");
+
+                    b.Property<bool>("AllowProcessApps")
+                        .HasColumnType("boolean")
+                        .HasColumnName("allow_process_apps");
+
+                    b.PrimitiveCollection<List<string>>("AllowedBindPaths")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("allowed_bind_paths");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<Guid>("EnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("environment_id");
+
+                    b.Property<double?>("MaxCpuCores")
+                        .HasColumnType("double precision")
+                        .HasColumnName("max_cpu_cores");
+
+                    b.Property<int?>("MaxDeployments")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_deployments");
+
+                    b.Property<long?>("MaxMemoryBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("max_memory_bytes");
+
+                    b.Property<Guid>("NodeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("node_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_server_environment_grants");
+
+                    b.HasIndex("EnvironmentId")
+                        .HasDatabaseName("ix_server_environment_grants_environment_id");
+
+                    b.HasIndex("NodeId", "EnvironmentId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_server_environment_grants_node_id_environment_id");
+
+                    b.ToTable("environment_grants", "server");
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.ObservedResource", b =>
                 {
                     b.Property<Guid>("DeploymentId")
@@ -6186,6 +6251,18 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("project_id");
 
+                    b.Property<bool>("RequireApprovalForDeploy")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("require_approval_for_deploy");
+
+                    b.Property<bool>("RequireMfaForRelease")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("require_mfa_for_release");
+
                     b.Property<string>("Slug")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -7051,6 +7128,27 @@ namespace Cardo.Data.Migrations
                     b.Navigation("Deployment");
 
                     b.Navigation("TlsClientCertificateBinding");
+                });
+
+            modelBuilder.Entity("Cardo.Data.Entities.NodeEnvironmentGrant", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.WorkspaceEnvironment", "Environment")
+                        .WithMany()
+                        .HasForeignKey("EnvironmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_server_environment_grants_environments_environment_id");
+
+                    b.HasOne("Cardo.Data.Entities.ServerNode", "Node")
+                        .WithMany()
+                        .HasForeignKey("NodeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_server_environment_grants_servers_node_id");
+
+                    b.Navigation("Environment");
+
+                    b.Navigation("Node");
                 });
 
             modelBuilder.Entity("Cardo.Data.Entities.ReleaseStep", b =>

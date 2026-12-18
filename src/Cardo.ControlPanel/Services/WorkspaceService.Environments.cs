@@ -48,15 +48,19 @@ public sealed partial class WorkspaceService
         }
 
         var now = clock.UtcNow;
+        var tier = NormalizeTier(request.Tier);
+        var defaultStrict = tier == EnvironmentTiers.Production;
         var env = new WorkspaceEnvironment
         {
             Id = Guid.NewGuid(),
             ProjectId = projectId,
             Slug = slug,
             Name = request.Name.Trim(),
-            Tier = NormalizeTier(request.Tier),
+            Tier = tier,
             Description = NormalizeOptional(request.Description),
             IsDefault = false,
+            RequireApprovalForDeploy = request.RequireApprovalForDeploy ?? defaultStrict,
+            RequireMfaForRelease = request.RequireMfaForRelease ?? defaultStrict,
             CreatedAtUtc = now,
             UpdatedAtUtc = now,
             Project = project,
@@ -91,6 +95,16 @@ public sealed partial class WorkspaceService
         env.Name = request.Name.Trim();
         env.Tier = NormalizeTier(request.Tier);
         env.Description = NormalizeOptional(request.Description);
+        if (request.RequireApprovalForDeploy is { } reqApproval)
+        {
+            env.RequireApprovalForDeploy = reqApproval;
+        }
+
+        if (request.RequireMfaForRelease is { } reqMfa)
+        {
+            env.RequireMfaForRelease = reqMfa;
+        }
+
         env.UpdatedAtUtc = clock.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
 

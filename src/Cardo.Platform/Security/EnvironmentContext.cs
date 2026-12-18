@@ -13,6 +13,8 @@ public sealed class EnvironmentContext : IEnvironmentContext
     public string? EffectiveRole { get; private set; }
     public bool IsPlatformAdmin { get; private set; }
     public bool IsResolved { get; private set; }
+    public bool RequireApprovalForDeploy { get; private set; }
+    public bool RequireMfaForRelease { get; private set; }
 
     public bool CanAdmin
         => IsPlatformAdmin
@@ -29,7 +31,9 @@ public sealed class EnvironmentContext : IEnvironmentContext
         string environmentSlug,
         string environmentTier,
         string? effectiveRole,
-        bool isPlatformAdmin)
+        bool isPlatformAdmin,
+        bool requireApprovalForDeploy = false,
+        bool requireMfaForRelease = false)
     {
         EnvironmentId = environmentId;
         ProjectId = projectId;
@@ -38,6 +42,8 @@ public sealed class EnvironmentContext : IEnvironmentContext
         EnvironmentTier = environmentTier;
         EffectiveRole = effectiveRole;
         IsPlatformAdmin = isPlatformAdmin;
+        RequireApprovalForDeploy = requireApprovalForDeploy;
+        RequireMfaForRelease = requireMfaForRelease;
         IsResolved = true;
     }
 }

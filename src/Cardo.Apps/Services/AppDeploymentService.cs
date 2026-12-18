@@ -19,6 +19,7 @@ public sealed partial class AppDeploymentService(
     AppDeploymentPlanner planner,
     AppPackageVersionVerifier verifier,
     AppPlacementService placement,
+    NodeSandboxPolicy sandbox,
     AppDeploymentDispatcher dispatcher,
     INodeAgentGateway agentGateway,
     AuditEventWriter audit,

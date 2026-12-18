@@ -25,6 +25,8 @@ export interface EnvironmentSummary {
   description: string | null;
   isDefault: boolean;
   effectiveRole: EnvironmentRole;
+  requireApprovalForDeploy: boolean;
+  requireMfaForRelease: boolean;
   createdAtUtc: string;
   updatedAtUtc: string;
 }
@@ -50,12 +52,16 @@ export interface CreateEnvironmentPayload {
   name: string;
   tier: EnvironmentTier;
   description: string | null;
+  requireApprovalForDeploy?: boolean;
+  requireMfaForRelease?: boolean;
 }
 
 export interface UpdateEnvironmentPayload {
   name: string;
   tier: EnvironmentTier;
   description: string | null;
+  requireApprovalForDeploy?: boolean;
+  requireMfaForRelease?: boolean;
 }
 
 export interface EnvironmentMemberSummary {

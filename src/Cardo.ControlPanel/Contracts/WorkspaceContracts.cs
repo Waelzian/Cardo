@@ -21,6 +21,8 @@ public sealed record EnvironmentSummary(
     string? Description,
     bool IsDefault,
     string EffectiveRole,
+    bool RequireApprovalForDeploy,
+    bool RequireMfaForRelease,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc);
 
@@ -41,12 +43,16 @@ public sealed record CreateEnvironmentRequest(
     string Slug,
     string Name,
     string Tier,
-    string? Description);
+    string? Description,
+    bool? RequireApprovalForDeploy = null,
+    bool? RequireMfaForRelease = null);
 
 public sealed record UpdateEnvironmentRequest(
     string Name,
     string Tier,
-    string? Description);
+    string? Description,
+    bool? RequireApprovalForDeploy = null,
+    bool? RequireMfaForRelease = null);
 
 public sealed record EnvironmentMemberSummary(
     Guid Id,

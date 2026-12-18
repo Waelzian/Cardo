@@ -48,6 +48,7 @@ public sealed partial class AppDeploymentService
             manifest.Spec.Constraints.Arch,
             cancellationToken);
         EnsureConstraints(manifest, node);
+        await sandbox.ValidateAsync(node.Id, manifest, excludeDeploymentId: null, cancellationToken);
 
         var deploymentId = Guid.CreateVersion7();
         var deployment = new AppDeployment
@@ -88,8 +89,9 @@ public sealed partial class AppDeploymentService
         await planner.EnsurePortsAvailableAsync(node.Id, prepared.Ports, null, cancellationToken);
 
         deployment.TargetRevisionId = prepared.Revision.Id;
-        var isSystem = manifest.Metadata.System;
-        deployment.Status = isSystem
+        var requiresApproval = manifest.Metadata.System
+                               || (envContext.IsResolved && envContext.RequireApprovalForDeploy);
+        deployment.Status = requiresApproval
             ? AppDeploymentStatuses.PendingApproval
             : AppDeploymentStatuses.Deploying;
 
@@ -99,10 +101,10 @@ public sealed partial class AppDeploymentService
             DeploymentId = deployment.Id,
             RevisionId = prepared.Revision.Id,
             Action = AppOperationActions.Install,
-            Status = isSystem ? AppOperationStatuses.PendingApproval : AppOperationStatuses.Queued,
+            Status = requiresApproval ? AppOperationStatuses.PendingApproval : AppOperationStatuses.Queued,
             RequestedByUserId = actor.Id,
             RequestedByName = actor.Name,
-            ExpiresAt = isSystem ? clock.UtcNow.AddHours(options.Value.ApprovalExpiryHours) : null,
+            ExpiresAt = requiresApproval ? clock.UtcNow.AddHours(options.Value.ApprovalExpiryHours) : null,
             CreatedAt = clock.UtcNow,
         };
 

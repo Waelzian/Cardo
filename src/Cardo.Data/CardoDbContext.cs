@@ -164,6 +164,8 @@ public sealed class CardoDbContext(DbContextOptions<CardoDbContext> options) : D
 
     public DbSet<GatewayEnvironmentGrant> GatewayEnvironmentGrants => Set<GatewayEnvironmentGrant>();
 
+    public DbSet<NodeEnvironmentGrant> NodeEnvironmentGrants => Set<NodeEnvironmentGrant>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
         => modelBuilder.ApplyConfigurationsFromAssembly(
             typeof(CardoDbContext).Assembly,

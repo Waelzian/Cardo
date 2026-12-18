@@ -15,6 +15,7 @@ namespace Cardo.Host.PanelAuth;
 /// 不在控制面重复读取身份库。失败原因写入 AuthorizationFailure，由结果处理器输出约定 JSON。
 /// </summary>
 public sealed class PanelSensitiveOperationAuthorizationHandler(
+    IEnvironmentContext envContext,
     IClock clock,
     AuditEventWriter audit)
     : AuthorizationHandler<SensitiveOperationRequirement>
@@ -30,7 +31,9 @@ public sealed class PanelSensitiveOperationAuthorizationHandler(
         }
 
         var metadata = httpContext.GetEndpoint()?.Metadata.GetMetadata<SensitiveOperationMetadata>();
-        if (metadata is null)
+        if (metadata is null
+            || (metadata.OnlyWhenEnvironmentRequiresMfa
+                && !(envContext.IsResolved && envContext.RequireMfaForRelease)))
         {
             context.Succeed(requirement);
             return;

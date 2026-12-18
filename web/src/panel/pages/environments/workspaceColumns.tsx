@@ -82,9 +82,13 @@ export function buildEnvironmentColumns(
       key: "tier",
       label: t("workspaces.tier"),
       cell: (row) => (
-        <StatusBadge tone={row.tier === "production" ? "warning" : row.tier === "staging" ? "info" : "neutral"}>
-          {t(`workspaces.tier.${row.tier}` as MessageKey)}
-        </StatusBadge>
+        <div style={{ display: "flex", gap: "var(--c-space-2)", flexWrap: "wrap" }}>
+          <StatusBadge tone={row.tier === "production" ? "warning" : row.tier === "staging" ? "info" : "neutral"}>
+            {t(`workspaces.tier.${row.tier}` as MessageKey)}
+          </StatusBadge>
+          {row.requireApprovalForDeploy ? <StatusBadge tone="info">{t("workspaces.badge.approval")}</StatusBadge> : null}
+          {row.requireMfaForRelease ? <StatusBadge tone="warning">{t("workspaces.badge.mfa")}</StatusBadge> : null}
+        </div>
       ),
     },
     {

@@ -24,10 +24,10 @@ public static class ReleaseEndpoints
         group.MapPost("/precheck", PrecheckAsync).RequireAuthorization(Read);
         group.MapPost("", CreateAsync)
             .RequireAuthorization(Write, Publish)
-            .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
+            .RequireEnvironmentMfa();
         group.MapPost("/{releaseId:guid}/rollback", RollbackAsync)
             .RequireAuthorization(Write, Publish)
-            .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
+            .RequireEnvironmentMfa();
         group.MapPost("/{releaseId:guid}/cancel", CancelAsync)
             .RequireAuthorization(Write, Publish)
             .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);

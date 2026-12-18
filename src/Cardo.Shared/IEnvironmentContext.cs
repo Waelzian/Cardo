@@ -13,4 +13,6 @@ public interface IEnvironmentContext
     bool IsResolved { get; }
     bool CanWrite { get; }
     bool CanAdmin { get; }
+    bool RequireApprovalForDeploy { get; }
+    bool RequireMfaForRelease { get; }
 }

@@ -114,6 +114,7 @@ public sealed partial class AppDeploymentPlanner(
         var plan = AppPlanBuilder.Build(
             manifest,
             deployment.Id,
+            deployment.EnvironmentId,
             revisionId,
             number,
             assignments,

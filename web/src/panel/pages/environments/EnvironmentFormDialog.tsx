@@ -6,7 +6,7 @@ import {
   type EnvironmentTier,
 } from "@/panel/api";
 import { Button } from "@/shared/components/ui/Button";
-import { FormField, Input, Select } from "@/shared/components/ui/FormControls";
+import { Checkbox, FormField, Input, Select } from "@/shared/components/ui/FormControls";
 import { Modal } from "@/shared/components/ui/Modal";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
@@ -27,8 +27,23 @@ export function EnvironmentFormDialog({ projectId, environment, onClose, onSaved
   const [name, setName] = useState(environment?.name ?? "");
   const [tier, setTier] = useState<EnvironmentTier>(environment?.tier ?? "development");
   const [description, setDescription] = useState(environment?.description ?? "");
+  const [requireApproval, setRequireApproval] = useState(
+    environment ? environment.requireApprovalForDeploy : false,
+  );
+  const [requireMfa, setRequireMfa] = useState(
+    environment ? environment.requireMfaForRelease : false,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+
+  function changeTier(next: EnvironmentTier) {
+    setTier(next);
+    if (!environment) {
+      const strict = next === "production";
+      setRequireApproval(strict);
+      setRequireMfa(strict);
+    }
+  }
 
   async function submit() {
     const trimmedName = name.trim();
@@ -43,13 +58,21 @@ export function EnvironmentFormDialog({ projectId, environment, onClose, onSaved
     try {
       const desc = description.trim() || null;
       if (environment) {
-        await workspacesApi.updateEnvironment(environment.id, { name: trimmedName, tier, description: desc });
+        await workspacesApi.updateEnvironment(environment.id, {
+          name: trimmedName,
+          tier,
+          description: desc,
+          requireApprovalForDeploy: requireApproval,
+          requireMfaForRelease: requireMfa,
+        });
       } else {
         await workspacesApi.createEnvironment(projectId, {
           slug: trimmedSlug,
           name: trimmedName,
           tier,
           description: desc,
+          requireApprovalForDeploy: requireApproval,
+          requireMfaForRelease: requireMfa,
         });
       }
 
@@ -90,7 +113,7 @@ export function EnvironmentFormDialog({ projectId, environment, onClose, onSaved
         </FormField>
 
         <FormField id="env-tier" label={t("workspaces.tier")} error={fieldError(error, "tier")}>
-          <Select value={tier} onChange={(event) => setTier(event.target.value as EnvironmentTier)}>
+          <Select value={tier} onChange={(event) => changeTier(event.target.value as EnvironmentTier)}>
             {TIERS.map((item) => (
               <option key={item} value={item}>{t(`workspaces.tier.${item}`)}</option>
             ))}
@@ -100,6 +123,16 @@ export function EnvironmentFormDialog({ projectId, environment, onClose, onSaved
         <FormField id="env-desc" label={t("workspaces.description")}>
           <Input value={description} onChange={(event) => setDescription(event.target.value)} maxLength={500} />
         </FormField>
+
+        <label style={{ display: "flex", alignItems: "center", gap: "var(--c-space-2)" }}>
+          <Checkbox checked={requireApproval} onChange={(event) => setRequireApproval(event.target.checked)} />
+          <span>{t("workspaces.requireApproval")}</span>
+        </label>
+
+        <label style={{ display: "flex", alignItems: "center", gap: "var(--c-space-2)" }}>
+          <Checkbox checked={requireMfa} onChange={(event) => setRequireMfa(event.target.checked)} />
+          <span>{t("workspaces.requireMfa")}</span>
+        </label>
       </div>
     </Modal>
   );

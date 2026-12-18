@@ -21,7 +21,7 @@ public static class AppFreeformEndpoints
 
         deployments.MapPost("/freeform", CreateFreeformAsync)
             .RequireAuthorization(Deploy)
-            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+            .RequireEnvironmentMfa();
 
         deployments.MapPost("/{id:guid}/save-as-package", SaveAsPackageAsync)
             .RequireAuthorization(Write)

@@ -9,6 +9,7 @@ public static class AppPlanBuilder
     public static AppPlan Build(
         AppPackageManifest manifest,
         Guid deploymentId,
+        Guid environmentId,
         Guid revisionId,
         int revisionNumber,
         IReadOnlyList<AppPortAssignment> ports,
@@ -36,6 +37,7 @@ public static class AppPlanBuilder
             plan.Containers.Add(BuildContainer(
                 container,
                 deploymentId,
+                environmentId,
                 revisionId,
                 revisionNumber,
                 packageSlug,
@@ -49,6 +51,7 @@ public static class AppPlanBuilder
             plan.Processes.Add(BuildProcess(
                 process,
                 deploymentId,
+                environmentId,
                 revisionId,
                 revisionNumber,
                 packageSlug,
@@ -62,6 +65,7 @@ public static class AppPlanBuilder
     private static AppPlanContainer BuildContainer(
         AppManifestContainer container,
         Guid deploymentId,
+        Guid environmentId,
         Guid revisionId,
         int revisionNumber,
         string packageSlug,
@@ -139,6 +143,7 @@ public static class AppPlanBuilder
             HealthCheck = ToHealthCheck(container.HealthCheck),
             Labels = new Dictionary<string, string>(StringComparer.Ordinal)
             {
+                ["cardo.env"] = environmentId.ToString(),
                 ["cardo.app.deployment"] = deploymentId.ToString(),
                 ["cardo.app.revision"] = revisionId.ToString(),
                 ["cardo.app.revision_number"] = revisionNumber.ToString(),
@@ -151,6 +156,7 @@ public static class AppPlanBuilder
     private static AppPlanProcess BuildProcess(
         AppManifestProcess process,
         Guid deploymentId,
+        Guid environmentId,
         Guid revisionId,
         int revisionNumber,
         string packageSlug,
@@ -209,6 +215,7 @@ public static class AppPlanBuilder
             HealthCheck = ToHealthCheck(process.HealthCheck),
             Labels = new Dictionary<string, string>(StringComparer.Ordinal)
             {
+                ["cardo.env"] = environmentId.ToString(),
                 ["cardo.app.deployment"] = deploymentId.ToString(),
                 ["cardo.app.revision"] = revisionId.ToString(),
                 ["cardo.app.revision_number"] = revisionNumber.ToString(),

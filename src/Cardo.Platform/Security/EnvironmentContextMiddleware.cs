@@ -86,7 +86,9 @@ public sealed class EnvironmentContextMiddleware(RequestDelegate next)
                 resolved.Slug,
                 resolved.Tier,
                 EnvironmentRoles.Admin,
-                isPlatformAdmin: true);
+                isPlatformAdmin: true,
+                resolved.RequireApprovalForDeploy,
+                resolved.RequireMfaForRelease);
         }
         else
         {
@@ -125,7 +127,9 @@ public sealed class EnvironmentContextMiddleware(RequestDelegate next)
                 env.Slug,
                 env.Tier,
                 membership.Role,
-                isPlatformAdmin: false);
+                isPlatformAdmin: false,
+                env.RequireApprovalForDeploy,
+                env.RequireMfaForRelease);
         }
 
         if (IsMutatingMethod(context.Request.Method)

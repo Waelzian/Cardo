@@ -232,6 +232,8 @@ public sealed partial class WorkspaceService(
             env.Description,
             env.IsDefault,
             role,
+            env.RequireApprovalForDeploy,
+            env.RequireMfaForRelease,
             env.CreatedAtUtc,
             env.UpdatedAtUtc);
 

@@ -23,6 +23,7 @@ public sealed partial class AppDeploymentOperationsService(
     AppDeploymentPlanner planner,
     AppDeploymentStateService state,
     AppPackageVersionVerifier verifier,
+    NodeSandboxPolicy sandbox,
     AppDeploymentDispatcher dispatcher,
     INodeDirectory nodes,
     AuditEventWriter audit,
@@ -161,7 +162,14 @@ public sealed partial class AppDeploymentOperationsService(
             targetRevision,
             action == AppOperationActions.Upgrade ? request.PackageVersionId : null,
             cancellationToken);
-        var status = isSystem ? AppOperationStatuses.PendingApproval : AppOperationStatuses.Queued;
+        var requiresApproval = isSystem
+                               || (envContext.IsResolved
+                                   && envContext.RequireApprovalForDeploy
+                                   && action is AppOperationActions.Install
+                                       or AppOperationActions.Upgrade
+                                       or AppOperationActions.Rollback
+                                       or AppOperationActions.Remove);
+        var status = requiresApproval ? AppOperationStatuses.PendingApproval : AppOperationStatuses.Queued;
 
         var operation = new AppDeploymentOperation
         {
@@ -172,7 +180,7 @@ public sealed partial class AppDeploymentOperationsService(
             Status = status,
             RequestedByUserId = actor.Id,
             RequestedByName = actor.Name,
-            ExpiresAt = isSystem ? now.AddHours(options.Value.ApprovalExpiryHours) : null,
+            ExpiresAt = requiresApproval ? now.AddHours(options.Value.ApprovalExpiryHours) : null,
             PurgeVolumes = action == AppOperationActions.Remove && request.PurgeVolumes,
             CreatedAt = now,
         };
@@ -186,7 +194,7 @@ public sealed partial class AppDeploymentOperationsService(
 
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
-            if (!isSystem)
+            if (!requiresApproval)
             {
                 await ApplyTargetAsync(deployment, newRevision, newPorts, action, now, cancellationToken);
             }

@@ -21,7 +21,10 @@ public static class SensitiveOperationLevels
 /// 是否只对持有平台权限的账号生效。管理面端点为 true；
 /// 账户自助端点（改密码、绑定因子等）必须为 false，否则普通用户会被直接拒绝。
 /// </param>
-public sealed record SensitiveOperationMetadata(string Level, bool PlatformOnly = true);
+public sealed record SensitiveOperationMetadata(
+    string Level,
+    bool PlatformOnly = true,
+    bool OnlyWhenEnvironmentRequiresMfa = false);
 
 /// <summary><see cref="CardoDefaults.SensitivePolicy"/> 的标记需求。</summary>
 public sealed class SensitiveOperationRequirement : IAuthorizationRequirement;
@@ -55,6 +58,18 @@ public static class SensitiveEndpointExtensions
         }
 
         builder.WithMetadata(new SensitiveOperationMetadata(level, platformOnly));
+        builder.RequireAuthorization(CardoDefaults.SensitivePolicy);
+        return builder;
+    }
+
+    /// <summary>仅当当前请求所处环境启用“高危发布需 MFA”治理策略时校验近期 MFA。</summary>
+    public static TBuilder RequireEnvironmentMfa<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        builder.WithMetadata(new SensitiveOperationMetadata(
+            SensitiveOperationLevels.Mfa,
+            PlatformOnly: false,
+            OnlyWhenEnvironmentRequiresMfa: true));
         builder.RequireAuthorization(CardoDefaults.SensitivePolicy);
         return builder;
     }

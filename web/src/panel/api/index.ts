@@ -19,6 +19,11 @@ export {
 export { setupApi } from "./setup";
 export { overviewApi } from "./overview";
 export { serversApi, webSocketUrl } from "./servers";
+export {
+  nodeGrantsApi,
+  type NodeGrantSummary,
+  type UpsertNodeGrantPayload,
+} from "./serversGrants";
 export { serversHostApi } from "./serversHost";
 export { serversContainersApi } from "./serversContainers";
 export { commandTemplatesApi } from "./serversTemplates";
