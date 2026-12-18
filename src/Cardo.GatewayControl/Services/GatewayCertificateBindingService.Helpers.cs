@@ -61,7 +61,7 @@ public sealed partial class GatewayCertificateBindingService
             .Where(x => x.DeploymentId == deploymentId
                         && x.Usage == CertificateUsages.Server
                         && (excludeId == null || x.Id != excludeId))
-            .Select(x => new { x.Id, x.Name, x.Snis })
+            .Select(x => new { x.Id, x.EnvironmentId, x.Name, x.Snis })
             .ToListAsync(cancellationToken);
 
         foreach (var sni in snis)
@@ -71,9 +71,12 @@ public sealed partial class GatewayCertificateBindingService
 
             if (conflict is not null)
             {
+                var sameEnv = conflict.EnvironmentId == envContext.EnvironmentId;
                 throw BusinessErrorException.Conflict(
                     "sni_conflict",
-                    $"SNI {sni} 已被证书绑定 {conflict.Name} 使用；请编辑该绑定更换证书或域名，或先删除旧绑定。");
+                    sameEnv
+                        ? $"SNI {sni} 已被证书绑定 {conflict.Name} 使用；请编辑该绑定更换证书或域名，或先删除旧绑定。"
+                        : $"SNI {sni} 已被当前物理网关上的其他环境占用，请更换域名或联系平台管理员。");
             }
         }
     }

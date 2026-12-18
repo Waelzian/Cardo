@@ -21,6 +21,8 @@ public sealed partial class GatewayCertificateBindingService
         await GatewayLocking.LockConfigurationAndDeploymentAsync(db, deploymentId, cancellationToken);
 
         var deployment = await deployments.FindAsync(deploymentId, cancellationToken);
+        var grant = await grants.RequireGrantAsync(
+            deploymentId, envContext.EnvironmentId, envContext.IsPlatformAdmin, cancellationToken);
         if (!await db.Certificates.AnyAsync(
                 x => x.Id == request.CertificateId && x.EnvironmentId == envContext.EnvironmentId,
                 cancellationToken))
@@ -37,6 +39,7 @@ public sealed partial class GatewayCertificateBindingService
             : GatewayValidation.RequiredText(request.Name, 100, "绑定名称");
 
         EnsureCertificateUsable(certificate, deployment);
+        GatewayGrantPolicy.EnsureCertificateBindingAllowed(grant, values.Usage, values.Snis);
         await EnsureNameAvailableAsync(deploymentId, null, name, cancellationToken);
 
         if (values.Usage == CertificateUsages.Server)
@@ -105,6 +108,8 @@ public sealed partial class GatewayCertificateBindingService
 
         var binding = await FindAsync(id, cancellationToken);
         var deployment = await deployments.FindAsync(binding.DeploymentId, cancellationToken);
+        var grant = await grants.RequireGrantAsync(
+            binding.DeploymentId, envContext.EnvironmentId, envContext.IsPlatformAdmin, cancellationToken);
 
         if (binding.Status == CertificateBindingStatuses.Syncing)
         {
@@ -146,6 +151,7 @@ public sealed partial class GatewayCertificateBindingService
             : GatewayValidation.RequiredText(request.Binding.Name, 100, "绑定名称");
 
         Cardo.Certificates.Infrastructure.CertificateRowVersion.Apply(db, binding, request.Version);
+        GatewayGrantPolicy.EnsureCertificateBindingAllowed(grant, values.Usage, values.Snis);
         await EnsureNameAvailableAsync(binding.DeploymentId, id, name, cancellationToken);
         await usage.EnsureUpdateAllowedAsync(binding, values.Snis, values.Usage, cancellationToken);
 

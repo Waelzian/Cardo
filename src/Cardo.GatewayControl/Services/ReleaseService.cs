@@ -25,6 +25,7 @@ public sealed partial class ReleaseService(
     ChangesetService changesets,
     ApisixPrecheckService precheck,
     Security.GatewaySecretProtector protector,
+    IEnvironmentContext envContext,
     IServiceScopeFactory scopeFactory,
     AuditEventWriter audit,
     IClock clock)
@@ -39,6 +40,10 @@ public sealed partial class ReleaseService(
         await deployments.FindAsync(deploymentId, cancellationToken);
 
         var source = db.GatewayReleases.Where(x => x.DeploymentId == deploymentId);
+        if (envContext.IsResolved && !envContext.IsPlatformAdmin)
+        {
+            source = source.Where(x => x.ScopeEnvironmentId == envContext.EnvironmentId);
+        }
         var total = await source.CountAsync(cancellationToken);
         var releases = await source
             .OrderByDescending(x => x.CreatedAt)
@@ -57,6 +62,14 @@ public sealed partial class ReleaseService(
                           .Include(x => x.Steps)
                           .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
                       ?? throw BusinessErrorException.NotFound("发布");
+
+        await deployments.FindAsync(release.DeploymentId, cancellationToken);
+        if (envContext.IsResolved
+            && !envContext.IsPlatformAdmin
+            && release.ScopeEnvironmentId != envContext.EnvironmentId)
+        {
+            throw BusinessErrorException.Forbidden("release_environment_forbidden", "无权查看其他环境的发布详情。");
+        }
 
         return new ReleaseDetail(
             ToSummary(release),

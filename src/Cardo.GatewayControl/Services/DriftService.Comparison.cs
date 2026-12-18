@@ -132,13 +132,25 @@ public sealed partial class DriftService
 
             if (!observed.TryGetValue(pair.Key, out var current))
             {
-                items.Add(Item(kind, resourceId, current: null, DriftItemTypes.Missing, pair.Value.Hash));
+                items.Add(Item(
+                    kind,
+                    resourceId,
+                    current: null,
+                    DriftItemTypes.Missing,
+                    pair.Value.Hash,
+                    ReadItemEnvironmentId(pair.Value.Body, kind, fallbackDefault: true)));
                 continue;
             }
 
             if (!ApisixVerification.MatchesManaged(pair.Value.Body, current.Body))
             {
-                items.Add(Item(kind, resourceId, current, DriftItemTypes.Modified, pair.Value.Hash));
+                items.Add(Item(
+                    kind,
+                    resourceId,
+                    current,
+                    DriftItemTypes.Modified,
+                    pair.Value.Hash,
+                    ReadItemEnvironmentId(pair.Value.Body, kind, fallbackDefault: true)));
             }
         }
 
@@ -153,6 +165,7 @@ public sealed partial class DriftService
                 ["expectedHash"] = null,
                 ["observedHash"] = ResourceNormalizer.Hash(pair.Value.Body),
                 ["modifiedIndex"] = pair.Value.ModifiedIndex,
+                ["environmentId"] = ReadItemEnvironmentId(pair.Value.Body, kind, fallbackDefault: false),
             });
         }
 
@@ -164,7 +177,8 @@ public sealed partial class DriftService
         string resourceId,
         ObservedState? current,
         string type,
-        string expectedHash)
+        string expectedHash,
+        string? environmentId)
         => new()
         {
             ["kind"] = kind,
@@ -173,7 +187,36 @@ public sealed partial class DriftService
             ["expectedHash"] = expectedHash,
             ["observedHash"] = current is null ? null : ResourceNormalizer.Hash(current.Body),
             ["modifiedIndex"] = current?.ModifiedIndex,
+            ["environmentId"] = environmentId,
         };
+
+    private static string? ReadItemEnvironmentId(JsonNode? body, string kind, bool fallbackDefault)
+    {
+        if (body?["labels"] is JsonObject labels)
+        {
+            if (labels[GatewayLabels.Environment]?.GetValue<string>() is { Length: > 0 } envValue
+                && Guid.TryParse(envValue, out var envId))
+            {
+                return envId.ToString();
+            }
+
+            if (string.Equals(
+                    labels[GatewayLabels.Owner]?.GetValue<string>(),
+                    GatewayLabels.OwnerNativeValue,
+                    StringComparison.Ordinal))
+            {
+                return null;
+            }
+        }
+
+        if (!fallbackDefault
+            || kind is SnapshotResourceKinds.GlobalRule or SnapshotResourceKinds.PluginMetadata)
+        {
+            return null;
+        }
+
+        return Cardo.Shared.WorkspaceDefaults.DefaultEnvironmentId.ToString();
+    }
 
     private static (string Kind, string ResourceId) SplitKey(string key)
     {

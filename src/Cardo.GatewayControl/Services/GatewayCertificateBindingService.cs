@@ -17,6 +17,7 @@ namespace Cardo.GatewayControl.Services;
 public sealed partial class GatewayCertificateBindingService(
     CardoDbContext db,
     DeploymentService deployments,
+    GatewayGrantService grants,
     ICertificateQuery certificates,
     GatewayCertificateBindingUsageService usage,
     GatewayCertificatePushService push,

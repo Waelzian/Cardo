@@ -3060,6 +3060,64 @@ namespace Cardo.Data.Migrations
                     b.ToTable("global_plugins", "gateway");
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayEnvironmentGrant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("AllowNativeResources")
+                        .HasColumnType("boolean")
+                        .HasColumnName("allow_native_resources");
+
+                    b.Property<bool>("AllowStreamRoutes")
+                        .HasColumnType("boolean")
+                        .HasColumnName("allow_stream_routes");
+
+                    b.PrimitiveCollection<List<string>>("AllowedHostnames")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("allowed_hostnames");
+
+                    b.PrimitiveCollection<List<string>>("AllowedPathPrefixes")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("allowed_path_prefixes");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<Guid>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<Guid>("EnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("environment_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_environment_grants");
+
+                    b.HasIndex("EnvironmentId")
+                        .HasDatabaseName("ix_environment_grants_environment_id");
+
+                    b.HasIndex("DeploymentId", "EnvironmentId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_environment_grants_deployment_id_environment_id");
+
+                    b.ToTable("environment_grants", "gateway");
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.GatewayInstance", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4146,6 +4204,10 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("scope");
 
+                    b.Property<Guid?>("ScopeEnvironmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("scope_environment_id");
+
                     b.Property<Guid?>("SnapshotId")
                         .HasColumnType("uuid")
                         .HasColumnName("snapshot_id");
@@ -4189,6 +4251,9 @@ namespace Cardo.Data.Migrations
 
                     b.HasIndex("RetryOf")
                         .HasDatabaseName("ix_releases_retry_of");
+
+                    b.HasIndex("ScopeEnvironmentId")
+                        .HasDatabaseName("ix_releases_scope_environment_id");
 
                     b.HasIndex("SnapshotId")
                         .HasDatabaseName("ix_releases_snapshot_id");
@@ -6671,6 +6736,27 @@ namespace Cardo.Data.Migrations
                     b.Navigation("Deployment");
                 });
 
+            modelBuilder.Entity("Cardo.Data.Entities.GatewayEnvironmentGrant", b =>
+                {
+                    b.HasOne("Cardo.Data.Entities.GatewayDeployment", "Deployment")
+                        .WithMany()
+                        .HasForeignKey("DeploymentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_environment_grants_gateway_deployments_deployment_id");
+
+                    b.HasOne("Cardo.Data.Entities.WorkspaceEnvironment", "Environment")
+                        .WithMany()
+                        .HasForeignKey("EnvironmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_environment_grants_environments_environment_id");
+
+                    b.Navigation("Deployment");
+
+                    b.Navigation("Environment");
+                });
+
             modelBuilder.Entity("Cardo.Data.Entities.GatewayInstance", b =>
                 {
                     b.HasOne("Cardo.Data.Entities.GatewayDeployment", "Deployment")
@@ -6827,6 +6913,12 @@ namespace Cardo.Data.Migrations
 
             modelBuilder.Entity("Cardo.Data.Entities.GatewayRelease", b =>
                 {
+                    b.HasOne("Cardo.Data.Entities.WorkspaceEnvironment", null)
+                        .WithMany()
+                        .HasForeignKey("ScopeEnvironmentId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_releases_environments_scope_environment_id");
+
                     b.HasOne("Cardo.Data.Entities.ConfigSnapshot", "Snapshot")
                         .WithMany()
                         .HasForeignKey("SnapshotId")

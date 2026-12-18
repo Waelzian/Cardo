@@ -18,6 +18,7 @@ namespace Cardo.GatewayControl.Services;
 /// </summary>
 public sealed partial class DriftDispositionService(
     CardoDbContext db,
+    DeploymentService deployments,
     ReconcileService reconcile,
     DeploymentCredentialStore credentials,
     IGatewayAdminEndpointSelector adminEndpoints,
@@ -34,6 +35,7 @@ public sealed partial class DriftDispositionService(
         bool? active,
         CancellationToken cancellationToken)
     {
+        await deployments.FindAsync(deploymentId, cancellationToken);
         var now = clock.UtcNow;
         var source = db.DriftDispositions.Where(x => x.DeploymentId == deploymentId);
 
@@ -60,6 +62,7 @@ public sealed partial class DriftDispositionService(
         Actor actor,
         CancellationToken cancellationToken)
     {
+        await deployments.FindAsync(deploymentId, cancellationToken);
         if (!DriftDispositionActions.IsValid(request.Action))
         {
             throw BusinessErrorException.Invalid("invalid_action", "处置动作必须是 accept 或 ignore。");
@@ -141,6 +144,7 @@ public sealed partial class DriftDispositionService(
         Actor actor,
         CancellationToken cancellationToken)
     {
+        await deployments.FindAsync(deploymentId, cancellationToken);
         var disposition = await db.DriftDispositions.FirstOrDefaultAsync(
                              x => x.Id == dispositionId && x.DeploymentId == deploymentId,
                              cancellationToken)
@@ -172,10 +176,7 @@ public sealed partial class DriftDispositionService(
         Actor actor,
         CancellationToken cancellationToken)
     {
-        var deployment = await db.GatewayDeployments
-                             .AsNoTracking()
-                             .FirstOrDefaultAsync(x => x.Id == deploymentId && x.DeletedAt == null, cancellationToken)
-                         ?? throw BusinessErrorException.NotFound("网关部署");
+        var deployment = await deployments.FindAsync(deploymentId, cancellationToken);
 
         GatewayCapabilityPolicy.Ensure(deployment, GatewayOperation.FixDrift);
 

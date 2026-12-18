@@ -26,6 +26,7 @@ export function useRegistryPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [credentialsId, setCredentialsId] = useState<string | null>(null);
+  const [grantsTarget, setGrantsTarget] = useState<{ id: string; name: string } | null>(null);
   const [offlineTarget, setOfflineTarget] = useState<GatewayRegistryEntry | null>(null);
   const [checkResult, setCheckResult] = useState<DriftCheck | null>(null);
   const pane = useRef<HTMLDivElement>(null);
@@ -37,6 +38,7 @@ export function useRegistryPage() {
   const debounced = useDebouncedValue(search.trim(), 250);
   const canWrite = hasPermission(user, "gateway.write");
   const canPublish = hasPermission(user, "gateway.publish");
+  const canManageGrants = hasPermission(user, "platform.admin");
   const detailId = view.kind === "detail" ? view.id : null;
 
   const summary = useQuery({
@@ -173,11 +175,14 @@ export function useRegistryPage() {
     setEditId,
     credentialsId,
     setCredentialsId,
+    grantsTarget,
+    setGrantsTarget,
     offlineTarget,
     setOfflineTarget,
     checkResult,
     canWrite,
     canPublish,
+    canManageGrants,
     summary,
     list,
     detail,

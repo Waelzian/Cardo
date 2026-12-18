@@ -100,7 +100,7 @@ public sealed partial class GatewayCompiler
             context.Warnings.Distinct(StringComparer.Ordinal).ToList());
     }
 
-    private static string ComputeHash(IReadOnlyList<CompiledResource> resources)
+    internal static string ComputeHash(IReadOnlyList<CompiledResource> resources)
     {
         var text = string.Join('\n', resources.Select(x => $"{x.Kind}:{x.ResourceId}:{x.Hash}"));
         return ResourceNormalizer.HashText(text);

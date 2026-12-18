@@ -40,6 +40,7 @@ public sealed partial class ReconcileService(
         PageQuery query,
         CancellationToken cancellationToken)
     {
+        await deployments.FindAsync(deploymentId, cancellationToken);
         var source = db.ReconcileRuns.Where(x => x.DeploymentId == deploymentId);
         var total = await source.CountAsync(cancellationToken);
         var runs = await source

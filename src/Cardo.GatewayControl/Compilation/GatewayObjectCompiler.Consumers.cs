@@ -17,7 +17,8 @@ public static partial class GatewayObjectCompiler
                 ["labels"] = CompileJson.Labels(GatewayLabels.For(
                     SnapshotResourceKinds.Consumer,
                     consumer.DeploymentId,
-                    consumer.Id)),
+                    consumer.Id,
+                    consumer.EnvironmentId)),
             };
 
             if (consumer.ConsumerGroupId is { } groupId

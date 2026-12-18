@@ -5,6 +5,7 @@ export interface DriftItem {
   expectedHash: string | null;
   observedHash: string | null;
   modifiedIndex: number | null;
+  environmentId?: string | null;
 }
 
 export interface DriftReport {

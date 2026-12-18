@@ -22,6 +22,7 @@ namespace Cardo.GatewayControl.Services;
 public sealed partial class RouteService(
     CardoDbContext db,
     DeploymentService deployments,
+    GatewayGrantService grants,
     RouteBindingService bindings,
     PluginSecretService pluginSecrets,
     PluginPolicyService pluginPolicies,
@@ -97,6 +98,8 @@ public sealed partial class RouteService(
         CancellationToken cancellationToken)
     {
         var deployment = await deployments.FindAsync(deploymentId, cancellationToken);
+        var grant = await grants.RequireGrantAsync(
+            deploymentId, envContext.EnvironmentId, envContext.IsPlatformAdmin, cancellationToken);
 
         var application = await db.GatewayApplications
                               .FirstOrDefaultAsync(
@@ -122,10 +125,13 @@ public sealed partial class RouteService(
             policy,
             deployment.IdentityMode);
 
+        GatewayGrantPolicy.EnsureRouteAllowed(grant, values.Kind, values.Hosts, values.Paths);
+
         await EnsureNameAvailableAsync(application.Id, null, values.Name, cancellationToken);
 
         var siblings = await LoadSiblingsAsync(deploymentId, cancellationToken);
-        RouteRules.EnsureNoBlockingConflict(null, values, siblings, request.Enabled);
+        RouteRules.EnsureNoBlockingConflict(
+            null, values, siblings, request.Enabled, envContext.EnvironmentId);
 
         var now = clock.UtcNow;
         var route = new GatewayRoute
@@ -175,6 +181,8 @@ public sealed partial class RouteService(
     {
         var route = await FindAsync(id, cancellationToken);
         var deployment = await deployments.FindAsync(route.DeploymentId, cancellationToken);
+        var grant = await grants.RequireGrantAsync(
+            route.DeploymentId, envContext.EnvironmentId, envContext.IsPlatformAdmin, cancellationToken);
 
         var application = await db.GatewayApplications
                               .FirstOrDefaultAsync(
@@ -200,10 +208,13 @@ public sealed partial class RouteService(
             policy,
             deployment.IdentityMode);
 
+        GatewayGrantPolicy.EnsureRouteAllowed(grant, values.Kind, values.Hosts, values.Paths);
+
         await EnsureNameAvailableAsync(application.Id, id, values.Name, cancellationToken);
 
         var siblings = await LoadSiblingsAsync(route.DeploymentId, cancellationToken);
-        RouteRules.EnsureNoBlockingConflict(id, values, siblings, request.Route.Enabled);
+        RouteRules.EnsureNoBlockingConflict(
+            id, values, siblings, request.Route.Enabled, envContext.EnvironmentId);
 
         RowVersion.Apply(db, route, request.Version);
         Apply(route, values, clock.UtcNow);

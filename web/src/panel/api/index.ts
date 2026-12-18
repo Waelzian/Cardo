@@ -38,7 +38,10 @@ export { networkTrafficApi } from "./traffic";
 export type { NetworkTrafficFlowsParams, NetworkTrafficQueryParams } from "./traffic";
 export {
   deploymentsApi,
+  gatewayGrantsApi,
   registryApi,
+  type GatewayGrantSummary,
+  type UpsertGatewayGrantPayload,
   instancesApi,
   applicationsApi,
   routesApi,

@@ -7,6 +7,7 @@ using Cardo.GatewayControl.Compilation;
 using Cardo.GatewayControl.Contracts;
 using Cardo.GatewayControl.Stores;
 using Cardo.Platform;
+using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -20,6 +21,8 @@ namespace Cardo.GatewayControl.Services;
 /// </summary>
 public sealed partial class DriftService(
     CardoDbContext db,
+    DeploymentService deployments,
+    IEnvironmentContext envContext,
     DeploymentCredentialStore credentials,
     IGatewayAdminEndpointSelector adminEndpoints,
     ApisixObservedReader observedReader,
@@ -34,6 +37,7 @@ public sealed partial class DriftService(
         PageQuery query,
         CancellationToken cancellationToken)
     {
+        await deployments.FindAsync(deploymentId, cancellationToken);
         var convergence = await ConvergenceStateAsync(deploymentId, cancellationToken);
         var source = db.DriftReports.Where(x => x.DeploymentId == deploymentId);
         var total = await source.CountAsync(cancellationToken);
@@ -53,6 +57,7 @@ public sealed partial class DriftService(
         Guid reportId,
         CancellationToken cancellationToken)
     {
+        await deployments.FindAsync(deploymentId, cancellationToken);
         var report = await db.DriftReports
                          .FirstOrDefaultAsync(
                              x => x.Id == reportId && x.DeploymentId == deploymentId,
@@ -97,6 +102,7 @@ public sealed partial class DriftService(
         Guid deploymentId,
         CancellationToken cancellationToken)
     {
+        await deployments.FindAsync(deploymentId, cancellationToken);
         if (await db.GatewayReleases.AnyAsync(
                 x => x.DeploymentId == deploymentId
                      && (x.Status == ReleaseStatuses.Queued || x.Status == ReleaseStatuses.Applying),

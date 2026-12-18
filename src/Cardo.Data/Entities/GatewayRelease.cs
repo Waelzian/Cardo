@@ -55,6 +55,9 @@ public sealed class GatewayRelease
     /// <summary>发布范围：全量 / 仅证书 / 仅凭据；系统发布不进入草稿差异。</summary>
     public string Scope { get; set; } = ReleaseScopes.Full;
 
+    /// <summary>分区发布所属环境；为空表示平台全局发布。</summary>
+    public Guid? ScopeEnvironmentId { get; set; }
+
     public Guid? TargetReleaseId { get; set; }
 
     /// <summary>发布前该部署最近一次收敛的发布。</summary>

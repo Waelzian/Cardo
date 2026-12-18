@@ -138,7 +138,8 @@ public static partial class RouteCompiler
             ["labels"] = CompileJson.Labels(GatewayLabels.ForRoute(
                 route.DeploymentId,
                 route.Id,
-                application.Id)),
+                application.Id,
+                route.EnvironmentId)),
         };
 
         if (route.Description is { Length: > 0 })
@@ -192,7 +193,8 @@ public static partial class RouteCompiler
             ["labels"] = CompileJson.Labels(GatewayLabels.For(
                 SnapshotResourceKinds.StreamRoute,
                 route.DeploymentId,
-                route.Id)),
+                route.Id,
+                route.EnvironmentId)),
         };
 
         if (route.Description is { Length: > 0 })

@@ -201,9 +201,24 @@ public sealed partial class DeploymentService
     }
 
     internal async Task<GatewayDeployment> FindAsync(Guid id, CancellationToken cancellationToken)
-        => await db.GatewayDeployments
+    {
+        var deployment = await db.GatewayDeployments
                .Include(x => x.HostNode)
                .Include(x => x.Credential)
                .FirstOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, cancellationToken)
            ?? throw BusinessErrorException.NotFound("网关部署");
+
+        if (envContext.IsResolved
+            && !envContext.IsPlatformAdmin
+            && !await db.GatewayEnvironmentGrants.AnyAsync(
+                g => g.DeploymentId == id && g.EnvironmentId == envContext.EnvironmentId,
+                cancellationToken))
+        {
+            throw BusinessErrorException.Forbidden(
+                "gateway_grant_required",
+                "当前环境未被授权访问该物理网关。");
+        }
+
+        return deployment;
+    }
 }

@@ -12,19 +12,9 @@ import { InstancesSection } from "./InstancesSection";
 import "./RegistryPage.css";
 
 export function RegistryDetailView({
-  entry,
-  canWrite,
-  probing,
-  checking,
-  checkResult,
-  onBack,
-  onProbe,
-  onCheckDrift,
-  onEdit,
-  onEditRegistration,
-  onCredentials,
-  onOffline,
-  canPublish,
+  entry, canWrite, probing, checking, checkResult,
+  onBack, onProbe, onCheckDrift, onEdit, onEditRegistration, onCredentials, onGrants, onOffline,
+  canPublish, canManageGrants,
 }: {
   entry: GatewayRegistryEntry;
   canWrite: boolean;
@@ -37,8 +27,10 @@ export function RegistryDetailView({
   onEdit: () => void;
   onEditRegistration: () => void;
   onCredentials: () => void;
+  onGrants: () => void;
   onOffline: () => void;
   canPublish: boolean;
+  canManageGrants: boolean;
 }) {
   const { t, lang } = useI18n();
   const labels = useGatewayLabels();
@@ -56,27 +48,32 @@ export function RegistryDetailView({
         description={entry.hostNodeName ? `${entry.hostNodeName} · ${entry.adminUrl}` : entry.adminUrl}
         status={<GatewayStatusBadge status={health.status}>{health.label}</GatewayStatusBadge>}
         actions={
-          canWrite ? (
-            <>
-              <Button variant="secondary" onClick={onProbe} busy={probing}>
-                {probing ? t("gateway.environments.probing") : t("gateway.environments.probe")}
-              </Button>
-              <Button variant="secondary" onClick={onCheckDrift} busy={checking}>
-                {checking ? t("gateway.registry.detail.checking") : t("gateway.registry.detail.checkDrift")}
-              </Button>
-              <Button variant="quiet" onClick={onCredentials}>
-                {t("gateway.environments.credentialsTitle")}
-              </Button>
-              <Button variant="primary" onClick={onEdit}>{t("gateway.registry.detail.edit")}</Button>
-              {canPublish ? (
-                <Button variant="danger" onClick={onOffline}>
-                  {t(entry.kind === "external"
-                    ? "gateway.environments.deregister"
-                    : "gateway.environments.offline")}
+          <>
+            {canManageGrants ? (
+              <Button variant="quiet" onClick={onGrants}>{t("gateway.grants.manage")}</Button>
+            ) : null}
+            {canWrite ? (
+              <>
+                <Button variant="secondary" onClick={onProbe} busy={probing}>
+                  {probing ? t("gateway.environments.probing") : t("gateway.environments.probe")}
                 </Button>
-              ) : null}
-            </>
-          ) : null
+                <Button variant="secondary" onClick={onCheckDrift} busy={checking}>
+                  {checking ? t("gateway.registry.detail.checking") : t("gateway.registry.detail.checkDrift")}
+                </Button>
+                <Button variant="quiet" onClick={onCredentials}>
+                  {t("gateway.environments.credentialsTitle")}
+                </Button>
+                <Button variant="primary" onClick={onEdit}>{t("gateway.registry.detail.edit")}</Button>
+                {canPublish ? (
+                  <Button variant="danger" onClick={onOffline}>
+                    {t(entry.kind === "external"
+                      ? "gateway.environments.deregister"
+                      : "gateway.environments.offline")}
+                  </Button>
+                ) : null}
+              </>
+            ) : null}
+          </>
         }
       />
 

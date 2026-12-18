@@ -172,6 +172,14 @@ public sealed class ChangesetService(
     /// </summary>
     private static void Normalize(JsonObject root)
     {
+        foreach (var (_, property, _) in Collections)
+        {
+            if (root[property] is JsonArray arr)
+            {
+                foreach (var item in arr.OfType<JsonObject>()) item.Remove("environmentId");
+            }
+        }
+
         if (root["certificates"] is JsonArray certificates)
         {
             foreach (var item in certificates.OfType<JsonObject>())
@@ -185,37 +193,16 @@ public sealed class ChangesetService(
         {
             foreach (var item in credentials.OfType<JsonObject>().ToList())
             {
-                if (item["revokedAt"] is not null)
-                {
-                    credentials.Remove(item);
-                    continue;
-                }
-
+                if (item["revokedAt"] is not null) { credentials.Remove(item); continue; }
                 item.Remove("expiresAt");
                 item.Remove("revokedAt");
 
                 // 旧 baseline 只有 keyPrefix，没有 type/config/secretPrefix；与当前形状对齐。
-                if (item["type"] is null)
-                {
-                    item["type"] = "key-auth";
-                }
-
-                if (item["config"] is null)
-                {
-                    item["config"] = new JsonObject();
-                }
-
-                if (item["secretPrefix"] is null && item["keyPrefix"] is not null)
-                {
-                    item["secretPrefix"] = item["keyPrefix"]!.DeepClone();
-                }
-
+                item["type"] ??= "key-auth";
+                item["config"] ??= new JsonObject();
+                item["secretPrefix"] ??= item["keyPrefix"]?.DeepClone();
                 item.Remove("keyPrefix");
-
-                if (item["identifier"] is null)
-                {
-                    item.Remove("identifier");
-                }
+                if (item["identifier"] is null) item.Remove("identifier");
             }
         }
 

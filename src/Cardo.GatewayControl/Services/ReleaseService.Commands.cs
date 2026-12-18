@@ -45,46 +45,7 @@ public sealed partial class ReleaseService
             .MaxAsync(x => (long?)x.Version, cancellationToken) ?? 0) + 1;
 
         var now = clock.UtcNow;
-        var snapshot = new ConfigSnapshot
-        {
-            Id = Guid.CreateVersion7(),
-            DeploymentId = deploymentId,
-            Version = version,
-            Source = SnapshotSources.Publish,
-            Hash = compiled.Hash,
-            Baseline = compiled.Baseline,
-            RoutePolicies = SerializePolicies(compiled.Policies),
-            ResourceCount = compiled.AllResources.Count,
-            CreatedAt = now,
-            CreatedBy = actor.Id,
-        };
-
-        foreach (var resource in compiled.AllResources)
-        {
-            snapshot.Resources.Add(new SnapshotResource
-            {
-                SnapshotId = snapshot.Id,
-                Kind = resource.Kind,
-                ResourceId = resource.ResourceId,
-                Body = ResourceNormalizer.Serialize(resource.Body),
-                Hash = resource.Hash,
-                Dependencies = JsonSerializer.Serialize(resource.Dependencies),
-            });
-
-            foreach (var secret in resource.Secrets)
-            {
-                db.SnapshotSecrets.Add(new SnapshotSecret
-                {
-                    Id = Guid.CreateVersion7(),
-                    SnapshotId = snapshot.Id,
-                    Kind = secret.Kind,
-                    ResourceId = secret.ResourceId,
-                    FieldPath = secret.FieldPath,
-                    Ciphertext = protector.ProtectPluginSecret(secret.Value),
-                });
-            }
-        }
-
+        var snapshot = BuildSnapshot(deploymentId, version, SnapshotSources.Publish, compiled, now, actor.Id);
         db.ConfigSnapshots.Add(snapshot);
 
         var diff = await changesets.FreezeAsync(deploymentId, compiled.Baseline, cancellationToken);
@@ -98,6 +59,7 @@ public sealed partial class ReleaseService
             Status = ReleaseStatuses.Queued,
             Source = SnapshotSources.Publish,
             Scope = ReleaseScopes.Full,
+            ScopeEnvironmentId = envContext.IsResolved ? envContext.EnvironmentId : null,
             PreviousReleaseId = deployment.AppliedReleaseId,
             ChangeCount = diff.Count,
             Diff = JsonSerializer.Serialize(new { items = diff }, JsonWeb),
@@ -162,6 +124,13 @@ public sealed partial class ReleaseService
                 "只有全量收敛快照可以作为回滚目标；系统发布只覆盖证书或凭据。");
         }
 
+        if (envContext.IsResolved
+            && !envContext.IsPlatformAdmin
+            && target.ScopeEnvironmentId != envContext.EnvironmentId)
+        {
+            throw BusinessErrorException.Forbidden("release_environment_forbidden", "只能回滚当前环境发起的发布。");
+        }
+
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         await db.Database.ExecuteSqlRawAsync(
@@ -171,22 +140,39 @@ public sealed partial class ReleaseService
 
         await EnsureNoActiveReleaseAsync(deploymentId, cancellationToken);
 
-        var current = deployment.AppliedReleaseId is { } appliedId
+        var currentApplied = deployment.AppliedReleaseId is { } appliedId
             ? await db.GatewayReleases
                 .Where(x => x.Id == appliedId)
-                .Select(x => x.Version)
+                .Select(x => new { x.Version, x.SnapshotId })
                 .FirstOrDefaultAsync(cancellationToken)
             : null;
-
+        var current = currentApplied?.Version;
         var now = clock.UtcNow;
+        Guid? rollbackEnvId = envContext.IsResolved ? target.ScopeEnvironmentId ?? envContext.EnvironmentId : target.ScopeEnvironmentId;
+        var rollbackSnapshotId = target.SnapshotId.Value;
+        var rollbackVersion = target.Version;
+
+        if (envContext.IsResolved && rollbackEnvId is { } envId)
+        {
+            var merged = await GatewayScopedCompilationHelper.BuildRollbackAsync(
+                db, protector, target.SnapshotId.Value, currentApplied?.SnapshotId, envId, envContext.IsPlatformAdmin, cancellationToken);
+            var nextVersion = (await db.ConfigSnapshots.Where(x => x.DeploymentId == deploymentId).MaxAsync(x => (long?)x.Version, cancellationToken) ?? 0) + 1;
+            var mergedSnapshot = BuildSnapshot(deploymentId, nextVersion, SnapshotSources.Rollback, merged, now, actor.Id);
+            db.ConfigSnapshots.Add(mergedSnapshot);
+            rollbackSnapshotId = mergedSnapshot.Id;
+            rollbackVersion = nextVersion;
+        }
+
         var release = new GatewayRelease
         {
             Id = Guid.CreateVersion7(),
             DeploymentId = deploymentId,
-            SnapshotId = target.SnapshotId,
-            Version = target.Version,
+            SnapshotId = rollbackSnapshotId,
+            Version = rollbackVersion,
             Status = ReleaseStatuses.Queued,
             Source = SnapshotSources.Rollback,
+            Scope = ReleaseScopes.Full,
+            ScopeEnvironmentId = rollbackEnvId,
             TargetReleaseId = target.Id,
             PreviousReleaseId = deployment.AppliedReleaseId,
             ChangeCount = 0,
@@ -232,6 +218,12 @@ public sealed partial class ReleaseService
                               cancellationToken)
                       ?? throw BusinessErrorException.NotFound("发布");
 
+        await deployments.FindAsync(deploymentId, cancellationToken);
+        if (envContext.IsResolved && !envContext.IsPlatformAdmin && release.ScopeEnvironmentId != envContext.EnvironmentId)
+        {
+            throw BusinessErrorException.Forbidden("release_environment_forbidden", "只能取消当前环境发起的发布。");
+        }
+
         if (release.Status == ReleaseStatuses.Queued)
         {
             release.Status = ReleaseStatuses.Cancelled;
@@ -264,5 +256,40 @@ public sealed partial class ReleaseService
             cancellationToken);
 
         return ToSummary(release);
+    }
+
+    private ConfigSnapshot BuildSnapshot(
+        Guid deploymentId, long version, string source, CompiledGateway compiled, DateTimeOffset now, Guid? createdBy)
+    {
+        var snapshot = new ConfigSnapshot
+        {
+            Id = Guid.CreateVersion7(),
+            DeploymentId = deploymentId,
+            Version = version,
+            Source = source,
+            Hash = compiled.Hash,
+            Baseline = compiled.Baseline,
+            RoutePolicies = SerializePolicies(compiled.Policies),
+            ResourceCount = compiled.AllResources.Count,
+            CreatedAt = now,
+            CreatedBy = createdBy,
+        };
+        foreach (var resource in compiled.AllResources)
+        {
+            snapshot.Resources.Add(new SnapshotResource
+            {
+                SnapshotId = snapshot.Id, Kind = resource.Kind, ResourceId = resource.ResourceId,
+                Body = ResourceNormalizer.Serialize(resource.Body), Hash = resource.Hash,
+                Dependencies = JsonSerializer.Serialize(resource.Dependencies),
+            });
+            foreach (var secret in resource.Secrets)
+                db.SnapshotSecrets.Add(new SnapshotSecret
+                {
+                    Id = Guid.CreateVersion7(), SnapshotId = snapshot.Id, Kind = secret.Kind,
+                    ResourceId = secret.ResourceId, FieldPath = secret.FieldPath,
+                    Ciphertext = protector.ProtectPluginSecret(secret.Value),
+                });
+        }
+        return snapshot;
     }
 }

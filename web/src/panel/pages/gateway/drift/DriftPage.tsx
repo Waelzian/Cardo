@@ -10,6 +10,7 @@ import { SummarySkeleton, TableSkeleton } from "@/shared/components/ui/Feedback"
 import { FocusTabs } from "@/shared/components/ui/FocusTabs";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useDeploymentScope } from "@/panel/hooks/deploymentScope";
+import { useEnvironmentScope } from "@/panel/hooks/environmentScope";
 import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
@@ -27,6 +28,7 @@ export function DriftPage() {
   const { notify } = useToast();
   const { user } = useSession();
   const scope = useDeploymentScope();
+  const envScope = useEnvironmentScope();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("reports");
   const [view, setView] = useState<View>({ kind: "list" });
@@ -181,6 +183,11 @@ export function DriftPage() {
       ) : (
         <>
           <WorkspaceHeading title={t("gateway.drift.title")} description={t("gateway.drift.subtitle")} />
+          {envScope.current ? (
+            <p className="f-notice" role="note">
+              {t("gateway.scope.driftBanner", { project: envScope.current.projectName, env: envScope.current.name })}
+            </p>
+          ) : null}
           {external ? <p className="f-notice" role="note">{t("gateway.drift.externalNotice")}</p> : null}
           <Summary items={summary} name="gateway-drift" />
           <FocusTabs items={tabs} value={tab} onChange={changeTab} ariaLabel={t("gateway.drift.title")} />

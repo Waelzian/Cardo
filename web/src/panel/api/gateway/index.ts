@@ -1,5 +1,6 @@
 export * from "./registry";
 export * from "./deployments";
+export * from "./grants";
 export * from "./routing";
 export * from "./consumers";
 export * from "./releases";

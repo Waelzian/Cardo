@@ -2,6 +2,7 @@ using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Contracts;
 using Cardo.GatewayControl.Infrastructure;
+using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,19 +20,22 @@ public sealed partial class DeploymentService
         }
 
         var applications = await db.GatewayApplications
-            .Where(x => ids.Contains(x.DeploymentId))
+            .Where(x => ids.Contains(x.DeploymentId)
+                        && (!envContext.IsResolved || x.EnvironmentId == envContext.EnvironmentId))
             .GroupBy(x => x.DeploymentId)
             .Select(g => new { Id = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Id, x => x.Count, cancellationToken);
 
         var routes = await db.GatewayRoutes
-            .Where(x => ids.Contains(x.DeploymentId))
+            .Where(x => ids.Contains(x.DeploymentId)
+                        && (!envContext.IsResolved || x.EnvironmentId == envContext.EnvironmentId))
             .GroupBy(x => x.DeploymentId)
             .Select(g => new { Id = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Id, x => x.Count, cancellationToken);
 
         var clusters = await db.GatewayUpstreamClusters
-            .Where(x => ids.Contains(x.DeploymentId))
+            .Where(x => ids.Contains(x.DeploymentId)
+                        && (!envContext.IsResolved || x.EnvironmentId == envContext.EnvironmentId))
             .GroupBy(x => x.DeploymentId)
             .Select(g => new { Id = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Id, x => x.Count, cancellationToken);

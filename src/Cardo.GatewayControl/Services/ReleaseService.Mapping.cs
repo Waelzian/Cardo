@@ -16,6 +16,7 @@ public sealed partial class ReleaseService
             release.Status,
             release.Source,
             release.Scope,
+            release.ScopeEnvironmentId,
             release.TargetReleaseId,
             release.PreviousReleaseId,
             release.ChangeCount,

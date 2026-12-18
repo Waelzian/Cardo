@@ -44,7 +44,8 @@ public static class CertificateBindingSslCompiler
         var labels = GatewayLabels.For(
             SnapshotResourceKinds.Ssl,
             binding.DeploymentId,
-            binding.Id);
+            binding.Id,
+            binding.EnvironmentId);
         labels[MaterialVersionLabel] = binding.MaterialVersion.ToString(System.Globalization.CultureInfo.InvariantCulture);
         labels[ConfigHashLabel] = ConfigHash(binding);
 

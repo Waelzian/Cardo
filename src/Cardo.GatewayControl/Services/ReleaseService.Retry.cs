@@ -28,6 +28,11 @@ public sealed partial class ReleaseService
                                cancellationToken)
                        ?? throw BusinessErrorException.NotFound("发布");
 
+        if (envContext.IsResolved && !envContext.IsPlatformAdmin && original.ScopeEnvironmentId != envContext.EnvironmentId)
+        {
+            throw BusinessErrorException.Forbidden("release_environment_forbidden", "只能重试当前环境发起的发布。");
+        }
+
         if (original.Status is not (ReleaseStatuses.Blocked
             or ReleaseStatuses.Inconsistent
             or ReleaseStatuses.RolledBack
@@ -71,6 +76,7 @@ public sealed partial class ReleaseService
             Status = ReleaseStatuses.Queued,
             Source = original.Source,
             Scope = original.Scope,
+            ScopeEnvironmentId = original.ScopeEnvironmentId,
             RetryOf = original.Id,
             PreviousReleaseId = deployment.AppliedReleaseId,
             ChangeCount = 0,

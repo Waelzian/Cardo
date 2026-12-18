@@ -4,6 +4,8 @@ using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.GatewayControl.Contracts;
 using Cardo.Platform;
+using Cardo.Shared;
+using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Cardo.GatewayControl.Services;
@@ -24,7 +26,7 @@ public sealed partial class DriftService
             : "pending";
     }
 
-    private static DriftReportResponse ToResponse(DriftReport report, string convergence)
+    private DriftReportResponse ToResponse(DriftReport report, string convergence)
         => new(
             report.Id,
             report.DeploymentId,
@@ -33,14 +35,14 @@ public sealed partial class DriftService
             report.DetectedAt,
             report.ResolvedAt,
             report.Summary,
-            ParseItems(report.Items),
+            ParseItems(report.Items, envContext),
             convergence);
 
-    private static IReadOnlyList<DriftItemResponse> ParseItems(string json)
+    private static IReadOnlyList<DriftItemResponse> ParseItems(string json, IEnvironmentContext envContext)
     {
         try
         {
-            return (JsonNode.Parse(json) as JsonArray ?? [])
+            var items = (JsonNode.Parse(json) as JsonArray ?? [])
                 .OfType<JsonObject>()
                 .Select(x => new DriftItemResponse(
                     x["kind"]?.GetValue<string>() ?? string.Empty,
@@ -48,8 +50,16 @@ public sealed partial class DriftService
                     x["type"]?.GetValue<string>() ?? string.Empty,
                     x["expectedHash"]?.GetValue<string>(),
                     x["observedHash"]?.GetValue<string>(),
-                    x["modifiedIndex"]?.GetValue<long>()))
+                    x["modifiedIndex"]?.GetValue<long>(),
+                    Guid.TryParse(x["environmentId"]?.GetValue<string>(), out var envId) ? envId : null))
                 .ToList();
+
+            if (envContext.IsResolved && !envContext.IsPlatformAdmin)
+            {
+                return items.Where(x => x.EnvironmentId == envContext.EnvironmentId).ToList();
+            }
+
+            return items;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
         {

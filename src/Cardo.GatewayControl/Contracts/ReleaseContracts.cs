@@ -25,6 +25,7 @@ public sealed record ReleaseSummary(
     string Status,
     string Source,
     string Scope,
+    Guid? ScopeEnvironmentId,
     Guid? TargetReleaseId,
     Guid? PreviousReleaseId,
     int ChangeCount,

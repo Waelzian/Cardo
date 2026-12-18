@@ -108,7 +108,8 @@ public static partial class RouteRules
         Guid? excludeRouteId,
         RouteValues values,
         IReadOnlyList<GatewayRoute> routes,
-        bool selfEnabled = true)
+        bool selfEnabled = true,
+        Guid? currentEnvironmentId = null)
     {
         if (!selfEnabled || values.Kind != RouteKinds.Http)
         {
@@ -127,9 +128,12 @@ public static partial class RouteRules
                 && values.Hosts.SetEquals(other.Hosts)
                 && values.Methods.SetEquals(other.Methods))
             {
+                var sameEnv = currentEnvironmentId is null || other.EnvironmentId == currentEnvironmentId;
                 throw BusinessErrorException.Conflict(
                     "route_conflict",
-                    $"路由 {other.Name} 的 Host、路径与方法完全相同。");
+                    sameEnv
+                        ? $"路由 {other.Name} 的 Host、路径与方法完全相同。"
+                        : "与当前物理网关上已有路由的 Host、路径与方法冲突。");
             }
         }
 
@@ -143,9 +147,12 @@ public static partial class RouteRules
 
             if (duplicate is not null)
             {
+                var sameEnv = currentEnvironmentId is null || duplicate.EnvironmentId == currentEnvironmentId;
                 throw BusinessErrorException.Conflict(
                     "regex_priority_duplicate",
-                    $"正则或参数化路由必须使用唯一 priority；{duplicate.Name} 已使用 {values.Priority}。");
+                    sameEnv
+                        ? $"正则或参数化路由必须使用唯一 priority；{duplicate.Name} 已使用 {values.Priority}。"
+                        : $"正则或参数化路由 priority {values.Priority} 已被当前物理网关上的其他规则占用。");
             }
         }
     }

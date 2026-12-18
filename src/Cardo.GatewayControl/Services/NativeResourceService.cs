@@ -8,6 +8,7 @@ using Cardo.GatewayControl.Contracts;
 using Cardo.GatewayControl.Infrastructure;
 using Cardo.GatewayControl.Stores;
 using Cardo.Platform;
+using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,6 +21,8 @@ namespace Cardo.GatewayControl.Services;
 public sealed class NativeResourceService(
     CardoDbContext db,
     DeploymentService deployments,
+    GatewayGrantService grants,
+    IEnvironmentContext envContext,
     NativeResourceFactory factory,
     DeploymentCredentialStore credentials,
     IGatewayAdminEndpointSelector adminEndpoints,
@@ -67,6 +70,7 @@ public sealed class NativeResourceService(
         CancellationToken cancellationToken)
     {
         var deployment = await deployments.FindAsync(deploymentId, cancellationToken);
+        await EnsureNativeAllowedAsync(deploymentId, cancellationToken);
         NativeModeGuard.EnsureEnabled(deployment);
 
         var (kind, resourceId) = NativeResourceRules.ValidateIdentity(request.Kind, request.ResourceId);
@@ -109,6 +113,7 @@ public sealed class NativeResourceService(
         CancellationToken cancellationToken)
     {
         var deployment = await deployments.FindAsync(deploymentId, cancellationToken);
+        await EnsureNativeAllowedAsync(deploymentId, cancellationToken);
         NativeModeGuard.EnsureEnabled(deployment);
 
         var resource = await FindAsync(deploymentId, kind, resourceId, cancellationToken);
@@ -157,6 +162,7 @@ public sealed class NativeResourceService(
         CancellationToken cancellationToken)
     {
         var deployment = await deployments.FindAsync(deploymentId, cancellationToken);
+        await EnsureNativeAllowedAsync(deploymentId, cancellationToken);
         NativeModeGuard.EnsureEnabled(deployment);
 
         var resource = await FindAsync(deploymentId, kind, resourceId, cancellationToken);
@@ -174,6 +180,7 @@ public sealed class NativeResourceService(
         CancellationToken cancellationToken)
     {
         var deployment = await deployments.FindAsync(deploymentId, cancellationToken);
+        await EnsureNativeAllowedAsync(deploymentId, cancellationToken);
         NativeModeGuard.EnsureEnabled(deployment);
 
         var (kind, resourceId) = NativeResourceRules.ValidateIdentity(request.Kind, request.ResourceId);
@@ -244,11 +251,7 @@ public sealed class NativeResourceService(
             validation.Validated);
     }
 
-    private Task<bool> ExistsAsync(
-        Guid deploymentId,
-        string kind,
-        string resourceId,
-        CancellationToken cancellationToken)
+    private Task<bool> ExistsAsync(Guid deploymentId, string kind, string resourceId, CancellationToken cancellationToken)
         => db.GatewayNativeResources.AnyAsync(
             x => x.DeploymentId == deploymentId && x.Kind == kind && x.ResourceId == resourceId,
             cancellationToken);
@@ -269,6 +272,13 @@ public sealed class NativeResourceService(
                             && x.ResourceId == resourceId,
                        cancellationToken)
                ?? throw BusinessErrorException.NotFound("原生资源");
+    }
+
+    private async Task EnsureNativeAllowedAsync(Guid deploymentId, CancellationToken ct)
+    {
+        var grant = await grants.RequireGrantAsync(deploymentId, envContext.EnvironmentId, envContext.IsPlatformAdmin, ct);
+        if (!grant.AllowNativeResources)
+            throw BusinessErrorException.Forbidden("gateway_grant_native_denied", "当前环境未被授权在此网关上操作原生资源。");
     }
 
     private async Task SaveAsync(CancellationToken cancellationToken)

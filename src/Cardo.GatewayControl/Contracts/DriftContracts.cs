@@ -8,7 +8,8 @@ public sealed record DriftItemResponse(
     string Type,
     string? ExpectedHash,
     string? ObservedHash,
-    long? ModifiedIndex);
+    long? ModifiedIndex,
+    Guid? EnvironmentId = null);
 
 public sealed record DriftReportResponse(
     Guid Id,

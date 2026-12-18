@@ -9,12 +9,18 @@ public static class GatewayLabels
     public const string Id = "cardo-id";
     public const string Application = "cardo-app";
     public const string Owner = "cardo-owner";
+    public const string Environment = "cardo-env";
 
     public const string ManagedByValue = "cardo";
     public const string OwnerNativeValue = "native";
 
-    public static Dictionary<string, string> For(string kind, Guid deploymentId, Guid resourceId)
-        => new(StringComparer.Ordinal)
+    public static Dictionary<string, string> For(
+        string kind,
+        Guid deploymentId,
+        Guid resourceId,
+        Guid? environmentId = null)
+    {
+        var labels = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [ManagedBy] = ManagedByValue,
             [Kind] = kind,
@@ -22,12 +28,21 @@ public static class GatewayLabels
             [Id] = resourceId.ToString(),
         };
 
+        if (environmentId is { } envId)
+        {
+            labels[Environment] = envId.ToString();
+        }
+
+        return labels;
+    }
+
     public static Dictionary<string, string> ForRoute(
         Guid deploymentId,
         Guid routeId,
-        Guid applicationId)
+        Guid applicationId,
+        Guid? environmentId = null)
     {
-        var labels = For("route", deploymentId, routeId);
+        var labels = For("route", deploymentId, routeId, environmentId);
         labels[Application] = applicationId.ToString();
         return labels;
     }
