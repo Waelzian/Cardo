@@ -1,3 +1,4 @@
+using Cardo.Certificates.Abstractions;
 using Cardo.Certificates.Models;
 using Cardo.Certificates.Security.Dns;
 using Cardo.Data;
@@ -23,6 +24,7 @@ public sealed partial class AcmeOrderRunner
     private readonly DnsPropagation propagation;
     private readonly IClock clock;
     private readonly ILogger<AcmeOrderRunner> logger;
+    private readonly IAcmeHttpChallengeResponder? httpResponder;
 
     public AcmeOrderRunner(
         CardoDbContext db,
@@ -30,7 +32,8 @@ public sealed partial class AcmeOrderRunner
         DnsProviderResolver dnsProviders,
         DnsPropagation propagation,
         IClock clock,
-        ILogger<AcmeOrderRunner> logger)
+        ILogger<AcmeOrderRunner> logger,
+        IAcmeHttpChallengeResponder? httpResponder = null)
     {
         this.db = db;
         this.issuers = issuers;
@@ -38,6 +41,7 @@ public sealed partial class AcmeOrderRunner
         this.propagation = propagation;
         this.clock = clock;
         this.logger = logger;
+        this.httpResponder = httpResponder;
     }
 
     public async Task RunAuthorizationsAsync(
@@ -47,6 +51,12 @@ public sealed partial class AcmeOrderRunner
         CertificateIssuer issuer,
         CancellationToken cancellationToken)
     {
+        if (issuer.Provider == CertificateIssuerProviders.Http01)
+        {
+            await RunHttp01AuthorizationsAsync(order, orderContext, issuer, cancellationToken);
+            return;
+        }
+
         var credentials = issuers.ReadCredentials(issuer);
         var provider = dnsProviders.Resolve(issuer.Provider);
         var records = CertificateOrderJson.ParseDnsRecords(order.DnsRecords).ToList();

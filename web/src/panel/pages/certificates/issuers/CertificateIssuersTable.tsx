@@ -10,6 +10,15 @@ const directoryKeys: Record<string, MessageKey> = {
   "letsencrypt-production": "settings.certificateIssuers.directoryProduction",
 };
 
+const providerKeys: Record<string, MessageKey> = {
+  cloudflare: "settings.certificateIssuers.provider.cloudflare",
+  aliyun: "settings.certificateIssuers.provider.aliyun",
+  dnspod: "settings.certificateIssuers.provider.dnspod",
+  route53: "settings.certificateIssuers.provider.route53",
+  webhook: "settings.certificateIssuers.provider.webhook",
+  http01: "settings.certificateIssuers.provider.http01",
+};
+
 export function issuerDirectoryLabel(
   directory: string,
   t: (key: MessageKey) => string,
@@ -56,7 +65,11 @@ export function CertificateIssuersTable({ rows, testingId, canWrite, onEdit, onT
     {
       key: "provider",
       label: t("settings.certificateIssuers.provider"),
-      cell: (issuer) => <StatusBadge>{issuer.provider}</StatusBadge>,
+      cell: (issuer) => (
+        <StatusBadge>
+          {providerKeys[issuer.provider] ? t(providerKeys[issuer.provider]) : issuer.provider}
+        </StatusBadge>
+      ),
     },
     {
       key: "directory",

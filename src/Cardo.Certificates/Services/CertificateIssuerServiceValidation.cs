@@ -8,6 +8,7 @@ using Cardo.Certificates.Security.Dns;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Platform;
+using Cardo.Platform.Http;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,7 +16,7 @@ namespace Cardo.Certificates.Services;
 
 public sealed partial class CertificateIssuerService
 {
-    /// <summary>改绑前验证域名能在该签发配置的 DNS provider 下解析到 zone；5 秒超时。</summary>
+    /// <summary>改绑前验证域名能在该签发配置的 DNS provider 下解析到 zone（或 HTTP-01 不含通配符）；5 秒超时。</summary>
     public async Task EnsureDomainsResolvableAsync(
         CertificateIssuer issuer,
         IReadOnlyList<string> domains,
@@ -23,6 +24,12 @@ public sealed partial class CertificateIssuerService
     {
         if (domains.Count == 0)
         {
+            return;
+        }
+
+        if (issuer.Provider == CertificateIssuerProviders.Http01)
+        {
+            EnsureNoHttp01Wildcard(domains);
             return;
         }
 
@@ -65,7 +72,9 @@ public sealed partial class CertificateIssuerService
 
         if (!CertificateIssuerProviders.IsValid(provider))
         {
-            throw BusinessErrorException.Invalid("invalid_provider", "DNS 提供商只能是 cloudflare 或 aliyun。");
+            throw BusinessErrorException.Invalid(
+                "invalid_provider",
+                "签发提供商只能是 cloudflare、aliyun、dnspod、route53、webhook 或 http01。");
         }
 
         var directory = NormalizeDirectory(request.AcmeDirectory);
@@ -84,14 +93,22 @@ public sealed partial class CertificateIssuerService
 
         JsonObject? credentials = null;
 
-        if (request.ProviderCredentials is { Count: > 0 } provided)
+        if (request.ProviderCredentials is { } provided
+            && (provided.Count > 0 || provider == CertificateIssuerProviders.Http01))
         {
             credentials = (JsonObject)provided.DeepClone();
             ValidateCredentials(provider, credentials);
         }
         else if (isCreate)
         {
-            throw BusinessErrorException.Invalid("missing_provider_credentials", "新建签发配置必须填写 DNS 凭据。");
+            if (provider == CertificateIssuerProviders.Http01)
+            {
+                credentials = new JsonObject();
+            }
+            else
+            {
+                throw BusinessErrorException.Invalid("missing_provider_credentials", "新建签发配置必须填写 DNS 凭据。");
+            }
         }
 
         return new IssuerValues(
@@ -184,24 +201,88 @@ public sealed partial class CertificateIssuerService
             "invalid_acme_directory",
             "ACME 目录只能是 letsencrypt-staging、letsencrypt-production、HTTPS 自定义目录，或回环/内网的 HTTP 自定义目录。");
 
-    private static void ValidateCredentials(string provider, JsonObject credentials)
+    internal static void EnsureNoHttp01Wildcard(IReadOnlyList<string> domains)
     {
-        if (provider == CertificateIssuerProviders.Cloudflare)
-        {
-            if (string.IsNullOrWhiteSpace(credentials["apiToken"]?.GetValue<string>()))
-            {
-                throw BusinessErrorException.Invalid("invalid_credentials", "Cloudflare 凭据需要 apiToken。");
-            }
-
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(credentials["accessKeyId"]?.GetValue<string>())
-            || string.IsNullOrWhiteSpace(credentials["accessKeySecret"]?.GetValue<string>()))
+        if (domains.Any(x => x.Trim().StartsWith("*.", StringComparison.Ordinal)))
         {
             throw BusinessErrorException.Invalid(
-                "invalid_credentials",
-                "阿里云凭据需要 accessKeyId 与 accessKeySecret。");
+                "http01_wildcard_unsupported",
+                "HTTP-01 不支持通配符域名，请改用 DNS-01 签发配置。");
+        }
+    }
+
+    private static void ValidateCredentials(string provider, JsonObject credentials)
+    {
+        switch (provider)
+        {
+            case CertificateIssuerProviders.Cloudflare:
+                if (string.IsNullOrWhiteSpace(credentials["apiToken"]?.GetValue<string>()))
+                {
+                    throw BusinessErrorException.Invalid("invalid_credentials", "Cloudflare 凭据需要 apiToken。");
+                }
+
+                return;
+
+            case CertificateIssuerProviders.Aliyun:
+                if (string.IsNullOrWhiteSpace(credentials["accessKeyId"]?.GetValue<string>())
+                    || string.IsNullOrWhiteSpace(credentials["accessKeySecret"]?.GetValue<string>()))
+                {
+                    throw BusinessErrorException.Invalid(
+                        "invalid_credentials",
+                        "阿里云凭据需要 accessKeyId 与 accessKeySecret。");
+                }
+
+                return;
+
+            case CertificateIssuerProviders.Dnspod:
+                if (string.IsNullOrWhiteSpace(credentials["secretId"]?.GetValue<string>())
+                    || string.IsNullOrWhiteSpace(credentials["secretKey"]?.GetValue<string>()))
+                {
+                    throw BusinessErrorException.Invalid(
+                        "invalid_credentials",
+                        "腾讯云 DNSPod 凭据需要 secretId 与 secretKey。");
+                }
+
+                return;
+
+            case CertificateIssuerProviders.Route53:
+                if (string.IsNullOrWhiteSpace(credentials["accessKeyId"]?.GetValue<string>())
+                    || string.IsNullOrWhiteSpace(credentials["secretAccessKey"]?.GetValue<string>()))
+                {
+                    throw BusinessErrorException.Invalid(
+                        "invalid_credentials",
+                        "AWS Route 53 凭据需要 accessKeyId 与 secretAccessKey。");
+                }
+
+                return;
+
+            case CertificateIssuerProviders.Webhook:
+            {
+                var endpoint = credentials["endpoint"]?.GetValue<string>()?.Trim();
+                if (string.IsNullOrWhiteSpace(endpoint)
+                    || !Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
+                    || !SafeOutboundHttp.IsLiteralAllowed(uri))
+                {
+                    throw BusinessErrorException.Invalid(
+                        "invalid_credentials",
+                        "DNS Webhook 需要合法的公网 http/https endpoint URL。");
+                }
+
+                return;
+            }
+
+            case CertificateIssuerProviders.Http01:
+            {
+                var deploymentId = credentials["deploymentId"]?.GetValue<string>()?.Trim();
+                if (!string.IsNullOrWhiteSpace(deploymentId) && !Guid.TryParse(deploymentId, out _))
+                {
+                    throw BusinessErrorException.Invalid(
+                        "invalid_credentials",
+                        "HTTP-01 目标网关部署 ID 格式不合法。");
+                }
+
+                return;
+            }
         }
     }
 

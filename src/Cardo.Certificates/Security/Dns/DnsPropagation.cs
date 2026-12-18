@@ -9,13 +9,19 @@ namespace Cardo.Certificates.Security.Dns;
 /// <summary>按域名选择 DNS 提供商实现。</summary>
 public sealed class DnsProviderResolver(
     CloudflareDnsProvider cloudflare,
-    AliyunDnsProvider aliyun)
+    AliyunDnsProvider aliyun,
+    DnspodDnsProvider dnspod,
+    Route53DnsProvider route53,
+    WebhookDnsProvider webhook)
 {
     public IDnsProvider Resolve(string provider)
         => provider switch
         {
             CertificateIssuerProviders.Cloudflare => cloudflare,
             CertificateIssuerProviders.Aliyun => aliyun,
+            CertificateIssuerProviders.Dnspod => dnspod,
+            CertificateIssuerProviders.Route53 => route53,
+            CertificateIssuerProviders.Webhook => webhook,
             _ => throw BusinessErrorException.Invalid("invalid_provider", "未知的 DNS 提供商。"),
         };
 }

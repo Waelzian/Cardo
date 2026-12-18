@@ -45,6 +45,26 @@ public sealed partial class AcmeOrderRunner
             }
 
             var credentials = issuers.ReadCredentials(issuer);
+            if (group.Key == CertificateIssuerProviders.Http01)
+            {
+                var deploymentId = CertificateIssuerTestService.TryParseDeploymentId(credentials);
+                foreach (var record in group)
+                {
+                    var cleaned = await TryCleanupHttp01Async(
+                        deploymentId,
+                        record.Domain,
+                        record.RecordId,
+                        null,
+                        cancellationToken);
+                    if (!cleaned)
+                    {
+                        remaining.Add(record);
+                    }
+                }
+
+                continue;
+            }
+
             var provider = dnsProviders.Resolve(group.Key);
 
             foreach (var record in group)

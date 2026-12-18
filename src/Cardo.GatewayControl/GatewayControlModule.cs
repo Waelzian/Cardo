@@ -110,6 +110,7 @@ public static class GatewayControlModule
         services.AddScoped<GatewayCertificatePushService>();
         services.AddScoped<CertificateBindingSyncStatusService>();
         services.AddScoped<Cardo.Certificates.Abstractions.ICertificateTarget, ApisixCertificateTarget>();
+        services.AddScoped<Cardo.Certificates.Abstractions.IAcmeHttpChallengeResponder, ApisixHttpChallengeResponder>();
         services.AddHostedService<Background.CertificateBindingSyncRetryService>();
         services.AddHostedService<Background.CertificateBindingSyncStatusWorker>();
         services.AddScoped<ConsumerService>();

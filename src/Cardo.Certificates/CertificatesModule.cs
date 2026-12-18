@@ -17,6 +17,13 @@ public static class CertificatesModule
         services.AddSingleton<CertificateSecretProtector>();
         services.AddHttpClient<CloudflareDnsProvider>();
         services.AddScoped<AliyunDnsProvider>();
+        services.AddScoped<DnspodDnsProvider>();
+        services.AddScoped<Route53DnsProvider>();
+        services.AddHttpClient<WebhookDnsProvider>()
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+            });
         services.AddScoped<DnsProviderResolver>();
         services.AddScoped<DnsPropagation>();
 

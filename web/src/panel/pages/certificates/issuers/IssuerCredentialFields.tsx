@@ -1,71 +1,36 @@
-import { FormField, Input } from "@/shared/components/ui/FormControls";
+import { useQuery } from "@tanstack/react-query";
+import { listAllDeployments } from "@/panel/api";
+import { FormField, Input, Select } from "@/shared/components/ui/FormControls";
 import { useI18n } from "@/shared/i18n/I18nProvider";
+import {
+  buildProviderCredentials,
+  credentialsInvalid,
+  emptyIssuerCredentials,
+  type IssuerCredentialState,
+} from "./issuerCredentialModel";
 
-export type IssuerCredentialState = {
-  apiToken: string;
-  accessKeyId: string;
-  accessKeySecret: string;
-  endpoint: string;
+export {
+  buildProviderCredentials,
+  credentialsInvalid,
+  emptyIssuerCredentials,
+  type IssuerCredentialState,
 };
 
-export function emptyIssuerCredentials(): IssuerCredentialState {
-  return { apiToken: "", accessKeyId: "", accessKeySecret: "", endpoint: "" };
-}
-
-export function hasCredentialInput(state: IssuerCredentialState): boolean {
-  return Boolean(
-    state.apiToken.trim()
-    || state.accessKeyId.trim()
-    || state.accessKeySecret.trim()
-    || state.endpoint.trim(),
-  );
-}
-
-export function buildProviderCredentials(
-  provider: string,
-  state: IssuerCredentialState,
-): Record<string, string> | null {
-  if (!hasCredentialInput(state)) {
-    return null;
+function endpointPlaceholder(provider: string): string {
+  switch (provider) {
+    case "cloudflare":
+      return "https://api.cloudflare.com/client/v4";
+    case "aliyun":
+      return "https://alidns.aliyuncs.com";
+    case "dnspod":
+      return "dnspod.tencentcloudapi.com";
+    case "route53":
+      return "https://route53.amazonaws.com";
+    case "webhook":
+      return "https://dns.example.com/acme-hook";
+    default:
+      return "";
   }
-
-  const result: Record<string, string> = {};
-
-  if (provider === "cloudflare") {
-    if (state.apiToken.trim()) {
-      result.apiToken = state.apiToken.trim();
-    }
-  } else {
-    if (state.accessKeyId.trim()) {
-      result.accessKeyId = state.accessKeyId.trim();
-    }
-
-    if (state.accessKeySecret.trim()) {
-      result.accessKeySecret = state.accessKeySecret.trim();
-    }
-  }
-
-  if (state.endpoint.trim()) {
-    result.endpoint = state.endpoint.trim();
-  }
-
-  return result;
-}
-
-export function credentialsInvalid(
-  provider: string,
-  state: IssuerCredentialState,
-  required: boolean,
-): boolean {
-  if (!required && !hasCredentialInput(state)) {
-    return false;
-  }
-
-  if (provider === "cloudflare") {
-    return !state.apiToken.trim();
-  }
-
-  return !state.accessKeyId.trim() || !state.accessKeySecret.trim();
 }
 
 export function IssuerCredentialFields({
@@ -83,6 +48,36 @@ export function IssuerCredentialFields({
 }) {
   const { t } = useI18n();
   const patch = (next: Partial<IssuerCredentialState>) => onChange({ ...value, ...next });
+  const deployments = useQuery({
+    queryKey: ["gateway-deployments-all"],
+    queryFn: listAllDeployments,
+    enabled: provider === "http01",
+  });
+
+  if (provider === "http01") {
+    return (
+      <>
+        <h3 className="f-permission-title f-span-2">{t("settings.certificateIssuers.http01Section")}</h3>
+        <p className="f-field__hint f-span-2">{t("settings.certificateIssuers.http01Hint")}</p>
+        <FormField
+          id="issuer-http01-deployment"
+          label={t("settings.certificateIssuers.http01Deployment")}
+          hint={existing ? t("settings.certificateIssuers.http01KeepHint") : undefined}
+          className="f-span-2"
+        >
+          <Select
+            value={value.deploymentId}
+            onChange={(event) => patch({ deploymentId: event.target.value, deploymentTouched: true })}
+          >
+            <option value="">{t("settings.certificateIssuers.http01AllGateways")}</option>
+            {(deployments.data ?? []).map((item) => (
+              <option key={item.id} value={item.id}>{item.name}</option>
+            ))}
+          </Select>
+        </FormField>
+      </>
+    );
+  }
 
   return (
     <>
@@ -102,30 +97,84 @@ export function IssuerCredentialFields({
             onChange={(event) => patch({ apiToken: event.target.value })}
           />
         </FormField>
-      ) : (
+      ) : null}
+
+      {provider === "aliyun" || provider === "route53" ? (
         <>
-          <FormField id="issuer-aliyun-id" label="AccessKey ID" hint={required ? t("common.required") : undefined}>
-            <Input value={value.accessKeyId} autoComplete="off"
-              onChange={(event) => patch({ accessKeyId: event.target.value })} />
+          <FormField id="issuer-key-id" label="AccessKey ID" hint={required ? t("common.required") : undefined}>
+            <Input
+              value={value.accessKeyId}
+              autoComplete="off"
+              onChange={(event) => patch({ accessKeyId: event.target.value })}
+            />
           </FormField>
-          <FormField id="issuer-aliyun-secret" label="AccessKey Secret" hint={required ? t("common.required") : undefined}>
-            <Input type="password" autoComplete="new-password" value={value.accessKeySecret}
-              onChange={(event) => patch({ accessKeySecret: event.target.value })} />
+          <FormField
+            id="issuer-key-secret"
+            label={provider === "route53" ? "Secret Access Key" : "AccessKey Secret"}
+            hint={required ? t("common.required") : undefined}
+          >
+            <Input
+              type="password"
+              autoComplete="new-password"
+              value={value.accessKeySecret}
+              onChange={(event) => patch({ accessKeySecret: event.target.value })}
+            />
           </FormField>
         </>
-      )}
+      ) : null}
+
+      {provider === "route53" ? (
+        <FormField id="issuer-route53-region" label="Region" hint="us-east-1">
+          <Input
+            value={value.region}
+            placeholder="us-east-1"
+            onChange={(event) => patch({ region: event.target.value })}
+          />
+        </FormField>
+      ) : null}
+
+      {provider === "dnspod" ? (
+        <>
+          <FormField id="issuer-dnspod-id" label="SecretId" hint={required ? t("common.required") : undefined}>
+            <Input
+              value={value.secretId}
+              autoComplete="off"
+              onChange={(event) => patch({ secretId: event.target.value })}
+            />
+          </FormField>
+          <FormField id="issuer-dnspod-key" label="SecretKey" hint={required ? t("common.required") : undefined}>
+            <Input
+              type="password"
+              autoComplete="new-password"
+              value={value.secretKey}
+              onChange={(event) => patch({ secretKey: event.target.value })}
+            />
+          </FormField>
+        </>
+      ) : null}
+
+      {provider === "webhook" ? (
+        <FormField id="issuer-webhook-token" label="Bearer Token">
+          <Input
+            type="password"
+            autoComplete="new-password"
+            value={value.token}
+            onChange={(event) => patch({ token: event.target.value })}
+          />
+        </FormField>
+      ) : null}
 
       <FormField
         id="issuer-endpoint"
-        label={t("settings.certificateIssuers.endpoint")}
-        hint={t("settings.certificateIssuers.endpointHint")}
+        label={provider === "webhook" ? "Webhook URL" : t("settings.certificateIssuers.endpoint")}
+        hint={provider === "webhook"
+          ? (required ? t("common.required") : undefined)
+          : t("settings.certificateIssuers.endpointHint")}
         className="f-span-2"
       >
         <Input
           value={value.endpoint}
-          placeholder={provider === "cloudflare"
-            ? "https://api.cloudflare.com/client/v4"
-            : "https://alidns.aliyuncs.com"}
+          placeholder={endpointPlaceholder(provider)}
           onChange={(event) => patch({ endpoint: event.target.value })}
         />
       </FormField>

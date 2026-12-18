@@ -1372,7 +1372,7 @@ namespace Cardo.Data.Migrations
                         {
                             t.HasCheckConstraint("ck_certificate_issuers_directory", "acme_directory IN ('letsencrypt-staging', 'letsencrypt-production') OR acme_directory ~ '^https?://'");
 
-                            t.HasCheckConstraint("ck_certificate_issuers_provider", "provider IN ('cloudflare', 'aliyun')");
+                            t.HasCheckConstraint("ck_certificate_issuers_provider", "provider IN ('cloudflare', 'aliyun', 'dnspod', 'route53', 'webhook', 'http01')");
                         });
                 });
 

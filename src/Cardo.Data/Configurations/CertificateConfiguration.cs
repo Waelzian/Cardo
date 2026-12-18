@@ -45,7 +45,7 @@ public sealed class CertificateIssuerConfiguration : IEntityTypeConfiguration<Ce
         {
             table.HasCheckConstraint(
                 "ck_certificate_issuers_provider",
-                "provider IN ('cloudflare', 'aliyun')");
+                "provider IN ('cloudflare', 'aliyun', 'dnspod', 'route53', 'webhook', 'http01')");
             table.HasCheckConstraint(
                 "ck_certificate_issuers_directory",
                 "acme_directory IN ('letsencrypt-staging', 'letsencrypt-production')"

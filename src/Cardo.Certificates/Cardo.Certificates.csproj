@@ -11,9 +11,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="AWSSDK.Route53" Version="4.1.101" />
     <PackageReference Include="Certes" Version="4.1.0" />
     <PackageReference Include="AlibabaCloud.SDK.Alidns20150109" Version="4.6.0" />
     <PackageReference Include="DnsClient" Version="1.8.0" />
+    <PackageReference Include="TencentCloudSDK.Dnspod" Version="3.0.1551" />
   </ItemGroup>
 
 </Project>

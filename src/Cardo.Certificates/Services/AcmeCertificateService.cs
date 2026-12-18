@@ -174,6 +174,11 @@ public sealed partial class AcmeCertificateService
                     "ACME 证书没有可签发的域名。");
             }
 
+            if (issuer.Provider == CertificateIssuerProviders.Http01)
+            {
+                CertificateIssuerService.EnsureNoHttp01Wildcard(domains);
+            }
+
             var orderContext = await session.Context.NewOrder(domains);
             var orderUrl = orderContext.Location?.ToString();
 

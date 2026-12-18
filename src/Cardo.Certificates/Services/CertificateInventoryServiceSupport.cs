@@ -144,6 +144,11 @@ public sealed partial class CertificateInventoryService
         {
             throw BusinessErrorException.Invalid("issuer_disabled", "证书签发配置已停用。");
         }
+
+        if (issuer.Provider == CertificateIssuerProviders.Http01)
+        {
+            CertificateIssuerService.EnsureNoHttp01Wildcard(values.AcmeDomains);
+        }
     }
 
     private async Task EnsureNameAvailableAsync(

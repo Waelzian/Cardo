@@ -47,7 +47,8 @@ export function CertificateIssuerFormDialog({ issuer, onClose, onSaved }: {
   const emailValid = accountEmail.includes("@")
     && !accountEmail.trim().startsWith("@")
     && !accountEmail.trim().endsWith("@");
-  const credentialsRequired = !issuer || issuer.provider !== provider || !issuer.hasCredentials;
+  const credentialsRequired = provider !== "http01"
+    && (!issuer || issuer.provider !== provider || !issuer.hasCredentials);
   const credentialsMissing = credentialsInvalid(provider, credentials, credentialsRequired);
 
   const mutation = useMutation({
@@ -110,8 +111,12 @@ export function CertificateIssuerFormDialog({ issuer, onClose, onSaved }: {
               setCredentials(emptyIssuerCredentials());
             }}
           >
-            <option value="cloudflare">cloudflare</option>
-            <option value="aliyun">aliyun</option>
+            <option value="cloudflare">{t("settings.certificateIssuers.provider.cloudflare")}</option>
+            <option value="aliyun">{t("settings.certificateIssuers.provider.aliyun")}</option>
+            <option value="dnspod">{t("settings.certificateIssuers.provider.dnspod")}</option>
+            <option value="route53">{t("settings.certificateIssuers.provider.route53")}</option>
+            <option value="webhook">{t("settings.certificateIssuers.provider.webhook")}</option>
+            <option value="http01">{t("settings.certificateIssuers.provider.http01")}</option>
           </Select>
         </FormField>
 

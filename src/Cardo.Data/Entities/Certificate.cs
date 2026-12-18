@@ -86,8 +86,13 @@ public static class CertificateIssuerProviders
 {
     public const string Cloudflare = "cloudflare";
     public const string Aliyun = "aliyun";
+    public const string Dnspod = "dnspod";
+    public const string Route53 = "route53";
+    public const string Webhook = "webhook";
+    public const string Http01 = "http01";
 
-    public static bool IsValid(string value) => value is Cloudflare or Aliyun;
+    public static bool IsValid(string value)
+        => value is Cloudflare or Aliyun or Dnspod or Route53 or Webhook or Http01;
 }
 
 public static class AcmeDirectories

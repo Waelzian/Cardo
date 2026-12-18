@@ -129,7 +129,9 @@ public sealed partial class CertificateIssuerService
             throw BusinessErrorException.Conflict("duplicate_issuer", "已存在同名签发配置。");
         }
 
-        if (values.Credentials is null && values.Provider != issuer.Provider)
+        if (values.Credentials is null
+            && values.Provider != issuer.Provider
+            && values.Provider != CertificateIssuerProviders.Http01)
         {
             throw BusinessErrorException.Invalid(
                 "missing_provider_credentials",
@@ -186,6 +188,10 @@ public sealed partial class CertificateIssuerService
         {
             issuer.ProviderCredentialsCiphertext = protector.ProtectIssuerSecret(
                 values.Credentials.ToJsonString());
+        }
+        else if (providerChanged && values.Provider == CertificateIssuerProviders.Http01)
+        {
+            issuer.ProviderCredentialsCiphertext = protector.ProtectIssuerSecret("{}");
         }
 
         // provider/目录变化后 ACME 账户必须重新注册；只换 DNS 凭据时保留账户。
