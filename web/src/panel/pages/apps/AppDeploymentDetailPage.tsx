@@ -35,7 +35,7 @@ export function AppDeploymentDetailPage() {
   const [action, setAction] = useState<DeploymentAction | null>(null);
   const [exposeOpen, setExposeOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
-  const [approval, setApproval] = useState<{ kind: "approve" | "reject"; operationId: string } | null>(null);
+  const [approval, setApproval] = useState<{ kind: "approve" | "reject" | "cancel"; operationId: string } | null>(null);
 
   const detail = useQuery({
     queryKey: ["app-deployment", id],
@@ -77,7 +77,9 @@ export function AppDeploymentDetailPage() {
   const decide = useMutation({
     mutationFn: () => approval?.kind === "approve"
       ? appsApi.operations.approve(approval.operationId)
-      : appsApi.operations.reject(approval!.operationId),
+      : approval?.kind === "cancel"
+        ? appsApi.operations.cancel(approval.operationId)
+        : appsApi.operations.reject(approval!.operationId),
     onSuccess: () => { notify("success", t("apps.operation.done")); setApproval(null); refresh(); },
     onError: (err) => notify("error", errorMessage(err)),
   });
@@ -102,6 +104,7 @@ export function AppDeploymentDetailPage() {
 
   const { summary } = detail.data;
   const canDeploy = hasPermission(user, "apps.deploy");
+  const canWrite = hasPermission(user, "apps.write");
   const canApprove = hasPermission(user, "apps.approve");
   const canGateway = hasPermission(user, "gateway.write");
   const hasApplied = summary.appliedRevisionNumber !== null;
@@ -112,6 +115,7 @@ export function AppDeploymentDetailPage() {
         summary={summary}
         autoGateway={autoGateway.data}
         canDeploy={canDeploy}
+        canWrite={canWrite}
         canGateway={canGateway}
         hasApplied={hasApplied}
         checkBusy={check.isPending}
@@ -151,8 +155,11 @@ export function AppDeploymentDetailPage() {
         {tab === "operations" && (
           <DeploymentOperations
             detail={detail.data}
-            onApprove={canApprove ? (operationId) => setApproval({ kind: "approve", operationId }) : () => undefined}
-            onReject={canApprove ? (operationId) => setApproval({ kind: "reject", operationId }) : () => undefined}
+            canApprove={canApprove}
+            canCancel={canDeploy}
+            onApprove={(operationId) => setApproval({ kind: "approve", operationId })}
+            onReject={(operationId) => setApproval({ kind: "reject", operationId })}
+            onCancel={(operationId) => setApproval({ kind: "cancel", operationId })}
           />
         )}
         {tab === "containers" && <DeploymentContainers detail={detail.data} />}
@@ -170,7 +177,13 @@ export function AppDeploymentDetailPage() {
       {approval && (
         <ConfirmDialog
           title={t(`apps.operation.${approval.kind}`)}
-          message={t(approval.kind === "approve" ? "apps.operation.confirmApprove" : "apps.operation.confirmReject")}
+          message={t(
+            approval.kind === "approve"
+              ? "apps.operation.confirmApprove"
+              : approval.kind === "cancel"
+                ? "apps.operation.confirmCancel"
+                : "apps.operation.confirmReject",
+          )}
           confirmLabel={t(`apps.operation.${approval.kind}`)}
           busy={decide.isPending}
           onConfirm={() => decide.mutate()}

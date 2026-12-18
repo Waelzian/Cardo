@@ -28,6 +28,15 @@ export interface AppPackageDetail {
   versions: AppPackageVersionSummary[];
 }
 
+export interface AppPackageVersionDetail {
+  id: string;
+  version: string;
+  manifest: string;
+  sha256: string;
+  releaseNotes: string | null;
+  publishedAt: string;
+}
+
 export interface AppPackageListResponse {
   items: AppPackageSummary[];
   total: number;

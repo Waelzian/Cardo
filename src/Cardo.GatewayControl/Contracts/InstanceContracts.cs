@@ -31,7 +31,8 @@ public sealed record GatewayInstanceInput(
     string? RuntimeResourceRef,
     int? StreamPortRangeStart,
     int? StreamPortRangeEnd,
-    IReadOnlyList<GatewayEndpointInput>? Endpoints);
+    IReadOnlyList<GatewayEndpointInput>? Endpoints,
+    bool? ClearStreamPortRange = null);
 
 public sealed record GatewayInstanceResponse(
     Guid Id,

@@ -127,7 +127,9 @@ public sealed partial class AppPackageService
 
         var deployed = await db.AppDeployments
             .AsNoTracking()
-            .AnyAsync(x => x.PackageId == id, cancellationToken);
+            .AnyAsync(
+                x => x.PackageId == id && x.DeletedAt == null && x.Status != AppDeploymentStatuses.Removed,
+                cancellationToken);
         if (deployed)
         {
             throw BusinessErrorException.Conflict(

@@ -28,6 +28,9 @@ public static class CardoDefaults
     /// <summary>代理协议端点策略：必须持有有效代理客户端证书。</summary>
     public const string AgentPolicy = "Cardo.AgentPolicy";
 
+    /// <summary>证书签发配置只读策略：platform.settings.read 或 certificates.read 任一即可（不含凭据）。</summary>
+    public const string CertificateIssuersReadPolicy = "cardo:policy:certificate-issuers-read";
+
     /// <summary>服务器代理 mTLS 认证方案，实现见 ServerControl 的 ServerAgentAuthenticationHandler。</summary>
     public const string ServerAgentScheme = "Cardo.ServerAgent";
 

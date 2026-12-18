@@ -68,6 +68,13 @@ public sealed class GatewayAgentCertificateService(
             return null;
         }
 
+        if (!await db.GatewayDeployments.AnyAsync(
+                x => x.Id == agent.DeploymentId && x.DeletedAt == null,
+                cancellationToken))
+        {
+            return null;
+        }
+
         var expected = $"cardo:agent:{agent.Id}";
         var actual = certificate!.GetNameInfo(X509NameType.UrlName, false);
         return string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase)

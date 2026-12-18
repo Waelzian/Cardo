@@ -47,6 +47,14 @@ public sealed record AppPackageVersionSummary(
     string? PublishedByName,
     DateTimeOffset PublishedAt);
 
+public sealed record AppPackageVersionDetail(
+    Guid Id,
+    string Version,
+    string Manifest,
+    string Sha256,
+    string? ReleaseNotes,
+    DateTimeOffset PublishedAt);
+
 public sealed record AppSigningKeyResponse(string PublicKey);
 
 /// <summary>制品上传结果；Url 为控制面相对地址，agent 下载时由控制面追加短期令牌。</summary>

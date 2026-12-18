@@ -149,9 +149,30 @@ public sealed partial class GatewayInstanceService(
             && role != GatewayInstanceRoles.Primary)
         {
             await EnsureAnotherEnabledInstanceAsync(instance, cancellationToken);
+
+            var next = await db.GatewayInstances
+                .Where(x => x.DeploymentId == instance.DeploymentId
+                            && x.Id != instance.Id
+                            && x.DeletedAt == null
+                            && x.Enabled)
+                .OrderBy(x => x.CreatedAt)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (next is not null)
+            {
+                next.Role = GatewayInstanceRoles.Primary;
+                next.UpdatedAt = clock.UtcNow;
+            }
         }
 
-        GatewayInstanceRules.ValidatePortRange(input.StreamPortRangeStart, input.StreamPortRangeEnd);
+        var clearRange = input.ClearStreamPortRange == true;
+        var hasRangeInput = input.StreamPortRangeStart is not null || input.StreamPortRangeEnd is not null;
+
+        if (hasRangeInput)
+        {
+            GatewayInstanceRules.ValidatePortRange(input.StreamPortRangeStart, input.StreamPortRangeEnd);
+        }
+
         await EnsureAdminEndpointsAvailableAsync(
             instance.DeploymentId,
             instance.Id,
@@ -167,15 +188,28 @@ public sealed partial class GatewayInstanceService(
             cancellationToken);
         instance.Role = role;
         instance.Enabled = enabled;
-        instance.AgentMode = GatewayInstanceRules.RequireAgentMode(input.AgentMode);
+        instance.AgentMode = input.AgentMode is null
+            ? instance.AgentMode
+            : GatewayInstanceRules.RequireAgentMode(input.AgentMode);
         instance.RuntimeProvider = GatewayInstanceRules.Trim(input.RuntimeProvider, 50) ?? instance.RuntimeProvider;
         instance.RuntimeResourceRef = GatewayInstanceRules.Trim(input.RuntimeResourceRef, 200) ?? instance.RuntimeResourceRef;
-        instance.StreamPortRangeStart = input.StreamPortRangeStart;
-        instance.StreamPortRangeEnd = input.StreamPortRangeEnd;
-        instance.StreamPortRangeSource = input.StreamPortRangeStart is null
-            && input.StreamPortRangeEnd is null
-            ? null
-            : "declared";
+
+        if (clearRange)
+        {
+            instance.StreamPortRangeStart = null;
+            instance.StreamPortRangeEnd = null;
+            instance.StreamPortRangeSource = null;
+        }
+        else if (hasRangeInput)
+        {
+            instance.StreamPortRangeStart = input.StreamPortRangeStart;
+            instance.StreamPortRangeEnd = input.StreamPortRangeEnd;
+            instance.StreamPortRangeSource = input.StreamPortRangeStart is null
+                && input.StreamPortRangeEnd is null
+                ? null
+                : "declared";
+        }
+
         instance.UpdatedAt = now;
 
         if (!enabled)
@@ -212,70 +246,4 @@ public sealed partial class GatewayInstanceService(
         var updated = await LoadAsync(instance.Id, cancellationToken);
         return GatewayInstanceMapper.ToResponse(updated);
     }
-
-    public async Task DeleteAsync(
-        Guid instanceId,
-        Actor actor,
-        CancellationToken cancellationToken)
-    {
-        var instance = await db.GatewayInstances
-                           .FirstOrDefaultAsync(
-                               x => x.Id == instanceId && x.DeletedAt == null,
-                               cancellationToken)
-                       ?? throw BusinessErrorException.NotFound("网关实例");
-
-        if (instance.Enabled)
-        {
-            await EnsureNotLastEnabledAsync(instance, cancellationToken);
-        }
-
-        var deployment = await RequireDeploymentAsync(instance.DeploymentId, cancellationToken);
-        var now = clock.UtcNow;
-        instance.DeletedAt = now;
-        instance.UpdatedAt = now;
-        instance.Enabled = false;
-        instance.LastHealthStatus = "disabled";
-
-        await db.GatewayEndpoints
-            .Where(x => x.InstanceId == instance.Id && x.DeletedAt == null)
-            .ExecuteUpdateAsync(
-                setters => setters
-                    .SetProperty(x => x.DeletedAt, now)
-                    .SetProperty(x => x.UpdatedAt, now),
-                cancellationToken);
-
-        await db.SaveChangesAsync(cancellationToken);
-
-        // 删除主实例后提升最早的可启用成员，保证 AdminUrl 投影仍有来源。
-        if (instance.Role == GatewayInstanceRoles.Primary)
-        {
-            var next = await db.GatewayInstances
-                .Where(x => x.DeploymentId == instance.DeploymentId
-                            && x.Id != instance.Id
-                            && x.DeletedAt == null
-                            && x.Enabled)
-                .OrderBy(x => x.CreatedAt)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (next is not null)
-            {
-                next.Role = GatewayInstanceRoles.Primary;
-                next.UpdatedAt = now;
-                await db.SaveChangesAsync(cancellationToken);
-            }
-        }
-
-        await ProjectAdminUrlAsync(deployment, cancellationToken);
-
-        await audit.WriteAsync(
-            "gateway.instance.deleted",
-            actor.Id,
-            actor.Name,
-            "gateway_instance",
-            instance.Id.ToString(),
-            JsonSerializer.Serialize(new { deployment_id = instance.DeploymentId }),
-            actor.IpAddress,
-            cancellationToken);
-    }
-
 }

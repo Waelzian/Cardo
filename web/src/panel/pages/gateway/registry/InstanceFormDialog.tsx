@@ -76,6 +76,7 @@ export function InstanceFormDialog({
         runtimeResourceRef: runtimeResourceRef.trim() || null,
         streamPortRangeStart: Number.isFinite(start) ? start : null,
         streamPortRangeEnd: Number.isFinite(end) ? end : null,
+        clearStreamPortRange: editing && !rangeStart.trim() && !rangeEnd.trim(),
         endpoints: endpoints(),
       };
 

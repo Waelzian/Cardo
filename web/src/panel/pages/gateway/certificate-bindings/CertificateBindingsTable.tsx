@@ -12,10 +12,12 @@ import {
 export function CertificateBindingsTable({
   rows,
   canWrite,
+  onEdit,
   onDetach,
 }: {
   rows: GatewayCertificateBinding[];
   canWrite: boolean;
+  onEdit: (binding: GatewayCertificateBinding) => void;
   onDetach: (binding: GatewayCertificateBinding) => void;
 }) {
   const { t, lang } = useI18n();
@@ -67,9 +69,14 @@ export function CertificateBindingsTable({
           key: "actions",
           label: "",
           cell: (binding: GatewayCertificateBinding) => (
-            <Button size="small" variant="quiet" onClick={() => onDetach(binding)}>
-              {t("certificates.detach")}
-            </Button>
+            <span className="workspace-inline-actions">
+              <Button size="small" variant="quiet" onClick={() => onEdit(binding)}>
+                {t("common.edit")}
+              </Button>
+              <Button size="small" variant="quiet" onClick={() => onDetach(binding)}>
+                {t("certificates.detach")}
+              </Button>
+            </span>
           ),
         } as ResourceColumn<GatewayCertificateBinding>]
       : []),

@@ -129,6 +129,7 @@ export interface GatewayCertificateBindingPayload {
   sslProtocols?: string[] | null;
   clientCa?: string | null;
   clientDepth?: number | null;
+  clearClientCa?: boolean;
 }
 
 export interface UpdateGatewayCertificateBindingPayload {

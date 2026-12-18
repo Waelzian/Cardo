@@ -69,6 +69,10 @@ public sealed partial class AppDeploymentService
                         []);
                 }
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex) when (ex is BusinessErrorException or OperationCanceledException)
             {
                 response = new AppCheckResponse(
@@ -173,10 +177,37 @@ public sealed partial class AppDeploymentService
             {
                 diffs.Add($"容器 {expected.Name} 健康检查失败");
             }
+            else if (string.Equals(container.Health, "starting", StringComparison.Ordinal))
+            {
+                diffs.Add($"容器 {expected.Name} 健康检查尚未通过");
+            }
 
             if (!SameImage(expected.Image, container.Image))
             {
                 diffs.Add($"容器 {expected.Name} 镜像为 {container.Image}，期望 {expected.Image}");
+            }
+        }
+
+        foreach (var expected in plan.Processes)
+        {
+            if (!actual.TryGetValue(expected.Name, out var process))
+            {
+                diffs.Add($"缺少进程 {expected.Alias}");
+                continue;
+            }
+
+            if (!string.Equals(process.State, "running", StringComparison.Ordinal))
+            {
+                diffs.Add($"进程 {expected.Alias} 状态为 {process.State}");
+            }
+
+            if (string.Equals(process.Health, "unhealthy", StringComparison.Ordinal))
+            {
+                diffs.Add($"进程 {expected.Alias} 健康检查失败");
+            }
+            else if (string.Equals(process.Health, "starting", StringComparison.Ordinal))
+            {
+                diffs.Add($"进程 {expected.Alias} 健康检查尚未通过");
             }
         }
 

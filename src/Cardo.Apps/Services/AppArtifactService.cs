@@ -106,7 +106,8 @@ public sealed class AppArtifactService(
         var candidate = Directory
             .EnumerateFiles(directory, id.ToString("N") + ".*")
             .FirstOrDefault(path => !path.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)
-                                    && !path.EndsWith(".json", StringComparison.OrdinalIgnoreCase));
+                                    && !path.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+                                    && !path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase));
 
         return candidate is null ? null : (candidate, record.FileName);
     }
@@ -146,8 +147,14 @@ public sealed class AppArtifactService(
             return ".bin";
         }
 
+        var normalized = extension.ToLowerInvariant();
+        if (normalized is ".json" or ".tmp" or ".meta")
+        {
+            return ".bin";
+        }
+
         return extension.All(ch => char.IsLetterOrDigit(ch) || ch is '.' or '-' or '_')
-            ? extension.ToLowerInvariant()
+            ? normalized
             : ".bin";
     }
 

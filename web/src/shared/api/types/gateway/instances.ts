@@ -61,6 +61,7 @@ export interface GatewayInstanceInput {
   runtimeResourceRef?: string | null;
   streamPortRangeStart?: number | null;
   streamPortRangeEnd?: number | null;
+  clearStreamPortRange?: boolean;
   endpoints?: GatewayEndpointInput[];
 }
 

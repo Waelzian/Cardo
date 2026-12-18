@@ -15,3 +15,4 @@ export * from "./health";
 
 export * from "./apps";
 export * from "./realtime";
+export * from "./traffic";

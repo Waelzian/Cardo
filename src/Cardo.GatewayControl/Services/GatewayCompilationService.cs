@@ -180,6 +180,7 @@ public sealed class GatewayCompilationService(
             deployment.Name,
             deployment.IdentityMode,
             deployment.UnsafePluginsEnabled,
+            deployment.CertificatePushEnabled,
             options.Value,
             logOptions.Value,
             applications,

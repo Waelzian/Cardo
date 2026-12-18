@@ -37,12 +37,16 @@ public sealed partial class GatewayAgentService
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-        var status = await db.GatewayAgents
+        var agent = await db.GatewayAgents
             .Where(x => x.Id == agentId)
-            .Select(x => x.Status)
+            .Select(x => new { x.Status, x.DeploymentId })
             .FirstOrDefaultAsync(cancellationToken);
 
-        if (status != GatewayAgentStatuses.Active)
+        if (agent is null
+            || agent.Status != GatewayAgentStatuses.Active
+            || !await db.GatewayDeployments.AnyAsync(
+                x => x.Id == agent.DeploymentId && x.DeletedAt == null,
+                cancellationToken))
         {
             await transaction.CommitAsync(cancellationToken);
             return null;

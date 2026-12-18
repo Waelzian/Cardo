@@ -211,12 +211,52 @@ func buildContainerLogs(ts time.Time, idx int) []map[string]any {
 	return out
 }
 
+type ebpfFlowSpec struct {
+	transport string
+	direction string
+	src       string
+	dst       string
+	port      string
+	iface     string
+	baseRate  uint64
+}
+
+var ebpfFlows = []ebpfFlowSpec{
+	{"TCP", "inbound", "203.0.113.15", "10.0.1.10", "9443", "eth0", 145000},
+	{"TCP", "inbound", "198.51.100.42", "10.0.1.10", "9080", "eth0", 98000},
+	{"TCP", "inbound", "203.0.113.88", "10.0.1.10", "9100", "eth0", 215000},
+	{"TCP", "inbound", "192.0.2.77", "10.0.1.10", "9300", "eth0", 168000},
+	{"TCP", "outbound", "10.0.1.10", "10.0.2.21", "5432", "eth0", 84000},
+	{"TCP", "outbound", "10.0.1.10", "10.0.2.22", "6379", "eth0", 62000},
+	{"UDP", "outbound", "10.0.1.10", "10.0.0.2", "53", "eth0", 12500},
+}
+
+var ebpfL7Specs = []struct {
+	service string
+	method  string
+	route   string
+	status  string
+	baseInc uint64
+	avgMs   float64
+}{
+	{"apisix-gateway", "GET", "/api/v1/orders", "200", 180, 18.0},
+	{"apisix-gateway", "POST", "/api/v1/payments", "201", 65, 34.0},
+	{"apisix-gateway", "POST", "/admin/tokens", "401", 9, 4.0},
+	{"orders-api", "GET", "/orders", "200", 140, 26.0},
+	{"orders-api", "POST", "/orders/checkout", "502", 4, 160.0},
+	{"cardo-idp", "POST", "/connect/token", "200", 42, 15.0},
+}
+
 type promCounters struct {
-	c200 uint64
-	c201 uint64
-	c401 uint64
-	c404 uint64
-	c502 uint64
+	c200      uint64
+	c201      uint64
+	c401      uint64
+	c404      uint64
+	c502      uint64
+	flowBytes [7]uint64
+	l7Counts  [6]uint64
+	l7Sums    [6]float64
+	l7Buckets [6][4]uint64
 }
 
 func (p *promCounters) nextLines(ts time.Time, idx int, now time.Time) string {
@@ -234,6 +274,38 @@ func (p *promCounters) nextLines(ts time.Time, idx int, now time.Time) string {
 	fmt.Fprintf(&b, "apisix_http_status{code=\"401\",route=\"route-admin-tokens\"} %d %d\n", p.c401, tsMs)
 	fmt.Fprintf(&b, "apisix_http_status{code=\"404\",route=\"route-api-users\"} %d %d\n", p.c404, tsMs)
 	fmt.Fprintf(&b, "apisix_http_status{code=\"502\",route=\"route-api-payments\"} %d %d\n", p.c502, tsMs)
+
+	for i, f := range ebpfFlows {
+		inc := uint64(float64(f.baseRate) * (0.75 + 0.35*wave + float64((idx+i)%3)*0.1))
+		p.flowBytes[i] += inc
+		fmt.Fprintf(
+			&b,
+			"beyla_network_flow_bytes_total{transport=%q,direction=%q,src_address=%q,dst_address=%q,dst_port=%q,iface=%q} %d %d\n",
+			f.transport, f.direction, f.src, f.dst, f.port, f.iface, p.flowBytes[i], tsMs,
+		)
+	}
+
+	bounds := [4]string{"0.025", "0.1", "0.5", "+Inf"}
+	for i, spec := range ebpfL7Specs {
+		inc := uint64(float64(spec.baseInc) * (0.7 + 0.4*wave))
+		if inc == 0 {
+			inc = 1
+		}
+		p.l7Counts[i] += inc
+		p.l7Sums[i] += float64(inc) * (spec.avgMs / 1000.0)
+		p.l7Buckets[i][0] += inc * 6 / 10
+		p.l7Buckets[i][1] += inc * 9 / 10
+		p.l7Buckets[i][2] += inc * 98 / 100
+		p.l7Buckets[i][3] += inc
+
+		labels := fmt.Sprintf("service_name=%q,http_request_method=%q,http_route=%q,http_response_status_code=%q",
+			spec.service, spec.method, spec.route, spec.status)
+		fmt.Fprintf(&b, "http_server_request_duration_seconds_count{%s} %d %d\n", labels, p.l7Counts[i], tsMs)
+		fmt.Fprintf(&b, "http_server_request_duration_seconds_sum{%s} %.4f %d\n", labels, p.l7Sums[i], tsMs)
+		for bi, le := range bounds {
+			fmt.Fprintf(&b, "http_server_request_duration_seconds_bucket{%s,le=%q} %d %d\n", labels, le, p.l7Buckets[i][bi], tsMs)
+		}
+	}
 
 	age := now.Sub(ts)
 	if age <= 25*time.Minute {

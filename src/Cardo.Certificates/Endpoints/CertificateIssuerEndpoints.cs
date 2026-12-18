@@ -11,7 +11,7 @@ namespace Cardo.Certificates.Endpoints;
 
 public static class CertificateIssuerEndpoints
 {
-    private static readonly string Read = PermissionPolicies.For(CardoPermissions.PlatformSettingsRead);
+    private static readonly string Read = CardoDefaults.CertificateIssuersReadPolicy;
     private static readonly string Write = PermissionPolicies.For(CardoPermissions.PlatformSettingsWrite);
 
     public static void MapCertificateIssuerEndpoints(this IEndpointRouteBuilder app)

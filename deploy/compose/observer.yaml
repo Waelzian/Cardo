@@ -11,6 +11,7 @@ services:
       - -retentionPeriod=${VM_RETENTION:-30d}
       - -memory.allowedBytes=128MiB
       - -promscrape.config=/etc/prometheus/prometheus.yml
+      - -opentelemetry.usePrometheusNaming=true
       - -search.maxUniqueTimeseries=100000
       - -search.latencyOffset=5s
       - -search.maxQueryDuration=15s

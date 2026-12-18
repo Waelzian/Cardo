@@ -13,6 +13,7 @@ public sealed record GatewayCompileInput(
     string GatewayName,
     string IdentityMode,
     bool UnsafePluginsEnabled,
+    bool CertificatePushEnabled,
     CardoAuthOptions CardoAuth,
     GatewayLogOptions LogPipeline,
     IReadOnlyList<GatewayApplication> Applications,

@@ -68,7 +68,7 @@ public sealed partial class GatewayCertificateBindingService
             {
                 throw BusinessErrorException.Conflict(
                     "sni_conflict",
-                    $"SNI {sni} 已被证书绑定 {conflict.Name} 使用；请编辑该绑定替换材料，或先删除旧绑定。");
+                    $"SNI {sni} 已被证书绑定 {conflict.Name} 使用；请编辑该绑定更换证书或域名，或先删除旧绑定。");
             }
         }
     }

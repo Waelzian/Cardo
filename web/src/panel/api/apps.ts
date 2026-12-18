@@ -8,6 +8,7 @@ import type {
   AppPackageDetail,
   AppPackageListResponse,
   AppPackageSummary,
+  AppPackageVersionDetail,
   AppPlacementResponse,
   AppSigningKeyResponse,
   AppStoreSummary,
@@ -29,6 +30,8 @@ export const appsApi = {
       request<AppPackageListResponse>(`${base}/packages${queryString(query)}`),
     summary: () => request<AppStoreSummary>(`${base}/packages/summary`),
     get: (id: string) => request<AppPackageDetail>(`${base}/packages/${id}`),
+    getVersion: (id: string, versionId: string) =>
+      request<AppPackageVersionDetail>(`${base}/packages/${id}/versions/${versionId}`),
     publish: (manifest: string, releaseNotes?: string | null) =>
       request<AppPackageDetail>(`${base}/packages`, {
         method: "POST",
@@ -49,7 +52,7 @@ export const appsApi = {
     signingKey: () => request<AppSigningKeyResponse>(`${base}/packages/signing-key`),
   },
 
-  placement: (query: { tags?: string; runtime?: "container" | "process" } = {}) =>
+  placement: (query: { tags?: string; arch?: string; runtime?: "container" | "process" } = {}) =>
     request<AppPlacementResponse>(`${base}/placement-nodes${queryString(query)}`),
 
   artifacts: {
@@ -113,6 +116,8 @@ export const appsApi = {
       request<AppDeploymentOperationSummary>(`${base}/operations/${id}/approve`, { method: "POST" }),
     reject: (id: string) =>
       request<AppDeploymentOperationSummary>(`${base}/operations/${id}/reject`, { method: "POST" }),
+    cancel: (id: string) =>
+      request<AppDeploymentOperationSummary>(`${base}/operations/${id}/cancel`, { method: "POST" }),
   },
 };
 

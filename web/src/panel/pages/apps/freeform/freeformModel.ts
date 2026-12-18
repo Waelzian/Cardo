@@ -5,6 +5,7 @@ import type {
   FreeformPort,
   FreeformProcessSpec,
 } from "@/shared/api/types";
+import { splitCommandLine } from "@/shared/lib/commandLine";
 
 export type FreeformPortRow = {
   portName: string;
@@ -145,7 +146,7 @@ export function parsePairs(text: string): Record<string, string> {
 }
 
 export function parseCsv(text: string): string[] {
-  return text.split(/[,\s]+/).map((item) => item.trim()).filter(Boolean);
+  return splitCommandLine(text, true);
 }
 
 /** 容器文件：每行 "路径 = 内容"；不支持换行内容，保持表单可读。 */

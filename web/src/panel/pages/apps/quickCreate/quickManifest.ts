@@ -1,4 +1,5 @@
 import type { MessageKey } from "@/shared/i18n/messages";
+import { splitCommandLine } from "@/shared/lib/commandLine";
 
 export type PortRow = { id: string; containerPort: string; hostPort: string; protocol: "tcp" | "udp" };
 export type EnvRow = { id: string; name: string; value: string };
@@ -184,7 +185,7 @@ export function buildQuickManifest(input: QuickManifestInput): QuickManifestResu
       return { ok: false, error: "apps.quick.invalidWorkdir" };
     }
 
-    const args = process.args.split(/\s+/).map((item) => item.trim()).filter(Boolean);
+    const args = splitCommandLine(process.args);
 
     return {
       ok: true,

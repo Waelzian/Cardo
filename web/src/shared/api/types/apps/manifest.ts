@@ -39,7 +39,10 @@ export interface AppManifestResourcesView {
 }
 
 export interface AppManifestHealthCheckView {
+  type?: string;
   command?: string[];
+  url?: string | null;
+  port?: number | null;
   intervalSeconds?: number;
   timeoutSeconds?: number;
   retries?: number;

@@ -1,8 +1,10 @@
 package containercli
 
 import (
+	"context"
 	"fmt"
 	"net"
+	"strings"
 	"time"
 
 	"cardo-agent/internal/api"
@@ -71,7 +73,7 @@ func (e *Executor) EnsureListeners(listeners []api.Listener) error {
 	return nil
 }
 
-func (e *Executor) ApplyStreamProfile(listeners []api.Listener) ([]api.Step, error) {
+func (e *Executor) ApplyStreamProfile(ctx context.Context, listeners []api.Listener) ([]api.Step, error) {
 	var steps []api.Step
 	if !e.writableFile(e.opts.ConfigPath) {
 		return steps, runtime.NewReason(
@@ -80,7 +82,8 @@ func (e *Executor) ApplyStreamProfile(listeners []api.Listener) ([]api.Step, err
 			map[string]any{"path": e.opts.ConfigPath})
 	}
 
-	if err := e.backupConfig(); err != nil {
+	backupDir, err := e.backupConfig(ctx)
+	if err != nil {
 		return steps, err
 	}
 	steps = append(steps, api.Step{Stage: "backup", Status: "succeeded"})
@@ -100,50 +103,60 @@ func (e *Executor) ApplyStreamProfile(listeners []api.Listener) ([]api.Step, err
 	}
 	doc.SetStreamListeners(listeners)
 
-	if err := e.WriteConfig(doc); err != nil {
+	if err := e.WriteConfig(ctx, doc); err != nil {
 		return steps, err
 	}
 	steps = append(steps, api.Step{Stage: "install", Status: "succeeded"})
 
-	if err := e.reload(); err != nil {
-		_ = e.restoreLatestConfig()
-		return steps, err
+	if err := e.reload(ctx); err != nil {
+		return steps, e.restoreConfigAfterFailure(backupDir, err)
 	}
 	steps = append(steps, api.Step{Stage: "reload", Status: "succeeded"})
 
-	if err := e.verifyListeners(listeners); err != nil {
-		return steps, err
+	if err := e.verifyListeners(ctx, listeners); err != nil {
+		return steps, e.restoreConfigAfterFailure(backupDir, err)
 	}
 	steps = append(steps, api.Step{Stage: "verify", Status: "succeeded"})
 	return steps, nil
 }
 
-func (e *Executor) RollbackStreamProfile() ([]api.Step, error) {
+func (e *Executor) restoreConfigAfterFailure(backupDir string, cause error) error {
+	cleanupCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	if err := e.restoreConfigBackup(cleanupCtx, backupDir); err != nil {
+		return fmt.Errorf("%w (恢复配置备份失败: %v)", cause, err)
+	}
+	_ = e.reload(cleanupCtx)
+	return cause
+}
+
+func (e *Executor) RollbackStreamProfile(ctx context.Context) ([]api.Step, error) {
 	var steps []api.Step
-	if err := e.restoreLatestConfig(); err != nil {
+	if err := e.restoreLatestConfig(ctx); err != nil {
 		return steps, err
 	}
-	if err := e.reload(); err != nil {
+	if err := e.reload(ctx); err != nil {
 		return steps, err
 	}
 	return append(steps, api.Step{Stage: "rollback", Status: "succeeded"}), nil
 }
 
-func (e *Executor) Reload() ([]api.Step, error) {
-	if err := e.reload(); err != nil {
+func (e *Executor) Reload(ctx context.Context) ([]api.Step, error) {
+	if err := e.reload(ctx); err != nil {
 		return nil, err
 	}
 	return []api.Step{{Stage: "reload", Status: "succeeded"}}, nil
 }
 
-func (e *Executor) Restart() ([]api.Step, error) {
-	if err := e.restart(); err != nil {
+func (e *Executor) Restart(ctx context.Context) ([]api.Step, error) {
+	if err := e.restart(ctx); err != nil {
 		return nil, err
 	}
 	return []api.Step{{Stage: "restart", Status: "succeeded"}}, nil
 }
 
-func (e *Executor) verifyListeners(listeners []api.Listener) error {
+func (e *Executor) verifyListeners(ctx context.Context, listeners []api.Listener) error {
 	_, snap, err := e.probe()
 	if err != nil {
 		return err
@@ -163,7 +176,17 @@ func (e *Executor) verifyListeners(listeners []api.Listener) error {
 				map[string]any{"port": listener.Port, "protocol": protocol})
 		}
 
-		if err := waitReachable(protocol, dialAddress(mapping)); err != nil {
+		if protocol == "udp" {
+			if err := e.waitUDPListener(ctx, listener.Port); err != nil {
+				return runtime.NewReason(
+					"listener_unreachable",
+					"UDP 监听端口未在容器内生效。",
+					map[string]any{"port": listener.Port, "reason": err.Error()})
+			}
+			continue
+		}
+
+		if err := waitReachable(ctx, dialAddress(mapping)); err != nil {
 			return runtime.NewReason(
 				"listener_unreachable",
 				"监听端口在宿主不可连通。",
@@ -173,49 +196,102 @@ func (e *Executor) verifyListeners(listeners []api.Listener) error {
 	return nil
 }
 
-func waitReachable(protocol, address string) error {
+func (e *Executor) waitUDPListener(ctx context.Context, port int) error {
+	for attempt := 0; attempt < 10; attempt++ {
+		active, err := e.udpListenerActive(ctx, port)
+		if err != nil {
+			return err
+		}
+		if active {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	return fmt.Errorf("等待 UDP 端口 %d 监听超时", port)
+}
+
+func (e *Executor) udpListenerActive(ctx context.Context, port int) (bool, error) {
+	suffix := fmt.Sprintf(":%04X", port)
+
+	for _, path := range []string{"/proc/net/udp", "/proc/net/udp6"} {
+		output, err := e.outputCtx(ctx, "exec", e.opts.Container, "cat", path)
+		if err != nil {
+			if ctx.Err() != nil {
+				return false, ctx.Err()
+			}
+			continue
+		}
+
+		lines := strings.Split(output, "\n")
+		for _, line := range lines[1:] {
+			fields := strings.Fields(line)
+			if len(fields) >= 2 && strings.HasSuffix(strings.ToUpper(fields[1]), suffix) {
+				return true, nil
+			}
+		}
+	}
+
+	return false, nil
+}
+
+func waitReachable(ctx context.Context, address string) error {
 	var lastErr error
 	for attempt := 0; attempt < 10; attempt++ {
-		conn, err := net.DialTimeout(mapProtocol(protocol), address, time.Second)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		dialer := &net.Dialer{Timeout: time.Second}
+		conn, err := dialer.DialContext(ctx, "tcp", address)
 		if err == nil {
 			_ = conn.Close()
 			return nil
 		}
 		lastErr = err
-		time.Sleep(500 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
 	}
 	return lastErr
 }
 
-func mapProtocol(protocol string) string {
-	if protocol == "udp" {
-		return "udp"
-	}
-	return "tcp"
-}
-
-func (e *Executor) restart() error {
-	if err := e.run("restart", e.opts.Container); err != nil {
+func (e *Executor) restart(ctx context.Context) error {
+	if err := e.runCtx(ctx, "restart", e.opts.Container); err != nil {
 		return err
 	}
-	return e.waitRunning()
+	return e.waitRunning(ctx)
 }
 
-func (e *Executor) reload() error {
-	if err := e.exec("apisix", "reload"); err == nil {
+func (e *Executor) reload(ctx context.Context) error {
+	if err := e.execCtx(ctx, "apisix", "reload"); err == nil {
 		return nil
 	}
-	return e.restart()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return e.restart(ctx)
 }
 
-func (e *Executor) waitRunning() error {
+func (e *Executor) waitRunning(ctx context.Context) error {
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		info, err := e.inspect()
 		if err == nil && info.State.Running {
 			return nil
 		}
-		time.Sleep(time.Second)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
 	}
 	return runtime.NewReason(
 		"container_not_running",

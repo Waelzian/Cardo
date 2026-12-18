@@ -12,13 +12,18 @@ public sealed class AliyunDnsProvider : IDnsProvider
 {
     private const int PageSize = 100;
     private const int MaxPages = 50;
+    private static readonly TimeSpan OperationTimeout = TimeSpan.FromSeconds(30);
 
     public string Name => CertificateIssuerProviders.Aliyun;
 
     public async Task TestAsync(JsonObject credentials, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var client = CreateClient(credentials);
-        await client.DescribeDomainsAsync(new DescribeDomainsRequest { PageSize = 1 });
+        await client.DescribeDomainsAsync(
+                new DescribeDomainsRequest { PageSize = 1 })
+            .WaitAsync(OperationTimeout, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
     }
 
     public async Task<DnsZone> ResolveZoneAsync(
@@ -34,11 +39,14 @@ public sealed class AliyunDnsProvider : IDnsProvider
 
         for (var page = 1; page <= MaxPages; page++)
         {
-            var response = await client.DescribeDomainsAsync(new DescribeDomainsRequest
-            {
-                PageSize = PageSize,
-                PageNumber = page,
-            });
+            cancellationToken.ThrowIfCancellationRequested();
+            var response = await client.DescribeDomainsAsync(
+                    new DescribeDomainsRequest
+                    {
+                        PageSize = PageSize,
+                        PageNumber = page,
+                    })
+                .WaitAsync(OperationTimeout, cancellationToken);
 
             var batch = response.Body?.Domains?.Domain ?? [];
 
@@ -85,15 +93,18 @@ public sealed class AliyunDnsProvider : IDnsProvider
 
         for (var page = 1; page <= MaxPages; page++)
         {
-            var response = await client.DescribeDomainRecordsAsync(new DescribeDomainRecordsRequest
-            {
-                DomainName = zone.Name,
-                RRKeyWord = relativeName,
-                Type = "TXT",
-                PageSize = PageSize,
-                PageNumber = page,
-                SearchMode = "EXACT",
-            });
+            cancellationToken.ThrowIfCancellationRequested();
+            var response = await client.DescribeDomainRecordsAsync(
+                    new DescribeDomainRecordsRequest
+                    {
+                        DomainName = zone.Name,
+                        RRKeyWord = relativeName,
+                        Type = "TXT",
+                        PageSize = PageSize,
+                        PageNumber = page,
+                        SearchMode = "EXACT",
+                    })
+                .WaitAsync(OperationTimeout, cancellationToken);
 
             var batch = response.Body?.DomainRecords?.Record ?? [];
 
@@ -123,15 +134,19 @@ public sealed class AliyunDnsProvider : IDnsProvider
         string value,
         CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var client = CreateClient(credentials);
-        var response = await client.AddDomainRecordAsync(new AddDomainRecordRequest
-        {
-            DomainName = zone.Name,
-            RR = relativeName,
-            Type = "TXT",
-            Value = value,
-            TTL = 60,
-        });
+        var response = await client.AddDomainRecordAsync(
+                new AddDomainRecordRequest
+                {
+                    DomainName = zone.Name,
+                    RR = relativeName,
+                    Type = "TXT",
+                    Value = value,
+                    TTL = 60,
+                })
+            .WaitAsync(OperationTimeout, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
 
         var recordId = response.Body?.RecordId
                        ?? throw BusinessErrorException.Conflict(
@@ -147,11 +162,15 @@ public sealed class AliyunDnsProvider : IDnsProvider
         string recordId,
         CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var client = CreateClient(credentials);
-        await client.DeleteDomainRecordAsync(new DeleteDomainRecordRequest
-        {
-            RecordId = recordId,
-        });
+        await client.DeleteDomainRecordAsync(
+                new DeleteDomainRecordRequest
+                {
+                    RecordId = recordId,
+                })
+            .WaitAsync(OperationTimeout, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
     }
 
     private static AlidnsClient CreateClient(JsonObject credentials)
@@ -189,6 +208,8 @@ public sealed class AliyunDnsProvider : IDnsProvider
             AccessKeySecret = accessKeySecret,
             Endpoint = host,
             Protocol = protocol,
+            ConnectTimeout = 5000,
+            ReadTimeout = 20000,
         });
     }
 }

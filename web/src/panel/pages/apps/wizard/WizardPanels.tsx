@@ -91,10 +91,19 @@ export function ConfigPanel({ wizard }: { wizard: Wizard }) {
 
 export function PlacementPanel({ wizard }: { wizard: Wizard }) {
   const { t } = useI18n();
-  const tagList = wizard.tags.split(",").map((item) => item.trim()).filter(Boolean);
+  const constraintTags = wizard.manifest.spec.constraints?.tags ?? [];
+  const constraintArch = wizard.manifest.spec.constraints?.arch ?? [];
+  const tagList = Array.from(new Set([
+    ...constraintTags,
+    ...wizard.tags.split(",").map((item) => item.trim()).filter(Boolean),
+  ]));
   const nodes = useQuery({
-    queryKey: ["app-placement", wizard.runtime, tagList.join(",")],
-    queryFn: () => appsApi.placement({ tags: tagList.join(",") || undefined, runtime: wizard.runtime }),
+    queryKey: ["app-placement", wizard.runtime, constraintArch.join(","), tagList.join(",")],
+    queryFn: () => appsApi.placement({
+      tags: tagList.join(",") || undefined,
+      arch: constraintArch.join(",") || undefined,
+      runtime: wizard.runtime,
+    }),
     staleTime: 15_000,
   });
 
@@ -175,8 +184,23 @@ export function PlacementPanel({ wizard }: { wizard: Wizard }) {
 
 export function ReviewPanel({ wizard }: { wizard: Wizard }) {
   const { t } = useI18n();
+  const constraintTags = wizard.manifest.spec.constraints?.tags ?? [];
+  const constraintArch = wizard.manifest.spec.constraints?.arch ?? [];
+  const placementTags = Array.from(new Set([
+    ...constraintTags,
+    ...wizard.tags.split(",").map((item) => item.trim()).filter(Boolean),
+  ]));
+  const nodes = useQuery({
+    queryKey: ["app-placement", wizard.runtime, constraintArch.join(","), placementTags.join(",")],
+    queryFn: () => appsApi.placement({
+      tags: placementTags.join(",") || undefined,
+      arch: constraintArch.join(",") || undefined,
+      runtime: wizard.runtime,
+    }),
+    staleTime: 15_000,
+  });
   const node = wizard.mode === "node"
-    ? wizard.nodeId
+    ? (nodes.data?.items.find((item) => item.id === wizard.nodeId)?.name ?? wizard.nodeId)
     : wizard.tags || "—";
   return (
     <div className="f-stack">

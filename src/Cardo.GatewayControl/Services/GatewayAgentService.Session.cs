@@ -23,9 +23,12 @@ public sealed partial class GatewayAgentService
                         .FirstOrDefaultAsync(x => x.Id == agentId, cancellationToken)
                     ?? throw BusinessErrorException.NotFound("网关代理");
 
-        if (agent.Status == GatewayAgentStatuses.Revoked)
+        if (agent.Status == GatewayAgentStatuses.Revoked
+            || !await db.GatewayDeployments.AnyAsync(
+                x => x.Id == agent.DeploymentId && x.DeletedAt == null,
+                cancellationToken))
         {
-            throw BusinessErrorException.Conflict("agent_revoked", "网关代理已撤销。");
+            throw BusinessErrorException.Conflict("agent_revoked", "网关代理已撤销或部署已下线。");
         }
 
         var now = clock.UtcNow;
@@ -71,9 +74,12 @@ public sealed partial class GatewayAgentService
                         .FirstOrDefaultAsync(x => x.Id == agentId, cancellationToken)
                     ?? throw BusinessErrorException.NotFound("网关代理");
 
-        if (agent.Status == GatewayAgentStatuses.Revoked)
+        if (agent.Status == GatewayAgentStatuses.Revoked
+            || !await db.GatewayDeployments.AnyAsync(
+                x => x.Id == agent.DeploymentId && x.DeletedAt == null,
+                cancellationToken))
         {
-            throw BusinessErrorException.Conflict("agent_revoked", "网关代理已撤销。");
+            throw BusinessErrorException.Conflict("agent_revoked", "网关代理已撤销或部署已下线。");
         }
 
         var now = clock.UtcNow;

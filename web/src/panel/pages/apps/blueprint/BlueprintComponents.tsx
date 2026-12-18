@@ -24,10 +24,17 @@ function joinCommand(command?: string[] | string, args?: string[]): string {
   return [...head, ...(args ?? [])].join(" ");
 }
 
+function formatHealth(health?: AppManifestView["spec"]["containers"][number]["healthCheck"]): string {
+  if (!health) return "";
+  if (health.type === "http") return health.url ?? "";
+  if (health.type === "tcp") return health.port ? `tcp://127.0.0.1:${health.port}` : "";
+  return (health.command ?? []).join(" ");
+}
+
 export function ContainerCard({ container }: { container: ContainerView }) {
   const { t } = useI18n();
   const command = joinCommand(container.command, container.args);
-  const health = (container.healthCheck?.command ?? []).join(" ");
+  const health = formatHealth(container.healthCheck);
 
   return (
     <article className="blueprint-container">
@@ -70,7 +77,7 @@ export function ContainerCard({ container }: { container: ContainerView }) {
 export function ProcessCard({ process }: { process: AppManifestProcessView }) {
   const { t } = useI18n();
   const command = joinCommand(process.command, process.args);
-  const health = (process.healthCheck?.command ?? []).join(" ");
+  const health = formatHealth(process.healthCheck);
   const restart = process.restartPolicy ?? "always";
   const restartKey = restart === "never"
     ? "apps.blueprint.restart.never"

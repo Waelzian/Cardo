@@ -28,6 +28,7 @@ public static class PlatformAlertKinds
     public const string GatewayOffline = "gateway_offline";
     public const string AgentOffline = "agent_offline";
     public const string CertificateExpiring = "certificate_expiring";
+    public const string CertificateBindingFailed = "certificate_binding_failed";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -42,6 +43,7 @@ public static class PlatformAlertKinds
         GatewayOffline,
         AgentOffline,
         CertificateExpiring,
+        CertificateBindingFailed,
     ];
 }
 

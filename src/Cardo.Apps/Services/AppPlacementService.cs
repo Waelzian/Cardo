@@ -17,6 +17,7 @@ public sealed class AppPlacementService(
     public async Task<AppPlacementResponse> ListAsync(
         IReadOnlyList<string> tags,
         string runtime,
+        IReadOnlyList<string>? requiredArch,
         CancellationToken cancellationToken)
     {
         var candidates = await nodes.ListPlacementCandidatesAsync(tags, cancellationToken);
@@ -25,7 +26,7 @@ public sealed class AppPlacementService(
         var items = candidates
             .Select(node =>
             {
-                var reasons = Evaluate(node, tags, runtime);
+                var reasons = Evaluate(node, tags, runtime, requiredArch);
                 return ToContract(node, counts.GetValueOrDefault(node.Id), reasons);
             })
             .ToList();
@@ -42,6 +43,7 @@ public sealed class AppPlacementService(
         Guid? nodeId,
         IReadOnlyList<string> tags,
         string runtime,
+        IReadOnlyList<string>? requiredArch,
         CancellationToken cancellationToken)
     {
         if (string.Equals(mode, AppPlacementModes.Node, StringComparison.Ordinal))
@@ -53,7 +55,7 @@ public sealed class AppPlacementService(
 
             var node = await nodes.GetNodeAsync(nodeId.Value, cancellationToken)
                        ?? throw BusinessErrorException.NotFound("节点");
-            var reasons = Evaluate(node, tags, runtime);
+            var reasons = Evaluate(node, tags, runtime, requiredArch);
             if (reasons.Count > 0)
             {
                 throw BusinessErrorException.ConflictWithDetails(
@@ -73,7 +75,7 @@ public sealed class AppPlacementService(
         var candidates = await nodes.ListPlacementCandidatesAsync(tags, cancellationToken);
         var counts = await DeploymentCountsAsync(cancellationToken);
         var eligible = candidates
-            .Where(x => Evaluate(x, tags, runtime).Count == 0)
+            .Where(x => Evaluate(x, tags, runtime, requiredArch).Count == 0)
             .OrderBy(x => counts.GetValueOrDefault(x.Id))
             .ThenBy(x => x.Name, StringComparer.Ordinal)
             .FirstOrDefault();
@@ -91,7 +93,8 @@ public sealed class AppPlacementService(
     public static IReadOnlyList<string> Evaluate(
         AppNodePlacement node,
         IReadOnlyList<string> requiredTags,
-        string runtime = "container")
+        string runtime = "container",
+        IReadOnlyList<string>? requiredArch = null)
     {
         var isProcess = string.Equals(runtime, "process", StringComparison.OrdinalIgnoreCase);
         var reasons = new List<string>();
@@ -121,6 +124,13 @@ public sealed class AppPlacementService(
         else if (!string.Equals(node.Os, "linux", StringComparison.OrdinalIgnoreCase))
         {
             reasons.Add("容器运行时只支持 Linux 节点");
+        }
+
+        if (requiredArch is { Count: > 0 }
+            && (string.IsNullOrWhiteSpace(node.Arch)
+                || !requiredArch.Contains(node.Arch, StringComparer.OrdinalIgnoreCase)))
+        {
+            reasons.Add($"节点架构 {node.Arch ?? "未知"} 不在应用支持范围");
         }
 
         if (!isProcess && !node.DockerAvailable)

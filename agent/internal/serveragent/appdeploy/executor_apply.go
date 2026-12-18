@@ -70,6 +70,7 @@ func (e *Executor) apply(ctx context.Context, plan *Plan, rec *recorder) error {
 		rec.finish(step, "failed", err.Error())
 		return err
 	}
+	e.pruneFileRevisions(plan.DeploymentID, plan.RevisionID)
 	rec.finish(step, "succeeded", "")
 
 	step = rec.start("create")
@@ -120,7 +121,19 @@ func (e *Executor) apply(ctx context.Context, plan *Plan, rec *recorder) error {
 	rec.finish(step, "succeeded", "")
 
 	step = rec.start("hook/post-start")
-	e.runPostStartHooks(ctx, plan, created, rec, step)
+	if err := e.runPostStartHooks(ctx, plan, created, rec, step); err != nil {
+		rec.finish(step, "failed", err.Error())
+		e.cleanup(ctx, created)
+		return err
+	}
+	rec.finish(step, "succeeded", "")
+
+	step = rec.start("health")
+	if err := e.waitContainerHealth(ctx, plan, created); err != nil {
+		rec.finish(step, "failed", err.Error())
+		e.cleanup(ctx, created)
+		return err
+	}
 	rec.finish(step, "succeeded", "")
 
 	step = rec.start("inspect")
@@ -173,7 +186,7 @@ func (e *Executor) runPostStartHooks(
 	created []string,
 	rec *recorder,
 	step int,
-) {
+) error {
 	index := 0
 	for _, container := range plan.Containers {
 		if index >= len(created) {
@@ -187,15 +200,21 @@ func (e *Executor) runPostStartHooks(
 		}
 
 		if _, _, err := e.docker.Exec(ctx, id, container.PostStart, 60*time.Second); err != nil {
-			noteStep(rec, step, "postStart("+container.Alias+") 失败: "+err.Error())
+			message := "postStart(" + container.Alias + ") 失败: " + err.Error()
+			noteStep(rec, step, message)
+			return fmt.Errorf("%s", message)
 		}
 	}
 
 	if len(plan.Hooks.PostStart) > 0 && len(created) > 0 {
 		if _, _, err := e.docker.Exec(ctx, created[0], plan.Hooks.PostStart, 60*time.Second); err != nil {
-			noteStep(rec, step, "postStart 钩子失败: "+err.Error())
+			message := "postStart 钩子失败: " + err.Error()
+			noteStep(rec, step, message)
+			return fmt.Errorf("%s", message)
 		}
 	}
+
+	return nil
 }
 
 func noteStep(rec *recorder, index int, message string) {

@@ -25,7 +25,9 @@ public sealed class GatewayAgentConfiguration : IEntityTypeConfiguration<Gateway
         entity.Property(x => x.LastError).HasMaxLength(1000);
         entity.Property(x => x.LastErrorCode).HasMaxLength(64);
 
-        entity.HasIndex(x => new { x.DeploymentId, x.Name }).IsUnique();
+        entity.HasIndex(x => new { x.DeploymentId, x.Name })
+            .IsUnique()
+            .HasFilter("status <> 'revoked'");
         entity.HasIndex(x => new { x.DeploymentId, x.Status });
         entity.HasIndex(x => x.LastSeenAt);
         entity.HasIndex(x => x.InstanceId)

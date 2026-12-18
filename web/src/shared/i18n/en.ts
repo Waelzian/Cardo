@@ -22,6 +22,7 @@ import { appsEn } from "./apps";
 import { containersEn } from "./containers";
 import { observabilityEn } from "./observability";
 import { realtimeEn } from "./realtime";
+import { trafficEn } from "./traffic";
 import { navigationEn } from "./navigation";
 import type { zh } from "./zh";
 
@@ -53,4 +54,5 @@ export const en: Dictionary = {
   ...containersEn,
   ...observabilityEn,
   ...realtimeEn,
+  ...trafficEn,
 };

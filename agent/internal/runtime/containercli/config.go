@@ -1,9 +1,11 @@
 package containercli
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"cardo-agent/internal/apisixtpl"
@@ -30,7 +32,7 @@ func (e *Executor) ReadConfig() ([]byte, error) {
 }
 
 // WriteConfig 写回 config.yaml；只读挂载必须先返回 config_read_only。
-func (e *Executor) WriteConfig(doc *apisixtpl.Document) error {
+func (e *Executor) WriteConfig(ctx context.Context, doc *apisixtpl.Document) error {
 	if !e.writableFile(e.opts.ConfigPath) {
 		return runtime.NewReason(
 			"config_read_only",
@@ -41,6 +43,10 @@ func (e *Executor) WriteConfig(doc *apisixtpl.Document) error {
 	data, err := doc.Bytes()
 	if err != nil {
 		return err
+	}
+
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
 
 	temp, err := os.CreateTemp(e.dataDir, "config-*.yaml")
@@ -56,7 +62,7 @@ func (e *Executor) WriteConfig(doc *apisixtpl.Document) error {
 	}
 	_ = temp.Close()
 
-	if err := e.copyToContainer(path, e.opts.ConfigPath); err != nil {
+	if err := e.copyToContainerCtx(ctx, path, e.opts.ConfigPath); err != nil {
 		return runtime.NewReason(
 			"config_write_failed",
 			"写回容器内配置失败。",
@@ -65,20 +71,31 @@ func (e *Executor) WriteConfig(doc *apisixtpl.Document) error {
 	return nil
 }
 
-func (e *Executor) backupConfig() error {
-	dir := filepath.Join(e.dataDir, "backups", time.Now().Format("20060102-150405.000"))
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
+func (e *Executor) backupConfig(ctx context.Context) (string, error) {
+	root := filepath.Join(e.dataDir, "backups")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return "", err
 	}
-	return e.copyFromContainer(e.opts.ConfigPath, filepath.Join(dir, "config.yaml"))
+	dir := filepath.Join(root, "config-"+time.Now().Format("20060102-150405.000000"))
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	if err := e.copyFromContainerCtx(ctx, e.opts.ConfigPath, filepath.Join(dir, "config.yaml")); err != nil {
+		return "", err
+	}
+	return dir, nil
 }
 
-func (e *Executor) restoreLatestConfig() error {
+func (e *Executor) restoreConfigBackup(ctx context.Context, dir string) error {
+	return e.copyToContainerCtx(ctx, filepath.Join(dir, "config.yaml"), e.opts.ConfigPath)
+}
+
+func (e *Executor) restoreLatestConfig(ctx context.Context) error {
 	dir, err := e.latestBackup()
 	if err != nil {
 		return err
 	}
-	return e.copyToContainer(filepath.Join(dir, "config.yaml"), e.opts.ConfigPath)
+	return e.restoreConfigBackup(ctx, dir)
 }
 
 func (e *Executor) latestBackup() (string, error) {
@@ -90,7 +107,7 @@ func (e *Executor) latestBackup() (string, error) {
 
 	var names []string
 	for _, entry := range entries {
-		if entry.IsDir() {
+		if entry.IsDir() && !strings.HasPrefix(entry.Name(), "plugin-") {
 			names = append(names, entry.Name())
 		}
 	}

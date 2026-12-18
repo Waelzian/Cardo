@@ -1,3 +1,4 @@
+using Cardo.Observability.NetworkTraffic;
 using Cardo.Observability.RealtimeMap.Geo;
 using Cardo.Shared;
 
@@ -15,7 +16,8 @@ internal static class RealtimeTrafficFrameBuilder
         IReadOnlyList<RealtimeRouteRow> routeRows,
         IReadOnlyList<GatewayMapNode> nodes,
         RealtimeMapOptions options,
-        GeoIpResolver geo)
+        GeoIpResolver geo,
+        RealtimeEbpfSnapshot? ebpf = null)
     {
         var arcs = BuildArcs(rows, nodes, options, geo, out var unresolved);
         var topRoutes = BuildTopRoutes(routeRows, nodes);
@@ -35,7 +37,10 @@ internal static class RealtimeTrafficFrameBuilder
                 (long)Math.Round(totals.Status2xx),
                 (long)Math.Round(totals.Status3xx),
                 (long)Math.Round(totals.Status4xx),
-                (long)Math.Round(totals.Status5xx)),
+                (long)Math.Round(totals.Status5xx),
+                (long)Math.Round(ebpf?.BytesInPerSec ?? 0),
+                (long)Math.Round(ebpf?.BytesOutPerSec ?? 0),
+                ebpf?.ActiveFlows ?? 0),
             arcs,
             topRoutes,
             topIps,

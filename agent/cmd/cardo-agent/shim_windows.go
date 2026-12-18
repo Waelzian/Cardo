@@ -21,13 +21,16 @@ import (
 )
 
 type shimConfig struct {
-	Name    string
-	LogDir  string
-	WorkDir string
-	EnvFile string
-	Restart string
-	Exe     string
-	Args    []string
+	Name         string
+	LogDir       string
+	WorkDir      string
+	EnvFile      string
+	Restart      string
+	RestartDelay time.Duration
+	LogMaxBytes  int64
+	LogMaxFiles  int
+	Exe          string
+	Args         []string
 }
 
 func runAppShim(args []string) error {
@@ -57,6 +60,9 @@ func parseShimArgs(args []string) (shimConfig, error) {
 	workDir := flags.String("workdir", "", "工作目录")
 	envFile := flags.String("env-file", "", "环境文件")
 	restart := flags.String("restart", "always", "重启策略：always / on-failure / never")
+	restartDelay := flags.Int("restart-delay", 5, "重启间隔（秒）")
+	logMaxMB := flags.Int("log-max-mb", 50, "单日志文件大小上限（MB）")
+	logMaxFiles := flags.Int("log-max-files", 3, "日志轮转保留份数")
 
 	if err := flags.Parse(args); err != nil {
 		return shimConfig{}, err
@@ -67,14 +73,30 @@ func parseShimArgs(args []string) (shimConfig, error) {
 		return shimConfig{}, fmt.Errorf("缺少要托管的可执行文件")
 	}
 
+	delay := time.Duration(*restartDelay) * time.Second
+	if delay <= 0 {
+		delay = 5 * time.Second
+	}
+	maxMB := *logMaxMB
+	if maxMB <= 0 {
+		maxMB = 50
+	}
+	maxFiles := *logMaxFiles
+	if maxFiles <= 0 {
+		maxFiles = 3
+	}
+
 	config := shimConfig{
-		Name:    *name,
-		LogDir:  *logDir,
-		WorkDir: *workDir,
-		EnvFile: *envFile,
-		Restart: *restart,
-		Exe:     rest[0],
-		Args:    rest[1:],
+		Name:         *name,
+		LogDir:       *logDir,
+		WorkDir:      *workDir,
+		EnvFile:      *envFile,
+		Restart:      *restart,
+		RestartDelay: delay,
+		LogMaxBytes:  int64(maxMB) << 20,
+		LogMaxFiles:  maxFiles,
+		Exe:          rest[0],
+		Args:         rest[1:],
 	}
 
 	if config.Name == "" || config.LogDir == "" {
@@ -129,7 +151,10 @@ func (c shimConfig) supervise(ctx context.Context) error {
 		return fmt.Errorf("创建日志目录失败: %w", err)
 	}
 
-	writer, err := newRotatingWriter(filepath.Join(c.LogDir, "shim.log"), 10<<20)
+	writer, err := newRotatingWriter(
+		filepath.Join(c.LogDir, c.Name+".log"),
+		c.LogMaxBytes,
+		c.LogMaxFiles)
 	if err != nil {
 		return err
 	}
@@ -151,7 +176,7 @@ func (c shimConfig) supervise(ctx context.Context) error {
 
 		if err := command.Start(); err != nil {
 			logger.Printf("启动 %s 失败: %v", c.Exe, err)
-			if !waitRetry(ctx, 5*time.Second) {
+			if !waitRetry(ctx, c.RestartDelay) {
 				return nil
 			}
 			continue
@@ -183,8 +208,8 @@ func (c shimConfig) supervise(ctx context.Context) error {
 				return nil
 			}
 
-			logger.Printf("应用退出：%v，5 秒后重启", err)
-			if !waitRetry(ctx, 5*time.Second) {
+			logger.Printf("应用退出：%v，%s 后重启", err, c.RestartDelay)
+			if !waitRetry(ctx, c.RestartDelay) {
 				return nil
 			}
 		}
@@ -246,17 +271,24 @@ func readEnvFile(path string) []string {
 
 // rotatingWriter 在超过大小时将旧日志改名为 .1，避免无限增长。
 type rotatingWriter struct {
-	mu   sync.Mutex
-	path string
-	max  int64
-	file *os.File
-	size int64
+	mu       sync.Mutex
+	path     string
+	max      int64
+	maxFiles int
+	file     *os.File
+	size     int64
 }
 
-func newRotatingWriter(path string, max int64) (*rotatingWriter, error) {
+func newRotatingWriter(path string, max int64, maxFiles int) (*rotatingWriter, error) {
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return nil, fmt.Errorf("打开应用日志失败: %w", err)
+	}
+	if max <= 0 {
+		max = 50 << 20
+	}
+	if maxFiles <= 0 {
+		maxFiles = 3
 	}
 
 	info, _ := file.Stat()
@@ -265,7 +297,13 @@ func newRotatingWriter(path string, max int64) (*rotatingWriter, error) {
 		size = info.Size()
 	}
 
-	return &rotatingWriter{path: path, max: max, file: file, size: size}, nil
+	return &rotatingWriter{
+		path:     path,
+		max:      max,
+		maxFiles: maxFiles,
+		file:     file,
+		size:     size,
+	}, nil
 }
 
 func (w *rotatingWriter) Write(payload []byte) (int, error) {
@@ -283,6 +321,11 @@ func (w *rotatingWriter) Write(payload []byte) (int, error) {
 
 func (w *rotatingWriter) rotate() {
 	_ = w.file.Close()
+	for index := w.maxFiles - 1; index >= 1; index-- {
+		_ = os.Rename(
+			fmt.Sprintf("%s.%d", w.path, index),
+			fmt.Sprintf("%s.%d", w.path, index+1))
+	}
 	_ = os.Rename(w.path, w.path+".1")
 	file, err := os.OpenFile(w.path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
 	if err != nil {

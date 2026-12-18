@@ -22,6 +22,18 @@ public static partial class GatewayObjectCompiler
             var pairs = context.CertificateMaterials.GetValueOrDefault(binding.Id) ?? [];
             var certificate = context.Certificates.GetValueOrDefault(binding.CertificateId);
 
+            if (!context.Input.CertificatePushEnabled
+                && certificate?.Source == CertificateSources.Acme)
+            {
+                context.Block(
+                    "certificate_push_disabled",
+                    $"网关未开启证书推送，ACME 证书绑定 {binding.Name} 不能进入发布；请删除绑定或开启证书推送。",
+                    SnapshotResourceKinds.Ssl,
+                    binding.Id.ToString(),
+                    binding.Name);
+                continue;
+            }
+
             if (pairs.Count == 0)
             {
                 if (certificate?.Source == CertificateSources.Acme)
@@ -39,77 +51,18 @@ public static partial class GatewayObjectCompiler
                 continue;
             }
 
-            var secrets = new List<CompiledSecret>();
-            var first = pairs[0];
-            var labels = GatewayLabels.For(
-                SnapshotResourceKinds.Ssl,
-                binding.DeploymentId,
-                binding.Id);
-            labels["cardo-material-version"] = binding.MaterialVersion.ToString();
-
-            var body = new JsonObject
+            if (binding.Usage == CertificateUsages.Server && binding.Snis.Count == 0)
             {
-                ["id"] = binding.Id.ToString(),
-                ["type"] = binding.Usage,
-                ["desc"] = binding.Name,
-                ["status"] = 1,
-                ["cert"] = first.Cert,
-                ["labels"] = CompileJson.Labels(labels),
-            };
-
-            secrets.Add(new CompiledSecret(
-                SnapshotResourceKinds.Ssl,
-                binding.Id.ToString(),
-                "key",
-                first.Key));
-
-            if (binding.Usage == CertificateUsages.Server)
-            {
-                if (binding.Snis.Count == 0)
-                {
-                    context.Block(
-                        "certificate_without_sni",
-                        $"server 证书绑定 {binding.Name} 至少需要一个 SNI。",
-                        SnapshotResourceKinds.Ssl,
-                        binding.Id.ToString(),
-                        binding.Name);
-                    continue;
-                }
-
-                body["snis"] = CompileJson.Strings(binding.Snis);
-
-                if (binding.SslProtocols.Count > 0)
-                {
-                    body["ssl_protocols"] = CompileJson.Strings(binding.SslProtocols);
-                }
-
-                if (!string.IsNullOrWhiteSpace(binding.ClientCa))
-                {
-                    body["client"] = new JsonObject
-                    {
-                        ["ca"] = binding.ClientCa,
-                        ["depth"] = binding.ClientDepth,
-                    };
-                }
+                context.Block(
+                    "certificate_without_sni",
+                    $"server 证书绑定 {binding.Name} 至少需要一个 SNI。",
+                    SnapshotResourceKinds.Ssl,
+                    binding.Id.ToString(),
+                    binding.Name);
+                continue;
             }
 
-            if (pairs.Count > 1)
-            {
-                var certs = new JsonArray();
-
-                for (var i = 1; i < pairs.Count; i++)
-                {
-                    certs.Add(pairs[i].Cert);
-                    secrets.Add(new CompiledSecret(
-                        SnapshotResourceKinds.Ssl,
-                        binding.Id.ToString(),
-                        $"keys[{i - 1}]",
-                        pairs[i].Key));
-                }
-
-                body["certs"] = certs;
-            }
-
+            var (body, secrets) = CertificateBindingSslCompiler.Build(binding, pairs);
             context.Add(SnapshotResourceKinds.Ssl, binding.Id.ToString(), body, secrets, []);
         }
     }

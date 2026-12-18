@@ -15,6 +15,7 @@ namespace Cardo.Apps.Services;
 public sealed class AppGatewayDeploymentSource(
     CardoDbContext db,
     AppSecretProtector protector,
+    AppPackageVersionVerifier verifier,
     ILogger<AppGatewayDeploymentSource> logger) : IAppGatewayDeploymentSource
 {
     public async Task<IReadOnlyList<AppGatewayRuntime>> ListGatewayDeploymentsAsync(
@@ -86,11 +87,11 @@ public sealed class AppGatewayDeploymentSource(
             AppPackageManifest manifest;
             try
             {
-                manifest = AppPackageManifestParser.Parse(version.ManifestJson);
+                manifest = await verifier.VerifyAsync(version, cancellationToken);
             }
-            catch (InvalidOperationException ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "应用部署 {DeploymentId} 的 manifest 无法解析，跳过网关注册。", deployment.Id);
+                logger.LogWarning(ex, "应用部署 {DeploymentId} 的 manifest 校验失败，跳过网关注册。", deployment.Id);
                 continue;
             }
 

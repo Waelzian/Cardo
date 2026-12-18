@@ -16,6 +16,7 @@ namespace Cardo.Apps.Services;
 public sealed partial class AppPackageService(
     CardoDbContext db,
     AppPackageValidator validator,
+    AppPackageVersionVerifier verifier,
     AppPackageSigningKeyService signingKeys,
     AuditEventWriter audit,
     IClock clock,
@@ -38,10 +39,10 @@ public sealed partial class AppPackageService(
             .Where(x => x.DeletedAt == null && x.Source != AppPackageSources.Freeform);
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = search.Trim();
+            var term = EscapeLike(search.Trim());
             query = query.Where(x =>
-                EF.Functions.ILike(x.Name, $"%{term}%")
-                || EF.Functions.ILike(x.Slug, $"%{term}%"));
+                EF.Functions.ILike(x.Name, $"%{term}%", "\\")
+                || EF.Functions.ILike(x.Slug, $"%{term}%", "\\"));
         }
 
         if (system is { } flag)
@@ -86,7 +87,7 @@ public sealed partial class AppPackageService(
     {
         var packages = await db.AppPackages
             .AsNoTracking()
-            .Where(x => x.DeletedAt == null)
+            .Where(x => x.DeletedAt == null && x.Source != AppPackageSources.Freeform)
             .GroupBy(x => x.System)
             .Select(x => new { System = x.Key, Count = x.Count() })
             .ToListAsync(cancellationToken);
@@ -122,7 +123,7 @@ public sealed partial class AppPackageService(
                 "应用包没有任何已发布版本，无法查看详情。");
         }
 
-        await VerifyAsync(current, cancellationToken);
+        await verifier.VerifyAsync(current, cancellationToken);
 
         var deployments = await db.AppDeployments
             .AsNoTracking()
@@ -142,6 +143,32 @@ public sealed partial class AppPackageService(
                 .ToList());
     }
 
+    public async Task<AppPackageVersionDetail> GetVersionAsync(
+        Guid packageId,
+        Guid versionId,
+        CancellationToken cancellationToken)
+    {
+        _ = await db.AppPackages
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == packageId && x.DeletedAt == null, cancellationToken)
+            ?? throw BusinessErrorException.NotFound("应用包");
+        var version = await db.AppPackageVersions
+                          .AsNoTracking()
+                          .FirstOrDefaultAsync(
+                              x => x.Id == versionId && x.PackageId == packageId,
+                              cancellationToken)
+                      ?? throw BusinessErrorException.NotFound("应用包版本");
+
+        await verifier.VerifyAsync(version, cancellationToken);
+        return new AppPackageVersionDetail(
+            version.Id,
+            version.Version,
+            version.ManifestJson,
+            version.ManifestSha256,
+            version.ReleaseNotes,
+            version.PublishedAt);
+    }
+
     public async Task<AppSigningKeyResponse> GetSigningKeyAsync(CancellationToken cancellationToken)
     {
         var signer = await signingKeys.GetAsync(cancellationToken);
@@ -150,4 +177,9 @@ public sealed partial class AppPackageService(
             return new AppSigningKeyResponse(signer.PublicKeyBase64);
         }
     }
+
+    private static string EscapeLike(string term)
+        => term.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
 }

@@ -22,6 +22,7 @@ import { appsZh } from "./apps";
 import { containersZh } from "./containers";
 import { observabilityZh } from "./observability";
 import { realtimeZh } from "./realtime";
+import { trafficZh } from "./traffic";
 import { navigationZh } from "./navigation";
 
 export const zh = {
@@ -50,4 +51,5 @@ export const zh = {
   ...containersZh,
   ...observabilityZh,
   ...realtimeZh,
+  ...trafficZh,
 } as const;

@@ -72,20 +72,26 @@ export function AppStorePage() {
           <h1>{t("apps.title")}</h1>
           <p>{t("apps.subtitle")}</p>
         </div>
-        {canWrite && (
+        {(canDeploy || canWrite) && (
           <div className="f-workspace-actions">
-            <Button variant="quiet" onClick={() => setFreeformOpen(true)}>
-              {t("freeform.entry")}
-            </Button>
-            <Button variant="quiet" onClick={() => setComposeOpen(true)}>
-              {t("apps.importCompose")}
-            </Button>
-            <Button variant="quiet" onClick={() => setPublishOpen(true)}>
-              {t("apps.upload")}
-            </Button>
-            <Button variant="primary" onClick={() => setQuickOpen(true)}>
-              {t("apps.newApp")}
-            </Button>
+            {canDeploy && (
+              <Button variant="quiet" onClick={() => setFreeformOpen(true)}>
+                {t("freeform.entry")}
+              </Button>
+            )}
+            {canWrite && (
+              <>
+                <Button variant="quiet" onClick={() => setComposeOpen(true)}>
+                  {t("apps.importCompose")}
+                </Button>
+                <Button variant="quiet" onClick={() => setPublishOpen(true)}>
+                  {t("apps.upload")}
+                </Button>
+                <Button variant="primary" onClick={() => setQuickOpen(true)}>
+                  {t("apps.newApp")}
+                </Button>
+              </>
+            )}
           </div>
         )}
       </header>
@@ -158,7 +164,7 @@ export function AppStorePage() {
         <PublishPackageDialog onClose={() => setPublishOpen(false)} onSaved={refresh} />
       )}
       {freeformOpen ? (
-        <FreeformDeployDialog onClose={() => setFreeformOpen(false)} />
+        <FreeformDeployDialog defaultNodeId={nodeId ?? undefined} onClose={() => setFreeformOpen(false)} />
       ) : null}
 
       {composeOpen && (

@@ -8,6 +8,7 @@ import { Checkbox, FormField, Input, Select } from "@/shared/components/ui/FormC
 import { Modal } from "@/shared/components/ui/Modal";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
+import { splitListInput } from "@/shared/lib/listInput";
 
 type Pair = { cert: string; key: string };
 
@@ -33,6 +34,13 @@ export function CertificateFormDialog({
   const [autoRenew, setAutoRenew] = useState(certificate?.autoRenew ?? true);
   const [error, setError] = useState<string | null>(null);
 
+  const enabledIssuers = issuers.filter((issuer) => issuer.enabled);
+  const activeOrder = ["pending", "ready", "processing", "valid"].includes(
+    certificate?.issuanceOrderStatus ?? "",
+  );
+  const acmeLocked = editing && source === "acme"
+    && (certificate?.status === "pending" || certificate?.status === "issuing" || activeOrder);
+
   const save = useMutation({
     mutationFn: async () => {
       const trimmedName = name.trim();
@@ -45,10 +53,7 @@ export function CertificateFormDialog({
       };
 
       if (payload.source === "acme") {
-        const parsedDomains = domains
-          .split(/\s+/)
-          .map((value) => value.trim())
-          .filter(Boolean);
+        const parsedDomains = splitListInput(domains);
         if (!issuerId || parsedDomains.length === 0) {
           throw new Error(t("certificates.form.requiredIssuer"));
         }
@@ -59,6 +64,9 @@ export function CertificateFormDialog({
         const filled = pairs.filter((pair) => pair.cert.trim() || pair.key.trim());
         if (!editing && filled.length === 0) {
           throw new Error(t("certificates.form.requiredMaterial"));
+        }
+        if (filled.length > 4) {
+          throw new Error(t("certificates.form.tooManyPairs"));
         }
         if (filled.some((pair) => !pair.cert.trim() || !pair.key.trim())) {
           throw new Error(t("certificates.form.requiredMaterial"));
@@ -107,11 +115,7 @@ export function CertificateFormDialog({
 
         {!editing ? (
           <FormField id="certificate-source" label={t("certificates.form.source")}>
-            <Select
-              id="certificate-source"
-              value={source}
-              onChange={(event) => setSource(event.target.value)}
-            >
+            <Select id="certificate-source" value={source} onChange={(event) => setSource(event.target.value)}>
               <option value="manual">{t("certificates.source.manual")}</option>
               <option value="acme">{t("certificates.source.acme")}</option>
             </Select>
@@ -124,25 +128,29 @@ export function CertificateFormDialog({
               <Select
                 id="certificate-issuer"
                 value={issuerId}
+                disabled={acmeLocked}
                 onChange={(event) => setIssuerId(event.target.value)}
               >
                 <option value="">—</option>
-                {issuers.map((issuer) => (
-                  <option key={issuer.id} value={issuer.id}>
-                    {issuer.name}
-                  </option>
+                {enabledIssuers.map((issuer) => (
+                  <option key={issuer.id} value={issuer.id}>{issuer.name}</option>
                 ))}
               </Select>
             </FormField>
+            {enabledIssuers.length === 0 ? (
+              <p className="f-notice" role="status">{t("certificates.form.acmeNoIssuer")}</p>
+            ) : null}
             <FormField id="certificate-domains" label={t("certificates.form.domains")}>
               <textarea
                 id="certificate-domains"
                 className="f-control f-control--multiline f-control--code"
                 rows={3}
                 value={domains}
+                disabled={acmeLocked}
                 onChange={(event) => setDomains(event.target.value)}
               />
             </FormField>
+            {acmeLocked ? <p className="f-notice" role="status">{t("certificates.form.orderLockedHint")}</p> : null}
             <FormField id="certificate-auto-renew" label={t("certificates.form.autoRenew")}>
               <Checkbox
                 id="certificate-auto-renew"
@@ -153,6 +161,11 @@ export function CertificateFormDialog({
           </>
         ) : (
           <div className="f-stack">
+            {editing ? (
+              <p className="f-field__hint">
+                {t("certificates.form.keepMaterialHint")}（{t("certificates.form.existingMaterials")}: {certificate?.materials.length ?? 0}）
+              </p>
+            ) : null}
             {pairs.map((pair, index) => (
               <div className="f-stack" key={index}>
                 {pairs.length > 1 ? (
@@ -191,7 +204,8 @@ export function CertificateFormDialog({
             ))}
             <Button
               variant="add"
-              onClick={() => setPairs((current) => [...current, { cert: "", key: "" }])}
+              disabled={pairs.length >= 4}
+              onClick={() => setPairs((current) => current.length >= 4 ? current : [...current, { cert: "", key: "" }])}
             >
               <Plus size={16} aria-hidden="true" />
               {t("certificates.form.addPair")}

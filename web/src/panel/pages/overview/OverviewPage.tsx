@@ -19,6 +19,7 @@ export function OverviewPage() {
   const canUsers = hasPermission(user, "users.read");
   const canClients = hasPermission(user, "clients.read");
   const canGateway = hasPermission(user, "gateway.read");
+  const canCertificates = hasPermission(user, "certificates.read");
   const canServers = hasPermission(user, "servers.read");
   const canApps = hasPermission(user, "apps.read");
 
@@ -190,6 +191,17 @@ export function OverviewPage() {
                   <OverviewRow label={t("gateway.environments.health.healthy")} value={gateway?.healthy ?? 0} />
                   <OverviewRow label={t("gateway.environments.health.unreachable")} value={gateway?.unreachable ?? 0} />
                   <OverviewRow label={t("gateway.drift.status.open")} value={gateway?.pendingDrift ?? 0} to="/gateway/drift" />
+                </div>
+              </WorkspaceSection>
+            ) : null}
+
+            {canCertificates ? (
+              <WorkspaceSection
+                className="overview-panel"
+                title={t("nav.certificates")}
+                description={t("certificates.subtitle")}
+              >
+                <div className="overview-rows">
                   <OverviewRow label={t("gateway.certificates.status.expiring")} value={gateway?.certificatesExpiring ?? 0}
                     to="/certificates" />
                   <OverviewRow label={t("gateway.certificates.status.expired")} value={gateway?.certificatesExpired ?? 0}

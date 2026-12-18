@@ -38,19 +38,22 @@ func (e *Executor) ensureArtifact(ctx context.Context, url, sha, dir string) err
 	return os.WriteFile(marker, []byte(sha+"\n"), 0o600)
 }
 
-// selectArtifact 严格按本机架构选择多架构制品；未命中直接报错，避免下发错误架构。
-func selectArtifact(process Process) (string, string) {
+// selectArtifact 严格按本机架构选择多架构制品；未命中直接报错，避免静默跳过制品。
+func selectArtifact(process Process) (string, string, error) {
 	if len(process.Artifacts) == 0 {
-		return process.ArtifactURL, process.Sha256
+		return process.ArtifactURL, process.Sha256, nil
 	}
 
 	for _, artifact := range process.Artifacts {
 		if artifact.Arch == runtime.GOARCH {
-			return artifact.URL, artifact.Sha256
+			if strings.TrimSpace(artifact.URL) == "" || strings.TrimSpace(artifact.Sha256) == "" {
+				return "", "", fmt.Errorf("artifact_invalid: 架构 %s 的制品地址或校验和为空", runtime.GOARCH)
+			}
+			return artifact.URL, artifact.Sha256, nil
 		}
 	}
 
-	return "", ""
+	return "", "", fmt.Errorf("artifact_unsupported_arch: 应用包未提供 %s 架构制品", runtime.GOARCH)
 }
 
 func cacheKey(process Process, sha string) string {

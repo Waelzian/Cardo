@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -38,10 +39,15 @@ func installUnit(ctx context.Context, item processMeta) error {
 		time.Sleep(500 * time.Millisecond)
 	}
 
+	startType := mgr.StartManual
+	if item.EnableOnBoot {
+		startType = mgr.StartAutomatic
+	}
+
 	config := mgr.Config{
 		DisplayName: item.Name,
 		Description: "Cardo 原生程序：" + item.Alias,
-		StartType:   mgr.StartAutomatic,
+		StartType:   startType,
 	}
 
 	service, err := manager.CreateService(item.Unit, exe, config, args...)
@@ -58,6 +64,19 @@ func installUnit(ctx context.Context, item processMeta) error {
 }
 
 func buildShimArgs(item processMeta) []string {
+	logSize := item.LogMaxSizeMB
+	if logSize <= 0 {
+		logSize = 50
+	}
+	logFiles := item.LogMaxFiles
+	if logFiles <= 0 {
+		logFiles = 3
+	}
+	restartDelay := item.RestartDelaySec
+	if restartDelay <= 0 {
+		restartDelay = 5
+	}
+
 	args := []string{
 		"app-shim",
 		"--name", item.Unit,
@@ -65,6 +84,9 @@ func buildShimArgs(item processMeta) []string {
 		"--workdir", item.WorkDir,
 		"--env-file", item.EnvFile,
 		"--restart", item.RestartPolicy,
+		"--restart-delay", strconv.Itoa(restartDelay),
+		"--log-max-mb", strconv.Itoa(logSize),
+		"--log-max-files", strconv.Itoa(logFiles),
 		"--",
 		item.Exe,
 	}
@@ -181,7 +203,7 @@ func unitStatus(ctx context.Context, unit string) (bool, int64, error) {
 }
 
 func openUnitLogs(ctx context.Context, item processMeta, tail int) (io.ReadCloser, error) {
-	path := filepath.Join(item.LogDir, "shim.log")
+	path := filepath.Join(item.LogDir, item.Unit+".log")
 	return tailFile(path, tail)
 }
 

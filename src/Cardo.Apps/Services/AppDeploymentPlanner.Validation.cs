@@ -82,11 +82,26 @@ public sealed partial class AppDeploymentPlanner
                 continue;
             }
 
-            if (parameter.Pattern is { Length: > 0 } pattern
-                && !Regex.IsMatch(value, pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)))
+            if (parameter.Pattern is { Length: > 0 } pattern)
             {
-                errors[$"config.{parameter.Key}"] = [$"参数 {parameter.Label} 不符合格式要求。"];
-                continue;
+                bool matches;
+                try
+                {
+                    matches = Regex.IsMatch(value, pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+                }
+                catch (Exception ex) when (ex is ArgumentException or RegexMatchTimeoutException)
+                {
+                    errors[$"{(isSecret ? "secrets" : "config")}.{parameter.Key}"] =
+                        [$"参数 {parameter.Label} 的格式校验无法执行，请联系应用包维护者。"];
+                    continue;
+                }
+
+                if (!matches)
+                {
+                    errors[$"{(isSecret ? "secrets" : "config")}.{parameter.Key}"] =
+                        [$"参数 {parameter.Label} 不符合格式要求。"];
+                    continue;
+                }
             }
 
             (isSecret ? secrets : config)[parameter.Key] = value;

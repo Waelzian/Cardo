@@ -7,6 +7,7 @@ using Cardo.Certificates.Security.Dns;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Platform;
+using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
@@ -115,6 +116,9 @@ public sealed partial class CertificateIssuerService
         Actor actor,
         CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await LockConfigurationAsync(cancellationToken);
+
         var issuer = await FindAsync(id, cancellationToken);
         var values = Validate(request.Issuer, isCreate: false);
 
@@ -138,6 +142,37 @@ public sealed partial class CertificateIssuerService
             values.AcmeDirectory,
             issuer.AcmeDirectory,
             StringComparison.Ordinal);
+        var credentialsChanged = values.Credentials is not null;
+
+        if (providerChanged || directoryChanged || credentialsChanged)
+        {
+            var issuerCertificateIds = db.Certificates
+                .Where(x => x.AcmeIssuerId == id)
+                .Select(x => x.Id);
+
+            if (await db.CertificateOrders.AnyAsync(
+                    x => issuerCertificateIds.Contains(x.CertificateId)
+                         && (x.Status == CertificateOrderStatuses.Pending
+                             || x.Status == CertificateOrderStatuses.Ready
+                             || x.Status == CertificateOrderStatuses.Processing
+                             || x.Status == CertificateOrderStatuses.Valid),
+                    cancellationToken))
+            {
+                throw BusinessErrorException.Conflict(
+                    "issuer_order_in_progress",
+                    "该签发配置存在进行中的 ACME 订单，暂不能修改 DNS 提供商、ACME 目录或凭据。");
+            }
+
+            if (await db.CertificateOrders.AnyAsync(
+                    x => issuerCertificateIds.Contains(x.CertificateId)
+                         && x.DnsRecords != "[]",
+                    cancellationToken))
+            {
+                throw BusinessErrorException.Conflict(
+                    "issuer_cleanup_pending",
+                    "该签发配置关联的 ACME 订单仍有待清理的 DNS TXT 记录，请等待清理完成后再修改提供商、目录或凭据。");
+            }
+        }
 
         issuer.Name = values.Name;
         issuer.Provider = values.Provider;
@@ -162,6 +197,7 @@ public sealed partial class CertificateIssuerService
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -173,11 +209,15 @@ public sealed partial class CertificateIssuerService
         }
 
         await WriteAuditAsync("certificate_issuer.updated", issuer.Id, actor, cancellationToken);
-        return ToResponse(issuer, 0);
+        var certificateCount = await db.Certificates.CountAsync(x => x.AcmeIssuerId == issuer.Id, cancellationToken);
+        return ToResponse(issuer, certificateCount);
     }
 
     public async Task DeleteAsync(Guid id, Actor actor, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await LockConfigurationAsync(cancellationToken);
+
         var issuer = await FindAsync(id, cancellationToken);
 
         if (await db.Certificates.AnyAsync(x => x.AcmeIssuerId == id, cancellationToken))
@@ -189,8 +229,15 @@ public sealed partial class CertificateIssuerService
 
         db.CertificateIssuers.Remove(issuer);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         await WriteAuditAsync("certificate_issuer.deleted", id, actor, cancellationToken);
     }
+
+    private Task LockConfigurationAsync(CancellationToken cancellationToken)
+        => db.Database.ExecuteSqlRawAsync(
+            "SELECT pg_advisory_xact_lock({0})",
+            [CardoAdvisoryLocks.Configuration],
+            cancellationToken);
 
     internal async Task<CertificateIssuer> FindAsync(Guid id, CancellationToken cancellationToken)
         => await db.CertificateIssuers

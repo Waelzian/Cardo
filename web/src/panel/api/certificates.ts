@@ -1,4 +1,6 @@
 import { queryString, request } from "@/shared/api/http";
+import { deploymentsApi } from "@/panel/api/gateway/deployments";
+import type { DeploymentSummary } from "@/shared/api/types";
 import type {
   Certificate,
   CertificateBindingSummaryResponse,
@@ -108,3 +110,34 @@ export const certificateBindingsApi = {
   remove: (id: string) =>
     request<void>(`/api/gateway/certificate-bindings/${id}`, { method: "DELETE" }),
 };
+
+async function listAllPages<T>(
+  load: (page: number, pageSize: number) => Promise<PagedResponse<T>>,
+): Promise<T[]> {
+  const pageSize = 100;
+  const items: T[] = [];
+  let page = 1;
+  let total = Number.POSITIVE_INFINITY;
+
+  while (items.length < total) {
+    const result = await load(page, pageSize);
+    items.push(...result.items);
+    total = result.total;
+    if (result.items.length < pageSize) {
+      break;
+    }
+    page += 1;
+  }
+
+  return items;
+}
+
+export async function listAllCertificates(
+  query: Omit<CertificateQuery, "page" | "pageSize"> = {},
+): Promise<Certificate[]> {
+  return listAllPages((page, pageSize) => certificatesApi.list({ ...query, page, pageSize }));
+}
+
+export async function listAllDeployments(): Promise<DeploymentSummary[]> {
+  return listAllPages((page, pageSize) => deploymentsApi.list({ page, pageSize }));
+}

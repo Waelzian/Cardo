@@ -13,6 +13,7 @@ export function DeploymentDetailHeader({
   summary,
   autoGateway,
   canDeploy,
+  canWrite,
   canGateway,
   hasApplied,
   checkBusy,
@@ -27,6 +28,7 @@ export function DeploymentDetailHeader({
   summary: AppDeploymentSummary;
   autoGateway: DeploymentSummary | null | undefined;
   canDeploy: boolean;
+  canWrite: boolean;
   canGateway: boolean;
   hasApplied: boolean;
   checkBusy: boolean;
@@ -76,15 +78,17 @@ export function DeploymentDetailHeader({
       </header>
 
       <div className="workspace-toolbar apps-toolbar">
-        <Button variant="quiet" size="small" busy={checkBusy} onClick={onCheck}>
-          {t("apps.deployments.detail.check")}
-        </Button>
+        {canDeploy ? (
+          <Button variant="quiet" size="small" busy={checkBusy} onClick={onCheck}>
+            {t("apps.deployments.detail.check")}
+          </Button>
+        ) : null}
         {canGateway ? (
           <Button variant="secondary" size="small" onClick={onExpose}>
             {t("apps.expose.action")}
           </Button>
         ) : null}
-        {canDeploy ? (
+        {canWrite ? (
           <Button variant="quiet" size="small" onClick={onSave}>
             {t("savePackage.action")}
           </Button>

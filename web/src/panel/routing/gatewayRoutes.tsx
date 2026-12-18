@@ -11,7 +11,7 @@ import { RegistryPage } from "@/panel/pages/gateway/registry/RegistryPage";
 import { ReleasesPage } from "@/panel/pages/gateway/releases/ReleasesPage";
 import { RoutesPage } from "@/panel/pages/gateway/routes/RoutesPage";
 import { UpstreamsPage } from "@/panel/pages/gateway/upstreams/UpstreamsPage";
-import { Guard, GuardAny } from "./RouteGuards";
+import { Guard } from "./RouteGuards";
 
 export const gatewayRoutes = (
   <>
@@ -58,9 +58,11 @@ export const gatewayRoutes = (
     <Route
       path="/certificates/bindings"
       element={
-        <GuardAny permissions={["certificates.read", "gateway.read"]}>
-          <CertificateBindingsPage />
-        </GuardAny>
+        <Guard permission="certificates.read">
+          <Guard permission="gateway.read">
+            <CertificateBindingsPage />
+          </Guard>
+        </Guard>
       }
     />
     <Route

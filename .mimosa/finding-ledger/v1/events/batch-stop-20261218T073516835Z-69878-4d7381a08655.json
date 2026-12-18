@@ -1,0 +1,139 @@
+{
+  "schemaVersion": "mimosa-finding-ledger-batch/v1",
+  "batchId": "stop-20261218T073516835Z-69878-4d7381a08655",
+  "runId": "20261218T073516835Z-69878-4d7381a08655",
+  "runStatus": "inconclusive",
+  "coverage": {
+    "status": "partial",
+    "reasons": [
+      {
+        "code": "candidate_limit_exceeded",
+        "stage": "candidate-select",
+        "target": "src/Cardo.Apps/Services/AppDeploymentOperationsService.Persistence.cs",
+        "detail": "59 changed reviewable file(s) were not scanned because the limit is 20",
+        "affectsCompletion": true
+      },
+      {
+        "code": "project_check_failed",
+        "stage": "candidate-select",
+        "target": "src/Cardo.Apps/Services/AppDeploymentOperationsService.Persistence.cs",
+        "detail": "candidate_limit_exceeded: 59 changed reviewable file(s) were not scanned because the limit is 20",
+        "affectsCompletion": true
+      }
+    ]
+  },
+  "source": {
+    "component": "zcode-hook",
+    "operationId": "Stop"
+  },
+  "revision": "063d03e849659920d4663d97466624d484f0ffe9",
+  "diffHash": "63b1cd02c5551159a67808113d7dbed1f8e64852eb34505dec08b18437eaf8cb",
+  "rulesVersion": "unavailable",
+  "sessionHash": "1bba827ecde6050146bebaab26bb34ff6dd83a2216fa08bc1ac85dfdc044101b",
+  "reportRef": ".mimosa/reports/task-review-sess_1d5b4f4d-4d4b-4812-acd5-c0b24d2d925d-20261218T073516835Z-69878-4d7381a08655.json",
+  "events": [],
+  "observedFindingIds": [],
+  "verifiedFiles": [
+    {
+      "file": "src/Cardo.Apps/Infrastructure/AppPackageVersionVerifier.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Apps/Infrastructure/AppPackageSigningKeyService.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Apps/AppModule.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Apps/Contracts/AppContracts.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Apps/Endpoints/AppPackageEndpoints.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Apps/Services/AppPackageService.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Apps/Services/AppPackageService.Publishing.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Apps/Services/AppArtifactService.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Apps/Services/AppPackageService.Mutation.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Apps/Services/FreeformDeploymentService.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Data/Entities/AppDeploymentEntities.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Data/Configurations/AppDeploymentConfiguration.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Data/Migrations/20261218120000_AppOperationPurgeVolumes.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Data/Migrations/CardoDbContextModelSnapshot.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Apps/Services/AppDeploymentStateService.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Apps/Services/AppPlacementService.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Apps/Endpoints/AppDeploymentEndpoints.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Apps/Services/AppDeploymentService.Create.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Apps/Services/AppDeploymentService.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "src/Cardo.Apps/Services/AppDeploymentOperationsService.cs",
+      "direct": "complete",
+      "projectContext": "partial"
+    }
+  ],
+  "recordedAt": "2026-12-18T07:35:17.066Z"
+}

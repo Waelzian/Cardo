@@ -29,9 +29,16 @@ public sealed partial class AppDeploymentOperationsService
             ? null
             : await db.AppDeploymentRevisions
                 .AsNoTracking()
-                .FirstAsync(x => x.Id == operation.RevisionId, cancellationToken);
-        var ports = revision is null ? [] : BuildPorts(deployment, revision);
+                .FirstOrDefaultAsync(
+                    x => x.Id == operation.RevisionId && x.DeploymentId == deployment.Id,
+                    cancellationToken);
+        if (operation.RevisionId is not null && revision is null)
+        {
+            throw BusinessErrorException.Conflict("revision_missing", "操作目标修订不存在，请重新发起。");
+        }
 
+        await ValidateOperationPreconditionsAsync(deployment, operation, revision, cancellationToken);
+        var ports = revision is null ? [] : BuildPorts(deployment, revision);
         if (revision is not null)
         {
             await planner.EnsurePortsAvailableAsync(
@@ -48,21 +55,20 @@ public sealed partial class AppDeploymentOperationsService
         operation.ApprovedAt = now;
         operation.ExpiresAt = null;
 
-        if (revision is not null)
-        {
-            await ApplyTargetAsync(
-                deployment,
-                revision,
-                ports,
-                operation.Action,
-                now,
-                cancellationToken);
-        }
-
-        deployment.UpdatedAt = now;
-
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
+            if (revision is not null)
+            {
+                await ApplyTargetAsync(
+                    deployment,
+                    revision,
+                    ports,
+                    operation.Action,
+                    now,
+                    cancellationToken);
+            }
+
+            deployment.UpdatedAt = now;
             await db.SaveChangesAsync(cancellationToken);
 
             await audit.WriteAsync(
@@ -91,24 +97,26 @@ public sealed partial class AppDeploymentOperationsService
         await EnsureDifferentUserAsync(operation, actor, cancellationToken);
 
         var deployment = await LoadDeploymentAsync(operation.DeploymentId, cancellationToken);
+        var now = clock.UtcNow;
         operation.Status = AppOperationStatuses.Rejected;
         operation.ApprovedByUserId = actor.Id;
         operation.ApprovedByName = actor.Name;
-        operation.ApprovedAt = clock.UtcNow;
-        operation.CompletedAt = clock.UtcNow;
+        operation.ApprovedAt = now;
+        operation.CompletedAt = now;
         operation.Error = "审批被拒绝。";
-
-        if (deployment.AppliedRevisionId is null
-            && operation.Action == AppOperationActions.Install)
-        {
-            deployment.Status = AppDeploymentStatuses.Failed;
-            deployment.Health = AppDeploymentHealths.Unknown;
-        }
-
-        deployment.UpdatedAt = clock.UtcNow;
 
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
+            await state.RemoveUnusedRevisionAsync(operation, deployment, cancellationToken);
+            if (deployment.AppliedRevisionId is null
+                && operation.Action == AppOperationActions.Install)
+            {
+                deployment.Status = AppDeploymentStatuses.Failed;
+                deployment.Health = AppDeploymentHealths.Unknown;
+                await state.ReleaseDeploymentPortsAsync(deployment, cancellationToken);
+            }
+
+            deployment.UpdatedAt = now;
             await db.SaveChangesAsync(cancellationToken);
 
             await audit.WriteAsync(
@@ -127,5 +135,74 @@ public sealed partial class AppDeploymentOperationsService
         await NotifyLifecycleObserversAsync(deployment.Id, cancellationToken);
 
         return AppDeploymentMapper.ToOperation(operation, []);
+    }
+
+    private async Task ValidateOperationPreconditionsAsync(
+        AppDeployment deployment,
+        AppDeploymentOperation operation,
+        AppDeploymentRevision? revision,
+        CancellationToken cancellationToken)
+    {
+        var node = await LoadNodeAsync(deployment, cancellationToken);
+
+        switch (operation.Action)
+        {
+            case AppOperationActions.Install:
+            case AppOperationActions.Upgrade:
+            case AppOperationActions.Reconfigure:
+            case AppOperationActions.Rollback:
+            {
+                if (revision is null)
+                {
+                    throw BusinessErrorException.Conflict("revision_missing", "操作目标修订不存在。");
+                }
+
+                var verified = await verifier.LoadAsync(revision.PackageVersionId, cancellationToken);
+                if (verified.Version.PackageId != deployment.PackageId || verified.Package.DeletedAt is not null)
+                {
+                    throw BusinessErrorException.Conflict("package_unavailable", "应用包或目标版本已不可用。");
+                }
+
+                EnsureManifestOnNode(verified.Manifest, node);
+                await planner.EnsureDependenciesAsync(
+                    verified.Manifest,
+                    deployment.NodeId,
+                    deployment.PackageId,
+                    cancellationToken);
+                break;
+            }
+
+        }
+
+        if (operation.Action == AppOperationActions.Start)
+        {
+            if (deployment.TargetRevisionId is null)
+            {
+                throw BusinessErrorException.Conflict("target_missing", "部署没有目标修订。");
+            }
+
+            var target = await db.AppDeploymentRevisions
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    x => x.Id == deployment.TargetRevisionId && x.DeploymentId == deployment.Id,
+                    cancellationToken)
+                ?? throw BusinessErrorException.Conflict("target_missing", "部署目标修订不存在。");
+            var verified = await verifier.LoadAsync(target.PackageVersionId, cancellationToken);
+            EnsureManifestOnNode(verified.Manifest, node);
+            await planner.EnsureDependenciesAsync(
+                verified.Manifest,
+                deployment.NodeId,
+                deployment.PackageId,
+                cancellationToken);
+        }
+
+        if (operation.Action == AppOperationActions.Remove)
+        {
+            var package = await db.AppPackages
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == deployment.PackageId, cancellationToken)
+                ?? throw BusinessErrorException.NotFound("应用包");
+            await planner.EnsureNotRequiredAsync(deployment, package.Slug, cancellationToken);
+        }
     }
 }

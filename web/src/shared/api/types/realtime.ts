@@ -47,6 +47,10 @@ export interface RealtimeTrafficSummary {
   status3xx?: number;
   status4xx?: number;
   status5xx?: number;
+  /** eBPF 流量旁路指标；未部署或无数据时为 0。 */
+  bytesInPerSec?: number;
+  bytesOutPerSec?: number;
+  activeFlowCount?: number;
 }
 
 export interface RealtimeTopRoute {

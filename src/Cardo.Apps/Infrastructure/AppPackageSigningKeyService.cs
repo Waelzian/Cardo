@@ -4,6 +4,7 @@ using Cardo.Data;
 using Cardo.Platform;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Cardo.Apps.Infrastructure;
 
@@ -14,7 +15,8 @@ namespace Cardo.Apps.Infrastructure;
 public sealed class AppPackageSigningKeyService(
     CardoDbContext db,
     PlatformSettingsStore settingsStore,
-    IDataProtectionProvider protectorProvider)
+    IDataProtectionProvider protectorProvider,
+    Microsoft.Extensions.Logging.ILogger<AppPackageSigningKeyService> logger)
 {
     private const string SettingKey = "app.package_signing_key";
 
@@ -35,9 +37,11 @@ public sealed class AppPackageSigningKeyService(
             {
                 return AppPackageSigner.Import(protector.Unprotect(existing.Value));
             }
-            catch (CryptographicException)
+            catch (CryptographicException ex)
             {
-                // 密钥环更换后旧私钥不可用；重新生成并由种子/发布流程重签。
+                logger.LogError(ex, "应用包签名密钥无法解密；拒绝自动覆盖旧密钥以免使已发布版本全部失效。");
+                throw new InvalidOperationException(
+                    "应用包签名密钥无法解密，请恢复 Data Protection 密钥环或按运维流程重置签名密钥。", ex);
             }
         }
 
@@ -54,8 +58,11 @@ public sealed class AppPackageSigningKeyService(
                 {
                     return AppPackageSigner.Import(protector.Unprotect(existing.Value));
                 }
-                catch (CryptographicException)
+                catch (CryptographicException ex)
                 {
+                    logger.LogError(ex, "应用包签名密钥无法解密；拒绝自动覆盖旧密钥。");
+                    throw new InvalidOperationException(
+                        "应用包签名密钥无法解密，请恢复 Data Protection 密钥环或按运维流程重置签名密钥。", ex);
                 }
             }
 

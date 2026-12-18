@@ -67,7 +67,10 @@ app.Use(async (context, next) =>
                       || context.Request.Path.StartsWithSegments("/server-agent/v1")
                       || path.StartsWith("/cardo.agent.v1.", StringComparison.OrdinalIgnoreCase);
 
-    if (isAgentPath && context.Connection.LocalPort != agentPort)
+    var onAgentPort = context.Connection.LocalPort == agentPort;
+
+    if ((onAgentPort && !isAgentPath)
+        || (!onAgentPort && isAgentPath))
     {
         context.Response.StatusCode = StatusCodes.Status404NotFound;
         return;

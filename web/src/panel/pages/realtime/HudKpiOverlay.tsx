@@ -2,6 +2,7 @@ import { useI18n } from "@/shared/i18n/I18nProvider";
 import type { RealtimeTrafficSummary } from "@/shared/api/types";
 import { HudSparkline } from "./HudSparkline";
 import { formatClock, formatPercent, formatRate } from "./mapTheme";
+import { formatBps } from "./trafficFormat";
 import type { RealtimeConnection, RealtimeHistoryPoint } from "./useRealtimeMapStream";
 
 type Props = {
@@ -27,6 +28,9 @@ export function HudKpiOverlay({
 }: Props) {
   const { t, lang } = useI18n();
   const updatedAt = lastFrameAt ? formatClock(Math.floor(lastFrameAt / 1000), lang) : null;
+  const hasEbpf = (summary.bytesInPerSec ?? 0) > 0
+    || (summary.bytesOutPerSec ?? 0) > 0
+    || (summary.activeFlowCount ?? 0) > 0;
 
   return (
     <section className="rtm-hud rtm-hud--kpi" aria-label={t("realtime.summary.label")}>
@@ -59,6 +63,18 @@ export function HudKpiOverlay({
           <dt>{t("realtime.hud.gatewayCount")}</dt>
           <dd>{gatewayCount}</dd>
         </div>
+        {hasEbpf ? (
+          <>
+            <div>
+              <dt>{t("realtime.summary.bandwidthIn")}</dt>
+              <dd>{formatBps(summary.bytesInPerSec ?? 0)}</dd>
+            </div>
+            <div>
+              <dt>{t("realtime.summary.bandwidthOut")}</dt>
+              <dd>{formatBps(summary.bytesOutPerSec ?? 0)}</dd>
+            </div>
+          </>
+        ) : null}
       </dl>
 
       <div className="rtm-spark">

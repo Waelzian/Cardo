@@ -9,8 +9,8 @@ using Microsoft.Extensions.Logging;
 namespace Cardo.GatewayControl.Services;
 
 /// <summary>
-/// 证书绑定终态回写：系统发布收敛后置 applied，失败置 failed；
-/// 普通发布收敛后按 ssl label 的 cardo-material-version 回写手工证书绑定的已应用版本。
+/// 证书绑定终态回写：系统发布收敛后，仅当快照中 SSL 标签的材料版本与绑定定义哈希
+/// 都与当前绑定一致时才置 applied；普通发布收敛后同样按标签校验手工证书绑定。
 /// </summary>
 public sealed class CertificateBindingSyncStatusService(
     CardoDbContext db,
@@ -65,13 +65,26 @@ public sealed class CertificateBindingSyncStatusService(
 
             if (release.Status == ReleaseStatuses.Converged)
             {
-                var appliedVersion = (release.SnapshotId is { } snapshotId
-                    ? await ReadAppliedVersionAsync(snapshotId, binding.Id, cancellationToken)
-                    : null) ?? binding.MaterialVersion;
+                var state = release.SnapshotId is { } snapshotId
+                    ? await ReadAppliedStateAsync(snapshotId, binding.Id, cancellationToken)
+                    : default;
 
-                binding.Status = CertificateBindingStatuses.Applied;
-                binding.AppliedMaterialVersion = Math.Max(binding.AppliedMaterialVersion, appliedVersion);
-                binding.LastError = null;
+                if (state.Version is null
+                    || state.Version < binding.MaterialVersion
+                    || !string.Equals(
+                        state.ConfigHash,
+                        CertificateBindingSslCompiler.ConfigHash(binding),
+                        StringComparison.Ordinal))
+                {
+                    binding.Status = CertificateBindingStatuses.Pending;
+                    binding.LastError = "系统发布快照与当前证书绑定不一致，等待重新推送。";
+                }
+                else
+                {
+                    binding.Status = CertificateBindingStatuses.Applied;
+                    binding.AppliedMaterialVersion = Math.Max(binding.AppliedMaterialVersion, state.Version.Value);
+                    binding.LastError = null;
+                }
             }
             else
             {
@@ -125,27 +138,20 @@ public sealed class CertificateBindingSyncStatusService(
                 continue;
             }
 
-            var appliedVersion = ReadAppliedVersion(resources, binding.Id);
+            var state = ReadAppliedState(resources, binding.Id);
 
-            if (appliedVersion is null)
+            if (state.Version is null
+                || state.Version < binding.MaterialVersion
+                || !string.Equals(
+                    state.ConfigHash,
+                    CertificateBindingSslCompiler.ConfigHash(binding),
+                    StringComparison.Ordinal))
             {
-                continue;
-            }
-
-            if (appliedVersion < binding.MaterialVersion)
-            {
-                if (binding.Status != CertificateBindingStatuses.Pending)
-                {
-                    binding.Status = CertificateBindingStatuses.Pending;
-                    binding.UpdatedAt = clock.UtcNow;
-                    updated++;
-                }
-
                 continue;
             }
 
             binding.Status = CertificateBindingStatuses.Applied;
-            binding.AppliedMaterialVersion = Math.Max(binding.AppliedMaterialVersion, appliedVersion.Value);
+            binding.AppliedMaterialVersion = Math.Max(binding.AppliedMaterialVersion, state.Version.Value);
             binding.LastError = null;
             binding.UpdatedAt = clock.UtcNow;
             updated++;
@@ -206,7 +212,7 @@ public sealed class CertificateBindingSyncStatusService(
         return result;
     }
 
-    private async Task<int?> ReadAppliedVersionAsync(
+    private async Task<(int? Version, string? ConfigHash)> ReadAppliedStateAsync(
         Guid snapshotId,
         Guid bindingId,
         CancellationToken cancellationToken)
@@ -219,10 +225,10 @@ public sealed class CertificateBindingSyncStatusService(
                      && x.ResourceId == bindingId.ToString(),
                 cancellationToken);
 
-        return resource is null ? null : ReadAppliedVersion([resource], bindingId);
+        return resource is null ? default : ReadAppliedState([resource], bindingId);
     }
 
-    private static int? ReadAppliedVersion(
+    private static (int? Version, string? ConfigHash) ReadAppliedState(
         IEnumerable<SnapshotResource> resources,
         Guid bindingId)
     {
@@ -230,18 +236,20 @@ public sealed class CertificateBindingSyncStatusService(
 
         if (resource is null)
         {
-            return null;
+            return default;
         }
 
         try
         {
             var labels = JsonNode.Parse(resource.Body)?["labels"];
-            var value = labels?["cardo-material-version"]?.GetValue<string>();
-            return int.TryParse(value, out var version) ? version : null;
+            var versionText = labels?[CertificateBindingSslCompiler.MaterialVersionLabel]?.GetValue<string>();
+            var configHash = labels?[CertificateBindingSslCompiler.ConfigHashLabel]?.GetValue<string>();
+            int? version = int.TryParse(versionText, out var parsed) ? parsed : null;
+            return (version, configHash);
         }
         catch (Exception)
         {
-            return null;
+            return default;
         }
     }
 

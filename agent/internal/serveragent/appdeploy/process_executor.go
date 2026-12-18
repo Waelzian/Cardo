@@ -29,6 +29,20 @@ func (e *Executor) applyProcesses(ctx context.Context, plan *Plan, rec *recorder
 		return fmt.Errorf("创建日志目录失败: %w", err)
 	}
 
+	// 在停止旧实例前完成所有新制品的下载与校验，避免下载/校验失败把现有进程停掉。
+	for _, process := range plan.Processes {
+		artifactURL, sha, err := selectArtifact(process)
+		if err != nil {
+			rec.finish(step, "failed", err.Error())
+			return err
+		}
+		artifactDir := filepath.Join(root, "bin", process.Alias, cacheKey(process, sha))
+		if err := e.ensureArtifact(ctx, artifactURL, sha, artifactDir); err != nil {
+			rec.finish(step, "failed", err.Error())
+			return err
+		}
+	}
+
 	if previous, err := loadMeta(e.dataRoot, plan.DeploymentID); err == nil {
 		for _, item := range previous.Processes {
 			_ = stopUnit(ctx, item.Unit)
@@ -77,6 +91,13 @@ func (e *Executor) applyProcesses(ctx context.Context, plan *Plan, rec *recorder
 			rec.finish(step, "failed", fmt.Sprintf("%s: %v", item.Name, err))
 			return err
 		}
+	}
+	rec.finish(step, "succeeded", "")
+
+	step = rec.start("health")
+	if err := waitProcessHealth(ctx, metas); err != nil {
+		rec.finish(step, "failed", err.Error())
+		return err
 	}
 	rec.finish(step, "succeeded", "")
 
@@ -141,7 +162,10 @@ func (e *Executor) prepareProcess(
 		return meta, fmt.Errorf("创建制品目录失败: %w", err)
 	}
 
-	artifactURL, sha := selectArtifact(process)
+	artifactURL, sha, err := selectArtifact(process)
+	if err != nil {
+		return meta, err
+	}
 	artifactDir := filepath.Join(aliasRoot, cacheKey(process, sha))
 
 	if err := e.ensureArtifact(ctx, artifactURL, sha, artifactDir); err != nil {

@@ -3,6 +3,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sort"
@@ -80,16 +81,16 @@ type Runtime interface {
 	Kind() string
 	Manifest() (*Manifest, error)
 	ReadConfig() ([]byte, error)
-	WriteConfig(doc *apisixtpl.Document) error
-	InstallPlugin(pkg *pluginpkg.Package, knownHTTP, knownStream []string) ([]api.Step, error)
-	UninstallPlugin(name string, stream bool) ([]api.Step, error)
-	RollbackPlugin(name string, stream bool) ([]api.Step, error)
-	VerifyPlugin(name string, stream bool) ([]api.Step, error)
-	ApplyStreamProfile(listeners []api.Listener) ([]api.Step, error)
+	WriteConfig(ctx context.Context, doc *apisixtpl.Document) error
+	InstallPlugin(ctx context.Context, pkg *pluginpkg.Package, knownHTTP, knownStream []string) ([]api.Step, error)
+	UninstallPlugin(ctx context.Context, name string, stream bool) ([]api.Step, error)
+	RollbackPlugin(ctx context.Context, name string, stream bool) ([]api.Step, error)
+	VerifyPlugin(ctx context.Context, name string, stream bool) ([]api.Step, error)
+	ApplyStreamProfile(ctx context.Context, listeners []api.Listener) ([]api.Step, error)
 	EnsureListeners(listeners []api.Listener) error
-	RollbackStreamProfile() ([]api.Step, error)
-	Reload() ([]api.Step, error)
-	Restart() ([]api.Step, error)
+	RollbackStreamProfile(ctx context.Context) ([]api.Step, error)
+	Reload(ctx context.Context) ([]api.Step, error)
+	Restart(ctx context.Context) ([]api.Step, error)
 }
 
 // NormalizeKind 把旧配置里的 podman/docker 归一为带命名空间的 kind。

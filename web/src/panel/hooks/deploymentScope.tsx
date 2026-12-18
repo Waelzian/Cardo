@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { useSearchParams } from "react-router-dom";
-import { deploymentsApi } from "@/panel/api";
+import { listAllDeployments } from "@/panel/api";
 import type { DeploymentSummary } from "@/shared/api/types";
 
 type DeploymentScopeValue = {
@@ -37,15 +37,15 @@ export function DeploymentScopeProvider({
 
   const deployments = useQuery({
     queryKey: ["gateway-deployments", "scope"],
-    queryFn: () => deploymentsApi.list({ pageSize: 100 }),
+    queryFn: listAllDeployments,
     enabled,
     staleTime: 15_000,
   });
 
-  const deploymentList = deployments.data?.items ?? [];
+  const deploymentList = deployments.data ?? [];
   const depParam = params.get("dep");
-  const depId = deploymentList.some((item) => item.id === depParam)
-    ? depParam
+  const depId = depParam
+    ? (deploymentList.some((item) => item.id === depParam) ? depParam : null)
     : (deploymentList[0]?.id ?? null);
 
   useEffect(() => {

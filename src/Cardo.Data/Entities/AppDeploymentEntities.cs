@@ -86,6 +86,9 @@ public sealed class AppDeployment
     /// <summary>取值见 <see cref="AppPlacementModes"/>；节点在创建时解析并固定。</summary>
     public string PlacementMode { get; set; } = AppPlacementModes.Node;
 
+    /// <summary>运行时资源名短标识；新部署使用随机后缀，存量部署保留建库时值。</summary>
+    public string RuntimeKey { get; set; } = string.Empty;
+
     /// <summary>标签放置时使用的标签 JSON 数组。</summary>
     public string PlacementTags { get; set; } = "[]";
 
@@ -188,6 +191,9 @@ public sealed class AppDeploymentOperation
     public DateTimeOffset? ApprovedAt { get; set; }
 
     public DateTimeOffset? ExpiresAt { get; set; }
+
+    /// <summary>卸载操作是否同时删除命名卷/进程持久化目录。</summary>
+    public bool PurgeVolumes { get; set; }
 
     public string? Error { get; set; }
 

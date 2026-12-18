@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Cardo.Certificates.Abstractions;
 using Cardo.Data;
 using Cardo.Data.Entities;
@@ -12,8 +13,8 @@ using Microsoft.Extensions.Logging;
 namespace Cardo.GatewayControl.Background;
 
 /// <summary>
-/// ACME 证书绑定推送重试：证书已签发但系统发布未收敛时，每 2 分钟重试；
-/// 只重新生成证书系统发布，不重新向 CA 下单。手工证书仍由正常发布推进。
+/// ACME 证书绑定推送重试：证书已签发但绑定仍为 pending/failed/blocked 时，
+/// 每 2 分钟重新生成证书系统发布；对失败的移除系统发布也会基于当前已生效快照重试清理。
 /// </summary>
 public sealed class CertificateBindingSyncRetryService(
     IServiceScopeFactory scopeFactory,
@@ -58,10 +59,24 @@ public sealed class CertificateBindingSyncRetryService(
         var audit = scope.ServiceProvider.GetRequiredService<AuditEventWriter>();
         var clock = scope.ServiceProvider.GetRequiredService<IClock>();
 
+        await RetryBindingsAsync(db, certificates, push, audit, clock, cancellationToken);
+        await RetryRemovalsAsync(db, push, cancellationToken);
+    }
+
+    private async Task RetryBindingsAsync(
+        CardoDbContext db,
+        ICertificateQuery certificates,
+        GatewayCertificatePushService push,
+        AuditEventWriter audit,
+        IClock clock,
+        CancellationToken cancellationToken)
+    {
         var bindings = await db.GatewayCertificateBindings
             .Include(x => x.Deployment)
-            .Where(x => (x.Status == CertificateBindingStatuses.Failed
-                         || x.Status == CertificateBindingStatuses.Blocked)
+            .Where(x => x.SyncReleaseId == null
+                        && (x.Status == CertificateBindingStatuses.Failed
+                            || x.Status == CertificateBindingStatuses.Blocked
+                            || (x.Status == CertificateBindingStatuses.Pending && x.MaterialVersion > 0))
                         && x.Deployment != null
                         && x.Deployment.DeletedAt == null)
             .ToListAsync(cancellationToken);
@@ -83,14 +98,16 @@ public sealed class CertificateBindingSyncRetryService(
                 continue;
             }
 
-            var now = clock.UtcNow;
-
             if (binding.Deployment!.CertificatePushEnabled is false)
             {
-                binding.Status = CertificateBindingStatuses.Blocked;
-                binding.LastError = "该网关未开启证书推送；ACME 材料不会自动下发。";
-                binding.UpdatedAt = now;
-                await db.SaveChangesAsync(cancellationToken);
+                if (binding.Status != CertificateBindingStatuses.Blocked)
+                {
+                    binding.Status = CertificateBindingStatuses.Blocked;
+                    binding.LastError = "该网关未开启证书推送；ACME 证书绑定不会下发。";
+                    binding.UpdatedAt = clock.UtcNow;
+                    await db.SaveChangesAsync(cancellationToken);
+                }
+
                 continue;
             }
 
@@ -126,5 +143,78 @@ public sealed class CertificateBindingSyncRetryService(
                     binding.Id);
             }
         }
+    }
+
+    private async Task RetryRemovalsAsync(
+        CardoDbContext db,
+        GatewayCertificatePushService push,
+        CancellationToken cancellationToken)
+    {
+        var failedRemovals = await db.GatewayReleases
+            .AsNoTracking()
+            .Where(x => x.Source == SnapshotSources.Acme
+                        && x.Scope == ReleaseScopes.Certificates
+                        && (x.Status == ReleaseStatuses.Blocked
+                            || x.Status == ReleaseStatuses.Inconsistent
+                            || x.Status == ReleaseStatuses.RolledBack
+                            || x.Status == ReleaseStatuses.Cancelled))
+            .OrderByDescending(x => x.CreatedAt)
+            .Select(x => new { x.DeploymentId, x.Diff })
+            .ToListAsync(cancellationToken);
+
+        var seen = new HashSet<(Guid DeploymentId, Guid ResourceId)>();
+
+        foreach (var release in failedRemovals)
+        {
+            var resourceId = ReadRemovedSslId(release.Diff);
+
+            if (resourceId is null || !seen.Add((release.DeploymentId, resourceId.Value)))
+            {
+                continue;
+            }
+
+            try
+            {
+                await push.RetryRemovalAsync(release.DeploymentId, resourceId.Value, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(
+                    ex,
+                    "重试移除部署 {DeploymentId} 的 SSL 资源 {ResourceId} 失败。",
+                    release.DeploymentId,
+                    resourceId);
+            }
+        }
+    }
+
+    private static Guid? ReadRemovedSslId(string diff)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(diff);
+
+            if (document.RootElement.TryGetProperty("items", out var items)
+                && items.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in items.EnumerateArray())
+                {
+                    if (item.TryGetProperty("action", out var action)
+                        && action.ValueKind == JsonValueKind.String
+                        && action.GetString() == "removed"
+                        && item.TryGetProperty("id", out var id)
+                        && Guid.TryParse(id.GetString(), out var parsed))
+                    {
+                        return parsed;
+                    }
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // 旧/损坏 diff 跳过。
+        }
+
+        return null;
     }
 }

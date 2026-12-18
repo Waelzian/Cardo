@@ -30,13 +30,14 @@ public sealed partial class AppDeploymentOperationsService
             throw BusinessErrorException.Invalid("version_required", "升级必须指定目标应用包版本。");
         }
 
-        var version = await LoadVersionAsync(request.PackageVersionId.Value, cancellationToken);
-        if (version.PackageId != deployment.PackageId)
+        var verified = await verifier.LoadAsync(request.PackageVersionId.Value, cancellationToken);
+        if (verified.Version.PackageId != deployment.PackageId || verified.Package.DeletedAt is not null)
         {
             throw BusinessErrorException.Invalid("invalid_version", "目标版本不属于该应用包。");
         }
 
-        var manifest = AppPackageManifestParser.Parse(version.ManifestJson);
+        var version = verified.Version;
+        var manifest = verified.Manifest;
         var targetVersion = target is null
             ? null
             : await db.AppPackageVersions
@@ -54,7 +55,7 @@ public sealed partial class AppDeploymentOperationsService
         }
 
         var node = await LoadNodeAsync(deployment, cancellationToken);
-        AppDeploymentService.EnsureConstraints(manifest, node);
+        EnsureManifestOnNode(manifest, node);
         await planner.EnsureDependenciesAsync(manifest, deployment.NodeId, deployment.PackageId, cancellationToken);
 
         var (previousConfig, previousSecrets, previousPorts) =
@@ -93,10 +94,17 @@ public sealed partial class AppDeploymentOperationsService
             throw BusinessErrorException.Conflict("no_target_revision", "部署没有目标修订，无法修改配置。");
         }
 
-        var version = await LoadVersionAsync(target.PackageVersionId, cancellationToken);
-        var manifest = AppPackageManifestParser.Parse(version.ManifestJson);
+        var verified = await verifier.LoadAsync(target.PackageVersionId, cancellationToken);
+        if (verified.Version.PackageId != deployment.PackageId || verified.Package.DeletedAt is not null)
+        {
+            throw BusinessErrorException.Invalid("invalid_version", "目标版本不属于该应用包。");
+        }
+
+        var version = verified.Version;
+        var manifest = verified.Manifest;
         var node = await LoadNodeAsync(deployment, cancellationToken);
-        AppDeploymentService.EnsureConstraints(manifest, node);
+        EnsureManifestOnNode(manifest, node);
+        await planner.EnsureDependenciesAsync(manifest, deployment.NodeId, deployment.PackageId, cancellationToken);
         var (previousConfig, previousSecrets, previousPorts) =
             await PreviousInputsAsync(target, cancellationToken);
 
@@ -140,10 +148,16 @@ public sealed partial class AppDeploymentOperationsService
                              cancellationToken)
                      ?? throw BusinessErrorException.NotFound("目标修订");
 
-        var version = await LoadVersionAsync(source.PackageVersionId, cancellationToken);
-        var manifest = AppPackageManifestParser.Parse(version.ManifestJson);
+        var verified = await verifier.LoadAsync(source.PackageVersionId, cancellationToken);
+        if (verified.Version.PackageId != deployment.PackageId || verified.Package.DeletedAt is not null)
+        {
+            throw BusinessErrorException.Invalid("invalid_version", "目标版本不属于该应用包。");
+        }
+
+        var version = verified.Version;
+        var manifest = verified.Manifest;
         var node = await LoadNodeAsync(deployment, cancellationToken);
-        AppDeploymentService.EnsureConstraints(manifest, node);
+        EnsureManifestOnNode(manifest, node);
         await planner.EnsureDependenciesAsync(manifest, deployment.NodeId, deployment.PackageId, cancellationToken);
 
         var prepared = planner.PrepareRollback(

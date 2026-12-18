@@ -40,7 +40,8 @@ public sealed record CertificateBindingUpsertRequest(
     IReadOnlyList<string>? Snis,
     IReadOnlyList<string>? SslProtocols,
     string? ClientCa,
-    int? ClientDepth);
+    int? ClientDepth,
+    bool ClearClientCa = false);
 
 public sealed record UpdateCertificateBindingRequest(
     CertificateBindingUpsertRequest Binding,

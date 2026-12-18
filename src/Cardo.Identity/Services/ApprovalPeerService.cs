@@ -19,7 +19,7 @@ public sealed class ApprovalPeerService(NpgsqlDataSource dataSource)
                     ON gm.group_id = ra.group_id AND gm.user_id = u.id
                   JOIN identity.role_permissions rp ON rp.role_id = ra.role_id
                   WHERE (ra.user_id = u.id OR gm.user_id = u.id)
-                    AND rp.permission IN ('platform.admin', 'servers.approve')
+                    AND rp.permission IN ('platform.admin', 'servers.approve', 'apps.approve')
               )
         )
         """;

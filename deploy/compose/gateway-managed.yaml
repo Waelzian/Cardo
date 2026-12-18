@@ -44,6 +44,7 @@ services:
       - "127.0.0.1:9291:9091"
       # 四层端口段：与实例声明的 9300-9399 一致；代理只改配置，不重建容器。
       - "127.0.0.1:9300-9399:9300-9399"
+      - "127.0.0.1:9300-9399:9300-9399/udp"
     environment:
       CARDO_ADMIN_KEY: ${CARDO_ADMIN_KEY:?set CARDO_ADMIN_KEY}
       CARDO_VIEWER_KEY: ${CARDO_VIEWER_KEY:?set CARDO_VIEWER_KEY}

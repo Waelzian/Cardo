@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { certificateBindingsApi, errorMessage } from "@/panel/api";
 import type { GatewayCertificateBinding } from "@/shared/api/types";
@@ -31,10 +31,20 @@ export function CertificateBindingsPage() {
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<GatewayCertificateBinding | null>(null);
   const [detach, setDetach] = useState<GatewayCertificateBinding | null>(null);
-  const canWrite = hasPermission(user, "gateway.write");
+  const canWrite = hasPermission(user, "certificates.write") && hasPermission(user, "gateway.write");
   const deployment = scope.deployments.find((item) => item.id === scope.depId);
-  const pushEnabled = deployment?.certificatePushEnabled ?? true;
+  const pushEnabled = deployment?.certificatePushEnabled ?? false;
+
+  useEffect(() => {
+    setUsage("all");
+    setStatus("all");
+    setPage(1);
+    setCreating(false);
+    setEditing(null);
+    setDetach(null);
+  }, [scope.depId]);
 
   const summary = useQuery({
     queryKey: ["certificate-bindings-summary", scope.depId],
@@ -60,6 +70,8 @@ export function CertificateBindingsPage() {
     queryClient.invalidateQueries({ queryKey: ["certificate-bindings"] });
     queryClient.invalidateQueries({ queryKey: ["certificate-bindings-summary"] });
     queryClient.invalidateQueries({ queryKey: ["certificate"] });
+    queryClient.invalidateQueries({ queryKey: ["certificates"] });
+    queryClient.invalidateQueries({ queryKey: ["certificates-summary"] });
   };
 
   const remove = useMutation({
@@ -75,7 +87,7 @@ export function CertificateBindingsPage() {
   if (!scope.depId) {
     return (
       <div className="workspace-page">
-        <WorkspaceHeading title={t("certificates.detail.bindings")} />
+        <WorkspaceHeading title={t("certificates.bindings.title")} />
         {scope.loading ? <SummarySkeleton label={t("common.loading")} cells={2} /> : <GatewayScopeEmpty />}
       </div>
     );
@@ -92,8 +104,8 @@ export function CertificateBindingsPage() {
   return (
     <div className="workspace-page">
       <WorkspaceHeading
-        title={t("certificates.detail.bindings")}
-        description={t("certificates.subtitle")}
+        title={t("certificates.bindings.title")}
+        description={t("certificates.bindings.subtitle")}
         actions={
           <>
             <Link className="f-button f-button--quiet f-button--small" to="/certificates">
@@ -131,6 +143,7 @@ export function CertificateBindingsPage() {
           <option value="attention">{t("certificates.status.attention")}</option>
           <option value="applied">{t("certificates.binding.applied")}</option>
           <option value="pending">{t("certificates.binding.pending")}</option>
+          <option value="syncing">{t("certificates.binding.syncing")}</option>
           <option value="failed">{t("certificates.binding.failed")}</option>
           <option value="blocked">{t("certificates.binding.blocked")}</option>
         </select>
@@ -165,6 +178,7 @@ export function CertificateBindingsPage() {
         <CertificateBindingsTable
           rows={rows}
           canWrite={canWrite}
+          onEdit={setEditing}
           onDetach={setDetach}
         />
       )}
@@ -173,13 +187,15 @@ export function CertificateBindingsPage() {
         <Pagination page={page} pageSize={PAGE_SIZE} total={list.data?.total ?? 0} onPage={setPage} />
       </div>
 
-      {creating ? (
+      {creating || editing ? (
         <BindingFormDialog
           deploymentId={scope.depId}
           certificatePushEnabled={pushEnabled}
-          onClose={() => setCreating(false)}
+          binding={editing}
+          onClose={() => { setCreating(false); setEditing(null); }}
           onSaved={() => {
             setCreating(false);
+            setEditing(null);
             invalidate();
           }}
         />

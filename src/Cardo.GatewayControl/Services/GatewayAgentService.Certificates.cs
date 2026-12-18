@@ -17,6 +17,13 @@ public sealed partial class GatewayAgentService
         string csrPem,
         CancellationToken cancellationToken)
     {
+        if (!await db.GatewayDeployments.AnyAsync(
+                x => x.Id == agent.DeploymentId && x.DeletedAt == null,
+                cancellationToken))
+        {
+            throw BusinessErrorException.Conflict("agent_revoked", "网关部署已下线，不能续期代理证书。");
+        }
+
         var signed = await certificates.SignAsync(agent.Id, csrPem, cancellationToken);
         var now = clock.UtcNow;
 

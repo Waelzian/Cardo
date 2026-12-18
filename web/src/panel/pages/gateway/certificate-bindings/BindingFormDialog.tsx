@@ -1,69 +1,82 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { certificateBindingsApi, certificatesApi, errorMessage } from "@/panel/api";
+import {
+  certificateBindingsApi,
+  errorMessage,
+  listAllCertificates,
+} from "@/panel/api";
+import type { GatewayCertificateBinding } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
 import { Checkbox, CheckboxGroup, FormField, Input, Select } from "@/shared/components/ui/FormControls";
 import { Modal } from "@/shared/components/ui/Modal";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
+import { parseClientDepth, splitListInput } from "@/shared/lib/listInput";
+import { BindingUsagePreview } from "./BindingUsagePreview";
 
 const PROTOCOLS = ["TLSv1.1", "TLSv1.2", "TLSv1.3"];
 
 export function BindingFormDialog({
   deploymentId,
   certificatePushEnabled,
+  binding,
   onClose,
   onSaved,
 }: {
   deploymentId: string;
   certificatePushEnabled: boolean;
+  binding?: GatewayCertificateBinding | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const { t } = useI18n();
   const { notify } = useToast();
-  const [certificateId, setCertificateId] = useState("");
-  const [name, setName] = useState("");
-  const [usage, setUsage] = useState("server");
-  const [snis, setSnis] = useState("");
-  const [protocols, setProtocols] = useState<string[]>(["TLSv1.2", "TLSv1.3"]);
+  const editing = Boolean(binding);
+  const [certificateId, setCertificateId] = useState(binding?.certificateId ?? "");
+  const [name, setName] = useState(binding?.name ?? "");
+  const [nameTouched, setNameTouched] = useState(Boolean(binding?.name));
+  const [usage, setUsage] = useState(binding?.usage ?? "server");
+  const [snis, setSnis] = useState(binding?.snis.join("\n") ?? "");
+  const [protocols, setProtocols] = useState<string[]>(
+    binding?.sslProtocols.length ? binding.sslProtocols : ["TLSv1.2", "TLSv1.3"],
+  );
   const [clientCa, setClientCa] = useState("");
-  const [clientDepth, setClientDepth] = useState("1");
+  const [clearClientCa, setClearClientCa] = useState(false);
+  const [clientDepth, setClientDepth] = useState(String(binding?.clientDepth ?? 1));
   const [error, setError] = useState<string | null>(null);
 
   const certificates = useQuery({
-    queryKey: ["certificates", "binding-options"],
-    queryFn: () => certificatesApi.list({ pageSize: 100 }),
+    queryKey: ["certificates", "binding-options", "all"],
+    queryFn: () => listAllCertificates(),
   });
 
-  const selected = certificates.data?.items.find((item) => item.id === certificateId);
+  const certificateOptions = certificates.data ?? [];
+  const selected = certificateOptions.find((item) => item.id === certificateId);
   const pushDisabled = selected?.source === "acme" && !certificatePushEnabled;
 
   const save = useMutation({
     mutationFn: async () => {
-      if (!certificateId) throw new Error(t("certificates.form.requiredName"));
-
-      const parsedSnis = snis
-        .split(/\s+/)
-        .map((value) => value.trim())
-        .filter(Boolean);
-
+      if (!certificateId) throw new Error(t("certificates.form.requiredCertificate"));
+      const parsedSnis = usage === "server" ? splitListInput(snis) : [];
       if (usage === "server" && parsedSnis.length === 0) {
         throw new Error(t("certificates.form.requiredSnis"));
       }
-
-      return certificateBindingsApi.create(deploymentId, {
+      const payload = {
         certificateId,
         name: name.trim() || selected?.name || null,
         usage,
-        snis: usage === "server" ? parsedSnis : [],
+        snis: parsedSnis,
         sslProtocols: protocols,
         clientCa: clientCa.trim() || null,
-        clientDepth: Number.parseInt(clientDepth, 10) || 1,
-      });
+        clientDepth: parseClientDepth(clientDepth),
+        clearClientCa,
+      };
+      return binding
+        ? certificateBindingsApi.update(binding.id, { binding: payload, version: binding.version ?? "" })
+        : certificateBindingsApi.create(deploymentId, payload);
     },
     onSuccess: () => {
-      notify("success", t("certificates.attachSaved"));
+      notify("success", t(editing ? "certificates.saved" : "certificates.attachSaved"));
       onSaved();
     },
     onError: (err) => {
@@ -75,7 +88,7 @@ export function BindingFormDialog({
 
   return (
     <Modal
-      title={t("certificates.attachTitle")}
+      title={t(editing ? "certificates.form.editBindingTitle" : "certificates.attachTitle")}
       wide
       onClose={onClose}
       footer={
@@ -93,20 +106,21 @@ export function BindingFormDialog({
       }
     >
       <div className="f-stack">
-        <FormField id="binding-certificate" label={t("certificates.table.name")}>
+        <FormField id="binding-certificate" label={t("certificates.table.name")}
+          error={certificates.isError ? errorMessage(certificates.error) : undefined}>
           <Select
             id="binding-certificate"
             value={certificateId}
             onChange={(event) => {
               const id = event.target.value;
               setCertificateId(id);
-              const certificate = certificates.data?.items.find((item) => item.id === id);
-              if (certificate && !name) setName(certificate.name);
+              const certificate = certificateOptions.find((item) => item.id === id);
+              if (certificate && !nameTouched) setName(certificate.name);
               if (certificate) setSnis(certificate.acmeDomains.join("\n"));
             }}
           >
             <option value="">—</option>
-            {(certificates.data?.items ?? []).map((certificate) => (
+            {certificateOptions.map((certificate) => (
               <option key={certificate.id} value={certificate.id}>
                 {certificate.name} · {certificate.source}
               </option>
@@ -114,10 +128,16 @@ export function BindingFormDialog({
           </Select>
         </FormField>
 
+        {certificates.isLoading ? <p className="f-muted">{t("common.loading")}</p> : null}
         {pushDisabled ? <p className="f-notice" role="status">{t("certificates.binding.pushDisabled")}</p> : null}
+        {editing && binding ? <BindingUsagePreview bindingId={binding.id} /> : null}
 
         <FormField id="binding-name" label={t("certificates.form.bindingName")}>
-          <Input id="binding-name" value={name} onChange={(event) => setName(event.target.value)} />
+          <Input
+            id="binding-name"
+            value={name}
+            onChange={(event) => { setName(event.target.value); setNameTouched(true); }}
+          />
         </FormField>
 
         <FormField id="binding-usage" label={t("certificates.form.bindingUsage")}>
@@ -161,8 +181,19 @@ export function BindingFormDialog({
                 rows={3}
                 value={clientCa}
                 onChange={(event) => setClientCa(event.target.value)}
+                placeholder={binding?.hasClientCa ? t("certificates.form.clientCaKeepHint") : ""}
               />
             </FormField>
+
+            {binding?.hasClientCa ? (
+              <label className="f-check-option">
+                <Checkbox
+                  checked={clearClientCa}
+                  onChange={(event) => setClearClientCa(event.target.checked)}
+                />
+                {t("certificates.form.clearClientCa")}
+              </label>
+            ) : null}
 
             <FormField id="binding-client-depth" label={t("certificates.form.bindingClientDepth")}>
               <Input

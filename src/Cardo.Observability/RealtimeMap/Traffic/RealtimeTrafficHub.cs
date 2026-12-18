@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using Cardo.Observability.NetworkTraffic;
 using Cardo.Observability.RealtimeMap.Geo;
 using Cardo.Shared;
 using Cardo.Shared.Abstractions;
@@ -15,6 +16,7 @@ namespace Cardo.Observability.RealtimeMap.Traffic;
 public sealed class RealtimeTrafficHub(
     IServiceScopeFactory scopeFactory,
     RealtimeTrafficStore store,
+    NetworkTrafficQueryService networkTraffic,
     GeoIpResolver geo,
     GatewayNodeCache nodeCache,
     IOptions<RealtimeMapOptions> options,
@@ -131,7 +133,11 @@ public sealed class RealtimeTrafficHub(
                     var to = now.AddSeconds(-1);
                     var from = to.AddSeconds(-1);
 
-                    var (rows, totals, routeRows) = await store.QueryAsync(from, to, cancellationToken);
+                    var queryTask = store.QueryAsync(from, to, cancellationToken);
+                    var ebpfTask = networkTraffic.GetRealtimeSnapshotAsync(cancellationToken);
+                    await Task.WhenAll(queryTask, ebpfTask);
+
+                    var (rows, totals, routeRows) = queryTask.Result;
                     frame = RealtimeTrafficFrameBuilder.Build(
                         now,
                         rows,
@@ -139,7 +145,8 @@ public sealed class RealtimeTrafficHub(
                         routeRows,
                         nodes,
                         _options,
-                        geo);
+                        geo,
+                        ebpfTask.Result);
 
                     lock (_gate)
                     {

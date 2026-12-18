@@ -39,22 +39,31 @@ public static class AppDeploymentEndpoints
         operations.MapPost("/{id:guid}/reject", RejectAsync)
             .RequireAuthorization(Approve)
             .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
+        operations.MapPost("/{id:guid}/cancel", CancelAsync)
+            .RequireAuthorization(Deploy)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
     }
 
     private static async Task<IResult> ListPlacementAsync(
         string? tags,
+        string? arch,
         string? runtime,
         AppPlacementService service,
         CancellationToken cancellationToken)
     {
-        var parsed = string.IsNullOrWhiteSpace(tags)
-            ? []
-            : tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var parsed = SplitCsv(tags);
+        var parsedArch = SplitCsv(arch);
         return Results.Ok(await service.ListAsync(
             parsed,
             string.IsNullOrWhiteSpace(runtime) ? "container" : runtime,
+            parsedArch.Count == 0 ? null : parsedArch,
             cancellationToken));
     }
+
+    private static IReadOnlyList<string> SplitCsv(string? value)
+        => string.IsNullOrWhiteSpace(value)
+            ? []
+            : value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     private static async Task<IResult> ListAsync(
         Guid? nodeId,
@@ -125,6 +134,16 @@ public static class AppDeploymentEndpoints
         AppDeploymentOperationsService service,
         CancellationToken cancellationToken)
         => Results.Ok(await service.RejectAsync(
+            id,
+            AppActor.From(context),
+            cancellationToken));
+
+    private static async Task<IResult> CancelAsync(
+        Guid id,
+        HttpContext context,
+        AppDeploymentOperationsService service,
+        CancellationToken cancellationToken)
+        => Results.Ok(await service.CancelAsync(
             id,
             AppActor.From(context),
             cancellationToken));

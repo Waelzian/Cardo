@@ -16,6 +16,7 @@ namespace Cardo.Apps.Services;
 public sealed partial class AppDeploymentService(
     CardoDbContext db,
     AppDeploymentPlanner planner,
+    AppPackageVersionVerifier verifier,
     AppPlacementService placement,
     AppDeploymentDispatcher dispatcher,
     INodeAgentGateway agentGateway,

@@ -108,6 +108,9 @@ public sealed partial class AppDeploymentPlanner(
         DateTimeOffset now)
     {
         var revisionId = Guid.CreateVersion7();
+        var runtimeKey = string.IsNullOrWhiteSpace(deployment.RuntimeKey)
+            ? deployment.Id.ToString("N")[^12..]
+            : deployment.RuntimeKey;
         var plan = AppPlanBuilder.Build(
             manifest,
             deployment.Id,
@@ -115,7 +118,8 @@ public sealed partial class AppDeploymentPlanner(
             number,
             assignments,
             manifest.Metadata.Slug,
-            deployment.Name);
+            deployment.Name,
+            runtimeKey);
 
         var planJson = JsonSerializer.Serialize(plan, AppPackageManifestParser.JsonOptions);
         var configJson = JsonSerializer.Serialize(config, AppPackageManifestParser.JsonOptions);

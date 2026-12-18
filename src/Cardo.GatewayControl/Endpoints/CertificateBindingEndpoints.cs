@@ -13,6 +13,7 @@ public static class CertificateBindingEndpoints
 {
     private static readonly string Read = PermissionPolicies.For(CardoPermissions.GatewayRead);
     private static readonly string Write = PermissionPolicies.For(CardoPermissions.GatewayWrite);
+    private static readonly string CertificateWrite = PermissionPolicies.For(CardoPermissions.CertificatesWrite);
 
     public static void MapCertificateBindingEndpoints(this IEndpointRouteBuilder app)
     {
@@ -21,17 +22,17 @@ public static class CertificateBindingEndpoints
         app.MapGet("/api/gateway/deployments/{deploymentId:guid}/certificate-bindings/summary", SummaryAsync)
             .RequireAuthorization(Read);
         app.MapPost("/api/gateway/deployments/{deploymentId:guid}/certificate-bindings", CreateAsync)
-            .RequireAuthorization(Write)
+            .RequireAuthorization(Write, CertificateWrite)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
 
         var group = app.MapGroup("/api/gateway/certificate-bindings");
         group.MapGet("/{id:guid}", GetAsync).RequireAuthorization(Read);
         group.MapGet("/{id:guid}/usage", UsageAsync).RequireAuthorization(Read);
         group.MapPut("/{id:guid}", UpdateAsync)
-            .RequireAuthorization(Write)
+            .RequireAuthorization(Write, CertificateWrite)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         group.MapDelete("/{id:guid}", DeleteAsync)
-            .RequireAuthorization(Write)
+            .RequireAuthorization(Write, CertificateWrite)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
     }
 

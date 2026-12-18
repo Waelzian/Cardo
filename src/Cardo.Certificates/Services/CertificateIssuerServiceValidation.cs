@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cardo.Certificates.Contracts;
@@ -67,14 +68,7 @@ public sealed partial class CertificateIssuerService
             throw BusinessErrorException.Invalid("invalid_provider", "DNS 提供商只能是 cloudflare 或 aliyun。");
         }
 
-        var directory = request.AcmeDirectory?.Trim().ToLowerInvariant() ?? string.Empty;
-
-        if (!AcmeDirectories.IsValid(directory))
-        {
-            throw BusinessErrorException.Invalid(
-                "invalid_acme_directory",
-                "ACME 目录只能是 letsencrypt-staging、letsencrypt-production 或 http/https 自定义目录 URL。");
-        }
+        var directory = NormalizeDirectory(request.AcmeDirectory);
 
         var email = CertificateValidation.RequiredText(request.AccountEmail, 255, "账户邮箱");
 
@@ -108,6 +102,87 @@ public sealed partial class CertificateIssuerService
             request.RenewalLeadDays,
             credentials);
     }
+
+    private static string NormalizeDirectory(string? value)
+    {
+        var directory = value?.Trim() ?? string.Empty;
+
+        if (directory.Length is 0 or > 255 || directory.Any(char.IsControl))
+        {
+            throw InvalidDirectory();
+        }
+
+        var lower = directory.ToLowerInvariant();
+
+        if (lower == AcmeDirectories.LetsEncryptStaging || lower == AcmeDirectories.LetsEncryptProduction)
+        {
+            return lower;
+        }
+
+        if (!Uri.TryCreate(directory, UriKind.Absolute, out var uri)
+            || string.IsNullOrWhiteSpace(uri.Host)
+            || uri.UserInfo.Length > 0
+            || !string.IsNullOrEmpty(uri.Fragment))
+        {
+            throw InvalidDirectory();
+        }
+
+        if (uri.Scheme == Uri.UriSchemeHttps)
+        {
+            return directory;
+        }
+
+        if (uri.Scheme == Uri.UriSchemeHttp && IsLocalOrPrivateHost(uri.Host))
+        {
+            return directory;
+        }
+
+        throw InvalidDirectory();
+    }
+
+    private static bool IsLocalOrPrivateHost(string host)
+    {
+        if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".internal", StringComparison.OrdinalIgnoreCase)
+            || !host.Contains('.', StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (!IPAddress.TryParse(host.Trim('[', ']'), out var address))
+        {
+            return false;
+        }
+
+        if (IPAddress.IsLoopback(address))
+        {
+            return true;
+        }
+
+        if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            var bytes = address.GetAddressBytes();
+            return bytes[0] == 10
+                   || bytes[0] == 127
+                   || (bytes[0] == 169 && bytes[1] == 254)
+                   || (bytes[0] == 172 && bytes[1] is >= 16 and <= 31)
+                   || (bytes[0] == 192 && bytes[1] == 168);
+        }
+
+        if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+        {
+            return address.IsIPv6LinkLocal || address.IsIPv6UniqueLocal || address.IsIPv6SiteLocal;
+        }
+
+        return false;
+    }
+
+    private static BusinessErrorException InvalidDirectory()
+        => BusinessErrorException.Invalid(
+            "invalid_acme_directory",
+            "ACME 目录只能是 letsencrypt-staging、letsencrypt-production、HTTPS 自定义目录，或回环/内网的 HTTP 自定义目录。");
 
     private static void ValidateCredentials(string provider, JsonObject credentials)
     {

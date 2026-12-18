@@ -484,6 +484,12 @@ namespace Cardo.Data.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("placement_tags");
 
+                    b.Property<string>("RuntimeKey")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("runtime_key");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -583,6 +589,12 @@ namespace Cardo.Data.Migrations
                     b.Property<DateTimeOffset?>("ExpiresAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
+
+                    b.Property<bool>("PurgeVolumes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("purge_volumes");
 
                     b.Property<string>("RequestedByName")
                         .HasMaxLength(200)
@@ -1816,7 +1828,8 @@ namespace Cardo.Data.Migrations
 
                     b.HasIndex("DeploymentId", "Name")
                         .IsUnique()
-                        .HasDatabaseName("ix_gateway_agents_deployment_id_name");
+                        .HasDatabaseName("ix_gateway_agents_deployment_id_name")
+                        .HasFilter("status <> 'revoked'");
 
                     b.HasIndex("DeploymentId", "Status")
                         .HasDatabaseName("ix_gateway_agents_deployment_id_status");

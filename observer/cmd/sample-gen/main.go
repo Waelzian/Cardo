@@ -119,8 +119,14 @@ func runBackfill(
 	}
 
 	fmt.Printf(
-		"已完成 %s 历史回填：节点指标 %d 条、网关日志 %d 条、流量流 %d 条、容器日志 %d 条、OTLP 链路 %d 条。\n",
+		"已完成 %s 历史回填：节点指标 %d 条、网关日志 %d 条、流量流 %d 条、容器日志 %d 条、OTLP 链路 %d 条%s。\n",
 		window, len(metricsBatch), len(gwLogsBatch), len(gwStreamBatch), len(containerBatch), traceCount,
+		func() string {
+			if vm != "" {
+				return "、eBPF L4/L7 流量时序"
+			}
+			return ""
+		}(),
 	)
 	return totalSteps
 }

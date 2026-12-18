@@ -1,6 +1,8 @@
 package containercli
 
 import (
+	"context"
+	"fmt"
 	"os"
 	"path"
 	"path/filepath"
@@ -38,7 +40,11 @@ func positionName(stream bool) string {
 	return "route"
 }
 
-func (e *Executor) InstallPlugin(pkg *pluginpkg.Package, knownHTTP, knownStream []string) ([]api.Step, error) {
+func (e *Executor) InstallPlugin(
+	ctx context.Context,
+	pkg *pluginpkg.Package,
+	knownHTTP, knownStream []string,
+) ([]api.Step, error) {
 	stream := contains(pkg.Manifest.Positions, "stream")
 
 	var steps []api.Step
@@ -49,12 +55,12 @@ func (e *Executor) InstallPlugin(pkg *pluginpkg.Package, knownHTTP, knownStream 
 	root := e.pluginDir(stream)
 	steps = append(steps, api.Step{Stage: "stage", Status: "succeeded"})
 
-	if _, err := e.backupPlugin(pkg.Manifest.Name, stream); err != nil {
+	if _, err := e.backupPlugin(ctx, pkg.Manifest.Name, stream); err != nil {
 		return steps, err
 	}
 	steps = append(steps, api.Step{Stage: "backup", Status: "succeeded"})
 
-	if err := e.exec("mkdir", "-p", root); err != nil {
+	if err := e.execCtx(ctx, "mkdir", "-p", root); err != nil {
 		return steps, err
 	}
 
@@ -62,11 +68,11 @@ func (e *Executor) InstallPlugin(pkg *pluginpkg.Package, knownHTTP, knownStream 
 		target := root + "/" + name
 		if strings.HasPrefix(name, "lib/") {
 			target = root + "/" + pkg.Manifest.Name + "/" + strings.TrimPrefix(name, "lib/")
-			if err := e.exec("mkdir", "-p", path.Dir(target)); err != nil {
+			if err := e.execCtx(ctx, "mkdir", "-p", path.Dir(target)); err != nil {
 				return steps, err
 			}
 		}
-		if err := e.copyToContainerBytes(data, target); err != nil {
+		if err := e.copyToContainerBytesCtx(ctx, data, target); err != nil {
 			return steps, err
 		}
 	}
@@ -84,38 +90,37 @@ func (e *Executor) InstallPlugin(pkg *pluginpkg.Package, knownHTTP, knownStream 
 	doc.EnsureExtraLuaPath(e.opts.PluginsRoot + "/?.lua")
 	doc.EnablePlugin(pkg.Manifest.Name, stream, choose(knownStream, knownHTTP, stream))
 
-	if err := e.WriteConfig(doc); err != nil {
+	if err := e.WriteConfig(ctx, doc); err != nil {
 		return steps, err
 	}
 
-	if err := e.restart(); err != nil {
-		_ = e.restorePluginBackup(pkg.Manifest.Name, stream)
-		return steps, err
+	if err := e.restart(ctx); err != nil {
+		return steps, e.restorePluginAfterFailure(pkg.Manifest.Name, stream, err)
 	}
 	steps = append(steps, api.Step{Stage: "reload", Status: "succeeded"})
 
-	if err := e.verifyPlugin(pkg.Manifest.Name, stream); err != nil {
-		return steps, err
+	if err := e.verifyPlugin(ctx, pkg.Manifest.Name, stream); err != nil {
+		return steps, e.restorePluginAfterFailure(pkg.Manifest.Name, stream, err)
 	}
 	steps = append(steps, api.Step{Stage: "verify", Status: "succeeded"})
 
 	return steps, nil
 }
 
-func (e *Executor) UninstallPlugin(name string, stream bool) ([]api.Step, error) {
+func (e *Executor) UninstallPlugin(ctx context.Context, name string, stream bool) ([]api.Step, error) {
 	var steps []api.Step
 	if err := e.ensurePluginWritable(stream); err != nil {
 		return steps, err
 	}
 
-	if _, err := e.backupPlugin(name, stream); err != nil {
+	if _, err := e.backupPlugin(ctx, name, stream); err != nil {
 		return steps, err
 	}
 	steps = append(steps, api.Step{Stage: "backup", Status: "succeeded"})
 
 	root := e.pluginDir(stream)
-	_ = e.exec("rm", "-f", root+"/"+name+".lua")
-	_ = e.exec("rm", "-rf", root+"/"+name)
+	_ = e.execCtx(ctx, "rm", "-f", root+"/"+name+".lua")
+	_ = e.execCtx(ctx, "rm", "-rf", root+"/"+name)
 	steps = append(steps, api.Step{Stage: "uninstall", Status: "succeeded"})
 
 	configData, err := e.ReadConfig()
@@ -128,43 +133,53 @@ func (e *Executor) UninstallPlugin(name string, stream bool) ([]api.Step, error)
 	}
 	doc.DisablePlugin(name, stream)
 
-	if err := e.WriteConfig(doc); err != nil {
+	if err := e.WriteConfig(ctx, doc); err != nil {
 		return steps, err
 	}
-	if err := e.restart(); err != nil {
-		_ = e.restorePluginBackup(name, stream)
-		return steps, err
+	if err := e.restart(ctx); err != nil {
+		return steps, e.restorePluginAfterFailure(name, stream, err)
 	}
 	steps = append(steps, api.Step{Stage: "reload", Status: "succeeded"})
 	return steps, nil
 }
 
-func (e *Executor) RollbackPlugin(name string, stream bool) ([]api.Step, error) {
+func (e *Executor) RollbackPlugin(ctx context.Context, name string, stream bool) ([]api.Step, error) {
 	var steps []api.Step
 	if err := e.ensurePluginWritable(stream); err != nil {
 		return steps, err
 	}
 
-	if err := e.restorePluginBackup(name, stream); err != nil {
+	if err := e.restorePluginBackup(ctx, name, stream); err != nil {
 		return steps, err
 	}
 	steps = append(steps, api.Step{Stage: "rollback", Status: "succeeded"})
 
-	if err := e.restart(); err != nil {
+	if err := e.restart(ctx); err != nil {
 		return steps, err
 	}
 	steps = append(steps, api.Step{Stage: "reload", Status: "succeeded"})
 	return steps, nil
 }
 
-func (e *Executor) VerifyPlugin(name string, stream bool) ([]api.Step, error) {
-	if err := e.verifyPlugin(name, stream); err != nil {
+func (e *Executor) VerifyPlugin(ctx context.Context, name string, stream bool) ([]api.Step, error) {
+	if err := e.verifyPlugin(ctx, name, stream); err != nil {
 		return nil, err
 	}
 	return []api.Step{{Stage: "verify", Status: "succeeded"}}, nil
 }
 
-func (e *Executor) verifyPlugin(name string, stream bool) error {
+func (e *Executor) restorePluginAfterFailure(name string, stream bool, cause error) error {
+	cleanupCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	if err := e.restorePluginBackup(cleanupCtx, name, stream); err != nil {
+		return fmt.Errorf("%w (恢复插件备份失败: %v)", cause, err)
+	}
+	_ = e.reload(cleanupCtx)
+	return cause
+}
+
+func (e *Executor) verifyPlugin(ctx context.Context, name string, stream bool) error {
 	configData, err := e.ReadConfig()
 	if err != nil {
 		return err
@@ -187,7 +202,7 @@ func (e *Executor) verifyPlugin(name string, stream bool) error {
 	}
 
 	entry := e.pluginDir(stream) + "/" + name + ".lua"
-	if err := e.exec("test", "-f", entry); err != nil {
+	if err := e.execCtx(ctx, "test", "-f", entry); err != nil {
 		return runtime.NewReason(
 			"plugin_not_installed",
 			"插件文件不存在。",
@@ -196,26 +211,30 @@ func (e *Executor) verifyPlugin(name string, stream bool) error {
 	return nil
 }
 
-func (e *Executor) backupPlugin(name string, stream bool) (string, error) {
-	dir := filepath.Join(e.dataDir, "backups", "plugin-"+name+"-"+time.Now().Format("20060102-150405.000"))
+func (e *Executor) backupPlugin(ctx context.Context, name string, stream bool) (string, error) {
+	root := filepath.Join(e.dataDir, "backups")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return "", err
+	}
+	dir := filepath.Join(root, "plugin-"+name+"-"+time.Now().Format("20060102-150405.000000"))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	if err := e.copyFromContainer(e.opts.ConfigPath, filepath.Join(dir, "config.yaml")); err != nil {
+	if err := e.copyFromContainerCtx(ctx, e.opts.ConfigPath, filepath.Join(dir, "config.yaml")); err != nil {
 		return "", err
 	}
 
-	root := e.pluginDir(stream)
-	entry := root + "/" + name + ".lua"
-	if e.exec("test", "-f", entry) == nil {
-		if err := e.copyFromContainer(entry, filepath.Join(dir, "entry.lua")); err != nil {
+	pluginRoot := e.pluginDir(stream)
+	entry := pluginRoot + "/" + name + ".lua"
+	if e.execCtx(ctx, "test", "-f", entry) == nil {
+		if err := e.copyFromContainerCtx(ctx, entry, filepath.Join(dir, "entry.lua")); err != nil {
 			return "", err
 		}
 	}
 
-	lib := root + "/" + name
-	if e.exec("test", "-d", lib) == nil {
-		if err := e.copyFromContainer(lib, filepath.Join(dir, "lib")); err != nil {
+	lib := pluginRoot + "/" + name
+	if e.execCtx(ctx, "test", "-d", lib) == nil {
+		if err := e.copyFromContainerCtx(ctx, lib, filepath.Join(dir, "lib")); err != nil {
 			return "", err
 		}
 	}
@@ -223,11 +242,11 @@ func (e *Executor) backupPlugin(name string, stream bool) (string, error) {
 	return dir, nil
 }
 
-func (e *Executor) restorePluginBackup(name string, stream bool) error {
+func (e *Executor) latestPluginBackup(name string) (string, error) {
 	root := filepath.Join(e.dataDir, "backups")
 	entries, err := os.ReadDir(root)
 	if err != nil {
-		return runtime.NewReason("backup_missing", "没有插件备份。", map[string]any{"plugin": name})
+		return "", runtime.NewReason("backup_missing", "没有插件备份。", map[string]any{"plugin": name})
 	}
 
 	prefix := "plugin-" + name + "-"
@@ -238,27 +257,71 @@ func (e *Executor) restorePluginBackup(name string, stream bool) error {
 		}
 	}
 	if len(candidates) == 0 {
-		return runtime.NewReason("backup_missing", "没有该插件的备份。", map[string]any{"plugin": name})
+		return "", runtime.NewReason("backup_missing", "没有该插件的备份。", map[string]any{"plugin": name})
 	}
 
 	sort.Strings(candidates)
-	dir := filepath.Join(root, candidates[len(candidates)-1])
+	return filepath.Join(root, candidates[len(candidates)-1]), nil
+}
 
-	if err := e.copyToContainer(filepath.Join(dir, "config.yaml"), e.opts.ConfigPath); err != nil {
+// restorePluginBackup 只恢复该插件相关文件，并按备份配置调整插件启停，保留其他插件与配置。
+func (e *Executor) restorePluginBackup(ctx context.Context, name string, stream bool) error {
+	dir, err := e.latestPluginBackup(name)
+	if err != nil {
 		return err
 	}
 
-	pluginDir := e.pluginDir(stream)
-	_ = e.exec("rm", "-f", pluginDir+"/"+name+".lua")
-	_ = e.exec("rm", "-rf", pluginDir+"/"+name)
+	backupConfig, err := os.ReadFile(filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		return runtime.NewReason(
+			"backup_missing",
+			"插件备份配置不可读。",
+			map[string]any{"plugin": name, "reason": err.Error()})
+	}
+
+	backupDoc, err := apisixtpl.Parse(backupConfig)
+	if err != nil {
+		return err
+	}
+	backupHTTP, backupStream := backupDoc.PluginLists()
+	hadPlugin := contains(backupHTTP, name)
+	if stream {
+		hadPlugin = contains(backupStream, name)
+	}
+
+	currentData, err := e.ReadConfig()
+	if err != nil {
+		return err
+	}
+	currentDoc, err := apisixtpl.Parse(currentData)
+	if err != nil {
+		return err
+	}
+
+	if hadPlugin {
+		if len(backupHTTP) > 0 || len(backupStream) > 0 {
+			currentDoc.EnsureExtraLuaPath(e.opts.PluginsRoot + "/?.lua")
+		}
+		currentDoc.EnablePlugin(name, stream, nil)
+	} else {
+		currentDoc.DisablePlugin(name, stream)
+	}
+
+	if err := e.WriteConfig(ctx, currentDoc); err != nil {
+		return err
+	}
+
+	pluginRoot := e.pluginDir(stream)
+	_ = e.execCtx(ctx, "rm", "-f", pluginRoot+"/"+name+".lua")
+	_ = e.execCtx(ctx, "rm", "-rf", pluginRoot+"/"+name)
 
 	if _, err := os.Stat(filepath.Join(dir, "entry.lua")); err == nil {
-		if err := e.copyToContainer(filepath.Join(dir, "entry.lua"), pluginDir+"/"+name+".lua"); err != nil {
+		if err := e.copyToContainerCtx(ctx, filepath.Join(dir, "entry.lua"), pluginRoot+"/"+name+".lua"); err != nil {
 			return err
 		}
 	}
 	if _, err := os.Stat(filepath.Join(dir, "lib")); err == nil {
-		if err := e.copyToContainer(filepath.Join(dir, "lib"), pluginDir+"/"+name); err != nil {
+		if err := e.copyToContainerCtx(ctx, filepath.Join(dir, "lib"), pluginRoot+"/"+name); err != nil {
 			return err
 		}
 	}

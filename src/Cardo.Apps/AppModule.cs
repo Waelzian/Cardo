@@ -25,6 +25,7 @@ public static class AppModule
         services.AddScoped<AppPackageValidator>();
         services.AddScoped<AppPackageSigningKeyService>();
         services.AddScoped<AppSecretProtector>();
+        services.AddScoped<AppPackageVersionVerifier>();
         services.AddScoped<AppPackageService>();
         services.AddScoped<AppPackageSeeder>();
         services.AddScoped<ComposeImportService>();
@@ -33,6 +34,7 @@ public static class AppModule
 
         services.AddScoped<AppPlacementService>();
         services.AddScoped<AppDeploymentPlanner>();
+        services.AddScoped<AppDeploymentStateService>();
         services.AddScoped<AppDeploymentDispatcher>();
         services.AddScoped<AppDeploymentResultService>();
         services.AddScoped<AppDeploymentService>();

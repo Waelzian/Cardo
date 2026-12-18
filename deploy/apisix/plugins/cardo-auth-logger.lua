@@ -36,6 +36,7 @@ local schema = {
             properties = {
                 url = { type = "string" },
                 token = { type = "string" },
+                ssl_verify = { type = "boolean" },
             },
             required = { "url" },
         },
@@ -315,7 +316,7 @@ local function flush_buffer(buffer)
         method = "POST",
         body = table.concat(events, "\n"),
         headers = headers,
-        ssl_verify = false,
+        ssl_verify = buffer.sink.ssl_verify ~= false,
         keepalive_timeout = 10000,
         keepalive_pool = 20,
     })

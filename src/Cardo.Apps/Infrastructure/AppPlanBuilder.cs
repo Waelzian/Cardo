@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+
 namespace Cardo.Apps.Infrastructure;
 
 /// <summary>把 manifest 编译成计划模板；参数保留占位，由 <see cref="AppPlanRenderer"/> 下发前替换。</summary>
@@ -10,9 +13,10 @@ public static class AppPlanBuilder
         int revisionNumber,
         IReadOnlyList<AppPortAssignment> ports,
         string packageSlug,
-        string deploymentName)
+        string deploymentName,
+        string runtimeKey)
     {
-        var shortId = deploymentId.ToString("N")[..12];
+        var shortId = runtimeKey;
         var plan = new AppPlan
         {
             DeploymentId = deploymentId,
@@ -73,7 +77,7 @@ public static class AppPlanBuilder
         {
             Name = $"cardo-app-{shortId}-{container.Name}",
             Alias = container.Name,
-            SharedAlias = $"{Sanitize(deploymentName)}-{container.Name}",
+            SharedAlias = BuildSharedAlias(deploymentName, container.Name, shortId),
             Image = container.Image,
             Registry = container.Registry is null
                 ? null
@@ -237,11 +241,44 @@ public static class AppPlanBuilder
                 StartPeriodSeconds = health.StartPeriodSeconds,
             };
 
+    private static string BuildSharedAlias(string deploymentName, string containerName, string runtimeKey)
+    {
+        var sanitized = Sanitize(deploymentName);
+        if (sanitized.Length == 0)
+        {
+            sanitized = "app";
+        }
+
+        var suffix = "-" + runtimeKey[^Math.Min(8, runtimeKey.Length)..];
+        var budget = 63 - suffix.Length;
+        var baseName = $"{sanitized}-{containerName}";
+        if (baseName.Length > budget)
+        {
+            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(baseName)))
+                .ToLowerInvariant()[..4];
+            var keep = Math.Max(1, budget - hash.Length - 1);
+            baseName = baseName[..keep].TrimEnd('-') + "-" + hash;
+        }
+
+        if (baseName.Length == 0)
+        {
+            baseName = "app";
+        }
+
+        return baseName + suffix;
+    }
+
     private static string Sanitize(string value)
     {
         var chars = value.Trim().ToLowerInvariant()
-            .Select(x => char.IsLetterOrDigit(x) || x == '-' ? x : '-')
+            .Select(x => char.IsAsciiLetterOrDigit(x) || x == '-' ? x : '-')
             .ToArray();
-        return new string(chars).Trim('-');
+        var sanitized = new string(chars);
+        while (sanitized.Contains("--", StringComparison.Ordinal))
+        {
+            sanitized = sanitized.Replace("--", "-", StringComparison.Ordinal);
+        }
+
+        return sanitized.Trim('-');
     }
 }

@@ -47,27 +47,7 @@ public sealed partial class AppDeploymentOperationsService
     private IReadOnlyList<AppDeploymentPort> BuildPorts(
         AppDeployment deployment,
         AppDeploymentRevision revision)
-        => AppDeploymentPlanner.PortsFromRevision(revision)
-            .Select(x => new AppDeploymentPort
-            {
-                Id = Guid.CreateVersion7(),
-                DeploymentId = deployment.Id,
-                NodeId = deployment.NodeId,
-                Protocol = x.Protocol,
-                HostPort = x.HostPort,
-                ContainerName = x.ContainerName,
-                PortName = x.PortName,
-                ContainerPort = x.ContainerPort,
-            })
-            .ToList();
-
-    private async Task<AppPackageVersion> LoadVersionAsync(
-        Guid versionId,
-        CancellationToken cancellationToken)
-        => await db.AppPackageVersions
-               .AsNoTracking()
-               .FirstOrDefaultAsync(x => x.Id == versionId, cancellationToken)
-           ?? throw BusinessErrorException.NotFound("应用包版本");
+        => state.BuildPorts(deployment, revision);
 
     private async Task<AppNodePlacement> LoadNodeAsync(
         AppDeployment deployment,
@@ -92,6 +72,50 @@ public sealed partial class AppDeploymentOperationsService
         }
 
         return node;
+    }
+
+    private static void EnsureManifestOnNode(AppPackageManifest manifest, AppNodePlacement node)
+    {
+        var reasons = AppPlacementService.Evaluate(
+            node,
+            manifest.Spec.Constraints.Tags,
+            manifest.Spec.Runtime,
+            manifest.Spec.Constraints.Arch);
+        if (reasons.Count > 0)
+        {
+            throw BusinessErrorException.ConflictWithDetails(
+                "node_not_eligible",
+                "节点已不满足应用部署条件。",
+                new Dictionary<string, object?> { ["reasons"] = reasons });
+        }
+
+        AppDeploymentService.EnsureConstraints(manifest, node);
+    }
+
+    private async Task<bool> ResolveSystemFlagAsync(
+        AppPackage package,
+        AppDeploymentRevision? targetRevision,
+        Guid? upgradeVersionId,
+        CancellationToken cancellationToken)
+    {
+        if (upgradeVersionId is { } upgradeId)
+        {
+            var verified = await verifier.LoadAsync(upgradeId, cancellationToken);
+            if (verified.Package.Id != package.Id)
+            {
+                throw BusinessErrorException.Invalid("invalid_version", "目标版本不属于该应用包。");
+            }
+
+            return verified.Manifest.Metadata.System;
+        }
+
+        if (targetRevision is not null)
+        {
+            var verified = await verifier.LoadAsync(targetRevision.PackageVersionId, cancellationToken);
+            return verified.Manifest.Metadata.System;
+        }
+
+        return package.System;
     }
 
     private async Task<AppDeployment> LoadDeploymentAsync(
@@ -122,41 +146,29 @@ public sealed partial class AppDeploymentOperationsService
         return operation;
     }
 
-    private async Task EnsureDifferentUserAsync(
+    private static Task EnsureDifferentUserAsync(
         AppDeploymentOperation operation,
         AppActor actor,
         CancellationToken cancellationToken)
     {
+        _ = cancellationToken;
         var sameId = operation.RequestedByUserId is not null
                      && actor.Id is not null
                      && operation.RequestedByUserId == actor.Id;
-
-        if (sameId)
-        {
-            if (actor.Id is null
-                || await approvalPeers.HasOtherApproverAsync(actor.Id.Value, cancellationToken))
-            {
-                throw BusinessErrorException.Forbidden(
-                    "self_approval_forbidden",
-                    "申请人不能审批自己的操作。");
-            }
-
-            // 平台只有一名可审批管理员时允许其本人确认。
-            return;
-        }
-
         var sameName = !string.IsNullOrWhiteSpace(actor.Name)
                        && string.Equals(
                            operation.RequestedByName,
                            actor.Name,
                            StringComparison.OrdinalIgnoreCase);
 
-        if (sameName)
+        if (sameId || sameName)
         {
             throw BusinessErrorException.Forbidden(
                 "self_approval_forbidden",
                 "申请人不能审批自己的操作。");
         }
+
+        return Task.CompletedTask;
     }
 
     private static void EnsureCanApply(AppDeployment deployment)

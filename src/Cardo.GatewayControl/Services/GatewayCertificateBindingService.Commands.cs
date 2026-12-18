@@ -17,30 +17,19 @@ public sealed partial class GatewayCertificateBindingService
         Actor actor,
         CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await GatewayLocking.LockConfigurationAndDeploymentAsync(db, deploymentId, cancellationToken);
+
         var deployment = await deployments.FindAsync(deploymentId, cancellationToken);
         var certificate = await certificates.FindAsync(request.CertificateId, cancellationToken)
                           ?? throw BusinessErrorException.NotFound("证书");
-
-        var values = CertificateBindingRules.Validate(request);
+        var effective = request with { ClientCa = request.ClearClientCa ? null : request.ClientCa };
+        var values = CertificateBindingRules.Validate(effective);
         var name = string.IsNullOrWhiteSpace(request.Name)
             ? certificate.Name
             : GatewayValidation.RequiredText(request.Name, 100, "绑定名称");
 
-        if (certificate.Source == CertificateSources.Manual && certificate.MaterialVersion <= 0)
-        {
-            throw BusinessErrorException.Conflict(
-                "certificate_without_material",
-                "该证书没有可用材料，不能绑定。");
-        }
-
-        if (certificate.Source == CertificateSources.Acme
-            && !deployment.CertificatePushEnabled)
-        {
-            throw BusinessErrorException.Conflict(
-                "certificate_push_disabled",
-                "该网关未开启证书推送，不能绑定 ACME 证书；手工证书仍可使用。");
-        }
-
+        EnsureCertificateUsable(certificate, deployment);
         await EnsureNameAvailableAsync(deploymentId, null, name, cancellationToken);
 
         if (values.Usage == CertificateUsages.Server)
@@ -72,6 +61,7 @@ public sealed partial class GatewayCertificateBindingService
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, out _))
         {
@@ -95,6 +85,16 @@ public sealed partial class GatewayCertificateBindingService
         Actor actor,
         CancellationToken cancellationToken)
     {
+        var deploymentId = await db.GatewayCertificateBindings
+            .AsNoTracking()
+            .Where(x => x.Id == id)
+            .Select(x => (Guid?)x.DeploymentId)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw BusinessErrorException.NotFound("证书绑定");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await GatewayLocking.LockConfigurationAndDeploymentAsync(db, deploymentId, cancellationToken);
+
         var binding = await FindAsync(id, cancellationToken);
         var deployment = await deployments.FindAsync(binding.DeploymentId, cancellationToken);
 
@@ -105,18 +105,26 @@ public sealed partial class GatewayCertificateBindingService
                 "该证书绑定正在系统发布，请等待收敛后再修改。");
         }
 
-        var certificate = await certificates.FindAsync(binding.CertificateId, cancellationToken)
+        var certificateId = request.Binding.CertificateId == Guid.Empty
+            ? binding.CertificateId
+            : request.Binding.CertificateId;
+        var certificate = await certificates.FindAsync(certificateId, cancellationToken)
                           ?? throw BusinessErrorException.NotFound("证书");
+        var certificateChanged = certificateId != binding.CertificateId;
 
-        if (certificate.Source == CertificateSources.Acme
-            && !deployment.CertificatePushEnabled)
+        EnsureCertificateUsable(certificate, deployment);
+
+        var effective = request.Binding with
         {
-            throw BusinessErrorException.Conflict(
-                "certificate_push_disabled",
-                "该网关未开启证书推送，不能修改 ACME 证书绑定。");
-        }
-
-        var values = CertificateBindingRules.Validate(request.Binding);
+            ClientDepth = request.Binding.ClientDepth ?? binding.ClientDepth,
+            ClientCa = request.Binding.ClearClientCa ? null : request.Binding.ClientCa,
+        };
+        var values = CertificateBindingRules.Validate(effective);
+        var clientCa = request.Binding.ClearClientCa
+            ? null
+            : !string.IsNullOrWhiteSpace(request.Binding.ClientCa)
+                ? values.ClientCa
+                : binding.ClientCa;
         var name = string.IsNullOrWhiteSpace(request.Binding.Name)
             ? binding.Name
             : GatewayValidation.RequiredText(request.Binding.Name, 100, "绑定名称");
@@ -130,11 +138,31 @@ public sealed partial class GatewayCertificateBindingService
             await EnsureSnisAvailableAsync(binding.DeploymentId, id, values.Snis, cancellationToken);
         }
 
+        if (certificateChanged
+            && await db.GatewayCertificateBindings.AnyAsync(
+                x => x.DeploymentId == binding.DeploymentId
+                     && x.CertificateId == certificate.Id
+                     && x.Usage == values.Usage
+                     && x.Id != id,
+                cancellationToken))
+        {
+            throw BusinessErrorException.Conflict(
+                "duplicate_certificate_binding",
+                "该部署下同一证书与用途只能绑定一次。");
+        }
+
+        binding.CertificateId = certificate.Id;
+        if (certificateChanged)
+        {
+            binding.MaterialVersion = certificate.MaterialVersion;
+            binding.AppliedMaterialVersion = 0;
+        }
+
         binding.Name = name;
         binding.Usage = values.Usage;
         binding.Snis = [.. values.Snis];
         binding.SslProtocols = [.. values.SslProtocols];
-        binding.ClientCa = values.ClientCa;
+        binding.ClientCa = clientCa;
         binding.ClientDepth = values.ClientDepth;
         binding.Status = CertificateBindingStatuses.Pending;
         binding.LastError = null;
@@ -143,6 +171,7 @@ public sealed partial class GatewayCertificateBindingService
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -155,7 +184,8 @@ public sealed partial class GatewayCertificateBindingService
 
         await WriteAuditAsync("gateway.certificate_binding.updated", binding.Id, actor, cancellationToken);
 
-        if (certificate.Source == CertificateSources.Acme)
+        if (certificate.Source == CertificateSources.Acme
+            && certificate.Status is CertificateStatuses.Issued or CertificateStatuses.Expiring)
         {
             await TryPushAsync(binding, cancellationToken);
         }
@@ -163,58 +193,22 @@ public sealed partial class GatewayCertificateBindingService
         return await GetAsync(binding.Id, cancellationToken);
     }
 
-    public async Task DeleteAsync(Guid id, Actor actor, CancellationToken cancellationToken)
+    private static void EnsureCertificateUsable(
+        CertificateDescriptor certificate,
+        GatewayDeployment deployment)
     {
-        var binding = await FindAsync(id, cancellationToken);
-
-        if (binding.Status == CertificateBindingStatuses.Syncing)
+        if (certificate.Source == CertificateSources.Manual && certificate.MaterialVersion <= 0)
         {
             throw BusinessErrorException.Conflict(
-                "binding_sync_in_progress",
-                "该证书绑定正在系统发布，请等待收敛后再删除。");
+                "certificate_without_material",
+                "该证书没有可用材料，不能绑定。");
         }
 
-        var deployment = await deployments.FindAsync(binding.DeploymentId, cancellationToken);
-        var certificate = await certificates.FindAsync(binding.CertificateId, cancellationToken);
-
-        await usage.EnsureDeleteAllowedAsync(binding, cancellationToken);
-
-        var needsSystemRemoval = certificate?.Source == CertificateSources.Acme
-                                 && deployment.CertificatePushEnabled
-                                 && binding.AppliedMaterialVersion > 0;
-
-        // 先删本地再删远端：本地提交失败时线上 TLS 仍完整；反过来会出现
-        // “远端已删、DB 仍 Applied”的线上不一致。远端清理失败会留下孤儿资源，
-        // 后续发布快照差异或漂移处置可以回收。
-        db.GatewayCertificateBindings.Remove(binding);
-        await ResourcePatchCleanup.RemoveAsync(
-            db,
-            binding.DeploymentId,
-            SnapshotResourceKinds.Ssl,
-            binding.Id.ToString(),
-            cancellationToken);
-
-        await db.SaveChangesAsync(cancellationToken);
-
-        if (needsSystemRemoval)
+        if (certificate.Source == CertificateSources.Acme && !deployment.CertificatePushEnabled)
         {
-            try
-            {
-                await push.RemoveAsync(binding.Id, cancellationToken);
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                throw new BusinessErrorException(
-                    502,
-                    "certificate_remote_cleanup_failed",
-                    $"证书绑定已从控制面删除，但数据面清理失败：{ex.Message}；将在下一次发布或漂移收敛时重试。");
-            }
+            throw BusinessErrorException.Conflict(
+                "certificate_push_disabled",
+                "该网关未开启证书推送，不能绑定或修改 ACME 证书。");
         }
-
-        await WriteAuditAsync("gateway.certificate_binding.deleted", id, actor, cancellationToken);
     }
 }

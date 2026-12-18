@@ -7,6 +7,7 @@ using Cardo.Certificates.Security;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Platform;
+using Cardo.Shared;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
@@ -50,6 +51,9 @@ public sealed partial class CertificateInventoryService
         CancellationToken cancellationToken)
     {
         var values = CertificateRules.Validate(request, isCreate: true);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await LockConfigurationAsync(cancellationToken);
         await EnsureNameAvailableAsync(null, values.Name, cancellationToken);
         await ValidateIssuerAsync(values, cancellationToken);
 
@@ -83,6 +87,8 @@ public sealed partial class CertificateInventoryService
             throw BusinessErrorException.Conflict("duplicate_certificate", "已存在同名证书。");
         }
 
+        await transaction.CommitAsync(cancellationToken);
+
         await WriteAuditAsync("certificate.created", certificate.Id, actor, cancellationToken);
 
         if (certificate.Source == CertificateSources.Acme)
@@ -99,6 +105,9 @@ public sealed partial class CertificateInventoryService
         Actor actor,
         CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await LockConfigurationAsync(cancellationToken);
+
         var certificate = await FindAsync(id, cancellationToken);
         CertificateRowVersion.Apply(db, certificate, request.Version);
 
@@ -113,7 +122,6 @@ public sealed partial class CertificateInventoryService
             isCreate: false);
 
         await EnsureNameAvailableAsync(id, values.Name, cancellationToken);
-        await ValidateIssuerAsync(values, cancellationToken);
 
         var materialChanged = false;
 
@@ -147,6 +155,8 @@ public sealed partial class CertificateInventoryService
         {
             throw BusinessErrorException.Conflict("duplicate_certificate", "已存在同名证书。");
         }
+
+        await transaction.CommitAsync(cancellationToken);
 
         await WriteAuditAsync("certificate.updated", certificate.Id, actor, cancellationToken);
 
@@ -191,14 +201,32 @@ public sealed partial class CertificateInventoryService
 
     public async Task DeleteAsync(Guid id, Actor actor, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await LockConfigurationAsync(cancellationToken);
+
         var certificate = await FindAsync(id, cancellationToken);
+
+        if (CertificateLifecycle.IsIssuanceInProgress(certificate.Status)
+            || await db.CertificateOrders.AnyAsync(
+                x => x.CertificateId == id
+                     && (x.Status == CertificateOrderStatuses.Pending
+                         || x.Status == CertificateOrderStatuses.Ready
+                         || x.Status == CertificateOrderStatuses.Processing
+                         || x.Status == CertificateOrderStatuses.Valid),
+                cancellationToken))
+        {
+            throw BusinessErrorException.Conflict(
+                "issuance_in_progress",
+                "证书正在签发，完成后才能删除。");
+        }
+
         var bindings = await LoadBindingsAsync(id, cancellationToken);
 
         if (bindings.Count > 0)
         {
             throw BusinessErrorException.ConflictWithDetails(
                 "certificate_in_use",
-                "证书仍绑定到网关；请先在证书中心解除绑定。",
+                "证书仍被网关实例使用；请先在证书绑定页解除绑定。",
                 new Dictionary<string, object?>
                 {
                     ["bindings"] = bindings.Select(x => new
@@ -213,8 +241,15 @@ public sealed partial class CertificateInventoryService
 
         db.Certificates.Remove(certificate);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         await WriteAuditAsync("certificate.deleted", id, actor, cancellationToken);
     }
+
+    private Task LockConfigurationAsync(CancellationToken cancellationToken)
+        => db.Database.ExecuteSqlRawAsync(
+            "SELECT pg_advisory_xact_lock({0})",
+            [CardoAdvisoryLocks.Configuration],
+            cancellationToken);
 
     internal async Task<Certificate> FindAsync(Guid id, CancellationToken cancellationToken)
         => await db.Certificates

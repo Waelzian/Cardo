@@ -44,11 +44,11 @@ export function CertificatesPage() {
   const [detachingId, setDetachingId] = useState<string | null>(null);
   const debounced = useDebouncedValue(search.trim(), 250);
   const canWrite = hasPermission(user, "certificates.write");
+  const canManageBindings =
+    canWrite && hasPermission(user, "gateway.write") && hasPermission(user, "gateway.read");
   const canManageIssuers = hasPermission(user, "platform.settings.read");
   const detailId = view.kind === "detail" ? view.id : null;
-  const tab: CertificateTab = canManageIssuers && params.get("tab") === "issuers"
-    ? "issuers"
-    : "certificates";
+  const tab: CertificateTab = canManageIssuers && params.get("tab") === "issuers" ? "issuers" : "certificates";
 
   function setTab(next: CertificateTab) {
     if (next === "issuers" && !canManageIssuers) {
@@ -67,7 +67,6 @@ export function CertificatesPage() {
   const issuers = useQuery({
     queryKey: ["certificate-issuers"],
     queryFn: certificateIssuersApi.list,
-    enabled: canManageIssuers,
     staleTime: 60_000,
   });
 
@@ -173,6 +172,7 @@ export function CertificatesPage() {
               certificate={detail.data}
               issuerName={issuers.data?.find((issuer) => issuer.id === detail.data.acmeIssuerId)?.name}
               canWrite={canWrite}
+              canManageBindings={canManageBindings}
               renewing={renew.isPending && renew.variables === detail.data.id}
               detachingId={detachingId}
               onBack={() => setView({ kind: "list" })}

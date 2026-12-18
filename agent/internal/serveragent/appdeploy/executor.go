@@ -113,7 +113,7 @@ func (e *Executor) Apply(ctx context.Context, planJSON string) (Result, error) {
 
 func (e *Executor) Remove(ctx context.Context, deploymentID string, purgeVolumes bool) (Result, error) {
 	if e.isProcessDeployment(deploymentID) {
-		return e.removeProcesses(ctx, deploymentID)
+		return e.removeProcesses(ctx, deploymentID, purgeVolumes)
 	}
 
 	if e.docker == nil {
@@ -129,10 +129,16 @@ func (e *Executor) Remove(ctx context.Context, deploymentID string, purgeVolumes
 	}
 
 	var volumes []string
+	networkSet := map[string]bool{networkName(deploymentID): true}
 	for _, item := range existing {
 		inspected, inspectErr := e.docker.Inspect(ctx, item.ID)
 		if inspectErr == nil {
 			volumes = append(volumes, inspected.Volumes...)
+			for _, network := range inspected.Networks {
+				if strings.HasPrefix(network, "cardo-app-") && network != sharedNetwork {
+					networkSet[network] = true
+				}
+			}
 		}
 	}
 
@@ -150,9 +156,11 @@ func (e *Executor) Remove(ctx context.Context, deploymentID string, purgeVolumes
 	rec.finish(step, "succeeded", "")
 
 	step = rec.start("network")
-	if err := e.docker.RemoveNetwork(ctx, networkName(deploymentID)); err != nil {
-		rec.finish(step, "failed", err.Error())
-		return Result{Steps: rec.steps}, err
+	for network := range networkSet {
+		if err := e.docker.RemoveNetwork(ctx, network); err != nil {
+			rec.finish(step, "failed", err.Error())
+			return Result{Steps: rec.steps}, err
+		}
 	}
 	rec.finish(step, "succeeded", "")
 

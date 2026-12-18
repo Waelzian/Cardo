@@ -15,7 +15,20 @@ public sealed partial class ComposeImportService
         Dictionary<string, List<string>> dependsOn,
         List<string> errors)
     {
-        var byName = containers.ToDictionary(x => x.Name, StringComparer.Ordinal);
+        var byName = new Dictionary<string, AppManifestContainer>(StringComparer.Ordinal);
+        foreach (var container in containers)
+        {
+            if (!byName.TryAdd(container.Name, container))
+            {
+                errors.Add($"服务名规范化后重复：{container.Name}。");
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            return containers;
+        }
+
         var ordered = new List<AppManifestContainer>();
         var visiting = new HashSet<string>(StringComparer.Ordinal);
         var visited = new HashSet<string>(StringComparer.Ordinal);
@@ -148,7 +161,8 @@ public sealed partial class ComposeImportService
                 "h" => value * 3600,
                 "m" => value * 60,
                 "s" => value,
-                _ => 1,
+                "ms" => Math.Max(1, (value + 999) / 1000),
+                _ => 0,
             };
         }
 

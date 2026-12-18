@@ -38,6 +38,9 @@ spec:
         - name: stream
           containerPort: 9100
           defaultHostPort: 19100
+        - name: https
+          containerPort: 9443
+          defaultHostPort: 19443
       networks:
         - cardo-deps
       extraHosts:
@@ -59,6 +62,10 @@ spec:
               enable_dev_mode: false
               enable_ipv6: false
               extra_lua_path: "/usr/local/apisix/cardo/plugins/?.lua"
+              ssl:
+                enable: true
+                listen:
+                  - port: 9443
               stream_proxy:
                 tcp:
                   - 9100

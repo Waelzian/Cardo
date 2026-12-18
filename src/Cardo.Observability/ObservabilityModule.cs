@@ -2,6 +2,7 @@ using Cardo.Observability.Alerts;
 using Cardo.Observability.GatewayLogs;
 using Cardo.Observability.GatewayMetrics;
 using Cardo.Observability.Infrastructure;
+using Cardo.Observability.NetworkTraffic;
 using Cardo.Observability.Observability;
 using Cardo.Observability.RealtimeMap;
 using Cardo.Observability.RealtimeMap.Geo;
@@ -62,6 +63,11 @@ public static class ObservabilityModule
         services.AddHttpClient(
             ObserverStreamEndpoints.HttpClientName,
             client => client.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddHttpClient(
+            ObserverMetricsClient.HttpClientName,
+            client => client.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddSingleton<ObserverMetricsClient>();
+        services.AddSingleton<NetworkTrafficQueryService>();
         services.AddSingleton<GeoIpResolver>();
         services.AddHostedService<GeoIpWarmupService>();
         services.AddSingleton<RealtimeTrafficStore>();
@@ -76,6 +82,7 @@ public static class ObservabilityModule
         app.MapSecurityAuditEndpoints();
         app.MapObservabilityApiEndpoints();
         app.MapObserverStreamEndpoints();
+        app.MapNetworkTrafficEndpoints();
         app.MapRealtimeMapEndpoints();
         return app;
     }

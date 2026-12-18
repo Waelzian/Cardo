@@ -1,4 +1,5 @@
 using Cardo.Certificates.Infrastructure;
+using Cardo.Certificates.Services;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Shared.Abstractions;
@@ -71,10 +72,43 @@ public sealed class AcmeOrderRecoveryService(
             queue.Enqueue(certificateId, renewal: true);
         }
 
+        var runner = scope.ServiceProvider.GetRequiredService<AcmeOrderRunner>();
+        var pendingCleanup = await db.CertificateOrders
+            .Include(x => x.Certificate)
+            .ThenInclude(x => x!.AcmeIssuer)
+            .Where(x => (x.Status == CertificateOrderStatuses.Completed
+                         || x.Status == CertificateOrderStatuses.Failed)
+                        && x.DnsRecords != "[]"
+                        && x.UpdatedAt <= quietBefore)
+            .ToListAsync(cancellationToken);
+
+        foreach (var order in pendingCleanup)
+        {
+            var issuer = order.Certificate?.AcmeIssuer;
+
+            if (issuer is null)
+            {
+                logger.LogWarning(
+                    "ACME 订单 {OrderId} 仍有待清理的 DNS 记录，但关联证书或签发配置不存在，已保留。",
+                    order.Id);
+                continue;
+            }
+
+            try
+            {
+                await runner.CleanupAsync(order, issuer, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "重试清理 ACME 订单 {OrderId} 的 DNS 记录失败。", order.Id);
+            }
+        }
+
         var expiredBefore = now.AddDays(-30);
         var removed = await db.CertificateOrders
             .Where(x => (x.Status == CertificateOrderStatuses.Completed
                          || x.Status == CertificateOrderStatuses.Failed)
+                        && x.DnsRecords == "[]"
                         && x.UpdatedAt < expiredBefore)
             .ExecuteDeleteAsync(cancellationToken);
 

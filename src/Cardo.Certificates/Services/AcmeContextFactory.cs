@@ -47,15 +47,27 @@ public sealed class AcmeContextFactory(CertificateSecretProtector protector, ICl
 
     public static Uri DirectoryUri(string directory)
     {
-        if (directory.StartsWith("http", StringComparison.OrdinalIgnoreCase)
-            && Uri.TryCreate(directory, UriKind.Absolute, out var custom))
+        var value = directory.Trim();
+
+        if (value.Equals(AcmeDirectories.LetsEncryptProduction, StringComparison.OrdinalIgnoreCase))
+        {
+            return WellKnownServers.LetsEncryptV2;
+        }
+
+        if (value.Equals(AcmeDirectories.LetsEncryptStaging, StringComparison.OrdinalIgnoreCase))
+        {
+            return WellKnownServers.LetsEncryptStagingV2;
+        }
+
+        if (Uri.TryCreate(value, UriKind.Absolute, out var custom)
+            && (custom.Scheme == Uri.UriSchemeHttps || custom.Scheme == Uri.UriSchemeHttp))
         {
             return custom;
         }
 
-        return directory == AcmeDirectories.LetsEncryptProduction
-            ? WellKnownServers.LetsEncryptV2
-            : WellKnownServers.LetsEncryptStagingV2;
+        throw BusinessErrorException.Conflict(
+            "invalid_acme_directory",
+            $"ACME 目录 {value} 不是合法的 http/https 地址。");
     }
 
     private static AcmeContext BuildContext(CertificateIssuer issuer, IKey accountKey)

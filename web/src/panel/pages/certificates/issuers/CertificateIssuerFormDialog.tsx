@@ -7,6 +7,7 @@ import { Checkbox, FormField, Input, Select } from "@/shared/components/ui/FormC
 import { Modal } from "@/shared/components/ui/Modal";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
+import { isValidCustomAcmeDirectory } from "@/shared/lib/listInput";
 import {
   buildProviderCredentials,
   credentialsInvalid,
@@ -42,7 +43,7 @@ export function CertificateIssuerFormDialog({ issuer, onClose, onSaved }: {
   const [error, setError] = useState<unknown>(null);
 
   const directory = directoryMode === "custom" ? customDirectory.trim() : directoryMode;
-  const directoryInvalid = directoryMode === "custom" && !/^https?:\/\//i.test(customDirectory.trim());
+  const directoryInvalid = directoryMode === "custom" && !isValidCustomAcmeDirectory(customDirectory);
   const emailValid = accountEmail.includes("@")
     && !accountEmail.trim().startsWith("@")
     && !accountEmail.trim().endsWith("@");

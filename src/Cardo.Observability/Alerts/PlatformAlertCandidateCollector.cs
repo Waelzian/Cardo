@@ -176,14 +176,17 @@ public sealed class PlatformAlertCandidateCollector(
                 })));
         }
 
-        await AddCertificateBindingFailuresAsync(db, candidates, cancellationToken);
+        await AddCertificateBindingFailuresAsync(db, candidates, evaluatedKinds, cancellationToken);
     }
 
     private static async Task AddCertificateBindingFailuresAsync(
         CardoDbContext db,
         List<PlatformAlertCandidate> candidates,
+        HashSet<string> evaluatedKinds,
         CancellationToken cancellationToken)
     {
+        evaluatedKinds.Add(PlatformAlertKinds.CertificateBindingFailed);
+
         var bindings = await db.GatewayCertificateBindings
             .AsNoTracking()
             .Include(x => x.Deployment)
@@ -196,7 +199,7 @@ public sealed class PlatformAlertCandidateCollector(
         foreach (var binding in bindings)
         {
             candidates.Add(new PlatformAlertCandidate(
-                PlatformAlertKinds.CertificateExpiring,
+                PlatformAlertKinds.CertificateBindingFailed,
                 "certificate_binding",
                 binding.Id.ToString(),
                 binding.Name,

@@ -25,34 +25,194 @@ public sealed partial class GatewayCertificatePushService(
     IClock clock)
 {
     public async Task<Guid> PushAsync(Guid bindingId, CancellationToken cancellationToken)
-        => await CreateReleaseAsync(bindingId, remove: false, cancellationToken);
-
-    public async Task<Guid> RemoveAsync(Guid bindingId, CancellationToken cancellationToken)
-        => await CreateReleaseAsync(bindingId, remove: true, cancellationToken);
-
-    private async Task<Guid> CreateReleaseAsync(
-        Guid bindingId,
-        bool remove,
-        CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
-        var binding = await db.GatewayCertificateBindings
-            .FirstOrDefaultAsync(x => x.Id == bindingId, cancellationToken)
+        var deploymentId = await db.GatewayCertificateBindings
+            .AsNoTracking()
+            .Where(x => x.Id == bindingId)
+            .Select(x => (Guid?)x.DeploymentId)
+            .FirstOrDefaultAsync(cancellationToken)
             ?? throw BusinessErrorException.NotFound("证书绑定");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await GatewayLocking.LockConfigurationAndDeploymentAsync(db, deploymentId, cancellationToken);
+
+        var binding = await db.GatewayCertificateBindings
+            .FirstOrDefaultAsync(x => x.Id == bindingId && x.DeploymentId == deploymentId, cancellationToken)
+            ?? throw BusinessErrorException.NotFound("证书绑定");
         var deployment = await db.GatewayDeployments
             .FirstOrDefaultAsync(
-                x => x.Id == binding.DeploymentId && x.DeletedAt == null,
+                x => x.Id == deploymentId && x.DeletedAt == null,
                 cancellationToken)
             ?? throw BusinessErrorException.Conflict(
                 "deployment_offline",
                 "网关实例已下线，不能创建证书系统发布。");
 
-        if (!remove)
+        GatewayCapabilityPolicy.Ensure(deployment, GatewayOperation.CertificatePush);
+        EnsureReadyForSystemRelease(binding, deployment);
+
+        var baseSnapshot = await LoadBaseSnapshotAsync(deploymentId, cancellationToken);
+        var resources = baseSnapshot?.Resources
+            .Where(x => !(x.Kind == SnapshotResourceKinds.Ssl && x.ResourceId == binding.Id.ToString()))
+            .ToList() ?? [];
+
+        var materials = await certificates.GetMaterialsAsync([binding.CertificateId], cancellationToken);
+
+        if (!materials.TryGetValue(binding.CertificateId, out var pairs) || pairs.Count == 0)
         {
-            GatewayCapabilityPolicy.Ensure(deployment, GatewayOperation.CertificatePush);
+            throw BusinessErrorException.Conflict(
+                "certificate_without_material",
+                "证书尚未签发或材料不可用。");
         }
 
+        var (sslBody, secrets) = CertificateBindingSslCompiler.Build(binding, pairs);
+
+        var release = await StageReleaseAsync(
+            binding,
+            deployment,
+            baseSnapshot,
+            resources,
+            sslBody,
+            secrets,
+            remove: false,
+            now,
+            cancellationToken);
+
+        binding.Status = CertificateBindingStatuses.Syncing;
+        binding.SyncReleaseId = release.Id;
+        binding.LastError = null;
+        binding.UpdatedAt = now;
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        await WriteReleaseAuditAsync(binding, release, remove: false, cancellationToken);
+        return release.Id;
+    }
+
+    /// <summary>
+    /// 在调用方的删除事务与锁内固化移除发布；若部署尚未收敛或存在进行中的发布则阻止删除。
+    /// 调用方随后删除绑定行并保存，发布与绑定删除在同一事务提交。
+    /// </summary>
+    internal async Task<GatewayRelease?> StageRemovalReleaseAsync(
+        GatewayCertificateBinding binding,
+        CancellationToken cancellationToken)
+    {
+        var now = clock.UtcNow;
+        var deployment = await db.GatewayDeployments
+            .FirstOrDefaultAsync(
+                x => x.Id == binding.DeploymentId && x.DeletedAt == null,
+                cancellationToken);
+
+        if (deployment is null)
+        {
+            return null;
+        }
+
+        if (deployment.TargetReleaseId != deployment.AppliedReleaseId)
+        {
+            throw BusinessErrorException.Conflict(
+                "deployment_not_converged",
+                "该部署存在未收敛发布；请等待收敛后再删除证书绑定。");
+        }
+
+        EnsureNoActiveRelease(binding.DeploymentId);
+
+        var baseSnapshot = await LoadBaseSnapshotAsync(binding.DeploymentId, cancellationToken);
+        var resources = baseSnapshot?.Resources
+            .Where(x => !(x.Kind == SnapshotResourceKinds.Ssl && x.ResourceId == binding.Id.ToString()))
+            .ToList() ?? [];
+
+        return await StageReleaseAsync(
+            binding,
+            deployment,
+            baseSnapshot,
+            resources,
+            null,
+            [],
+            remove: true,
+            now,
+            cancellationToken);
+    }
+
+    /// <summary>系统移除发布失败后的补偿重试：基于当前已生效快照再次移除目标 ssl 资源。</summary>
+    public async Task<Guid?> RetryRemovalAsync(
+        Guid deploymentId,
+        Guid sslResourceId,
+        CancellationToken cancellationToken)
+    {
+        var now = clock.UtcNow;
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await GatewayLocking.LockConfigurationAndDeploymentAsync(db, deploymentId, cancellationToken);
+
+        var deployment = await db.GatewayDeployments
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == deploymentId && x.DeletedAt == null, cancellationToken);
+
+        if (deployment is null
+            || deployment.TargetReleaseId != deployment.AppliedReleaseId
+            || await db.GatewayReleases.AnyAsync(
+                x => x.DeploymentId == deploymentId
+                     && (x.Status == ReleaseStatuses.Queued || x.Status == ReleaseStatuses.Applying),
+                cancellationToken))
+        {
+            return null;
+        }
+
+        var baseSnapshot = await LoadBaseSnapshotAsync(deploymentId, cancellationToken);
+        var targetId = sslResourceId.ToString();
+
+        if (baseSnapshot is null
+            || !baseSnapshot.Resources.Any(x => x.Kind == SnapshotResourceKinds.Ssl && x.ResourceId == targetId))
+        {
+            return null;
+        }
+
+        var resources = baseSnapshot.Resources
+            .Where(x => !(x.Kind == SnapshotResourceKinds.Ssl && x.ResourceId == targetId))
+            .ToList();
+        var placeholder = new GatewayCertificateBinding
+        {
+            Id = sslResourceId,
+            DeploymentId = deploymentId,
+            Name = sslResourceId.ToString(),
+            CertificateId = Guid.Empty,
+        };
+
+        var release = await StageReleaseAsync(
+            placeholder,
+            deployment,
+            baseSnapshot,
+            resources,
+            null,
+            [],
+            remove: true,
+            now,
+            cancellationToken);
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        await audit.WriteAsync(
+            "gateway.certificate_binding.removal_retried",
+            null,
+            "system",
+            "gateway_certificate_binding",
+            sslResourceId.ToString(),
+            JsonSerializer.Serialize(new
+            {
+                deployment_id = deploymentId,
+                release_id = release.Id,
+            }),
+            null,
+            cancellationToken);
+
+        return release.Id;
+    }
+
+    private void EnsureReadyForSystemRelease(
+        GatewayCertificateBinding binding,
+        GatewayDeployment deployment)
+    {
         if (binding.SyncReleaseId is not null)
         {
             throw BusinessErrorException.Conflict(
@@ -67,187 +227,34 @@ public sealed partial class GatewayCertificatePushService(
                 "该部署存在未收敛发布；证书系统发布将在收敛后重试。");
         }
 
-        var baseSnapshot = await LoadBaseSnapshotAsync(binding.DeploymentId, cancellationToken);
-        var resources = baseSnapshot?.Resources
-            .Where(x => !(x.Kind == SnapshotResourceKinds.Ssl && x.ResourceId == binding.Id.ToString()))
-            .ToList() ?? [];
-
-        JsonObject? sslBody = null;
-        IReadOnlyList<CompiledSecret> secrets = [];
-
-        if (!remove)
-        {
-            var materials = await certificates.GetMaterialsAsync([binding.CertificateId], cancellationToken);
-
-            if (!materials.TryGetValue(binding.CertificateId, out var pairs) || pairs.Count == 0)
-            {
-                throw BusinessErrorException.Conflict(
-                    "certificate_without_material",
-                    "证书尚未签发或材料不可用。");
-            }
-
-            (sslBody, secrets) = BuildSsl(binding, pairs);
-        }
-
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
-        await db.Database.ExecuteSqlRawAsync(
-            "SELECT pg_advisory_xact_lock({0})",
-            [CardoAdvisoryLocks.ForDeployment(binding.DeploymentId)],
-            cancellationToken);
-
-        if (await db.GatewayReleases.AnyAsync(
+        if (db.GatewayReleases.Any(
                 x => x.DeploymentId == binding.DeploymentId
-                     && (x.Status == ReleaseStatuses.Queued || x.Status == ReleaseStatuses.Applying),
-                cancellationToken))
+                     && (x.Status == ReleaseStatuses.Queued || x.Status == ReleaseStatuses.Applying)))
         {
             throw BusinessErrorException.Conflict(
                 "release_in_progress",
                 "该部署有进行中的发布，证书系统发布将排队到下一轮。");
         }
+    }
 
-        var version = (await db.ConfigSnapshots
-            .Where(x => x.DeploymentId == binding.DeploymentId)
-            .MaxAsync(x => (long?)x.Version, cancellationToken) ?? 0) + 1;
-
-        var snapshot = new ConfigSnapshot
+    private void EnsureNoActiveRelease(Guid deploymentId)
+    {
+        if (db.GatewayReleases.Any(
+                x => x.DeploymentId == deploymentId
+                     && (x.Status == ReleaseStatuses.Queued || x.Status == ReleaseStatuses.Applying)))
         {
-            Id = Guid.CreateVersion7(),
-            DeploymentId = binding.DeploymentId,
-            Version = version,
-            Source = SnapshotSources.Acme,
-            Hash = string.Empty,
-            Baseline = baseSnapshot?.Baseline ?? "{}",
-            RoutePolicies = baseSnapshot?.RoutePolicies ?? "[]",
-            CreatedAt = now,
-        };
-
-        foreach (var resource in resources)
-        {
-            snapshot.Resources.Add(new SnapshotResource
-            {
-                SnapshotId = snapshot.Id,
-                Kind = resource.Kind,
-                ResourceId = resource.ResourceId,
-                Body = resource.Body,
-                Hash = resource.Hash,
-                Dependencies = resource.Dependencies,
-            });
+            throw BusinessErrorException.Conflict(
+                "release_in_progress",
+                "该部署有进行中的发布，请收敛后再删除证书绑定。");
         }
+    }
 
-        if (sslBody is not null)
-        {
-            var body = ResourceNormalizer.Serialize(sslBody);
-            var hash = ResourceNormalizer.HashWithSecrets(sslBody, secrets);
-
-            snapshot.Resources.Add(new SnapshotResource
-            {
-                SnapshotId = snapshot.Id,
-                Kind = SnapshotResourceKinds.Ssl,
-                ResourceId = binding.Id.ToString(),
-                Body = body,
-                Hash = hash,
-                Dependencies = "[]",
-            });
-        }
-
-        snapshot.ResourceCount = snapshot.Resources.Count;
-        snapshot.Hash = ResourceNormalizer.HashText(string.Join('\n',
-            snapshot.Resources
-                .OrderBy(x => SnapshotResourceKinds.Order(x.Kind))
-                .ThenBy(x => x.ResourceId, StringComparer.Ordinal)
-                .Select(x => $"{x.Kind}:{x.ResourceId}:{x.Hash}")));
-
-        db.ConfigSnapshots.Add(snapshot);
-
-        if (baseSnapshot is not null)
-        {
-            var baseSecrets = await db.SnapshotSecrets
-                .AsNoTracking()
-                .Where(x => x.SnapshotId == baseSnapshot.Id)
-                .ToListAsync(cancellationToken);
-
-            foreach (var secret in baseSecrets)
-            {
-                var stillPresent = resources.Any(x => x.Kind == secret.Kind
-                                                      && x.ResourceId == secret.ResourceId);
-
-                if (!stillPresent)
-                {
-                    continue;
-                }
-
-                db.SnapshotSecrets.Add(new SnapshotSecret
-                {
-                    Id = Guid.CreateVersion7(),
-                    SnapshotId = snapshot.Id,
-                    Kind = secret.Kind,
-                    ResourceId = secret.ResourceId,
-                    FieldPath = secret.FieldPath,
-                    Ciphertext = secret.Ciphertext,
-                });
-            }
-        }
-
-        foreach (var secret in secrets)
-        {
-            db.SnapshotSecrets.Add(new SnapshotSecret
-            {
-                Id = Guid.CreateVersion7(),
-                SnapshotId = snapshot.Id,
-                Kind = secret.Kind,
-                ResourceId = secret.ResourceId,
-                FieldPath = secret.FieldPath,
-                Ciphertext = protector.ProtectPluginSecret(secret.Value),
-            });
-        }
-
-        var release = new GatewayRelease
-        {
-            Id = Guid.CreateVersion7(),
-            DeploymentId = binding.DeploymentId,
-            SnapshotId = snapshot.Id,
-            Version = version,
-            Status = ReleaseStatuses.Queued,
-            Source = SnapshotSources.Acme,
-            Scope = ReleaseScopes.Certificates,
-            PreviousReleaseId = deployment.AppliedReleaseId,
-            ChangeCount = 1,
-            Diff = JsonSerializer.Serialize(new
-            {
-                items = new[]
-                {
-                    new
-                    {
-                        kind = "ssl",
-                        id = binding.Id.ToString(),
-                        action = remove ? "removed" : "issued",
-                    },
-                },
-            }),
-            Validation = JsonSerializer.Serialize(new
-            {
-                blocking = Array.Empty<object>(),
-                warnings = Array.Empty<string>(),
-            }),
-            Note = remove
-                ? $"系统发布：移除证书绑定 {binding.Name}。"
-                : $"系统发布：证书绑定 {binding.Name}。",
-            CreatedAt = now,
-            CreatedBy = null,
-            CreatedByName = "system",
-        };
-
-        binding.Status = CertificateBindingStatuses.Syncing;
-        binding.SyncReleaseId = release.Id;
-        binding.LastError = null;
-        binding.UpdatedAt = now;
-
-        db.GatewayReleases.Add(release);
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-
-        await audit.WriteAsync(
+    internal Task WriteReleaseAuditAsync(
+        GatewayCertificateBinding binding,
+        GatewayRelease release,
+        bool remove,
+        CancellationToken cancellationToken)
+        => audit.WriteAsync(
             "gateway.certificate_binding.system_release",
             null,
             "system",
@@ -257,12 +264,10 @@ public sealed partial class GatewayCertificatePushService(
             {
                 deployment_id = binding.DeploymentId,
                 certificate_id = binding.CertificateId,
-                version,
+                version = release.Version,
+                release_id = release.Id,
                 action = remove ? "removed" : "issued",
             }),
             null,
             cancellationToken);
-
-        return release.Id;
-    }
 }

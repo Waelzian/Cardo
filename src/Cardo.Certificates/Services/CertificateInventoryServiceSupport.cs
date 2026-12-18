@@ -23,12 +23,11 @@ public sealed partial class CertificateInventoryService
                          .FirstOrDefaultAsync(x => x.Id == values.AcmeIssuerId, cancellationToken)
                      ?? throw BusinessErrorException.NotFound("证书签发配置");
 
-        if (!issuer.Enabled)
-        {
-            throw BusinessErrorException.Invalid("issuer_disabled", "证书签发配置已停用。");
-        }
+        var issuerChanged = certificate.AcmeIssuerId != issuer.Id;
+        var domainsChanged = !certificate.AcmeDomains
+            .SequenceEqual(values.AcmeDomains, StringComparer.OrdinalIgnoreCase);
 
-        if (certificate.AcmeIssuerId != issuer.Id)
+        if (issuerChanged || domainsChanged)
         {
             var hasActiveOrder = await db.CertificateOrders.AnyAsync(
                 x => x.CertificateId == certificate.Id
@@ -42,11 +41,17 @@ public sealed partial class CertificateInventoryService
             {
                 throw BusinessErrorException.Conflict(
                     "order_in_progress",
-                    "该证书有进行中的 ACME 订单，暂不能改绑签发配置。");
+                    "该证书有进行中的 ACME 订单，暂不能修改签发配置或域名。");
             }
 
-            await ValidateIssuerAsync(values, cancellationToken);
-            await issuers.EnsureDomainsResolvableAsync(issuer, values.AcmeDomains, cancellationToken);
+            if (!issuer.Enabled)
+            {
+                throw BusinessErrorException.Invalid(
+                    "issuer_disabled",
+                    "证书签发配置已停用，只能修改证书名称或自动续期开关。");
+            }
+
+            await EnsureDomainsResolvableAsync(issuer, values.AcmeDomains, cancellationToken);
         }
 
         certificate.Name = values.Name;
@@ -55,6 +60,12 @@ public sealed partial class CertificateInventoryService
         certificate.AutoRenew = values.AutoRenew;
         certificate.UpdatedAt = clock.UtcNow;
     }
+
+    private Task EnsureDomainsResolvableAsync(
+        CertificateIssuer issuer,
+        IReadOnlyList<string> domains,
+        CancellationToken cancellationToken)
+        => issuers.EnsureDomainsResolvableAsync(issuer, domains, cancellationToken);
 
     private void ApplyMaterial(Certificate certificate, CertificateValues values, DateTimeOffset now)
     {

@@ -70,6 +70,12 @@ public sealed partial class AppPackageService
             };
             db.AppPackages.Add(package);
         }
+        else if (package.System != manifest.Metadata.System)
+        {
+            throw BusinessErrorException.Conflict(
+                "system_flag_immutable",
+                "已有应用包的系统应用标记不可通过新版本修改；请先确认现有部署的审批策略。");
+        }
 
         var exists = await db.AppPackageVersions.AnyAsync(
             x => x.PackageId == package.Id && x.Version == manifest.Metadata.Version,
@@ -84,7 +90,6 @@ public sealed partial class AppPackageService
         package.Name = manifest.Metadata.Name;
         package.Description = manifest.Metadata.Description;
         package.IconUrl = manifest.Metadata.IconUrl;
-        package.System = manifest.Metadata.System;
         package.UpdatedAt = now;
 
         var version = new AppPackageVersion
@@ -136,47 +141,6 @@ public sealed partial class AppPackageService
                || (SemanticVersion.TryParse(candidate, out var next)
                    && SemanticVersion.TryParse(current, out var previous)
                    && next > previous);
-    }
-
-    private async Task VerifyAsync(AppPackageVersion version, CancellationToken cancellationToken)
-    {
-        var signer = await signingKeys.GetAsync(cancellationToken);
-        using (signer)
-        {
-            AppPackageManifest manifest;
-            try
-            {
-                manifest = AppPackageManifestParser.Parse(version.ManifestJson);
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or JsonException or YamlDotNet.Core.YamlException)
-            {
-                logger.LogError(ex, "应用包 {PackageId} 版本 {Version} 的 manifest 无法解析。",
-                    version.PackageId, version.Version);
-                throw BusinessErrorException.Conflict(
-                    "app_package_manifest_corrupted",
-                    "应用包 manifest 已损坏，无法校验；请重新发布该版本。");
-            }
-
-            var canonical = AppPackageManifestParser.Canonicalize(manifest);
-
-            if (!string.Equals(canonical, version.ManifestJson, StringComparison.Ordinal))
-            {
-                logger.LogError("应用包 {PackageId} 版本 {Version} 的 manifest 不是规范化形式。",
-                    version.PackageId, version.Version);
-                throw BusinessErrorException.Conflict(
-                    "app_package_manifest_corrupted",
-                    "应用包 manifest 已损坏，无法校验；请重新发布该版本。");
-            }
-
-            if (!signer.Verify(canonical, version.Signature))
-            {
-                logger.LogError("应用包 {PackageId} 版本 {Version} 签名校验失败。",
-                    version.PackageId, version.Version);
-                throw BusinessErrorException.Conflict(
-                    "app_package_signature_invalid",
-                    "应用包签名校验失败；签名或密钥已变更，请重新发布该版本。");
-            }
-        }
     }
 
     private async Task<Dictionary<Guid, string>> CurrentVersionsAsync(

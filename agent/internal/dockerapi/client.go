@@ -77,15 +77,16 @@ type UlimitSpec struct {
 }
 
 type Container struct {
-	ID      string
-	Name    string
-	Image   string
-	State   string
-	Health  string
-	Labels  map[string]string
-	Ports   []Port
-	Volumes []string
-	Started time.Time
+	ID       string
+	Name     string
+	Image    string
+	State    string
+	Health   string
+	Labels   map[string]string
+	Ports    []Port
+	Volumes  []string
+	Networks []string
+	Started  time.Time
 }
 
 func New(host string) (*Client, error) {

@@ -17,7 +17,7 @@ export function AppShell() {
   const can = (permission: string) => hasPermission(user, permission);
   const gatewayScope = can("gateway.read")
     && ((pathname.startsWith("/gateway") && pathname !== "/gateway/registry")
-      || pathname === "/certificates/bindings");
+      || (pathname === "/certificates/bindings" && can("certificates.read")));
   const subnav = hasSubnav(pathname, can);
   const module = modules.find((item) => item.match(pathname));
 

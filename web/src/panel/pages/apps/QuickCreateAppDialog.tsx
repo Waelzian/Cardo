@@ -6,7 +6,9 @@ import { Button } from "@/shared/components/ui/Button";
 import { Checkbox, FormField, Input, Textarea } from "@/shared/components/ui/FormControls";
 import { Modal } from "@/shared/components/ui/Modal";
 import { useToast } from "@/shared/components/ui/Toast";
+import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
+import { hasPermission } from "@/shared/lib/permissions";
 import { EnvRows, PortRows, VolumeRows } from "./quickCreate/QuickRows";
 import { emptyProcessDraft, ProcessFields, type ProcessDraft } from "./quickCreate/ProcessFields";
 import { RuntimeChoices } from "./quickCreate/RuntimeChoices";
@@ -26,8 +28,10 @@ export function QuickCreateAppDialog({ nodeId, onClose, onSaved }: {
   onSaved: () => void;
 }) {
   const { t } = useI18n();
+  const { user } = useSession();
   const { notify } = useToast();
   const navigate = useNavigate();
+  const canDeploy = hasPermission(user, "apps.deploy");
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
@@ -76,7 +80,7 @@ export function QuickCreateAppDialog({ nodeId, onClose, onSaved }: {
       notify("success", t("apps.quick.created", { name: detail.summary.name }));
       onSaved();
       onClose();
-      if (deployAfter) {
+      if (deployAfter && canDeploy) {
         const query = nodeId ? `?nodeId=${encodeURIComponent(nodeId)}` : "";
         navigate(`/apps/packages/${detail.summary.id}/deploy${query}`);
       }
@@ -122,7 +126,7 @@ export function QuickCreateAppDialog({ nodeId, onClose, onSaved }: {
         <>
           <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
           <Button variant="primary" busy={busy} onClick={submit}>
-            {t(deployAfter ? "apps.quick.publishAndDeploy" : "apps.quick.publish")}
+            {t(deployAfter && canDeploy ? "apps.quick.publishAndDeploy" : "apps.quick.publish")}
           </Button>
         </>
       }
@@ -200,10 +204,12 @@ export function QuickCreateAppDialog({ nodeId, onClose, onSaved }: {
           </>
         )}
 
-        <label className="f-check-option">
-          <Checkbox checked={deployAfter} onChange={(event) => setDeployAfter(event.target.checked)} />
-          <span>{t("apps.quick.deployAfter")}</span>
-        </label>
+        {canDeploy && (
+          <label className="f-check-option">
+            <Checkbox checked={deployAfter} onChange={(event) => setDeployAfter(event.target.checked)} />
+            <span>{t("apps.quick.deployAfter")}</span>
+          </label>
+        )}
 
         {error ? <p className="apps-notice apps-notice--error" role="alert">{error}</p> : null}
       </div>

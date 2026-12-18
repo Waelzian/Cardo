@@ -15,6 +15,8 @@ export type NavItem = {
   labelKey: MessageKey;
   /** Any one of these permissions makes the item visible (takes precedence). */
   permissions?: string[];
+  /** All of these permissions are required; combined with permission/permissions as AND. */
+  allPermissions?: string[];
   permission?: string;
   match?: (pathname: string) => boolean;
 };
@@ -143,7 +145,7 @@ export const modules: NavModule[] = [
           {
             to: "/certificates/bindings",
             labelKey: "nav.gatewayCertificateBindings",
-            permissions: ["certificates.read", "gateway.read"],
+            allPermissions: ["certificates.read", "gateway.read"],
             match: prefix("/certificates/bindings"),
           },
         ],
@@ -212,6 +214,10 @@ export function itemMatches(item: NavItem, pathname: string): boolean {
 
 /** Item-level gate: `permissions` is any-of, `permission` is a single requirement. */
 export function itemVisible(item: NavItem, can: (permission: string) => boolean): boolean {
+  if (item.allPermissions && !item.allPermissions.every(can)) {
+    return false;
+  }
+
   if (item.permissions) {
     return item.permissions.some(can);
   }

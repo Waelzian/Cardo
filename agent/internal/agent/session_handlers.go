@@ -41,7 +41,7 @@ func (r *Runner) sendSessionHeartbeat(session *gatewaySession) error {
 	if err != nil {
 		return err
 	}
-	if err := r.reconcileOverlay(); err != nil {
+	if err := r.reconcileOverlay(session.ctx); err != nil {
 		r.events.Add("overlay.sync_failed", err.Error(), nil)
 	}
 
@@ -144,7 +144,13 @@ func (s *gatewaySession) handleCommand(command *agentv1.GatewayCommand) {
 		s.mu.Unlock()
 		return
 	}
-	commandCtx, cancel := context.WithCancel(s.ctx)
+	var commandCtx context.Context
+	var cancel context.CancelFunc
+	if command.DeadlineUnixMs > 0 {
+		commandCtx, cancel = context.WithDeadline(s.ctx, time.UnixMilli(command.DeadlineUnixMs))
+	} else {
+		commandCtx, cancel = context.WithCancel(s.ctx)
+	}
 	s.active[command.CommandId] = cancel
 	s.mu.Unlock()
 
@@ -165,6 +171,14 @@ func (s *gatewaySession) handleCommand(command *agentv1.GatewayCommand) {
 		defer s.untrackCommand(command.CommandId)
 
 		if !s.acquireSlot(slot, commandCtx) {
+			s.enqueueResult(&cachedResult{
+				CommandID:      command.CommandId,
+				IdempotencyKey: command.IdempotencyKey,
+				Status:         "canceled",
+				Error:          "命令已取消。",
+				ErrorCode:      "canceled",
+				CompletedAt:    time.Now().UnixMilli(),
+			}, nil)
 			return
 		}
 		defer s.releaseSlot(slot)

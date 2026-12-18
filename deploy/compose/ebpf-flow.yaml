@@ -1,0 +1,35 @@
+# 可选 Linux eBPF 全流量旁路采集剖面（Grafana Beyla）。
+# 依赖宿主 Linux 内核 >= 5.8 与 observer.yaml 中的 observe-gateway（默认 127.0.0.1:4318）。
+# Windows / macOS 开发机无需启动本剖面；控制面与前端会自动降级并支持 sample-gen 模拟数据。
+# 若宿主机内核较旧导致 cap_add 启动失败，可临时将注释掉的 privileged: true 打开排查。
+
+services:
+  ebpf-flow:
+    image: docker.io/grafana/beyla:2.1.0
+    container_name: cardo-observe-ebpf
+    pid: host
+    network_mode: host
+    cap_add:
+      - BPF
+      - PERFMON
+      - SYS_RESOURCE
+      - NET_ADMIN
+      - SYS_PTRACE
+      - CHECKPOINT_RESTORE
+    # privileged: true
+    environment:
+      BEYLA_CONFIG_PATH: /etc/beyla/config.yaml
+      BEYLA_METRICS_INTERVAL: "10s"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:${OTLP_HTTP_PORT:-4318}"
+      OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Bearer ${OBSERVE_INGEST_TOKEN:-}"
+    volumes:
+      - ../observer/ebpf/beyla.yaml:/etc/beyla/config.yaml:ro
+      - /sys/kernel/security:/sys/kernel/security:ro
+    cpus: 0.5
+    mem_limit: 160m
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

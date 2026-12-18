@@ -12,7 +12,8 @@ public sealed partial class AppPackageValidator(IOptions<AppStoreOptions> option
 {
     private static readonly string[] ArchValues = ["amd64", "arm64"];
     private static readonly string[] ProcessOsValues = ["linux", "windows"];
-    private static readonly string[] RestartPolicies = ["always", "on-failure", "never"];
+    private static readonly string[] RestartPolicies =
+        ["always", "on-failure", "never", "unless-stopped", "no"];
 
     [GeneratedRegex("^[a-z0-9][a-z0-9-]{1,80}$", RegexOptions.CultureInvariant)]
     private static partial Regex SlugRegex();
@@ -23,7 +24,7 @@ public sealed partial class AppPackageValidator(IOptions<AppStoreOptions> option
     [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,127}$", RegexOptions.CultureInvariant)]
     private static partial Regex EnvNameRegex();
 
-    [GeneratedRegex(@"^[a-z0-9][a-z0-9._/-]*(?::[A-Za-z0-9._-]+)?(?:@sha256:[a-f0-9]{64})?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:[a-z0-9]+(?:[._-][a-z0-9]+)*(?::\d+)?/)?(?:[a-z0-9]+(?:[._-][a-z0-9]+)*/)*[a-z0-9]+(?:[._-][a-z0-9]+)*(?::[A-Za-z0-9_][A-Za-z0-9._-]*)?(?:@sha256:[a-f0-9]{64})?$", RegexOptions.CultureInvariant)]
     private static partial Regex ImageRegex();
 
     public AppPackageManifest Validate(AppPackageManifest manifest)
@@ -187,15 +188,38 @@ public sealed partial class AppPackageValidator(IOptions<AppStoreOptions> option
 
         foreach (var container in manifest.Spec.Containers)
         {
+            container.Image = container.Image.Trim();
+            if (container.RestartPolicy is not null)
+            {
+                container.RestartPolicy = container.RestartPolicy.Trim().ToLowerInvariant();
+            }
+
+            if (container.Registry is { } registry)
+            {
+                registry.Server = string.IsNullOrWhiteSpace(registry.Server) ? null : registry.Server.Trim();
+                registry.Username = string.IsNullOrWhiteSpace(registry.Username) ? null : registry.Username.Trim();
+                registry.PasswordParameter = string.IsNullOrWhiteSpace(registry.PasswordParameter)
+                    ? null
+                    : registry.PasswordParameter.Trim();
+            }
+
             foreach (var env in container.Env)
             {
+                env.Name = env.Name.Trim();
                 env.Value = env.Value ?? (env.FromParameter is { } key ? $"${{param:{key}}}" : null);
                 env.FromParameter = null;
             }
 
             foreach (var port in container.Ports)
             {
+                port.Name = port.Name.Trim();
                 port.Protocol = NormalizeProtocol(port.Protocol)!;
+            }
+
+            foreach (var volume in container.Volumes)
+            {
+                volume.Name = volume.Name.Trim();
+                volume.ContainerPath = volume.ContainerPath.Trim();
             }
 
             container.Networks = container.Networks
@@ -207,6 +231,7 @@ public sealed partial class AppPackageValidator(IOptions<AppStoreOptions> option
 
         foreach (var process in manifest.Spec.Processes)
         {
+            process.Name = process.Name.Trim();
             process.RestartPolicy = process.RestartPolicy.Trim().ToLowerInvariant();
             process.ArtifactUrl = string.IsNullOrWhiteSpace(process.ArtifactUrl) ? null : process.ArtifactUrl.Trim();
             process.Sha256 = string.IsNullOrWhiteSpace(process.Sha256)
@@ -217,12 +242,14 @@ public sealed partial class AppPackageValidator(IOptions<AppStoreOptions> option
 
             foreach (var env in process.Env)
             {
+                env.Name = env.Name.Trim();
                 env.Value = env.Value ?? (env.FromParameter is { } key ? $"${{param:{key}}}" : null);
                 env.FromParameter = null;
             }
 
             foreach (var port in process.Ports)
             {
+                port.Name = port.Name.Trim();
                 port.Protocol = NormalizeProtocol(port.Protocol)!;
             }
         }
@@ -236,8 +263,8 @@ public sealed partial class AppPackageValidator(IOptions<AppStoreOptions> option
         return manifest;
     }
 
-    private static string? NormalizeProtocol(string protocol)
-        => protocol.Trim().ToLowerInvariant() switch
+    private static string? NormalizeProtocol(string? protocol)
+        => (protocol ?? string.Empty).Trim().ToLowerInvariant() switch
         {
             "tcp" => "tcp",
             "udp" => "udp",

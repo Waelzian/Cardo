@@ -7,20 +7,17 @@ import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { EmptyState, StatusBadge } from "@/shared/components/ui/Feedback";
 import { useI18n } from "@/shared/i18n/I18nProvider";
+import { CertificateDetailMeta } from "./CertificateDetailMeta";
 import {
   bindingBadgeStatus,
   bindingStatusLabel,
-  certificateBadgeStatus,
-  certificateSourceLabel,
-  certificateStatusLabel,
-  daysUntil,
-  formatDate,
 } from "./certificateFormat";
 
 export function CertificateDetail({
   certificate,
   issuerName,
   canWrite,
+  canManageBindings,
   renewing,
   detachingId,
   onBack,
@@ -33,6 +30,7 @@ export function CertificateDetail({
   certificate: Certificate;
   issuerName?: string;
   canWrite: boolean;
+  canManageBindings: boolean;
   renewing: boolean;
   detachingId: string | null;
   onBack: () => void;
@@ -42,9 +40,8 @@ export function CertificateDetail({
   onAttach: () => void;
   onDetach: (bindingId: string) => void;
 }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const [detach, setDetach] = useState<CertificateBindingSummary | null>(null);
-  const days = daysUntil(certificate.expiresAt);
 
   const columns: ResourceColumn<CertificateBindingSummary>[] = [
     {
@@ -86,7 +83,7 @@ export function CertificateDetail({
       label: t("certificates.binding.lastError"),
       cell: (binding) => binding.lastError ?? "—",
     },
-    ...(canWrite
+    ...(canManageBindings
       ? [{
           key: "actions",
           label: "",
@@ -112,22 +109,22 @@ export function CertificateDetail({
       </Button>
       <WorkspaceHeading
         title={certificate.name}
-        description={`${certificateSourceLabel(certificate.source, t)} · v${certificate.materialVersion}`}
+        description={`${certificate.source} · v${certificate.materialVersion}`}
         actions={canWrite ? (
           <>
-            <Button variant="primary" onClick={onEdit}>
-              {t("common.edit")}
-            </Button>
+            <Button variant="primary" onClick={onEdit}>{t("common.edit")}</Button>
             {certificate.source === "acme" && (
               <Button variant="secondary" onClick={onRenew} disabled={renewing}>
                 <RefreshCw size={16} aria-hidden="true" />
                 {t("gateway.certificates.renew")}
               </Button>
             )}
-            <Button variant="secondary" onClick={onAttach}>
-              <Link2 size={16} aria-hidden="true" />
-              {t("certificates.attach")}
-            </Button>
+            {canManageBindings ? (
+              <Button variant="secondary" onClick={onAttach}>
+                <Link2 size={16} aria-hidden="true" />
+                {t("certificates.attach")}
+              </Button>
+            ) : null}
             <Button variant="danger" onClick={onDelete}>
               <Trash2 size={16} aria-hidden="true" />
               {t("common.delete")}
@@ -137,53 +134,7 @@ export function CertificateDetail({
       />
 
       <WorkspaceSection title={t("certificates.detail.issuance")}>
-        <dl className="f-meta">
-          <div>
-            <dt>{t("certificates.table.status")}</dt>
-            <dd>
-              <StatusBadge tone={certificateBadgeStatus(certificate.status)}>
-                {certificateStatusLabel(certificate.status, t)}
-              </StatusBadge>
-            </dd>
-          </div>
-          <div>
-            <dt>{t("certificates.table.expires")}</dt>
-            <dd>
-              {formatDate(certificate.expiresAt, lang)}
-              {days !== null ? <small className="f-muted"> · {days}d</small> : null}
-            </dd>
-          </div>
-          <div>
-            <dt>{t("certificates.detail.notBefore")}</dt>
-            <dd>{formatDate(certificate.notBefore, lang)}</dd>
-          </div>
-          <div>
-            <dt>{t("certificates.detail.lastIssued")}</dt>
-            <dd>{formatDate(certificate.lastIssuedAt, lang)}</dd>
-          </div>
-          <div>
-            <dt>{t("certificates.detail.renewalDue")}</dt>
-            <dd>{formatDate(certificate.renewalDueAt, lang)}</dd>
-          </div>
-          <div>
-            <dt>{t("certificates.detail.issuer")}</dt>
-            <dd>{issuerName ?? "—"}</dd>
-          </div>
-          <div>
-            <dt>{t("certificates.detail.domains")}</dt>
-            <dd className="mono">{certificate.acmeDomains.join(", ") || "—"}</dd>
-          </div>
-          <div>
-            <dt>{t("certificates.detail.autoRenew")}</dt>
-            <dd>{certificate.autoRenew ? t("common.enabled") : t("common.disabled")}</dd>
-          </div>
-          {certificate.lastError ? (
-            <div>
-              <dt>{t("certificates.detail.lastError")}</dt>
-              <dd>{certificate.lastError}</dd>
-            </div>
-          ) : null}
-        </dl>
+        <CertificateDetailMeta certificate={certificate} issuerName={issuerName} />
       </WorkspaceSection>
 
       <WorkspaceSection title={t("certificates.detail.materials")}>
@@ -205,7 +156,7 @@ export function CertificateDetail({
         {certificate.bindings.length === 0 ? (
           <EmptyState
             title={t("certificates.detail.noBindings")}
-            action={canWrite ? (
+            action={canManageBindings ? (
               <Button size="small" variant="secondary" onClick={onAttach}>
                 {t("certificates.attach")}
               </Button>

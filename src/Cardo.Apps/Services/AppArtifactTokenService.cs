@@ -6,7 +6,7 @@ namespace Cardo.Apps.Services;
 /// <summary>制品下载令牌：Data Protection 保护 artifactId + 过期时间，无需落库。</summary>
 public sealed class AppArtifactTokenService(IDataProtectionProvider provider)
 {
-    private static readonly TimeSpan Ttl = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan Ttl = TimeSpan.FromMinutes(90);
 
     private readonly IDataProtector protector = provider.CreateProtector("Cardo.Apps.ArtifactDownload.v1");
 

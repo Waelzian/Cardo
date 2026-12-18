@@ -138,8 +138,14 @@ public sealed class DeploymentOfflineService(
 
             deployment.DeletedAt = now;
             deployment.UpdatedAt = now;
+            var agentIds = await RevokeAgentsForOfflineAsync(id, now, cancellationToken);
 
             await db.SaveChangesAsync(cancellationToken);
+
+            foreach (var agentId in agentIds)
+            {
+                await sessions.TerminateAsync(agentId, "revoked", closeStream: true, cancellationToken);
+            }
 
             await audit.WriteAsync(
                 "gateway.deployment.offlined",
@@ -190,31 +196,7 @@ public sealed class DeploymentOfflineService(
             report.ResolvedAt = now;
         }
 
-        var agents = await db.GatewayAgents
-            .Where(x => x.DeploymentId == deployment.Id && x.Status != GatewayAgentStatuses.Revoked)
-            .ToListAsync(cancellationToken);
-
-        foreach (var agent in agents)
-        {
-            agent.Status = GatewayAgentStatuses.Revoked;
-            agent.RevokedAt = now;
-            agent.UpdatedAt = now;
-        }
-
-        var agentIds = agents.Select(x => x.Id).ToList();
-
-        if (agentIds.Count > 0)
-        {
-            foreach (var command in await db.GatewayAgentCommands
-                         .Where(x => agentIds.Contains(x.AgentId)
-                                     && (x.Status == AgentCommandStatuses.Queued
-                                         || x.Status == AgentCommandStatuses.Claimed))
-                         .ToListAsync(cancellationToken))
-            {
-                command.Status = AgentCommandStatuses.Canceled;
-                command.FinishedAt = now;
-            }
-        }
+        var agentIds = await RevokeAgentsForOfflineAsync(deployment.Id, now, cancellationToken);
 
         deployment.DeletedAt = now;
         deployment.UpdatedAt = now;
@@ -235,6 +217,52 @@ public sealed class DeploymentOfflineService(
             JsonSerializer.Serialize(new { kind = GatewayKinds.External }),
             actor.IpAddress,
             cancellationToken);
+    }
+
+    private async Task<List<Guid>> RevokeAgentsForOfflineAsync(
+        Guid deploymentId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var agents = await db.GatewayAgents
+            .Where(x => x.DeploymentId == deploymentId && x.Status != GatewayAgentStatuses.Revoked)
+            .ToListAsync(cancellationToken);
+
+        foreach (var agent in agents)
+        {
+            agent.Status = GatewayAgentStatuses.Revoked;
+            agent.RevokedAt = now;
+            agent.UpdatedAt = now;
+        }
+
+        var agentIds = agents.Select(x => x.Id).ToList();
+
+        if (agentIds.Count > 0)
+        {
+            var commands = await db.GatewayAgentCommands
+                .Where(x => agentIds.Contains(x.AgentId)
+                            && (x.Status == AgentCommandStatuses.Queued
+                                || x.Status == AgentCommandStatuses.Claimed))
+                .ToListAsync(cancellationToken);
+
+            foreach (var command in commands)
+            {
+                command.Status = AgentCommandStatuses.Canceled;
+                command.FinishedAt = now;
+            }
+        }
+
+        var tokens = await db.GatewayAgentEnrollmentTokens
+            .Where(x => x.DeploymentId == deploymentId && x.UsedAt == null)
+            .ToListAsync(cancellationToken);
+        db.GatewayAgentEnrollmentTokens.RemoveRange(tokens);
+
+        var bindings = await db.GatewayCertificateBindings
+            .Where(x => x.DeploymentId == deploymentId)
+            .ToListAsync(cancellationToken);
+        db.GatewayCertificateBindings.RemoveRange(bindings);
+
+        return agentIds;
     }
 
     private async Task HeartbeatAsync(

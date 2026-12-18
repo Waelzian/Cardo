@@ -6,8 +6,6 @@ using Cardo.Platform;
 using Cardo.ServerControl.Contracts;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -17,9 +15,10 @@ namespace Cardo.Apps.Services;
 /// 部署操作下发：条件领取 queued → running，渲染运行时计划并经 Node Agent 控制流发送。
 /// 失败时回退 queued，由后台泵或代理重连补发；发送结果由 <see cref="AppDeploymentResultService"/> 回写。
 /// </summary>
-public sealed class AppDeploymentDispatcher(
+public sealed partial class AppDeploymentDispatcher(
     CardoDbContext db,
     AppDeploymentPlanner planner,
+    AppDeploymentStateService state,
     AppArtifactService artifacts,
     INodeAgentGateway gateway,
     AuditEventWriter audit,
@@ -42,82 +41,6 @@ public sealed class AppDeploymentDispatcher(
         foreach (var id in ids)
         {
             await DispatchOneAsync(id, cancellationToken);
-        }
-    }
-
-    public async Task ExpireApprovalsAsync(CancellationToken cancellationToken)
-    {
-        var now = clock.UtcNow;
-        var expired = await db.AppDeploymentOperations
-            .Where(x => x.Status == AppOperationStatuses.PendingApproval
-                        && x.ExpiresAt != null
-                        && x.ExpiresAt < now)
-            .Take(50)
-            .ToListAsync(cancellationToken);
-
-        foreach (var operation in expired)
-        {
-            operation.Status = AppOperationStatuses.Rejected;
-            operation.CompletedAt = now;
-            operation.Error = "审批已过期。";
-
-            var deployment = await db.AppDeployments
-                .FirstOrDefaultAsync(x => x.Id == operation.DeploymentId, cancellationToken);
-            if (deployment is not null
-                && deployment.AppliedRevisionId is null
-                && operation.Action == AppOperationActions.Install)
-            {
-                deployment.Status = AppDeploymentStatuses.Failed;
-                deployment.UpdatedAt = now;
-            }
-
-            await db.SaveChangesAsync(cancellationToken);
-            await audit.WriteAsync(
-                "app.deployment.approval_expired",
-                null,
-                "system",
-                "app_deployment",
-                operation.DeploymentId.ToString(),
-                JsonSerializer.Serialize(new { operation = operation.Id }),
-                null,
-                cancellationToken);
-        }
-    }
-
-    public async Task TimeoutRunningAsync(CancellationToken cancellationToken)
-    {
-        var cutoff = clock.UtcNow.AddMinutes(-options.Value.EffectiveOperationTimeoutMinutes);
-        var stale = await db.AppDeploymentOperations
-            .Where(x => x.Status == AppOperationStatuses.Running
-                        && x.StartedAt != null
-                        && x.StartedAt < cutoff)
-            .Take(20)
-            .ToListAsync(cancellationToken);
-
-        foreach (var operation in stale)
-        {
-            operation.Status = AppOperationStatuses.Failed;
-            operation.CompletedAt = clock.UtcNow;
-            operation.Error = "部署操作超时，未收到代理结果。";
-
-            var deployment = await db.AppDeployments
-                .FirstOrDefaultAsync(x => x.Id == operation.DeploymentId, cancellationToken);
-            if (deployment is not null && operation.Action != AppOperationActions.Stop)
-            {
-                deployment.Status = AppDeploymentStatuses.Failed;
-                deployment.UpdatedAt = clock.UtcNow;
-            }
-
-            await db.SaveChangesAsync(cancellationToken);
-            await audit.WriteAsync(
-                "app.deployment.timeout",
-                null,
-                "system",
-                "app_deployment",
-                operation.DeploymentId.ToString(),
-                JsonSerializer.Serialize(new { operation = operation.Id }),
-                null,
-                cancellationToken);
         }
     }
 
@@ -189,7 +112,7 @@ public sealed class AppDeploymentDispatcher(
                 },
                 PlanJson = planJson,
                 TimeoutSeconds = options.Value.EffectiveOperationTimeoutMinutes * 60,
-                PurgeVolumes = false,
+                PurgeVolumes = operation.PurgeVolumes,
             },
         };
 
@@ -246,16 +169,29 @@ public sealed class AppDeploymentDispatcher(
         string error,
         CancellationToken cancellationToken)
     {
-        operation.Status = AppOperationStatuses.Failed;
-        operation.Error = error;
-        operation.CompletedAt = clock.UtcNow;
-
+        var now = clock.UtcNow;
         var deployment = await db.AppDeployments
             .FirstOrDefaultAsync(x => x.Id == operation.DeploymentId, cancellationToken);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        operation.Status = AppOperationStatuses.Failed;
+        operation.Error = error;
+        operation.CompletedAt = now;
         if (deployment is not null)
         {
+            if (operation.Action is not (AppOperationActions.Start or AppOperationActions.Stop
+                or AppOperationActions.Restart or AppOperationActions.Remove))
+            {
+                await state.RestoreAppliedStateAsync(deployment, now, cancellationToken);
+                if (deployment.AppliedRevisionId is null)
+                {
+                    await state.ReleaseDeploymentPortsAsync(deployment, cancellationToken);
+                }
+            }
+
             deployment.Status = AppDeploymentStatuses.Failed;
-            deployment.UpdatedAt = clock.UtcNow;
+            deployment.Health = AppDeploymentHealths.Unknown;
+            deployment.UpdatedAt = now;
         }
 
         db.AppDeploymentOperations.Update(operation);
@@ -270,31 +206,6 @@ public sealed class AppDeploymentDispatcher(
             JsonSerializer.Serialize(new { operation = operation.Id, error }),
             null,
             cancellationToken);
-    }
-}
-
-/// <summary>后台泵：审批过期、操作超时、排队补发。</summary>
-public sealed class AppDeploymentPumpService(
-    IServiceScopeFactory scopeFactory,
-    ILogger<AppDeploymentPumpService> logger) : BackgroundService
-{
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
-        while (await timer.WaitForNextTickAsync(stoppingToken))
-        {
-            try
-            {
-                await using var scope = scopeFactory.CreateAsyncScope();
-                var dispatcher = scope.ServiceProvider.GetRequiredService<AppDeploymentDispatcher>();
-                await dispatcher.ExpireApprovalsAsync(stoppingToken);
-                await dispatcher.TimeoutRunningAsync(stoppingToken);
-                await dispatcher.DispatchQueuedAsync(null, stoppingToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogWarning(ex, "应用部署后台泵执行失败。");
-            }
-        }
+        await transaction.CommitAsync(cancellationToken);
     }
 }

@@ -1,12 +1,17 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { certificateBindingsApi, deploymentsApi, errorMessage } from "@/panel/api";
+import {
+  certificateBindingsApi,
+  errorMessage,
+  listAllDeployments,
+} from "@/panel/api";
 import type { Certificate } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
 import { Checkbox, CheckboxGroup, FormField, Input, Select } from "@/shared/components/ui/FormControls";
 import { Modal } from "@/shared/components/ui/Modal";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
+import { parseClientDepth, splitListInput } from "@/shared/lib/listInput";
 
 const PROTOCOLS = ["TLSv1.1", "TLSv1.2", "TLSv1.3"];
 
@@ -31,34 +36,29 @@ export function CertificateBindingDialog({
   const [error, setError] = useState<string | null>(null);
 
   const deployments = useQuery({
-    queryKey: ["gateway-deployments", "certificate-binding"],
-    queryFn: () => deploymentsApi.list({ pageSize: 100 }),
+    queryKey: ["gateway-deployments", "certificate-binding", "all"],
+    queryFn: listAllDeployments,
   });
 
-  const selected = deployments.data?.items.find((item) => item.id === deploymentId);
-  const pushDisabled = certificate.source === "acme" && selected?.certificatePushEnabled === false;
+  const options = deployments.data ?? [];
+  const selected = options.find((item) => item.id === deploymentId);
+  const pushDisabled = certificate.source === "acme" && Boolean(selected) && selected?.certificatePushEnabled === false;
 
   const save = useMutation({
     mutationFn: async () => {
       if (!deploymentId) throw new Error(t("certificates.form.requiredTarget"));
-
-      const parsedSnis = snis
-        .split(/\s+/)
-        .map((value) => value.trim())
-        .filter(Boolean);
-
+      const parsedSnis = usage === "server" ? splitListInput(snis) : [];
       if (usage === "server" && parsedSnis.length === 0) {
         throw new Error(t("certificates.form.requiredSnis"));
       }
-
       return certificateBindingsApi.create(deploymentId, {
         certificateId: certificate.id,
         name: name.trim() || null,
         usage,
-        snis: usage === "server" ? parsedSnis : [],
+        snis: parsedSnis,
         sslProtocols: protocols,
         clientCa: clientCa.trim() || null,
-        clientDepth: Number.parseInt(clientDepth, 10) || 1,
+        clientDepth: parseClientDepth(clientDepth),
       });
     },
     onSuccess: () => {
@@ -93,22 +93,25 @@ export function CertificateBindingDialog({
       }
     >
       <div className="f-stack">
-        <FormField id="binding-deployment" label={t("gateway.deployment")}>
+        <FormField
+          id="binding-deployment"
+          label={t("gateway.deployment")}
+          error={deployments.isError ? errorMessage(deployments.error) : undefined}
+        >
           <Select
             id="binding-deployment"
             value={deploymentId}
             onChange={(event) => setDeploymentId(event.target.value)}
           >
             <option value="">{t("certificates.form.targetPlaceholder")}</option>
-            {(deployments.data?.items ?? []).map((deployment) => (
+            {options.map((deployment) => (
               <option key={deployment.id} value={deployment.id}>{deployment.name}</option>
             ))}
           </Select>
         </FormField>
 
-        {pushDisabled ? (
-          <p className="f-notice" role="status">{t("certificates.binding.pushDisabled")}</p>
-        ) : null}
+        {deployments.isLoading ? <p className="f-muted">{t("common.loading")}</p> : null}
+        {pushDisabled ? <p className="f-notice" role="status">{t("certificates.binding.pushDisabled")}</p> : null}
 
         <FormField id="binding-name" label={t("certificates.form.bindingName")}>
           <Input id="binding-name" value={name} onChange={(event) => setName(event.target.value)} />

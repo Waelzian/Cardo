@@ -16,7 +16,7 @@ public sealed record RealtimeTrafficArc(
     string? SamplePath,
     long Count);
 
-/// <summary>总量指标；状态码分桶用于大屏右侧状态分布。</summary>
+/// <summary>总量指标；状态码分桶用于大屏右侧状态分布，可选包含 eBPF 实时带宽。</summary>
 public sealed record RealtimeTrafficSummary(
     long TotalQps,
     long BlockedQps,
@@ -25,7 +25,10 @@ public sealed record RealtimeTrafficSummary(
     long Status2xx = 0,
     long Status3xx = 0,
     long Status4xx = 0,
-    long Status5xx = 0);
+    long Status5xx = 0,
+    long BytesInPerSec = 0,
+    long BytesOutPerSec = 0,
+    int ActiveFlowCount = 0);
 
 /// <summary>实时 Top 路由/路径排行。</summary>
 public sealed record RealtimeTopRoute(

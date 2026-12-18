@@ -80,6 +80,14 @@ internal static class HostAuthenticationComposition
                 .AddAuthenticationSchemes(CardoDefaults.AgentScheme, CardoDefaults.ServerAgentScheme)
                 .RequireAuthenticatedUser());
 
+            options.AddPolicy(CardoDefaults.CertificateIssuersReadPolicy, policy => policy
+                .AddAuthenticationSchemes(CardoDefaults.PanelSessionScheme, CardoDefaults.BearerScheme)
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context =>
+                    context.User.HasClaim(CardoDefaults.PermissionClaim, CardoPermissions.PlatformSettingsRead)
+                    || context.User.HasClaim(CardoDefaults.PermissionClaim, CardoPermissions.CertificatesRead)
+                    || context.User.HasClaim(CardoDefaults.PermissionClaim, CardoPermissions.PlatformAdmin)));
+
             foreach (var permission in CardoPermissions.All)
             {
                 options.AddPolicy(PermissionPolicies.For(permission), policy =>

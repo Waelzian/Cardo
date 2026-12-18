@@ -5,10 +5,13 @@ import { formatDateTime } from "@/shared/lib/format";
 import { useAppLabels } from "./appsFormat";
 import "./AppStoreWorkspace.css";
 
-export function DeploymentOperations({ detail, onApprove, onReject }: {
+export function DeploymentOperations({ detail, canApprove, canCancel, onApprove, onReject, onCancel }: {
   detail: AppDeploymentDetail;
+  canApprove: boolean;
+  canCancel: boolean;
   onApprove: (operationId: string) => void;
   onReject: (operationId: string) => void;
+  onCancel: (operationId: string) => void;
 }) {
   const { t, lang } = useI18n();
   const labels = useAppLabels();
@@ -59,14 +62,23 @@ export function DeploymentOperations({ detail, onApprove, onReject }: {
               </ol>
             </details>
           )}
-          {operation.status === "pending_approval" && (
+          {(operation.status === "pending_approval" || operation.status === "queued") && (
             <div className="f-workspace-actions">
-              <button type="button" className="f-button f-button--quiet" onClick={() => onReject(operation.id)}>
-                {t("apps.operation.reject")}
-              </button>
-              <button type="button" className="f-button f-button--primary" onClick={() => onApprove(operation.id)}>
-                {t("apps.operation.approve")}
-              </button>
+              {canApprove && operation.status === "pending_approval" && (
+                <button type="button" className="f-button f-button--quiet" onClick={() => onReject(operation.id)}>
+                  {t("apps.operation.reject")}
+                </button>
+              )}
+              {canCancel && (
+                <button type="button" className="f-button f-button--quiet" onClick={() => onCancel(operation.id)}>
+                  {t("apps.operation.cancel")}
+                </button>
+              )}
+              {canApprove && operation.status === "pending_approval" && (
+                <button type="button" className="f-button f-button--primary" onClick={() => onApprove(operation.id)}>
+                  {t("apps.operation.approve")}
+                </button>
+              )}
             </div>
           )}
         </li>

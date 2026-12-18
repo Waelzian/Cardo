@@ -96,12 +96,19 @@ public sealed class ApisixCertificateTarget(
             if (!binding.Deployment.CertificatePushEnabled)
             {
                 binding.Status = CertificateBindingStatuses.Blocked;
-                binding.LastError = "该网关未开启证书推送；ACME 材料不会自动下发。";
+                binding.LastError = "该网关未开启证书推送；ACME 证书绑定不会下发。";
                 await db.SaveChangesAsync(cancellationToken);
                 continue;
             }
 
             await db.SaveChangesAsync(cancellationToken);
+
+            if (binding.SyncReleaseId is not null
+                || binding.Status == CertificateBindingStatuses.Syncing)
+            {
+                // 旧系统发布仍在途：不并发推送；状态回写会发现材料版本变化并转入 Pending 重试。
+                continue;
+            }
 
             try
             {
@@ -129,6 +136,8 @@ public sealed class ApisixCertificateTarget(
         CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await GatewayLocking.LockConfigurationAsync(db, cancellationToken);
 
         await db.GatewayCertificateBindings
             .Where(x => x.CertificateId == certificateId
@@ -140,6 +149,8 @@ public sealed class ApisixCertificateTarget(
                     .SetProperty(x => x.LastError, (string?)null)
                     .SetProperty(x => x.UpdatedAt, now),
                 cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
     }
 
     private static string Truncate(string value)

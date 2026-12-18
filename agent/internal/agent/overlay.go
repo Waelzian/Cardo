@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -13,13 +14,16 @@ import (
 	"cardo-agent/internal/runtime"
 )
 
-// managedOverlay 是代理在实例本地维护的受管覆盖：第三方插件清单与四层监听。
+// managedOverlay 是代理在实例本地维护的受管覆盖：第三方插件清单、四层监听与 SSL 监听配置。
 // 应用商店重部署会重写基础 config.yaml；代理按 hash 变化重新应用这些条目。
 type managedOverlay struct {
 	ConfigHash    string         `json:"configHash,omitempty"`
 	HTTPPlugins   []string       `json:"httpPlugins,omitempty"`
 	StreamPlugins []string       `json:"streamPlugins,omitempty"`
 	Listeners     []api.Listener `json:"listeners,omitempty"`
+	SslEnabled    bool           `json:"sslEnabled,omitempty"`
+	SslListen     []int          `json:"sslListen,omitempty"`
+	SslCaptured   bool           `json:"sslCaptured,omitempty"`
 }
 
 func (r *Runner) overlayPath() string {
@@ -46,6 +50,7 @@ func (r *Runner) loadOverlay() (managedOverlay, error) {
 func (r *Runner) saveOverlay(overlay managedOverlay) error {
 	sort.Strings(overlay.HTTPPlugins)
 	sort.Strings(overlay.StreamPlugins)
+	sort.Ints(overlay.SslListen)
 
 	payload, err := json.MarshalIndent(overlay, "", "  ")
 	if err != nil {
@@ -149,17 +154,15 @@ func (r *Runner) syncOverlayPlugins() {
 	}
 }
 
-// reconcileOverlay 在基础配置变化后重新应用代理维护的插件清单与四层监听。
+// reconcileOverlay 在基础配置变化后重新应用代理维护的插件清单、四层监听与 SSL 监听配置。
 // 只读实例不会声明 config.write，直接跳过。
-func (r *Runner) reconcileOverlay() error {
+func (r *Runner) reconcileOverlay(ctx context.Context) error {
+	r.applyMu.Lock()
+	defer r.applyMu.Unlock()
+
 	overlay, err := r.loadOverlay()
 	if err != nil {
 		return fmt.Errorf("读取受管覆盖失败: %w", err)
-	}
-
-	if overlay.ConfigHash == "" || len(overlay.Listeners) == 0 &&
-		len(overlay.HTTPPlugins) == 0 && len(overlay.StreamPlugins) == 0 {
-		return nil
 	}
 
 	manifest, err := r.runtime.Manifest()
@@ -167,23 +170,77 @@ func (r *Runner) reconcileOverlay() error {
 		return err
 	}
 
-	if manifest.ConfigHash == "" || manifest.ConfigHash == overlay.ConfigHash {
+	if manifest.ConfigHash == "" || manifest.FindAvailable(runtime.OperationConfigWrite) == nil {
 		return nil
 	}
 
-	if manifest.FindAvailable(runtime.OperationConfigWrite) == nil {
+	if overlay.ConfigHash == "" {
+		configData, err := r.runtime.ReadConfig()
+		if err != nil {
+			return err
+		}
+		doc, err := apisixtpl.Parse(configData)
+		if err != nil {
+			return err
+		}
+		enabled, listen := doc.SslSettings()
+		overlay.ConfigHash = manifest.ConfigHash
+		overlay.SslCaptured = true
+		if len(listen) > 0 {
+			overlay.SslEnabled = enabled
+			overlay.SslListen = listen
+		}
+		if err := r.saveOverlay(overlay); err != nil {
+			return err
+		}
+		if len(overlay.HTTPPlugins) == 0 &&
+			len(overlay.StreamPlugins) == 0 &&
+			len(overlay.Listeners) == 0 {
+			return nil
+		}
+	}
+
+	if manifest.ConfigHash == overlay.ConfigHash {
+		if !overlay.SslCaptured {
+			configData, err := r.runtime.ReadConfig()
+			if err != nil {
+				return err
+			}
+			doc, err := apisixtpl.Parse(configData)
+			if err != nil {
+				return err
+			}
+			enabled, listen := doc.SslSettings()
+			overlay.SslCaptured = true
+			if len(listen) > 0 {
+				overlay.SslEnabled = enabled
+				overlay.SslListen = listen
+			}
+			if err := r.saveOverlay(overlay); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
 
-	r.applyMu.Lock()
-	defer r.applyMu.Unlock()
+	hasManagedEntries := len(overlay.HTTPPlugins) > 0 ||
+		len(overlay.StreamPlugins) > 0 ||
+		len(overlay.Listeners) > 0 ||
+		len(overlay.SslListen) > 0
+
+	if !hasManagedEntries {
+		return nil
+	}
 
 	configData, err := r.runtime.ReadConfig()
 	if err != nil {
 		return err
 	}
-
 	doc, err := apisixtpl.Parse(configData)
+	if err != nil {
+		return err
+	}
+	originalDoc, err := apisixtpl.Parse(configData)
 	if err != nil {
 		return err
 	}
@@ -201,11 +258,18 @@ func (r *Runner) reconcileOverlay() error {
 	if len(overlay.Listeners) > 0 {
 		doc.SetStreamListeners(overlay.Listeners)
 	}
+	if len(overlay.SslListen) > 0 {
+		doc.SetSsl(overlay.SslEnabled, overlay.SslListen)
+	}
 
-	if err := r.runtime.WriteConfig(doc); err != nil {
+	if err := r.runtime.WriteConfig(ctx, doc); err != nil {
 		return err
 	}
-	if _, err := r.runtime.Restart(); err != nil {
+	if _, err := r.runtime.Restart(ctx); err != nil {
+		// 基础配置被模板重写后恢复失败时，尽力写回原始配置并重启，避免留下半配置。
+		if restoreErr := r.runtime.WriteConfig(context.Background(), originalDoc); restoreErr == nil {
+			_, _ = r.runtime.Restart(context.Background())
+		}
 		return err
 	}
 
@@ -216,7 +280,7 @@ func (r *Runner) reconcileOverlay() error {
 		return err
 	}
 
-	log.Printf("基础配置已更新，受管插件与四层监听已重新应用。")
+	log.Printf("基础配置已更新，受管插件、四层监听与 TLS 配置已重新应用。")
 	return nil
 }
 

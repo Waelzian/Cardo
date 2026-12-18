@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { appsApi, errorMessage, serversApi } from "@/panel/api";
+import { appsApi, errorMessage } from "@/panel/api";
 import type { FreeformDeploymentResult } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
 import { FormField, Select } from "@/shared/components/ui/FormControls";
@@ -28,10 +28,10 @@ export function FreeformDeployDialog({ defaultNodeId, onClose }: {
   const [result, setResult] = useState<FreeformDeploymentResult | null>(null);
   const [error, setError] = useState<unknown>(null);
 
-  const servers = useQuery({
-    queryKey: ["servers-list", "freeform"],
-    queryFn: () => serversApi.listAll(),
-    staleTime: 30_000,
+  const nodes = useQuery({
+    queryKey: ["app-placement", "freeform", state.runtime],
+    queryFn: () => appsApi.placement({ runtime: state.runtime }),
+    staleTime: 15_000,
   });
 
   const mutation = useMutation({
@@ -49,7 +49,9 @@ export function FreeformDeployDialog({ defaultNodeId, onClose }: {
   const patch = (values: Partial<FreeformState>) => setState((current) => ({ ...current, ...values }));
   const disabled = !state.name.trim()
     || !state.nodeId
-    || (state.runtime === "container" ? !state.image.trim() : !state.command.trim());
+    || (state.runtime === "container"
+      ? !state.image.trim()
+      : !state.command.trim() && !state.artifactUrl.trim());
 
   if (result) {
     return (
@@ -99,9 +101,9 @@ export function FreeformDeployDialog({ defaultNodeId, onClose }: {
           <FormField id="ff-node" label={t("freeform.node")} required>
             <Select value={state.nodeId} onChange={(event) => patch({ nodeId: event.target.value })}>
               <option value="">{t("common.select")}</option>
-              {(servers.data ?? []).map((server) => (
-                <option key={server.id} value={server.id}>
-                  {server.name}{server.agent?.dockerAvailable ? " · docker" : ""}
+              {(nodes.data?.items ?? []).map((node) => (
+                <option key={node.id} value={node.id} disabled={!node.eligible}>
+                  {node.name}{node.eligible ? "" : ` · ${node.reasons.join(", ")}`}
                 </option>
               ))}
             </Select>

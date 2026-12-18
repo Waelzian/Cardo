@@ -24,6 +24,7 @@ public sealed class AppDeploymentConfiguration : IEntityTypeConfiguration<AppDep
         entity.HasKey(x => x.Id).HasName("pk_app_deployments");
         entity.Property(x => x.Name).HasMaxLength(200).IsRequired();
         entity.Property(x => x.PlacementMode).HasMaxLength(20).IsRequired();
+        entity.Property(x => x.RuntimeKey).HasMaxLength(12).IsRequired();
         entity.Property(x => x.PlacementTags).HasColumnType("jsonb").IsRequired();
         entity.Property(x => x.Status).HasMaxLength(30).IsRequired();
         entity.Property(x => x.Health).HasMaxLength(20).IsRequired();
@@ -112,6 +113,7 @@ public sealed class AppDeploymentOperationConfiguration
         entity.Property(x => x.RequestedByName).HasMaxLength(200);
         entity.Property(x => x.ApprovedByName).HasMaxLength(200);
         entity.Property(x => x.Error).HasMaxLength(2000);
+        entity.Property(x => x.PurgeVolumes).HasDefaultValue(false);
 
         // 同一部署同时只允许一个未结束操作；多实例下也由数据库兜底。
         entity.HasIndex(x => x.DeploymentId)

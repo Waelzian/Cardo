@@ -33,6 +33,9 @@ func (s *controlSession) handleApplyAppPlan(payload *agentv1.ApplyAppPlan) {
 		return
 	}
 
+	unlock := s.runner.lockAppDeployment(payload.DeploymentId)
+	defer unlock()
+
 	result := appdeploy.Result{}
 	var err error
 

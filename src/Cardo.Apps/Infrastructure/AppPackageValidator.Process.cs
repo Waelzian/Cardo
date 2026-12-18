@@ -75,7 +75,8 @@ public sealed partial class AppPackageValidator
                 Add(errors, $"{prefix}.user", "运行用户不合法。");
             }
 
-            if (!RestartPolicies.Contains(process.RestartPolicy, StringComparer.Ordinal))
+            if (!new[] { "always", "on-failure", "never" }
+                    .Contains(process.RestartPolicy.Trim().ToLowerInvariant(), StringComparer.Ordinal))
             {
                 Add(errors, $"{prefix}.restartPolicy", "重启策略只能是 always / on-failure / never。");
             }
@@ -98,11 +99,16 @@ public sealed partial class AppPackageValidator
         string prefix,
         Dictionary<string, string[]> errors)
     {
+        var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var env in envs)
         {
             if (!EnvNameRegex().IsMatch(env.Name))
             {
                 Add(errors, $"{prefix}.env", $"环境变量名不合法：{env.Name}。");
+            }
+            else if (!names.Add(env.Name))
+            {
+                Add(errors, $"{prefix}.env[{env.Name}]", "环境变量名重复。");
             }
 
             if (string.IsNullOrEmpty(env.Value) == string.IsNullOrEmpty(env.FromParameter))

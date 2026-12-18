@@ -48,3 +48,22 @@ groups:
           severity: warning
         annotations:
           summary: "网关 {{ $labels.gateway_id }} 近窗口鉴权拒绝次数激增 ({{ $value }})"
+
+  - name: cardo-network-traffic
+    interval: 30s
+    rules:
+      - alert: NetworkHighIngressBandwidth
+        expr: 'sum(rate(beyla_network_flow_bytes_total{direction="inbound"}[2m])) > 104857600'
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "节点入站网络带宽持续超过 100 MiB/s (当前 {{ $value | humanize1024 }}B/s)"
+
+      - alert: NetworkL7HighErrorRate
+        expr: 'sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[2m])) / clamp_min(sum(rate(http_server_request_duration_seconds_count[2m])), 1) > 0.05'
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "eBPF 观测到 L7 服务端 5xx 错误率超过 5% (当前 {{ $value | humanizePercentage }})"

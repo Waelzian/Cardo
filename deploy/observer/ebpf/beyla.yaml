@@ -1,0 +1,38 @@
+# Cardo eBPF 网络流量旁路采集配置（Grafana Beyla / OBI）。
+# 仅在 Linux 宿主机（内核 >= 5.8）运行，零侵入采集 L4（含长连接实时字节）与 L7 RED 指标。
+# 通过 attributes.select 显式排除随机源端口 src.port，防止高基数撑爆 VictoriaMetrics 时序上限。
+
+network:
+  enable: true
+  source: socket_filter
+  cidrs:
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+
+discovery:
+  instrument:
+    - open_ports: "1-65535"
+
+attributes:
+  kubernetes:
+    enable: false
+  select:
+    beyla_network_flow_bytes:
+      include:
+        - src.address
+        - dst.address
+        - dst.port
+        - transport
+        - direction
+        - iface
+
+otel_metrics_export:
+  endpoint: http://127.0.0.1:4318
+  features:
+    - application
+    - network
+  interval: 10s
+
+otel_traces_export:
+  endpoint: http://127.0.0.1:4318

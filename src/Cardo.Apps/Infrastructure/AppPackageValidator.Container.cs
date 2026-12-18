@@ -11,6 +11,9 @@ public sealed partial class AppPackageValidator
     [GeneratedRegex("^cardo-app-[0-9a-f]{12}$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex DeploymentNetworkRegex();
 
+    [GeneratedRegex("^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,199}$", RegexOptions.CultureInvariant)]
+    private static partial Regex VolumeNameRegex();
+
     [GeneratedRegex(
         @"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$",
         RegexOptions.CultureInvariant)]
@@ -42,11 +45,16 @@ public sealed partial class AppPackageValidator
 
             ValidateImage(container.Image, $"{prefix}.image", errors);
 
+            var envNames = new HashSet<string>(StringComparer.Ordinal);
             foreach (var env in container.Env)
             {
                 if (!EnvNameRegex().IsMatch(env.Name))
                 {
                     Add(errors, $"{prefix}.env", $"环境变量名不合法：{env.Name}。");
+                }
+                else if (!envNames.Add(env.Name))
+                {
+                    Add(errors, $"{prefix}.env[{env.Name}]", "环境变量名重复。");
                 }
 
                 if (string.IsNullOrEmpty(env.Value) == string.IsNullOrEmpty(env.FromParameter))
@@ -90,9 +98,13 @@ public sealed partial class AppPackageValidator
             var volumePaths = new HashSet<string>(StringComparer.Ordinal);
             foreach (var volume in container.Volumes)
             {
-                if (string.IsNullOrWhiteSpace(volume.Name) || !volumeNames.Add(volume.Name))
+                if (!VolumeNameRegex().IsMatch(volume.Name))
                 {
-                    Add(errors, $"{prefix}.volumes", "卷名不能为空且不能重复。");
+                    Add(errors, $"{prefix}.volumes", $"卷名必须是小写/大写字母、数字或 ._- 组成，最长 200：{volume.Name}。");
+                }
+                else if (!volumeNames.Add(volume.Name))
+                {
+                    Add(errors, $"{prefix}.volumes", "卷名不能重复。");
                 }
 
                 if (!IsAbsoluteContainerPath(volume.ContainerPath))
@@ -155,9 +167,9 @@ public sealed partial class AppPackageValidator
             }
 
             if (container.RestartPolicy is not null
-                && !RestartPolicies.Contains(container.RestartPolicy, StringComparer.Ordinal))
+                && !RestartPolicies.Contains(container.RestartPolicy.Trim().ToLowerInvariant(), StringComparer.Ordinal))
             {
-                Add(errors, $"{prefix}.restartPolicy", "重启策略只能是 always / on-failure / never / unless-stopped。");
+                Add(errors, $"{prefix}.restartPolicy", "重启策略只能是 always / on-failure / never / unless-stopped / no。");
             }
 
             if (container.NetworkMode is { } networkMode

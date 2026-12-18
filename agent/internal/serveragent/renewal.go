@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
@@ -125,6 +126,10 @@ func (r *Runner) renewCertificateOnce(ctx context.Context) (bool, error) {
 		return false, err
 	}
 
+	if _, err := tls.X509KeyPair([]byte(response.CertificatePem), keyPem); err != nil {
+		return false, fmt.Errorf("续期证书与私钥不匹配: %w", err)
+	}
+
 	files := []fileUpdate{
 		{path: r.cfg.KeyPath, data: keyPem},
 		{path: r.cfg.CertPath, data: []byte(response.CertificatePem)},
@@ -145,56 +150,68 @@ type fileUpdate struct {
 	data []byte
 }
 
-// writeFilesAtomic 先完整写入所有临时文件，再依次原子替换，缩小证书/私钥不匹配窗口。
+// writeFilesAtomic 先完整写入所有临时文件，再替换目标；失败时恢复已替换文件。
 func writeFilesAtomic(files []fileUpdate) error {
 	type prepared struct {
 		temp string
 		path string
+		old  []byte
+		had  bool
 	}
 
 	ready := make([]prepared, 0, len(files))
 	cleanup := func() {
 		for _, item := range ready {
-			_ = os.Remove(item.temp)
+			if item.temp != "" {
+				_ = os.Remove(item.temp)
+			}
 		}
 	}
+	defer cleanup()
 
 	for _, file := range files {
 		dir := filepath.Dir(file.path)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
-			cleanup()
 			return err
+		}
+		item := prepared{path: file.path}
+		if old, err := os.ReadFile(file.path); err == nil {
+			item.old = old
+			item.had = true
 		}
 		temp, err := os.CreateTemp(dir, ".renew-*")
 		if err != nil {
-			cleanup()
 			return err
 		}
-		name := temp.Name()
-		ready = append(ready, prepared{temp: name, path: file.path})
+		item.temp = temp.Name()
+		ready = append(ready, item)
 		if err := temp.Chmod(0o600); err != nil {
 			_ = temp.Close()
-			cleanup()
 			return err
 		}
 		if _, err := temp.Write(file.data); err != nil {
 			_ = temp.Close()
-			cleanup()
 			return err
 		}
 		if err := temp.Close(); err != nil {
-			cleanup()
 			return err
 		}
 	}
 
-	for index, item := range ready {
-		if err := os.Rename(item.temp, item.path); err != nil {
-			for _, rest := range ready[index:] {
-				_ = os.Remove(rest.temp)
+	for index := range ready {
+		if err := os.Rename(ready[index].temp, ready[index].path); err != nil {
+			for rollback := index - 1; rollback >= 0; rollback-- {
+				if ready[rollback].had {
+					if restoreErr := writeFileAtomic(ready[rollback].path, ready[rollback].old); restoreErr != nil {
+						log.Printf("回滚续期文件 %s 失败: %v", ready[rollback].path, restoreErr)
+					}
+				} else {
+					_ = os.Remove(ready[rollback].path)
+				}
 			}
 			return err
 		}
+		ready[index].temp = ""
 	}
 
 	return nil

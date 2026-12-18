@@ -20,6 +20,8 @@ export type {
   SecurityAuditQueryParams,
 } from "./observability";
 export { realtimeMapApi, realtimeMapStreamUrl } from "./realtime";
+export { networkTrafficApi } from "./traffic";
+export type { NetworkTrafficFlowsParams, NetworkTrafficQueryParams } from "./traffic";
 export {
   deploymentsApi,
   registryApi,
@@ -64,6 +66,8 @@ export {
   certificatesApi,
   certificateIssuersApi,
   certificateBindingsApi,
+  listAllCertificates,
+  listAllDeployments,
 } from "./certificates";
 export type { CertificateQuery, CertificateBindingQuery } from "./certificates";
 export type {

@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { appsApi, errorMessage, fieldError } from "@/panel/api";
+import { ApiError, appsApi, errorMessage, fieldError } from "@/panel/api";
 import { Button } from "@/shared/components/ui/Button";
 import { FormField, Input, Textarea } from "@/shared/components/ui/FormControls";
 import { Modal } from "@/shared/components/ui/Modal";
@@ -16,6 +16,10 @@ export function PublishPackageDialog({ onClose, onSaved }: {
   const [manifest, setManifest] = useState("");
   const [releaseNotes, setReleaseNotes] = useState("");
   const [error, setError] = useState<unknown>(null);
+  const fieldErrors = error instanceof ApiError && error.fieldErrors
+    ? Object.entries(error.fieldErrors).flatMap(([field, messages]) =>
+        messages.map((message) => `${field}: ${message}`))
+    : [];
 
   const mutation = useMutation({
     mutationFn: () => appsApi.packages.publish(manifest, releaseNotes || null),
@@ -72,6 +76,13 @@ export function PublishPackageDialog({ onClose, onSaved }: {
             onChange={(event) => setReleaseNotes(event.target.value)}
           />
         </FormField>
+        {fieldErrors.length > 0 && (
+          <div className="apps-notice apps-notice--error" role="alert">
+            <ul>
+              {fieldErrors.map((item) => <li key={item}>{item}</li>)}
+            </ul>
+          </div>
+        )}
       </div>
     </Modal>
   );

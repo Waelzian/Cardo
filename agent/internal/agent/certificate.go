@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
@@ -110,10 +111,16 @@ func (r *Runner) maybeRenew(ctx context.Context) (bool, error) {
 		return false, err
 	}
 
-	if err := writeFileAtomic(r.cfg.KeyPath, keyPem); err != nil {
-		return false, err
+	if _, err := tls.X509KeyPair([]byte(certificatePem), keyPem); err != nil {
+		return false, fmt.Errorf("续期证书与私钥不匹配: %w", err)
 	}
-	if err := writeFileAtomic(r.cfg.CertPath, []byte(certificatePem)); err != nil {
+
+	if err := replacePairAtomically(
+		r.cfg.KeyPath,
+		keyPem,
+		r.cfg.CertPath,
+		[]byte(certificatePem),
+	); err != nil {
 		return false, err
 	}
 	if err := r.client.ReloadCertificate([]byte(certificatePem), keyPem); err != nil {
@@ -147,6 +154,80 @@ func (r *Runner) renewCertificate(ctx context.Context, csrPem string) (string, e
 		return "", classifySessionError(err)
 	}
 	return response.CertificatePem, nil
+}
+
+// replacePairAtomically 先写入临时文件，再替换目标文件；任一步 Rename 失败时恢复已替换文件。
+func replacePairAtomically(keyPath string, keyData []byte, certPath string, certData []byte) error {
+	type update struct {
+		path string
+		data []byte
+		temp string
+		old  []byte
+		had  bool
+	}
+	updates := []update{
+		{path: keyPath, data: keyData},
+		{path: certPath, data: certData},
+	}
+
+	cleanup := func() {
+		for _, item := range updates {
+			if item.temp != "" {
+				_ = os.Remove(item.temp)
+			}
+		}
+	}
+	defer cleanup()
+
+	for index := range updates {
+		dir := filepath.Dir(updates[index].path)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
+		if old, err := os.ReadFile(updates[index].path); err == nil {
+			updates[index].old = old
+			updates[index].had = true
+		}
+		temp, err := os.CreateTemp(dir, ".renew-*")
+		if err != nil {
+			return err
+		}
+		name := temp.Name()
+		updates[index].temp = name
+		if err := temp.Chmod(0o600); err != nil {
+			_ = temp.Close()
+			return err
+		}
+		if _, err := temp.Write(updates[index].data); err != nil {
+			_ = temp.Close()
+			return err
+		}
+		if err := temp.Close(); err != nil {
+			return err
+		}
+	}
+
+	for index := range updates {
+		if err := os.Rename(updates[index].temp, updates[index].path); err != nil {
+			for rollback := index - 1; rollback >= 0; rollback-- {
+				restoreErr := restoreFile(updates[rollback].path, updates[rollback].old, updates[rollback].had)
+				if restoreErr != nil {
+					log.Printf("回滚证书文件 %s 失败: %v", updates[rollback].path, restoreErr)
+				}
+			}
+			return err
+		}
+		updates[index].temp = ""
+	}
+
+	return nil
+}
+
+func restoreFile(path string, old []byte, had bool) error {
+	if !had {
+		return os.Remove(path)
+	}
+	return writeFileAtomic(path, old)
 }
 
 func writeFileAtomic(path string, data []byte) error {

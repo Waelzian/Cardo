@@ -127,6 +127,11 @@ func (c *Client) Inspect(ctx context.Context, id string) (Container, error) {
 			state.Volumes = append(state.Volumes, mountPoint.Name)
 		}
 	}
+	if item.NetworkSettings != nil {
+		for networkName := range item.NetworkSettings.Networks {
+			state.Networks = append(state.Networks, networkName)
+		}
+	}
 	return state, nil
 }
 

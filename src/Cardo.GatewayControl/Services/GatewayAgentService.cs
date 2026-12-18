@@ -108,10 +108,37 @@ public sealed partial class GatewayAgentService(
         var hash = GatewayAgentCertificateService.HashToken(token);
         var now = clock.UtcNow;
         var row = await db.GatewayAgentEnrollmentTokens
+                      .AsNoTracking()
                       .FirstOrDefaultAsync(x => x.TokenHash == hash, cancellationToken)
                   ?? throw BusinessErrorException.Invalid("agent_token_invalid", "入网 token 无效。");
 
         if (row.UsedAt is not null || row.ExpiresAt <= now)
+        {
+            throw BusinessErrorException.Invalid("agent_token_invalid", "入网 token 已使用或已过期。");
+        }
+
+        if (row.InstanceId is { } boundInstanceId
+            && request.InstanceId is { } requestedInstanceId
+            && requestedInstanceId != boundInstanceId)
+        {
+            throw BusinessErrorException.Invalid(
+                "agent_instance_invalid",
+                "入网请求中的实例与 token 绑定实例不一致。");
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await GatewayLocking.LockConfigurationAndDeploymentAsync(db, row.DeploymentId, cancellationToken);
+
+        var consumedAt = clock.UtcNow;
+        var consumed = await db.GatewayAgentEnrollmentTokens
+            .Where(x => x.Id == row.Id
+                        && x.UsedAt == null
+                        && x.ExpiresAt > consumedAt)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(x => x.UsedAt, (DateTimeOffset?)consumedAt),
+                cancellationToken);
+
+        if (consumed == 0)
         {
             throw BusinessErrorException.Invalid("agent_token_invalid", "入网 token 已使用或已过期。");
         }
@@ -125,7 +152,9 @@ public sealed partial class GatewayAgentService(
         GatewayCapabilityPolicy.Ensure(deployment, GatewayOperation.AgentEnroll);
 
         if (await db.GatewayAgents.AnyAsync(
-                x => x.DeploymentId == deployment.Id && x.Name == name,
+                x => x.DeploymentId == deployment.Id
+                     && x.Status != GatewayAgentStatuses.Revoked
+                     && x.Name == name,
                 cancellationToken))
         {
             throw BusinessErrorException.Conflict("agent_name_conflict", $"代理名称 {name} 已存在。");
@@ -136,8 +165,8 @@ public sealed partial class GatewayAgentService(
         var instance = await ResolveInstanceAsync(
             deployment,
             name,
-            request.InstanceId ?? row.InstanceId,
-            now,
+            row.InstanceId ?? request.InstanceId,
+            consumedAt,
             cancellationToken);
 
         var agent = new GatewayAgent
@@ -150,9 +179,9 @@ public sealed partial class GatewayAgentService(
             AgentVersion = Trim(request.AgentVersion, 50),
             Os = Trim(request.Os, 50),
             Arch = Trim(request.Arch, 50),
-            EnrolledAt = now,
-            CreatedAt = now,
-            UpdatedAt = now,
+            EnrolledAt = consumedAt,
+            CreatedAt = consumedAt,
+            UpdatedAt = consumedAt,
         };
 
         var signed = await certificates.SignAsync(agent.Id, request.CsrPem, cancellationToken);
@@ -161,11 +190,19 @@ public sealed partial class GatewayAgentService(
 
         instance.AgentMode = GatewayAgentModes.External;
         instance.RuntimeProvider = FirstAvailableKind(manifest) ?? instance.RuntimeProvider;
-        instance.UpdatedAt = now;
+        instance.UpdatedAt = consumedAt;
 
         db.GatewayAgents.Add(agent);
-        row.UsedAt = now;
-        await db.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, out _))
+        {
+            throw BusinessErrorException.Conflict("agent_name_conflict", $"代理名称 {name} 已存在或实例已绑定其他代理。");
+        }
 
         await audit.WriteAsync(
             "gateway.plugin_agent.enrolled",
@@ -187,7 +224,7 @@ public sealed partial class GatewayAgentService(
             agent.Id,
             deployment.Id,
             signed.CertificatePem,
-            certificates.GetEnrollmentInfo().ServerCertificatePem,
+            await certificates.GetCaPemAsync(cancellationToken),
             options.Value.HeartbeatSeconds,
             instance.Id,
             instance.StreamPortRangeStart,

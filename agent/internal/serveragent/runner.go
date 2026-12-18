@@ -45,14 +45,18 @@ type Runner struct {
 	docker         *dockerapi.Client
 	artifactMu     sync.Mutex
 	artifactClient *agentclient.Client
+
+	appDeployMu    sync.Mutex
+	appDeployLocks map[string]*sync.Mutex
 }
 
 func New(cfg *config.Config, dataDir string) *Runner {
 	return &Runner{
-		cfg:        cfg,
-		dataDir:    dataDir,
-		instanceID: newAgentInstanceID(),
-		renewed:    make(chan struct{}),
+		cfg:            cfg,
+		dataDir:        dataDir,
+		instanceID:     newAgentInstanceID(),
+		renewed:        make(chan struct{}),
+		appDeployLocks: make(map[string]*sync.Mutex),
 	}
 }
 

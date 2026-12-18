@@ -84,8 +84,17 @@ public sealed partial class AcmeOrderRunner
 
                 if (!listed.Any(x => x.Value == txtValue))
                 {
-                    await TryDeleteAsync(provider, credentials, zone, existing.RecordId, cancellationToken);
-                    records.Remove(existing);
+                    var deleted = await TryDeleteAsync(
+                        provider,
+                        credentials,
+                        zone,
+                        existing.RecordId,
+                        cancellationToken);
+
+                    if (deleted)
+                    {
+                        records.Remove(existing);
+                    }
 
                     var created = await provider.CreateTxtAsync(
                         credentials,

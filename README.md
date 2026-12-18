@@ -38,7 +38,7 @@ Cardo 是基础设施纳管平台：以节点池与应用商店纳管服务器�
 | `observer/` | 轻量观测网关（`cmd/observe-gateway`）与全栈模拟数据发生器（`cmd/sample-gen`，Go） |
 | `web/` | 面板与门户前端（React + TypeScript + Vite） |
 | `proto/` | Agent gRPC 协议定义 |
-| `deploy/` | 本地与部署编排：compose（含 `observer.yaml`）、APISIX、Victoria* 配置（`deploy/observer/`）、HAProxy 与镜像构建文件 |
+| `deploy/` | 本地与部署编排：compose（含 `observer.yaml`、`ebpf-flow.yaml`）、APISIX、Victoria* 与 Beyla eBPF 配置（`deploy/observer/`）、HAProxy 与镜像构建文件 |
 | `samples/` | 示例上游、插件与应用包（`samples/windows/` 为可选 PowerShell 样例） |
 | `tools/` | 跨平台工具项目：CLI、数据库迁移、插件打包、种子数据、行数治理（`Cardo.ArchCheck`） |
 | `AGENTS.md` | 项目开发契约（强制） |
@@ -147,6 +147,7 @@ cardo-agent enroll --panel https://<面板地址>:5443 --token <token> \
 | `19180` | Admin API（`allow_admin` 只允许回环与私网；公网节点需配合主机防火墙） |
 | `19091` | APISIX 指标端点（`/apisix/prometheus/metrics`） |
 | `19100` | 四层监听端口（容器内 9100） |
+| `19443` | HTTPS 数据面（容器内 9443） |
 
 - 实例列表出现 `default` 实例及 admin/metrics/http 端点；`agent.mode=external` 时显示 `agent_not_enrolled`。
 - 点击实例的「生成入网命令」，在节点上执行后即可安装插件、应用四层监听与采集指标；未入网前插件与四层入口禁用。
@@ -252,28 +253,33 @@ Agent 的构建、入网与运行说明见 `agent/README.md`。网关代理与�
 | `victoriatraces` | `victoriametrics/victoria-traces:v0.5.0` | `192m` / `128MiB` | `127.0.0.1:10428`, `:4317` |
 | `vmalert` | `victoriametrics/vmalert:v1.132.0` | `64m` / — | 内部 `:8880` |
 | `observe-gateway` | `deploy/images/observe-gateway.Dockerfile` | `64m` / — | `127.0.0.1:4318` |
+| `ebpf-flow`（可选） | `grafana/beyla:2.1.0`（仅 Linux 内核 ≥ 5.8） | `160m` / — | `network_mode: host` → `:4318` |
 
 #### 2. 启动、停止与模拟数据回填
 默认本地主编排通过 `-f deploy/compose/observer.yaml` 启用（共享 `cardo` 网络，APISIX `cardo-auth-logger` 直接向 `http://observe-gateway:4318` 投递）：
 
 ```bash
 # 校验编排配置（只读）
-docker compose -f deploy/compose/observer.yaml config -q
+docker compose -f deploy/compose/observer.yaml -f deploy/compose/ebpf-flow.yaml config -q
 
 # 启动 5 容器轻量观测底座
 docker compose --env-file deploy/secrets/cardo.env -f deploy/compose/observer.yaml up -d --build
 
+# 可选（Linux 节点）：启用 eBPF 全流量旁路采集（L4/L7/长连接实时带宽，排除随机源端口防高基数）
+docker compose --env-file deploy/secrets/cardo.env -f deploy/compose/ebpf-flow.yaml up -d
+
 # 停止底座（保留数据卷）
 docker compose -f deploy/compose/observer.yaml down
 
-# 可选：发送 60 分钟历史回填并持续推送实时模拟数据（用于无外部流量时验证大屏/审计/日志流/链路）
+# 可选：发送 60 分钟历史回填并持续推送实时模拟数据（含 eBPF L4/L7 流量时序，用于跨平台验收）
 cd observer && go run ./cmd/sample-gen -target http://127.0.0.1:4318 -vm http://127.0.0.1:18428 -window 60m -step 30s -live
 ```
 
 #### 3. 面板功能与控制面适配器映射
 - **网关日志与网关审计**：`ObserverGatewayLogStore` 经 `observe-gateway /query/logs/*` 访问 VictoriaLogs，游标按 `(occurredAt, id)` 稳定分页，缺失时间戳或非法 JSON 行跳过并向调用方返回 warning；`RealtimeTrafficStore.Observer` 并行执行 3 条 `stats_query` 为实时大屏提供 1 秒聚合帧。APISIX `cardo-auth-logger` 直接向 `/ingest/gateway/{logs,stream}` 投递。
+- **全量网络流量（eBPF + PromQL）**：`deploy/observer/ebpf/beyla.yaml` 通过 OTLP/HTTP 将 `beyla_network_flow_bytes_total`（10s 周期刷出，覆盖 L4/L7 与进行中长连接）和 L7 RED 指标写入 VictoriaMetrics；`NetworkTrafficQueryService` 与 `NetworkTrafficEndpoints`（`/api/observability/traffic/{status,overview,series,flows}`）提供按连接流、端口、协议、来源 IP 与 L7 服务的实时带宽与趋势聚合，并在 `RealtimeTrafficHub` 大屏摘要中补充入/出站实时带宽。Windows / macOS 或未启动 eBPF 容器时自动降级展示引导提示。
 - **服务器遥测**：默认 `Server:Telemetry:Store=observer` 与 `ReadStore=observer`，`ServerMetricObserverStore` 批量写入 `observe-gateway`，`ObserverServerMetricReader` 按 PromQL 查询并还原真实网卡、磁盘与磁盘 IO；`postgres` 仅作为平台内置表存储选项。批次在持久化成功后才向 Agent 确认序号，失败返回 `retry`；超窗样本丢弃并计入 `cardo_server_telemetry_dropped_total{reason="clock_skew"}`；控制面保留 10 分钟 1 秒内存实时缓冲。
-- **实时日志与链路追踪（`/audit/live`）**：`ObserverStreamEndpoints` 提供 `/api/observability/logs/{query,tail}`（SSE 零缓冲转发）与 `/api/observability/traces*`，支持来源/关键词过滤、500 条环形缓冲（后台页签自动暂停）及分布式 Span 耗时瀑布图；上游错误在面板显式展示。
+- **实时日志、链路与网络流量（`/audit/live`）**：`ObserverStreamEndpoints` 提供 `/api/observability/logs/{query,tail}`（SSE 零缓冲转发）与 `/api/observability/traces*`，与「网络流量」页签共同服务于实时运维排查；支持来源/关键词过滤、500 条环形缓冲（后台页签自动暂停）及分布式 Span 耗时瀑布图；上游错误在面板显式展示。
 - **平台告警与网关健康**：网关指标与告警只汇总成功抓取，窗口内无成功抓取或抓取失败会产生 `gateway_scrape_failed`；无数据或不可用键不会自动解除已有告警，通知失败会在后续评估与恢复事件中重试。网关健康同时探测数据面端口与 Admin 插件可读性，失败或超时标记为 `unknown` 并记录健康变更时间。
 
 #### 4. `observe-gateway (:4318)` 端点参考

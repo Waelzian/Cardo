@@ -21,9 +21,10 @@ namespace Cardo.Apps.Services;
 public sealed partial class AppDeploymentOperationsService(
     CardoDbContext db,
     AppDeploymentPlanner planner,
+    AppDeploymentStateService state,
+    AppPackageVersionVerifier verifier,
     AppDeploymentDispatcher dispatcher,
     INodeDirectory nodes,
-    IApprovalPeerDirectory approvalPeers,
     AuditEventWriter audit,
     IClock clock,
     IOptions<AppStoreOptions> options,
@@ -42,7 +43,8 @@ public sealed partial class AppDeploymentOperationsService(
             .FirstAsync(x => x.Id == deployment.PackageId, cancellationToken);
 
         var action = (request.Action ?? string.Empty).Trim().ToLowerInvariant();
-        if (!AppOperationActions.IsValid(action) || action == AppOperationActions.Install)
+        if (!AppOperationActions.IsValid(action)
+            || action is AppOperationActions.Install or AppOperationActions.Check)
         {
             throw BusinessErrorException.Invalid("invalid_action", "不支持的生命周期动作。");
         }
@@ -54,6 +56,7 @@ public sealed partial class AppDeploymentOperationsService(
                 "该部署已有进行中的操作，请等待结束。");
         }
 
+        _ = await LoadNodeAsync(deployment, cancellationToken);
         var targetRevision = deployment.TargetRevisionId is null
             ? null
             : await db.AppDeploymentRevisions
@@ -62,7 +65,7 @@ public sealed partial class AppDeploymentOperationsService(
 
         AppDeploymentRevision? newRevision = null;
         IReadOnlyList<AppDeploymentPort> newPorts = [];
-        var nextNumber = targetRevision?.Number + 1 ?? 1;
+        var nextNumber = await state.NextRevisionNumberAsync(deployment.Id, cancellationToken);
 
         switch (action)
         {
@@ -104,6 +107,18 @@ public sealed partial class AppDeploymentOperationsService(
                     throw BusinessErrorException.Conflict("deployment_not_stopped", "只有已停止的部署可以启动。");
                 }
 
+                if (targetRevision is not null)
+                {
+                    var verified = await verifier.LoadAsync(targetRevision.PackageVersionId, cancellationToken);
+                    var node = await LoadNodeAsync(deployment, cancellationToken);
+                    EnsureManifestOnNode(verified.Manifest, node);
+                    await planner.EnsureDependenciesAsync(
+                        verified.Manifest,
+                        deployment.NodeId,
+                        deployment.PackageId,
+                        cancellationToken);
+                }
+
                 break;
 
             case AppOperationActions.Stop:
@@ -130,8 +145,21 @@ public sealed partial class AppDeploymentOperationsService(
                 break;
         }
 
+        if (newRevision is not null)
+        {
+            await planner.EnsurePortsAvailableAsync(
+                deployment.NodeId,
+                newPorts,
+                deployment.Id,
+                cancellationToken);
+        }
+
         var now = clock.UtcNow;
-        var isSystem = package.System;
+        var isSystem = await ResolveSystemFlagAsync(
+            package,
+            targetRevision,
+            action == AppOperationActions.Upgrade ? request.PackageVersionId : null,
+            cancellationToken);
         var status = isSystem ? AppOperationStatuses.PendingApproval : AppOperationStatuses.Queued;
 
         var operation = new AppDeploymentOperation
@@ -144,6 +172,7 @@ public sealed partial class AppDeploymentOperationsService(
             RequestedByUserId = actor.Id,
             RequestedByName = actor.Name,
             ExpiresAt = isSystem ? now.AddHours(options.Value.ApprovalExpiryHours) : null,
+            PurgeVolumes = action == AppOperationActions.Remove && request.PurgeVolumes,
             CreatedAt = now,
         };
 

@@ -183,6 +183,21 @@ func (e *Executor) writeFiles(plan *Plan) (map[string][]dockerapi.Mount, error) 
 	return result, nil
 }
 
+// pruneFileRevisions 仅保留当前修订的配置目录；旧修订在回滚时会按计划重新写入。
+func (e *Executor) pruneFileRevisions(deploymentID, currentRevisionID string) {
+	root := filepath.Join(e.dataRoot, deploymentID, "files")
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() || entry.Name() == currentRevisionID {
+			continue
+		}
+		_ = os.RemoveAll(filepath.Join(root, entry.Name()))
+	}
+}
+
 // validateBinds 校验宿主挂载全部命中文件根白名单；白名单为空时拒绝所有 Bind Mount。
 func (e *Executor) validateBinds(plan *Plan) error {
 	for _, container := range plan.Containers {
@@ -225,9 +240,11 @@ func isUnderAnyRoot(source string, roots []string) bool {
 }
 
 func (e *Executor) cleanup(ctx context.Context, ids []string) {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
 	for _, id := range ids {
-		_ = e.docker.StopContainer(ctx, id, 1)
-		_ = e.docker.RemoveContainer(ctx, id)
+		_ = e.docker.StopContainer(cleanupCtx, id, 1)
+		_ = e.docker.RemoveContainer(cleanupCtx, id)
 	}
 }
 

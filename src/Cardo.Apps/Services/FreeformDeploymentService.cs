@@ -17,9 +17,10 @@ namespace Cardo.Apps.Services;
 public sealed class FreeformDeploymentService(
     CardoDbContext db,
     AppPackageService packages,
-    AppDeploymentService deployments)
+    AppDeploymentService deployments,
+    AppPackageVersionVerifier verifier)
 {
-    private static readonly Regex SlugRegex = new("^[a-z0-9][a-z0-9-]{1,99}$", RegexOptions.CultureInvariant);
+    private static readonly Regex SlugRegex = new("^[a-z0-9][a-z0-9-]{1,80}$", RegexOptions.CultureInvariant);
 
     public async Task<FreeformDeploymentResponse> CreateAsync(
         FreeformDeploymentRequest request,
@@ -42,20 +43,29 @@ public sealed class FreeformDeploymentService(
         var config = request.Config is { Count: > 0 } ? request.Config : null;
         var secrets = request.Secrets is { Count: > 0 } ? request.Secrets : null;
 
-        var deployment = await deployments.CreateAsync(
-            new CreateAppDeploymentRequest(
-                request.Name.Trim(),
-                version.Id,
-                string.IsNullOrWhiteSpace(request.PlacementMode) ? "node" : request.PlacementMode,
-                request.NodeId,
-                null,
-                config,
-                secrets,
-                (request.Ports ?? [])
-                    .Select(x => new AppPortRequest("app", x.PortName, x.HostPort))
-                    .ToList()),
-            actor,
-            cancellationToken);
+        AppDeploymentDetail deployment;
+        try
+        {
+            deployment = await deployments.CreateAsync(
+                new CreateAppDeploymentRequest(
+                    request.Name.Trim(),
+                    version.Id,
+                    string.IsNullOrWhiteSpace(request.PlacementMode) ? "node" : request.PlacementMode,
+                    request.NodeId,
+                    null,
+                    config,
+                    secrets,
+                    (request.Ports ?? [])
+                        .Select(x => new AppPortRequest("app", x.PortName, x.HostPort))
+                        .ToList()),
+                actor,
+                cancellationToken);
+        }
+        catch
+        {
+            await DeleteOrphanFreeformPackageAsync(detail.Summary.Id, version.Id, cancellationToken);
+            throw;
+        }
 
         return new FreeformDeploymentResponse(
             deployment.Summary.Id,
@@ -79,27 +89,30 @@ public sealed class FreeformDeploymentService(
                                  cancellationToken)
                          ?? throw BusinessErrorException.NotFound("应用部署");
 
-        var package = await db.AppPackages
+        var revisionId = deployment.TargetRevisionId ?? deployment.AppliedRevisionId
+                         ?? throw BusinessErrorException.Conflict(
+                             "deployment_not_applied",
+                             "部署没有可另存的应用修订。");
+        var revision = await db.AppDeploymentRevisions
+                           .AsNoTracking()
+                           .FirstOrDefaultAsync(
+                               x => x.Id == revisionId && x.DeploymentId == deployment.Id,
+                               cancellationToken)
+                       ?? throw BusinessErrorException.NotFound("部署修订");
+        var version = await db.AppPackageVersions
                           .AsNoTracking()
-                          .FirstOrDefaultAsync(x => x.Id == deployment.PackageId, cancellationToken)
-                      ?? throw BusinessErrorException.NotFound("应用包");
+                          .FirstOrDefaultAsync(x => x.Id == revision.PackageVersionId, cancellationToken)
+                      ?? throw BusinessErrorException.NotFound("应用包版本");
+        var verified = await verifier.LoadAsync(version.Id, cancellationToken);
+        if (verified.Version.PackageId != deployment.PackageId)
+        {
+            throw BusinessErrorException.Conflict("package_mismatch", "部署引用的应用包版本不一致。");
+        }
 
-        var version = package.CurrentVersionId is { } versionId
-            ? await db.AppPackageVersions
-                .AsNoTracking()
-                .FirstOrDefaultAsync(x => x.Id == versionId, cancellationToken)
-            : null;
-        version ??= await db.AppPackageVersions
-            .AsNoTracking()
-            .Where(x => x.PackageId == package.Id)
-            .OrderByDescending(x => x.PublishedAt)
-            .FirstOrDefaultAsync(cancellationToken)
-            ?? throw BusinessErrorException.NotFound("应用包版本");
-
-        var manifest = AppPackageManifestParser.Parse(version.ManifestJson);
+        var manifest = verified.Manifest;
 
         var slug = string.IsNullOrWhiteSpace(request.Slug)
-            ? $"{manifest.Metadata.Slug}-{DateTime.UtcNow:MMddHHmm}"
+            ? BuildDefaultSlug(manifest.Metadata.Slug)
             : request.Slug.Trim().ToLowerInvariant();
 
         if (!SlugRegex.IsMatch(slug))
@@ -107,7 +120,7 @@ public sealed class FreeformDeploymentService(
             throw BusinessErrorException.InvalidField(
                 "slug_invalid",
                 "slug",
-                "标识只能是小写字母、数字与连字符，长度 2-100。");
+                "标识只能是小写字母、数字与连字符，长度 2-81。");
         }
 
         manifest.Metadata.Slug = slug;
@@ -129,6 +142,49 @@ public sealed class FreeformDeploymentService(
             cancellationToken);
 
         return detail;
+    }
+
+    private async Task DeleteOrphanFreeformPackageAsync(
+        Guid packageId,
+        Guid versionId,
+        CancellationToken cancellationToken)
+    {
+        var package = await db.AppPackages
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.Id == packageId && x.Source == AppPackageSources.Freeform,
+                cancellationToken);
+        if (package is null || await db.AppDeployments.AnyAsync(x => x.PackageId == packageId, cancellationToken))
+        {
+            return;
+        }
+
+        await db.AppPackageVersions
+            .Where(x => x.Id == versionId && x.PackageId == packageId)
+            .ExecuteDeleteAsync(cancellationToken);
+        await db.AppPackages
+            .Where(x => x.Id == packageId && x.Source == AppPackageSources.Freeform)
+            .ExecuteDeleteAsync(cancellationToken);
+    }
+
+    private static string BuildDefaultSlug(string baseSlug)
+    {
+        var stamp = DateTime.UtcNow.ToString("MMddHHmmss");
+        var random = Guid.NewGuid().ToString("N")[..10];
+        var suffix = $"-{stamp}-{random}";
+        var trimmed = baseSlug.Trim('-');
+        var maxBase = Math.Max(2, 81 - suffix.Length);
+        if (trimmed.Length > maxBase)
+        {
+            trimmed = trimmed[..maxBase].TrimEnd('-');
+        }
+
+        if (trimmed.Length < 2)
+        {
+            trimmed = "app";
+        }
+
+        return trimmed + suffix;
     }
 
     private static string BumpVersion(string version)

@@ -135,7 +135,7 @@ export function AppPackageDetailPage() {
             <p>{summary.description ?? summary.slug}</p>
           </div>
         </div>
-        {canWrite && (
+        {canWrite && summary.source !== "builtin" && (
           <div className="f-workspace-actions">
             <Button variant="quiet" onClick={() => setConfirming(true)}>
               {t("apps.detail.delete")}

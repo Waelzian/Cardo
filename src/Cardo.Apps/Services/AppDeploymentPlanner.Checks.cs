@@ -91,12 +91,14 @@ public sealed partial class AppDeploymentPlanner
             .Where(x => x.NodeId == deployment.NodeId
                         && x.Id != deployment.Id
                         && x.DeletedAt == null
-                        && x.Status == AppDeploymentStatuses.Running)
+                        && (x.Status == AppDeploymentStatuses.Running
+                            || x.Status == AppDeploymentStatuses.Deploying
+                            || x.Status == AppDeploymentStatuses.PendingApproval))
             .ToListAsync(cancellationToken);
 
         foreach (var peer in peers)
         {
-            var peerVersion = await CurrentVersionAsync(peer.PackageId, cancellationToken);
+            var peerVersion = await AppliedOrTargetVersionAsync(peer, cancellationToken);
             if (peerVersion is null)
             {
                 continue;
@@ -112,20 +114,25 @@ public sealed partial class AppDeploymentPlanner
         }
     }
 
-    private async Task<AppPackageVersion?> CurrentVersionAsync(
-        Guid packageId,
+    private async Task<AppPackageVersion?> AppliedOrTargetVersionAsync(
+        AppDeployment deployment,
         CancellationToken cancellationToken)
     {
-        var package = await db.AppPackages
-            .AsNoTracking()
-            .Where(x => x.Id == packageId && x.DeletedAt == null)
-            .Select(x => new { x.CurrentVersionId })
-            .FirstOrDefaultAsync(cancellationToken);
+        var revisionId = deployment.AppliedRevisionId ?? deployment.TargetRevisionId;
+        if (revisionId is null)
+        {
+            return null;
+        }
 
-        return package?.CurrentVersionId is null
+        var packageVersionId = await db.AppDeploymentRevisions
+            .AsNoTracking()
+            .Where(x => x.Id == revisionId && x.DeploymentId == deployment.Id)
+            .Select(x => (Guid?)x.PackageVersionId)
+            .FirstOrDefaultAsync(cancellationToken);
+        return packageVersionId is null
             ? null
             : await db.AppPackageVersions
                 .AsNoTracking()
-                .FirstOrDefaultAsync(x => x.Id == package.CurrentVersionId, cancellationToken);
+                .FirstOrDefaultAsync(x => x.Id == packageVersionId, cancellationToken);
     }
 }

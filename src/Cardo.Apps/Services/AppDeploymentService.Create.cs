@@ -34,21 +34,28 @@ public sealed partial class AppDeploymentService
             request.PackageVersionId, cancellationToken);
 
         var tags = (request.Tags ?? []).Select(x => x.Trim()).Where(x => x.Length > 0).Distinct().ToList();
+        var placementTags = tags
+            .Concat(manifest.Spec.Constraints.Tags)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
         var node = await placement.ResolveAsync(
             request.PlacementMode,
             request.NodeId,
-            tags,
+            placementTags,
             manifest.Spec.Runtime,
+            manifest.Spec.Constraints.Arch,
             cancellationToken);
         EnsureConstraints(manifest, node);
 
+        var deploymentId = Guid.CreateVersion7();
         var deployment = new AppDeployment
         {
-            Id = Guid.CreateVersion7(),
+            Id = deploymentId,
             Name = name,
             PackageId = package.Id,
             NodeId = node.Id,
             PlacementMode = request.PlacementMode,
+            RuntimeKey = deploymentId.ToString("N")[^12..],
             PlacementTags = JsonSerializer.Serialize(tags),
             Status = AppDeploymentStatuses.PendingApproval,
             Health = AppDeploymentHealths.Unknown,
@@ -78,7 +85,7 @@ public sealed partial class AppDeploymentService
         await planner.EnsurePortsAvailableAsync(node.Id, prepared.Ports, null, cancellationToken);
 
         deployment.TargetRevisionId = prepared.Revision.Id;
-        var isSystem = package.System;
+        var isSystem = manifest.Metadata.System;
         deployment.Status = isSystem
             ? AppDeploymentStatuses.PendingApproval
             : AppDeploymentStatuses.Deploying;
@@ -136,18 +143,12 @@ public sealed partial class AppDeploymentService
     private async Task<(AppPackageVersion Version, AppPackage Package, AppPackageManifest Manifest)>
         LoadVersionAsync(Guid versionId, CancellationToken cancellationToken)
     {
-        var version = await db.AppPackageVersions
-                          .AsNoTracking()
-                          .FirstOrDefaultAsync(x => x.Id == versionId, cancellationToken)
-                      ?? throw BusinessErrorException.NotFound("应用包版本");
+        var verified = await verifier.LoadAsync(versionId, cancellationToken);
+        if (verified.Package.DeletedAt is not null)
+        {
+            throw BusinessErrorException.NotFound("应用包");
+        }
 
-        var package = await db.AppPackages
-                          .AsNoTracking()
-                          .FirstOrDefaultAsync(
-                              x => x.Id == version.PackageId && x.DeletedAt == null,
-                              cancellationToken)
-                      ?? throw BusinessErrorException.NotFound("应用包");
-
-        return (version, package, AppPackageManifestParser.Parse(version.ManifestJson));
+        return (verified.Version, verified.Package, verified.Manifest);
     }
 }

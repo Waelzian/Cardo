@@ -188,7 +188,7 @@ func writeEnvFile(path string, env map[string]string) error {
 	return nil
 }
 
-func (e *Executor) removeProcesses(ctx context.Context, deploymentID string) (Result, error) {
+func (e *Executor) removeProcesses(ctx context.Context, deploymentID string, purgeVolumes bool) (Result, error) {
 	rec := &recorder{}
 	meta, err := loadMeta(e.dataRoot, deploymentID)
 	if err != nil {
@@ -215,9 +215,27 @@ func (e *Executor) removeProcesses(ctx context.Context, deploymentID string) (Re
 	rec.finish(step, "succeeded", "")
 
 	step = rec.start("files")
-	if err := os.RemoveAll(filepath.Join(e.dataRoot, deploymentID)); err != nil {
-		rec.finish(step, "failed", err.Error())
-		return Result{Steps: rec.steps}, err
+	root := filepath.Join(e.dataRoot, deploymentID)
+	if purgeVolumes {
+		if err := os.RemoveAll(root); err != nil {
+			rec.finish(step, "failed", err.Error())
+			return Result{Steps: rec.steps}, err
+		}
+	} else {
+		entries, readErr := os.ReadDir(root)
+		if readErr != nil && !os.IsNotExist(readErr) {
+			rec.finish(step, "failed", readErr.Error())
+			return Result{Steps: rec.steps}, readErr
+		}
+		for _, entry := range entries {
+			if entry.Name() == "data" {
+				continue
+			}
+			if err := os.RemoveAll(filepath.Join(root, entry.Name())); err != nil {
+				rec.finish(step, "failed", err.Error())
+				return Result{Steps: rec.steps}, err
+			}
+		}
 	}
 	rec.finish(step, "succeeded", "")
 

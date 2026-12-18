@@ -21,6 +21,7 @@ public static class AppPackageEndpoints
         packages.MapGet(string.Empty, ListAsync).RequireAuthorization(Read);
         packages.MapGet("/summary", SummaryAsync).RequireAuthorization(Read);
         packages.MapGet("/{id:guid}", GetAsync).RequireAuthorization(Read);
+        packages.MapGet("/{id:guid}/versions/{versionId:guid}", GetVersionAsync).RequireAuthorization(Read);
         packages.MapGet("/signing-key", GetSigningKeyAsync).RequireAuthorization(Read);
         packages.MapPost(string.Empty, PublishAsync)
             .RequireAuthorization(Write)
@@ -58,6 +59,13 @@ public static class AppPackageEndpoints
         AppPackageService service,
         CancellationToken cancellationToken)
         => Results.Ok(await service.SummaryAsync(cancellationToken));
+
+    private static async Task<IResult> GetVersionAsync(
+        Guid id,
+        Guid versionId,
+        AppPackageService service,
+        CancellationToken cancellationToken)
+        => Results.Ok(await service.GetVersionAsync(id, versionId, cancellationToken));
 
     private static async Task<IResult> GetSigningKeyAsync(
         AppPackageService service,

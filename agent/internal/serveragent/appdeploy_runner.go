@@ -4,12 +4,27 @@ import (
 	"context"
 	"fmt"
 	"runtime"
+	"sync"
 	"time"
 
 	agentclient "cardo-agent/internal/client"
 	"cardo-agent/internal/dockerapi"
 	"cardo-agent/internal/serveragent/appdeploy"
 )
+
+// lockAppDeployment 串行化同一部署的变更操作，避免重复下发在 Agent 侧并发删建实例。
+func (r *Runner) lockAppDeployment(deploymentID string) func() {
+	r.appDeployMu.Lock()
+	lock, ok := r.appDeployLocks[deploymentID]
+	if !ok {
+		lock = &sync.Mutex{}
+		r.appDeployLocks[deploymentID] = lock
+	}
+	r.appDeployMu.Unlock()
+
+	lock.Lock()
+	return lock.Unlock
+}
 
 // ensureDocker 惰性建立 Docker Engine 连接；daemon 重启后下一次调用会重建。
 func (r *Runner) ensureDocker(ctx context.Context) (*dockerapi.Client, error) {
