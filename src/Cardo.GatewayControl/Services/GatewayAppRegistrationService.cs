@@ -18,6 +18,7 @@ public sealed class GatewayAppRegistrationService(
     CardoDbContext db,
     IAppGatewayDeploymentSource source,
     GatewayAppRegistryWriter writer,
+    GatewaySidecarEnrollmentService sidecar,
     GatewayAgentSessionHub sessions,
     AuditEventWriter audit,
     IClock clock,
@@ -180,6 +181,8 @@ public sealed class GatewayAppRegistrationService(
                 null,
                 cancellationToken,
                 actorType: "system");
+
+            await sidecar.TryRemoveForDeploymentAsync(deployment, removeVolume: true, cancellationToken);
         }
     }
 
@@ -235,5 +238,7 @@ public sealed class GatewayAppRegistrationService(
             null,
             cancellationToken,
             actorType: "system");
+
+        await sidecar.TryRemoveForDeploymentAsync(deployment, removeVolume: false, cancellationToken);
     }
 }

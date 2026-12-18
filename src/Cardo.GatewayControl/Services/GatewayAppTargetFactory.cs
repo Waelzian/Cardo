@@ -82,15 +82,6 @@ internal static class GatewayAppTargetFactory
             ? GatewayAgentModes.None
             : runtime.Gateway.AgentMode;
 
-        if (agentMode == GatewayAgentModes.Sidecar)
-        {
-            // sidecar 自动入网尚未实现；先按 external 暴露一键命令，避免形成无解状态。
-            logger.LogWarning(
-                "应用部署 {DeploymentId} 声明 agent.mode=sidecar，本期按 external 处理。",
-                runtime.AppDeploymentId);
-            agentMode = GatewayAgentModes.External;
-        }
-
         return new GatewayAppTarget(
             adminUrl,
             metricsUrl,

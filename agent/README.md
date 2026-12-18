@@ -132,6 +132,8 @@ cardo-agent enroll `
 cardo-agent run --data-dir C:\ProgramData\Cardo\Agent
 ```
 
+容器或自动化场景可启用 `--auto-enroll`（或设置 `CARDO_AUTO_ENROLL=1`）：当数据目录下尚未生成 `agent.json` 时，代理自动读取 `CARDO_PANEL_URL`、`CARDO_ENROLL_TOKEN`、`CARDO_AGENT_NAME`、`CARDO_ROLE`、`CARDO_RUNTIME`、`CARDO_CONTAINER`、`CARDO_STREAM_PORT_RANGE`、`CARDO_SERVER_CERT_SHA256` 与 `CARDO_GATEWAY_INSTANCE_ID` 完成一次性入网并立即进入运行；镜像可由仓库根目录构建：`docker build -f deploy/images/agent.Dockerfile .`。
+
 网关代理与服务器代理通过 gRPC `AgentControl` 连接面板（网关使用 `roles=["gateway"]`；服务器协商 `protocolVersion=4`，在 `Session` 上发送 `SessionHeartbeat` 并结构化上报能力清单）；`/agent/v1` 仅保留一次性入网与插件包下载，遥测采集策略由 `SessionAck` 与 `TelemetryPolicy` 下发（默认 15 秒，查看租约 1 秒）。
 
 网关代理只执行固定命令（`plugin.install/uninstall/rollback/verify/reload`、`stream.applyProfile/verify`、`status`），不提供任意 shell。配置修改前会备份 `config.yaml` 与受管插件文件，失败时恢复。

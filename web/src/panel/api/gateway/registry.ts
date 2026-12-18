@@ -57,6 +57,11 @@ export const instancesApi = {
       `/api/gateway/instances/${instanceId}/enrollment-command`,
       { method: "POST" },
     ),
+  retrySidecar: (instanceId: string) =>
+    request<{ triggered: boolean; message: string }>(
+      `/api/gateway/instances/${instanceId}/sidecar/retry`,
+      { method: "POST" },
+    ),
 };
 
 export const gatewayResourcesApi = {

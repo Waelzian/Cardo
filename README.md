@@ -171,10 +171,10 @@ cardo-agent enroll --panel https://<面板地址>:5443 --token <token> \
 | `19100` | 四层监听端口（容器内 9100） |
 | `19443` | HTTPS 数据面（容器内 9443） |
 
-- 实例列表出现 `default` 实例及 admin/metrics/http 端点；`agent.mode=external` 时显示 `agent_not_enrolled`。
-- 点击实例的「生成入网命令」，在节点上执行后即可安装插件、应用四层监听与采集指标；未入网前插件与四层入口禁用。
+- 实例列表出现 `default` 实例及 admin/metrics/http 端点；`agent.mode=sidecar` 时由宿主节点上的 Server Agent 自动拉起 `cardo-app-<id>-agent`（使用 `Gateway__PluginAgents__SidecarImage`，默认 `cardo-agent:latest`）并通过 `CARDO_AUTO_ENROLL=1` 自动完成入网。
+- 若宿主机尚未构建 `cardo-agent:latest`、节点离线或为只读模式，可在实例列表点击「重试自动入网」或「生成入网命令」兜底；`agent.mode=none` 时仅保留 Admin API 能力。
 - 应用清单声明 `apisix-plugins` 卷与可写 `config.yaml`。应用重部署会重写基础配置，网关 Agent 检测到配置哈希变化后自动重新应用第三方插件与四层监听。
-- `agent.mode=sidecar` 的自动入网尚未启用，当前按 `external` 处理（生成一次性入网命令）；`agent.mode=none` 时仅保留 Admin API 能力。
+- `agent.mode=sidecar` 已启用自动入网；应用停止时自动暂停/清理 sidecar 容器，卸载应用时同步清理容器与数据卷。
 - APISIX 应用包必须声明 metrics/stream 端口与可写配置才能使用网关增强能力；未声明的应用包需升级后重新部署。
 
 启动服务（`ASPNETCORE_ENVIRONMENT=Development` 时密钥环与非开发证书要求放宽）：
@@ -200,6 +200,7 @@ ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/Cardo.IdpHost # http
 | `Platform__AgentListenAddress` / `Platform__AgentListenPort` | 代理 gRPC 监听，默认 `127.0.0.1:5443`；远程 Agent 需绑定 `0.0.0.0` |
 | `Platform__AgentCertificatePath` / `Platform__AgentCertificatePassword` | 代理监听 TLS 证书；非 Development 必填，Development 缺省自动生成 |
 | `Server__Agents__PublicUrl` / `Gateway__PluginAgents__PublicUrl` | 入网命令与面板使用的代理对外地址；需与代理监听一致，默认 `https://127.0.0.1:5443` |
+| `Gateway__PluginAgents__SidecarImage` | `agent.mode=sidecar` 自动拉起的网关 Agent 镜像（可由 `docker build -f deploy/images/agent.Dockerfile .` 构建），默认 `cardo-agent:latest` |
 | `Panel__PublicBaseUrl` | 面板对外纯 origin；OIDC 回调、WebAuthn origin、邀请与 Agent 下载地址都由它派生 |
 | `Idp__Issuer` | IdP 对外纯 origin；OIDC issuer 的唯一来源，非 Development 必须 https |
 | `Idp__InternalUrl` | 控制面调用 IdP 内部 API 的地址；为空时回退 `Idp__Issuer` |

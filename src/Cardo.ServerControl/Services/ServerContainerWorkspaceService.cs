@@ -148,7 +148,7 @@ public sealed partial class ServerContainerWorkspaceService(CardoDbContext db, S
         => ExecuteOperationAsync(serverId, "image.prune", string.Empty, null, cancellationToken);
 
 
-    private async Task<ServerContainerOperationResult> ExecuteOperationAsync(
+    internal async Task<ServerContainerOperationResult> ExecuteOperationAsync(
         Guid serverId,
         string operation,
         string target,

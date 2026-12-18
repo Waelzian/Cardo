@@ -96,6 +96,7 @@ public static class GatewayControlModule
         services.AddScoped<GatewayRegistryService>();
         services.AddScoped<GatewayAppRegistrationService>();
         services.AddScoped<GatewayAppRegistryWriter>();
+        services.AddScoped<GatewaySidecarEnrollmentService>();
         services.AddScoped<Cardo.Shared.IAppDeploymentLifecycleObserver, AppDeploymentGatewayObserver>();
         services.AddHostedService<Background.GatewayAppSyncWorker>();
         services.AddScoped<IdentityModeService>();

@@ -122,6 +122,8 @@ public sealed partial class GatewayAppRegistryWriter
             null,
             cancellationToken,
             actorType: "system");
+
+        await sidecar.TryEnsureForDeploymentAsync(deployment, cancellationToken);
     }
 
     /// <summary>按指纹判断 key 是否变化；仅变化时轮换密文并保留上一版指纹。</summary>

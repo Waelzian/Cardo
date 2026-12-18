@@ -29,6 +29,9 @@ public static class InstanceEndpoints
         instances.MapPost("/{id:guid}/enrollment-command", CreateEnrollmentCommandAsync)
             .RequireAuthorization(Write)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
+        instances.MapPost("/{id:guid}/sidecar/retry", RetrySidecarAsync)
+            .RequireAuthorization(Write)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         instances.MapDelete("/{id:guid}", DeleteAsync)
             .RequireAuthorization(Write)
             .RequireSensitiveOperation(SensitiveOperationLevels.Reauth);
@@ -84,7 +87,7 @@ public static class InstanceEndpoints
         return Results.NoContent();
     }
 
-    /// <summary>生成绑定该实例的一次性入网 token 与命令；仅 external 模式可用。</summary>
+    /// <summary>生成绑定该实例的一次性入网 token 与命令；external 或未就绪的 sidecar 实例可用作兜底。</summary>
     private static async Task<IResult> CreateEnrollmentCommandAsync(
         Guid id,
         HttpContext context,
@@ -94,11 +97,11 @@ public static class InstanceEndpoints
     {
         var instance = await instances.GetAsync(id, cancellationToken);
 
-        if (!string.Equals(instance.AgentMode, GatewayAgentModes.External, StringComparison.Ordinal))
+        if (instance.AgentMode is not (GatewayAgentModes.External or GatewayAgentModes.Sidecar))
         {
             throw BusinessErrorException.Conflict(
                 "agent_mode_not_external",
-                "该实例的 Agent 模式不是 external，不能生成入网命令。");
+                "该实例的 Agent 模式不支持代理入网。");
         }
 
         if (instance.AgentId is not null)
@@ -121,4 +124,14 @@ public static class InstanceEndpoints
             token.PanelUrl,
             token.ServerCertificateSha256));
     }
+
+    private static async Task<IResult> RetrySidecarAsync(
+        Guid id,
+        HttpContext context,
+        GatewaySidecarEnrollmentService sidecar,
+        CancellationToken cancellationToken)
+        => Results.Ok(await sidecar.RetryInstanceAsync(
+            id,
+            ActorContext.From(context),
+            cancellationToken));
 }

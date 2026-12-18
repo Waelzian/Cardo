@@ -87,4 +87,8 @@ public sealed class GatewayAgentOptions
     public int CommandTimeoutSeconds { get; set; } = 300;
 
     public string PublicUrl { get; set; } = "https://127.0.0.1:5443";
+
+    public string SidecarImage { get; set; } = "cardo-agent:latest";
 }
+
+public sealed record SidecarRetryResponse(bool Triggered, string Message);

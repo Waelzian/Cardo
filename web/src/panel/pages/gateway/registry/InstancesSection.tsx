@@ -52,6 +52,15 @@ export function InstancesSection({
     onError: (err) => notify("error", errorMessage(err)),
   });
 
+  const retrySidecar = useMutation({
+    mutationFn: (id: string) => instancesApi.retrySidecar(id),
+    onSuccess: (res) => {
+      notify(res.triggered ? "success" : "info", res.message);
+      invalidate();
+    },
+    onError: (err) => notify("error", errorMessage(err)),
+  });
+
   const items = instances.data?.items ?? [];
 
   return (
@@ -109,13 +118,38 @@ export function InstancesSection({
                   {t(`gateway.instances.validation.${instance.runtimeValidationError}` as MessageKey)}
                 </p>
               ) : null}
-              {deploymentKind === "managed" && instance.agentMode === "external" && !instance.agentId ? (
+              {deploymentKind === "managed" &&
+              (instance.agentMode === "external" || instance.agentMode === "sidecar") &&
+              !instance.agentId ? (
                 <div className="instance-row__agent">
-                  <span className="f-field__hint">{t("gateway.instances.agentNotEnrolled")}</span>
+                  <span className="f-field__hint">
+                    {t(
+                      instance.agentMode === "sidecar"
+                        ? "gateway.instances.agentSidecarPending"
+                        : "gateway.instances.agentNotEnrolled",
+                    )}
+                  </span>
                   {canWrite ? (
-                    <Button size="small" variant="secondary" onClick={() => setEnrollTarget(instance)}>
-                      {t("gateway.instances.enrollmentCommand")}
-                    </Button>
+                    <div className="instance-row__actions">
+                      {instance.agentMode === "sidecar" ? (
+                        <Button
+                          size="small"
+                          variant="primary"
+                          busy={retrySidecar.isPending && retrySidecar.variables === instance.id}
+                          disabled={retrySidecar.isPending}
+                          onClick={() => retrySidecar.mutate(instance.id)}
+                        >
+                          {t(
+                            retrySidecar.isPending && retrySidecar.variables === instance.id
+                              ? "gateway.instances.retryingSidecar"
+                              : "gateway.instances.retrySidecar",
+                          )}
+                        </Button>
+                      ) : null}
+                      <Button size="small" variant="secondary" onClick={() => setEnrollTarget(instance)}>
+                        {t("gateway.instances.enrollmentCommand")}
+                      </Button>
+                    </div>
                   ) : null}
                 </div>
               ) : null}

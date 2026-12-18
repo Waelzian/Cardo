@@ -39,6 +39,10 @@ type stackRemovePayload struct {
 	PurgeVolumes bool `json:"purgeVolumes"`
 }
 
+type sidecarRemovePayload struct {
+	RemoveVolume bool `json:"removeVolume"`
+}
+
 // handleContainerOps 执行容器工作台操作；结果统一 JSON 回传，Windows 一律 not_supported。
 func (s *controlSession) handleContainerOps(request *agentv1.ContainerOpsRequest) {
 	result := &agentv1.ContainerOpsResult{RequestId: request.RequestId}
@@ -256,6 +260,21 @@ func (s *controlSession) runContainerOperation(
 		payload := decodePayload[stackRemovePayload](request.PayloadJson)
 		purge := payload != nil && payload.PurgeVolumes
 		return client.RemoveStack(ctx, target, purge)
+
+	case "gateway.sidecar.ensure":
+		payload := decodePayload[dockerapi.GatewaySidecarOptions](request.PayloadJson)
+		if payload == nil {
+			return nil, fmt.Errorf("invalid_request: 缺少 sidecar 创建参数")
+		}
+		if payload.ContainerName == "" {
+			payload.ContainerName = target
+		}
+		return client.EnsureGatewaySidecar(ctx, *payload)
+
+	case "gateway.sidecar.remove":
+		payload := decodePayload[sidecarRemovePayload](request.PayloadJson)
+		removeVol := payload != nil && payload.RemoveVolume
+		return operationResult("sidecar 已清理", target), client.RemoveGatewaySidecar(ctx, target, removeVol)
 
 	default:
 		return nil, fmt.Errorf("invalid_request: 不支持的操作 %s", request.Operation)

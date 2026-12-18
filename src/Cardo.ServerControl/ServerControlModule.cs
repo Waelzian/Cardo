@@ -80,6 +80,7 @@ public static class ServerControlModule
         services.AddScoped<ServerLogStreamService>();
         services.AddScoped<ServerCronService>();
         services.AddScoped<ServerContainerWorkspaceService>();
+        services.AddScoped<Cardo.Shared.IGatewaySidecarLauncher, ServerGatewaySidecarLauncher>();
         services.AddScoped<ServerContainerAuditFilter>();
         services.AddScoped<ServerCommandTemplateService>();
         services.AddScoped<AgentReleaseService>();

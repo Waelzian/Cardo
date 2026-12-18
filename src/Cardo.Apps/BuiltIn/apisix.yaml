@@ -3,7 +3,7 @@ kind: Application
 metadata:
   slug: apisix
   name: APISIX
-  version: 0.3.0
+  version: 0.4.0
   description: Cardo 第一方网关运行时：APISIX 3.21 与 cardo-auth 插件，配置存于独立 etcd 包，承担路由、鉴权与上游管理。
   system: true
   vendor: Cardo
@@ -20,7 +20,7 @@ metadata:
       kind: container.docker
       resourceName: apisix
     agent:
-      mode: external
+      mode: sidecar
 spec:
   containers:
     - name: apisix

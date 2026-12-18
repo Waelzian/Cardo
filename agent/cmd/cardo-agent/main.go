@@ -327,6 +327,7 @@ func runWithContext(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("run", flag.ExitOnError)
 	dataDir := flags.String("data-dir", "", "数据目录")
 	configFile := flags.String("config", "", "配置文件路径")
+	autoEnroll := flags.Bool("auto-enroll", false, "未入网时按环境变量自动入网")
 	_ = flags.Parse(args)
 
 	dir, err := resolveDataDir(*dataDir)
@@ -336,6 +337,10 @@ func runWithContext(ctx context.Context, args []string) error {
 	path := *configFile
 	if path == "" {
 		path = config.Path(dir)
+	}
+
+	if err := maybeAutoEnroll(dir, path, *autoEnroll); err != nil {
+		return fmt.Errorf("自动入网失败: %w", err)
 	}
 
 	cfg, err := config.Load(path)

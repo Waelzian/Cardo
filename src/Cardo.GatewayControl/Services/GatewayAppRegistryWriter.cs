@@ -17,6 +17,7 @@ namespace Cardo.GatewayControl.Services;
 public sealed partial class GatewayAppRegistryWriter(
     CardoDbContext db,
     DeploymentCredentialProtector protector,
+    GatewaySidecarEnrollmentService sidecar,
     AuditEventWriter audit,
     IClock clock,
     ILogger<GatewayAppRegistryWriter> logger)
@@ -129,5 +130,7 @@ public sealed partial class GatewayAppRegistryWriter(
             null,
             cancellationToken,
             actorType: "system");
+
+        await sidecar.TryEnsureForDeploymentAsync(deployment, cancellationToken);
     }
 }
