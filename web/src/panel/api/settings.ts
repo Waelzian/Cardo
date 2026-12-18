@@ -1,13 +1,17 @@
 import { request } from "@/shared/api/http";
 import type {
+  AlertChannel,
   BreakGlassRotateResult,
   BreakGlassStatus,
+  CreateAlertChannelPayload,
   IdentityBrandingSettings,
   OidcSettings,
   PlatformInfo,
   PlatformSettings,
   SecuritySettings,
+  TestAlertChannelResult,
   TestEmailResult,
+  UpdateAlertChannelPayload,
   UpdateIdentityBrandingSettings,
   UpdateOidcSettings,
   UpdatePlatformSettings,
@@ -78,4 +82,30 @@ export const breakGlassApi = {
 
   enable: () =>
     request<void>("/api/panel/break-glass/enable", { method: "POST" }),
+};
+
+export const alertChannelsApi = {
+  list: () => request<AlertChannel[]>("/api/control/settings/alert-channels"),
+
+  create: (payload: CreateAlertChannelPayload) =>
+    request<AlertChannel>("/api/control/settings/alert-channels", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  update: (id: string, payload: UpdateAlertChannelPayload) =>
+    request<AlertChannel>(`/api/control/settings/alert-channels/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+
+  remove: (id: string) =>
+    request<void>(`/api/control/settings/alert-channels/${id}`, {
+      method: "DELETE",
+    }),
+
+  test: (id: string) =>
+    request<TestAlertChannelResult>(`/api/control/settings/alert-channels/${id}/test`, {
+      method: "POST",
+    }),
 };

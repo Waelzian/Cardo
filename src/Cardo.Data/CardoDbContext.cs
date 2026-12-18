@@ -152,6 +152,8 @@ public sealed class CardoDbContext(DbContextOptions<CardoDbContext> options) : D
 
     public DbSet<PlatformAlertEvent> PlatformAlertEvents => Set<PlatformAlertEvent>();
 
+    public DbSet<AlertNotificationChannel> AlertNotificationChannels => Set<AlertNotificationChannel>();
+
     public DbSet<GatewayMetricRollup> GatewayMetricRollups => Set<GatewayMetricRollup>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

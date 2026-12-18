@@ -6,6 +6,7 @@ using Cardo.Data.Entities;
 using Cardo.Platform;
 using Cardo.Platform.Email;
 using Cardo.Platform.Http;
+using Cardo.Platform.Notifications;
 using Cardo.Observability.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -19,6 +20,7 @@ public sealed class PlatformAlertNotifier(
     PlatformSettingsStore settingsStore,
     IEmailSender email,
     IHttpClientFactory httpClientFactory,
+    AlertChannelDispatcher channelDispatcher,
     IOptions<PlatformAlertOptions> options,
     ILogger<PlatformAlertNotifier> logger)
 {
@@ -32,15 +34,10 @@ public sealed class PlatformAlertNotifier(
         var settings = await settingsStore.GetAsync(cancellationToken);
         var platform = settings.PlatformAlerts;
 
-        if (!platform.Enabled)
-        {
-            return;
-        }
-
         var attempted = false;
-        var errors = new List<string>(2);
+        var errors = new List<string>(4);
 
-        if (platform.Recipients.Count > 0)
+        if (platform.Enabled && platform.Recipients.Count > 0)
         {
             attempted = true;
 
@@ -69,7 +66,7 @@ public sealed class PlatformAlertNotifier(
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(platform.WebhookUrl))
+        if (platform.Enabled && !string.IsNullOrWhiteSpace(platform.WebhookUrl))
         {
             attempted = true;
 
@@ -116,6 +113,29 @@ public sealed class PlatformAlertNotifier(
                 logger.LogWarning(ex, "发送平台告警 Webhook 失败：{AlertId}", alert.Id);
                 errors.Add($"Webhook：{ex.Message}");
             }
+        }
+
+        var dispatch = await channelDispatcher.DispatchAsync(
+            new AlertNotificationMessage(
+                EventKind: resolved ? "alert.resolved" : "alert.fired",
+                Severity: alert.Severity,
+                Title: resolved ? $"[Cardo] 告警恢复：{alert.Summary}" : $"[Cardo] 告警触发：{alert.Summary}",
+                Summary: alert.Summary,
+                SubjectType: alert.SubjectType,
+                SubjectName: alert.SubjectName ?? alert.SubjectId,
+                Resolved: resolved,
+                StartedAt: alert.StartedAt,
+                ResolvedAt: alert.ResolvedAt,
+                Fields: new Dictionary<string, string>
+                {
+                    ["告警类型"] = alert.Kind,
+                },
+                Detail: ParseDetail(alert.Detail)),
+            cancellationToken);
+        if (dispatch.Attempted > 0)
+        {
+            attempted = true;
+            errors.AddRange(dispatch.Errors);
         }
 
         if (!attempted)

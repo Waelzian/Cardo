@@ -13,6 +13,7 @@ public static class ControlPanelModule
     {
         services.AddScoped<AuditQueryService>();
         services.AddScoped<PlatformSettingsService>();
+        services.AddScoped<AlertChannelService>();
         services.AddScoped<GatewayExposeService>();
         return services;
     }
@@ -22,6 +23,7 @@ public static class ControlPanelModule
         app.MapOverviewEndpoints();
         app.MapAuditEndpoints();
         app.MapControlSettingsEndpoints();
+        app.MapAlertChannelEndpoints();
         app.MapGatewayExposeEndpoints();
         return app;
     }

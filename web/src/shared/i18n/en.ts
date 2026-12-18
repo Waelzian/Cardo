@@ -3,6 +3,7 @@ import { authEn } from "./base/auth.en";
 import { accountEn } from "./base/account.en";
 import { identityEn } from "./base/identity.en";
 import { settingsEn } from "./base/settings.en";
+import { alertChannelsEn } from "./base/alertChannels.en";
 import { overviewEn } from "./base/overview.en";
 import { setupEn } from "./base/setup.en";
 import { permissionsEn } from "./base/permissions.en";
@@ -34,6 +35,7 @@ export const en: Dictionary = {
   ...accountEn,
   ...identityEn,
   ...settingsEn,
+  ...alertChannelsEn,
   ...overviewEn,
   ...setupEn,
   ...permissionsEn,

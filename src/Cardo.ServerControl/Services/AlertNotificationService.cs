@@ -2,6 +2,7 @@ using System.Net;
 using Cardo.Data.Entities;
 using Cardo.Platform;
 using Cardo.Platform.Email;
+using Cardo.Platform.Notifications;
 using Microsoft.Extensions.Logging;
 
 namespace Cardo.ServerControl.Services;
@@ -13,6 +14,7 @@ public sealed class AlertNotificationService(
     IEmailSender email,
     PlatformSettingsStore settingsStore,
     AlertWebhookClient webhook,
+    AlertChannelDispatcher channelDispatcher,
     ILogger<AlertNotificationService> logger)
 {
     public async Task<AlertNotificationResult> SendAsync(
@@ -83,6 +85,33 @@ public sealed class AlertNotificationService(
                 logger.LogWarning(ex, "发送告警 webhook 失败：rule={RuleId} server={ServerId}", rule.Id, server.Id);
                 errors.Add($"Webhook：{ex.Message}");
             }
+        }
+
+        var unit = MetricUnit(rule.Metric);
+        var observedText = $"{alert.ObservedValue:G6} {unit}".Trim();
+        var thresholdText = $"{alert.Threshold:G6} {unit}".Trim();
+        var dispatch = await channelDispatcher.DispatchAsync(
+            new AlertNotificationMessage(
+                EventKind: resolved ? "server.alert.resolved" : "server.alert.fired",
+                Severity: AlertChannelSeverities.Warning,
+                Title: BuildSubject(rule, resolved),
+                Summary: $"{server.Name} 规则「{rule.Name}」{(resolved ? "已恢复" : "触发")}",
+                SubjectType: "server",
+                SubjectName: server.Name,
+                Resolved: resolved,
+                StartedAt: alert.StartedAt,
+                ResolvedAt: alert.ResolvedAt,
+                Fields: new Dictionary<string, string>
+                {
+                    ["指标"] = alert.Metric,
+                    ["条件"] = $"{alert.Comparator} {thresholdText}",
+                    ["观测值"] = observedText,
+                }),
+            cancellationToken);
+        if (dispatch.Attempted > 0)
+        {
+            attempted = true;
+            errors.AddRange(dispatch.Errors);
         }
 
         return new AlertNotificationResult(

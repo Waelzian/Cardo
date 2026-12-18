@@ -8,6 +8,7 @@ import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
 import { BreakGlassCard } from "./BreakGlassCard";
 import { ControlSettingsForm } from "./ControlSettingsForm";
+import { AlertChannelsSection } from "./AlertChannelsSection";
 import "../identity/shared/IdentityWorkspace.css";
 
 export function PlatformSettingsPage() {
@@ -41,6 +42,8 @@ export function PlatformSettingsPage() {
       ) : (
         <FormSkeleton label={t("common.loading")} fields={3} />
       )}
+
+      {settings.data ? <AlertChannelsSection canWrite={canWrite} /> : null}
 
       {canManageBreakGlass ? <BreakGlassCard /> : null}
     </div>
