@@ -174,7 +174,17 @@ public sealed partial class ServerAgentSessionHub
         {
             return await pending.Task.WaitAsync(timeoutSource.Token);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // 调用方取消时也通知代理终止操作，避免代理继续执行无人等待的请求。
+            connection.TrySend(new ServerMessage
+            {
+                CancelRequest = new CancelRequest { RequestId = key, Reason = "cancelled" },
+            });
+
+            throw;
+        }
+        catch (OperationCanceledException)
         {
             // 超时后通知代理终止长操作；代理按 request_id 取消并回 cancelled。
             connection.TrySend(new ServerMessage

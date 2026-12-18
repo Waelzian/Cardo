@@ -94,7 +94,19 @@ public sealed partial class ServerCommandService
             // 对账或人工操作已先一步收敛该命令，保留既有终态。
         }
 
-        // 终态释放了任务并发槽位：立即补发该服务器上的排队命令，避免等 15s 泵。
+        // 终态释放了任务并发槽位：立即补发该任务跨服务器的排队命令，再补发本服务器队列。
+        if (command.TaskId is { } taskId)
+        {
+            try
+            {
+                await dispatcher.DispatchTaskQueuedAsync(taskId, CancellationToken.None);
+            }
+            catch (Exception)
+            {
+                // 补发失败由后台泵重试，不影响命令终态。
+            }
+        }
+
         try
         {
             await dispatcher.DispatchQueuedAsync(serverId, CancellationToken.None);

@@ -171,7 +171,7 @@ func waitState(ctx context.Context, service *mgr.Service, target svc.State, labe
 
 func validateServiceName(name string) error {
 	if name == "" || len(name) > 255 {
-		return fmt.Errorf("非法的服务名")
+		return &agentError{code: "invalid_request", message: "非法的服务名"}
 	}
 
 	for _, char := range name {
@@ -181,7 +181,7 @@ func validateServiceName(name string) error {
 		case char >= '0' && char <= '9':
 		case char == '.', char == '_', char == '-', char == '$':
 		default:
-			return fmt.Errorf("服务名包含非法字符")
+			return &agentError{code: "invalid_request", message: "服务名包含非法字符"}
 		}
 	}
 

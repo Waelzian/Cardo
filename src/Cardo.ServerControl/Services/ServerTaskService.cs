@@ -4,6 +4,7 @@ using Cardo.Data.Entities;
 using Cardo.Platform;
 using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Infrastructure;
+using Cardo.ServerControl.Stores;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,7 +20,8 @@ public sealed partial class ServerTaskService(
     ServerCommandDispatcher dispatcher,
     IApprovalPeerDirectory approvalPeers,
     AuditEventWriter audit,
-    IClock clock)
+    IClock clock,
+    ServerAgentRuntimeStore runtime)
 {
     public async Task<ServerTaskListResponse> ListAsync(
         int? limit,
@@ -94,6 +96,7 @@ public sealed partial class ServerTaskService(
         var key = ServerTaskTargeting.NormalizeIdempotencyKey(idempotencyKey);
         var action = ServerCommandSupport.ValidateAction(request.Action);
         var target = ServerTaskTargeting.NormalizeTarget(action, request.Target);
+        ServerCommandSupport.ValidateActionTarget(action, target);
         var reason = ServerCommandSupport.Trim(request.Reason, 500);
         var selector = ServerTaskTargeting.Normalize(request.Selector);
         var parametersJson = ServerCommandSupport.NormalizeParameters(action, request.ParametersJson);
@@ -109,6 +112,7 @@ public sealed partial class ServerTaskService(
                 actor,
                 action,
                 target,
+                reason,
                 selector,
                 parametersJson,
                 cancellationToken);
@@ -137,6 +141,12 @@ public sealed partial class ServerTaskService(
             UpdatedAt = now,
         };
 
+        var capabilityErrors = await ServerCapabilityGate.CheckCommandsAsync(
+            runtime,
+            servers.Select(x => x.Id).ToList(),
+            action,
+            cancellationToken);
+
         foreach (var server in servers)
         {
             var built = ServerTaskTargeting.BuildCommand(
@@ -148,6 +158,16 @@ public sealed partial class ServerTaskService(
                 actor,
                 now);
             built.ParametersJson = parametersJson;
+
+            if (built.Status != ServerCommandStatuses.Failed
+                && capabilityErrors.TryGetValue(server.Id, out var capabilityError))
+            {
+                built.Status = ServerCommandStatuses.Failed;
+                built.ApprovalRequired = false;
+                built.Reason = ServerCommandSupport.WithDecisionNote(built.Reason, capabilityError.Message);
+                built.CompletedAt = now;
+            }
+
             task.Commands.Add(built);
         }
 
@@ -204,6 +224,7 @@ public sealed partial class ServerTaskService(
                 actor,
                 action,
                 target,
+                reason,
                 selector,
                 parametersJson,
                 cancellationToken);
@@ -217,6 +238,8 @@ public sealed partial class ServerTaskService(
         {
             await dispatcher.DispatchAsync(command, cancellationToken);
         }
+
+        await dispatcher.DispatchTaskQueuedAsync(task.Id, cancellationToken);
 
         return await GetAsync(task.Id, cancellationToken);
     }

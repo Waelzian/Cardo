@@ -31,6 +31,7 @@ export function CastPlayer({ width, height, events, complete }: {
   width: number;
   height: number;
   events: CastEvent[];
+  version: number;
   complete: boolean;
 }) {
   const { t } = useI18n();

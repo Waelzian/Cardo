@@ -2,7 +2,6 @@ using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Cardo.Agent.V1;
 using Cardo.Shared.Abstractions;
-using Google.Protobuf;
 
 namespace Cardo.ServerControl.Services;
 
@@ -38,7 +37,7 @@ public sealed record BulkEvent(
 /// 单条 bulk 流的读端与写端。出站按字节信用窗口节流；入站按窗口校验，
 /// 消费过半自动补授，因此内存上限固定在约 1MiB/流。
 /// </summary>
-public sealed class BulkStream
+public sealed partial class BulkStream
 {
     public const int MaxPayloadBytes = 256 * 1024;
     public const int InitialWindowBytes = 1024 * 1024;
@@ -62,6 +61,7 @@ public sealed class BulkStream
     private readonly BulkCreditWindow _outbound = new(InitialWindowBytes);
     private readonly TaskCompletionSource _completion =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly object _inboundGate = new();
 
     private long _inboundAllowed = InitialWindowBytes;
     private long _consumedSinceGrant;
@@ -96,55 +96,6 @@ public sealed class BulkStream
 
     private Action Release { get; }
 
-    public async ValueTask SendDataAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
-    {
-        while (data.Length > 0)
-        {
-            ThrowIfClosed();
-
-            var take = Math.Min(data.Length, MaxPayloadBytes);
-            var chunk = data[..take];
-
-            await _outbound.WaitAsync(take, CreditTimeout, cancellationToken);
-            ThrowIfClosed();
-
-            var sequence = (ulong)Interlocked.Increment(ref _sequence) - 1;
-            await SendFrameAsync(new BulkFrame
-            {
-                Kind = BulkFrame.Types.Kind.Data,
-                StreamId = Id,
-                StreamType = StreamType,
-                Seq = sequence,
-                Payload = ByteString.CopyFrom(chunk.Span),
-            }, cancellationToken);
-
-            data = data[take..];
-        }
-    }
-
-    public ValueTask SendEndAsync(string sha256, ulong totalBytes, CancellationToken cancellationToken)
-        => SendFrameAsync(new BulkFrame
-        {
-            Kind = BulkFrame.Types.Kind.End,
-            StreamId = Id,
-            StreamType = StreamType,
-            Sha256 = sha256,
-            TotalBytes = totalBytes,
-        }, cancellationToken);
-
-    public ValueTask SendErrorAsync(string code, string message, CancellationToken cancellationToken)
-        => SendFrameAsync(new BulkFrame
-        {
-            Kind = BulkFrame.Types.Kind.Error,
-            StreamId = Id,
-            StreamType = StreamType,
-            ErrorCode = code,
-            ErrorMessage = message,
-        }, cancellationToken);
-
-    /// <summary>对端授予本流可继续发送的字节数。</summary>
-    public void Grant(long bytes) => _outbound.Grant(bytes);
-
     /// <summary>校验代理数据帧序号严格连续；乱序或重放帧直接判协议错误。</summary>
     internal bool AcceptInboundSequence(ulong sequence)
     {
@@ -160,16 +111,25 @@ public sealed class BulkStream
     /// <summary>投递一帧数据；信用按消费补授，不在这里放行。</summary>
     internal void DeliverData(ReadOnlyMemory<byte> data, ulong totalHint)
     {
-        if (data.Length > _inboundAllowed)
+        lock (_inboundGate)
         {
-            Fail(new BusinessErrorException(
-                502,
-                "agent_protocol_error",
-                "代理发送的数据超过信用窗口。"));
-            return;
+            if (_completion.Task.IsCompleted)
+            {
+                return;
+            }
+
+            if (data.Length > _inboundAllowed)
+            {
+                Fail(new BusinessErrorException(
+                    502,
+                    "agent_protocol_error",
+                    "代理发送的数据超过信用窗口。"));
+                return;
+            }
+
+            _inboundAllowed -= data.Length;
         }
 
-        _inboundAllowed -= data.Length;
         _events.Writer.TryWrite(new BulkEvent(
             BulkEventKind.Data,
             data,
@@ -187,14 +147,26 @@ public sealed class BulkStream
         {
             if (item.Kind == BulkEventKind.Data && item.Data.Length > 0)
             {
-                _consumedSinceGrant += item.Data.Length;
+                long credit;
 
-                if (_consumedSinceGrant >= CreditThresholdBytes)
+                lock (_inboundGate)
                 {
-                    var credit = _consumedSinceGrant;
-                    _consumedSinceGrant = 0;
-                    _inboundAllowed += credit;
+                    _consumedSinceGrant += item.Data.Length;
 
+                    if (_consumedSinceGrant >= CreditThresholdBytes)
+                    {
+                        credit = _consumedSinceGrant;
+                        _consumedSinceGrant = 0;
+                        _inboundAllowed += credit;
+                    }
+                    else
+                    {
+                        credit = 0;
+                    }
+                }
+
+                if (credit > 0)
+                {
                     // END 可能已到达；流结束后补授无意义，不能因此中断读取。
                     try
                     {

@@ -5,9 +5,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
-	"os"
+	"io/fs"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -21,11 +22,46 @@ const (
 	maxReadBytes   = 2 * 1024 * 1024
 )
 
+// fileErrorCode 在通用代理错误码基础上补充文件系统语义，供列表/读取/操作统一使用。
+func fileErrorCode(err error) string {
+	if err == nil {
+		return ""
+	}
+
+	var coded *agentError
+	if errors.As(err, &coded) {
+		return coded.code
+	}
+
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case errors.Is(err, context.Canceled):
+		return "cancelled"
+	case errors.Is(err, fs.ErrExist):
+		return "file_exists"
+	case errors.Is(err, fs.ErrNotExist):
+		return "not_found"
+	case errors.Is(err, fs.ErrPermission):
+		return "path_not_allowed"
+	default:
+		return agentErrorCode(err)
+	}
+}
+
+func fileListError(err error) string {
+	return fileErrorCode(err) + ": " + err.Error()
+}
+
+func slashPath(path string) string {
+	return filepath.ToSlash(path)
+}
+
 func (s *controlSession) handleFileList(ctx context.Context, request *agentv1.FileListRequest) {
-	result := &agentv1.FileListResult{RequestId: request.RequestId, Path: request.Path}
+	result := &agentv1.FileListResult{RequestId: request.RequestId, Path: slashPath(request.Path)}
 
 	if !s.state.filesAllowed() {
-		result.Error = "服务器未开启文件管理能力"
+		result.Error = "files_disabled: 服务器未开启文件管理能力"
 		s.enqueue(fileListMessage(result))
 		return
 	}
@@ -37,9 +73,17 @@ func (s *controlSession) handleFileList(ctx context.Context, request *agentv1.Fi
 		return
 	}
 
+	select {
+	case <-ctx.Done():
+		result.Error = fileListError(ctx.Err())
+		s.enqueue(fileListMessage(result))
+		return
+	default:
+	}
+
 	dir, err := openRootedRead(request.Path)
 	if err != nil {
-		result.Error = err.Error()
+		result.Error = fileListError(err)
 		s.enqueue(fileListMessage(result))
 		return
 	}
@@ -47,7 +91,7 @@ func (s *controlSession) handleFileList(ctx context.Context, request *agentv1.Fi
 
 	directory, err := dir.root.Open(dir.rel)
 	if err != nil {
-		result.Error = err.Error()
+		result.Error = fileListError(err)
 		s.enqueue(fileListMessage(result))
 		return
 	}
@@ -55,7 +99,7 @@ func (s *controlSession) handleFileList(ctx context.Context, request *agentv1.Fi
 
 	entries, err := directory.ReadDir(maxListEntries + 1)
 	if err != nil {
-		result.Error = err.Error()
+		result.Error = fileListError(err)
 		s.enqueue(fileListMessage(result))
 		return
 	}
@@ -65,7 +109,7 @@ func (s *controlSession) handleFileList(ctx context.Context, request *agentv1.Fi
 		result.Truncated = true
 	}
 
-	result.Path = dir.path
+	result.Path = slashPath(dir.path)
 	for _, entry := range entries {
 		info, err := entry.Info()
 		if err != nil {
@@ -74,7 +118,7 @@ func (s *controlSession) handleFileList(ctx context.Context, request *agentv1.Fi
 
 		result.Entries = append(result.Entries, &agentv1.FileEntry{
 			Name:           entry.Name(),
-			Path:           filepath.Join(dir.path, entry.Name()),
+			Path:           slashPath(filepath.Join(dir.path, entry.Name())),
 			IsDirectory:    entry.IsDir(),
 			Size:           info.Size(),
 			ModifiedAtUnix: info.ModTime().Unix(),
@@ -91,7 +135,7 @@ func fileListMessage(result *agentv1.FileListResult) *agentv1.AgentMessage {
 
 // handleFileRead 读取 UTF-8 文本用于在线编辑；超过 2MB 只返回大小并标记截断。
 func (s *controlSession) handleFileRead(ctx context.Context, request *agentv1.FileReadRequest) {
-	result := &agentv1.FileReadResult{RequestId: request.RequestId, Path: request.Path}
+	result := &agentv1.FileReadResult{RequestId: request.RequestId, Path: slashPath(request.Path)}
 
 	if !s.state.filesAllowed() {
 		result.Error = "服务器未开启文件管理能力"
@@ -103,20 +147,26 @@ func (s *controlSession) handleFileRead(ctx context.Context, request *agentv1.Fi
 	handle, err := openRootedRead(request.Path)
 	if err != nil {
 		result.Error = err.Error()
-		result.ErrorCode = agentErrorCode(err)
+		result.ErrorCode = fileErrorCode(err)
 		s.enqueue(fileReadMessage(result))
 		return
 	}
 	defer handle.Close()
 
-	info, err := handle.root.Stat(handle.rel)
+	// 打开后以文件描述符的元数据为准，避免检查与读取之间文件被替换/放大。
+	file, err := handle.root.Open(handle.rel)
 	if err != nil {
 		result.Error = err.Error()
-		if os.IsNotExist(err) {
-			result.ErrorCode = "not_found"
-		} else {
-			result.ErrorCode = "invalid_request"
-		}
+		result.ErrorCode = fileErrorCode(err)
+		s.enqueue(fileReadMessage(result))
+		return
+	}
+	defer file.Close()
+
+	info, err := file.Stat()
+	if err != nil {
+		result.Error = err.Error()
+		result.ErrorCode = fileErrorCode(err)
 		s.enqueue(fileReadMessage(result))
 		return
 	}
@@ -133,7 +183,7 @@ func (s *controlSession) handleFileRead(ctx context.Context, request *agentv1.Fi
 		maxBytes = maxReadBytes
 	}
 
-	result.Path = handle.path
+	result.Path = slashPath(handle.path)
 	result.Size = info.Size()
 
 	if info.Size() > int64(maxBytes) {
@@ -145,16 +195,25 @@ func (s *controlSession) handleFileRead(ctx context.Context, request *agentv1.Fi
 	select {
 	case <-ctx.Done():
 		result.Error = ctx.Err().Error()
-		result.ErrorCode = agentErrorCode(ctx.Err())
+		result.ErrorCode = fileErrorCode(ctx.Err())
 		s.enqueue(fileReadMessage(result))
 		return
 	default:
 	}
 
-	data, err := handle.root.ReadFile(handle.rel)
+	// 限制读取上限；若读取期间文件增长超过上限，按截断处理且不下发数据。
+	data, err := io.ReadAll(io.LimitReader(file, int64(maxBytes)+1))
 	if err != nil {
 		result.Error = err.Error()
-		result.ErrorCode = "internal"
+		result.ErrorCode = fileErrorCode(err)
+		s.enqueue(fileReadMessage(result))
+		return
+	}
+
+	if len(data) > maxBytes {
+		result.Size = int64(len(data))
+		result.Truncated = true
+		result.Data = nil
 		s.enqueue(fileReadMessage(result))
 		return
 	}
@@ -204,20 +263,24 @@ func (s *controlSession) handleFileDownload(ctx context.Context, request *agentv
 
 	handle, err := openRootedRead(request.Path)
 	if err != nil {
-		bulk.writeError(transferID, bulkStreamDownload, agentErrorCode(err), err.Error())
+		bulk.writeError(transferID, bulkStreamDownload, fileErrorCode(err), err.Error())
 		return
 	}
 	defer handle.Close()
 
 	file, err := handle.root.Open(handle.rel)
 	if err != nil {
-		bulk.writeError(transferID, bulkStreamDownload, "invalid_request", err.Error())
+		bulk.writeError(transferID, bulkStreamDownload, fileErrorCode(err), err.Error())
 		return
 	}
 	defer file.Close()
 
 	info, err := file.Stat()
-	if err != nil || info.IsDir() {
+	if err != nil {
+		bulk.writeError(transferID, bulkStreamDownload, fileErrorCode(err), err.Error())
+		return
+	}
+	if info.IsDir() || !info.Mode().IsRegular() {
 		bulk.writeError(transferID, bulkStreamDownload, "invalid_request", "不是可下载的文件")
 		return
 	}
@@ -233,7 +296,7 @@ func (s *controlSession) handleFileDownload(ctx context.Context, request *agentv
 	for {
 		select {
 		case <-ctx.Done():
-			bulk.writeError(transferID, bulkStreamDownload, agentErrorCode(ctx.Err()), ctx.Err().Error())
+			bulk.writeError(transferID, bulkStreamDownload, fileErrorCode(ctx.Err()), ctx.Err().Error())
 			return
 		default:
 		}
@@ -250,7 +313,7 @@ func (s *controlSession) handleFileDownload(ctx context.Context, request *agentv
 				buffer[:read],
 				sizeHint,
 			); err != nil {
-				bulk.writeError(transferID, bulkStreamDownload, agentErrorCode(err), err.Error())
+				bulk.writeError(transferID, bulkStreamDownload, fileErrorCode(err), err.Error())
 				return
 			}
 		}
@@ -277,7 +340,7 @@ func (s *controlSession) handleFileOp(ctx context.Context, request *agentv1.File
 
 	if err != nil {
 		result.Error = err.Error()
-		result.ErrorCode = agentErrorCode(err)
+		result.ErrorCode = fileErrorCode(err)
 	} else {
 		result.Success = true
 	}
@@ -312,6 +375,9 @@ func (s *controlSession) applyFileOp(ctx context.Context, request *agentv1.FileO
 			return err
 		}
 		defer handle.Close()
+
+		unlock := lockPaths(handle.path)
+		defer unlock()
 		return handle.root.MkdirAll(handle.rel, 0o755)
 
 	case "rename":
@@ -332,8 +398,13 @@ func (s *controlSession) applyFileOp(ctx context.Context, request *agentv1.FileO
 			return &agentError{code: "invalid_request", message: "不支持跨文件根目录重命名"}
 		}
 
-		if _, statErr := source.root.Stat(destination.rel); statErr == nil {
+		unlock := lockPaths(source.path, destination.path)
+		defer unlock()
+
+		if _, statErr := source.root.Lstat(destination.rel); statErr == nil {
 			return &agentError{code: "file_exists", message: "目标路径已存在，未执行重命名"}
+		} else if !errors.Is(statErr, fs.ErrNotExist) {
+			return statErr
 		}
 		return source.root.Rename(source.rel, destination.rel)
 
@@ -343,6 +414,9 @@ func (s *controlSession) applyFileOp(ctx context.Context, request *agentv1.FileO
 			return err
 		}
 		defer handle.Close()
+
+		unlock := lockPaths(handle.path)
+		defer unlock()
 
 		if request.Recursive {
 			return handle.root.RemoveAll(handle.rel)

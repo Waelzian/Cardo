@@ -44,7 +44,7 @@ func (r *Runner) controlLoop(
 		ctx:                runCtx,
 		runtime:            runtimeState,
 		ready:              make(chan struct{}),
-		capabilityRevision: 1,
+		capabilityRevision: uint64(time.Now().UnixMilli()),
 		outControl:         make(chan *agentv1.AgentMessage, 64),
 		outTerminal:        make(chan *agentv1.AgentMessage, 64),
 		outFile:            make(chan *agentv1.AgentMessage, 32),
@@ -71,7 +71,7 @@ func (r *Runner) controlLoop(
 	dockerAvailable, _, _, _ := r.dockerFacts(runCtx)
 	statuses := collectCapabilityStatuses(runCtx, dockerAvailable)
 	caps := availableCapabilities(statuses)
-	capabilityReport := buildCapabilityReport(statuses, 1, time.Now())
+	capabilityReport := buildCapabilityReport(statuses, session.capabilityRevision, time.Now())
 	session.capabilityHash, _ = capabilityReportFingerprint(capabilityReport)
 
 	session.enqueue(&agentv1.AgentMessage{
@@ -483,6 +483,14 @@ func (s *controlSession) dispatch(message *agentv1.ServerMessage) bool {
 			})
 		}
 
+		// 配置收紧后非阻塞关闭终端与中止上传，避免阻塞控制流分发。
+		if s.state.isReadOnly() || !s.state.terminalAllowed() {
+			go s.closeTerminalsForStateChange("server_state_changed")
+		}
+		if s.state.isReadOnly() || !s.state.filesAllowed() {
+			go s.abortActiveUploads("server_state_changed")
+		}
+
 	case *agentv1.ServerMessage_AgentUpdate:
 		if s.state.isReadOnly() {
 			s.enqueue(&agentv1.AgentMessage{
@@ -503,7 +511,15 @@ func (s *controlSession) dispatch(message *agentv1.ServerMessage) bool {
 		go s.pushInventory(requestID)
 
 	case *agentv1.ServerMessage_ExecuteCommand:
-		go s.executeCommand(payload.ExecuteCommand)
+		command := payload.ExecuteCommand
+		// 上下文与取消登记必须在启动协程前同步完成，避免紧随其后的 CancelRequest 丢失。
+		ctx, cancel := context.WithTimeout(s.ctx, commandTimeout)
+		s.trackCancel(command.CommandId, cancel)
+		go func() {
+			defer cancel()
+			defer s.untrackCancel(command.CommandId)
+			s.executeCommand(ctx, command)
+		}()
 
 	case *agentv1.ServerMessage_ApplyAppPlan:
 		go s.handleApplyAppPlan(payload.ApplyAppPlan)
@@ -539,7 +555,7 @@ func (s *controlSession) dispatch(message *agentv1.ServerMessage) bool {
 		s.terminalInput(payload.TerminalInput)
 
 	case *agentv1.ServerMessage_TerminalResize:
-		s.terminalResize(payload.TerminalResize)
+		go s.terminalResize(payload.TerminalResize)
 
 	case *agentv1.ServerMessage_TerminalClose:
 		s.closeTerminal(payload.TerminalClose)
@@ -577,12 +593,19 @@ func (s *controlSession) dispatch(message *agentv1.ServerMessage) bool {
 
 	case *agentv1.ServerMessage_FileDownloadRequest:
 		transferID := payload.FileDownloadRequest.TransferId
+		// 下载不设固定总超时：由进度空闲超时与面板 CancelRequest 控制。
+		ctx, cancel := context.WithCancel(s.ctx)
+		s.trackCancel(transferID, cancel)
 		go func() {
-			ctx, cancel := context.WithTimeout(s.ctx, 300*time.Second)
+			defer s.untrackCancel(transferID)
 			defer cancel()
 			if !acquireSlot(ctx, s.downloadSlots) {
+				code, message := "quota_exceeded", "并发下载请求已达上限"
+				if ctx.Err() != nil {
+					code, message = "cancelled", "下载已取消。"
+				}
 				if bulk := s.currentBulk(); bulk != nil {
-					bulk.writeError(transferID, bulkStreamDownload, "quota_exceeded", "并发下载请求已达上限")
+					bulk.writeError(transferID, bulkStreamDownload, code, message)
 				} else {
 					s.reportAgentError(transferID, "bulk_unavailable", "数据通道尚未就绪")
 				}
@@ -590,8 +613,15 @@ func (s *controlSession) dispatch(message *agentv1.ServerMessage) bool {
 			}
 			defer func() { <-s.downloadSlots }()
 
-			s.trackCancel(transferID, cancel)
-			defer s.untrackCancel(transferID)
+			if ctx.Err() != nil {
+				if bulk := s.currentBulk(); bulk != nil {
+					bulk.writeError(transferID, bulkStreamDownload, "cancelled", "下载已取消。")
+				} else {
+					s.reportAgentError(transferID, "bulk_unavailable", "数据通道尚未就绪")
+				}
+				return
+			}
+
 			s.handleFileDownload(ctx, payload.FileDownloadRequest)
 		}()
 
@@ -717,7 +747,7 @@ const (
 	commandConcurrency = 2
 )
 
-func (s *controlSession) executeCommand(command *agentv1.ExecuteCommand) {
+func (s *controlSession) executeCommand(ctx context.Context, command *agentv1.ExecuteCommand) {
 	if cached := s.cachedCommand(command.CommandId); cached != nil {
 		cached.ErrorCode = "command_duplicate"
 		s.enqueueCommandResult(cached)
@@ -728,11 +758,6 @@ func (s *controlSession) executeCommand(command *agentv1.ExecuteCommand) {
 		CommandId:       command.CommandId,
 		CompletedAtUnix: time.Now().Unix(),
 	}
-
-	ctx, cancel := context.WithTimeout(s.ctx, commandTimeout)
-	defer cancel()
-	s.trackCancel(command.CommandId, cancel)
-	defer s.untrackCancel(command.CommandId)
 
 	// 同一代理最多并发执行 2 个命令；等待槽位同样受命令超时与取消约束，避免服务端判失败后仍执行。
 	if !acquireSlot(ctx, s.commandSlots) {
@@ -750,6 +775,22 @@ func (s *controlSession) executeCommand(command *agentv1.ExecuteCommand) {
 		return
 	}
 	defer func() { <-s.commandSlots }()
+
+	// 槽位与取消同时就绪时 select 可能选中槽位；执行前再确认一次取消状态。
+	if ctx.Err() != nil {
+		result.Success = false
+		result.ExitCode = 1
+		if ctx.Err() == context.Canceled {
+			result.Error = "命令已取消。"
+			result.ErrorCode = "cancelled"
+		} else {
+			result.Error = "命令执行超时。"
+			result.ErrorCode = "timeout"
+		}
+		result.CompletedAtUnix = time.Now().Unix()
+		s.finishCommand(result)
+		return
+	}
 
 	action, operation, valid := parseAction(command.Action)
 	if !valid {

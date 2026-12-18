@@ -13,6 +13,7 @@ import { hasPermission } from "@/shared/lib/permissions";
 import { TabError, TabToolbar } from "../ServerBits";
 import { ContainersSection } from "../inventory/ContainersSection";
 import { ServicesSection } from "../inventory/ServicesSection";
+import { isOnline } from "../serverFormat";
 
 export function ServerInventoryTab({ server }: { server: Server }) {
   const { t, lang } = useI18n();
@@ -22,7 +23,9 @@ export function ServerInventoryTab({ server }: { server: Server }) {
   const canOperate = hasPermission(user, "servers.operate")
     && server.status === "active"
     && !server.readOnly;
-  const canRefresh = hasPermission(user, "servers.operate") && server.status === "active";
+  const canRefresh = hasPermission(user, "servers.operate")
+    && server.status === "active"
+    && isOnline(server);
 
   const inventory = useQuery({
     queryKey: ["server-inventory", server.id],

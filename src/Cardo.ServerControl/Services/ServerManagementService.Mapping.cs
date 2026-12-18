@@ -34,7 +34,7 @@ public sealed partial class ServerManagementService
                 agent.LastError,
                 agent.ReportIntervalSeconds,
                 ServerCommandSupport.ReadList(agent.FilesRoots),
-                ServerCommandSupport.ReadList(agent.Capabilities),
+                ServerCapabilityMapping.Available(agent.Capabilities, agent.CapabilityManifest),
                 agent.DockerAvailable,
                 agent.DockerVersion,
                 agent.DockerApiVersion,

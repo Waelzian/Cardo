@@ -51,6 +51,8 @@ export const serversOpsZh = {
   "servers.batch.modeSelected": "已选 {count} 台节点",
   "servers.batch.modeTag": "标签「{tag}」下的全部节点",
   "servers.batch.targetHint": "服务名或容器 ID，所有目标共用。",
+  "servers.batch.targetList": "选中的节点",
+  "servers.batch.targetMore": "以及其余 {count} 台节点",
   "servers.batch.concurrency": "同一任务最多同时执行 5 台；单台失败不会中断其余节点。",
   "servers.batch.submit": "创建任务",
   "servers.tasks.title": "批量任务",

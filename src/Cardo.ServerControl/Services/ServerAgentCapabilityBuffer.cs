@@ -13,14 +13,40 @@ public sealed class ServerAgentCapabilityBuffer
 
     private readonly ConcurrentDictionary<Guid, Entry> _entries = new();
 
-    public void Set(Guid serverId, ServerCapabilityManifest manifest)
+    public bool TrySet(Guid serverId, ServerCapabilityManifest manifest)
     {
         var entry = new Entry(
             JsonSerializer.Serialize(manifest, JsonOptions),
             manifest.ObservedAt.UtcDateTime,
             manifest.Revision);
-        _entries[serverId] = entry;
+
+        while (true)
+        {
+            if (_entries.TryGetValue(serverId, out var existing))
+            {
+                if (manifest.Revision < existing.Revision
+                    || (manifest.Revision == existing.Revision
+                        && manifest.ObservedAt.UtcDateTime < existing.ObservedAt))
+                {
+                    return false;
+                }
+
+                if (_entries.TryUpdate(serverId, entry, existing))
+                {
+                    return true;
+                }
+
+                continue;
+            }
+
+            if (_entries.TryAdd(serverId, entry))
+            {
+                return true;
+            }
+        }
     }
+
+    public void Set(Guid serverId, ServerCapabilityManifest manifest) => _ = TrySet(serverId, manifest);
 
     public bool TryGet(Guid serverId, out Entry entry)
         => _entries.TryGetValue(serverId, out entry!);

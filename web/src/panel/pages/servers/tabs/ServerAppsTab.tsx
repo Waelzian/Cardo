@@ -8,7 +8,7 @@ import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
 import { ActionWithReason } from "@/shared/components/ui/ActionWithReason";
-import { supportsCapability } from "../serverCapabilities";
+import { capabilityUnavailable, supportsCapability } from "../serverCapabilities";
 import { FreeformDeployDialog } from "../../apps/freeform/FreeformDeployDialog";
 import { ContainerListView } from "../containers/ContainerListView";
 import { ImageListView } from "../containers/ImageListView";
@@ -31,12 +31,18 @@ export function ServerAppsTab({ server }: { server: Server }) {
   const canDeploy = hasPermission(user, "apps.deploy");
   const dockerReady = server.agent?.dockerAvailable === true
     && supportsCapability(server, "container-ops");
-  const appDeployReason = !supportsCapability(server, "app-deploy")
-    && !supportsCapability(server, "process-deploy")
-    ? `${t("gateway.capability.reason.capability_unavailable")} · ${t("gateway.capability.remediation.capability_unavailable")}`
-    : !dockerReady && !supportsCapability(server, "process-deploy")
-      ? `${t("gateway.capability.reason.docker_unavailable")} · ${t("gateway.capability.remediation.docker_unavailable")}`
-      : null;
+  const appDeployReason = (() => {
+    if (!supportsCapability(server, "app-deploy") && !supportsCapability(server, "process-deploy")) {
+      const reason = capabilityUnavailable(t, server, "app-deploy");
+      return `${reason.title} · ${reason.description}`;
+    }
+    if (!dockerReady && !supportsCapability(server, "process-deploy")) {
+      const reason = capabilityUnavailable(t, server, "container-ops", "docker_unavailable");
+      return `${reason.title} · ${reason.description}`;
+    }
+    return null;
+  })();
+  const containerReason = capabilityUnavailable(t, server, "container-ops", "docker_unavailable");
 
   const views: { key: View; label: string; icon: ReactNode }[] = [
     { key: "deployments", label: t("containers.view.deployments"), icon: <Layers size={14} aria-hidden="true" /> },
@@ -61,7 +67,7 @@ export function ServerAppsTab({ server }: { server: Server }) {
             </Button>
           </ActionWithReason>
           <ActionWithReason reason={appDeployReason}>
-            <Button variant="primary" onClick={() => navigate(`/apps?nodeId=${server.id}`)}>
+            <Button variant="primary" disabled={!canDeploy} onClick={() => navigate(`/apps?nodeId=${server.id}`)}>
               {t("servers.apps.deploy")}
             </Button>
           </ActionWithReason>
@@ -79,7 +85,7 @@ export function ServerAppsTab({ server }: { server: Server }) {
               aria-selected={view === item.key}
               disabled={blocked}
               title={blocked
-                ? `${t("gateway.capability.reason.docker_unavailable")} · ${t("gateway.capability.remediation.docker_unavailable")}`
+                ? `${containerReason.title} · ${containerReason.description}`
                 : undefined}
               className={`containers-view${view === item.key ? " containers-view--active" : ""}`}
               onClick={() => setView(item.key)}

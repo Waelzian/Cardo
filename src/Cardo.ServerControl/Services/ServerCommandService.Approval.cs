@@ -42,6 +42,14 @@ public sealed partial class ServerCommandService
             await ExpirePendingCommandAsync(serverId, commandId, "审批超时已过期。", cancellationToken);
             throw;
         }
+        catch (BusinessErrorException ex) when (ex.Code is "server_disabled"
+            or "server_read_only"
+            or "capability_unavailable"
+            or "not_supported")
+        {
+            await WriteDecisionDeniedAuditAsync(serverId, commandId, actor, "approve", ex.Code, cancellationToken);
+            throw;
+        }
 
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
@@ -97,6 +105,16 @@ public sealed partial class ServerCommandService
             throw BusinessErrorException.Conflict("server_read_only", "服务器处于只读模式，禁止执行控制动作。");
         }
 
+        var capabilityError = await ServerCapabilityGate.CheckCommandAsync(
+            runtime,
+            serverId,
+            command.Action,
+            cancellationToken);
+        if (capabilityError is not null)
+        {
+            throw capabilityError;
+        }
+
         command.Status = ServerCommandStatuses.Queued;
         command.ApprovedByUserId = actor.Id;
         command.ApprovedByName = Trim(actor.Name, 128);
@@ -105,6 +123,31 @@ public sealed partial class ServerCommandService
 
         // 审批通过不清空 Reason：申请原因要一直保留在命令记录里。
         return command;
+    }
+
+    private async Task WriteDecisionDeniedAuditAsync(
+        Guid serverId,
+        Guid commandId,
+        Actor actor,
+        string decision,
+        string reasonCode,
+        CancellationToken cancellationToken)
+    {
+        var command = await db.ServerCommands
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.Id == commandId && x.ServerId == serverId,
+                cancellationToken);
+
+        await WriteDeniedAuditAsync(
+            serverId,
+            commandId,
+            actor,
+            decision,
+            reasonCode,
+            command?.Action,
+            command?.Target,
+            cancellationToken);
     }
 
     internal Task WriteApproveAuditAsync(
@@ -144,6 +187,14 @@ public sealed partial class ServerCommandService
                 null,
                 null,
                 cancellationToken);
+            throw;
+        }
+        catch (BusinessErrorException ex) when (ex.Code is "server_disabled"
+            or "server_read_only"
+            or "capability_unavailable"
+            or "not_supported")
+        {
+            await WriteDecisionDeniedAuditAsync(serverId, commandId, actor, "reject", ex.Code, cancellationToken);
             throw;
         }
 

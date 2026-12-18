@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorMessage, serversApi, webSocketUrl } from "@/panel/api";
 import { Button } from "@/shared/components/ui/Button";
 import { FormField, Input, Select } from "@/shared/components/ui/FormControls";
@@ -7,6 +7,7 @@ import { EmptyState } from "@/shared/components/ui/Feedback";
 import { Modal } from "@/shared/components/ui/Modal";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
+import { closeOrphanTicket } from "../terminalTicket";
 import { TerminalView } from "../TerminalView";
 
 type Active = { url: string; ticket: string };
@@ -23,18 +24,45 @@ export function ContainerExecDialog({ serverId, containerId, onClose }: {
   const [user, setUser] = useState("");
   const [active, setActive] = useState<Active | null>(null);
   const [ended, setEnded] = useState(false);
+  const aliveRef = useRef(true);
+  const operationRef = useRef(0);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+      operationRef.current += 1;
+    };
+  }, []);
+
+  const closeDialog = () => {
+    operationRef.current += 1;
+    onClose();
+  };
 
   const start = useMutation({
-    mutationFn: () => serversApi.createTerminalSession(serverId, 120, 32, {
-      containerId,
-      shell,
-      user: user.trim() || undefined,
-    }),
-    onSuccess: (ticket) => {
+    mutationFn: async () => {
+      const generation = operationRef.current;
+      const ticket = await serversApi.createTerminalSession(serverId, 120, 32, {
+        containerId,
+        shell,
+        user: user.trim() || undefined,
+      });
+      return { ticket, generation };
+    },
+    onSuccess: ({ ticket, generation }) => {
+      if (!aliveRef.current || generation !== operationRef.current) {
+        closeOrphanTicket(ticket);
+        return;
+      }
       setActive({ url: webSocketUrl(ticket.webSocketUrl), ticket: ticket.ticket });
       setEnded(false);
     },
-    onError: (error) => notify("error", errorMessage(error)),
+    onError: (error) => {
+      if (aliveRef.current) {
+        notify("error", errorMessage(error));
+      }
+    },
   });
 
   return (
@@ -42,8 +70,8 @@ export function ContainerExecDialog({ serverId, containerId, onClose }: {
       title={t("containers.exec.title")}
       description={t("containers.exec.subtitle", { id: containerId.slice(0, 12) })}
       wide
-      onClose={onClose}
-      footer={<Button variant="quiet" onClick={onClose}>{t("common.close")}</Button>}
+      onClose={closeDialog}
+      footer={<Button variant="quiet" onClick={closeDialog}>{t("common.close")}</Button>}
     >
       {active ? (
         <div className="containers-exec">

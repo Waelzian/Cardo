@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { errorMessage, serversApi } from "@/panel/api";
 import type { Server, ServerCommandSummary } from "@/shared/api/types";
 import { WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
@@ -25,12 +25,13 @@ export function CommandPanel({ server }: { server: Server }) {
   const { user } = useSession();
   const { notify } = useToast();
   const queryClient = useQueryClient();
-  const canOperate = hasPermission(user, "servers.operate")
-    && server.status === "active"
-    && !server.readOnly;
+  const canCreate = hasPermission(user, "servers.operate") && server.status === "active";
   const canApprove = hasPermission(user, "servers.approve");
   const canCleanup = hasPermission(user, "servers.write");
-  const [action, setAction] = useState<string>("service.restart");
+  const canCancel = hasPermission(user, "servers.operate");
+  const [action, setAction] = useState<string>(
+    () => (server.readOnly ? "host.sync_inventory" : "service.restart"),
+  );
   const [target, setTarget] = useState("");
   const [reason, setReason] = useState("");
   const [signal, setSignal] = useState<string>("SIGTERM");
@@ -39,9 +40,17 @@ export function CommandPanel({ server }: { server: Server }) {
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const command = useServerCommand(server.id);
 
-  const commands = useQuery({
+  useEffect(() => {
+    if (server.readOnly && action !== "host.sync_inventory") {
+      setAction("host.sync_inventory");
+    }
+  }, [server.readOnly, action]);
+
+  const commands = useInfiniteQuery({
     queryKey: ["server-commands", server.id],
-    queryFn: () => serversApi.commands(server.id),
+    queryFn: ({ pageParam }) => serversApi.commands(server.id, 50, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
     refetchInterval: 10_000,
   });
 
@@ -84,13 +93,14 @@ export function CommandPanel({ server }: { server: Server }) {
     return <TabError onRetry={() => { void commands.refetch(); }} />;
   }
 
-  const items = commands.data?.items ?? [];
+  const items = commands.data?.pages.flatMap((page) => page.items) ?? [];
   const pending = items.filter((item) => item.status === "pending_approval");
+  const availableActions: readonly string[] = server.readOnly ? ["host.sync_inventory"] : SERVER_ACTIONS;
   const needsTarget = action !== "host.sync_inventory";
 
   return (
     <>
-      {canOperate ? (
+      {canCreate ? (
         <WorkspaceSection
           title={t("servers.ops.newCommand")}
           actions={(
@@ -102,13 +112,13 @@ export function CommandPanel({ server }: { server: Server }) {
           <div className="f-form-grid">
             <TemplatePicker
               onApply={(template) => {
-                setAction(template.action);
+                setAction(server.readOnly ? "host.sync_inventory" : template.action);
                 setTarget(template.defaultTarget ?? "");
               }}
             />
             <FormField id="server-command-action" label={t("servers.ops.action")}>
               <Select value={action} onChange={(event) => setAction(event.target.value)}>
-                {SERVER_ACTIONS.map((item) => (
+                {availableActions.map((item) => (
                   <option key={item} value={item}>{t(actionKey(item))}</option>
                 ))}
               </Select>
@@ -178,15 +188,29 @@ export function CommandPanel({ server }: { server: Server }) {
         {items.length === 0 ? (
           <EmptyState title={t("servers.ops.noHistory")} />
         ) : (
-          <CommandHistoryTable
-            items={items}
-            canCleanup={canCleanup}
-            canCancel={canOperate}
-            busy={cancelCommand.isPending}
-            onDetail={setDetailId}
-            onDelete={setPendingDelete}
-            onCancel={(row) => cancelCommand.mutate(row.id)}
-          />
+          <>
+            <CommandHistoryTable
+              items={items}
+              canCleanup={canCleanup}
+              canCancel={canCancel}
+              busy={cancelCommand.isPending}
+              onDetail={setDetailId}
+              onDelete={setPendingDelete}
+              onCancel={(row) => cancelCommand.mutate(row.id)}
+            />
+            {commands.hasNextPage ? (
+              <div className="workspace-inline-actions">
+                <Button
+                  size="small"
+                  variant="quiet"
+                  disabled={commands.isFetchingNextPage}
+                  onClick={() => { void commands.fetchNextPage(); }}
+                >
+                  {commands.isFetchingNextPage ? t("common.loading") : t("servers.loadMore")}
+                </Button>
+              </div>
+            ) : null}
+          </>
         )}
       </WorkspaceSection>
 
@@ -198,7 +222,7 @@ export function CommandPanel({ server }: { server: Server }) {
         />
       ) : null}
 
-      {templatesOpen ? <TemplateManager onClose={() => setTemplatesOpen(false)} /> : null}
+      {templatesOpen && canCreate ? <TemplateManager onClose={() => setTemplatesOpen(false)} /> : null}
 
       {pendingDelete ? (
         <ConfirmDialog

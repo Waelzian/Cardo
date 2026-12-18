@@ -78,7 +78,7 @@ public sealed partial class ServerTelemetryService(
             Trim(batch.Kernel, 100),
             batch.CpuCores,
             batch.MemoryTotalBytes,
-            JsonSerializer.Serialize(SanitizeCapabilities(batch.Capabilities)),
+            ServerCapabilityMapping.SerializeAvailable(capability?.Json, SanitizeCapabilities(batch.Capabilities)),
             JsonSerializer.Serialize(SanitizeRoots(batch.FilesRoots)),
             Trim(batch.HostInstance, 200),
             Trim(batch.LastError, 1_000),

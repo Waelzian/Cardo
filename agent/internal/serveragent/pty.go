@@ -2,6 +2,7 @@ package serveragent
 
 import (
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -33,6 +34,11 @@ const maxTerminalSessions = 8
 
 func (s *controlSession) openTerminal(request *agentv1.TerminalOpen) {
 	key := request.SessionId
+
+	if !terminalAvailable() {
+		s.closeTerminalWith(key, -1, "当前环境不支持 PTY/ConPTY")
+		return
+	}
 
 	if s.state.isReadOnly() {
 		s.closeTerminalWith(key, -1, "服务器处于只读模式，禁止打开终端。")
@@ -92,12 +98,29 @@ func (s *controlSession) openTerminal(request *agentv1.TerminalOpen) {
 	}
 
 	previous := s.terminals[key]
-	session.stream = bulk.replaceStream(key, bulkStreamTerminal)
+	session.stream = bulk.ensureStream(key, bulkStreamTerminal)
 	s.terminals[key] = session
 	s.terminalsMu.Unlock()
 
 	if previous != nil {
 		_ = previous.process.Close()
+	}
+
+	// 插入期间配置可能刚好收紧，重新校验避免新会话逃过状态变更清理。
+	if s.state.isReadOnly() || !s.state.terminalAllowed() {
+		owned := false
+		s.terminalsMu.Lock()
+		if s.terminals[key] == session {
+			delete(s.terminals, key)
+			owned = true
+		}
+		s.terminalsMu.Unlock()
+		if owned {
+			session.bulk.removeStreamState(key, session.stream)
+			s.closeTerminalWith(key, -1, "server_state_changed")
+		}
+		_ = process.Close()
+		return
 	}
 
 	// 控制流的 TerminalOpen 可能晚于首块 bulk 输入到达，这里按序补投。
@@ -109,7 +132,7 @@ func (s *controlSession) openTerminal(request *agentv1.TerminalOpen) {
 		}
 	}
 
-	go session.writeLoop(s.ctx.Done(), session.done)
+	go s.writeLoop(session, session.done)
 	go s.pumpTerminal(key, session)
 }
 
@@ -125,16 +148,21 @@ func normalizeTerminalSize(cols, rows int) (int, int) {
 	return cols, rows
 }
 
-func (t *terminalSession) writeLoop(sessionDone <-chan struct{}, done <-chan struct{}) {
+func (s *controlSession) writeLoop(t *terminalSession, sessionDone <-chan struct{}) {
 	for {
 		select {
-		case <-done:
-			return
 		case <-sessionDone:
+			return
+		case <-s.ctx.Done():
 			return
 		case data := <-t.input:
 			if len(data) == 0 {
 				continue
+			}
+
+			if s.state.isReadOnly() || !s.state.terminalAllowed() {
+				_ = t.process.Close()
+				return
 			}
 
 			if _, err := t.process.Write(data); err != nil {
@@ -152,7 +180,6 @@ func (t *terminalSession) writeLoop(sessionDone <-chan struct{}, done <-chan str
 func (s *controlSession) pumpTerminal(key string, session *terminalSession) {
 	defer close(session.done)
 	defer session.process.Close()
-	defer session.bulk.removeStreamState(key, session.stream)
 
 	buffer := make([]byte, 32*1024)
 
@@ -178,13 +205,18 @@ func (s *controlSession) pumpTerminal(key string, session *terminalSession) {
 	}
 
 	code, _ := session.process.Wait()
+	owned := false
 	s.terminalsMu.Lock()
 	if current, ok := s.terminals[key]; ok && current == session {
 		delete(s.terminals, key)
+		owned = true
 	}
 	s.terminalsMu.Unlock()
 
-	s.closeTerminalWith(key, int32(code), "agent_closed")
+	if owned {
+		session.bulk.removeStreamState(key, session.stream)
+		s.closeTerminalWith(key, int32(code), "agent_closed")
+	}
 }
 
 func (s *controlSession) closeTerminalWith(key string, code int32, reason string) {
@@ -207,6 +239,13 @@ func (s *controlSession) handleTerminalBulkInput(key string, data []byte) {
 }
 
 func (s *controlSession) injectTerminalInput(key string, data []byte) {
+	if s.state.isReadOnly() || !s.state.terminalAllowed() {
+		if session := s.lookupTerminal(key); session != nil {
+			_ = session.process.Close()
+		}
+		return
+	}
+
 	session := s.lookupTerminal(key)
 	if session == nil {
 		// TerminalOpen 可能仍在控制流队列中；先缓存，待会话建立后补投。
@@ -336,12 +375,57 @@ func (s *controlSession) closeAllTerminals() {
 		_ = session.process.Close()
 	}
 
-	// 等待读协程退出，避免 closeAll 后仍有 goroutine 泄漏。
+	if len(sessions) == 0 {
+		return
+	}
+
+	// 并行等待所有读协程退出，最多等 3 秒，避免逐个阻塞拖慢退出。
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(len(sessions))
+
 	for _, session := range sessions {
-		select {
-		case <-session.done:
-		case <-time.After(5 * time.Second):
+		go func(session *terminalSession) {
+			defer wg.Done()
+			<-session.done
+		}(session)
+	}
+
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+	}
+}
+
+// closeTerminalsForStateChange 在配置收紧（只读/禁用终端/停用）时非阻塞地关闭全部终端。
+func (s *controlSession) closeTerminalsForStateChange(reason string) {
+	s.terminalsMu.Lock()
+	sessions := make([]*terminalSession, 0, len(s.terminals))
+	for key, session := range s.terminals {
+		delete(s.terminals, key)
+		sessions = append(sessions, session)
+	}
+	s.terminalsMu.Unlock()
+
+	if len(sessions) == 0 {
+		return
+	}
+
+	s.pendingTerminalMu.Lock()
+	clear(s.pendingTerminal)
+	s.pendingTerminalMu.Unlock()
+
+	for _, session := range sessions {
+		if session.bulk != nil {
+			session.bulk.removeStreamState(session.key, session.stream)
 		}
+		s.closeTerminalWith(session.key, -1, reason)
+		_ = session.process.Close()
 	}
 }
 

@@ -76,7 +76,8 @@ public sealed class ServerRetentionService(
             .CountAsync(x => x.StartedAt < transferCutoff, cancellationToken);
 
         var terminals = await db.ServerTerminalSessions
-            .Where(x => x.OpenedAt < terminalCutoff)
+            .Where(x => x.Status == ServerTerminalStatuses.Closed
+                        && (x.EndedAt ?? x.OpenedAt) < terminalCutoff)
             .Select(x => new { x.ServerId, x.Id })
             .ToListAsync(cancellationToken);
 
@@ -122,14 +123,33 @@ public sealed class ServerRetentionService(
             .Where(x => x.StartedAt < transferCutoff)
             .ExecuteDeleteAsync(cancellationToken);
 
+        await db.ServerTerminalSessions
+            .Where(x => x.Status == ServerTerminalStatuses.Closed
+                        && (x.EndedAt ?? x.OpenedAt) < terminalCutoff)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        // 台账删除成功后再清理录制文件；单个文件删除失败只记录，不中断其余清理。
         foreach (var terminal in terminals)
         {
-            recordings.Delete(terminal.ServerId, terminal.Id);
+            try
+            {
+                if (!recordings.TryDelete(terminal.ServerId, terminal.Id))
+                {
+                    logger.LogWarning(
+                        "终端录制文件清理失败，已删除台账：server={ServerId} session={SessionId}。",
+                        terminal.ServerId,
+                        terminal.Id);
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(
+                    ex,
+                    "终端录制文件清理异常，已删除台账：server={ServerId} session={SessionId}。",
+                    terminal.ServerId,
+                    terminal.Id);
+            }
         }
-
-        await db.ServerTerminalSessions
-            .Where(x => x.OpenedAt < terminalCutoff)
-            .ExecuteDeleteAsync(cancellationToken);
 
         await db.AlertEvents
             .Where(x => x.ResolvedAt != null && x.ResolvedAt < alertCutoff)

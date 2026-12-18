@@ -52,6 +52,7 @@ public sealed class AgentConnection(Guid serverId, AgentConnectionOptions option
     private ulong _configVersion;
     private ulong _appliedConfigVersion;
     private Action? _requestAbort;
+    private ServerMessage? _pendingConfig;
     private readonly object _configGate = new();
     private readonly object _heartbeatGate = new();
     private long _establishedTicks;
@@ -74,6 +75,13 @@ public sealed class AgentConnection(Guid serverId, AgentConnectionOptions option
     {
         get => Volatile.Read(ref _bulk);
         set => Volatile.Write(ref _bulk, value);
+    }
+
+    /// <summary>最近一次未确认的会话配置消息；心跳发现版本落后时重发。</summary>
+    public ServerMessage? PendingConfig
+    {
+        get => Volatile.Read(ref _pendingConfig);
+        set => Volatile.Write(ref _pendingConfig, value);
     }
 
     /// <summary>最近一次下发给代理的期望配置版本。</summary>

@@ -149,14 +149,6 @@ public sealed class ServerLedgerCleanupService(
                 "终端会话仍在进行中，请先断开终端。");
         }
 
-        // 先删文件再删行；文件不存在视为已清理。
-        if (!recordings.TryDelete(serverId, sessionId))
-        {
-            throw BusinessErrorException.Conflict(
-                "recording_delete_failed",
-                "录制文件正在使用或无法删除，请稍后重试。");
-        }
-
         var detail = JsonSerializer.Serialize(new
         {
             session.Id,
@@ -183,6 +175,17 @@ public sealed class ServerLedgerCleanupService(
             cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
+
+        // 先删台账并提交审计，再清理录制文件；文件占用只留下可重试的孤儿文件，
+        // 不会因为文件删除失败而丢失台账或产生未审计删除。
+        try
+        {
+            _ = recordings.TryDelete(serverId, sessionId);
+        }
+        catch (Exception)
+        {
+            // 文件清理失败不影响已提交的台账删除。
+        }
     }
 
     private async Task EnsureServerAsync(Guid serverId, CancellationToken cancellationToken)

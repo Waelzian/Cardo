@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { errorMessage, serversApi } from "@/panel/api";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
@@ -53,6 +53,14 @@ export function ServerDetailPage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const canWrite = hasPermission(user, "servers.write");
   const canManageGrants = hasPermission(user, "platform.admin");
+
+  useEffect(() => {
+    setTab("telemetry");
+    setForm(false);
+    setEnroll(false);
+    setGrantsOpen(false);
+    setConfirmDelete(false);
+  }, [serverId]);
 
   const detail = useQuery({
     queryKey: ["server", serverId],
@@ -162,17 +170,18 @@ export function ServerDetailPage() {
 
       <FocusTabs items={tabs} value={tab} onChange={setTab} ariaLabel={t("servers.title")} />
 
-      {tab === "telemetry" ? <ServerTelemetryTab server={server} /> : null}
-      {tab === "apps" ? <ServerAppsTab server={server} /> : null}
-      {tab === "inventory" ? <ServerInventoryTab server={server} /> : null}
-      {tab === "processes" ? <ServerProcessesTab server={server} /> : null}
-      {tab === "files" ? <ServerFilesTab server={server} /> : null}
-      {tab === "terminal" ? <ServerTerminalTab server={server} /> : null}
-      {tab === "ops" ? <ServerOpsTab server={server} /> : null}
-      {tab === "security" ? <ServerSecurityTab server={server} /> : null}
+      {tab === "telemetry" ? <ServerTelemetryTab key={server.id} server={server} /> : null}
+      {tab === "apps" ? <ServerAppsTab key={server.id} server={server} /> : null}
+      {tab === "inventory" ? <ServerInventoryTab key={server.id} server={server} /> : null}
+      {tab === "processes" ? <ServerProcessesTab key={server.id} server={server} /> : null}
+      {tab === "files" ? <ServerFilesTab key={server.id} server={server} /> : null}
+      {tab === "terminal" ? <ServerTerminalTab key={server.id} server={server} /> : null}
+      {tab === "ops" ? <ServerOpsTab key={server.id} server={server} /> : null}
+      {tab === "security" ? <ServerSecurityTab key={server.id} server={server} /> : null}
 
       {form ? (
         <ServerFormDialog
+          key={server.id}
           server={server}
           onClose={() => setForm(false)}
           onSaved={() => {
@@ -182,9 +191,9 @@ export function ServerDetailPage() {
         />
       ) : null}
 
-      {enroll ? <ServerEnrollDialog server={server} onClose={() => setEnroll(false)} /> : null}
+      {enroll ? <ServerEnrollDialog key={server.id} server={server} onClose={() => setEnroll(false)} /> : null}
       {grantsOpen ? (
-        <NodeGrantsDialog nodeId={server.id} nodeName={server.name} onClose={() => setGrantsOpen(false)} />
+        <NodeGrantsDialog key={server.id} nodeId={server.id} nodeName={server.name} onClose={() => setGrantsOpen(false)} />
       ) : null}
 
       {confirmDelete ? (

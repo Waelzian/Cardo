@@ -62,10 +62,10 @@ public sealed record ServerFileBatchRequest(IReadOnlyList<string> Paths, bool Re
 /// <summary>批量移动到目标目录，目标必须已存在且在同一文件根目录内。</summary>
 public sealed record ServerFileMoveRequest(IReadOnlyList<string> Paths, string Destination);
 
-/// <summary>权限位按十进制传输（0644 → 420）；递归只作用于目录。</summary>
+/// <summary>权限位按十进制传输（0644 → 420）；缺失为非法请求，递归只作用于目录。</summary>
 public sealed record ServerFileChmodRequest(
     IReadOnlyList<string> Paths,
-    int Mode,
+    int? Mode,
     bool Recursive);
 
 /// <summary>压缩目标为压缩包文件路径；格式为空时按扩展名推断。</summary>

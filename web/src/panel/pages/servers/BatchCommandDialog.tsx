@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { errorMessage, serversApi } from "@/panel/api";
 import { createIdempotencyKey } from "@/panel/api/servers/shared";
 import type { CreateServerTaskPayload } from "@/shared/api/types";
@@ -11,13 +11,14 @@ import { PROCESS_SIGNALS, SERVER_ACTIONS, actionKey } from "./serverFormat";
 
 type Props = {
   serverIds: string[];
+  serverNames?: { id: string; name: string }[];
   tag: string | null;
   onClose: () => void;
   onCreated: (taskId: string) => void;
 };
 
 /** 批量命令入口：手选服务器或当前标签二选一，可从模板库回填。 */
-export function BatchCommandDialog({ serverIds, tag, onClose, onCreated }: Props) {
+export function BatchCommandDialog({ serverIds, serverNames, tag, onClose, onCreated }: Props) {
   const { t } = useI18n();
   const [mode, setMode] = useState<"selected" | "tag">(serverIds.length > 0 ? "selected" : "tag");
   const [action, setAction] = useState("service.restart");
@@ -26,12 +27,14 @@ export function BatchCommandDialog({ serverIds, tag, onClose, onCreated }: Props
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [idempotencyKey] = useState(() => createIdempotencyKey());
+  const pendingKeyRef = useRef<{ signature: string; key: string } | null>(null);
 
   const canSubmit = mode === "selected"
     ? serverIds.length > 0
     : Boolean(tag);
   const needsTarget = action !== "host.sync_inventory";
+  const shownNames = serverNames?.slice(0, 50) ?? [];
+  const remainingNames = serverIds.length - shownNames.length;
 
   async function submit() {
     if (!canSubmit || (needsTarget && !target.trim())) {
@@ -50,10 +53,22 @@ export function BatchCommandDialog({ serverIds, tag, onClose, onCreated }: Props
         : null,
     };
 
+    const signature = JSON.stringify([
+      payload.action,
+      payload.target,
+      payload.reason,
+      payload.selector,
+      payload.parametersJson,
+    ]);
+    if (!pendingKeyRef.current || pendingKeyRef.current.signature !== signature) {
+      pendingKeyRef.current = { signature, key: createIdempotencyKey() };
+    }
+
     setBusy(true);
     setError(null);
     try {
-      const task = await serversApi.createTask(payload, idempotencyKey);
+      const task = await serversApi.createTask(payload, pendingKeyRef.current.key);
+      pendingKeyRef.current = null;
       onCreated(task.task.id);
     } catch (err) {
       setError(errorMessage(err));
@@ -92,6 +107,29 @@ export function BatchCommandDialog({ serverIds, tag, onClose, onCreated }: Props
             {tag ? <option value="tag">{t("servers.batch.modeTag", { tag })}</option> : null}
           </Select>
         </FormField>
+
+        {mode === "selected" && (shownNames.length > 0 || remainingNames > 0) ? (
+          <div className="f-field">
+            <span className="f-field__label">
+              {t("servers.batch.targetList")} ({serverIds.length})
+            </span>
+            {shownNames.length > 0 ? (
+              <ul
+                className="servers-mono"
+                style={{ maxHeight: "8rem", overflowY: "auto", margin: 0, paddingInlineStart: "1.2rem" }}
+              >
+                {shownNames.map((server) => (
+                  <li key={server.id}>{server.name}</li>
+                ))}
+              </ul>
+            ) : null}
+            {remainingNames > 0 ? (
+              <div className="f-field__hint">
+                {t("servers.batch.targetMore", { count: remainingNames })}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         <TemplatePicker
           onApply={(template) => {

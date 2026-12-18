@@ -63,7 +63,15 @@ public sealed partial class ServerFileExtendedService(
         Actor actor,
         CancellationToken cancellationToken)
     {
-        if (request.Mode is < 0 or > 0x1FF)
+        if (request.Mode is not { } mode)
+        {
+            throw BusinessErrorException.InvalidField(
+                "file_mode_invalid",
+                "mode",
+                "必须提供权限位。");
+        }
+
+        if (mode is < 0 or > 0x1FF)
         {
             throw BusinessErrorException.InvalidField(
                 "file_mode_invalid",
@@ -77,7 +85,7 @@ public sealed partial class ServerFileExtendedService(
             ServerFileExtendedSupport.NormalizePaths(request.Paths),
             destination: null,
             recursive: request.Recursive,
-            mode: request.Mode,
+            mode: mode,
             format: null,
             "server.file.chmod",
             actor,

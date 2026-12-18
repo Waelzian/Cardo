@@ -68,10 +68,9 @@ public sealed partial class ServerAgentSessionHub(
 
     public void Unregister(AgentConnection connection)
     {
-        if (_connections.TryGetValue(connection.ServerId, out var current)
-            && ReferenceEquals(current, connection))
+        if (_connections.TryRemove(
+                new KeyValuePair<Guid, AgentConnection>(connection.ServerId, connection)))
         {
-            _connections.TryRemove(connection.ServerId, out _);
             RemoveBulk(connection);
         }
 
@@ -229,6 +228,33 @@ public sealed partial class ServerAgentSessionHub(
     {
         var connection = Require(serverId);
         return connection.SendAsync(message, cancellationToken).AsTask();
+    }
+
+    /// <summary>
+    /// 下发会话配置并登记待确认消息；离线返回 false，发送失败时保留待重发消息由心跳重试。
+    /// </summary>
+    public async Task<bool> SendSessionConfigAsync(
+        Guid serverId,
+        SessionConfigUpdate update,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var connection = Require(serverId);
+            var message = new ServerMessage { SessionConfigUpdate = update };
+            connection.PendingConfig = message;
+
+            // 队列满时最多等待 2 秒，避免更新请求被单个慢代理拖死；待确认消息仍由心跳补发。
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(2));
+            await connection.SendAsync(message, timeout.Token);
+            return true;
+        }
+        catch (Exception)
+        {
+            // 离线时由重连 Ack 下发最新配置；已登记连接发送失败则交由心跳补发。
+            return false;
+        }
     }
 
     /// <summary>收尾路径专用：连接不存在、离线或队列已满时返回 false，不阻塞。</summary>

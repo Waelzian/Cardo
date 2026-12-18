@@ -6,6 +6,11 @@ using Cardo.Agent.V1;
 
 namespace Cardo.ServerControl.Services;
 
+internal delegate Task TerminalFrameSender(
+    ReadOnlyMemory<byte> payload,
+    WebSocketMessageType messageType,
+    CancellationToken cancellationToken);
+
 /// <summary>
 /// 终端 WebSocket 与代理消息之间的编码约定：
 /// 二进制帧首字节 <c>0x01</c> 表示 JSON 控制帧，<c>0x00</c> 表示终端输入；
@@ -36,6 +41,7 @@ internal static class TerminalSocketProtocol
     public static async Task<bool> TryPongAsync(
         WebSocket socket,
         ReadOnlyMemory<byte> data,
+        TerminalFrameSender send,
         CancellationToken cancellationToken)
     {
         if (data.Length < 2 || data.Span[0] != ControlFrame)
@@ -68,11 +74,7 @@ internal static class TerminalSocketProtocol
             var payload = Encoding.UTF8.GetBytes(
                 JsonSerializer.Serialize(new { type = "pong", at }));
 
-            await socket.SendAsync(
-                payload,
-                WebSocketMessageType.Text,
-                true,
-                cancellationToken);
+            await send(payload, WebSocketMessageType.Text, cancellationToken);
 
             return true;
         }
@@ -208,6 +210,7 @@ internal static class TerminalSocketProtocol
     public static async Task SendCloseAsync(
         WebSocket socket,
         TerminalClosed closed,
+        TerminalFrameSender send,
         CancellationToken cancellationToken)
     {
         if (socket.State != WebSocketState.Open)
@@ -222,10 +225,9 @@ internal static class TerminalSocketProtocol
             reason = closed.Reason,
         });
 
-        await socket.SendAsync(
+        await send(
             Encoding.UTF8.GetBytes(payload),
             WebSocketMessageType.Text,
-            true,
             cancellationToken);
     }
 

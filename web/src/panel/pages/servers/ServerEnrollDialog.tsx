@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { errorMessage, serversApi } from "@/panel/api";
 import type { Server, ServerEnrollmentToken } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
@@ -52,26 +52,36 @@ export function ServerEnrollDialog({ server, onClose }: {
 }) {
   const { t, lang } = useI18n();
   const { notify } = useToast();
+  const requestedRef = useRef<string | null>(null);
   const mutation = useMutation({
     mutationFn: () => serversApi.createEnrollmentToken(server.id),
     onError: (err) => notify("error", `${t("servers.enroll.failed")} ${errorMessage(err)}`),
   });
 
   useEffect(() => {
+    if (requestedRef.current === server.id) {
+      return;
+    }
+    requestedRef.current = server.id;
     mutation.mutate();
     // 打开即签发一次；重复打开会得到新的 token。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [server.id]);
 
   const token = mutation.data;
+  const close = () => {
+    if (!mutation.isPending) {
+      onClose();
+    }
+  };
 
   return (
     <Modal
       title={t("servers.enroll.title")}
       description={t("servers.enroll.description")}
       wide
-      onClose={onClose}
-      footer={<Button variant="quiet" onClick={onClose}>{t("common.close")}</Button>}
+      onClose={close}
+      footer={<Button variant="quiet" onClick={close} disabled={mutation.isPending}>{t("common.close")}</Button>}
     >
       {mutation.isPending || (!token && !mutation.isError) ? (
         <FormSkeleton label={t("servers.enroll.generating")} fields={3} columns={1} />

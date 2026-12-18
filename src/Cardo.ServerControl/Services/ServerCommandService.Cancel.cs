@@ -113,16 +113,36 @@ public sealed partial class ServerCommandService
             actorType: "system",
             result: "failure");
 
-    internal void NotifyAgentCancel(Guid serverId, Guid commandId, string reason)
+    /// <summary>可靠下发取消指令：等待有界出站队列，5 秒超时后按尽力而为返回。</summary>
+    internal async Task<bool> NotifyAgentCancelAsync(
+        Guid serverId,
+        Guid commandId,
+        string reason,
+        CancellationToken cancellationToken)
     {
-        hub.TrySend(serverId, new ServerMessage
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+
+        try
         {
-            CancelRequest = new CancelRequest
+            await hub.SendAsync(serverId, new ServerMessage
             {
-                RequestId = commandId.ToString("N"),
-                Reason = reason,
-            },
-        });
+                CancelRequest = new CancelRequest
+                {
+                    RequestId = commandId.ToString("N"),
+                    Reason = reason,
+                },
+            }, timeout.Token);
+            return true;
+        }
+        catch (BusinessErrorException)
+        {
+            return false;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
     }
 
     internal static void MarkCancelled(ServerCommand command, string reason, DateTimeOffset now)
@@ -133,7 +153,7 @@ public sealed partial class ServerCommandService
         command.UpdatedAt = now;
     }
 
-    /// <summary>服务器停用/只读切换时收敛未终态命令；返回被收敛的命令。</summary>
+    /// <summary>服务器停用/只读切换时收敛未终态命令；返回被收敛的命令，调用方须在事务提交后通知代理取消运行中的命令。</summary>
     internal async Task<List<ServerCommand>> FailBlockedByServerStateAsync(
         Guid serverId,
         bool disabled,
@@ -161,14 +181,8 @@ public sealed partial class ServerCommandService
                 continue;
             }
 
-            var wasRunning = command.Status == ServerCommandStatuses.Running;
             MarkCancelled(command, reason, now);
             cancelled.Add(command);
-
-            if (wasRunning)
-            {
-                NotifyAgentCancel(serverId, command.Id, disabled ? "server_disabled" : "read_only");
-            }
         }
 
         if (cancelled.Count == 0)
@@ -250,7 +264,7 @@ public sealed partial class ServerCommandService
 
         if (wasRunning)
         {
-            NotifyAgentCancel(serverId, commandId, "cancelled");
+            await NotifyAgentCancelAsync(serverId, commandId, "cancelled", CancellationToken.None);
         }
 
         return ToResponse(command);

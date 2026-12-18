@@ -4,6 +4,10 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -25,34 +29,133 @@ type rootedSource struct {
 	name string
 }
 
+// ctxReader 让 io.Copy 在长文件/大压缩包处理中持续响应取消。
+type ctxReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (r ctxReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.r.Read(p)
+}
+
+func createArchiveTemp(root *os.Root, dir string) (*os.File, string, error) {
+	for attempt := 0; attempt < 16; attempt++ {
+		var random [8]byte
+		if _, err := rand.Read(random[:]); err != nil {
+			return nil, "", err
+		}
+
+		name := filepath.Join(dir, ".cardo-archive-"+hex.EncodeToString(random[:]))
+		file, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+		if err == nil {
+			return file, name, nil
+		}
+
+		if !errors.Is(err, fs.ErrExist) {
+			return nil, "", err
+		}
+	}
+
+	return nil, "", fmt.Errorf("创建压缩临时文件失败")
+}
+
 // writeArchive 在文件根目录内创建 tar.gz 或 zip；符号链接按链接写入，不展开。
-func writeArchive(root *os.Root, sources []rootedSource, destRel, format string) error {
+// 先写入同目录临时文件，再在锁内确认目标不存在后原子重命名，避免覆盖已有文件。
+func writeArchive(
+	ctx context.Context,
+	root *os.Root,
+	sources []rootedSource,
+	destRel string,
+	format string,
+	destPath string,
+) error {
 	if len(sources) == 0 {
 		return &agentError{code: "invalid_request", message: "没有要压缩的路径"}
 	}
 
-	file, err := root.Create(destRel)
-	if err != nil {
-		return fmt.Errorf("创建压缩包失败: %w", err)
-	}
-	defer file.Close()
-
+	format = strings.ToLower(strings.TrimSpace(format))
 	switch format {
-	case "zip":
-		return writeZip(file, root, sources)
-	case "tar.gz", "tgz":
-		return writeTarGz(file, root, sources)
+	case "zip", "tar.gz", "tgz":
 	default:
 		return &agentError{code: "invalid_request", message: "不支持的压缩格式: " + format}
 	}
+
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	if _, err := root.Lstat(destRel); err == nil {
+		return &agentError{code: "file_exists", message: "压缩目标已存在"}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("检查压缩目标失败: %w", err)
+	}
+
+	tempFile, tempRel, err := createArchiveTemp(root, filepath.Dir(destRel))
+	if err != nil {
+		return fmt.Errorf("创建压缩包失败: %w", err)
+	}
+
+	committed := false
+	defer func() {
+		if !committed {
+			_ = root.Remove(tempRel)
+		}
+	}()
+
+	var writeErr error
+	switch format {
+	case "zip":
+		writeErr = writeZip(ctx, tempFile, root, sources)
+	case "tar.gz", "tgz":
+		writeErr = writeTarGz(ctx, tempFile, root, sources)
+	}
+	closeErr := tempFile.Close()
+	if writeErr == nil {
+		writeErr = closeErr
+	}
+	if writeErr != nil {
+		return writeErr
+	}
+
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	unlock := lockPaths(destPath)
+	defer unlock()
+
+	if _, err := root.Lstat(destRel); err == nil {
+		return &agentError{code: "file_exists", message: "压缩目标已存在"}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("检查压缩目标失败: %w", err)
+	}
+
+	if err := root.Rename(tempRel, destRel); err != nil {
+		return fmt.Errorf("写入压缩包失败: %w", err)
+	}
+
+	committed = true
+	return nil
 }
 
-func writeTarGz(destination io.Writer, root *os.Root, sources []rootedSource) error {
+func writeTarGz(ctx context.Context, destination io.Writer, root *os.Root, sources []rootedSource) error {
 	gzipWriter := gzip.NewWriter(destination)
 	tarWriter := tar.NewWriter(gzipWriter)
 
 	for _, source := range sources {
-		err := walkRoot(root, source.rel, func(rel string, info fs.FileInfo) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
+		err := walkRoot(ctx, root, source.rel, func(rel string, info fs.FileInfo) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+
 			name, err := archiveEntryName(source, rel)
 			if err != nil {
 				return err
@@ -82,7 +185,7 @@ func writeTarGz(destination io.Writer, root *os.Root, sources []rootedSource) er
 			}
 
 			if info.Mode().IsRegular() {
-				return copyRootFile(root, rel, tarWriter, info.Size())
+				return copyRootFile(ctx, root, rel, tarWriter, info.Size())
 			}
 
 			return nil
@@ -99,11 +202,19 @@ func writeTarGz(destination io.Writer, root *os.Root, sources []rootedSource) er
 	return gzipWriter.Close()
 }
 
-func writeZip(destination io.Writer, root *os.Root, sources []rootedSource) error {
+func writeZip(ctx context.Context, destination io.Writer, root *os.Root, sources []rootedSource) error {
 	zipWriter := zip.NewWriter(destination)
 
 	for _, source := range sources {
-		err := walkRoot(root, source.rel, func(rel string, info fs.FileInfo) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
+		err := walkRoot(ctx, root, source.rel, func(rel string, info fs.FileInfo) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+
 			name, err := archiveEntryName(source, rel)
 			if err != nil {
 				return err
@@ -136,7 +247,7 @@ func writeZip(destination io.Writer, root *os.Root, sources []rootedSource) erro
 				_, err = io.WriteString(writer, target)
 				return err
 			case info.Mode().IsRegular():
-				return copyRootFile(root, rel, writer, info.Size())
+				return copyRootFile(ctx, root, rel, writer, info.Size())
 			default:
 				return nil
 			}
@@ -149,14 +260,18 @@ func writeZip(destination io.Writer, root *os.Root, sources []rootedSource) erro
 	return zipWriter.Close()
 }
 
-func copyRootFile(root *os.Root, rel string, destination io.Writer, size int64) error {
+func copyRootFile(ctx context.Context, root *os.Root, rel string, destination io.Writer, size int64) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	source, err := root.Open(rel)
 	if err != nil {
 		return err
 	}
 	defer source.Close()
 
-	written, err := io.Copy(destination, io.LimitReader(source, size))
+	written, err := io.Copy(destination, io.LimitReader(ctxReader{ctx: ctx, r: source}, size))
 	if err != nil {
 		return err
 	}
@@ -169,7 +284,11 @@ func copyRootFile(root *os.Root, rel string, destination io.Writer, size int64) 
 }
 
 // walkRoot 深度优先遍历目录；visit 对目录本身先调用一次，再遍历子项。
-func walkRoot(root *os.Root, rel string, visit func(rel string, info fs.FileInfo) error) error {
+func walkRoot(ctx context.Context, root *os.Root, rel string, visit func(rel string, info fs.FileInfo) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	info, err := root.Lstat(rel)
 	if err != nil {
 		return err
@@ -195,12 +314,16 @@ func walkRoot(root *os.Root, rel string, visit func(rel string, info fs.FileInfo
 	}
 
 	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
 		child := entry.Name()
 		if rel != "." && rel != "" {
 			child = filepath.Join(rel, entry.Name())
 		}
 
-		if err := walkRoot(root, child, visit); err != nil {
+		if err := walkRoot(ctx, root, child, visit); err != nil {
 			return err
 		}
 	}
@@ -222,7 +345,11 @@ func archiveEntryName(source rootedSource, rel string) (string, error) {
 }
 
 // extractArchive 解压到文件根目录内的目标目录，拒绝绝对路径、父目录逃逸与特殊文件。
-func extractArchive(root *os.Root, archiveRel, destRel, format string) error {
+func extractArchive(ctx context.Context, root *os.Root, archiveRel, destRel, format string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	file, err := root.Open(archiveRel)
 	if err != nil {
 		return fmt.Errorf("打开压缩包失败: %w", err)
@@ -236,26 +363,30 @@ func extractArchive(root *os.Root, archiveRel, destRel, format string) error {
 
 	switch format {
 	case "zip":
-		return extractZip(file, info.Size(), root, destRel)
+		return extractZip(ctx, file, info.Size(), root, destRel)
 	case "tar.gz", "tgz":
 		gzipReader, err := gzip.NewReader(file)
 		if err != nil {
 			return fmt.Errorf("压缩包不是有效的 gzip: %w", err)
 		}
 		defer gzipReader.Close()
-		return extractTar(gzipReader, root, destRel)
+		return extractTar(ctx, gzipReader, root, destRel)
 	default:
 		return &agentError{code: "invalid_request", message: "不支持的压缩格式: " + format}
 	}
 }
 
-func extractTar(source io.Reader, root *os.Root, destRel string) error {
+func extractTar(ctx context.Context, source io.Reader, root *os.Root, destRel string) error {
 	reader := tar.NewReader(source)
 
 	var entries int
 	var total int64
 
 	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
 		header, err := reader.Next()
 		if err == io.EOF {
 			return nil
@@ -305,7 +436,7 @@ func extractTar(source io.Reader, root *os.Root, destRel string) error {
 				return &agentError{code: "invalid_request", message: "解压内容超过 2GB 上限"}
 			}
 
-			if err := writeRootFile(root, target, reader, header.Size, fs.FileMode(header.Mode).Perm()); err != nil {
+			if err := writeRootFile(ctx, root, target, reader, header.Size, fs.FileMode(header.Mode).Perm()); err != nil {
 				return err
 			}
 
@@ -316,7 +447,11 @@ func extractTar(source io.Reader, root *os.Root, destRel string) error {
 	}
 }
 
-func extractZip(file *os.File, size int64, root *os.Root, destRel string) error {
+func extractZip(ctx context.Context, file *os.File, size int64, root *os.Root, destRel string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	reader, err := zip.NewReader(file, size)
 	if err != nil {
 		return fmt.Errorf("读取 zip 失败: %w", err)
@@ -328,6 +463,10 @@ func extractZip(file *os.File, size int64, root *os.Root, destRel string) error 
 
 	var total int64
 	for _, entry := range reader.File {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
 		name, err := safeArchiveName(entry.Name)
 		if err != nil {
 			return err
@@ -377,7 +516,7 @@ func extractZip(file *os.File, size int64, root *os.Root, destRel string) error 
 				return err
 			}
 
-			err = writeRootFile(root, target, body, int64(entry.UncompressedSize64), mode.Perm())
+			err = writeRootFile(ctx, root, target, body, int64(entry.UncompressedSize64), mode.Perm())
 			body.Close()
 			if err != nil {
 				return err
@@ -398,7 +537,11 @@ func readZipEntry(entry *zip.File, limit int64) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(body, limit))
 }
 
-func writeRootFile(root *os.Root, rel string, source io.Reader, size int64, mode fs.FileMode) error {
+func writeRootFile(ctx context.Context, root *os.Root, rel string, source io.Reader, size int64, mode fs.FileMode) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	if mode == 0 {
 		mode = 0o644
 	}
@@ -412,7 +555,7 @@ func writeRootFile(root *os.Root, rel string, source io.Reader, size int64, mode
 		return fmt.Errorf("创建文件失败: %w", err)
 	}
 
-	written, copyErr := io.Copy(file, io.LimitReader(source, size))
+	written, copyErr := io.Copy(file, io.LimitReader(ctxReader{ctx: ctx, r: source}, size))
 	closeErr := file.Close()
 
 	if copyErr != nil {
@@ -489,17 +632,16 @@ func validateLinkTarget(target string) error {
 }
 
 func archiveFormatByName(name, fallback string) string {
-	value := strings.ToLower(fallback)
+	value := strings.ToLower(strings.TrimSpace(fallback))
 	if value != "" {
 		return value
 	}
 
-	switch {
-	case strings.HasSuffix(name, ".zip"):
+	if strings.HasSuffix(strings.ToLower(name), ".zip") {
 		return "zip"
-	default:
-		return "tar.gz"
 	}
+
+	return "tar.gz"
 }
 
 // detectArchiveFormat 按扩展名判断已有压缩包，供解压使用。

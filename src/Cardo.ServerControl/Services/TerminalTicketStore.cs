@@ -42,6 +42,24 @@ public sealed class TerminalTicketStore(IOptions<ServerRecordingOptions> options
         return (ticket, value);
     }
 
+    /// <summary>非消费校验：ticket 存在且未过期时返回；用于消费前检查绑定与配额。</summary>
+    public TerminalTicket? Peek(string? ticket)
+    {
+        if (string.IsNullOrWhiteSpace(ticket)
+            || !_tickets.TryGetValue(ticket, out var value))
+        {
+            return null;
+        }
+
+        if (value.ExpiresAt < DateTimeOffset.UtcNow)
+        {
+            _tickets.TryRemove(new KeyValuePair<string, TerminalTicket>(ticket, value));
+            return null;
+        }
+
+        return value;
+    }
+
     public TerminalTicket? Consume(string? ticket)
     {
         if (string.IsNullOrWhiteSpace(ticket))

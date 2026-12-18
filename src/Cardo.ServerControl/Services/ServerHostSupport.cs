@@ -9,10 +9,15 @@ internal static class ServerHostSupport
         => code switch
         {
             "not_supported" => new BusinessErrorException(501, "not_supported", message),
+            "not_found" => new BusinessErrorException(404, "not_found", message),
             "files_disabled" => BusinessErrorException.Forbidden("files_disabled", message),
-            "read_only" => BusinessErrorException.Conflict("read_only", message),
             "path_not_allowed" => BusinessErrorException.Forbidden("path_not_allowed", message),
+            "permission_denied" => new BusinessErrorException(403, "permission_denied", message),
+            "read_only" => BusinessErrorException.Conflict("read_only", message),
+            "server_disabled" => BusinessErrorException.Conflict("server_disabled", message),
+            "capability_unavailable" => BusinessErrorException.Conflict("capability_unavailable", message),
             "invalid_request" => BusinessErrorException.Invalid("invalid_request", message),
+            "validation_failed" => BusinessErrorException.Invalid("validation_failed", message),
             "quota_exceeded" => new BusinessErrorException(429, "quota_exceeded", message),
             "bulk_unavailable" => new BusinessErrorException(409, "bulk_unavailable", message),
             "timeout" => new BusinessErrorException(504, "agent_timeout", message),

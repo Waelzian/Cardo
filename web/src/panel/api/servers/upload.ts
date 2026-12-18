@@ -2,11 +2,28 @@ import { ApiError, parseErrorBody, requestStepUp } from "@/shared/api/http";
 import type { ServerFileTransfer } from "@/shared/api/types";
 import { REQUESTED_WITH } from "./shared";
 
+function cancelledError(): ApiError {
+  return new ApiError(0, "cancelled", "上传已取消。");
+}
+
+function checkAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw cancelledError();
+  }
+}
+
 /** 上传端点接原始文件流，需绕过 JSON 客户端以保留进度语义并避免 20s 超时。 */
-export async function uploadFile(url: string, file: File): Promise<ServerFileTransfer> {
+export async function uploadFile(url: string, file: File, signal?: AbortSignal): Promise<ServerFileTransfer> {
   for (let attempt = 0; ; attempt += 1) {
-    const response = await sendUpload(url, file);
-    const text = await response.text();
+    checkAborted(signal);
+    const response = await sendUpload(url, file, signal);
+    let text: string;
+    try {
+      text = await response.text();
+    } catch {
+      checkAborted(signal);
+      throw new ApiError(0, "network_error", "无法连接服务器，请检查网络。");
+    }
     let body: Record<string, unknown> | null = null;
     if (text) {
       try {
@@ -45,9 +62,11 @@ export async function uploadFileWithProgress(
   url: string,
   file: File,
   onProgress: (ratio: number) => void,
+  signal?: AbortSignal,
 ): Promise<ServerFileTransfer> {
   for (let attempt = 0; ; attempt += 1) {
-    const outcome = await sendUploadWithProgress(url, file, onProgress);
+    checkAborted(signal);
+    const outcome = await sendUploadWithProgress(url, file, onProgress, signal);
 
     if (outcome.status >= 200 && outcome.status < 300) {
       return outcome.body as unknown as ServerFileTransfer;
@@ -80,9 +99,36 @@ function sendUploadWithProgress(
   url: string,
   file: File,
   onProgress: (ratio: number) => void,
+  signal?: AbortSignal,
 ): Promise<{ status: number; body: Record<string, unknown> | null }> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(cancelledError());
+      return;
+    }
+
     const xhr = new XMLHttpRequest();
+    let settled = false;
+
+    const onAbort = () => {
+      try {
+        xhr.abort();
+      } catch {
+        // 请求已结束。
+      }
+    };
+    const cleanup = () => {
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const settle = () => {
+      if (settled) {
+        return false;
+      }
+      settled = true;
+      cleanup();
+      return true;
+    };
+
     xhr.open("POST", url);
     xhr.withCredentials = true;
     xhr.setRequestHeader("X-Requested-With", REQUESTED_WITH);
@@ -95,6 +141,9 @@ function sendUploadWithProgress(
     };
 
     xhr.onload = () => {
+      if (!settle()) {
+        return;
+      }
       let body: Record<string, unknown> | null = null;
       if (xhr.responseText) {
         try {
@@ -107,13 +156,26 @@ function sendUploadWithProgress(
       resolve({ status: xhr.status, body });
     };
 
-    xhr.onerror = () => reject(new ApiError(0, "network_error", "无法连接服务器，请检查网络。"));
-    xhr.onabort = () => reject(new ApiError(0, "cancelled", "上传已取消。"));
+    xhr.onerror = () => {
+      if (!settle()) {
+        return;
+      }
+      reject(new ApiError(0, "network_error", "无法连接服务器，请检查网络。"));
+    };
+
+    xhr.onabort = () => {
+      if (!settle()) {
+        return;
+      }
+      reject(cancelledError());
+    };
+
+    signal?.addEventListener("abort", onAbort, { once: true });
     xhr.send(file);
   });
 }
 
-async function sendUpload(url: string, file: File): Promise<Response> {
+async function sendUpload(url: string, file: File, signal?: AbortSignal): Promise<Response> {
   try {
     return await fetch(url, {
       method: "POST",
@@ -123,8 +185,12 @@ async function sendUpload(url: string, file: File): Promise<Response> {
         "Content-Type": "application/octet-stream",
       },
       body: file,
+      signal,
     });
   } catch {
+    if (signal?.aborted) {
+      throw cancelledError();
+    }
     throw new ApiError(0, "network_error", "无法连接服务器，请检查网络。");
   }
 }

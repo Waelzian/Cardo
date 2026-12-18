@@ -14,6 +14,7 @@ public sealed partial class ServerTaskService
         Actor actor,
         string action,
         string target,
+        string? reason,
         NormalizedSelector selector,
         string? parametersJson,
         CancellationToken cancellationToken)
@@ -27,6 +28,7 @@ public sealed partial class ServerTaskService
 
         if (!string.Equals(existing.Action, action, StringComparison.Ordinal)
             || !string.Equals(existing.Target, target, StringComparison.Ordinal)
+            || !string.Equals(existing.Reason ?? string.Empty, reason ?? string.Empty, StringComparison.Ordinal)
             || !string.Equals(existing.TargetMode, selector.Mode, StringComparison.Ordinal)
             || !string.Equals(existing.TargetDetail, selector.Detail, StringComparison.Ordinal))
         {
@@ -125,7 +127,7 @@ public sealed partial class ServerTaskService
 
         foreach (var (serverId, commandId) in runningIds)
         {
-            commands.NotifyAgentCancel(serverId, commandId, "cancelled");
+            await commands.NotifyAgentCancelAsync(serverId, commandId, "cancelled", CancellationToken.None);
         }
 
         return await GetAsync(id, cancellationToken);

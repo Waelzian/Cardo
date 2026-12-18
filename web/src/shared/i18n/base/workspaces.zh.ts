@@ -88,4 +88,6 @@ export const workspacesZh = {
   "servers.grants.removed": "节点环境授权已移除",
   "servers.grants.empty": "暂未配置环境授权（当前仅平台管理员可向此节点部署）。",
   "servers.grants.noBinds": "禁止挂载宿主机",
+  "servers.grants.invalidInteger": "请输入非负整数，或留空表示不限。",
+  "servers.grants.invalidNumber": "请输入非负数字，或留空表示不限。",
 };

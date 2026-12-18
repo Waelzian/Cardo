@@ -143,7 +143,10 @@ public sealed partial class AppDeploymentOperationsService
         AppDeploymentRevision? revision,
         CancellationToken cancellationToken)
     {
-        var node = await LoadNodeAsync(deployment, cancellationToken);
+        var node = await LoadNodeAsync(
+            deployment,
+            cancellationToken,
+            allowMaintenance: operation.Action is AppOperationActions.Stop or AppOperationActions.Remove);
 
         switch (operation.Action)
         {

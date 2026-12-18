@@ -2,6 +2,7 @@ using System.IO.Pipelines;
 using System.Text;
 using System.Text.Json;
 using Cardo.Data;
+using Cardo.Data.Entities;
 using Cardo.Platform;
 using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Infrastructure;
@@ -55,17 +56,10 @@ public sealed class ServerFileEditService(
         await using var memory = new MemoryStream(bytes, writable: false);
         var reader = PipeReader.Create(memory);
 
-        var transfer = await uploads.UploadAsync(
-            serverId,
-            path,
-            reader,
-            // 无基线（另存副本）时不覆盖同名文件，避免静默冲掉已有副本。
-            overwrite: expected is not null,
-            requestedTransferId: null,
-            baseSha256: expected,
-            actor,
-            cancellationToken,
-            onCompleted: completed => audit.WriteAsync(
+        var audited = false;
+
+        Task WriteAuditAsync(bool success, string? afterSha256, string? error)
+            => audit.WriteAsync(
                 "server.file.edit",
                 actor.Id,
                 actor.Name,
@@ -75,17 +69,72 @@ public sealed class ServerFileEditService(
                 {
                     path,
                     beforeSha256 = expected,
-                    afterSha256 = completed.Sha256,
+                    afterSha256,
                     bytes = bytes.Length,
-                    success = completed.Status == "succeeded",
-                    error = completed.Error,
+                    success,
+                    error,
                 }),
                 actor.IpAddress,
+                CancellationToken.None,
+                result: success ? "success" : "failure");
+
+        ServerFileTransferResponse transfer;
+        try
+        {
+            transfer = await uploads.UploadAsync(
+                serverId,
+                path,
+                reader,
+                // 无基线（另存副本）时不覆盖同名文件，避免静默冲掉已有副本。
+                overwrite: expected is not null,
+                requestedTransferId: null,
+                baseSha256: expected,
+                actor,
                 cancellationToken,
-                result: completed.Status == "succeeded" ? "success" : "failure"));
+                onCompleted: async completed =>
+                {
+                    audited = true;
+                    await WriteAuditAsync(
+                        completed.Status == "succeeded",
+                        completed.Sha256,
+                        completed.Error);
+                });
+        }
+        catch (Exception exception)
+        {
+            if (!audited)
+            {
+                audited = true;
+                try
+                {
+                    await WriteAuditAsync(
+                        false,
+                        null,
+                        exception is BusinessErrorException business ? business.Message : exception.Message);
+                }
+                catch (Exception)
+                {
+                    // 失败审计不应覆盖原始异常。
+                }
+            }
+
+            throw;
+        }
 
         if (!string.Equals(transfer.Status, "succeeded", StringComparison.Ordinal))
         {
+            if (!audited)
+            {
+                try
+                {
+                    await WriteAuditAsync(false, transfer.Sha256, transfer.Error);
+                }
+                catch (Exception)
+                {
+                    // 失败审计不应覆盖原始错误。
+                }
+            }
+
             throw new BusinessErrorException(502, "agent_file_error", transfer.Error ?? "文件保存失败。");
         }
 

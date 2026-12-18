@@ -51,7 +51,8 @@ public sealed partial class AppDeploymentOperationsService
 
     private async Task<AppNodePlacement> LoadNodeAsync(
         AppDeployment deployment,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool allowMaintenance = false)
     {
         var node = await nodes.GetNodeAsync(deployment.NodeId, cancellationToken)
                    ?? throw BusinessErrorException.NotFound("节点");
@@ -66,7 +67,7 @@ public sealed partial class AppDeploymentOperationsService
             throw BusinessErrorException.Conflict("node_read_only", "节点处于只读模式，不能执行变更。");
         }
 
-        if (node.MaintenanceMode)
+        if (node.MaintenanceMode && !allowMaintenance)
         {
             throw BusinessErrorException.Conflict("node_maintenance", "节点处于维护状态，不能执行变更。");
         }

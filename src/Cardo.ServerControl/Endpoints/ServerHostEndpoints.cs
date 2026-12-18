@@ -3,10 +3,12 @@ using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Infrastructure;
 using Cardo.ServerControl.Services;
 using Cardo.Shared;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Cardo.ServerControl.Endpoints;
 
@@ -50,7 +52,7 @@ public static class ServerHostEndpoints
         CancellationToken cancellationToken)
         => Results.Ok(await inspection.GetServiceDetailAsync(id, unit, cancellationToken));
 
-    private static Task StreamLogsAsync(
+    private static async Task StreamLogsAsync(
         Guid id,
         string? source,
         string? target,
@@ -59,7 +61,25 @@ public static class ServerHostEndpoints
         HttpContext context,
         ServerLogStreamService logs,
         CancellationToken cancellationToken)
-        => logs.StreamAsync(
+    {
+        if (string.Equals((source ?? string.Empty).Trim(), "file", StringComparison.OrdinalIgnoreCase))
+        {
+            var authorization = context.RequestServices.GetRequiredService<IAuthorizationService>();
+            var result = await authorization.AuthorizeAsync(
+                context.User,
+                null,
+                PermissionPolicies.For(CardoPermissions.ServersFiles));
+            if (!result.Succeeded)
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await context.Response.WriteAsJsonAsync(
+                    new { code = "forbidden", message = "缺少文件管理权限。" },
+                    cancellationToken: cancellationToken);
+                return;
+            }
+        }
+
+        await logs.StreamAsync(
             id,
             source ?? string.Empty,
             target ?? string.Empty,
@@ -68,6 +88,7 @@ public static class ServerHostEndpoints
             context,
             ActorContext.From(context),
             cancellationToken);
+    }
 
     private static async Task<IResult> ListCronAsync(
         Guid id,

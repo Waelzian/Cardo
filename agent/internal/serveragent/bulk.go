@@ -24,12 +24,9 @@ const (
 	bulkInitialWindow   = 1 << 20
 	bulkCreditThreshold = bulkInitialWindow / 2
 	bulkMaxPayload      = 256 * 1024
-	bulkCreditTimeout   = 30 * time.Second
 	bulkMinBackoff      = time.Second
 	bulkMaxBackoff      = 30 * time.Second
 )
-
-var errBulkCreditTimeout = errors.New("等待面板信用窗口超时")
 
 // agentError 是带稳定机器码的代理侧错误，供 FileOpResult 与 BulkFrame.ERROR 使用。
 type agentError struct {
@@ -46,7 +43,7 @@ func agentErrorCode(err error) string {
 	}
 
 	switch {
-	case errors.Is(err, errBulkCreditTimeout), errors.Is(err, context.DeadlineExceeded):
+	case errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
 	case errors.Is(err, context.Canceled):
 		return "cancelled"
@@ -190,7 +187,7 @@ func (b *bulkSession) writeData(ctx context.Context, id string, typ uint32, data
 			size = bulkMaxPayload
 		}
 
-		if err := stream.waitCredit(ctx, int64(size)); err != nil {
+		if err := stream.waitCredit(ctx, b.ctx, int64(size)); err != nil {
 			return err
 		}
 
@@ -322,17 +319,6 @@ func (b *bulkSession) ensureStream(id string, typ uint32) *bulkStream {
 	return stream
 }
 
-// replaceStream 用于同 ID 重开的场景：旧流实例的收尾不会误删新流。
-func (b *bulkSession) replaceStream(id string, typ uint32) *bulkStream {
-	stream := newBulkStream(id, typ)
-
-	b.mu.Lock()
-	b.streams[id] = stream
-	b.mu.Unlock()
-
-	return stream
-}
-
 func (b *bulkSession) lookupStream(id string) *bulkStream {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -372,7 +358,12 @@ func (b *bulkSession) grantInbound(id string, bytes int64) {
 	}
 }
 
-func (s *bulkStream) waitCredit(ctx context.Context, bytes int64) error {
+// waitCredit 等待信用窗口；不再使用固定 30 秒超时，只有调用方或数据通道取消才会中止。
+func (s *bulkStream) waitCredit(ctx context.Context, sessionCtx context.Context, bytes int64) error {
+	if sessionCtx == nil {
+		sessionCtx = ctx
+	}
+
 	s.mu.Lock()
 
 	if s.credit >= bytes {
@@ -385,21 +376,21 @@ func (s *bulkStream) waitCredit(ctx context.Context, bytes int64) error {
 	s.waiters = append(s.waiters, waiter)
 	s.mu.Unlock()
 
-	timer := time.NewTimer(bulkCreditTimeout)
-	defer timer.Stop()
-
 	select {
 	case <-waiter.ready:
 		return nil
 	case <-ctx.Done():
-		s.removeWaiter(waiter)
-		return ctx.Err()
-	case <-timer.C:
 		if s.removeWaiter(waiter) {
-			return errBulkCreditTimeout
+			return ctx.Err()
 		}
 
-		// 超时与 Grant 并发时，信用已授予并扣除，按成功继续。
+		// 与 Grant 并发时信用已授予并扣除，按成功继续。
+		return nil
+	case <-sessionCtx.Done():
+		if s.removeWaiter(waiter) {
+			return sessionCtx.Err()
+		}
+
 		return nil
 	}
 }

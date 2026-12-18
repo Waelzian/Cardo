@@ -20,6 +20,7 @@ export function FilesToolbar({
   onMkdir,
   onFilesSelected,
   onFolderSelected,
+  onCancelUpload,
   onSelectAll,
   onClearSelection,
   onBatchDelete,
@@ -40,6 +41,7 @@ export function FilesToolbar({
   onMkdir: () => void;
   onFilesSelected: (files: FileList | null) => void;
   onFolderSelected: (files: FileList | null) => void;
+  onCancelUpload: () => void;
   onSelectAll: () => void;
   onClearSelection: () => void;
   onBatchDelete: () => void;
@@ -61,14 +63,14 @@ export function FilesToolbar({
           <RefreshCw size={15} aria-hidden="true" />{t("servers.files.refresh")}
         </Button>
         <span className="servers-toolbar-spacer" />
-        <Button size="small" variant="secondary" disabled={!canWrite} onClick={onMkdir}>
+        <Button size="small" variant="secondary" disabled={!canWrite || busy} onClick={onMkdir}>
           <FolderPlus size={15} aria-hidden="true" />{t("servers.files.newFolder")}
         </Button>
-        <Button size="small" variant="secondary" disabled={!canWrite}
+        <Button size="small" variant="secondary" disabled={!canWrite || busy}
           onClick={() => folderRef.current?.click()}>
           <FolderUp size={15} aria-hidden="true" />{t("servers.files.uploadFolder")}
         </Button>
-        <Button size="small" variant="primary" disabled={!canWrite}
+        <Button size="small" variant="primary" disabled={!canWrite || busy}
           onClick={() => fileRef.current?.click()}>
           <Upload size={15} aria-hidden="true" />{t("servers.files.upload")}
         </Button>
@@ -105,6 +107,9 @@ export function FilesToolbar({
           </span>
           <progress max={1} value={progress.ratio} />
           <span className="servers-mono">{Math.round(progress.ratio * 100)}%</span>
+          <Button size="small" variant="quiet" onClick={onCancelUpload}>
+            {t("servers.files.cancelUpload")}
+          </Button>
         </div>
       ) : null}
 

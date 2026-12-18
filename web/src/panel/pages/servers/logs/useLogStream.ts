@@ -1,37 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { serversHostApi } from "@/panel/api";
+import { REQUESTED_WITH } from "@/panel/api/servers/shared";
 import type { ServerLogSource } from "@/shared/api/types";
+import { SSE_BLOCK_SEPARATOR, decodeBase64, parseSseBlock, trimBuffer } from "./logStreamProtocol";
 
 export type LogStreamStatus = "connecting" | "live" | "reconnecting" | "ended" | "failed";
-
-const MAX_CHARS = 1_000_000;
-const MAX_LINES = 5_000;
-
-function trimBuffer(value: string): string {
-  let text = value;
-
-  if (text.length > MAX_CHARS) {
-    text = text.slice(text.length - MAX_CHARS);
-  }
-
-  const lines = text.split("\n");
-  if (lines.length > MAX_LINES) {
-    text = lines.slice(-MAX_LINES).join("\n");
-  }
-
-  return text;
-}
-
-function decodeBase64(value: string): Uint8Array {
-  const binary = atob(value);
-  const bytes = new Uint8Array(binary.length);
-
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index);
-  }
-
-  return bytes;
-}
 
 type Options = {
   serverId: string;
@@ -42,8 +15,8 @@ type Options = {
 };
 
 /**
- * 服务器日志 SSE：base64 分块按 UTF-8 流式解码，缓冲区有上限；
- * 暂停只冻结视图，连接继续接收；服务端结束或出错后不再自动重连。
+ * 服务器日志 SSE：fetch 流式读取以区分 HTTP 错误与网络断连；
+ * base64 分块按 UTF-8 解码，缓冲区有上限；暂停只冻结视图，连接继续接收。
  */
 export function useLogStream({ serverId, source, target, tail, paused }: Options) {
   const [text, setText] = useState("");
@@ -89,7 +62,7 @@ export function useLogStream({ serverId, source, target, tail, paused }: Options
 
   useEffect(() => {
     let disposed = false;
-    let current: EventSource | null = null;
+    let controller: AbortController | null = null;
     let retryTimer: number | null = null;
     let attempt = 0;
     const decoder = new TextDecoder("utf-8");
@@ -104,67 +77,150 @@ export function useLogStream({ serverId, source, target, tail, paused }: Options
       flush();
     };
 
-    const connect = () => {
-      if (disposed) {
+    const handleBlock = (block: string, state: { finished: boolean }) => {
+      const parsed = parseSseBlock(block);
+      if (!parsed) {
         return;
       }
 
-      setStatus(attempt === 0 ? "connecting" : "reconnecting");
-      const stream = new EventSource(serversHostApi.logStreamUrl(serverId, source, target, tail));
-      current = stream;
-
-      stream.addEventListener("open", () => {
-        attempt = 0;
-        setStatus("live");
-      });
-
-      stream.addEventListener("chunk", (event) => {
+      if (parsed.event === "chunk") {
         try {
-          const payload = JSON.parse((event as MessageEvent).data) as { chunk?: string };
+          const payload = JSON.parse(parsed.data) as { chunk?: string };
           if (typeof payload.chunk === "string") {
             append(decoder.decode(decodeBase64(payload.chunk), { stream: true }));
           }
         } catch {
           // 单帧解析失败时丢弃该帧，后续数据继续。
         }
-      });
+        return;
+      }
 
-      stream.addEventListener("end", () => {
-        stream.close();
-        if (current === stream) {
-          current = null;
-        }
+      if (parsed.event === "end") {
+        state.finished = true;
         setStatus("ended");
-      });
+        return;
+      }
 
-      stream.addEventListener("error", (event) => {
-        const data = (event as MessageEvent).data;
-        stream.close();
-        if (current === stream) {
-          current = null;
+      if (parsed.event === "error") {
+        state.finished = true;
+        let message: string | null = null;
+        try {
+          const payload = JSON.parse(parsed.data) as { code?: string; message?: string };
+          message = payload.message ?? payload.code ?? null;
+        } catch {
+          message = parsed.data || null;
         }
-
-        if (typeof data === "string") {
-          try {
-            const payload = JSON.parse(data) as { code?: string; message?: string };
-            setError(payload.message ?? payload.code ?? null);
-          } catch {
-            setError(null);
-          }
-          setStatus("failed");
-          return;
-        }
-
-        if (disposed) {
-          return;
-        }
-
-        setStatus("reconnecting");
-        const delay = Math.min(15_000, 1_000 * 2 ** Math.min(attempt, 4));
-        attempt += 1;
-        retryTimer = window.setTimeout(connect, delay);
-      });
+        setError(message);
+        setStatus("failed");
+      }
     };
+
+    function scheduleRetry() {
+      if (disposed) {
+        return;
+      }
+      setStatus("reconnecting");
+      const delay = Math.min(15_000, 1_000 * 2 ** Math.min(attempt, 4));
+      attempt += 1;
+      retryTimer = window.setTimeout(() => {
+        retryTimer = null;
+        connect();
+      }, delay);
+    }
+
+    function connect() {
+      if (disposed) {
+        return;
+      }
+
+      setStatus(attempt === 0 ? "connecting" : "reconnecting");
+      const abort = new AbortController();
+      controller = abort;
+
+      void (async () => {
+        let finished = false;
+        try {
+          const response = await fetch(serversHostApi.logStreamUrl(serverId, source, target, tail), {
+            credentials: "same-origin",
+            headers: {
+              "X-Requested-With": REQUESTED_WITH,
+              Accept: "text/event-stream",
+            },
+            signal: abort.signal,
+          });
+
+          if (disposed || abort.signal.aborted) {
+            return;
+          }
+
+          if (!response.ok) {
+            let message = `HTTP ${response.status}`;
+            try {
+              const body = await response.json() as { code?: string; message?: string };
+              message = body.message ?? body.code ?? message;
+            } catch {
+              // 保留 HTTP 状态文本。
+            }
+            setError(message);
+            setStatus("failed");
+            return;
+          }
+
+          if (!response.body) {
+            setError("empty_stream");
+            setStatus("failed");
+            return;
+          }
+
+          attempt = 0;
+          setStatus("live");
+          const reader = response.body
+            .pipeThrough(new TextDecoderStream())
+            .getReader();
+          let pending = "";
+
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (disposed) {
+              await reader.cancel().catch(() => undefined);
+              return;
+            }
+            if (done) { break; }
+
+            pending += value;
+            let match = SSE_BLOCK_SEPARATOR.exec(pending);
+            while (match) {
+              const block = pending.slice(0, match.index);
+              pending = pending.slice(match.index + match[0].length);
+              const state = { finished: false };
+              handleBlock(block, state);
+              if (state.finished) {
+                finished = true;
+                await reader.cancel().catch(() => undefined);
+                break;
+              }
+              match = SSE_BLOCK_SEPARATOR.exec(pending);
+            }
+            if (finished) { break; }
+          }
+
+          if (disposed) { return; }
+          if (!finished && pending.trim()) {
+            const state = { finished: false };
+            handleBlock(pending, state);
+            finished = state.finished;
+          }
+          if (!finished) {
+            scheduleRetry();
+          }
+        } catch {
+          if (disposed || abort.signal.aborted) { return; }
+          scheduleRetry();
+        } finally {
+          if (controller === abort) { controller = null; }
+        }
+      })();
+    }
 
     connect();
 
@@ -173,7 +229,7 @@ export function useLogStream({ serverId, source, target, tail, paused }: Options
       if (retryTimer !== null) {
         window.clearTimeout(retryTimer);
       }
-      current?.close();
+      controller?.abort();
       if (frame.current !== null) {
         window.cancelAnimationFrame(frame.current);
         frame.current = null;

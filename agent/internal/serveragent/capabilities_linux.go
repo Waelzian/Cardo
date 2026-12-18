@@ -16,6 +16,10 @@ func processesAvailable() bool {
 	return true
 }
 
+func terminalAvailable() bool {
+	return true
+}
+
 func systemdAvailable(ctx context.Context) bool {
 	probeCtx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()

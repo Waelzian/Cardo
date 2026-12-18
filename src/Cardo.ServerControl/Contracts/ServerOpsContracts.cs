@@ -134,6 +134,7 @@ public sealed record ServerCommandDecisionRequest(string? Reason);
 public sealed record ServerCommandSummaryResponse(
     Guid Id,
     Guid ServerId,
+    Guid? TaskId,
     string Action,
     string Target,
     string Status,
@@ -152,6 +153,7 @@ public sealed record ServerCommandSummaryResponse(
 public sealed record ServerCommandResponse(
     Guid Id,
     Guid ServerId,
+    Guid? TaskId,
     string Action,
     string Target,
     string Status,

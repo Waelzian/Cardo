@@ -5,7 +5,7 @@ import { ChmodDialog } from "./ChmodDialog";
 import { CompressDialog } from "./CompressDialog";
 import { FileEditorDialog } from "./FileEditorDialog";
 import { FilePromptDialog } from "./FilePromptDialog";
-import { joinPath } from "./pathUtils";
+import { normalizePath, joinPath } from "./pathUtils";
 import type { FilePrompt, useFileOperations } from "./useFileOperations";
 
 type Operations = ReturnType<typeof useFileOperations>;
@@ -40,24 +40,30 @@ export function FilesDialogs({
 
   return (
     <>
-      {prompt ? (
-        <FilePromptDialog
-          title={t(
-            prompt.kind === "mkdir" ? "servers.files.newFolderTitle"
-              : prompt.kind === "rename" ? "servers.files.renameTitle"
-                : prompt.kind === "move" ? "servers.files.moveTitle"
-                  : "servers.files.extractTitle",
-          )}
-          initial={prompt.kind === "rename" ? prompt.entry.name
-            : prompt.kind === "move" ? path
-              : prompt.kind === "extract" ? `${prompt.entry.path}.extracted` : ""}
-          busy={ops.promptOp.isPending}
-          onClose={() => setPrompt(null)}
-          onSubmit={(value) => ops.promptOp.mutate({ prompt, value }, {
-            onSuccess: () => setPrompt(null),
-          })}
-        />
-      ) : null}
+      {prompt ? (() => {
+        const absolute = prompt.kind === "move" || prompt.kind === "extract";
+        return (
+          <FilePromptDialog
+            title={t(
+              prompt.kind === "mkdir" ? "servers.files.newFolderTitle"
+                : prompt.kind === "rename" ? "servers.files.renameTitle"
+                  : prompt.kind === "move" ? "servers.files.moveTitle"
+                    : "servers.files.extractTitle",
+            )}
+            initial={prompt.kind === "rename" ? prompt.entry.name
+              : prompt.kind === "move" ? normalizePath(path)
+                : prompt.kind === "extract" ? normalizePath(`${prompt.entry.path}.extracted`) : ""}
+            requireAbsolute={absolute}
+            hint={absolute ? t("servers.files.absolutePathHint") : undefined}
+            placeholder={absolute ? "/srv/app" : undefined}
+            busy={ops.promptOp.isPending}
+            onClose={() => setPrompt(null)}
+            onSubmit={(value) => ops.promptOp.mutate({ prompt, value }, {
+              onSuccess: () => setPrompt(null),
+            })}
+          />
+        );
+      })() : null}
 
       {ops.chmodTarget ? (
         <ChmodDialog

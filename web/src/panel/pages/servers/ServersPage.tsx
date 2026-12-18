@@ -43,6 +43,10 @@ export function ServersPage() {
     return () => window.clearTimeout(timer);
   }, [search]);
 
+  // 标签或搜索条件变化后，之前勾选的节点可能已不在结果中，清空选择避免误操作。
+  useEffect(() => {
+    setSelected(new Set());
+  }, [tag, appliedSearch]);
   const list = useInfiniteQuery({
     queryKey: ["servers-list", tag, appliedSearch],
     queryFn: ({ pageParam }) => serversApi.list({
@@ -76,6 +80,18 @@ export function ServersPage() {
     [list.data],
   );
 
+  // 刷新后移除已不存在于列表中的选择，避免批量命令指向已删除/不可见的节点。
+  useEffect(() => {
+    setSelected((current) => {
+      if (current.size === 0) {
+        return current;
+      }
+      const ids = new Set(rows.map((server) => server.id));
+      const next = new Set([...current].filter((id) => ids.has(id)));
+      return next.size === current.size ? current : next;
+    });
+  }, [rows]);
+
   const tags = useMemo(() => {
     const all = new Set<string>();
     for (const server of tagSource.data ?? []) {
@@ -88,6 +104,10 @@ export function ServersPage() {
   }, [tagSource.data]);
 
   const summaryData = summaryQuery.data;
+  const selectedServers = useMemo(
+    () => rows.filter((server) => selected.has(server.id)).map((server) => ({ id: server.id, name: server.name })),
+    [rows, selected],
+  );
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["servers-list"] });
@@ -198,6 +218,7 @@ export function ServersPage() {
       {batchOpen ? (
         <BatchCommandDialog
           serverIds={[...selected]}
+          serverNames={selectedServers}
           tag={tag || null}
           onClose={() => setBatchOpen(false)}
           onCreated={(taskId) => {

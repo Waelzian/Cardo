@@ -5,11 +5,16 @@ package serveragent
 import (
 	"context"
 
+	"github.com/UserExistsError/conpty"
 	"golang.org/x/sys/windows"
 )
 
 func processesAvailable() bool {
 	return false
+}
+
+func terminalAvailable() bool {
+	return conpty.IsConPtyAvailable()
 }
 
 func systemdAvailable(context.Context) bool {

@@ -25,11 +25,13 @@ export function ServerDeploymentsView({ server }: { server: Server }) {
   const { notify } = useToast();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const canRead = hasPermission(user, "apps.read");
   const canDeploy = hasPermission(user, "apps.deploy");
 
   const list = useQuery({
     queryKey: ["node-deployments", server.id],
     queryFn: () => appsApi.deployments.list({ nodeId: server.id, page: 1, pageSize: 50 }),
+    enabled: canRead,
     refetchInterval: 15_000,
   });
 
@@ -46,6 +48,10 @@ export function ServerDeploymentsView({ server }: { server: Server }) {
 
   const items = list.data?.items ?? [];
   const pendingId = operation.isPending ? operation.variables?.id : undefined;
+
+  if (!canRead) {
+    return <EmptyState title={t("servers.apps.noPermission")} />;
+  }
 
   if (list.isLoading) {
     return <ListSkeleton label={t("common.loading")} rows={4} />;

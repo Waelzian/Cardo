@@ -79,6 +79,9 @@ export function TerminalView({ url, ticket, clearToken = 0, onClose, onStatus }:
     };
 
     const publish = (rttMs: number | null, connected: boolean) => {
+      if (disposed) {
+        return;
+      }
       onStatusRef.current?.({ connected, rttMs, cols: term.cols, rows: term.rows });
     };
 
@@ -109,6 +112,9 @@ export function TerminalView({ url, ticket, clearToken = 0, onClose, onStatus }:
     }, 5000);
 
     socket.addEventListener("open", () => {
+      if (disposed) {
+        return;
+      }
       refit();
       term.focus();
       publish(null, true);
@@ -116,6 +122,9 @@ export function TerminalView({ url, ticket, clearToken = 0, onClose, onStatus }:
     });
 
     socket.addEventListener("message", (event) => {
+      if (disposed) {
+        return;
+      }
       if (typeof event.data === "string") {
         if (event.data.startsWith("{")) {
           try {
@@ -153,6 +162,9 @@ export function TerminalView({ url, ticket, clearToken = 0, onClose, onStatus }:
     socket.addEventListener("error", ended);
 
     const input = term.onData((data) => {
+      if (disposed) {
+        return;
+      }
       sendFrame(0, encoder.encode(data));
     });
 

@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, errorMessage, serversApi } from "@/panel/api";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
@@ -23,6 +23,7 @@ type Props = {
 export function FileEditorDialog({ serverId, path, canWrite, onClose, onSaved }: Props) {
   const { t } = useI18n();
   const { notify } = useToast();
+  const queryClient = useQueryClient();
   const content = useQuery({
     queryKey: ["server-file-content", serverId, path],
     queryFn: () => serversApi.files.readContent(serverId, path),
@@ -35,29 +36,62 @@ export function FileEditorDialog({ serverId, path, canWrite, onClose, onSaved }:
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-
+  const textRef = useRef("");
+  const originalRef = useRef("");
+  const initializedPathRef = useRef<string | null>(null);
+  const lastLoadedShaRef = useRef<string | null>(null);
+  const reloadRequestedRef = useRef(false);
   const data = content.data;
   const dirty = text !== original;
+
+  useEffect(() => {
+    let active = true;
+    void languageForPath(path).then((extensions) => { if (active) setLanguage(extensions); });
+    return () => { active = false; };
+  }, [path]);
+
+  function replaceContent(next: string) {
+    textRef.current = next;
+    originalRef.current = next;
+    setText(next);
+    setOriginal(next);
+  }
+
+  function updateText(next: string) {
+    textRef.current = next;
+    setText(next);
+  }
 
   useEffect(() => {
     if (!data) {
       return;
     }
 
-    setText(data.content ?? "");
-    setOriginal(data.content ?? "");
-    setError(null);
-    setConflict(false);
-    let active = true;
-    void languageForPath(path).then((extensions) => {
-      if (active) {
-        setLanguage(extensions);
-      }
-    });
+    const nextContent = data.content ?? "";
+    const pathChanged = initializedPathRef.current !== path;
+    const reloadRequested = reloadRequestedRef.current;
+    if (pathChanged || reloadRequested) {
+      initializedPathRef.current = path;
+      reloadRequestedRef.current = false;
+      replaceContent(nextContent);
+      lastLoadedShaRef.current = data.sha256;
+      setError(null);
+      setConflict(false);
+      return;
+    }
 
-    return () => {
-      active = false;
-    };
+    // 后台刷新：无未保存修改时跟随服务端内容；有修改时只在版本变化时提示冲突。
+    if (textRef.current === originalRef.current) {
+      if (nextContent !== originalRef.current) {
+        replaceContent(nextContent);
+      }
+      lastLoadedShaRef.current = data.sha256;
+      return;
+    }
+
+    if (data.sha256 !== lastLoadedShaRef.current) {
+      setConflict(true);
+    }
   }, [data, path]);
 
   useEffect(() => {
@@ -83,16 +117,17 @@ export function FileEditorDialog({ serverId, path, canWrite, onClose, onSaved }:
     setError(null);
     setConflict(false);
     try {
-      const result = await serversApi.files.saveContent(
+      await serversApi.files.saveContent(
         serverId,
         targetPath,
-        encodeFileContent(text, data),
+        encodeFileContent(textRef.current, data),
         expectedSha256,
       );
+      queryClient.removeQueries({ queryKey: ["server-file-content", serverId, path] });
+      queryClient.removeQueries({ queryKey: ["server-file-content", serverId, targetPath] });
       notify("success", t("servers.editor.saved"));
       onSaved();
       onClose();
-      void result;
       return null;
     } catch (err) {
       if (err instanceof ApiError && err.code === "file_conflict") {
@@ -123,9 +158,16 @@ export function FileEditorDialog({ serverId, path, canWrite, onClose, onSaved }:
   }
 
   async function reload() {
+    reloadRequestedRef.current = true;
     setConflict(false);
     setError(null);
-    await content.refetch();
+    const result = await content.refetch();
+    if (result.data) {
+      initializedPathRef.current = path;
+      reloadRequestedRef.current = false;
+      replaceContent(result.data.content ?? "");
+      lastLoadedShaRef.current = result.data.sha256;
+    }
   }
 
   const readOnlyReason = !data
@@ -183,7 +225,7 @@ export function FileEditorDialog({ serverId, path, canWrite, onClose, onSaved }:
         conflict={conflict}
         error={error}
         text={text}
-        onText={setText}
+        onText={updateText}
         language={language}
         readOnly={readOnly}
         onReload={() => void reload()}

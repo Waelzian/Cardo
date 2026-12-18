@@ -3,6 +3,7 @@ using Cardo.Data.Entities;
 using Cardo.Platform;
 using Cardo.ServerControl.Infrastructure;
 using Cardo.Shared.Abstractions;
+using Microsoft.Extensions.Logging;
 using static Cardo.ServerControl.Services.ServerFileSupport;
 
 namespace Cardo.ServerControl.Services;
@@ -34,6 +35,48 @@ public sealed partial class ServerFileDownloadService
             result: verified ? "success" : "failure");
 
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>中断路径只记录一次失败台账与审计；单个数据库/审计异常不覆盖原始错误。</summary>
+    private async Task RecordDownloadFailureAsync(
+        Guid serverId,
+        ServerFileTransfer transfer,
+        Actor actor,
+        string path,
+        long total,
+        string error)
+    {
+        transfer.Status = ServerFileTransferStatuses.Failed;
+        transfer.SizeBytes = total;
+        transfer.CompletedAt = clock.UtcNow;
+        transfer.Error = error;
+
+        try
+        {
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception saveError)
+        {
+            logger.LogWarning(saveError, "记录下载失败状态时出错。");
+        }
+
+        try
+        {
+            await audit.WriteAsync(
+                "server.file.download_failed",
+                actor.Id,
+                actor.Name,
+                "server",
+                serverId.ToString(),
+                JsonSerializer.Serialize(new { transfer.Id, path, total, error }),
+                actor.IpAddress,
+                CancellationToken.None,
+                result: "failure");
+        }
+        catch (Exception auditError)
+        {
+            logger.LogWarning(auditError, "记录下载失败审计时出错。");
+        }
     }
 
     private static void ApplyHeaders(Microsoft.AspNetCore.Http.HttpResponse response, string path, long? contentLength)

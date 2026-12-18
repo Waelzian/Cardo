@@ -31,12 +31,19 @@ func platformReason(supported, available bool, unavailableDetail string) (string
 }
 
 func collectCapabilityStatuses(ctx context.Context, dockerAvailable bool) []capabilityStatus {
+	terminalOK := terminalAvailable()
+	terminalReason, terminalDetail := "", ""
+	if !terminalOK {
+		terminalReason = "runtime_unavailable"
+		terminalDetail = "当前环境不支持 PTY/ConPTY"
+	}
+
 	statuses := []capabilityStatus{
 		{name: "telemetry", version: 1, available: true},
 		{name: "certificate-renew", version: 1, available: true},
 		{name: "session-control", version: 1, available: true},
 		{name: "inventory", version: 1, available: true},
-		{name: "terminal", version: 1, available: true},
+		{name: "terminal", version: 1, available: terminalOK, reasonCode: terminalReason, reasonDetail: terminalDetail},
 		{name: "bulk", version: 1, available: true},
 	}
 

@@ -50,7 +50,7 @@ export function CommandHistoryTable({
               {t("servers.ops.cancelCommand")}
             </Button>
           ) : null}
-          {canCleanup && isTerminalStatus(row.status) ? (
+          {canCleanup && isTerminalStatus(row.status) && !row.taskId ? (
             <Button size="small" variant="danger" onClick={() => onDelete(row)}>
               {t("common.delete")}
             </Button>

@@ -37,7 +37,9 @@ public static class ServerFileEndpoints
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa)
             .RequireRateLimiting(ServerRateLimitPolicies.FileUpload);
         servers.MapPost("/{id:guid}/files/mkdir", MkdirAsync).RequireAuthorization(Files);
-        servers.MapPost("/{id:guid}/files/rename", RenameAsync).RequireAuthorization(Files);
+        servers.MapPost("/{id:guid}/files/rename", RenameAsync)
+            .RequireAuthorization(Files)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         servers.MapPost("/{id:guid}/files/delete", DeleteAsync)
             .RequireAuthorization(Files)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);

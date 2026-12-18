@@ -100,6 +100,7 @@ public static class ServerControlModule
         services.AddSingleton<ServerTelemetryWatchService>();
         services.AddSingleton<ServerAgentCertificateValidationCache>();
         services.AddSingleton<ServerConcurrencyLimiter>();
+        services.AddSingleton<TerminalSessionTracker>();
         services.AddSingleton<ServerLiveTelemetryBuffer>();
         services.AddSingleton<TerminalTicketStore>();
         services.AddSingleton<TerminalRecordingService>();

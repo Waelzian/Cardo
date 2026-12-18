@@ -31,6 +31,8 @@ public sealed partial class AgentSessionDispatcher
         var filesEnabled = false;
         var terminalEnabled = false;
         var configVersion = 1UL;
+        var serverLoaded = false;
+        var serverFound = false;
 
         try
         {
@@ -39,9 +41,11 @@ public sealed partial class AgentSessionDispatcher
             var server = await db.Servers
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x => x.Id == connection.ServerId && x.DeletedAt == null, cancellationToken);
+            serverLoaded = true;
 
             if (server is not null)
             {
+                serverFound = true;
                 readOnly = server.ReadOnly || server.Status != Data.Entities.ServerStatuses.Active;
                 filesEnabled = server.FilesEnabled;
                 terminalEnabled = server.TerminalEnabled;
@@ -51,6 +55,12 @@ public sealed partial class AgentSessionDispatcher
         catch (Exception ex)
         {
             logger.LogWarning(ex, "读取服务器 {ServerId} 会话配置失败，按只读下发。", connection.ServerId);
+        }
+
+        if (serverLoaded && !serverFound)
+        {
+            await RejectAsync(connection, "server_not_found", cancellationToken);
+            return;
         }
 
         if (hello.CapabilityReport is not null)

@@ -88,4 +88,6 @@ export const workspacesEn = {
   "servers.grants.removed": "Node environment grant removed",
   "servers.grants.empty": "No environment grants yet. Only platform administrators can deploy to this node.",
   "servers.grants.noBinds": "Host binds disabled",
+  "servers.grants.invalidInteger": "Enter a non-negative integer, or leave blank for unlimited.",
+  "servers.grants.invalidNumber": "Enter a non-negative number, or leave blank for unlimited.",
 };

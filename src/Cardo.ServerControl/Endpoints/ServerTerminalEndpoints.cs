@@ -1,11 +1,13 @@
 using System.Security.Claims;
 using Cardo.Data;
 using Cardo.Data.Entities;
+using Cardo.Platform.Http;
 using Cardo.Platform.Security;
 using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Infrastructure;
 using Cardo.ServerControl.Services;
 using Cardo.Shared;
+using Cardo.Shared.Abstractions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
@@ -40,6 +42,7 @@ public static class ServerTerminalEndpoints
             .RequireAuthorization(Terminal);
 
         servers.MapDelete("/{id:guid}/terminal-sessions/{sid:guid}", DeleteSessionAsync)
+            .RequireAuthorization(Terminal)
             .RequireAuthorization(Write)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
     }
@@ -103,11 +106,13 @@ public static class ServerTerminalEndpoints
     private static async Task WebSocketAsync(
         Guid id,
         Guid sid,
-        string? ticket,
         HttpContext context,
         TerminalTicketStore tickets,
         CardoDbContext db,
         TerminalSocketBridge bridge,
+        ServerConcurrencyLimiter limiter,
+        ServerAgentSessionHub hub,
+        ApiErrorWriter errorWriter,
         IOptions<ServerRecordingOptions> options)
     {
         if (!IsOriginAllowed(context, options.Value))
@@ -140,27 +145,119 @@ public static class ServerTerminalEndpoints
             return;
         }
 
-        // 浏览器 WebSocket 不能自定义 header，ticket 走子协议避免进入访问日志。
-        // 只有在确认是 WebSocket 且会话有效后才消费一次性 ticket，探测请求不会烧掉它。
+        // 浏览器 WebSocket 不能自定义 header，ticket 只走子协议，避免留在 URL/访问日志。
         var protocol = context.WebSockets.WebSocketRequestedProtocols
             .FirstOrDefault(item => item.StartsWith(TicketProtocolPrefix, StringComparison.Ordinal));
 
-        var value = tickets.Consume(ticket ?? protocol?[TicketProtocolPrefix.Length..]);
-        if (value is null || value.ServerId != id || value.SessionId != sid)
+        if (protocol is null)
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
+        var rawTicket = protocol[TicketProtocolPrefix.Length..];
+        var peeked = tickets.Peek(rawTicket);
+        if (peeked is null || peeked.ServerId != id || peeked.SessionId != sid)
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
             return;
         }
 
         var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (value.UserId is not null
-            && (!Guid.TryParse(userId, out var current) || current != value.UserId))
+        if (peeked.UserId is not null
+            && (!Guid.TryParse(userId, out var current) || current != peeked.UserId))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
         }
 
-        await bridge.RunAsync(context, session, protocol, context.RequestAborted);
+        var server = await db.Servers
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, context.RequestAborted);
+
+        if (server is null)
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        if (server.Status != ServerStatuses.Active)
+        {
+            await errorWriter.WriteAsync(
+                context,
+                409,
+                "server_disabled",
+                "服务器已停用，禁止打开终端。",
+                cancellationToken: CancellationToken.None);
+            return;
+        }
+
+        if (!server.TerminalEnabled)
+        {
+            await errorWriter.WriteAsync(
+                context,
+                403,
+                "terminal_disabled",
+                "服务器未开启终端能力。",
+                cancellationToken: CancellationToken.None);
+            return;
+        }
+
+        if (server.ReadOnly)
+        {
+            await errorWriter.WriteAsync(
+                context,
+                409,
+                "server_read_only",
+                "服务器处于只读模式，禁止打开终端。",
+                cancellationToken: CancellationToken.None);
+            return;
+        }
+
+        if (!hub.IsOnline(id))
+        {
+            await errorWriter.WriteAsync(
+                context,
+                409,
+                "agent_offline",
+                "服务器代理不在线。",
+                cancellationToken: CancellationToken.None);
+            return;
+        }
+
+        // 先占并发配额再消费 ticket：配额不足（429）不会烧掉一次性 ticket。
+        IDisposable lease;
+        try
+        {
+            lease = await limiter.AcquireTerminalAsync(id, context.RequestAborted);
+        }
+        catch (BusinessErrorException ex)
+        {
+            await errorWriter.WriteAsync(
+                context,
+                ex.StatusCode,
+                ex.Code,
+                ex.Message,
+                cancellationToken: CancellationToken.None);
+            return;
+        }
+
+        using var leaseScope = lease;
+        var value = tickets.Consume(rawTicket);
+        if (value is null || value.ServerId != id || value.SessionId != sid)
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
+        if (value.UserId is not null
+            && (!Guid.TryParse(userId, out var confirmed) || confirmed != value.UserId))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        await bridge.RunAsync(context, session, protocol, context.RequestAborted, lease);
     }
 
     private static bool IsOriginAllowed(HttpContext context, ServerRecordingOptions options)

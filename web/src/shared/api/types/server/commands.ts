@@ -41,6 +41,7 @@ export interface ServerCommandSummary {
   completedAt: string | null;
   exitCode: number | null;
   reason: string | null;
+  taskId?: string | null;
 }
 
 export interface ServerCommand extends ServerCommandSummary {

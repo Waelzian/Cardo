@@ -85,6 +85,8 @@ public sealed partial class ServerTaskService
             await dispatcher.DispatchAsync(command, cancellationToken);
         }
 
+        await dispatcher.DispatchTaskQueuedAsync(task.Id, cancellationToken);
+
         return await GetAsync(id, cancellationToken);
     }
 
@@ -136,7 +138,12 @@ public sealed partial class ServerTaskService
     }
 
     private static bool IsTargetUnavailable(BusinessErrorException exception)
-        => exception.Code is "server_disabled" or "server_read_only" or "not_found" or "approval_expired";
+        => exception.Code is "server_disabled"
+            or "server_read_only"
+            or "not_found"
+            or "approval_expired"
+            or "capability_unavailable"
+            or "not_supported";
 
     /// <summary>把因目标状态变化或审批过期无法审批的子命令收敛为 failed，并保留申请原因。</summary>
     private async Task<ServerCommand?> MarkUnavailableAsync(

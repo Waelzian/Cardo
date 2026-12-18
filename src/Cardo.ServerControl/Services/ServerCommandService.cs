@@ -5,6 +5,7 @@ using Cardo.Data.Entities;
 using Cardo.Platform;
 using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Infrastructure;
+using Cardo.ServerControl.Stores;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -20,7 +21,8 @@ public sealed partial class ServerCommandService(
     IApprovalPeerDirectory approvalPeers,
     IOptions<ServerRecordingOptions> options,
     AuditEventWriter audit,
-    IClock clock)
+    IClock clock,
+    ServerAgentRuntimeStore runtime)
 {
     public async Task<ServerCommandListResponse> ListAsync(
         Guid serverId,
@@ -74,6 +76,7 @@ public sealed partial class ServerCommandService(
             .Select(x => new ServerCommandSummaryResponse(
                 x.Id,
                 x.ServerId,
+                x.TaskId,
                 x.Action,
                 x.Target,
                 x.Status,
@@ -161,6 +164,7 @@ public sealed partial class ServerCommandService(
 
         var server = await GetServerAsync(serverId, cancellationToken);
         var action = ValidateAction(request.Action);
+        ValidateActionTarget(action, requestedTarget);
 
         if (server.Status != ServerStatuses.Active)
         {
@@ -188,6 +192,25 @@ public sealed partial class ServerCommandService(
                 requestedTarget,
                 cancellationToken);
             throw BusinessErrorException.Conflict("server_read_only", "服务器处于只读模式，禁止执行控制动作。");
+        }
+
+        var capabilityError = await ServerCapabilityGate.CheckCommandAsync(
+            runtime,
+            serverId,
+            action,
+            cancellationToken);
+        if (capabilityError is not null)
+        {
+            await WriteDeniedAuditAsync(
+                serverId,
+                null,
+                actor,
+                "create",
+                capabilityError.Code,
+                action,
+                requestedTarget,
+                cancellationToken);
+            throw capabilityError;
         }
 
         var approvalRequired = ServerActions.RequiresApproval(action, ReadList(server.ApprovalActions));
@@ -225,7 +248,14 @@ public sealed partial class ServerCommandService(
                 actor.Name,
                 "server",
                 serverId.ToString(),
-                JsonSerializer.Serialize(new { command.Id, command.Action, command.Target, approvalRequired }),
+                JsonSerializer.Serialize(new
+                {
+                    command.Id,
+                    command.Action,
+                    command.Target,
+                    approvalRequired,
+                    parametersJson = Trim(requestedParams, 512),
+                }),
                 actor.IpAddress,
                 cancellationToken);
 

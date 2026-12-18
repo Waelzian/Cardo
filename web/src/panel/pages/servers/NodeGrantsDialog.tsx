@@ -15,14 +15,29 @@ function parseBindPaths(text: string): string[] {
   return text.split(/[\r\n,]+/).map((s) => s.trim()).filter(Boolean);
 }
 
-function parseOptionalInt(text: string): number | null {
-  const value = Number(text.trim());
-  return text.trim() && Number.isFinite(value) && value > 0 ? Math.floor(value) : null;
-}
+type QuotaKind = "int" | "float";
 
-function parseOptionalFloat(text: string): number | null {
-  const value = Number(text.trim());
-  return text.trim() && Number.isFinite(value) && value > 0 ? value : null;
+function parseQuotaInput(text: string, kind: QuotaKind): { value: number | null; error: boolean } {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return { value: null, error: false };
+  }
+
+  if (kind === "int") {
+    if (!/^\d+$/.test(trimmed)) {
+      return { value: null, error: true };
+    }
+    const value = Number(trimmed);
+    return Number.isSafeInteger(value)
+      ? { value, error: false }
+      : { value: null, error: true };
+  }
+
+  if (!/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    return { value: null, error: true };
+  }
+  const value = Number(trimmed);
+  return Number.isFinite(value) ? { value, error: false } : { value: null, error: true };
 }
 
 export function NodeGrantsDialog({ nodeId, nodeName, onClose }: Props) {
@@ -55,16 +70,21 @@ export function NodeGrantsDialog({ nodeId, nodeName, onClose }: Props) {
     void queryClient.invalidateQueries({ queryKey: ["server-grants", nodeId] });
   };
 
+  const quotaDeployments = parseQuotaInput(maxDeployments, "int");
+  const quotaCpu = parseQuotaInput(maxCpuCores, "float");
+  const quotaMemory = parseQuotaInput(maxMemoryMiB, "int");
+  const quotasValid = !quotaDeployments.error && !quotaCpu.error && !quotaMemory.error;
+
   const upsert = useMutation({
     mutationFn: () => {
-      const memMiB = parseOptionalInt(maxMemoryMiB);
+      const memMiB = quotaMemory.value;
       return nodeGrantsApi.upsert(nodeId, environmentId, {
         allowHostNetwork,
         allowProcessApps,
         allowedBindPaths: parseBindPaths(bindPaths),
-        maxDeployments: parseOptionalInt(maxDeployments),
-        maxCpuCores: parseOptionalFloat(maxCpuCores),
-        maxMemoryBytes: memMiB ? memMiB * 1024 * 1024 : null,
+        maxDeployments: quotaDeployments.value,
+        maxCpuCores: quotaCpu.value,
+        maxMemoryBytes: memMiB === null ? null : memMiB * 1024 * 1024,
       });
     },
     onSuccess: () => {
@@ -166,15 +186,27 @@ export function NodeGrantsDialog({ nodeId, nodeName, onClose }: Props) {
           <Input value={bindPaths} onChange={(e) => setBindPaths(e.target.value)} placeholder="/srv/app-data" />
         </FormField>
 
-        <FormField id="node-grant-apps" label={t("servers.grants.maxDeployments")}>
+        <FormField
+          id="node-grant-apps"
+          label={t("servers.grants.maxDeployments")}
+          error={quotaDeployments.error ? t("servers.grants.invalidInteger") : undefined}
+        >
           <Input value={maxDeployments} onChange={(e) => setMaxDeployments(e.target.value)} placeholder="10" />
         </FormField>
 
-        <FormField id="node-grant-cpu" label={t("servers.grants.maxCpu")}>
+        <FormField
+          id="node-grant-cpu"
+          label={t("servers.grants.maxCpu")}
+          error={quotaCpu.error ? t("servers.grants.invalidNumber") : undefined}
+        >
           <Input value={maxCpuCores} onChange={(e) => setMaxCpuCores(e.target.value)} placeholder="4" />
         </FormField>
 
-        <FormField id="node-grant-mem" label={t("servers.grants.maxMemoryMiB")}>
+        <FormField
+          id="node-grant-mem"
+          label={t("servers.grants.maxMemoryMiB")}
+          error={quotaMemory.error ? t("servers.grants.invalidInteger") : undefined}
+        >
           <Input value={maxMemoryMiB} onChange={(e) => setMaxMemoryMiB(e.target.value)} placeholder="4096" />
         </FormField>
 
@@ -190,8 +222,12 @@ export function NodeGrantsDialog({ nodeId, nodeName, onClose }: Props) {
           <Button
             variant="primary"
             busy={upsert.isPending}
-            disabled={!environmentId || upsert.isPending}
-            onClick={() => upsert.mutate()}
+            disabled={!environmentId || upsert.isPending || !quotasValid}
+            onClick={() => {
+              if (quotasValid) {
+                upsert.mutate();
+              }
+            }}
           >
             {t("servers.grants.save")}
           </Button>

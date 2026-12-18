@@ -2,11 +2,14 @@ package serveragent
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode/utf8"
 
 	agentv1 "cardo-agent/internal/proto/agentv1"
 )
@@ -15,23 +18,27 @@ import (
 func (s *controlSession) applyExtendedFileOp(ctx context.Context, request *agentv1.FileOpRequest) error {
 	switch request.Operation {
 	case "chmod":
-		return applyChmod(request)
+		return applyChmod(ctx, request)
 	case "batch_delete":
 		return applyBatchDelete(ctx, request)
 	case "batch_move":
 		return applyBatchMove(ctx, request)
 	case "compress":
-		return applyCompress(request)
+		return applyCompress(ctx, request)
 	case "extract":
-		return applyExtract(request)
+		return applyExtract(ctx, request)
 	default:
 		return fmt.Errorf("不支持的文件操作: %s", request.Operation)
 	}
 }
 
-func applyChmod(request *agentv1.FileOpRequest) error {
+func applyChmod(ctx context.Context, request *agentv1.FileOpRequest) error {
 	if runtime.GOOS == "windows" {
 		return &agentError{code: "not_supported", message: "Windows 暂不支持修改文件权限"}
+	}
+
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 
 	mode := os.FileMode(request.Mode & 0o777)
@@ -41,11 +48,21 @@ func applyChmod(request *agentv1.FileOpRequest) error {
 	}
 	defer handle.Close()
 
+	unlock := lockPaths(handle.path)
+	defer unlock()
+
 	if !request.Recursive {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		return handle.root.Chmod(handle.rel, mode)
 	}
 
-	return walkRoot(handle.root, handle.rel, func(rel string, info os.FileInfo) error {
+	return walkRoot(ctx, handle.root, handle.rel, func(rel string, info os.FileInfo) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
 		// 符号链接的权限属于链接本身，修改会作用到目标，直接跳过。
 		if info.Mode()&os.ModeSymlink != 0 {
 			return nil
@@ -75,11 +92,13 @@ func applyBatchDelete(ctx context.Context, request *agentv1.FileOpRequest) error
 			continue
 		}
 
+		unlock := lockPaths(handle.path)
 		if request.Recursive {
 			err = handle.root.RemoveAll(handle.rel)
 		} else {
 			err = handle.root.Remove(handle.rel)
 		}
+		unlock()
 		handle.Close()
 
 		if err != nil {
@@ -134,24 +153,31 @@ func applyBatchMove(ctx context.Context, request *agentv1.FileOpRequest) error {
 			continue
 		}
 
-		targetRel := filepath.Join(destination.rel, filepath.Base(source.rel))
+		baseName := filepath.Base(source.rel)
+		targetRel := filepath.Join(destination.rel, baseName)
 		if targetRel == destination.rel || targetRel == source.rel {
 			source.Close()
 			failures = append(failures, item+": 目标与源路径相同")
 			continue
 		}
 
-		if _, statErr := source.root.Stat(targetRel); statErr == nil {
-			source.Close()
-			failures = append(failures, item+": 目标位置已存在同名文件")
-			continue
+		targetPath := filepath.Join(destination.path, baseName)
+		unlock := lockPaths(source.path, targetPath)
+
+		var moveErr error
+		if _, statErr := source.root.Lstat(targetRel); statErr == nil {
+			moveErr = &agentError{code: "file_exists", message: "目标位置已存在同名文件"}
+		} else if !errors.Is(statErr, fs.ErrNotExist) {
+			moveErr = statErr
+		} else {
+			moveErr = source.root.Rename(source.rel, targetRel)
 		}
 
-		err = source.root.Rename(source.rel, targetRel)
+		unlock()
 		source.Close()
 
-		if err != nil {
-			failures = append(failures, fmt.Sprintf("%s: %v", item, err))
+		if moveErr != nil {
+			failures = append(failures, fmt.Sprintf("%s: %v", item, moveErr))
 			continue
 		}
 
@@ -165,7 +191,11 @@ func applyBatchMove(ctx context.Context, request *agentv1.FileOpRequest) error {
 	return nil
 }
 
-func applyCompress(request *agentv1.FileOpRequest) error {
+func applyCompress(ctx context.Context, request *agentv1.FileOpRequest) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	paths := normalizeBatchPaths(request)
 	if len(paths) == 0 {
 		return &agentError{code: "invalid_request", message: "没有要压缩的路径"}
@@ -187,7 +217,13 @@ func applyCompress(request *agentv1.FileOpRequest) error {
 		}
 	}()
 
+	destinationSlash := filepath.ToSlash(destination.rel)
+
 	for _, item := range paths {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
 		handle, err := openRootedRead(item)
 		if err != nil {
 			return err
@@ -198,12 +234,13 @@ func applyCompress(request *agentv1.FileOpRequest) error {
 			return &agentError{code: "invalid_request", message: "压缩目标必须与源文件位于同一文件根目录"}
 		}
 
-		if handle.rel == destination.rel {
+		sourceSlash := filepath.ToSlash(handle.rel)
+		if sameArchivePath(sourceSlash, destinationSlash) {
 			return &agentError{code: "invalid_request", message: "压缩目标不能与源文件相同"}
 		}
 
-		// 压缩包写在源目录内部会在遍历时把自身也读进去，直接拒绝。
-		if handle.rel == "." || strings.HasPrefix(destination.rel, handle.rel+"/") {
+		// 压缩包写在源目录内部会在遍历时把自身也读进去，直接拒绝（统一按 / 比较，兼容 Windows）。
+		if sourceSlash == "." || isArchivePathInside(destinationSlash, sourceSlash) {
 			return &agentError{code: "invalid_request", message: "压缩目标不能位于源目录内部"}
 		}
 
@@ -213,10 +250,14 @@ func applyCompress(request *agentv1.FileOpRequest) error {
 		})
 	}
 
-	return writeArchive(destination.root, sources, destination.rel, format)
+	return writeArchive(ctx, destination.root, sources, destination.rel, format, destination.path)
 }
 
-func applyExtract(request *agentv1.FileOpRequest) error {
+func applyExtract(ctx context.Context, request *agentv1.FileOpRequest) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	archive, err := openRootedRead(request.Path)
 	if err != nil {
 		return err
@@ -232,7 +273,7 @@ func applyExtract(request *agentv1.FileOpRequest) error {
 		return &agentError{code: "invalid_request", message: "无法识别压缩格式，仅支持 .tar.gz 与 .zip"}
 	}
 
-	destinationPath := strings.TrimSpace(request.Destination)
+	destinationPath := request.Destination
 	if destinationPath == "" {
 		destinationPath = archive.path + ".extracted"
 	}
@@ -247,34 +288,66 @@ func applyExtract(request *agentv1.FileOpRequest) error {
 		return &agentError{code: "invalid_request", message: "解压目标必须与压缩包位于同一文件根目录"}
 	}
 
+	unlock := lockPaths(destination.path)
+	defer unlock()
+
 	if err := destination.root.MkdirAll(destination.rel, 0o755); err != nil {
 		return fmt.Errorf("创建解压目录失败: %w", err)
 	}
 
-	return extractArchive(destination.root, archive.rel, destination.rel, format)
+	return extractArchive(ctx, destination.root, archive.rel, destination.rel, format)
 }
 
 func normalizeBatchPaths(request *agentv1.FileOpRequest) []string {
 	paths := make([]string, 0, len(request.Paths)+1)
 
 	for _, item := range request.Paths {
-		if value := strings.TrimSpace(item); value != "" {
-			paths = append(paths, value)
+		if item != "" {
+			paths = append(paths, item)
 		}
 	}
 
-	if len(paths) == 0 && strings.TrimSpace(request.Path) != "" {
-		paths = append(paths, strings.TrimSpace(request.Path))
+	if len(paths) == 0 && request.Path != "" {
+		paths = append(paths, request.Path)
 	}
 
 	return paths
 }
 
-func batchError(completed, total int, failures []string) error {
-	message := fmt.Sprintf("%d/%d 项完成；失败：%s", completed, total, strings.Join(failures, "；"))
-	if len(message) > 2000 {
-		message = message[:2000]
+func sameArchivePath(left, right string) bool {
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(left, right)
+	}
+	return left == right
+}
+
+func isArchivePathInside(destination, source string) bool {
+	if !strings.HasSuffix(source, "/") {
+		source += "/"
+	}
+	if runtime.GOOS == "windows" {
+		return strings.HasPrefix(strings.ToLower(destination), strings.ToLower(source))
+	}
+	return strings.HasPrefix(destination, source)
+}
+
+func truncateUTF8(value string, maxBytes int) string {
+	if maxBytes <= 0 {
+		return ""
+	}
+	if len(value) <= maxBytes {
+		return value
 	}
 
-	return &agentError{code: "batch_partial", message: message}
+	cut := maxBytes
+	for cut > 0 && !utf8.RuneStart(value[cut]) {
+		cut--
+	}
+
+	return strings.ToValidUTF8(value[:cut], "")
+}
+
+func batchError(completed, total int, failures []string) error {
+	message := fmt.Sprintf("%d/%d 项完成；失败：%s", completed, total, strings.Join(failures, "；"))
+	return &agentError{code: "batch_partial", message: truncateUTF8(message, 2000)}
 }

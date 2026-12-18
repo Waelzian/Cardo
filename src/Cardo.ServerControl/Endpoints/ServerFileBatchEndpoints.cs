@@ -27,7 +27,9 @@ public static class ServerFileBatchEndpoints
         servers.MapPost("/{id:guid}/files/chmod", ChmodAsync)
             .RequireAuthorization(Files)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
-        servers.MapPost("/{id:guid}/files/compress", CompressAsync).RequireAuthorization(Files);
+        servers.MapPost("/{id:guid}/files/compress", CompressAsync)
+            .RequireAuthorization(Files)
+            .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         servers.MapPost("/{id:guid}/files/extract", ExtractAsync)
             .RequireAuthorization(Files)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);

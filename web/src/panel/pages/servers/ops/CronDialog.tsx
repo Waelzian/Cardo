@@ -25,6 +25,14 @@ export function CronDialog({ entry, busy, onSubmit, onClose }: {
   const [schedule, setSchedule] = useState(entry?.schedule ?? "0 3 * * *");
   const [command, setCommand] = useState(entry?.command ?? "");
   const [enabled, setEnabled] = useState(entry?.enabled ?? true);
+  // 新建任务的 ID 在一次对话框生命周期内保持稳定，失败重试幂等覆盖同一 cron 文件。
+  const [newId] = useState(() => {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID().toLowerCase();
+    }
+
+    return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2, 14)}`;
+  });
 
   const valid = name.trim().length > 0
     && command.trim().length > 0
@@ -42,7 +50,7 @@ export function CronDialog({ entry, busy, onSubmit, onClose }: {
             busy={busy}
             disabled={!valid}
             onClick={() => onSubmit({
-              id: entry?.id ?? null,
+              id: entry?.id ?? newId,
               name: name.trim(),
               schedule: schedule.trim(),
               command: command.trim(),

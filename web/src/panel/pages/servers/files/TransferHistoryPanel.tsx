@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { errorMessage, serversApi } from "@/panel/api";
 import type { Server, ServerFileTransfer } from "@/shared/api/types";
@@ -23,9 +23,11 @@ export function TransferHistoryPanel({ server }: { server: Server }) {
   const canCleanup = hasPermission(user, "servers.write");
   const [pendingDelete, setPendingDelete] = useState<ServerFileTransfer | null>(null);
 
-  const transfers = useQuery({
+  const transfers = useInfiniteQuery({
     queryKey: ["server-transfers", server.id],
-    queryFn: () => serversApi.files.transfers(server.id),
+    queryFn: ({ pageParam }) => serversApi.files.transfers(server.id, 50, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
     refetchInterval: 15_000,
   });
 
@@ -43,7 +45,7 @@ export function TransferHistoryPanel({ server }: { server: Server }) {
     return <TabError onRetry={() => { void transfers.refetch(); }} />;
   }
 
-  const items = transfers.data?.items ?? [];
+  const items = transfers.data?.pages.flatMap((page) => page.items) ?? [];
 
   const columns: ResourceColumn<ServerFileTransfer>[] = [
     {
@@ -97,12 +99,26 @@ export function TransferHistoryPanel({ server }: { server: Server }) {
         {items.length === 0 ? (
           <EmptyState title={t("servers.files.noTransfers")} />
         ) : (
-          <ResourceTable
-            caption={t("servers.files.transfersTitle")}
-            rows={items}
-            columns={columns}
-            rowKey={(row) => row.id}
-          />
+          <>
+            <ResourceTable
+              caption={t("servers.files.transfersTitle")}
+              rows={items}
+              columns={columns}
+              rowKey={(row) => row.id}
+            />
+            {transfers.hasNextPage ? (
+              <div className="workspace-inline-actions">
+                <Button
+                  size="small"
+                  variant="quiet"
+                  disabled={transfers.isFetchingNextPage}
+                  onClick={() => { void transfers.fetchNextPage(); }}
+                >
+                  {transfers.isFetchingNextPage ? t("common.loading") : t("servers.loadMore")}
+                </Button>
+              </div>
+            ) : null}
+          </>
         )}
       </WorkspaceSection>
 

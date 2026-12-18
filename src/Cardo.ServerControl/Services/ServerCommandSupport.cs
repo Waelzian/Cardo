@@ -84,14 +84,22 @@ internal static class ServerCommandSupport
             try
             {
                 using var document = JsonDocument.Parse(raw);
-                if (document.RootElement.ValueKind != JsonValueKind.Object)
+                var root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object)
                 {
                     throw new JsonException();
                 }
 
-                if (document.RootElement.TryGetProperty("signal", out var value)
-                    && value.ValueKind == JsonValueKind.String)
+                if (root.TryGetProperty("signal", out var value))
                 {
+                    if (value.ValueKind != JsonValueKind.String)
+                    {
+                        throw BusinessErrorException.InvalidField(
+                            "command_parameters_invalid",
+                            "parametersJson",
+                            "signal 参数必须是字符串。");
+                    }
+
                     signal = (value.GetString() ?? string.Empty).Trim().ToUpperInvariant();
                 }
             }
@@ -113,6 +121,48 @@ internal static class ServerCommandSupport
         }
 
         return JsonSerializer.Serialize(new { signal });
+    }
+
+    /// <summary>与代理侧一致的 service unit 名称校验；容器目标保持 1-255 由代理补充校验。</summary>
+    public static bool IsValidUnitName(string? value)
+    {
+        var name = value ?? string.Empty;
+        if (name.Length is 0 or > 255)
+        {
+            return false;
+        }
+
+        foreach (var character in name)
+        {
+            if (char.IsAsciiLetterOrDigit(character) || character is '.' or '_' or '-' or '@' or ':')
+            {
+                continue;
+            }
+
+            return false;
+        }
+
+        return true;
+    }
+
+    public static void ValidateActionTarget(string action, string target)
+    {
+        if (action.StartsWith("service.", StringComparison.Ordinal) && !IsValidUnitName(target))
+        {
+            throw BusinessErrorException.InvalidField(
+                "command_target_invalid",
+                "target",
+                "服务名只能包含字母、数字与 . _ - @ : 且长度不能超过 255。");
+        }
+
+        if (action.StartsWith("container.", StringComparison.Ordinal)
+            && (target.Length is 0 or > 255))
+        {
+            throw BusinessErrorException.InvalidField(
+                "command_target_invalid",
+                "target",
+                "容器目标必须为 1 到 255 个字符。");
+        }
     }
 
     public static IReadOnlyList<string> ReadList(string? json)
@@ -175,6 +225,7 @@ internal static class ServerCommandSupport
         => new(
             command.Id,
             command.ServerId,
+            command.TaskId,
             command.Action,
             command.Target,
             command.Status,

@@ -8,6 +8,10 @@ func processesAvailable() bool {
 	return false
 }
 
+func terminalAvailable() bool {
+	return true
+}
+
 func systemdAvailable(context.Context) bool {
 	return false
 }

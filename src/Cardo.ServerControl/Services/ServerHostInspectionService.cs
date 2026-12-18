@@ -89,12 +89,12 @@ public sealed class ServerHostInspectionService(CardoDbContext db, ServerAgentSe
         }
 
         var name = (unit ?? string.Empty).Trim();
-        if (name.Length is 0 or > 255)
+        if (!ServerCommandSupport.IsValidUnitName(name))
         {
             throw BusinessErrorException.InvalidField(
                 "unit_invalid",
                 "unit",
-                "服务名必须为 1 到 255 个字符。");
+                "服务名必须为 1 到 255 个字符，且只能包含字母、数字与 . _ - @ :。");
         }
 
         var requestId = Guid.NewGuid().ToString("N");

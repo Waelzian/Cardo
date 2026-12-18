@@ -80,6 +80,7 @@ export function ServerTaskDetailPage() {
 
   const row = task.data;
   const canApprove = hasPermission(user, "servers.approve");
+  const canOperate = hasPermission(user, "servers.operate");
 
   if (task.isLoading) {
     return <FormSkeleton label={t("common.loading")} fields={4} columns={2} />;
@@ -125,12 +126,13 @@ export function ServerTaskDetailPage() {
         description={`${t(actionKey(summary.action))} · ${summary.target}`}
         actions={
           <>
-            {row.task.pendingApproval + row.task.queued + row.task.running > 0 ? (
+            {canOperate && row.task.pendingApproval + row.task.queued + row.task.running > 0 ? (
               <Button variant="danger" busy={cancel.isPending} onClick={() => setConfirmCancel(true)}>
                 {t("servers.tasks.cancel")}
               </Button>
             ) : null}
-            {row.task.failed > 0
+            {canOperate
+              && row.task.failed > 0
               && row.task.running === 0
               && row.task.queued === 0
               && row.task.pendingApproval === 0 ? (

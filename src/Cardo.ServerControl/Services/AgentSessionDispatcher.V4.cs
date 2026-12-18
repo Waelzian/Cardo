@@ -35,6 +35,13 @@ public sealed partial class AgentSessionDispatcher
             connection.MarkAppliedConfig(heartbeat.AppliedConfigVersion);
         }
 
+        if (connection.ConfigVersion > connection.AppliedConfigVersion
+            && connection.PendingConfig is { } pending)
+        {
+            // 配置下发失败（队列满/瞬断）后由心跳补发最新版本。
+            connection.TrySend(pending);
+        }
+
         var now = clock.UtcNow;
         presence.Touch(connection.ServerId, now.UtcDateTime);
         connection.TrySend(new ServerMessage
@@ -73,7 +80,15 @@ public sealed partial class AgentSessionDispatcher
                 TrimValue(entry.ReasonDetail, 512) ?? string.Empty,
                 TrimValue(entry.FactsJson, 2048))).Take(64).ToList());
 
-        capabilities.Set(serverId, manifest);
+        if (!capabilities.TrySet(serverId, manifest))
+        {
+            logger.LogDebug(
+                "代理 {ServerId} 能力清单 revision={Revision} 低于已保存版本，已忽略。",
+                serverId,
+                manifest.Revision);
+            return;
+        }
+
         logger.LogDebug(
             "代理 {ServerId} 能力清单更新：revision={Revision} observedAt={ObservedAt}",
             serverId,

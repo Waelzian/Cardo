@@ -8,13 +8,12 @@ import { WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
 import { EmptyState, StatusBadge, TableSkeleton } from "@/shared/components/ui/Feedback";
 import { FormField, Input, Select } from "@/shared/components/ui/FormControls";
-import { useToast } from "@/shared/components/ui/Toast";
 import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
 import { TabError } from "../ServerBits";
 import { SignalDialog } from "../processes/SignalDialog";
-import { supportsCapability } from "../serverCapabilities";
+import { capabilityUnavailable, supportsCapability } from "../serverCapabilities";
 import { formatBytes, formatPercent, isOnline } from "../serverFormat";
 import { useServerCommand } from "../useServerCommand";
 
@@ -22,7 +21,6 @@ import { useServerCommand } from "../useServerCommand";
 export function ServerProcessesTab({ server }: { server: Server }) {
   const { t } = useI18n();
   const { user } = useSession();
-  const { notify } = useToast();
   const canOperate = hasPermission(user, "servers.operate")
     && server.status === "active"
     && !server.readOnly;
@@ -39,12 +37,8 @@ export function ServerProcessesTab({ server }: { server: Server }) {
   });
 
   if (!supportsCapability(server, "processes")) {
-    return (
-      <EmptyState
-        title={t("gateway.capability.reason.capability_unavailable")}
-        description={t("gateway.capability.remediation.capability_unavailable")}
-      />
-    );
+    const reason = capabilityUnavailable(t, server, "processes");
+    return <EmptyState title={reason.title} description={reason.description} />;
   }
 
   if (processes.isError && !processes.data) {
@@ -174,7 +168,6 @@ export function ServerProcessesTab({ server }: { server: Server }) {
               {
                 onSuccess: () => {
                   setPending(null);
-                  notify("success", t("servers.processes.signalQueued"));
                 },
               },
             );

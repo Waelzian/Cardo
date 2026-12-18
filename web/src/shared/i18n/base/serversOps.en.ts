@@ -53,6 +53,8 @@ export const serversOpsEn: Record<keyof typeof serversOpsZh, string> = {
   "servers.batch.modeSelected": "{count} selected nodes",
   "servers.batch.modeTag": "All nodes tagged {tag}",
   "servers.batch.targetHint": "Service name or container ID, shared by every target.",
+  "servers.batch.targetList": "Selected nodes",
+  "servers.batch.targetMore": "and {count} more nodes",
   "servers.batch.concurrency": "At most 5 nodes run at once per task; one failure does not stop the rest.",
   "servers.batch.submit": "Create task",
   "servers.tasks.title": "Batch tasks",

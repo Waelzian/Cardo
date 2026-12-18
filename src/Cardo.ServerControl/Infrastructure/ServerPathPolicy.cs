@@ -13,9 +13,10 @@ public static class ServerPathPolicy
 
     public static string Normalize(string? path)
     {
-        var value = (path ?? string.Empty).Trim();
+        // 不裁剪首尾空白：Linux 文件名可以带空格，裁剪会悄悄访问到另一个文件。
+        var value = path ?? string.Empty;
 
-        if (value.Length == 0 || value == "/" || value == "." || value == "\\")
+        if (value.Length == 0 || value == "/" || value == "." || value == "\\" || string.IsNullOrWhiteSpace(value))
         {
             return "/";
         }
@@ -35,21 +36,37 @@ public static class ServerPathPolicy
                     && IsSeparator(value[1]);
 
         var unified = value.Replace('\\', '/');
+        var absolute = unified.StartsWith('/');
         var segments = unified.Split('/', StringSplitOptions.RemoveEmptyEntries);
 
         if (segments.Length == 0)
         {
+            if (!absolute)
+            {
+                throw BusinessErrorException.InvalidField(
+                    "file_path_invalid",
+                    "path",
+                    "路径必须是绝对路径。");
+            }
+
             return "/";
         }
 
-        // 盘符前缀（C:）单独保留，其余段按逐段规则校验。
+        // 盘符前缀（C:）单独保留，其余段按逐段规则校验；仅无前导 / 的写法才是盘符路径。
         var drivePrefix = string.Empty;
         var start = 0;
 
-        if (!isUnc && IsDrive(segments[0]))
+        if (!isUnc && !absolute && IsDrive(segments[0]))
         {
             drivePrefix = segments[0].ToUpperInvariant();
             start = 1;
+        }
+        else if (!absolute)
+        {
+            throw BusinessErrorException.InvalidField(
+                "file_path_invalid",
+                "path",
+                "路径必须是绝对路径。");
         }
 
         for (var index = start; index < segments.Length; index++)
@@ -63,7 +80,7 @@ public static class ServerPathPolicy
             return tail.Length == 0 ? drivePrefix : drivePrefix + "/" + string.Join('/', tail);
         }
 
-        var prefix = isUnc ? "//" : unified.StartsWith('/') ? "/" : string.Empty;
+        var prefix = isUnc ? "//" : "/";
         return prefix + string.Join('/', segments);
     }
 
@@ -119,6 +136,13 @@ public static class ServerPathPolicy
             throw BusinessErrorException.Invalid(
                 "file_path_invalid",
                 "路径段不允许以空格或点结尾。");
+        }
+
+        if (segment.Any(char.IsControl))
+        {
+            throw BusinessErrorException.Invalid(
+                "file_path_invalid",
+                "路径段不允许包含控制字符。");
         }
 
         if (segment.Contains(':'))

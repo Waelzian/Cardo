@@ -54,13 +54,13 @@ export function ServersToolbar({
             checked={rows.length > 0 && rows.every((server) => selected.has(server.id))}
             onChange={(event) => {
               setSelected((current) => {
+                if (event.target.checked) {
+                  return new Set(rows.map((server) => server.id));
+                }
+
                 const next = new Set(current);
                 for (const server of rows) {
-                  if (event.target.checked) {
-                    next.add(server.id);
-                  } else {
-                    next.delete(server.id);
-                  }
+                  next.delete(server.id);
                 }
 
                 return next;

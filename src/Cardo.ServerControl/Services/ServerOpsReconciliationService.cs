@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Cardo.Agent.V1;
 using Cardo.Data;
 using Cardo.Data.Entities;
 using Cardo.Platform;
@@ -19,6 +20,8 @@ namespace Cardo.ServerControl.Services;
 /// </summary>
 public sealed class ServerOpsReconciliationService(
     IServiceScopeFactory scopeFactory,
+    ServerAgentSessionHub hub,
+    TerminalSessionTracker sessionTracker,
     IOptions<ServerRecordingOptions> options,
     BackgroundServiceHealthRegistry backgroundHealth,
     IClock clock,
@@ -114,10 +117,21 @@ public sealed class ServerOpsReconciliationService(
                 transfer.CompletedAt = now;
             }
 
-            var terminals = await db.ServerTerminalSessions
+            var terminalIds = await db.ServerTerminalSessions
                 .Where(x => x.Status == ServerTerminalStatuses.Open && x.OpenedAt < terminalCutoff)
-                .Take(BatchSize)
+                .OrderBy(x => x.OpenedAt)
+                .Select(x => x.Id)
                 .ToListAsync(cancellationToken);
+            var inactiveTerminalIds = terminalIds
+                .Where(id => !sessionTracker.IsActive(id))
+                .Take(BatchSize)
+                .ToList();
+            var terminals = inactiveTerminalIds.Count == 0
+                ? new List<ServerTerminalSession>()
+                : await db.ServerTerminalSessions
+                    .Where(x => inactiveTerminalIds.Contains(x.Id)
+                                && x.Status == ServerTerminalStatuses.Open)
+                    .ToListAsync(cancellationToken);
             var terminalNote = startup
                 ? "面板重启，未关闭的终端会话已收敛。"
                 : "终端会话长时间无收尾，已由对账任务收敛。";
@@ -199,6 +213,19 @@ public sealed class ServerOpsReconciliationService(
             }
 
             await transaction.CommitAsync(cancellationToken);
+
+            // 提交成功后再通知代理取消仍在运行但已被对账判超时的命令。
+            foreach (var command in timedOutRunning)
+            {
+                hub.TrySend(command.ServerId, new ServerMessage
+                {
+                    CancelRequest = new CancelRequest
+                    {
+                        RequestId = command.Id.ToString("N"),
+                        Reason = "timeout",
+                    },
+                });
+            }
 
             var commands = expiredPending.Count + expiredQueued.Count + timedOutRunning.Count;
             if (commands + transfers.Count + terminals.Count > 0)

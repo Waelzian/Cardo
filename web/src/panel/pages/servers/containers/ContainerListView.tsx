@@ -13,6 +13,8 @@ import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
 import { ExposeGatewayDialog } from "../../apps/ExposeGatewayDialog";
 import { LogStreamPanel } from "../logs/LogStreamPanel";
+import { supportsCapability } from "../serverCapabilities";
+import { isOnline } from "../serverFormat";
 import { ContainerDetailModal } from "./ContainerDetailModal";
 import { ContainerExecDialog } from "./ContainerExecDialog";
 
@@ -25,6 +27,13 @@ export function ContainerListView({ server }: { server: Server }) {
   const canOperate = hasPermission(user, "servers.operate")
     && server.status === "active"
     && !server.readOnly;
+  const canExec = hasPermission(user, "servers.terminal")
+    && server.status === "active"
+    && !server.readOnly
+    && server.terminalEnabled
+    && supportsCapability(server, "terminal")
+    && supportsCapability(server, "container-ops")
+    && isOnline(server);
   const [inspectId, setInspectId] = useState<string | null>(null);
   const [logsId, setLogsId] = useState<string | null>(null);
   const [execId, setExecId] = useState<string | null>(null);
@@ -128,7 +137,7 @@ export function ContainerListView({ server }: { server: Server }) {
               <span role="cell" className="containers-row__actions">
                 <IconButton label={t("containers.action.logs")} onClick={() => setLogsId(container.id)}
                   icon={<ScrollText size={15} aria-hidden="true" />} />
-                <IconButton label={t("containers.action.exec")} disabled={!running || !canOperate}
+                <IconButton label={t("containers.action.exec")} disabled={!running || !canExec}
                   onClick={() => setExecId(container.id)} icon={<Terminal size={15} aria-hidden="true" />} />
                 {running ? (
                   <>

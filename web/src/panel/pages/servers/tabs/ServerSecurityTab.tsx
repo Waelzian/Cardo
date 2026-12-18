@@ -49,7 +49,8 @@ export function ServerSecurityTab({ server }: { server: Server }) {
       approvalActions: server.approvalActions,
       status: server.status,
     }),
-    onSuccess: () => {
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["server", server.id], updated);
       notify("success", t("servers.updated"));
       invalidate();
     },
@@ -83,6 +84,14 @@ export function ServerSecurityTab({ server }: { server: Server }) {
       <WorkspaceSection title={t("servers.security.certificate")}>
         {certificate.isLoading ? (
           <p className="servers-note">{t("common.loading")}</p>
+        ) : certificate.isError ? (
+          <div className="f-load-error" role="alert">
+            <h2>{t("common.loadFailed")}</h2>
+            <p>{errorMessage(certificate.error)}</p>
+            <Button size="small" onClick={() => { void certificate.refetch(); }}>
+              {t("common.retry")}
+            </Button>
+          </div>
         ) : !cert ? (
           <p className="servers-note" role="status">{t("servers.security.notEnrolled")}</p>
         ) : cert.revokedAt ? (

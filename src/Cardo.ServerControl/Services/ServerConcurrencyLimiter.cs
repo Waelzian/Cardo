@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Cardo.ServerControl.Contracts;
 using Cardo.Shared.Abstractions;
 using Microsoft.Extensions.Options;
@@ -11,7 +10,8 @@ namespace Cardo.ServerControl.Services;
 /// </summary>
 public sealed class ServerConcurrencyLimiter(IOptions<ServerRecordingOptions> options)
 {
-    private readonly ConcurrentDictionary<Guid, ServerCounters> _counters = new();
+    private readonly object _gate = new();
+    private readonly Dictionary<Guid, ServerCounters> _counters = new();
 
     public Task<IDisposable> AcquireTerminalAsync(Guid serverId, CancellationToken cancellationToken)
         => AcquireAsync(
@@ -36,17 +36,68 @@ public sealed class ServerConcurrencyLimiter(IOptions<ServerRecordingOptions> op
         string kind,
         CancellationToken cancellationToken)
     {
-        var semaphore = selector(_counters.GetOrAdd(serverId, _ => new ServerCounters(options.Value)));
-
-        if (!await semaphore.WaitAsync(0, cancellationToken))
+        ServerCounters counters;
+        lock (_gate)
         {
-            throw new BusinessErrorException(
-                429,
-                "quota_exceeded",
-                $"服务器并发 {kind} 已达到上限（{Math.Max(1, limit)}）。");
+            if (!_counters.TryGetValue(serverId, out counters!))
+            {
+                counters = new ServerCounters(options.Value);
+                _counters[serverId] = counters;
+            }
+
+            counters.Leases++;
         }
 
-        return new Lease(semaphore);
+        var semaphore = selector(counters);
+        var acquired = false;
+
+        try
+        {
+            acquired = await semaphore.WaitAsync(0, cancellationToken);
+            if (!acquired)
+            {
+                throw new BusinessErrorException(
+                    429,
+                    "quota_exceeded",
+                    $"服务器并发 {kind} 已达到上限（{Math.Max(1, limit)}）。");
+            }
+
+            acquired = true;
+            return new Lease(this, serverId, counters, semaphore);
+        }
+        catch
+        {
+            if (acquired)
+            {
+                semaphore.Release();
+            }
+
+            ReleaseCounterReference(serverId, counters);
+            throw;
+        }
+    }
+
+    private void ReleaseLease(
+        Guid serverId,
+        ServerCounters counters,
+        SemaphoreSlim semaphore)
+    {
+        semaphore.Release();
+        ReleaseCounterReference(serverId, counters);
+    }
+
+    private void ReleaseCounterReference(Guid serverId, ServerCounters counters)
+    {
+        lock (_gate)
+        {
+            counters.Leases--;
+            if (counters.Leases <= 0
+                && _counters.TryGetValue(serverId, out var current)
+                && ReferenceEquals(current, counters))
+            {
+                _counters.Remove(serverId);
+            }
+        }
     }
 
     private sealed class ServerCounters
@@ -60,9 +111,15 @@ public sealed class ServerConcurrencyLimiter(IOptions<ServerRecordingOptions> op
         public SemaphoreSlim Terminals { get; }
 
         public SemaphoreSlim Transfers { get; }
+
+        public int Leases { get; set; }
     }
 
-    private sealed class Lease(SemaphoreSlim semaphore) : IDisposable
+    private sealed class Lease(
+        ServerConcurrencyLimiter owner,
+        Guid serverId,
+        ServerCounters counters,
+        SemaphoreSlim semaphore) : IDisposable
     {
         private int _released;
 
@@ -70,7 +127,7 @@ public sealed class ServerConcurrencyLimiter(IOptions<ServerRecordingOptions> op
         {
             if (Interlocked.Exchange(ref _released, 1) == 0)
             {
-                semaphore.Release();
+                owner.ReleaseLease(serverId, counters, semaphore);
             }
         }
     }

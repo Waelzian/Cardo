@@ -3,6 +3,7 @@ package serveragent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"strconv"
 	"strings"
@@ -196,6 +197,11 @@ func (s *controlSession) enqueueCronDelete(result *agentv1.CronDeleteResult) {
 }
 
 func cronErrorCode(err error) string {
+	var coded *agentError
+	if errors.As(err, &coded) && coded.code != "" {
+		return coded.code
+	}
+
 	if strings.Contains(err.Error(), "not_supported") {
 		return "not_supported"
 	}

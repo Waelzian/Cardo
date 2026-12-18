@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { serversApi } from "@/panel/api";
 import type { TerminalSession } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
@@ -8,17 +8,36 @@ import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatDateTime } from "@/shared/lib/format";
 import { applyCastLine, CastPlayer, type CastDocument } from "./CastPlayer";
 
-type StreamState = CastDocument & { complete: boolean; loading: boolean; error: string | null };
+type StreamState = {
+  version: number;
+  width: number;
+  height: number;
+  duration: number;
+  complete: boolean;
+  loading: boolean;
+  error: string | null;
+};
 
 const INITIAL: StreamState = {
+  version: 0,
   width: 120,
   height: 32,
-  events: [],
   duration: 0,
   complete: false,
   loading: true,
   error: null,
 };
+
+async function responseError(response: Response): Promise<string> {
+  let message = `${response.status} ${response.statusText}`.trim();
+  try {
+    const body = await response.json() as { message?: string; code?: string };
+    message = body.message ?? body.code ?? message;
+  } catch {
+    // 非 JSON 错误体。
+  }
+  return message;
+}
 
 /** 录制回放：fetch 流式读取，边下边解析，避免整文件入内存。 */
 export function CastPlayerDialog({ serverId, session, onClose }: {
@@ -28,17 +47,22 @@ export function CastPlayerDialog({ serverId, session, onClose }: {
 }) {
   const { t, lang } = useI18n();
   const [state, setState] = useState<StreamState>(INITIAL);
+  const documentRef = useRef<CastDocument | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     const document: CastDocument = { width: 120, height: 32, events: [], duration: 0 };
+    documentRef.current = document;
+    setState({ ...INITIAL });
+    let version = 0;
     let lastPush = 0;
 
     const publish = (complete: boolean, error: string | null) => {
+      version += 1;
       setState({
+        version,
         width: document.width,
         height: document.height,
-        events: [...document.events],
         duration: document.duration,
         complete,
         loading: false,
@@ -54,8 +78,15 @@ export function CastPlayerDialog({ serverId, session, onClose }: {
           signal: controller.signal,
         });
 
+        if (response.status === 401) {
+          controller.abort();
+          const returnUrl = encodeURIComponent(`${window.location.pathname}${window.location.search}`);
+          window.location.assign(`/login?returnUrl=${returnUrl}&expired=1`);
+          return;
+        }
+
         if (!response.ok || !response.body) {
-          throw new Error(`${response.status} ${response.statusText}`.trim());
+          throw new Error(await responseError(response));
         }
 
         const reader = response.body
@@ -106,6 +137,9 @@ export function CastPlayerDialog({ serverId, session, onClose }: {
     return () => controller.abort();
   }, [serverId, session.id]);
 
+  const document = documentRef.current;
+  const events = document?.events ?? [];
+
   return (
     <Modal
       title={`${t("servers.ops.playTitle")} · ${formatDateTime(session.openedAt, lang)}`}
@@ -114,7 +148,7 @@ export function CastPlayerDialog({ serverId, session, onClose }: {
       onClose={onClose}
       footer={<Button variant="quiet" onClick={onClose}>{t("common.close")}</Button>}
     >
-      {state.loading && state.events.length === 0 ? (
+      {state.loading && events.length === 0 ? (
         <FormSkeleton label={t("servers.ops.recordingLoading")} fields={2} columns={1} />
       ) : state.error ? (
         <div className="f-load-error" role="alert">
@@ -122,13 +156,14 @@ export function CastPlayerDialog({ serverId, session, onClose }: {
           <p>{t("servers.ops.noRecording")}</p>
           <p className="servers-mono">{state.error}</p>
         </div>
-      ) : state.events.length === 0 ? (
+      ) : events.length === 0 ? (
         <p className="servers-note">{t("servers.ops.noRecording")}</p>
       ) : (
         <CastPlayer
           width={state.width}
           height={state.height}
-          events={state.events}
+          events={events}
+          version={state.version}
           complete={state.complete}
         />
       )}

@@ -175,7 +175,8 @@ public sealed partial class ServerFileService(
         var separator = error.IndexOf(':');
         if (separator > 0
             && error[..separator] is "quota_exceeded" or "read_only" or "files_disabled"
-                or "path_not_allowed" or "timeout" or "cancelled")
+                or "path_not_allowed" or "not_found" or "invalid_request" or "not_supported"
+                or "timeout" or "cancelled")
         {
             var code = error[..separator];
             var message = error[(separator + 1)..].Trim();
@@ -186,6 +187,9 @@ public sealed partial class ServerFileService(
                 "read_only" => BusinessErrorException.Conflict("read_only", message),
                 "files_disabled" => BusinessErrorException.Forbidden("files_disabled", message),
                 "path_not_allowed" => BusinessErrorException.Forbidden("path_not_allowed", message),
+                "not_found" => new BusinessErrorException(404, "not_found", message),
+                "invalid_request" => BusinessErrorException.Invalid("invalid_request", message),
+                "not_supported" => new BusinessErrorException(501, "not_supported", message),
                 "timeout" => new BusinessErrorException(504, "agent_timeout", message),
                 _ => new BusinessErrorException(409, "cancelled", message),
             };

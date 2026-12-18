@@ -3,6 +3,7 @@ import type { EChartsCoreOption } from "echarts/core";
 import { EChartsView } from "@/shared/components/ui/EChartsView";
 import type { ChartSeries } from "@/shared/components/ui/chartTypes";
 import { colorWithAlpha, useChartPalette } from "@/shared/lib/chartPalette";
+import { escapeHtml } from "./telemetryChartFormat";
 
 type Props = {
   times: readonly number[];
@@ -24,10 +25,6 @@ type TooltipItem = {
   color?: string;
   data?: [number, number | null];
 };
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-}
 
 function buildPoints(times: readonly number[], values: readonly number[], gapMs: number) {
   const points: Array<[number, number | null]> = [];

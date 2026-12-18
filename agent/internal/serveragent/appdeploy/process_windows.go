@@ -39,9 +39,9 @@ func installUnit(ctx context.Context, item processMeta) error {
 		time.Sleep(500 * time.Millisecond)
 	}
 
-	startType := mgr.StartManual
+	startType := uint32(mgr.StartManual)
 	if item.EnableOnBoot {
-		startType = mgr.StartAutomatic
+		startType = uint32(mgr.StartAutomatic)
 	}
 
 	config := mgr.Config{

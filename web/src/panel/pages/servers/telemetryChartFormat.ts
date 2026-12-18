@@ -25,6 +25,10 @@ export const byteTick = (value: number) => {
   return `${rounded} ${BYTE_UNITS[unit]}`;
 };
 
+export function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+}
+
 export function usageTone(value: number): Tone {
   if (value >= 90) {
     return "danger";

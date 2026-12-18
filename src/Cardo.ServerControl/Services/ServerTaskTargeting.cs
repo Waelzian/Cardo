@@ -224,9 +224,11 @@ internal static class ServerTaskTargeting
             return pid.ToString();
         }
 
-        return string.Equals(action, ServerActions.SyncInventory, StringComparison.Ordinal)
-               && value.Length == 0
+        var normalized = string.Equals(action, ServerActions.SyncInventory, StringComparison.Ordinal)
+                         && value.Length == 0
             ? "host"
             : ServerCommandSupport.RequireTarget(value);
+        ServerCommandSupport.ValidateActionTarget(action, normalized);
+        return normalized;
     }
 }

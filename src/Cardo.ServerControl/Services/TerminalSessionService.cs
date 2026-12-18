@@ -4,6 +4,7 @@ using Cardo.Data.Entities;
 using Cardo.Platform;
 using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Infrastructure;
+using Cardo.ServerControl.Stores;
 using Cardo.Shared.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -14,8 +15,10 @@ namespace Cardo.ServerControl.Services;
 public sealed partial class TerminalSessionService(
     CardoDbContext db,
     ServerAgentSessionHub hub,
+    TerminalSessionTracker sessionTracker,
     TerminalTicketStore tickets,
     TerminalRecordingService recordings,
+    ServerAgentRuntimeStore runtime,
     AuditEventWriter audit,
     IOptions<ServerRecordingOptions> options,
     IClock clock)
@@ -26,6 +29,9 @@ public sealed partial class TerminalSessionService(
         Actor actor,
         CancellationToken cancellationToken)
     {
+        // 配额检查与插入串行化，避免同一服务器并发创建穿透上限。
+        using var createGate = await sessionTracker.AcquireCreateGateAsync(serverId, cancellationToken);
+
         var server = await db.Servers.FirstOrDefaultAsync(
                          x => x.Id == serverId && x.DeletedAt == null,
                          cancellationToken)
@@ -55,31 +61,51 @@ public sealed partial class TerminalSessionService(
             throw new BusinessErrorException(409, "agent_offline", "服务器代理不在线。");
         }
 
+        var containerId = NormalizeContainerId(request.ContainerId);
+        var containerUser = NormalizeContainerUser(request.User);
+
+        var agentSnapshot = await runtime.GetAsync(serverId, cancellationToken);
+        if (EvaluateTerminalCapability(hub.GetPeer(serverId), agentSnapshot, containerId is not null) is { } denied)
+        {
+            await WriteOpenDeniedAsync(serverId, actor, denied.Code, denied.Message, cancellationToken);
+            throw new BusinessErrorException(denied.StatusCode, denied.Code, denied.Message);
+        }
+
         var limit = Math.Max(1, options.Value.MaxTerminalSessionsPerServer);
         var now = clock.UtcNow;
 
-        // 创建会话后从未连上 WebSocket 的记录会一直占用配额（reconciliation 只按 2×idle 收敛）。
-        // 在与终端空闲超时相同的窗口后，关闭“零字节”的 open 会话；真正连上的会话由桥接层空闲超时处理。
+        // 清理从未建立 WebSocket 且超过空闲窗口的零字节会话；仍活跃的会话由空闲超时负责。
         var idleCutoff = now.AddSeconds(
             -Math.Clamp(options.Value.TerminalIdleTimeoutSeconds, 30, 86400));
-        var abandoned = await db.ServerTerminalSessions
+        var candidateIds = await db.ServerTerminalSessions
             .Where(x => x.ServerId == serverId
                         && x.Status == ServerTerminalStatuses.Open
                         && x.BytesRecorded == 0
                         && x.OpenedAt < idleCutoff)
+            .Select(x => x.Id)
             .ToListAsync(cancellationToken);
+        var staleIds = candidateIds
+            .Where(id => !sessionTracker.IsActive(id))
+            .ToList();
 
-        if (abandoned.Count > 0)
+        if (staleIds.Count > 0)
         {
-            foreach (var stale in abandoned)
-            {
-                stale.Status = ServerTerminalStatuses.Closed;
-                stale.EndedAt = now;
-                stale.CloseReason = "never_connected";
-                stale.LastError ??= "终端会话未建立 WebSocket 连接，已自动关闭。";
-            }
+            var abandoned = await db.ServerTerminalSessions
+                .Where(x => staleIds.Contains(x.Id) && x.Status == ServerTerminalStatuses.Open)
+                .ToListAsync(cancellationToken);
 
-            await db.SaveChangesAsync(cancellationToken);
+            if (abandoned.Count > 0)
+            {
+                foreach (var stale in abandoned)
+                {
+                    stale.Status = ServerTerminalStatuses.Closed;
+                    stale.EndedAt = now;
+                    stale.CloseReason = "never_connected";
+                    stale.LastError ??= "终端会话未建立 WebSocket 连接，已自动关闭。";
+                }
+
+                await db.SaveChangesAsync(cancellationToken);
+            }
         }
 
         var open = await db.ServerTerminalSessions.CountAsync(
@@ -92,9 +118,6 @@ public sealed partial class TerminalSessionService(
             await WriteOpenDeniedAsync(serverId, actor, "quota_exceeded", message, cancellationToken);
             throw new BusinessErrorException(429, "quota_exceeded", message);
         }
-
-        var containerId = NormalizeContainerId(request.ContainerId);
-        var containerUser = NormalizeContainerUser(request.User);
 
         var session = new ServerTerminalSession
         {
@@ -142,72 +165,6 @@ public sealed partial class TerminalSessionService(
 
         var url = $"/api/servers/{serverId}/terminal-sessions/{session.Id}/ws";
         return new TerminalTicketResponse(session.Id, url, ticket, value.ExpiresAt);
-    }
-
-    public async Task<TerminalSessionListResponse> ListAsync(
-        Guid serverId,
-        int? limit,
-        string? cursor,
-        CancellationToken cancellationToken)
-    {
-        await EnsureServerAsync(serverId, cancellationToken);
-
-        var take = ServerPaging.Normalize(limit);
-        var position = ServerCursor.ParseOrThrow(cursor);
-
-        IQueryable<ServerTerminalSession> query = position is { } p
-            ? db.ServerTerminalSessions
-                .FromSqlInterpolated($"""
-                    SELECT * FROM server.terminal_sessions
-                    WHERE server_id = {serverId} AND (opened_at, id) < ({p.Timestamp}, {p.Id})
-                    """)
-                .AsNoTracking()
-            : db.ServerTerminalSessions.AsNoTracking();
-
-        var rows = await query
-            .Where(x => x.ServerId == serverId)
-            .OrderByDescending(x => x.OpenedAt)
-            .ThenByDescending(x => x.Id)
-            .Take(take + 1)
-            .ToListAsync(cancellationToken);
-
-        var nextCursor = ServerPaging.NextCursor(rows, take, x => x.OpenedAt, x => x.Id);
-
-        if (rows.Count > take)
-        {
-            rows.RemoveAt(take);
-        }
-
-        return new TerminalSessionListResponse(rows.Select(ToResponse).ToList(), nextCursor);
-    }
-
-    public async Task<(ServerTerminalSession Session, FileInfo File)> GetRecordingAsync(
-        Guid serverId,
-        Guid sessionId,
-        Actor actor,
-        CancellationToken cancellationToken)
-    {
-        var session = await db.ServerTerminalSessions
-                          .AsNoTracking()
-                          .FirstOrDefaultAsync(
-                              x => x.Id == sessionId && x.ServerId == serverId,
-                              cancellationToken)
-                      ?? throw BusinessErrorException.NotFound("终端会话");
-
-        var file = recordings.GetFile(serverId, sessionId)
-                   ?? throw BusinessErrorException.NotFound("终端录制");
-
-        await audit.WriteAsync(
-            "server.terminal.replay",
-            actor.Id,
-            actor.Name,
-            "server",
-            serverId.ToString(),
-            JsonSerializer.Serialize(new { session.Id, file.Length }),
-            actor.IpAddress,
-            cancellationToken);
-
-        return (session, file);
     }
 
     private async Task EnsureServerAsync(Guid serverId, CancellationToken cancellationToken)

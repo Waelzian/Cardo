@@ -69,10 +69,11 @@ export const serversCoreApi = {
       request<ServerFileList>(serverPath(id, `/files${queryString({ path })}`)),
     downloadUrl: (id: string, path: string) =>
       serverPath(id, `/files/download${queryString({ path })}`),
-    upload: (id: string, path: string, file: File, overwrite = false) =>
+    upload: (id: string, path: string, file: File, overwrite = false, signal?: AbortSignal) =>
       uploadFile(
         serverPath(id, `${overwrite ? "/files/overwrite" : "/files/upload"}${queryString({ path })}`),
         file,
+        signal,
       ),
     uploadWithProgress: (
       id: string,
@@ -80,11 +81,13 @@ export const serversCoreApi = {
       file: File,
       overwrite: boolean,
       onProgress: (ratio: number) => void,
+      signal?: AbortSignal,
     ) =>
       uploadFileWithProgress(
         serverPath(id, `${overwrite ? "/files/overwrite" : "/files/upload"}${queryString({ path })}`),
         file,
         onProgress,
+        signal,
       ),
     transfers: (id: string, limit = 100, cursor?: string) =>
       request<{ items: ServerFileTransfer[]; nextCursor: string | null }>(

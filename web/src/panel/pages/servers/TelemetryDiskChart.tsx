@@ -5,7 +5,7 @@ import { EChartsView } from "@/shared/components/ui/EChartsView";
 import { useChartPalette } from "@/shared/lib/chartPalette";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { diskPercent, formatBytes, formatPercent } from "./serverFormat";
-import { usageTone } from "./telemetryChartFormat";
+import { escapeHtml, usageTone } from "./telemetryChartFormat";
 
 export function TelemetryDiskChart({ disks }: { disks: readonly ServerDiskUsage[] }) {
   const { t } = useI18n();
@@ -28,7 +28,7 @@ export function TelemetryDiskChart({ disks }: { disks: readonly ServerDiskUsage[
           return "";
         }
 
-        return `${disk.mount}<br/>${formatBytes(disk.usedBytes)} / ${formatBytes(disk.totalBytes)}`
+        return `${escapeHtml(disk.mount)}<br/>${formatBytes(disk.usedBytes)} / ${formatBytes(disk.totalBytes)}`
           + ` · ${formatPercent(diskPercent(disk))}`;
       },
     },

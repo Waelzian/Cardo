@@ -8,13 +8,20 @@ import (
 	"strings"
 )
 
+// allowedRootEntry 同时保留配置路径与解析符号链接后的真实路径：
+// 配置路径用于匹配用户请求，真实路径用于 os.OpenRoot 与相对路径计算。
+type allowedRootEntry struct {
+	configured string
+	resolved   string
+}
+
 // allowedRoots 是代理配置的文件根目录白名单；为空时拒绝一切文件访问。
 // 一个代理进程只服务一台服务器，因此在进程内保存一次即可。
-var allowedRoots []string
+var allowedRoots []allowedRootEntry
 
 // SetAllowedRoots 校验并规范化根目录；根目录必须存在且为绝对路径。
 func SetAllowedRoots(roots []string) error {
-	normalized := make([]string, 0, len(roots))
+	normalized := make([]allowedRootEntry, 0, len(roots))
 
 	for _, raw := range roots {
 		value := strings.TrimSpace(raw)
@@ -31,12 +38,22 @@ func SetAllowedRoots(roots []string) error {
 			return fmt.Errorf("文件根目录不合法 %s：%w", value, err)
 		}
 
-		resolved, err := filepath.EvalSymlinks(filepath.Clean(path))
+		configured := filepath.Clean(path)
+		if err := validatePlatformPath(configured); err != nil {
+			return fmt.Errorf("文件根目录不合法 %s：%w", value, err)
+		}
+
+		resolved, err := filepath.EvalSymlinks(configured)
 		if err != nil {
 			return fmt.Errorf("文件根目录不可用 %s：%w", value, err)
 		}
 
-		normalized = append(normalized, filepath.Clean(resolved))
+		resolved = filepath.Clean(resolved)
+
+		normalized = append(normalized, allowedRootEntry{
+			configured: configured,
+			resolved:   resolved,
+		})
 	}
 
 	allowedRoots = normalized
@@ -109,7 +126,9 @@ func openRooted(path string, write bool) (*rootHandle, error) {
 	return &rootHandle{root: root, rel: rel, path: clean, base: base}, nil
 }
 
-// locateRoot 按词法前缀匹配允许根目录；符号链接逃逸由 os.Root 在每次操作时判定。
+// locateRoot 同时匹配配置路径与解析后的真实路径，选择最长路径段前缀。
+// 返回的 base 始终是解析后的真实根目录，供 os.OpenRoot 打开；
+// 符号链接逃逸仍由 os.Root 在每次操作时判定。
 func locateRoot(clean string) (string, string, error) {
 	if len(allowedRoots) == 0 {
 		return "", "", fmt.Errorf("未配置文件根目录，拒绝访问")
@@ -118,38 +137,53 @@ func locateRoot(clean string) (string, string, error) {
 	target := splitPathSegments(clean)
 	bestBase := ""
 	bestRel := ""
+	bestSegments := -1
 
-	for _, base := range allowedRoots {
-		baseSegments := splitPathSegments(base)
-		if len(baseSegments) > len(target) {
-			continue
+	for _, root := range allowedRoots {
+		candidates := []struct {
+			matchPath   string
+			resolvedDir string
+		}{
+			{matchPath: root.configured, resolvedDir: root.resolved},
+			{matchPath: root.resolved, resolvedDir: root.resolved},
 		}
 
-		matched := true
-		for index := range baseSegments {
-			if !equalPathSegment(baseSegments[index], target[index]) {
-				matched = false
-				break
+		for _, candidate := range candidates {
+			baseSegments := splitPathSegments(candidate.matchPath)
+			if len(baseSegments) > len(target) {
+				continue
 			}
-		}
 
-		if !matched {
-			continue
-		}
+			matched := true
+			for index := range baseSegments {
+				if !equalPathSegment(baseSegments[index], target[index]) {
+					matched = false
+					break
+				}
+			}
 
-		// 多个根目录嵌套时选择最长前缀，避免误用外层目录。
-		if len(base) <= len(bestBase) {
-			continue
-		}
+			if !matched {
+				continue
+			}
 
-		relSegments := target[len(baseSegments):]
-		rel := "."
-		if len(relSegments) > 0 {
-			rel = filepath.Join(relSegments...)
-		}
+			// 多个根目录嵌套时选择最长前缀，避免误用外层目录。
+			if len(baseSegments) < bestSegments {
+				continue
+			}
+			if len(baseSegments) == bestSegments && bestBase != "" && len(candidate.resolvedDir) <= len(bestBase) {
+				continue
+			}
 
-		bestBase = base
-		bestRel = rel
+			relSegments := target[len(baseSegments):]
+			rel := "."
+			if len(relSegments) > 0 {
+				rel = filepath.Join(relSegments...)
+			}
+
+			bestBase = candidate.resolvedDir
+			bestRel = rel
+			bestSegments = len(baseSegments)
+		}
 	}
 
 	if bestBase == "" {

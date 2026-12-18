@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { errorMessage, serversApi } from "@/panel/api";
 import type { Server, TerminalSession } from "@/shared/api/types";
@@ -19,13 +19,17 @@ export function ReplayPanel({ server }: { server: Server }) {
   const { user } = useSession();
   const { notify } = useToast();
   const queryClient = useQueryClient();
-  const canCleanup = hasPermission(user, "servers.write");
+  const canTerminal = hasPermission(user, "servers.terminal");
+  const canCleanup = hasPermission(user, "servers.write") && canTerminal;
   const [playing, setPlaying] = useState<TerminalSession | null>(null);
   const [pendingDelete, setPendingDelete] = useState<TerminalSession | null>(null);
 
-  const sessions = useQuery({
+  const sessions = useInfiniteQuery({
     queryKey: ["server-sessions", server.id],
-    queryFn: () => serversApi.terminalSessions(server.id),
+    queryFn: ({ pageParam }) => serversApi.terminalSessions(server.id, 50, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: canTerminal,
     refetchInterval: 15_000,
   });
 
@@ -40,11 +44,15 @@ export function ReplayPanel({ server }: { server: Server }) {
     onError: (error) => notify("error", errorMessage(error)),
   });
 
+  if (!canTerminal) {
+    return <EmptyState title={t("servers.terminal.noPermission")} />;
+  }
+
   if (sessions.isError && !sessions.data) {
     return <TabError onRetry={() => { void sessions.refetch(); }} />;
   }
 
-  const items = sessions.data?.items ?? [];
+  const items = sessions.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
     <>
@@ -52,42 +60,56 @@ export function ReplayPanel({ server }: { server: Server }) {
         {items.length === 0 ? (
           <EmptyState title={t("servers.ops.noSessions")} />
         ) : (
-          <ul className="servers-session-list">
-            {items.map((session) => (
-              <li key={session.id}>
-                <div className="servers-session-meta">
-                  <span>
-                    <StatusBadge tone={session.status === "open" ? "info" : "neutral"}>
-                      {t(session.status === "open" ? "servers.ops.sessionStatus.open" : "servers.ops.sessionStatus.closed")}
-                    </StatusBadge>{" "}
-                    <span className="servers-mono">{session.shell}</span>
-                  </span>
-                  <small>
-                    {t("servers.ops.sessionBy")}: {session.openedByName ?? "—"} ·{" "}
-                    {new Date(session.openedAt).toLocaleString(lang === "zh" ? "zh-CN" : "en-GB", { hour12: false })}
-                  </small>
-                  <small>
-                    {t("servers.ops.sessionBytes")}: {formatBytes(session.bytesRecorded)}
-                    {session.endedAt ? ` · ${t("servers.ops.sessionEndedAt")}: ${
-                      new Date(session.endedAt).toLocaleString(lang === "zh" ? "zh-CN" : "en-GB", { hour12: false })
-                    }` : ""}
-                  </small>
-                </div>
-                <div className="workspace-inline-actions">
-                  {session.status === "closed" && session.bytesRecorded > 0 ? (
-                    <Button size="small" variant="secondary" onClick={() => setPlaying(session)}>
-                      {t("servers.ops.play")}
-                    </Button>
-                  ) : null}
-                  {canCleanup && session.status === "closed" ? (
-                    <Button size="small" variant="danger" onClick={() => setPendingDelete(session)}>
-                      {t("common.delete")}
-                    </Button>
-                  ) : null}
-                </div>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="servers-session-list">
+              {items.map((session) => (
+                <li key={session.id}>
+                  <div className="servers-session-meta">
+                    <span>
+                      <StatusBadge tone={session.status === "open" ? "info" : "neutral"}>
+                        {t(session.status === "open" ? "servers.ops.sessionStatus.open" : "servers.ops.sessionStatus.closed")}
+                      </StatusBadge>{" "}
+                      <span className="servers-mono">{session.shell}</span>
+                    </span>
+                    <small>
+                      {t("servers.ops.sessionBy")}: {session.openedByName ?? "—"} ·{" "}
+                      {new Date(session.openedAt).toLocaleString(lang === "zh" ? "zh-CN" : "en-GB", { hour12: false })}
+                    </small>
+                    <small>
+                      {t("servers.ops.sessionBytes")}: {formatBytes(session.bytesRecorded)}
+                      {session.endedAt ? ` · ${t("servers.ops.sessionEndedAt")}: ${
+                        new Date(session.endedAt).toLocaleString(lang === "zh" ? "zh-CN" : "en-GB", { hour12: false })
+                      }` : ""}
+                    </small>
+                  </div>
+                  <div className="workspace-inline-actions">
+                    {session.status === "closed" && session.bytesRecorded > 0 ? (
+                      <Button size="small" variant="secondary" onClick={() => setPlaying(session)}>
+                        {t("servers.ops.play")}
+                      </Button>
+                    ) : null}
+                    {canCleanup && session.status === "closed" ? (
+                      <Button size="small" variant="danger" onClick={() => setPendingDelete(session)}>
+                        {t("common.delete")}
+                      </Button>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {sessions.hasNextPage ? (
+              <div className="workspace-inline-actions">
+                <Button
+                  size="small"
+                  variant="quiet"
+                  disabled={sessions.isFetchingNextPage}
+                  onClick={() => { void sessions.fetchNextPage(); }}
+                >
+                  {sessions.isFetchingNextPage ? t("common.loading") : t("servers.loadMore")}
+                </Button>
+              </div>
+            ) : null}
+          </>
         )}
       </WorkspaceSection>
 

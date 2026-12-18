@@ -2,19 +2,16 @@
 
 package serveragent
 
-import (
-	"context"
-	"fmt"
-)
+import "context"
 
 func listCronEntries(context.Context) ([]cronEntry, error) {
-	return nil, fmt.Errorf("not_supported: Windows 暂不支持托管 Cron")
+	return nil, &agentError{code: "not_supported", message: "Windows 暂不支持托管 Cron"}
 }
 
 func saveCronEntry(context.Context, cronEntry) (*cronEntry, error) {
-	return nil, fmt.Errorf("not_supported: Windows 暂不支持托管 Cron")
+	return nil, &agentError{code: "not_supported", message: "Windows 暂不支持托管 Cron"}
 }
 
 func deleteCronEntry(context.Context, string) error {
-	return fmt.Errorf("not_supported: Windows 暂不支持托管 Cron")
+	return &agentError{code: "not_supported", message: "Windows 暂不支持托管 Cron"}
 }

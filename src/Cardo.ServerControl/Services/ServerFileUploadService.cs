@@ -53,8 +53,13 @@ public sealed partial class ServerFileUploadService(
 
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 
-        var responseTimeout = TimeSpan.FromSeconds(
+        var configuredTimeout = TimeSpan.FromSeconds(
             Math.Clamp(options.Value.TransferPendingTimeoutSeconds, 60, 86400 * 7));
+        // 上传耗时与客户端带宽/文件大小线性相关，不能沿用 30 分钟总时限；
+        // 至少给 24 小时，实际仍受请求取消与数据通道故障约束。
+        var responseTimeout = configuredTimeout > TimeSpan.FromHours(24)
+            ? configuredTimeout
+            : TimeSpan.FromHours(24);
 
         BulkStream? stream = null;
         Task<AgentMessage>? responseTask = null;
@@ -68,6 +73,24 @@ public sealed partial class ServerFileUploadService(
                 transferId,
                 responseTimeout,
                 cancellationToken);
+
+            // 代理提前拒绝/断开时，取消正在等待客户端请求体的 ReadAsync，避免慢客户端卡住收尾。
+            using var readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            _ = responseTask.ContinueWith(
+                _ =>
+                {
+                    try
+                    {
+                        readCts.Cancel();
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        // 上传流程已退出并释放取消源。
+                    }
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
 
             stream = await hub.OpenBulkStreamAsync(
                 serverId,
@@ -96,7 +119,24 @@ public sealed partial class ServerFileUploadService(
                     await stream.Completion;
                 }
 
-                var read = await body.ReadAsync(cancellationToken);
+                if (responseTask.IsCompleted)
+                {
+                    earlyResponse = true;
+                    break;
+                }
+
+                ReadResult read;
+                try
+                {
+                    read = await body.ReadAsync(readCts.Token);
+                }
+                catch (OperationCanceledException) when (
+                    responseTask.IsCompleted && !cancellationToken.IsCancellationRequested)
+                {
+                    earlyResponse = true;
+                    break;
+                }
+
                 var buffer = read.Buffer;
                 var consumedOffset = 0L;
 

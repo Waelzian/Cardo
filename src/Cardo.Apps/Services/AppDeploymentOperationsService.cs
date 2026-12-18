@@ -58,7 +58,10 @@ public sealed partial class AppDeploymentOperationsService(
                 "该部署已有进行中的操作，请等待结束。");
         }
 
-        _ = await LoadNodeAsync(deployment, cancellationToken);
+        _ = await LoadNodeAsync(
+            deployment,
+            cancellationToken,
+            allowMaintenance: action is AppOperationActions.Stop or AppOperationActions.Remove);
         var targetRevision = deployment.TargetRevisionId is null
             ? null
             : await db.AppDeploymentRevisions

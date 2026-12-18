@@ -96,6 +96,7 @@ public sealed class ServerTaskRetryService(
             throw BusinessErrorException.Conflict("no_failed_targets", "失败节点已被删除，无法重试。");
         }
 
+        ServerCommandSupport.ValidateActionTarget(task.Action, task.Target);
         var parameters = failed.ToDictionary(x => x.ServerId, x => x.ParametersJson);
         var now = clock.UtcNow;
 
@@ -183,6 +184,8 @@ public sealed class ServerTaskRetryService(
         {
             await dispatcher.DispatchAsync(command, cancellationToken);
         }
+
+        await dispatcher.DispatchTaskQueuedAsync(retry.Id, cancellationToken);
 
         return await GetAsync(retry.Id, cancellationToken);
     }

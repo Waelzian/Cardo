@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 namespace Cardo.ServerControl.Services;
 
 /// <summary>把排队命令下发给在线代理，并在下发前复核只读/停用状态。</summary>
-public sealed class ServerCommandDispatcher(
+public sealed partial class ServerCommandDispatcher(
     CardoDbContext db,
     ServerAgentSessionHub hub,
     IOptions<ServerRecordingOptions> options,
@@ -76,15 +76,6 @@ public sealed class ServerCommandDispatcher(
     /// <summary>重连补发：循环取到空，避免超过单批长度的命令永久排队。</summary>
     public async Task DispatchQueuedAsync(Guid serverId, CancellationToken cancellationToken)
     {
-        var server = await db.Servers
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == serverId && x.DeletedAt == null, cancellationToken);
-
-        if (server is null)
-        {
-            return;
-        }
-
         while (true)
         {
             var commands = await db.ServerCommands
@@ -102,6 +93,13 @@ public sealed class ServerCommandDispatcher(
 
             foreach (var command in commands)
             {
+                // 每批每条都重新读取服务器状态，保证大批量下发期间只读/停用切换立即生效。
+                var server = await db.Servers
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(
+                        x => x.Id == command.ServerId && x.DeletedAt == null,
+                        cancellationToken);
+
                 var outcome = await DispatchAsync(command, server, cancellationToken);
                 if (outcome is DispatchOutcome.Dispatched or DispatchOutcome.Failed)
                 {
@@ -125,6 +123,10 @@ public sealed class ServerCommandDispatcher(
             }
         }
     }
+
+    /// <summary>批量任务释放并发槽位后立即跨服务器补发，避免只等 15s 泵。</summary>
+    public Task DispatchTaskQueuedAsync(Guid taskId, CancellationToken cancellationToken)
+        => DispatchTaskQueuedCoreAsync(db, hub, taskId, cancellationToken);
 
     public async Task DispatchAsync(ServerCommand command, CancellationToken cancellationToken)
     {
@@ -290,6 +292,7 @@ public sealed class ServerCommandDispatcher(
             JsonSerializer.Serialize(new { command.Id, command.Action, command.Status, reason }),
             null,
             cancellationToken,
+            actorType: "system",
             result: "failure");
 
         await transaction.CommitAsync(cancellationToken);

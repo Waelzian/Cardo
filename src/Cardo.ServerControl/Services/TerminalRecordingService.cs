@@ -4,19 +4,22 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
-using Cardo.ServerControl.Contracts;
-using Microsoft.Extensions.Options;
 
 namespace Cardo.ServerControl.Services;
 
-public sealed record TerminalRecordingResult(long Bytes, string Sha256, bool Truncated);
+public sealed record TerminalRecordingResult(
+    long Bytes,
+    string Sha256,
+    bool Truncated,
+    string? Error = null);
 
 /// <summary>
 /// 实时写入 asciicast v2（NDJSON）录制文件；不依赖任何外部录制库。
 /// 首行是文件头，后续每帧为 <c>[elapsedSec, "o", text]</c>。
 /// 写盘走单写协程 + 有界队列，输出过快时由终端泵自然等待；超出字节上限后停止写入并标记截断。
+/// 写入失败会记录错误并关闭队列，保证实时输出不被录制故障拖死。
 /// </summary>
-public sealed class TerminalRecordingWriter : IAsyncDisposable
+public sealed partial class TerminalRecordingWriter : IAsyncDisposable
 {
     private readonly FileStream _file;
     private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -34,6 +37,8 @@ public sealed class TerminalRecordingWriter : IAsyncDisposable
     private readonly Task _writerTask;
     private long _bytes;
     private bool _truncated;
+    private bool _stopped;
+    private Exception? _writerError;
     private TerminalRecordingResult? _result;
 
     internal TerminalRecordingWriter(string path, int width, int height, long maxBytes)
@@ -70,7 +75,33 @@ public sealed class TerminalRecordingWriter : IAsyncDisposable
             timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
         });
 
-        Append(Encoding.UTF8.GetBytes(header + "\n"));
+        try
+        {
+            Append(Encoding.UTF8.GetBytes(header + "\n"));
+        }
+        catch
+        {
+            try
+            {
+                _hash.Dispose();
+            }
+            catch
+            {
+                // 构造失败清理，忽略二次异常。
+            }
+
+            try
+            {
+                _file.Dispose();
+            }
+            catch
+            {
+                // 构造失败清理，忽略二次异常。
+            }
+
+            throw;
+        }
+
         _writerTask = RunWriterAsync();
     }
 
@@ -78,7 +109,10 @@ public sealed class TerminalRecordingWriter : IAsyncDisposable
 
     public async ValueTask WriteOutputAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
     {
-        if (data.IsEmpty || Volatile.Read(ref _truncated))
+        if (data.IsEmpty
+            || Volatile.Read(ref _truncated)
+            || Volatile.Read(ref _stopped)
+            || Volatile.Read(ref _writerError) is not null)
         {
             return;
         }
@@ -108,18 +142,43 @@ public sealed class TerminalRecordingWriter : IAsyncDisposable
         {
             ArrayPool<byte>.Shared.Return(buffer);
         }
-        catch
+        catch (OperationCanceledException)
         {
             ArrayPool<byte>.Shared.Return(buffer);
             throw;
+        }
+        catch
+        {
+            // 录制写入失败不应中断实时输出；错误由写协程记录到结果。
+            ArrayPool<byte>.Shared.Return(buffer);
         }
     }
 
     public async Task<TerminalRecordingResult> FinishAsync()
     {
         _queue.Writer.TryComplete();
-        await _writerTask;
-        return _result ??= new TerminalRecordingResult(_bytes, Hash(), _truncated);
+        try
+        {
+            await _writerTask;
+        }
+        catch (Exception ex)
+        {
+            Volatile.Write(ref _writerError, ex);
+            Volatile.Write(ref _stopped, true);
+        }
+
+        if (_result is { } result)
+        {
+            return result;
+        }
+
+        var error = Volatile.Read(ref _writerError);
+        _result = new TerminalRecordingResult(
+            _bytes,
+            SafeHash(),
+            _truncated,
+            ErrorMessage(error));
+        return _result;
     }
 
     public async ValueTask DisposeAsync()
@@ -128,149 +187,22 @@ public sealed class TerminalRecordingWriter : IAsyncDisposable
         {
             await FinishAsync();
         }
-        catch (IOException)
+        catch (Exception ex)
         {
-            // 断线收尾时文件可能已被外部移走，忽略。
+            Volatile.Write(ref _writerError, ex);
         }
         finally
         {
-            _hash.Dispose();
-        }
-    }
-
-    private async Task RunWriterAsync()
-    {
-        try
-        {
-            await foreach (var record in _queue.Reader.ReadAllAsync())
+            try
             {
-                try
-                {
-                    if (_truncated)
-                    {
-                        continue;
-                    }
-
-                    if (_bytes + record.Length > _maxBytes)
-                    {
-                        _truncated = true;
-                        continue;
-                    }
-
-                    await _file.WriteAsync(record.Buffer.AsMemory(0, record.Length));
-                    _hash.AppendData(record.Buffer, 0, record.Length);
-                    _bytes += record.Length;
-                }
-                finally
-                {
-                    ArrayPool<byte>.Shared.Return(record.Buffer);
-                }
+                _hash.Dispose();
+            }
+            catch
+            {
+                // 释放阶段不再抛错掩盖原始结果。
             }
         }
-        finally
-        {
-            await _file.FlushAsync();
-            await _file.DisposeAsync();
-            _result = new TerminalRecordingResult(_bytes, Hash(), _truncated);
-        }
     }
-
-    private string Decode(ReadOnlySpan<byte> data)
-    {
-        lock (_decodeGate)
-        {
-            var count = _decoder.GetCharCount(data, false);
-            if (count == 0)
-            {
-                return string.Empty;
-            }
-
-            var chars = count <= 1024 ? stackalloc char[count] : new char[count];
-            var written = _decoder.GetChars(data, chars, false);
-            return new string(chars[..written]);
-        }
-    }
-
-    private void Append(byte[] payload)
-    {
-        _file.Write(payload);
-        _hash.AppendData(payload);
-        _bytes += payload.Length;
-    }
-
-    private string Hash()
-        => Convert.ToHexString(_hash.GetHashAndReset()).ToLowerInvariant();
 
     private readonly record struct Record(byte[] Buffer, int Length);
-}
-
-/// <summary>按服务器/会话管理录制文件路径与写入器。</summary>
-public sealed class TerminalRecordingService(IOptions<ServerRecordingOptions> options)
-{
-    public string RootPath
-    {
-        get
-        {
-            var configured = string.IsNullOrWhiteSpace(options.Value.RecordingsPath)
-                ? "recordings"
-                : options.Value.RecordingsPath;
-            return Path.GetFullPath(configured);
-        }
-    }
-
-    public string GetPath(Guid serverId, Guid sessionId)
-        => Path.Combine(RootPath, serverId.ToString("N"), sessionId.ToString("N") + ".cast");
-
-    public TerminalRecordingWriter Start(Guid serverId, Guid sessionId, int width, int height)
-        => new(
-            GetPath(serverId, sessionId),
-            width,
-            height,
-            Math.Max(1024 * 1024, options.Value.MaxRecordingBytes));
-
-    public bool Exists(Guid serverId, Guid sessionId) => File.Exists(GetPath(serverId, sessionId));
-
-    public FileInfo? GetFile(Guid serverId, Guid sessionId)
-    {
-        var path = GetPath(serverId, sessionId);
-        return File.Exists(path) ? new FileInfo(path) : null;
-    }
-
-    public void Delete(Guid serverId, Guid sessionId)
-    {
-        try
-        {
-            File.Delete(GetPath(serverId, sessionId));
-        }
-        catch (IOException)
-        {
-            // 文件可能已被清理任务删除。
-        }
-    }
-
-    /// <summary>手动清理使用：文件不存在视为成功，占用或权限不足返回失败。</summary>
-    public bool TryDelete(Guid serverId, Guid sessionId)
-    {
-        try
-        {
-            File.Delete(GetPath(serverId, sessionId));
-            return true;
-        }
-        catch (FileNotFoundException)
-        {
-            return true;
-        }
-        catch (DirectoryNotFoundException)
-        {
-            return true;
-        }
-        catch (IOException)
-        {
-            return false;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return false;
-        }
-    }
 }

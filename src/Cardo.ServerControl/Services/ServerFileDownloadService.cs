@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text.Json;
 using Cardo.Agent.V1;
 using Cardo.Data;
 using Cardo.Data.Entities;
@@ -63,39 +62,39 @@ public sealed partial class ServerFileDownloadService(
 
         var transferId = transfer.Id.ToString("N");
         var chunkSize = Math.Clamp(options.Value.FileChunkBytes, 16 * 1024, BulkStream.MaxPayloadBytes);
-        var stream = await hub.OpenBulkStreamAsync(
-            serverId,
-            transferId,
-            BulkStreamTypes.Download,
-            new ServerMessage
-            {
-                FileDownloadRequest = new FileDownloadRequest
-                {
-                    TransferId = transferId,
-                    Path = normalized,
-                    ChunkSize = chunkSize,
-                },
-            },
-            cancellationToken);
-
         var started = false;
         var completed = false;
         var abortReason = "user_cancelled";
-        var failure = (string?)null;
-
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         long total = 0;
         var agentSha = (string?)null;
         long agentTotal = -1;
 
-        // 代理槽位满/断流时可能不发任何帧；空闲超时保证请求不会永久悬挂。
-        var idleTimeout = TimeSpan.FromSeconds(
-            Math.Clamp(options.Value.StreamIdleTimeoutSeconds, 5, 600));
-        using var idle = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        idle.CancelAfter(idleTimeout);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        BulkStream? stream = null;
 
         try
         {
+            stream = await hub.OpenBulkStreamAsync(
+                serverId,
+                transferId,
+                BulkStreamTypes.Download,
+                new ServerMessage
+                {
+                    FileDownloadRequest = new FileDownloadRequest
+                    {
+                        TransferId = transferId,
+                        Path = normalized,
+                        ChunkSize = chunkSize,
+                    },
+                },
+                cancellationToken);
+
+            // 代理槽位满/断流时可能不发任何帧；空闲超时保证请求不会永久悬挂。
+            var idleTimeout = TimeSpan.FromSeconds(
+                Math.Clamp(options.Value.StreamIdleTimeoutSeconds, 5, 600));
+            using var idle = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            idle.CancelAfter(idleTimeout);
+
             await foreach (var chunk in stream.ReadAsync(idle.Token))
             {
                 idle.CancelAfter(idleTimeout);
@@ -135,107 +134,25 @@ public sealed partial class ServerFileDownloadService(
                     break;
                 }
             }
-
-            var computed = Hex(hash.GetHashAndReset());
-            var verified = agentTotal >= 0
-                           && agentTotal == total
-                           && !string.IsNullOrEmpty(agentSha)
-                           && string.Equals(agentSha, computed, StringComparison.OrdinalIgnoreCase);
-
-            if (!verified)
-            {
-                failure = "下载内容 SHA-256 或总长度与代理声明不一致。";
-            }
-
-            transfer.SizeBytes = total;
-            transfer.Sha256 = computed;
-            transfer.Status = verified
-                ? ServerFileTransferStatuses.Succeeded
-                : ServerFileTransferStatuses.Failed;
-            transfer.CompletedAt = clock.UtcNow;
-            transfer.Error = failure;
-
-            await CompleteAsync(transfer, verified, actor, normalized, total, computed, failure);
-
-            // 流式响应无法在开头知道哈希；支持 trailer 的客户端可在结束后读取。
-            if (context.Response.SupportsTrailers())
-            {
-                context.Response.AppendTrailer("X-File-Sha256", computed);
-            }
-
-            if (!verified && started)
-            {
-                logger.LogWarning("下载 {Path} 校验失败，已中断响应。", normalized);
-                context.Abort();
-            }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             abortReason = "timeout";
-            transfer.Status = ServerFileTransferStatuses.Failed;
-            transfer.SizeBytes = total;
-            transfer.CompletedAt = clock.UtcNow;
-            transfer.Error = "等待代理文件数据超时。";
-            try
+            const string error = "等待代理文件数据超时。";
+            await RecordDownloadFailureAsync(serverId, transfer, actor, normalized, total, error);
+
+            if (started)
             {
-                await db.SaveChangesAsync(CancellationToken.None);
-                await audit.WriteAsync(
-                    "server.file.download_failed",
-                    actor.Id,
-                    actor.Name,
-                    "server",
-                    serverId.ToString(),
-                    JsonSerializer.Serialize(new
-                    {
-                        transfer.Id,
-                        path = normalized,
-                        total,
-                        error = transfer.Error,
-                    }),
-                    actor.IpAddress,
-                    CancellationToken.None,
-                    result: "failure");
-            }
-            catch (Exception saveError)
-            {
-                logger.LogWarning(saveError, "记录下载超时状态时出错。");
+                logger.LogWarning("下载 {Path} 等待数据超时，已中断响应。", normalized);
+                context.Abort();
+                return;
             }
 
-            throw new BusinessErrorException(504, "agent_timeout", "等待代理文件数据超时。");
+            throw new BusinessErrorException(504, "agent_timeout", error);
         }
         catch (Exception ex)
         {
-            transfer.Status = ServerFileTransferStatuses.Failed;
-            transfer.SizeBytes = total;
-            transfer.CompletedAt = clock.UtcNow;
-            transfer.Error = ex.Message;
-
-            try
-            {
-                await db.SaveChangesAsync(CancellationToken.None);
-            }
-            catch (Exception saveError)
-            {
-                logger.LogWarning(saveError, "记录下载失败状态时出错。");
-            }
-
-            try
-            {
-                await audit.WriteAsync(
-                    "server.file.download_failed",
-                    actor.Id,
-                    actor.Name,
-                    "server",
-                    serverId.ToString(),
-                    JsonSerializer.Serialize(new { transfer.Id, path = normalized, total, error = ex.Message }),
-                    actor.IpAddress,
-                    CancellationToken.None,
-                    result: "failure");
-            }
-            catch (Exception auditError)
-            {
-                logger.LogWarning(auditError, "记录下载失败审计时出错。");
-            }
+            await RecordDownloadFailureAsync(serverId, transfer, actor, normalized, total, ex.Message);
 
             if (started)
             {
@@ -261,7 +178,47 @@ public sealed partial class ServerFileDownloadService(
                 });
             }
 
-            hub.CloseStream(serverId, transferId, stream);
+            if (stream is not null)
+            {
+                hub.CloseStream(serverId, transferId, stream);
+            }
+        }
+
+        var computed = Hex(hash.GetHashAndReset());
+        var verified = agentTotal >= 0
+                       && agentTotal == total
+                       && !string.IsNullOrEmpty(agentSha)
+                       && string.Equals(agentSha, computed, StringComparison.OrdinalIgnoreCase);
+
+        var failure = verified ? null : "下载内容 SHA-256 或总长度与代理声明不一致。";
+
+        transfer.SizeBytes = total;
+        transfer.Sha256 = computed;
+        transfer.Status = verified
+            ? ServerFileTransferStatuses.Succeeded
+            : ServerFileTransferStatuses.Failed;
+        transfer.CompletedAt = clock.UtcNow;
+        transfer.Error = failure;
+
+        // 只有正常收到 END（或校验失败）才走这里；审计与台账在同一事务内落库。
+        await CompleteAsync(transfer, verified, actor, normalized, total, computed, failure);
+
+        // 流式响应无法在开头知道哈希；支持 trailer 的客户端可在结束后读取。
+        if (started && context.Response.SupportsTrailers())
+        {
+            context.Response.AppendTrailer("X-File-Sha256", computed);
+        }
+
+        if (!verified)
+        {
+            if (started)
+            {
+                logger.LogWarning("下载 {Path} 校验失败，已中断响应。", normalized);
+                context.Abort();
+                return;
+            }
+
+            throw new BusinessErrorException(502, "agent_file_error", failure!);
         }
     }
 }
