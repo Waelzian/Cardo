@@ -91,25 +91,29 @@ public sealed class GatewayResourceBrowserService(
         await EnsureDeploymentAsync(deploymentId, cancellationToken);
 
         var row = await db.ObservedResources
-                      .AsNoTracking()
-                      .FirstOrDefaultAsync(
-                          x => x.DeploymentId == deploymentId
-                               && x.Kind == kind
-                               && x.ResourceId == resourceId,
-                          cancellationToken)
-                  ?? throw BusinessErrorException.NotFound("观测资源");
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.DeploymentId == deploymentId
+                     && x.Kind == kind
+                     && x.ResourceId == resourceId,
+                cancellationToken);
 
         var expected = await LoadExpectedAsync(deploymentId, kind, resourceId, cancellationToken);
+        if (row is null && expected is null)
+        {
+            throw BusinessErrorException.NotFound("观测资源");
+        }
+
         var managed = expected is not null;
 
         return new GatewayResourceDetailResponse(
-            row.Kind,
-            row.ResourceId,
+            row?.Kind ?? kind,
+            row?.ResourceId ?? resourceId,
             managed,
-            JsonNode.Parse(row.Body) ?? new JsonObject(),
+            row is null ? null : JsonNode.Parse(row.Body) ?? new JsonObject(),
             expected,
-            row.ModifiedIndex,
-            row.ObservedAt);
+            row?.ModifiedIndex,
+            row?.ObservedAt);
     }
 
     public async Task<ResourceRefreshResponse> RefreshAsync(

@@ -83,8 +83,8 @@ export interface ObservedResourceDetail {
   kind: string;
   resourceId: string;
   managed: boolean;
-  observed: unknown;
-  expected: unknown;
+  observed: unknown | null;
+  expected: unknown | null;
   modifiedIndex: number | null;
-  observedAt: string;
+  observedAt: string | null;
 }

@@ -1,0 +1,52 @@
+.f-json-merge-wrap {
+  display: grid;
+  gap: var(--c-space-1);
+  min-inline-size: 0;
+}
+
+.f-json-merge__labels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--c-space-3);
+  color: var(--c-muted);
+  font-size: var(--c-text-2xs);
+  font-weight: var(--c-weight-strong);
+}
+
+.f-json-merge {
+  overflow: auto;
+  max-block-size: 440px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius-ctrl);
+  background: var(--c-surface);
+}
+
+.f-json-merge .cm-mergeView {
+  max-block-size: 440px;
+  overflow: auto;
+  font-size: var(--c-text-sm);
+}
+
+.f-json-merge .cm-mergeView .cm-editor {
+  max-block-size: none;
+  background: transparent;
+  color: var(--c-ink);
+}
+
+.f-json-merge .cm-mergeView .cm-gutters {
+  background: var(--c-surface-subtle);
+  border-inline-end: 1px solid var(--c-border);
+  color: var(--c-muted);
+}
+
+.f-json-merge .cm-mergeView .cm-changedLine {
+  background: color-mix(in srgb, var(--c-ok-dot) 14%, transparent);
+}
+
+.f-json-merge .cm-mergeView .cm-deletedLine {
+  background: color-mix(in srgb, var(--c-err-dot) 14%, transparent);
+}
+
+.f-json-merge .cm-mergeView .cm-deletedChunk {
+  background: color-mix(in srgb, var(--c-err-dot) 10%, transparent);
+}

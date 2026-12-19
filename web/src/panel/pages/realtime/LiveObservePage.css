@@ -94,6 +94,17 @@
   flex: 1;
 }
 
+
+/* Shared controls inside live toolbars keep their intrinsic width. */
+.live-obs-toolbar .f-select__trigger,
+.live-obs-field .f-select__trigger {
+  inline-size: auto;
+  min-inline-size: 8rem;
+  max-inline-size: 16rem;
+}
+
+.live-obs-toolbar .f-control { inline-size: auto; }
+
 .live-obs-field {
   display: inline-flex;
   align-items: center;

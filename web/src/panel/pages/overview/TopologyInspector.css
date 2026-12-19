@@ -190,13 +190,45 @@
 .topo-inspector [data-key="status4xx"] { background: var(--c-warn-dot); }
 .topo-inspector [data-key="status5xx"] { background: var(--c-err-dot); }
 
+.topo-inspector__links {
+  display: grid;
+  gap: var(--c-space-2);
+  margin-block-start: var(--c-space-3);
+  padding-block-start: var(--c-space-3);
+  border-block-start: 1px solid var(--c-border-subtle);
+}
+
+.topo-inspector__links-title {
+  color: var(--c-ink-secondary);
+  font-size: var(--c-text-2xs);
+  font-weight: var(--c-weight-strong);
+}
+
+.topo-inspector__links-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--c-space-1);
+}
+
+.topo-inspector__links-list a { text-decoration: none; }
+
 .topo-inspector__foot {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--c-space-2);
   margin-block-start: var(--c-space-3);
 }
 
 .topo-inspector__foot a { text-decoration: none; }
+
+.topo-inspector__hint {
+  color: var(--c-muted);
+  font-size: var(--c-text-2xs);
+}
+
+.topo-edge-inspector .topo-inspector__title h3 { white-space: normal; }
 
 @media (max-width: 720px) {
   .topo-inspector {

@@ -1,6 +1,7 @@
 import { Pause, Play, RefreshCw, Trash2 } from "lucide-react";
 import type { LiveLogSource } from "@/panel/api";
 import { Button } from "@/shared/components/ui/Button";
+import { Input, Select } from "@/shared/components/ui/FormControls";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { FACETS, SOURCES, type LogFacet } from "./liveLogsHelpers";
 
@@ -48,7 +49,7 @@ export function LiveLogsToolbar(props: Props) {
           ))}
         </div>
 
-        <select
+        <Select
           className="live-obs-select"
           aria-label={t("liveObserve.logs.window")}
           value={props.minutes}
@@ -58,16 +59,16 @@ export function LiveLogsToolbar(props: Props) {
           <option value={60}>1h</option>
           <option value={360}>6h</option>
           <option value={1440}>24h</option>
-        </select>
+        </Select>
 
-        <input
+        <Input
           className="live-obs-input"
           value={props.draft}
           onChange={(e) => props.onDraftChange(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") props.onApply(); }}
           placeholder={t("liveObserve.logs.searchPlaceholder")}
         />
-        <input
+        <Input
           className="live-obs-input"
           style={{ maxWidth: 160, minWidth: 120 }}
           value={props.gatewayDraft}
@@ -75,7 +76,7 @@ export function LiveLogsToolbar(props: Props) {
           onKeyDown={(e) => { if (e.key === "Enter") props.onApply(); }}
           placeholder={t("liveObserve.logs.filter.gateway")}
         />
-        <input
+        <Input
           className="live-obs-input"
           style={{ maxWidth: 150, minWidth: 120 }}
           value={props.clientIpDraft}
@@ -83,7 +84,7 @@ export function LiveLogsToolbar(props: Props) {
           onKeyDown={(e) => { if (e.key === "Enter") props.onApply(); }}
           placeholder={t("liveObserve.logs.filter.clientIp")}
         />
-        <input
+        <Input
           className="live-obs-input"
           style={{ maxWidth: 170, minWidth: 120 }}
           value={props.traceIdDraft}

@@ -21,9 +21,9 @@ public sealed record GatewayResourceDetailResponse(
     string Kind,
     string ResourceId,
     bool Managed,
-    JsonNode Observed,
+    JsonNode? Observed,
     JsonNode? Expected,
     long? ModifiedIndex,
-    DateTimeOffset ObservedAt);
+    DateTimeOffset? ObservedAt);
 
 public sealed record ResourceRefreshResponse(int Count, DateTimeOffset RefreshedAt);

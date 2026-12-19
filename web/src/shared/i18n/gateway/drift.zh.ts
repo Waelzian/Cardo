@@ -46,4 +46,10 @@ export const gatewayDriftZh = {
   "gateway.drift.dispositionDone": "差异处理已保存。",
   "gateway.drift.fixDone": "同步已完成。",
   "gateway.drift.deleteOrphanConfirm": "删除网关中的该多余资源？此操作不可撤销。",
+  "gateway.drift.showDiff": "查看配置差异",
+  "gateway.drift.hideDiff": "收起配置差异",
+  "gateway.drift.resourceDiff": "期望配置与观测配置",
+  "gateway.drift.diffHint": "并排对比期望配置与网关实际观测配置；字段级差异优先展示。",
+  "gateway.drift.missingObserved": "网关中不存在该资源，只能查看期望配置。",
+  "gateway.drift.missingExpected": "该资源不在期望配置中，只能查看网关实际配置。",
 } as const;

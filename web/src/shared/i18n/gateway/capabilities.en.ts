@@ -25,6 +25,9 @@ export const gatewayCapabilitiesEn: Record<keyof typeof gatewayCapabilitiesZh, s
   "gateway.capability.reason.files_disabled": "Files feature is disabled",
   "gateway.capability.reason.terminal_disabled": "Terminal feature is disabled",
   "gateway.capability.reason.read_only": "Node is read-only",
+  "gateway.capability.reason.not_configured": "Required configuration is missing",
+  "gateway.capability.reason.unsupported": "Unsupported on this platform",
+  "gateway.capability.reason.disabled": "Feature is disabled",
   "gateway.capability.remediation.external_deployment": "Switch the gateway type to managed and let a Cardo agent manage it, or ask the operator to handle it.",
   "gateway.capability.remediation.plugin_installations_disabled": "Enable plugin installations in the gateway registration (MFA required).",
   "gateway.capability.remediation.agent_not_enrolled": "Generate an enrollment command for the instance and run the gateway agent on the target node.",
@@ -47,4 +50,7 @@ export const gatewayCapabilitiesEn: Record<keyof typeof gatewayCapabilitiesZh, s
   "gateway.capability.remediation.files_disabled": "Enable files and disable read-only mode in server settings.",
   "gateway.capability.remediation.terminal_disabled": "Enable terminal and disable read-only mode in server settings.",
   "gateway.capability.remediation.read_only": "Disable read-only mode in server settings (write permission required).",
+  "gateway.capability.remediation.not_configured": "Check agent and server configuration, fill in the required allow-list or parameters, then restart the agent.",
+  "gateway.capability.remediation.unsupported": "The current OS or runtime does not support this capability; no action is needed.",
+  "gateway.capability.remediation.disabled": "Enable the corresponding feature in server settings and try again.",
 };

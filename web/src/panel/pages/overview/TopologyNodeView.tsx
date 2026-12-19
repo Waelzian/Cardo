@@ -4,10 +4,10 @@ import type { TopologyNode } from "./topologyTypes";
 
 /**
  * 无卡片外壳的矢量节点：图标 + 名称 + 一行等宽关键数值。
- * 实际点击/键盘激活由内部 button 承担，避免整块卡片式包裹。
+ * 单击选中并打开检视，双击直接进入详情页。
  */
 export function TopologyNodeView({ data }: NodeProps<TopologyNode>) {
-  const { kind, title, subtitle, badge, tone, load, selected, onActivate } = data;
+  const { kind, title, subtitle, badge, tone, load, selected, onActivate, onOpen } = data;
 
   return (
     <>
@@ -22,6 +22,10 @@ export function TopologyNodeView({ data }: NodeProps<TopologyNode>) {
         onClick={(event) => {
           event.stopPropagation();
           onActivate();
+        }}
+        onDoubleClick={(event) => {
+          event.stopPropagation();
+          onOpen();
         }}
       >
         <span className="topo-node__halo" aria-hidden="true" />

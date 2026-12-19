@@ -19,27 +19,55 @@
 }
 
 .overview-topology__search {
-  min-inline-size: 180px;
-  max-inline-size: 260px;
-  block-size: 28px;
-  padding: 0 var(--c-space-2);
-  border: 1px solid var(--c-border);
-  border-radius: var(--c-radius-ctrl-sm);
-  background: var(--c-surface);
-  color: var(--c-ink);
+  position: relative;
+  flex: 1 1 14rem;
+  min-inline-size: 160px;
+  max-inline-size: 280px;
+}
+
+.overview-topology__search > svg {
+  position: absolute;
+  inset-inline-start: var(--c-space-2);
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  color: var(--c-muted);
+  pointer-events: none;
+}
+
+.overview-topology__search .f-control {
+  min-block-size: var(--c-control-sm);
+  padding-inline-start: 30px;
   font-size: var(--c-text-sm);
-  transition: border-color var(--c-duration-fast) var(--c-ease);
 }
 
-.overview-topology__search:hover {
-  border-color: var(--c-border-strong);
+.overview-topology__legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--c-space-1) var(--c-space-3);
+  margin-inline-start: auto;
+  color: var(--c-muted);
+  font-size: var(--c-text-2xs);
 }
 
-.overview-topology__search:focus-visible {
-  border-color: var(--c-accent);
-  outline: 2px solid var(--c-accent-subtle);
-  outline-offset: 0;
+.overview-topology__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
 }
+
+.overview-topology__legend i {
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  background: var(--c-border-strong);
+}
+
+.overview-topology__legend [data-tone="ok"] i { background: var(--c-ok-dot); }
+.overview-topology__legend [data-tone="warn"] i { background: var(--c-warn-dot); }
+.overview-topology__legend [data-tone="danger"] i { background: var(--c-err-dot); }
+.overview-topology__legend [data-tone="idle"] i { background: var(--c-border-strong); }
 
 .overview-topology__scroll {
   block-size: 100%;
@@ -195,6 +223,26 @@
 /* ---------- 连线与流量标签 ---------- */
 
 .overview-topology .react-flow__edge-path { stroke-linecap: round; }
+.overview-topology .react-flow__edge { cursor: pointer; }
+
+.topo-edge__select-halo {
+  fill: none;
+  stroke-linecap: round;
+  opacity: 0.22;
+  pointer-events: none;
+}
+
+.topo-edge__label--selected {
+  border-color: var(--c-accent);
+  color: var(--c-accent);
+}
+
+.overview-topology__minimap {
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius-ctrl);
+  background: var(--c-surface) !important;
+  box-shadow: var(--c-shadow-card);
+}
 
 .topo-edge__pulse {
   fill: none;
@@ -298,6 +346,9 @@
     flex: 1 1 100%;
     min-inline-size: 0;
     max-inline-size: none;
+  }
+  .overview-topology__legend {
+    margin-inline-start: 0;
   }
 }
 

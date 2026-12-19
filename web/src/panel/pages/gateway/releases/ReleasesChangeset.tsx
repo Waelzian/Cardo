@@ -5,17 +5,12 @@ import type { Changeset } from "@/shared/api/types";
 import { WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
-import { EmptyState, StatusBadge, SummarySkeleton, TableSkeleton } from "@/shared/components/ui/Feedback";
+import { DiffViewer } from "@/shared/components/ui/DiffViewer";
+import { EmptyState, SummarySkeleton, TableSkeleton } from "@/shared/components/ui/Feedback";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { useGatewayLabels } from "../shared/gatewayFormat";
 import { ReleaseActionDialog } from "./ReleaseActionDialog";
-
-const changeTone: Record<string, "success" | "danger" | "info"> = {
-  added: "success",
-  removed: "danger",
-  modified: "info",
-};
 
 type Props = {
   depId: string;
@@ -43,7 +38,6 @@ export function ReleasesChangeset({
   const { notify } = useToast();
   const labels = useGatewayLabels();
   const [publishOpen, setPublishOpen] = useState(false);
-  const [changeFilter, setChangeFilter] = useState<"all" | "added" | "modified" | "removed">("all");
   const precheck = useMutation({
     mutationFn: () => releasesApi.precheck(depId),
     onError: (err) => notify("error", errorMessage(err)),
@@ -77,9 +71,6 @@ export function ReleasesChangeset({
   const hasChanges = changeset.changeCount > 0;
   const blocked = changeset.blocking.length > 0;
   const canSubmit = canPublish && hasChanges && !blocked;
-  const filteredItems = changeFilter === "all"
-    ? changeset.items
-    : changeset.items.filter((item) => item.change === changeFilter);
 
   return (
     <>
@@ -141,7 +132,7 @@ export function ReleasesChangeset({
         ) : null}
 
         {changeset.warnings.length > 0 ? (
-          <div>
+          <div className="f-notice" role="status">
             <strong>{t("gateway.releases.changes.warnings")}</strong>
             <ul>
               {changeset.warnings.map((warning) => <li key={warning}>{warning}</li>)}
@@ -150,46 +141,22 @@ export function ReleasesChangeset({
         ) : null}
 
         {hasChanges ? (
-          <>
-            <div className="workspace-inline-actions" style={{ marginBottom: "var(--c-space-3)" }}>
-              {(["all", "added", "modified", "removed"] as const).map((kind) => {
-                const count = kind === "all"
-                  ? changeset.items.length
-                  : changeset.items.filter((i) => i.change === kind).length;
-                const labelKey = kind === "all"
-                  ? "gateway.releases.changes.filterAll"
-                  : kind === "added"
-                    ? "gateway.releases.changes.filterAdded"
-                    : kind === "modified"
-                      ? "gateway.releases.changes.filterModified"
-                      : "gateway.releases.changes.filterRemoved";
-                return (
-                  <Button
-                    key={kind}
-                    size="small"
-                    variant={changeFilter === kind ? "primary" : "quiet"}
-                    onClick={() => setChangeFilter(kind)}
-                  >
-                    {t(labelKey)} ({count})
-                  </Button>
-                );
-              })}
-            </div>
-            <ul className="workspace-list">
-              {filteredItems.map((item) => (
-                <li key={`${item.kind}-${item.id}`}>
-                  <span className="workspace-record">
-                    {item.name}
-                    <small className="mono">{item.id}</small>
-                  </span>
-                  <span className="workspace-tags">
-                    <StatusBadge tone={changeTone[item.change] ?? "info"}>{labels.change(item.change)}</StatusBadge>
-                    <span>{labels.changeKind(item.kind)}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </>
+          <DiffViewer
+            entries={changeset.items.map((item) => ({
+              key: `${item.kind}-${item.id}`,
+              kind: item.kind,
+              id: item.id,
+              name: item.name,
+              change: item.change,
+              changes: item.changes,
+              before: item.before,
+              after: item.after,
+            }))}
+            kindLabel={labels.changeKind}
+            changeLabel={(change) => t(change === "added"
+              ? "common.diff.added"
+              : change === "removed" ? "common.diff.removed" : "common.diff.modified")}
+          />
         ) : (
           <EmptyState
             plain

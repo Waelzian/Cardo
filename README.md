@@ -212,6 +212,7 @@ docker network connect --alias observe-gateway cardo-apps cardo-observe-gateway
 
 - 内置 APISIX 应用包声明 `cardo-deps` 网络并由 Server Agent 拉起 `cardo-agent:latest` sidecar 自动入网；`cardo-apps` 为应用共享网络。
 - 面板地址 `http://localhost:5080`（IdP `http://localhost:5081`，Mailpit 收件箱 `http://localhost:8025`）。首次访问完成初始化向导，SMTP 主机填 `mailpit`、端口 `1025`（容器内可达，无认证无 TLS）；管理员完成 MFA 后创建服务器并生成一次性入网 token。
+- 服务器默认是只读且关闭文件管理/终端。需要在面板服务器详情中编辑服务器，开启「文件管理」（以及按需开启「终端」）并关闭「只读」；同时运行 Agent 时必须通过 `CARDO_FILES_ROOTS` 指定文件白名单根目录，否则文件页签会提示节点未开启文件能力。文件页签内的「打开服务器设置」可直接跳到编辑弹窗。
 
 4. 构建并运行本地服务器 Agent：
 

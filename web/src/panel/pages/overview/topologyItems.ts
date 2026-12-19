@@ -49,6 +49,10 @@ export function buildEntryItem(t: Translate, realtime: RealtimeMapState): Topolo
     tone: !connected ? "idle" : fiveRatio >= 0.2 || blockRatio >= 0.5 ? "danger" : fiveRatio >= 0.05 || blockRatio >= 0.2 ? "warn" : "ok",
     badge: connected ? `${formatQps(summary.totalQps)} req/s` : "—",
     path: "/observe/realtime",
+    links: [
+      { label: t("overview.topology.linkRealtime"), to: "/observe/realtime" },
+      { label: t("overview.topology.linkRoutes"), to: "/gateway/routes" },
+    ],
     details: [
       { label: t("realtime.summary.totalQps"), value: connected ? formatQps(summary.totalQps) : "—", mono: true },
       { label: t("realtime.summary.blockedQps"), value: connected ? formatQps(summary.blockedQps) : "—", mono: true },
@@ -77,8 +81,15 @@ export function buildGatewayItem(
       ? (latency === "—" ? "—" : latency)
       : `${formatQps(qps)} req/s${latency === "—" ? "" : ` · ${latency}`}`,
     path: "/gateway/registry",
+    links: [
+      { label: t("overview.topology.linkGateway"), to: "/gateway/registry" },
+      { label: t("overview.topology.linkRoutes"), to: "/gateway/routes" },
+      { label: t("overview.topology.linkReleases"), to: "/gateway/releases" },
+      { label: t("overview.topology.linkDrift"), to: "/gateway/drift" },
+    ],
     details: [
       { label: t("gateway.environments.health"), value: text(t, GATEWAY_HEALTH, gateway.healthStatus, "gateway.environments.health.unknown") },
+      { label: t("overview.topology.drift"), value: gateway.hasOpenDrift ? t("overview.topology.driftOpen") : t("overview.topology.driftClean") },
       { label: t("overview.topology.latency"), value: latency, mono: true },
       { label: t("realtime.summary.totalQps"), value: qps == null ? "—" : formatQps(qps), mono: true },
       { label: t("realtime.summary.blockedQps"), value: connected ? formatQps(load?.blockedQps ?? 0) : "—", mono: true },
@@ -145,6 +156,7 @@ export function buildAppItem(t: Translate, app: AppDeploymentSummary): TopologyI
     tone: appTone(app.status, app.health),
     badge: app.ports[0] ? `:${app.ports[0].hostPort}` : app.packageVersion,
     path: `/apps/deployments/${app.id}`,
+    links: [{ label: t("overview.topology.linkApp"), to: `/apps/deployments/${app.id}` }],
     details: [
       { label: t("overview.topology.status"), value: text(t, APP_STATUS, app.status, "apps.health.unknown") },
       { label: t("apps.blueprint.health"), value: text(t, APP_HEALTH, app.health, "apps.health.unknown") },
@@ -170,6 +182,7 @@ export function buildMoreItem(
     badge,
     path: "",
     details: [],
+    links: [],
     expandLayer: layer,
   };
 }

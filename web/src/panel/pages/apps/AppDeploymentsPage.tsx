@@ -6,7 +6,7 @@ import { appsApi } from "@/panel/api";
 import type { AppDeploymentSummary } from "@/shared/api/types";
 import { ResourceTable, type ResourceColumn } from "@/shared/components/layout/ResourceTable";
 import { Pagination } from "@/shared/components/layout/Pagination";
-import { Select } from "@/shared/components/ui/FormControls";
+import { Input, Select } from "@/shared/components/ui/FormControls";
 import { Button } from "@/shared/components/ui/Button";
 import { EmptyState, StatusBadge, TableSkeleton } from "@/shared/components/ui/Feedback";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
@@ -130,8 +130,7 @@ export function AppDeploymentsPage() {
       </header>
 
       <div className="workspace-toolbar apps-toolbar">
-        <input
-          className="f-control"
+        <Input
           type="search"
           value={search}
           placeholder={t("apps.deployments.search")}

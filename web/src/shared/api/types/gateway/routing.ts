@@ -114,11 +114,21 @@ export interface GatewayRoute {
   version: string | null;
 }
 
+export interface ChangesetFieldChange {
+  path: string;
+  change: string;
+  before: unknown;
+  after: unknown;
+}
+
 export interface ChangesetItem {
   kind: string;
   id: string;
   name: string;
   change: string;
+  changes?: ChangesetFieldChange[];
+  before?: unknown;
+  after?: unknown;
 }
 
 export interface CompileIssue {

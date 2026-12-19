@@ -10,6 +10,11 @@ export type TopologyDetail = {
   mono?: boolean;
 };
 
+export type TopologyLink = {
+  label: string;
+  to: string;
+};
+
 export type TopologyStatusSlice = {
   key: "status2xx" | "status3xx" | "status4xx" | "status5xx";
   label: string;
@@ -28,6 +33,7 @@ export type TopologyItem = {
   load?: number | null;
   path: string;
   details: TopologyDetail[];
+  links?: TopologyLink[];
   /** 入口节点的全局状态码分布（真实 SSE 汇总）。 */
   status?: TopologyStatusSlice[];
   /** 「+N 更多」聚合节点点击后展开的层。 */
@@ -37,7 +43,7 @@ export type TopologyItem = {
 export type TopologyNodeData = TopologyItem & {
   selected: boolean;
   onActivate: () => void;
-  onExpand?: () => void;
+  onOpen: () => void;
 };
 
 export type TopologyNode = Node<TopologyNodeData>;
@@ -47,6 +53,10 @@ export type TopologyEdgeData = {
   width: number;
   active: boolean;
   label?: string;
+  relationKey: string;
+  channel?: string;
+  selected?: boolean;
+  dashed?: boolean;
 };
 
 export type TopologyEdge = Edge<TopologyEdgeData>;

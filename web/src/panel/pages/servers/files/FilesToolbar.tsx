@@ -1,6 +1,7 @@
-import { ArrowUp, FolderPlus, FolderUp, RefreshCw, Upload } from "lucide-react";
+import { ArrowUp, FolderPlus, FolderUp, RefreshCw, Search, Upload } from "lucide-react";
 import { useRef } from "react";
 import { Button } from "@/shared/components/ui/Button";
+import { Input } from "@/shared/components/ui/FormControls";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { BatchBar } from "./BatchBar";
 
@@ -14,6 +15,8 @@ export function FilesToolbar({
   progress,
   selectionCount,
   total,
+  query,
+  onQuery,
   onNavigate,
   onUp,
   onRefresh,
@@ -35,6 +38,8 @@ export function FilesToolbar({
   progress: { name: string; ratio: number; index: number; total: number } | null;
   selectionCount: number;
   total: number;
+  query: string;
+  onQuery: (value: string) => void;
   onNavigate: (path: string) => void;
   onUp: () => void;
   onRefresh: () => void;
@@ -55,14 +60,23 @@ export function FilesToolbar({
 
   return (
     <>
-      <div className="servers-toolbar">
+      <div className="files-toolbar">
         <Button size="small" variant="quiet" disabled={atRoot} onClick={onUp}>
           <ArrowUp size={15} aria-hidden="true" />{t("servers.files.upOneLevel")}
         </Button>
         <Button size="small" variant="quiet" busy={busy} onClick={onRefresh}>
           <RefreshCw size={15} aria-hidden="true" />{t("servers.files.refresh")}
         </Button>
-        <span className="servers-toolbar-spacer" />
+        <div className="files-toolbar__search">
+          <Search size={14} aria-hidden="true" />
+          <Input
+            type="search"
+            aria-label={t("servers.files.search")}
+            placeholder={t("servers.files.search")}
+            value={query}
+            onChange={(event) => onQuery(event.target.value)}
+          />
+        </div>
         <Button size="small" variant="secondary" disabled={!canWrite || busy} onClick={onMkdir}>
           <FolderPlus size={15} aria-hidden="true" />{t("servers.files.newFolder")}
         </Button>
@@ -113,7 +127,7 @@ export function FilesToolbar({
         </div>
       ) : null}
 
-      <nav className="servers-breadcrumb" aria-label={t("servers.files.title")}>
+      <nav className="servers-breadcrumb files-breadcrumb" aria-label={t("servers.files.title")}>
         {crumbs.map((crumb, index, all) => (
           <span key={crumb.path}>
             <button

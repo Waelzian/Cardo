@@ -48,4 +48,10 @@ export const gatewayDriftEn: Record<keyof typeof gatewayDriftZh, string> = {
   "gateway.drift.dispositionDone": "Drift disposition saved.",
   "gateway.drift.fixDone": "Fix completed.",
   "gateway.drift.deleteOrphanConfirm": "Delete this external resource in APISIX? This cannot be undone.",
+  "gateway.drift.showDiff": "View configuration diff",
+  "gateway.drift.hideDiff": "Hide configuration diff",
+  "gateway.drift.resourceDiff": "Expected vs observed configuration",
+  "gateway.drift.diffHint": "Compare target configuration against the live observed configuration side by side; field-level changes come first.",
+  "gateway.drift.missingObserved": "This resource does not exist on the gateway; only the expected configuration is available.",
+  "gateway.drift.missingExpected": "This resource is not part of the target configuration; only the live configuration is available.",
 };

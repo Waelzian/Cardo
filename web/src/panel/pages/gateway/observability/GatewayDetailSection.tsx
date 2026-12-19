@@ -5,6 +5,7 @@ import type {
   GatewayLiveFrame,
 } from "@/shared/api/types";
 import { TableSkeleton } from "@/shared/components/ui/Feedback";
+import { Input, Select } from "@/shared/components/ui/FormControls";
 import { TimeSeriesChart } from "@/shared/components/ui/TimeSeriesChart";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatBps, formatMs, formatPct } from "../../realtime/trafficFormat";
@@ -98,7 +99,7 @@ export function GatewayDetailSection(props: Props) {
         </div>
         {!isLive ? (
           <>
-            <select
+            <Select
               className="live-obs-select"
               aria-label={t("obs.filter.instance")}
               value={props.instanceId}
@@ -108,8 +109,8 @@ export function GatewayDetailSection(props: Props) {
               {(metricsData?.instances ?? []).map((inst) => (
                 <option key={inst.id} value={inst.id}>{inst.name}</option>
               ))}
-            </select>
-            <input
+            </Select>
+            <Input
               className="live-obs-input obs-route-input"
               value={props.routeDraft}
               onChange={(e) => props.onRouteDraftChange(e.target.value)}

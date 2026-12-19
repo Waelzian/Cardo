@@ -7,7 +7,7 @@ import { Summary } from "@/shared/components/layout/Summary";
 import { ActionMenu } from "@/shared/components/ui/ActionMenu";
 import { Button } from "@/shared/components/ui/Button";
 import { FreeformDeployDialog } from "./freeform/FreeformDeployDialog";
-import { Select } from "@/shared/components/ui/FormControls";
+import { Input, Select } from "@/shared/components/ui/FormControls";
 import { TableSkeleton } from "@/shared/components/ui/Feedback";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
 import { useSession } from "@/panel/hooks/panelSession";
@@ -113,8 +113,7 @@ export function AppStorePage() {
       {nodeId ? <p className="apps-node-context" role="status">{t("apps.nodeContext")}</p> : null}
 
       <div className="workspace-toolbar apps-toolbar">
-        <input
-          className="f-control"
+        <Input
           type="search"
           value={search}
           placeholder={t("apps.search")}

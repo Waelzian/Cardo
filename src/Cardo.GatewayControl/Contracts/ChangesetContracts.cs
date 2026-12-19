@@ -1,10 +1,19 @@
 namespace Cardo.GatewayControl.Contracts;
 
+public sealed record ChangesetFieldChange(
+    string Path,
+    string Change,
+    System.Text.Json.Nodes.JsonNode? Before,
+    System.Text.Json.Nodes.JsonNode? After);
+
 public sealed record ChangesetItem(
     string Kind,
     string Id,
     string Name,
-    string Change);
+    string Change,
+    IReadOnlyList<ChangesetFieldChange> Changes,
+    System.Text.Json.Nodes.JsonNode? Before,
+    System.Text.Json.Nodes.JsonNode? After);
 
 public sealed record CompileIssueResponse(
     string Code,

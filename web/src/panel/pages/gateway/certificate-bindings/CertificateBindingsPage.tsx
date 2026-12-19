@@ -10,6 +10,7 @@ import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { EmptyState, SummarySkeleton, TableSkeleton } from "@/shared/components/ui/Feedback";
+import { Select } from "@/shared/components/ui/FormControls";
 import { useDeploymentScope } from "@/panel/hooks/deploymentScope";
 import { useSession } from "@/panel/hooks/panelSession";
 import { useToast } from "@/shared/components/ui/Toast";
@@ -126,17 +127,17 @@ export function CertificateBindingsPage() {
       <Summary items={summaryItems} name="certificate-bindings" />
 
       <div className="workspace-toolbar">
-        <select
-          className="f-control"
+        <Select
+          aria-label={t("certificates.binding.usage")}
           value={usage}
           onChange={(event) => { setUsage(event.target.value); setPage(1); }}
         >
           <option value="all">{t("certificates.binding.usage")}</option>
           <option value="server">server</option>
           <option value="client">client</option>
-        </select>
-        <select
-          className="f-control"
+        </Select>
+        <Select
+          aria-label={t("certificates.binding.status")}
           value={status}
           onChange={(event) => { setStatus(event.target.value); setPage(1); }}
         >
@@ -147,7 +148,7 @@ export function CertificateBindingsPage() {
           <option value="syncing">{t("certificates.binding.syncing")}</option>
           <option value="failed">{t("certificates.binding.failed")}</option>
           <option value="blocked">{t("certificates.binding.blocked")}</option>
-        </select>
+        </Select>
         <Button
           size="small"
           variant="quiet"

@@ -23,6 +23,9 @@ export const gatewayCapabilitiesZh = {
   "gateway.capability.reason.files_disabled": "文件功能未启用",
   "gateway.capability.reason.terminal_disabled": "终端功能未启用",
   "gateway.capability.reason.read_only": "节点为只读模式",
+  "gateway.capability.reason.not_configured": "未配置必要参数",
+  "gateway.capability.reason.unsupported": "当前平台不支持该能力",
+  "gateway.capability.reason.disabled": "功能未启用",
   "gateway.capability.remediation.external_deployment": "将网关类型改为 managed 并由 Cardo 代理管理，或由运营方处理。",
   "gateway.capability.remediation.plugin_installations_disabled": "在网关注册信息中开启“允许代理安装插件”（需要 MFA）。",
   "gateway.capability.remediation.agent_not_enrolled": "为实例生成入网命令并在目标节点运行网关代理。",
@@ -45,4 +48,7 @@ export const gatewayCapabilitiesZh = {
   "gateway.capability.remediation.files_disabled": "在服务器设置中启用文件功能并关闭只读模式。",
   "gateway.capability.remediation.terminal_disabled": "在服务器设置中启用终端功能并关闭只读模式。",
   "gateway.capability.remediation.read_only": "在服务器设置中关闭只读模式（需要写权限）。",
+  "gateway.capability.remediation.not_configured": "检查节点配置文件与服务端配置，补齐必需的白名单或参数后重启代理。",
+  "gateway.capability.remediation.unsupported": "当前操作系统或运行环境不支持该能力，无需处理。",
+  "gateway.capability.remediation.disabled": "在服务器设置中启用对应功能后重试。",
 } as const;

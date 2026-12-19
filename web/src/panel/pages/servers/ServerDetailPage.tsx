@@ -180,7 +180,7 @@ export function ServerDetailPage() {
       {tab === "apps" ? <ServerAppsTab key={server.id} server={server} /> : null}
       {tab === "inventory" ? <ServerInventoryTab key={server.id} server={server} /> : null}
       {tab === "processes" ? <ServerProcessesTab key={server.id} server={server} /> : null}
-      {tab === "files" ? <ServerFilesTab key={server.id} server={server} /> : null}
+      {tab === "files" ? <ServerFilesTab key={server.id} server={server} onEditServer={() => setForm(true)} /> : null}
       {tab === "terminal" ? <ServerTerminalTab key={server.id} server={server} /> : null}
       {tab === "ops" ? <ServerOpsTab key={server.id} server={server} /> : null}
       {tab === "security" ? <ServerSecurityTab key={server.id} server={server} /> : null}

@@ -31,7 +31,7 @@ import type {
 export const COLUMN_GAP = 300;
 /** 行距略大于节点实际高度（约 90px），保证名称与徽标不重叠。 */
 export const ROW_GAP = 96;
-export const MIN_CANVAS_HEIGHT = 380;
+export const MIN_CANVAS_HEIGHT = 420;
 export const MAX_CANVAS_HEIGHT = 920;
 export const CONTENT_PADDING = 56;
 
@@ -46,7 +46,9 @@ export type BuildTopologyInput = {
   canApps: boolean;
   visible: Record<TopologyLayer, number>;
   selectedId: string | null;
+  selectedEdgeId: string | null;
   onActivate: (item: TopologyItem) => void;
+  onOpen: (item: TopologyItem) => void;
   onExpand: (layer: TopologyLayer) => void;
 };
 
@@ -69,7 +71,10 @@ function makeEdge(
   tone: TopologyTone,
   width: number,
   active: boolean,
+  relationKey: string,
   label?: string,
+  channel?: string,
+  dashed = false,
 ): TopologyEdge {
   const color = EDGE_STROKE[tone];
   return {
@@ -77,9 +82,10 @@ function makeEdge(
     source,
     target,
     type: "topology",
-    selectable: false,
-    focusable: false,
-    data: { tone, width, active, label },
+    selectable: true,
+    focusable: true,
+    interactionWidth: 18,
+    data: { tone, width, active, relationKey, label, channel, dashed },
     markerEnd: { type: MarkerType.ArrowClosed, width: 9, height: 9, color },
   };
 }
@@ -96,7 +102,9 @@ export function buildTopology(input: BuildTopologyInput): TopologyFlow {
     canApps,
     visible,
     selectedId,
+    selectedEdgeId,
     onActivate,
+    onOpen,
   } = input;
 
   const connected = realtime.connection === "connected";
@@ -160,6 +168,7 @@ export function buildTopology(input: BuildTopologyInput): TopologyFlow {
           ...item,
           selected: item.id === selectedId,
           onActivate: () => (item.expandLayer ? input.onExpand(item.expandLayer) : onActivate(item)),
+          onOpen: () => onOpen(item),
         },
       });
     });
@@ -187,6 +196,7 @@ export function buildTopology(input: BuildTopologyInput): TopologyFlow {
       tone,
       width,
       connected && qps > 0,
+      "ingressGateway",
       connected && qps > 0 ? `${formatQps(qps)} req/s` : undefined,
     ));
 
@@ -203,7 +213,12 @@ export function buildTopology(input: BuildTopologyInput): TopologyFlow {
           : server?.publicIp
             ? "Public"
             : undefined;
-      edges.push(makeEdge(target, serverNode, serverTone, 1.4, false, channelLabel));
+      edges.push(makeEdge(target, serverNode, serverTone, 1.4, false, "gatewayHost", channelLabel, channelLabel));
+    }
+
+    const sourceAppNode = gateway.sourceAppDeploymentId ? `app-${gateway.sourceAppDeploymentId}` : "";
+    if (sourceAppNode && appNodeIds.has(sourceAppNode)) {
+      edges.push(makeEdge(sourceAppNode, target, "idle", 1.2, false, "sourceApp", undefined, undefined, true));
     }
   });
 
@@ -214,14 +229,20 @@ export function buildTopology(input: BuildTopologyInput): TopologyFlow {
   if (gatewayMore && connected && hiddenQps > 0) {
     const moreTone: TopologyTone = gatewayMore.tone === "warn" ? "warn" : "idle";
     const moreWidth = Math.min(3.2, 1.4 + Math.log10(hiddenQps + 1) * 0.8);
-    edges.push(makeEdge("entry", gatewayMore.id, moreTone, moreWidth, false, `${formatQps(hiddenQps)} req/s`));
+    edges.push(makeEdge("entry", gatewayMore.id, moreTone, moreWidth, false, "more", `${formatQps(hiddenQps)} req/s`));
   }
 
   appSlice.shown.forEach((app) => {
     const serverNode = `server-${app.nodeId}`;
     if (!appNodeIds.has(`app-${app.id}`) || !serverNodeIds.has(serverNode)) return;
-    edges.push(makeEdge(serverNode, `app-${app.id}`, appTone(app.status, app.health), 1.4, false));
+    edges.push(makeEdge(serverNode, `app-${app.id}`, appTone(app.status, app.health), 1.4, false, "hostApp"));
   });
+
+  for (const edge of edges) {
+    if (edge.data) {
+      edge.data.selected = edge.id === selectedEdgeId;
+    }
+  }
 
   return { nodes, edges, rows: rowCount };
 }

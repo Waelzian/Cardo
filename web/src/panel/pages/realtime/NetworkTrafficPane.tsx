@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { errorMessage, networkTrafficApi } from "@/panel/api";
 import type { TrafficGroupBy, TrafficWindow } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
+import { Input, Select } from "@/shared/components/ui/FormControls";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { NetworkTrafficChart } from "./NetworkTrafficChart";
 import { NetworkTrafficFlowsTable } from "./NetworkTrafficFlowsTable";
@@ -125,13 +126,13 @@ export function NetworkTrafficPane() {
           ))}
         </div>
 
-        <select className="live-obs-select" aria-label={t("networkTraffic.scope.source")} value={sourceMode} onChange={(e) => setSourceMode(e.target.value as SourceMode)}>
+        <Select className="live-obs-select" aria-label={t("networkTraffic.scope.source")} value={sourceMode} onChange={(e) => setSourceMode(e.target.value as SourceMode)}>
           <option value="auto">{t("networkTraffic.scope.auto")}</option>
           <option value="ebpf">{t("networkTraffic.scope.ebpf")}</option>
           <option value="agent">{t("networkTraffic.scope.agent")}</option>
-        </select>
+        </Select>
 
-        <select
+        <Select
           className="live-obs-select"
           aria-label={t("networkTraffic.scope.node")}
           value={serverId}
@@ -144,35 +145,35 @@ export function NetworkTrafficPane() {
           {nodes.map((n) => (
             <option key={n.id} value={n.id}>{n.name}</option>
           ))}
-        </select>
+        </Select>
 
-        <select className="live-obs-select" aria-label={t("networkTraffic.scope.iface")} value={iface} onChange={(e) => setIface(e.target.value)}>
+        <Select className="live-obs-select" aria-label={t("networkTraffic.scope.iface")} value={iface} onChange={(e) => setIface(e.target.value)}>
           <option value="">{t("networkTraffic.scope.allIfaces")}</option>
           {ifaceOptions.map((name) => (
             <option key={name} value={name}>{name}</option>
           ))}
-        </select>
+        </Select>
 
-        <select className="live-obs-select" value={direction} aria-label={t("networkTraffic.filter.direction")} onChange={(e) => setDirection(e.target.value)}>
+        <Select className="live-obs-select" value={direction} aria-label={t("networkTraffic.filter.direction")} onChange={(e) => setDirection(e.target.value)}>
           <option value="">{t("networkTraffic.filter.dirAll")}</option>
           <option value="inbound">{t("networkTraffic.filter.dirInbound")}</option>
           <option value="outbound">{t("networkTraffic.filter.dirOutbound")}</option>
-        </select>
+        </Select>
 
-        <select className="live-obs-select" value={protocol} aria-label={t("networkTraffic.filter.protocol")} onChange={(e) => setProtocol(e.target.value)}>
+        <Select className="live-obs-select" value={protocol} aria-label={t("networkTraffic.filter.protocol")} onChange={(e) => setProtocol(e.target.value)}>
           <option value="">{t("networkTraffic.filter.protoAll")}</option>
           <option value="TCP">TCP</option>
           <option value="UDP">UDP</option>
-        </select>
+        </Select>
 
-        <input
+        <Input
           className="live-obs-input nt-port-input"
           value={portDraft}
           onChange={(e) => setPortDraft(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") setPort(portDraft.trim()); }}
           placeholder={t("networkTraffic.filter.portPlaceholder")}
         />
-        <input
+        <Input
           className="live-obs-input nt-port-input"
           value={serviceDraft}
           onChange={(e) => setServiceDraft(e.target.value)}

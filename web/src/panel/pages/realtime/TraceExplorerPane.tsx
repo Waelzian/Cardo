@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { errorMessage, observerLiveApi, type JaegerSpan, type JaegerTrace } from "@/panel/api";
 import { Button } from "@/shared/components/ui/Button";
+import { Input, Select } from "@/shared/components/ui/FormControls";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { TraceSpanDrawer } from "./TraceSpanDrawer";
 
@@ -74,26 +75,26 @@ export function TraceExplorerPane({ initialTraceId = "" }: { initialTraceId?: st
       <div className="live-obs-toolbar">
         <label className="live-obs-field">
           {t("liveObserve.traces.service")}
-          <select className="live-obs-select" value={service} onChange={(e) => setService(e.target.value)}>
+          <Select className="live-obs-select" value={service} onChange={(e) => setService(e.target.value)}>
             {services.length === 0 ? <option value="">—</option> : null}
             {services.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
+          </Select>
         </label>
         <label className="live-obs-field">
           {t("liveObserve.traces.lookback")}
-          <select className="live-obs-select" value={lookback} onChange={(e) => setLookback(e.target.value)}>
+          <Select className="live-obs-select" value={lookback} onChange={(e) => setLookback(e.target.value)}>
             <option value="15m">15m</option>
             <option value="1h">1h</option>
             <option value="6h">6h</option>
             <option value="24h">24h</option>
-          </select>
+          </Select>
         </label>
-        <input className="live-obs-input" style={{ maxWidth: 160, minWidth: 120 }} value={operation} onChange={(e) => setOperation(e.target.value)} placeholder={t("liveObserve.traces.operationPlaceholder")} />
-        <input className="live-obs-input" style={{ maxWidth: 120, minWidth: 96 }} type="number" min={0} value={minDuration} onChange={(e) => setMinDuration(e.target.value)} placeholder={t("liveObserve.traces.minDuration")} />
+        <Input className="live-obs-input" style={{ maxWidth: 160, minWidth: 120 }} value={operation} onChange={(e) => setOperation(e.target.value)} placeholder={t("liveObserve.traces.operationPlaceholder")} />
+        <Input className="live-obs-input" style={{ maxWidth: 120, minWidth: 96 }} type="number" min={0} value={minDuration} onChange={(e) => setMinDuration(e.target.value)} placeholder={t("liveObserve.traces.minDuration")} />
         <button type="button" className="live-obs-pill" aria-pressed={errorOnly} onClick={() => setErrorOnly((v) => !v)}>
           {t("liveObserve.traces.errorOnly")}
         </button>
-        <input className="live-obs-input" value={traceFilter} onChange={(e) => setTraceFilter(e.target.value)} placeholder={t("liveObserve.traces.filterPlaceholder")} />
+        <Input className="live-obs-input" value={traceFilter} onChange={(e) => setTraceFilter(e.target.value)} placeholder={t("liveObserve.traces.filterPlaceholder")} />
         <Button size="small" onClick={() => { void (directTraceId ? directQuery.refetch() : tracesQuery.refetch()); }}>
           <RefreshCw size={14} aria-hidden="true" />
           {t("liveObserve.traces.refresh")}

@@ -1,16 +1,18 @@
 import {
   Background,
+  MiniMap,
   ReactFlow,
   type EdgeTypes,
   type NodeTypes,
   type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/shared/components/ui/Button";
 import { EmptyState } from "@/shared/components/ui/Feedback";
 import { useI18n } from "@/shared/i18n/I18nProvider";
+import { TopologyEdgeInspector } from "./TopologyEdgeInspector";
 import { TopologyEdgeView } from "./TopologyEdgeView";
 import { TopologyInspector } from "./TopologyInspector";
 import { TopologyNodeView } from "./TopologyNodeView";
@@ -25,6 +27,7 @@ import {
 import { filterTopologySource } from "./topologyFilter";
 import { rankServerCandidates } from "./topologyItems";
 import { TopologyToolbar } from "./TopologyToolbar";
+import { TopologyZoomControls } from "./TopologyZoomControls";
 import type { TopologyEdge, TopologyItem, TopologyLayer, TopologyNode } from "./topologyTypes";
 import { useServerTelemetry, useTopologySource } from "./useTopologyData";
 import "./OverviewTopology.css";
@@ -39,6 +42,7 @@ export function OverviewTopology({ canGateway, canServers, canApps }: {
   canApps: boolean;
 }) {
   const { t } = useI18n();
+  const navigate = useNavigate();
   const source = useTopologySource(canGateway, canServers, canApps);
   const [visible, setVisible] = useState<Record<TopologyLayer, number>>({
     gateway: PAGE_SIZE,
@@ -46,6 +50,7 @@ export function OverviewTopology({ canGateway, canServers, canApps }: {
     app: PAGE_SIZE,
   });
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [onlyIssues, setOnlyIssues] = useState(false);
   const flowRef = useRef<ReactFlowInstance<TopologyNode, TopologyEdge> | null>(null);
@@ -55,8 +60,19 @@ export function OverviewTopology({ canGateway, canServers, canApps }: {
   }, []);
   const onActivate = useCallback((item: TopologyItem) => {
     setSelectedId((previous) => (previous === item.id ? null : item.id));
+    setSelectedEdgeId(null);
   }, []);
-  const closeInspector = useCallback(() => setSelectedId(null), []);
+  const onOpen = useCallback((item: TopologyItem) => {
+    if (item.path) navigate(item.path);
+  }, [navigate]);
+  const onEdgeSelect = useCallback((edge: TopologyEdge) => {
+    setSelectedEdgeId((previous) => (previous === edge.id ? null : edge.id));
+    setSelectedId(null);
+  }, []);
+  const closeInspector = useCallback(() => {
+    setSelectedId(null);
+    setSelectedEdgeId(null);
+  }, []);
 
   const filtered = useMemo(
     () => filterTopologySource({
@@ -91,7 +107,9 @@ export function OverviewTopology({ canGateway, canServers, canApps }: {
       canApps,
       visible,
       selectedId,
+      selectedEdgeId,
       onActivate,
+      onOpen,
       onExpand,
     };
     return buildTopology(input);
@@ -106,7 +124,9 @@ export function OverviewTopology({ canGateway, canServers, canApps }: {
     canApps,
     visible,
     selectedId,
+    selectedEdgeId,
     onActivate,
+    onOpen,
     onExpand,
   ]);
 
@@ -114,6 +134,16 @@ export function OverviewTopology({ canGateway, canServers, canApps }: {
     () => flow.nodes.find((node) => node.data.selected)?.data ?? null,
     [flow.nodes],
   );
+  const selectedEdge = useMemo(
+    () => flow.edges.find((edge) => edge.data?.selected) ?? null,
+    [flow.edges],
+  );
+  const edgeTitles = useMemo(() => {
+    if (!selectedEdge) return { source: "", target: "" };
+    const find = (id: string) => flow.nodes.find((node) => node.id === id)?.data.title ?? id;
+    return { source: find(selectedEdge.source), target: find(selectedEdge.target) };
+  }, [flow.nodes, selectedEdge]);
+
   const contentHeight = Math.max(MIN_CANVAS_HEIGHT, flow.rows * ROW_GAP + CONTENT_PADDING);
   const viewportHeight = Math.min(MAX_CANVAS_HEIGHT, contentHeight);
 
@@ -126,9 +156,7 @@ export function OverviewTopology({ canGateway, canServers, canApps }: {
         aria-busy="true"
       >
         <span className="sr-only">{t("common.loading")}</span>
-        <div className="overview-topology__skeleton" aria-hidden="true">
-          <i /><i /><i /><i />
-        </div>
+        <div className="overview-topology__skeleton" aria-hidden="true"><i /><i /><i /><i /></div>
       </div>
     );
   }
@@ -163,64 +191,54 @@ export function OverviewTopology({ canGateway, canServers, canApps }: {
           <p className="f-field__hint">{t("overview.topology.noMatches")}</p>
         </div>
       ) : (
-      <div className="overview-topology__scroll">
-        <div className="overview-topology__canvas" style={{ blockSize: contentHeight }}>
-          <ReactFlow
-            key={`${visible.gateway}-${visible.server}-${visible.app}-${contentHeight}`}
-            nodes={flow.nodes}
-            edges={flow.edges}
-            nodeTypes={nodeTypes}
-            edgeTypes={edgeTypes}
-            fitView
-            fitViewOptions={{ padding: 0.08, maxZoom: 1 }}
-            minZoom={0.35}
-            maxZoom={1.2}
-            nodesDraggable={false}
-            nodesConnectable={false}
-            elementsSelectable={false}
-            nodesFocusable={false}
-            edgesFocusable={false}
-            zoomOnScroll={false}
-            preventScrolling={false}
-            proOptions={{ hideAttribution: true }}
-            onInit={(instance) => { flowRef.current = instance; }}
-            onPaneClick={closeInspector}
-          >
-            <Background gap={24} size={1} color="var(--c-border-subtle)" />
-          </ReactFlow>
+        <div className="overview-topology__scroll">
+          <div className="overview-topology__canvas" style={{ blockSize: contentHeight }}>
+            <ReactFlow
+              key={`${visible.gateway}-${visible.server}-${visible.app}-${contentHeight}`}
+              nodes={flow.nodes}
+              edges={flow.edges}
+              nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
+              fitView
+              fitViewOptions={{ padding: 0.1, maxZoom: 1 }}
+              minZoom={0.3}
+              maxZoom={1.5}
+              nodesDraggable={false}
+              nodesConnectable={false}
+              elementsSelectable
+              nodesFocusable={false}
+              edgesFocusable
+              zoomOnDoubleClick={false}
+              onInit={(instance) => { flowRef.current = instance; }}
+              onEdgeClick={(_, edge) => onEdgeSelect(edge)}
+              onPaneClick={closeInspector}
+              proOptions={{ hideAttribution: true }}
+            >
+              <Background gap={24} size={1} color="var(--c-border-subtle)" />
+              <MiniMap
+                pannable
+                zoomable
+                position="bottom-left"
+                className="overview-topology__minimap"
+                nodeStrokeWidth={2}
+              />
+            </ReactFlow>
+          </div>
         </div>
-      </div>
       )}
-      <div className="overview-topology__zoom" role="group" aria-label={t("overview.topology.viewControls")}>
-        <button
-          type="button"
-          aria-label={t("overview.topology.zoomIn")}
-          title={t("overview.topology.zoomIn")}
-          onClick={() => flowRef.current?.zoomIn({ duration: 160 })}
-        >
-          <ZoomIn size={14} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          aria-label={t("overview.topology.zoomOut")}
-          title={t("overview.topology.zoomOut")}
-          onClick={() => flowRef.current?.zoomOut({ duration: 160 })}
-        >
-          <ZoomOut size={14} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          aria-label={t("overview.topology.zoomFit")}
-          title={t("overview.topology.zoomFit")}
-          onClick={() => flowRef.current?.fitView({ padding: 0.08, maxZoom: 1, duration: 200 })}
-        >
-          <Maximize size={14} aria-hidden="true" />
-        </button>
-      </div>
+      <TopologyZoomControls flowRef={flowRef} />
       {selected ? (
         <TopologyInspector
           key={selected.id}
           item={selected}
+          onClose={closeInspector}
+        />
+      ) : selectedEdge ? (
+        <TopologyEdgeInspector
+          key={selectedEdge.id}
+          edge={selectedEdge}
+          sourceTitle={edgeTitles.source}
+          targetTitle={edgeTitles.target}
           onClose={closeInspector}
         />
       ) : null}

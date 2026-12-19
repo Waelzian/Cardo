@@ -21,9 +21,7 @@ export function TopologyInspector({ item, onClose }: { item: TopologyNodeData; o
   useEffect(() => {
     closeRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
-      }
+      if (event.key === "Escape") onClose();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
@@ -32,11 +30,7 @@ export function TopologyInspector({ item, onClose }: { item: TopologyNodeData; o
   const kindKey = item.kind === "more" ? "overview.topology.more" : KIND_KEY[item.kind];
 
   return (
-    <aside
-      className="topo-inspector"
-      data-tone={item.tone}
-      aria-label={t("overview.topology.inspector")}
-    >
+    <aside className="topo-inspector" data-tone={item.tone} aria-label={t("overview.topology.inspector")}>
       <header className="topo-inspector__head">
         <span className="topo-inspector__glyph" aria-hidden="true">
           <TopologyGlyph kind={item.kind} load={item.load} />
@@ -84,10 +78,7 @@ export function TopologyInspector({ item, onClose }: { item: TopologyNodeData; o
           <dl className="topo-inspector__legend">
             {item.status.map((slice) => (
               <div key={slice.key}>
-                <dt>
-                  <i data-key={slice.key} aria-hidden="true" />
-                  {slice.label}
-                </dt>
+                <dt><i data-key={slice.key} aria-hidden="true" />{slice.label}</dt>
                 <dd>{Math.round(slice.value).toLocaleString()}</dd>
               </div>
             ))}
@@ -95,12 +86,29 @@ export function TopologyInspector({ item, onClose }: { item: TopologyNodeData; o
         </section>
       ) : null}
 
+      {item.links && item.links.length > 0 ? (
+        <section className="topo-inspector__links" aria-label={t("overview.topology.related")}>
+          <span className="topo-inspector__links-title">{t("overview.topology.related")}</span>
+          <div className="topo-inspector__links-list">
+            {item.links.map((link) => (
+              <Link
+                key={`${link.to}-${link.label}`}
+                className="f-button f-button--quiet f-button--small"
+                to={link.to}
+              >
+                {link.label}<ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       {item.path ? (
         <div className="topo-inspector__foot">
           <Link className="f-button f-button--quiet f-button--small" to={item.path}>
-            {t("overview.topology.openDetail")}
-            <ArrowUpRight size={15} aria-hidden="true" />
+            {t("overview.topology.openDetail")}<ArrowUpRight size={15} aria-hidden="true" />
           </Link>
+          <small className="topo-inspector__hint">{t("overview.topology.doubleClickHint")}</small>
         </div>
       ) : null}
     </aside>

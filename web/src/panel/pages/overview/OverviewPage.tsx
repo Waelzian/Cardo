@@ -136,7 +136,7 @@ export function OverviewPage() {
           <WorkspaceSection
             className="overview-topology-section"
             title={t("overview.topology.title")}
-            description={t("overview.topology.hint")}
+            description={t("overview.topology.hint2")}
           >
             <OverviewTopology canGateway={canGateway} canServers={canServers} canApps={canApps} />
           </WorkspaceSection>

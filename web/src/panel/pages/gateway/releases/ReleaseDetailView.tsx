@@ -1,7 +1,8 @@
 import { ArrowLeft } from "lucide-react";
-import type { ReleaseDetail as ReleaseDetailData } from "@/shared/api/types";
+import type { ChangesetItem, ReleaseDetail as ReleaseDetailData } from "@/shared/api/types";
 import { WorkspaceHeading, WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
+import { DiffViewer } from "@/shared/components/ui/DiffViewer";
 import { DetailSkeleton } from "@/shared/components/ui/Feedback";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatDateTime } from "@/shared/lib/format";
@@ -102,6 +103,7 @@ export function ReleaseDetailView({
   const blocking = readMessages(detail.validation.blocking);
   const diff = detail.diff ?? {};
   const diffType = typeof diff.type === "string" ? diff.type : null;
+  const diffItems = (Array.isArray(diff.items) ? diff.items : []) as ChangesetItem[];
 
   return (
     <article>
@@ -142,15 +144,32 @@ export function ReleaseDetailView({
       {summary.note ? <p className="f-notice">{summary.note}</p> : null}
       {summary.failureSummary ? <p className="f-form-error" role="alert">{summary.failureSummary}</p> : null}
 
-      {diffType || Array.isArray(diff.items) ? (
+      {diffType === "rollback" ? (
         <WorkspaceSection title={t("gateway.releases.detail.changes")}>
-          {diffType === "rollback" ? (
-            <p className="mono">{`#${String(diff.fromVersion ?? "—")} → #${String(diff.toVersion ?? "—")}`}</p>
-          ) : diffType === "retry" ? (
-            <p className="mono">{t("gateway.releases.detail.retry")}: {shortHash(typeof diff.of === "string" ? diff.of : null, 8)}</p>
-          ) : (
-            <p>{t("gateway.releases.changes.count")}: {Array.isArray(diff.items) ? diff.items.length : 0}</p>
-          )}
+          <p className="mono">{`#${String(diff.fromVersion ?? "—")} → #${String(diff.toVersion ?? "—")}`}</p>
+        </WorkspaceSection>
+      ) : diffType === "retry" ? (
+        <WorkspaceSection title={t("gateway.releases.detail.changes")}>
+          <p className="mono">{t("gateway.releases.detail.retry")}: {shortHash(typeof diff.of === "string" ? diff.of : null, 8)}</p>
+        </WorkspaceSection>
+      ) : diffItems.length > 0 ? (
+        <WorkspaceSection title={t("gateway.releases.detail.changes")}>
+          <DiffViewer
+            entries={diffItems.map((item) => ({
+              key: `${item.kind}-${item.id}`,
+              kind: item.kind,
+              id: item.id,
+              name: item.name,
+              change: item.change,
+              changes: item.changes,
+              before: item.before,
+              after: item.after,
+            }))}
+            kindLabel={labels.changeKind}
+            changeLabel={(change) => t(change === "added"
+              ? "common.diff.added"
+              : change === "removed" ? "common.diff.removed" : "common.diff.modified")}
+          />
         </WorkspaceSection>
       ) : null}
 

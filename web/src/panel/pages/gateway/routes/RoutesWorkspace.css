@@ -272,18 +272,21 @@
   }
 }
 
+/* 请求流水线：四阶段从左到右推进，窄屏自动换行；阶段内键值/标签统一节奏。 */
 .routes-pipeline {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--c-space-4);
+  align-items: stretch;
 }
 
 .routes-pipeline-stage {
   position: relative;
   display: grid;
-  gap: var(--c-space-2);
   align-content: start;
-  padding: var(--c-space-3) var(--c-space-4);
+  gap: var(--c-space-3);
+  min-inline-size: 0;
+  padding: var(--c-space-4);
   border: 1px solid var(--c-border);
   border-block-start: 2px solid var(--c-accent);
   border-radius: var(--c-radius-panel);
@@ -300,28 +303,30 @@
 }
 
 .routes-pipeline-stage:not(:last-child)::after {
-  content: "›";
+  content: "";
   position: absolute;
-  inset-block-start: 50%;
-  inset-inline-end: calc(-1 * var(--c-space-3) - 2px);
-  transform: translateY(-50%);
-  color: var(--c-muted);
-  font-size: var(--c-text-md);
-  font-weight: var(--c-weight-strong);
+  inset-block-start: 28px;
+  inset-inline-end: calc(-1 * var(--c-space-4) - 1px);
+  inline-size: var(--c-space-4);
+  block-size: 2px;
+  background: linear-gradient(90deg, var(--c-border-strong), var(--c-accent));
   pointer-events: none;
 }
 
 .routes-pipeline-stage__head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--c-space-2);
 }
+
+.routes-pipeline-stage__head > div { display: grid; gap: 2px; min-inline-size: 0; }
 
 .routes-pipeline-stage__step {
   display: inline-grid;
   place-items: center;
-  min-inline-size: 20px;
-  block-size: 20px;
+  flex: none;
+  min-inline-size: 24px;
+  block-size: 24px;
   padding-inline: 4px;
   border-radius: var(--c-radius-ctrl-sm);
   background: var(--c-accent-subtle);
@@ -333,23 +338,199 @@
 
 .routes-pipeline-stage h3 {
   margin: 0;
-  font-size: var(--c-text-xs);
+  font-size: var(--c-text-sm);
   font-weight: var(--c-weight-strong);
-  color: var(--c-muted);
-  letter-spacing: 0.02em;
+  color: var(--c-ink);
 }
 
-.routes-pipeline-stage p {
+.routes-pipeline-stage__head p {
   margin: 0;
+  color: var(--c-muted);
+  font-size: var(--c-text-2xs);
+  line-height: 1.45;
+}
+
+.routes-pipeline-meta {
+  display: grid;
+  gap: var(--c-space-2);
+  margin: 0;
+}
+
+.routes-pipeline-row {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.routes-pipeline-row dt {
+  color: var(--c-muted);
+  font-size: var(--c-text-2xs);
+}
+
+.routes-pipeline-row dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--c-space-1);
+  margin: 0;
+  min-inline-size: 0;
   font-size: var(--c-text-sm);
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 960px) {
-  .routes-pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .routes-pipeline-stage:not(:last-child)::after { display: none; }
+.routes-pipeline-row code,
+.routes-destination-list code {
+  font-family: var(--c-font-mono);
+  font-size: var(--c-text-xs);
+  overflow-wrap: anywhere;
 }
 
-@media (max-width: 600px) {
+.routes-pipeline-callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--c-space-2);
+  color: var(--c-muted);
+  font-size: var(--c-text-xs);
+}
+
+.routes-pipeline-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--c-space-1);
+  min-inline-size: 0;
+}
+
+.routes-pipeline-plugins {
+  display: grid;
+  gap: var(--c-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.routes-pipeline-plugins li {
+  display: flex;
+  gap: var(--c-space-2);
+  min-inline-size: 0;
+  padding: var(--c-space-2);
+  border: 1px solid var(--c-border-subtle);
+  border-radius: var(--c-radius-ctrl);
+  background: var(--c-surface-subtle);
+}
+
+.routes-pipeline-plugins li > div { display: grid; gap: 2px; min-inline-size: 0; }
+.routes-pipeline-plugins strong { font-size: var(--c-text-sm); overflow-wrap: anywhere; }
+.routes-pipeline-plugins small { color: var(--c-muted); font-size: var(--c-text-2xs); }
+
+.routes-pipeline-plugin__order {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  border-radius: 50%;
+  background: var(--c-accent-subtle);
+  color: var(--c-accent);
+  font-family: var(--c-font-mono);
+  font-size: var(--c-text-2xs);
+  font-weight: var(--c-weight-strong);
+}
+
+.routes-pipeline-upstream-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--c-space-2);
+}
+
+.routes-pipeline-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--c-space-2);
+  color: var(--c-muted);
+  font-size: var(--c-text-2xs);
+  font-weight: var(--c-weight-strong);
+}
+
+.routes-destination-list {
+  display: grid;
+  gap: var(--c-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.routes-destination-list li {
+  display: grid;
+  gap: 3px;
+  min-inline-size: 0;
+}
+
+.routes-destination-list__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--c-space-2);
+  min-inline-size: 0;
+}
+
+.routes-destination-list__weight {
+  margin-inline-start: auto;
+  color: var(--c-muted);
+  font-size: var(--c-text-2xs);
+}
+
+.routes-weight-bar {
+  block-size: 4px;
+  border-radius: 999px;
+  background: var(--c-surface-subtle);
+  overflow: hidden;
+}
+
+.routes-weight-bar i {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--c-accent);
+}
+
+.routes-split-preview {
+  display: grid;
+  gap: var(--c-space-2);
+}
+
+.routes-split-preview__rule {
+  display: grid;
+  gap: var(--c-space-2);
+  padding: var(--c-space-2);
+  border: 1px dashed var(--c-border);
+  border-radius: var(--c-radius-ctrl);
+}
+
+.routes-split-preview__rule strong { font-size: var(--c-text-xs); }
+
+.routes-pipeline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--c-space-1);
+  justify-self: start;
+  color: var(--c-accent);
+  font-size: var(--c-text-xs);
+  font-weight: var(--c-weight-medium);
+  text-decoration: none;
+}
+
+.routes-pipeline-link:hover { text-decoration: underline; }
+
+@media (max-width: 1180px) {
+  .routes-pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .routes-pipeline-stage:nth-child(2)::after { display: none; }
+}
+
+@media (max-width: 680px) {
   .routes-pipeline { grid-template-columns: minmax(0, 1fr); }
+  .routes-pipeline-stage::after { display: none; }
 }

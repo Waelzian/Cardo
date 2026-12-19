@@ -2,17 +2,12 @@ import { ArrowLeft } from "lucide-react";
 import type { DriftItem, DriftReport } from "@/shared/api/types";
 import { WorkspaceHeading, WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import { Button } from "@/shared/components/ui/Button";
-import { StatusBadge } from "@/shared/components/ui/Feedback";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatDateTime } from "@/shared/lib/format";
 import { GatewayStatusBadge } from "../shared/GatewayBadges";
-import { shortHash, useGatewayLabels } from "../shared/gatewayFormat";
-
-const itemTone: Record<string, "warning" | "info" | "danger" | "neutral"> = {
-  missing: "warning",
-  modified: "info",
-  orphan: "danger",
-};
+import { useGatewayLabels } from "../shared/gatewayFormat";
+import { DriftItemRow } from "./DriftItemRow";
+import "./DriftDetail.css";
 
 export function DriftDetailView({
   report,
@@ -73,40 +68,20 @@ export function DriftDetailView({
 
       <WorkspaceSection title={t("gateway.drift.table.items")}>
         {report.items.length === 0 ? <p>{t("gateway.drift.noDriftHint")}</p> : (
-          <ul className="workspace-list">
+          <ul className="f-drift-list">
             {report.items.map((item) => (
-              <li key={`${item.kind}-${item.resourceId}-${item.type}`}>
-                <span>
-                  <StatusBadge tone={itemTone[item.type] ?? "neutral"}>{labels.itemType(item.type)}</StatusBadge>{" "}
-                  <span className="mono">{item.kind} · {item.resourceId.slice(0, 12)}</span>
-                  <small className="mono">{shortHash(item.expectedHash)} → {shortHash(item.observedHash)}</small>
-                </span>
-                {open && (canPublish || canDisposition) ? (
-                  <span className="workspace-inline-actions">
-                    {canPublish ? (
-                      item.type === "orphan" ? (
-                        <Button size="small" variant="danger" onClick={() => onDeleteOrphan(item)}>
-                          {t("gateway.drift.action.deleteOrphan")}
-                        </Button>
-                      ) : (
-                        <Button size="small" variant="secondary" onClick={() => onFix(item)}>
-                          {t("gateway.drift.action.fix")}
-                        </Button>
-                      )
-                    ) : null}
-                    {canDisposition ? (
-                      <>
-                        <Button size="small" variant="quiet" onClick={() => onAccept(item)}>
-                          {t("gateway.drift.action.accept")}
-                        </Button>
-                        <Button size="small" variant="quiet" onClick={() => onIgnore(item)}>
-                          {t("gateway.drift.action.ignore")}
-                        </Button>
-                      </>
-                    ) : null}
-                  </span>
-                ) : null}
-              </li>
+              <DriftItemRow
+                key={`${item.kind}-${item.resourceId}-${item.type}`}
+                deploymentId={report.deploymentId}
+                item={item}
+                open={open}
+                canPublish={canPublish}
+                canDisposition={canDisposition}
+                onFix={() => onFix(item)}
+                onAccept={() => onAccept(item)}
+                onIgnore={() => onIgnore(item)}
+                onDeleteOrphan={() => onDeleteOrphan(item)}
+              />
             ))}
           </ul>
         )}
