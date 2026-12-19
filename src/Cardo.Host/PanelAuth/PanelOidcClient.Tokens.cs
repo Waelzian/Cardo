@@ -69,7 +69,7 @@ public sealed partial class PanelOidcClient
     {
         form["client_id"] = _panel.Oidc.ClientId;
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, _issuer + "/connect/token")
+        using var request = new HttpRequestMessage(HttpMethod.Post, _internalUrl + "/connect/token")
         {
             Content = new FormUrlEncodedContent(form),
         };

@@ -119,8 +119,7 @@ services:
       - -notifier.url=${VMALERT_NOTIFIER_URL:-http://cardo-host:5080/api/internal/alerts/vmalert}
       - -notifier.headers=Authorization:Bearer ${OBSERVE_M2M_TOKEN:-}
       - -httpListenAddr=:8880
-    extra_hosts:
-      - "cardo-host:${CARDO_HOST_GATEWAY:-host-gateway}"
+    # 平台容器编排中 cardo-host 由同网络 DNS 解析；宿主进程模式请用 VMALERT_NOTIFIER_URL 指定容器可达地址。
     volumes:
       - ../observer/alerts/rules.yaml:/etc/vmalert/rules.yaml:ro
     healthcheck:

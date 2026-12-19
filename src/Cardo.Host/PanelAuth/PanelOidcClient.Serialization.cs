@@ -22,7 +22,7 @@ public sealed partial class PanelOidcClient
         string json;
         try
         {
-            json = await http.GetStringAsync(_issuer + "/connect/jwks", cancellationToken);
+            json = await http.GetStringAsync(_internalUrl + "/connect/jwks", cancellationToken);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

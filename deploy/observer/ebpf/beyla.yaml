@@ -13,7 +13,8 @@ network:
 # 仅采集 Cardo 业务端口，避免在开发机/共享宿主上因 open_ports: "1-65535" 配合 pid: host 扫描全部宿主进程 ELF 二进制而持续读盘。
 discovery:
   instrument:
-    - open_ports: "5080,5081,9080,9280,9088,8080"
+    # 包含平台底座、演示/可管理网关与应用商店安装的内置 APISIX 宿主端口。
+    - open_ports: "5080,5081,9080,9280,9088,8080,19080,19180,19091,19100,19443"
 
 attributes:
   kubernetes:

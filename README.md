@@ -162,27 +162,76 @@ cardo-agent enroll --panel https://<面板地址>:5443 --token <token> \
 
 ### 本地模拟真实环境
 
-在 `deploy/secrets/cardo.env` 就绪后，可组合以下编排构建分层模拟环境（本机 Agent 数据目录与文件沙箱统一置于 `.local-sim/`，已被 `.gitignore` 忽略）：
+本地模拟环境由容器编排启动 Cardo 平台底座（PostgreSQL、Redis、Mailpit、Cardo Observer、`Cardo.Host` 与 `Cardo.IdpHost`）及 ACME Mock、Linux eBPF 流量采集；随后在本机运行服务器 Agent 入网，托管 APISIX 与所需监控由应用商店编辑部署。本机 Agent 数据目录与文件沙箱统一置于 `.local-sim/`（已被 `.gitignore` 忽略）。
+
+1. 生成环境文件与证书：
+
+```bash
+dotnet run --project tools/Cardo.Cli -- bootstrap --out deploy/secrets
+mkdir -p deploy/secrets/certs
+dotnet dev-certs https --export-path deploy/secrets/certs/dataprotection.pfx --password "<证书口令>"
+dotnet dev-certs https --export-path deploy/secrets/certs/agent.pfx --password "<Agent 证书口令>"
+```
+
+在 `deploy/secrets/cardo.env` 中补充/覆盖本地容器编排所需变量（文件权限保持 `0600`）：
+
+- `ASPNETCORE_ENVIRONMENT=Development`（本机回环 HTTP；非 Development 要求 https origin）。
+- `CARDO_BIND_IP=127.0.0.1`、`CARDO_AGENT_BIND_IP=0.0.0.0`。
+- `Idp__InternalUrl=http://cardo-idp:5081`、`Gateway__CardoAuth__ResolveUrl=http://cardo-idp:5081/api/internal/tokens/resolve`。
+- `Server__Agents__PublicUrl=https://localhost:5443`、`Gateway__PluginAgents__PublicUrl=https://172.17.0.1:5443`（Linux Docker 默认宿主网桥地址；其他平台改为宿主网关地址，供 sidecar 容器访问面板）。
+- `DataProtection__CertificatePassword`、`Platform__AgentCertificatePassword` 与上述证书口令一致。
+
+2. 编排启动平台底座、Observer、eBPF 与 ACME Mock：
 
 ```bash
 set -a; . deploy/secrets/cardo.env; set +a
-# 1. 基础依赖、观测底座与示例上游（创建 cardo 网络）
 docker compose --env-file deploy/secrets/cardo.env \
   -f deploy/compose/postgres.yaml \
   -f deploy/compose/redis.yaml \
   -f deploy/compose/mailpit.yaml \
   -f deploy/compose/observer.yaml \
-  -f deploy/compose/m2.yaml up -d --build
-# 2. 可管理 APISIX（配合 agent-relay://）与可选 ACME 演练（Pebble + DNS Mock）
+  -f deploy/compose/platform.yaml \
+  -f deploy/compose/ebpf-flow.yaml up -d --build
 docker compose --env-file deploy/secrets/cardo.env \
-  -f deploy/compose/gateway-managed.yaml \
   -f deploy/compose/m25.yaml --profile acme-mock up -d --build
-# 3. Linux 旁路 eBPF 流量采集（仅采集 Cardo 业务端口）
-docker compose --env-file deploy/secrets/cardo.env \
-  -f deploy/compose/ebpf-flow.yaml up -d
 ```
 
-随后按上方方式启动 `Cardo.IdpHost` 与 `Cardo.Host`，并在 `.local-sim/agents/` 隔离目录下运行 `cardo-agent` 模拟完整能力节点、只读节点与可管理网关代理；验收结束后使用相同 `-f` 列表执行 `down` 清理容器。
+3. 准备应用商店安装 APISIX 所需的 sidecar 镜像与共享网络：
+
+```bash
+docker build -f deploy/images/agent.Dockerfile -t cardo-agent:latest .
+docker network create cardo-deps
+docker network create cardo-apps
+docker network connect --alias redis cardo-deps cardo-redis
+docker network connect --alias redis cardo-apps cardo-redis
+docker network connect cardo-deps cardo-idp
+docker network connect cardo-apps cardo-idp
+docker network connect --alias observe-gateway cardo-deps cardo-observe-gateway
+docker network connect --alias observe-gateway cardo-apps cardo-observe-gateway
+```
+
+- 内置 APISIX 应用包声明 `cardo-deps` 网络并由 Server Agent 拉起 `cardo-agent:latest` sidecar 自动入网；`cardo-apps` 为应用共享网络。
+- 面板地址 `http://localhost:5080`（IdP `http://localhost:5081`，Mailpit 收件箱 `http://localhost:8025`）。首次访问完成初始化向导，SMTP 主机填 `mailpit`、端口 `1025`（容器内可达，无认证无 TLS）；管理员完成 MFA 后创建服务器并生成一次性入网 token。
+
+4. 构建并运行本地服务器 Agent：
+
+```bash
+cd agent && go build -o bin/cardo-agent ./cmd/cardo-agent && cd ..
+mkdir -p .local-sim/files-sandbox .local-sim/apps
+CARDO_FILES_ROOTS="$PWD/.local-sim/files-sandbox" CARDO_APP_DATA_ROOT="$PWD/.local-sim/apps" \
+  agent/bin/cardo-agent enroll --role server --panel https://localhost:5443 \
+  --token "<token>" --server-cert-sha256 "<面板证书指纹>" --name cardo-sim-app \
+  --data-dir .local-sim/agents/sim-node-app
+CARDO_FILES_ROOTS="$PWD/.local-sim/files-sandbox" CARDO_APP_DATA_ROOT="$PWD/.local-sim/apps" \
+  agent/bin/cardo-agent run --data-dir .local-sim/agents/sim-node-app
+```
+
+5. 在面板应用商店编辑部署内置 `etcd` 与 `APISIX` 及其所需监控：
+
+- APISIX 应用包需填写 `adminKey`、`viewerKey` 与 `hostGateway`（本地可填 `172.17.0.1`）等参数；`etcdHost` 填 etcd 应用部署在 `cardo-apps` 网络上的共享别名。
+- Observer 已随平台底座启动，eBPF 发现端口包含内置 APISIX 宿主端口 `19080/19180/19091/19100/19443`；网关指标、日志、链路与告警自动接入。
+- ACME Mock 在 `cardo` 网络内可由 `Cardo.Host` 经 `https://pebble:14000/dir`（管理接口 `https://pebble:15000`）、`http://dns-mock:8080` 与 `http://challtestsrv:8055` 访问。
+- 停止时先停 Agent，再对上述两套编排使用相同 `-f` 列表执行 `down`，最后关闭 Docker 服务。
 
 ### 网关接入（内置 APISIX 应用）
 
@@ -228,7 +277,7 @@ ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/Cardo.IdpHost # http
 | `Gateway__PluginAgents__SidecarImage` | `agent.mode=sidecar` 自动拉起的网关 Agent 镜像（可由 `docker build -f deploy/images/agent.Dockerfile .` 构建），默认 `cardo-agent:latest` |
 | `Panel__PublicBaseUrl` | 面板对外纯 origin；OIDC 回调、WebAuthn origin、邀请与 Agent 下载地址都由它派生 |
 | `Idp__Issuer` | IdP 对外纯 origin；OIDC issuer 的唯一来源，非 Development 必须 https |
-| `Idp__InternalUrl` | 控制面调用 IdP 内部 API 的地址；为空时回退 `Idp__Issuer` |
+| `Idp__InternalUrl` | 控制面服务端调用 IdP（含 OIDC 换码、introspection、JWKS 与内部 API）的地址；为空时回退 `Idp__Issuer` |
 | `Idp__ListenAddress` | 置为 `0.0.0.0`，容器内的 APISIX 才能经 `cardo-host` 访问 IdP |
 | `Idp__InternalApiToken` | IdP 内部 API 令牌；与 `Gateway__CardoAuth__ServiceToken` 必须同值 |
 | `Panel__Oidc__ClientId` / `Panel__Oidc__ClientSecret` | 面板 OIDC 客户端；密钥至少 32 字符，初始化/启动时由控制面注册到 IdP，IdP 不再单独配置；该客户端标记为系统客户端，不能通过管理 API 修改或删除 |
@@ -344,7 +393,7 @@ cd observer && go run ./cmd/sample-gen -target http://127.0.0.1:4318 -vm http://
 
 - **网关日志与网关审计**：`ObserverGatewayLogStore` 经 `observe-gateway /query/logs/*` 访问 VictoriaLogs，游标按 `(occurredAt, id)` 稳定分页，缺失时间戳或非法 JSON 行跳过并向调用方返回 warning；`RealtimeTrafficStore.Observer` 并行执行 3 条 `stats_query` 为实时大屏提供 1 秒聚合帧。APISIX `cardo-auth-logger` 直接向 `/ingest/gateway/{logs,stream}` 投递。
 - **网关指标（按实例/路由）**：`GatewayMetricCollector` 默认每 `15s`（最小 `5s`，`Observability:GatewayMetrics:IntervalSeconds`）按实例抓取 APISIX `/apisix/prometheus/metrics`，由 `GatewayMetricObserverWriter` 写入 `observe-gateway /ingest/gateway/metrics`（`cardo_gw_http_requests_total`、`cardo_gw_http_latency_bucket`、`cardo_gw_bandwidth_bytes_total`、`cardo_gw_connections`、`cardo_gw_auth_requests_total`，带 `deployment_id/instance_id/route/service` 标签，单次最多 200 个路由-服务组合）；PG 汇总表继续服务平台告警。`GatewayMetricsQueryService` 提供 `GET /api/observability/gateways/{id}/metrics`（QPS、状态码分布、P50/P95/P99、带宽、连接数、Top 路由，VM 不可用时回退 PG 并标记 `vmAvailable: false`）；`GatewayLiveWatchHub` 提供 `GET /api/observability/gateways/{id}/live` 1 秒 SSE 直抓（每部署最多 20 个查看者，不写库）。
-- **全量网络流量（eBPF + PromQL）**：`deploy/observer/ebpf/beyla.yaml` 仅针对 Cardo 业务端口（`5080,5081,9080,9280,9088,8080`）启用发现（严禁在开发机/共享宿主使用 `open_ports: "1-65535"`，避免 `pid: host` 下扫描无关进程 ELF 二进制导致持续读盘），并通过 OTLP/HTTP 将 `beyla_network_flow_bytes_total`（10s 周期刷出，覆盖 L4/L7 与进行中长连接）和 L7 RED 指标写入 VictoriaMetrics；`NetworkTrafficQueryService` 与 `NetworkTrafficEndpoints`（`/api/observability/traffic/{status,overview,series,flows}`）提供按连接流、端口、协议、来源 IP 与 L7 服务的实时带宽与趋势聚合，并在 `RealtimeTrafficHub` 大屏摘要中补充入/出站实时带宽。Beyla 启用 `attributes.instance_id.dns` 以便按主机归因。流量接口支持 `serverId`、`iface` 与 `source=auto|ebpf|agent` 过滤，`GET /api/observability/traffic/scopes` 返回可选作用域；Windows / macOS、未启动 eBPF 容器或按网卡查询时自动回落到 Agent 上报的 `cardo_server_net_iface_{rx,tx}_bytes_total{server_id,iface}`，图表标注数据来源。实时地图 SSE 支持 `gatewayId` 过滤（内存过滤，不增加 VictoriaLogs 查询）。
+- **全量网络流量（eBPF + PromQL）**：`deploy/observer/ebpf/beyla.yaml` 仅针对 Cardo 业务端口（`5080,5081,9080,9280,9088,8080` 及内置 APISIX 端口 `19080,19180,19091,19100,19443`）启用发现（严禁在开发机/共享宿主使用 `open_ports: "1-65535"`，避免 `pid: host` 下扫描无关进程 ELF 二进制导致持续读盘），并通过 OTLP/HTTP 将 `beyla_network_flow_bytes_total`（10s 周期刷出，覆盖 L4/L7 与进行中长连接）和 L7 RED 指标写入 VictoriaMetrics；`NetworkTrafficQueryService` 与 `NetworkTrafficEndpoints`（`/api/observability/traffic/{status,overview,series,flows}`）提供按连接流、端口、协议、来源 IP 与 L7 服务的实时带宽与趋势聚合，并在 `RealtimeTrafficHub` 大屏摘要中补充入/出站实时带宽。Beyla 启用 `attributes.instance_id.dns` 以便按主机归因。流量接口支持 `serverId`、`iface` 与 `source=auto|ebpf|agent` 过滤，`GET /api/observability/traffic/scopes` 返回可选作用域；Windows / macOS、未启动 eBPF 容器或按网卡查询时自动回落到 Agent 上报的 `cardo_server_net_iface_{rx,tx}_bytes_total{server_id,iface}`，图表标注数据来源。实时地图 SSE 支持 `gatewayId` 过滤（内存过滤，不增加 VictoriaLogs 查询）。
 - **服务器遥测**：默认 `Server:Telemetry:Store=observer` 与 `ReadStore=observer`，`ServerMetricObserverStore` 批量写入 `observe-gateway`（含每网卡计数器，按名称排序、单节点最多 32 块），`ObserverServerMetricReader` 按 PromQL 查询并还原真实网卡、磁盘与磁盘 IO；`GET /api/servers/{id}/telemetry/interfaces` 返回逐网卡速率与汇总（VM 不可用时回退内存实时缓冲）；`postgres` 仅作为平台内置表存储选项。批次在持久化成功后才向 Agent 确认序号，失败返回 `retry`；超窗样本丢弃并计入 `cardo_server_telemetry_dropped_total{reason="clock_skew"}`；控制面保留 10 分钟 1 秒内存实时缓冲。
 - **日志与链路（`/observe/logs`、`/observe/traces`）**：`ObserverStreamEndpoints` 提供 `/api/observability/logs/{query,tail}`（SSE 零缓冲转发，结构化过滤由 `ObserverStreamQueryBuilder` 生成受控 LogsQL）、`GET /api/observability/logs/histogram`（按时间分桶的日志量直方图）、`/api/observability/traces`（支持 `operation`、`minDurationMs`、`errorOnly`）与 `GET /api/observability/traces/{traceId}`（8–64 位十六进制直查）；面板提供 500 条环形缓冲（后台页签自动暂停）、Span 父子缩进瀑布图与 Span 详情；上游错误显式展示。
 - **统一告警（`/observe/alerts`）**：`vmalert` Webhook 推送的 firing/resolved 事件以 `vmalert:*` 类型持久化到平台告警事件表，与平台内置评估告警统一查询（`source=all|platform|vmalert`，按当前环境过滤）；节点指标规则在同页第二个页签维护。

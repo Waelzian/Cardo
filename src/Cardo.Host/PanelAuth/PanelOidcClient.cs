@@ -63,6 +63,7 @@ public sealed partial class PanelOidcClient(
 
     private readonly PanelOptions _panel = panelOptions.Value;
     private readonly string _issuer = idpOptions.Value.NormalizedIssuer();
+    private readonly string _internalUrl = idpOptions.Value.NormalizedInternalUrl();
 
     public string Issuer => _issuer;
 
@@ -100,7 +101,7 @@ public sealed partial class PanelOidcClient(
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(2));
-            using var request = new HttpRequestMessage(HttpMethod.Get, _issuer + "/health");
+            using var request = new HttpRequestMessage(HttpMethod.Get, _internalUrl + "/health");
             using var response = await http.SendAsync(request, timeout.Token);
             return response.IsSuccessStatusCode;
         }
@@ -158,7 +159,7 @@ public sealed partial class PanelOidcClient(
         string accessToken,
         CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, _issuer + "/connect/introspect")
+        using var request = new HttpRequestMessage(HttpMethod.Post, _internalUrl + "/connect/introspect")
         {
             Content = new FormUrlEncodedContent(new Dictionary<string, string>
             {
