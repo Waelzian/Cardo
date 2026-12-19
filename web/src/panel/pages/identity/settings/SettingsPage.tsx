@@ -10,12 +10,10 @@ import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
 import { BrandingSettingsForm } from "./BrandingSettingsForm";
 import { OidcSettingsForm } from "./OidcSettingsForm";
-import { PlatformInfoPanel } from "./PlatformInfoPanel";
-import { ProtocolSettingsPanel } from "./ProtocolSettingsPanel";
 import { SecuritySettingsForm } from "./SecuritySettingsForm";
 import "../shared/IdentityWorkspace.css";
 
-type Tab = "branding" | "security" | "oidc" | "advanced" | "info";
+type Tab = "branding" | "security" | "oidc";
 
 export function SettingsPage() {
   const { t } = useI18n();
@@ -43,8 +41,6 @@ export function SettingsPage() {
     { key: "branding" as const, label: t("settings.tabBranding") },
     { key: "security" as const, label: t("settings.tabSecurity") },
     { key: "oidc" as const, label: t("settings.tabOidc") },
-    { key: "advanced" as const, label: t("settings.tabAdvanced") },
-    { key: "info" as const, label: t("settings.tabInfo") },
   ];
 
   const loadError = (query: { error: unknown; refetch: () => unknown }) => (
@@ -77,10 +73,6 @@ export function SettingsPage() {
           <OidcSettingsForm data={oidc.data} canWrite={canWrite} />
         ) : <FormSkeleton label={t("common.loading")} fields={3} />
       ) : null}
-
-      {tab === "advanced" ? <ProtocolSettingsPanel /> : null}
-
-      {tab === "info" ? <PlatformInfoPanel /> : null}
     </div>
   );
 }

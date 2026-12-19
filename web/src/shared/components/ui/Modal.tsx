@@ -12,7 +12,7 @@ type Props = {
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
-  /** 1080px，用于带章节导航或双栏工作台的表单。 */
+  /** 1040px，用于带章节导航或双栏工作台的表单。 */
   xl?: boolean;
   /** 固定高度的表单框架，切换章节时尺寸不跳动。 */
   tall?: boolean;
@@ -84,6 +84,7 @@ export function Modal({
       }
 
       if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+        // 仅触发常规 primary 提交，避免误触危险删除确认按钮（danger-solid）。
         const dialog = dialogRef.current;
         const submitBtn = dialog?.querySelector<HTMLButtonElement>(
           '.f-modal-foot .f-button--primary:not(:disabled):not([aria-disabled="true"]):not([aria-busy="true"])',

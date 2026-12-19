@@ -31,6 +31,8 @@
   z-index: 70;
   display: grid;
   min-inline-size: 10rem;
+  max-block-size: min(320px, calc(100dvh - 24px));
+  overflow-y: auto;
   padding-block: var(--c-space-1);
   border-radius: var(--c-radius-panel);
   background: var(--c-surface);

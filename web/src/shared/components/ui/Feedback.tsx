@@ -16,6 +16,25 @@ export function StatusBadge({ tone = "neutral", live = false, children }: Status
     <span className={`f-status-badge f-status-badge--${tone}${live ? " f-status-badge--live" : ""}`}>
       {/* key 绑定语义：语义变化时圆点重新挂载，播一次“点亮”。 */}
       <i className="f-status-badge__dot" key={tone} aria-hidden="true" />
+      <span className="f-status-badge__label">{children}</span>
+    </span>
+  );
+}
+
+export type TagProps = {
+  tone?: "neutral" | "info" | "accent";
+  mono?: boolean;
+  title?: string;
+  children: ReactNode;
+};
+
+/** 无状态圆点的通用元信息标签（角色、协议、节点标签等）。 */
+export function Tag({ tone = "neutral", mono = false, title, children }: TagProps) {
+  return (
+    <span
+      className={`f-tag f-tag--${tone}${mono ? " f-tag--mono" : ""}`}
+      title={title}
+    >
       {children}
     </span>
   );

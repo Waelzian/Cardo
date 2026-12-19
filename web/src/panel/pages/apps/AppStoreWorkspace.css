@@ -12,7 +12,7 @@
 
 .apps-back:hover { color: var(--c-ink); }
 
-.apps-toolbar { flex-wrap: nowrap; }
+.apps-toolbar { flex-wrap: wrap; }
 .apps-toolbar .f-control:first-child { flex: 1 1 16rem; max-inline-size: 32rem; }
 .apps-toolbar .f-control { flex: 0 1 13rem; }
 .apps-toolbar .workspace-toolbar-count { flex: none; }
@@ -99,6 +99,18 @@
   grid-template-columns: minmax(140px, 1fr) minmax(110px, 140px) auto;
   gap: var(--c-space-2);
   align-items: center;
+}
+
+@media (max-width: 640px) {
+  .apps-port-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 520px) {
+  .apps-port-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .apps-resources-details {

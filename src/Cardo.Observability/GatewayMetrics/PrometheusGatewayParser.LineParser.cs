@@ -1,0 +1,149 @@
+using System.Globalization;
+
+namespace Cardo.Observability.GatewayMetrics;
+
+public sealed record GatewayCounters(
+    double Requests,
+    double Allowed,
+    double Denied,
+    IReadOnlyDictionary<string, double> Reasons,
+    double RefreshOk,
+    double RefreshFail,
+    double RefreshLocked,
+    double BreakerOpen,
+    double MappingWriteFailed);
+
+public sealed record GatewayHttpStatusSample(string Code, string Route, string Service, double Value);
+
+public sealed record GatewayLatencyBucketSample(string Le, string Route, string Service, double Value);
+
+public sealed record GatewayBandwidthSample(string Type, string Route, string Service, double Value);
+
+public sealed record GatewayConnectionSample(string State, double Value);
+
+public sealed record GatewayAuthRequestSample(string Result, string Reason, double Value);
+
+public sealed record GatewayScrapeSnapshot(
+    GatewayCounters Counters,
+    bool HasAuthMetrics,
+    IReadOnlyList<GatewayHttpStatusSample> HttpStatus,
+    IReadOnlyList<GatewayLatencyBucketSample> LatencyBuckets,
+    IReadOnlyList<GatewayBandwidthSample> Bandwidth,
+    IReadOnlyList<GatewayConnectionSample> Connections,
+    IReadOnlyList<GatewayAuthRequestSample> AuthRequests);
+
+public static partial class PrometheusGatewayParser
+{
+    /// <summary>
+    /// Prometheus 行格式为 <c>name{labels} value [timestamp]</c> 或 <c>name value [timestamp]</c>。
+    /// 只取紧跟样本后的数值字段，忽略可选时间戳；标签值内的空格不影响解析。
+    /// </summary>
+    private static bool TryParseSample(
+        string line,
+        out string name,
+        out Dictionary<string, string> labels,
+        out double value)
+    {
+        name = string.Empty;
+        labels = new Dictionary<string, string>(StringComparer.Ordinal);
+        value = 0;
+
+        var brace = line.IndexOf('{');
+
+        if (brace >= 0)
+        {
+            var close = line.LastIndexOf('}');
+            if (close <= brace)
+            {
+                return false;
+            }
+
+            name = line[..brace];
+            labels = ParseLabels(line[(brace + 1)..close]);
+
+            var rest = line[(close + 1)..].TrimStart();
+            if (rest.Length == 0)
+            {
+                return false;
+            }
+
+            var end = rest.IndexOf(' ');
+            var token = end < 0 ? rest : rest[..end];
+            return double.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+        }
+
+        var fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (fields.Length < 2)
+        {
+            return false;
+        }
+
+        name = fields[0];
+        return double.TryParse(fields[1], NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+    }
+
+    private static Dictionary<string, string> ParseLabels(string input)
+    {
+        var labels = new Dictionary<string, string>(StringComparer.Ordinal);
+        var index = 0;
+
+        while (index < input.Length)
+        {
+            var equals = input.IndexOf('=', index);
+            if (equals < 0)
+            {
+                break;
+            }
+
+            var key = input[index..equals].Trim();
+            var quoteStart = input.IndexOf('"', equals + 1);
+            if (quoteStart < 0)
+            {
+                break;
+            }
+
+            var builder = new System.Text.StringBuilder();
+            var cursor = quoteStart + 1;
+            var closed = false;
+
+            while (cursor < input.Length)
+            {
+                var ch = input[cursor];
+
+                if (ch == '\\' && cursor + 1 < input.Length)
+                {
+                    builder.Append(input[cursor + 1]);
+                    cursor += 2;
+                    continue;
+                }
+
+                if (ch == '"')
+                {
+                    closed = true;
+                    cursor++;
+                    break;
+                }
+
+                builder.Append(ch);
+                cursor++;
+            }
+
+            if (!closed)
+            {
+                break;
+            }
+
+            labels[key] = builder.ToString();
+
+            var comma = input.IndexOf(',', cursor);
+            if (comma < 0)
+            {
+                break;
+            }
+
+            index = comma + 1;
+        }
+
+        return labels;
+    }
+}

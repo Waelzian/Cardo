@@ -15,8 +15,15 @@ export function WizardPortFields({ wizard }: { wizard: Wizard }) {
       <p className="f-field__hint">{t("apps.wizard.portHint")}</p>
       {wizard.portEntries.map((entry) => {
         const hostIp = wizard.hostIps[entry.key] ?? entry.defaultHostIp;
-        const trimmedIp = hostIp.trim();
-        const isPublic = trimmedIp === "" || trimmedIp === "0.0.0.0" || trimmedIp === "::";
+        const trimmedIp = hostIp.trim().toLowerCase();
+        const isAll = trimmedIp === "" || trimmedIp === "0.0.0.0" || trimmedIp === "::";
+        const isLoopback = trimmedIp === "127.0.0.1" || trimmedIp === "::1" || trimmedIp === "localhost";
+        const badgeTone = isAll ? "warning" : isLoopback ? "success" : "info";
+        const badgeText = isAll
+          ? t("apps.wizard.hostIpPublic")
+          : isLoopback
+            ? t("apps.wizard.hostIpLoopback")
+            : t("apps.wizard.hostIpSpecific");
         return (
           <FormField
             key={entry.key}
@@ -47,9 +54,7 @@ export function WizardPortFields({ wizard }: { wizard: Wizard }) {
                   wizard.setPorts((current) => ({ ...current, [entry.key]: value }));
                 }}
               />
-              <StatusBadge tone={isPublic ? "warning" : "success"}>
-                {isPublic ? t("apps.wizard.hostIpPublic") : t("apps.wizard.hostIpLoopback")}
-              </StatusBadge>
+              <StatusBadge tone={badgeTone}>{badgeText}</StatusBadge>
             </div>
           </FormField>
         );

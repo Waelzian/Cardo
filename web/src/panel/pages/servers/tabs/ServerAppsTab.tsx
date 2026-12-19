@@ -67,7 +67,7 @@ export function ServerAppsTab({ server }: { server: Server }) {
             </Button>
           </ActionWithReason>
           <ActionWithReason reason={appDeployReason}>
-            <Button variant="primary" disabled={!canDeploy} onClick={() => navigate(`/apps?nodeId=${server.id}`)}>
+            <Button variant="primary" disabled={!canDeploy} onClick={() => navigate(`/apps/store?nodeId=${server.id}`)}>
               {t("servers.apps.deploy")}
             </Button>
           </ActionWithReason>

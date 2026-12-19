@@ -38,6 +38,7 @@ export const catalogZh = {
   "apps.source.uploaded": "已发布",
   "apps.detail.back": "返回应用商店",
   "apps.detail.loadError": "无法加载应用包",
+  "apps.detail.slug": "应用标识",
   "apps.detail.versions": "版本",
   "apps.detail.manifest": "应用配置",
   "apps.detail.signature": "平台签名",

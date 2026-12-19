@@ -110,12 +110,14 @@ export function CommandPanel({ server }: { server: Server }) {
           )}
         >
           <div className="f-form-grid">
-            <TemplatePicker
-              onApply={(template) => {
-                setAction(server.readOnly ? "host.sync_inventory" : template.action);
-                setTarget(template.defaultTarget ?? "");
-              }}
-            />
+            <div className="f-span-2">
+              <TemplatePicker
+                onApply={(template) => {
+                  setAction(server.readOnly ? "host.sync_inventory" : template.action);
+                  setTarget(template.defaultTarget ?? "");
+                }}
+              />
+            </div>
             <FormField id="server-command-action" label={t("servers.ops.action")}>
               <Select value={action} onChange={(event) => setAction(event.target.value)}>
                 {availableActions.map((item) => (
@@ -147,26 +149,28 @@ export function CommandPanel({ server }: { server: Server }) {
               />
             </FormField>
           </div>
-          <Button
-            variant="primary"
-            busy={command.isPending}
-            disabled={!target.trim() && needsTarget}
-            onClick={() => command.mutate({
-              action,
-              target: target.trim() || "host",
-              reason: reason.trim() || null,
-              parametersJson: action === "process.signal"
-                ? JSON.stringify({ signal })
-                : null,
-            }, {
-              onSuccess: () => {
-                setTarget("");
-                setReason("");
-              },
-            })}
-          >
-            {t("servers.ops.newCommand")}
-          </Button>
+          <div className="servers-command-submit">
+            <Button
+              variant="primary"
+              busy={command.isPending}
+              disabled={!target.trim() && needsTarget}
+              onClick={() => command.mutate({
+                action,
+                target: target.trim() || "host",
+                reason: reason.trim() || null,
+                parametersJson: action === "process.signal"
+                  ? JSON.stringify({ signal })
+                  : null,
+              }, {
+                onSuccess: () => {
+                  setTarget("");
+                  setReason("");
+                },
+              })}
+            >
+              {t("servers.ops.newCommand")}
+            </Button>
+          </div>
         </WorkspaceSection>
       ) : null}
 

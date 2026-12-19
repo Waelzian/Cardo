@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
@@ -90,6 +90,7 @@ export function SecurityAuditPage() {
     }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => (last.hasMore ? last.nextCursor : undefined),
+    placeholderData: keepPreviousData,
     staleTime: 10_000,
   });
 
@@ -174,7 +175,7 @@ export function SecurityAuditPage() {
           <p>{t("common.loadFailed")}</p>
           <Button size="small" onClick={() => { void query.refetch(); }}>{t("common.retry")}</Button>
         </div>
-      ) : query.isLoading ? (
+      ) : !query.data && query.isLoading ? (
         <TableSkeleton label={t("common.loading")} columns={7} rows={6} />
       ) : (
         <AuditTable items={items} onSelect={setSelected} />

@@ -1,5 +1,5 @@
 export const workspacesZh = {
-  "nav.environments": "空间",
+  "nav.environments": "环境",
   "nav.environmentsTitle": "项目与环境",
   "top.scopeEnv": "环境",
   "workspaces.noEnv": "无可用环境",

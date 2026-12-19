@@ -157,6 +157,7 @@ export function DeploymentActionDialog({ kind, detail, onClose, onDone }: {
   return (
     <Modal
       title={t(titles[kind])}
+      wide
       onClose={onClose}
       footer={
         <>
@@ -188,7 +189,7 @@ export function DeploymentActionDialog({ kind, detail, onClose, onDone }: {
             <Select id="rollback-revision" value={revisionId} onChange={(event) => setRevisionId(event.target.value)}>
               {detail.revisions.map((revision) => (
                 <option key={revision.id} value={revision.id}>
-                  #{revision.number} · {revision.packageVersion} · {revision.reason}
+                  #{revision.number} · {revision.packageVersion} · {t(`apps.operation.${revision.reason}` as never)}
                 </option>
               ))}
             </Select>

@@ -1,6 +1,5 @@
 import { Route } from "react-router-dom";
 import { SecurityAuditPage } from "@/panel/pages/audit/SecurityAuditPage";
-import { ObservabilityPage } from "@/panel/pages/gateway/observability/ObservabilityPage";
 import { ClientsPage } from "@/panel/pages/identity/clients/ClientsPage";
 import { GroupsPage } from "@/panel/pages/identity/groups/GroupsPage";
 import { SigningKeysPage } from "@/panel/pages/identity/keys/SigningKeysPage";
@@ -84,14 +83,6 @@ export const identityRoutes = (
       element={
         <Guard permission="audit.read">
           <SecurityAuditPage />
-        </Guard>
-      }
-    />
-    <Route
-      path="/audit/observability"
-      element={
-        <Guard permission="platform.read">
-          <ObservabilityPage />
         </Guard>
       }
     />

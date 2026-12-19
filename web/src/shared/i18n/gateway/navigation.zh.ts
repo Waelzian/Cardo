@@ -2,7 +2,7 @@ export const gatewayNavigationZh = {
   "nav.gateway": "网关",
   "gateway.draft.saved": "草稿已保存",
   "gateway.draft.goPublish": "立即前往发布 →",
-  "nav.gatewayApplications": "业务应用",
+  "nav.gatewayApplications": "业务分组",
   "nav.gatewayRoutes": "路由规则",
   "nav.gatewayUpstreams": "上游服务",
   "nav.gatewayConsumers": "访问凭证",
@@ -13,7 +13,7 @@ export const gatewayNavigationZh = {
   "gateway.deployment": "网关实例",
   "gateway.noDeployment": "尚无网关实例",
   "gateway.noDeploymentHint": "先创建一个网关实例，再配置路由与上游服务。",
-  "nav.gatewayRegistry": "网关实例",
+  "nav.gatewayRegistry": "网关集群",
   "nav.gatewayPluginPacks": "插件扩展",
   "nav.gatewayNativeResources": "原生资源（高级）",
 } as const;

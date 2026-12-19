@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { realtimeMapApi } from "@/panel/api";
+import { observabilityApi, realtimeMapApi } from "@/panel/api";
 import { useSession } from "@/panel/hooks/panelSession";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
 import { hasPermission } from "@/shared/lib/permissions";
@@ -30,6 +30,7 @@ export function RealtimeMapPage() {
   const [showGateways, setShowGateways] = useState(true);
   const [feedCollapsed, setFeedCollapsed] = useState(false);
   const [selected, setSelected] = useState<RealtimeAttackEntry | null>(null);
+  const [gatewayId, setGatewayId] = useState("");
   const { immersive, toggle: toggleImmersive } = useImmersiveMode();
 
   const status = useQuery<RealtimeMapStatus>({
@@ -39,8 +40,18 @@ export function RealtimeMapPage() {
     staleTime: 10_000,
   });
 
+  const gwOverview = useQuery({
+    queryKey: ["observability-overview"],
+    queryFn: observabilityApi.overview,
+    staleTime: 60_000,
+  });
+
   const enabled = status.data?.enabled !== false;
-  const realtime = useRealtimeMapStream(enabled);
+  const realtime = useRealtimeMapStream(enabled, gatewayId || undefined);
+  const gatewayOptions = useMemo(
+    () => (gwOverview.data?.gateways ?? []).map((g) => ({ id: g.deploymentId, name: g.name })),
+    [gwOverview.data?.gateways],
+  );
   const canWrite = hasPermission(user, "gateway.write");
   const geo = status.data?.geo;
   const geoMissing = Boolean(status.data) && Boolean(geo) && !geo?.available;
@@ -58,10 +69,10 @@ export function RealtimeMapPage() {
   const showBanners = disabled || geoMissing || realtime.degraded;
 
   return (
-    <div className={`rtm-page${immersive ? " rtm-page--immersive" : ""}`} data-theme="night">
+    <div className={`rtm-page${immersive ? " rtm-page--immersive" : ""}`}>
       <WorkspaceHeading title={t("realtime.title")} description={t("realtime.subtitle")} />
 
-      <section className="rtm-stage" aria-label={t("realtime.aria.map")}>
+      <section className="rtm-stage" data-theme="night" aria-label={t("realtime.aria.map")}>
         <Suspense fallback={<p className="rtm-map__state" role="status">{t("realtime.map.loading")}</p>}>
           <MapCanvas
             view={view}
@@ -120,8 +131,11 @@ export function RealtimeMapPage() {
           onToggleHud={() => setShowHud((previous) => !previous)}
           immersive={immersive}
           onToggleImmersive={toggleImmersive}
-          onOpenObserve={() => navigate("/audit/live")}
+          onOpenObserve={() => navigate("/observe/logs")}
           connection={realtime.connection}
+          gatewayOptions={gatewayOptions}
+          gatewayId={gatewayId}
+          onGatewayChange={setGatewayId}
         />
 
         <div className="rtm-legend" aria-hidden="true">
@@ -137,7 +151,7 @@ export function RealtimeMapPage() {
           attacks={realtime.attacks}
           canWrite={canWrite}
           onBlock={setSelected}
-          onInspectIp={(ip) => navigate(`/audit/live?tab=logs&q=${encodeURIComponent(ip)}`)}
+          onInspectIp={(ip) => navigate(`/observe/logs?q=${encodeURIComponent(ip)}`)}
           collapsed={feedCollapsed}
           onToggle={() => setFeedCollapsed((previous) => !previous)}
         />

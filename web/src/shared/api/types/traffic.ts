@@ -36,6 +36,8 @@ export interface NetworkTrafficOverview {
   byProtocol: TrafficBreakdownItem[];
   byPort: TrafficBreakdownItem[];
   byService: TrafficBreakdownItem[];
+  sourceMode?: "ebpf" | "agent" | string;
+  scopeLabel?: string;
 }
 
 export interface NetworkTrafficSeriesPoint {
@@ -52,6 +54,8 @@ export interface NetworkTrafficSeriesResponse {
   window: string;
   stepSeconds: number;
   points: NetworkTrafficSeriesPoint[];
+  sourceMode?: "ebpf" | "agent" | string;
+  scopeLabel?: string;
 }
 
 export interface NetworkTrafficFlowItem {
@@ -74,4 +78,22 @@ export interface NetworkTrafficFlowsResponse {
   window: string;
   groupBy: string;
   items: NetworkTrafficFlowItem[];
+}
+
+export interface TrafficNodeScope {
+  id: string;
+  name: string;
+  interfaces: string[];
+}
+
+export interface TrafficGatewayScope {
+  id: string;
+  name: string;
+}
+
+export interface NetworkTrafficScopesResponse {
+  nodes: TrafficNodeScope[];
+  gateways: TrafficGatewayScope[];
+  ebpfInterfaces: string[];
+  ebpfAvailable: boolean;
 }

@@ -54,6 +54,7 @@ export const commonEn: Record<keyof typeof commonZh, string> = {
   "common.total": "Total",
   "common.page": "Page",
   "common.pageOf": "of",
+  "common.pageOfTotal": "Page {page} of {pages}",
   "common.pages": "pages",
   "common.previous": "Previous",
   "common.nextPage": "Next",

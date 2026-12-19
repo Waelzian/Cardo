@@ -11,6 +11,6 @@ export const savePackageEn: Record<keyof typeof savePackageZh, string> = {
   "savePackage.versionHint": "Bumps the minor version when empty.",
   "savePackage.submit": "Save package",
   "savePackage.done": "Registered as a store package.",
-  "savePackage.created": "Package {{slug}} {{version}} created.",
+  "savePackage.created": "Package {slug} {version} created.",
   "savePackage.releaseNotes": "Generated from a deployment",
 };

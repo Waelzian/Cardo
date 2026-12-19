@@ -28,6 +28,8 @@ export const deploymentsEn: Record<keyof typeof deploymentsZh, string> = {
   "apps.deployments.detail.package": "Package",
   "apps.deployments.detail.node": "Node",
   "apps.deployments.detail.ports": "Host ports",
+  "apps.deployments.detail.reason": "Reason",
+  "apps.deployments.detail.sourceRevision": "Source revision",
   "apps.deployments.detail.gateway": "Gateway",
   "apps.deployments.detail.gatewayOpen": "Open gateway instance",
   "apps.expose.action": "Expose to gateway",

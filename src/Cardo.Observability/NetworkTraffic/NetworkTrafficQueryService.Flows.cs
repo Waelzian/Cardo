@@ -9,10 +9,15 @@ public sealed partial class NetworkTrafficQueryService
     {
         var status = await GetStatusAsync(cancellationToken);
         var window = NetworkTrafficPromQl.NormalizeWindow(windowRaw);
+        if (UseAgentSource(filter, status.Available))
+        {
+            return await GetAgentSeriesAsync(window, filter, cancellationToken);
+        }
+
         var (span, stepSeconds, rateWindow) = NetworkTrafficPromQl.ResolveWindowSpec(window);
         if (!status.Available)
         {
-            return new NetworkTrafficSeriesResponse(false, window, stepSeconds, []);
+            return new NetworkTrafficSeriesResponse(false, window, stepSeconds, [], "ebpf", BuildScopeLabel(filter, "ebpf"));
         }
 
         var to = clock.UtcNow;
@@ -61,7 +66,7 @@ public sealed partial class NetworkTrafficQueryService
             kv.Value.Rps > 0 ? Math.Round(Math.Clamp(kv.Value.Err / kv.Value.Rps, 0, 1), 4) : 0,
             Math.Round(kv.Value.P95, 2))).ToList();
 
-        return new NetworkTrafficSeriesResponse(true, window, stepSeconds, points);
+        return new NetworkTrafficSeriesResponse(true, window, stepSeconds, points, "ebpf", BuildScopeLabel(filter, "ebpf"));
     }
 
     public async Task<NetworkTrafficFlowsResponse> GetFlowsAsync(
@@ -75,6 +80,11 @@ public sealed partial class NetworkTrafficQueryService
         var window = NetworkTrafficPromQl.NormalizeWindow(windowRaw);
         var groupBy = NetworkTrafficPromQl.NormalizeGroupBy(groupByRaw);
         var take = Math.Clamp(limit, 1, 100);
+        if (UseAgentSource(filter, status.Available))
+        {
+            return await GetAgentFlowsAsync(window, filter, take, cancellationToken);
+        }
+
         if (!status.Available)
         {
             return new NetworkTrafficFlowsResponse(false, window, groupBy, []);

@@ -14,7 +14,7 @@ export const serversTemplatesZh = {
   "servers.templates.deleteTitle": "删除模板",
   "servers.templates.deleteConfirm": "删除后不影响已下发的命令。确认删除：",
   "servers.cron.title": "定时任务",
-  "servers.cron.description": "只管理 /etc/cron.d/cardo-* 托管文件，不会修改系统自带任务。",
+  "servers.cron.description": "仅管理由平台托管的定时任务，不会修改系统自带任务。",
   "servers.cron.create": "新建定时任务",
   "servers.cron.createTitle": "新建定时任务",
   "servers.cron.editTitle": "编辑定时任务",
@@ -41,6 +41,6 @@ export const serversTemplatesZh = {
   "servers.cron.deleteTitle": "删除定时任务",
   "servers.cron.deleteConfirm": "删除后该任务不会再执行。确认删除：",
   "servers.cron.empty": "还没有托管定时任务",
-  "servers.cron.emptyHint": "创建后会写入 /etc/cron.d/cardo-<id>。",
+  "servers.cron.emptyHint": "创建后由平台独立托管，不影响系统原有定时任务。",
   "servers.tasks.retried": "已创建失败节点的重试任务。",
 } as const;

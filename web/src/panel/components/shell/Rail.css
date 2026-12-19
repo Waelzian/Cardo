@@ -13,7 +13,16 @@
   gap: var(--c-space-1);
 }
 
-.shell-rail-items { position: relative; }
+.shell-rail-items {
+  position: relative;
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  align-content: start;
+}
+
+.shell-rail-items::-webkit-scrollbar { display: none; }
 
 .shell-rail-foot {
   margin-block-start: auto;
@@ -29,8 +38,8 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-block-size: 52px;
-  padding: 6px 2px;
+  min-block-size: 46px;
+  padding: 5px 2px;
   border: 0;
   border-radius: var(--c-radius-ctrl);
   background: transparent;
@@ -124,6 +133,11 @@
   flex: none;
   display: grid;
   padding: var(--c-space-2);
+}
+
+.shell-drawer .shell-rail-items {
+  flex: none;
+  overflow: visible;
 }
 
 .shell-drawer .shell-rail-items,

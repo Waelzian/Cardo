@@ -46,11 +46,17 @@ public sealed class GatewayMetricsOptions
     /// <summary>APISIX prometheus export server 路径；地址与端口来自实例端点。</summary>
     public string Path { get; set; } = "/apisix/prometheus/metrics";
 
-    public int IntervalSeconds { get; set; } = 60;
+    public int IntervalSeconds { get; set; } = 15;
 
     public int TimeoutMs { get; set; } = 3000;
 
     public int RetentionDays { get; set; } = 90;
+
+    /// <summary>observe-gateway 指标写入地址；为空时回退至 Observability:LogStore:Url。</summary>
+    public string IngestUrl { get; set; } = string.Empty;
+
+    /// <summary>observe-gateway 写入口令；为空时回退至 Server:Telemetry:Observer:IngestToken 或 Gateway:LogPipeline:Token。</summary>
+    public string IngestToken { get; set; } = string.Empty;
 
     /// <summary>
     /// /metrics 抓取口令。为空时保持匿名（仅应在监听地址已限制为本机/内网时使用）；

@@ -1,5 +1,4 @@
 import type { Dispatch, SetStateAction } from "react";
-import { useNavigate } from "react-router-dom";
 import type { Server } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
 import { Checkbox, Input, Select } from "@/shared/components/ui/FormControls";
@@ -29,7 +28,6 @@ export function ServersToolbar({
   onOpenBatch: () => void;
 }) {
   const { t } = useI18n();
-  const navigate = useNavigate();
 
   return (
     <div className="workspace-toolbar">
@@ -49,7 +47,7 @@ export function ServersToolbar({
         {tags.map((value) => <option key={value} value={value}>{value}</option>)}
       </Select>
       {canBatch ? (
-        <label className="f-check-option">
+        <label className="f-check-option servers-select-all">
           <Checkbox
             checked={rows.length > 0 && rows.every((server) => selected.has(server.id))}
             onChange={(event) => {
@@ -73,15 +71,6 @@ export function ServersToolbar({
       <span className="workspace-toolbar-count">
         {t("servers.batch.selectedCount", { count: selected.size })} · {rows.length} {t("servers.searchCount")}
       </span>
-      <Button size="small" variant="quiet" onClick={() => navigate("/nodes/tasks")}>
-        {t("servers.batch.tasks")}
-      </Button>
-      <Button size="small" variant="quiet" onClick={() => navigate("/nodes/alerts")}>
-        {t("alert.title")}
-      </Button>
-      <Button size="small" variant="quiet" onClick={() => navigate("/nodes/agent-updates")}>
-        {t("servers.updates.title")}
-      </Button>
       {canBatch ? (
         <Button
           size="small"

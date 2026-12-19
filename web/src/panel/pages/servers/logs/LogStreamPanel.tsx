@@ -14,11 +14,12 @@ type Props = {
   source: ServerLogSource;
   target: string;
   title: string;
+  embedded?: boolean;
   onClose: () => void;
 };
 
 /** 实时日志面板：SSE 缓冲、暂停、过滤、自动滚动与下载。 */
-export function LogStreamPanel({ serverId, source, target, title, onClose }: Props) {
+export function LogStreamPanel({ serverId, source, target, title, embedded = false, onClose }: Props) {
   const { t } = useI18n();
   const [tail, setTail] = useState(200);
   const [paused, setPaused] = useState(false);
@@ -107,14 +108,15 @@ export function LogStreamPanel({ serverId, source, target, title, onClose }: Pro
   };
 
   return (
-    <section className="servers-log-panel" aria-label={title}>
+    <section className={embedded ? "servers-log-embedded" : "servers-log-panel"} aria-label={title}>
       <div className="servers-toolbar">
-        <h3 className="servers-log-title">{title}</h3>
+        {embedded ? null : <h3 className="servers-log-title">{title}</h3>}
         <StatusBadge tone={tone} live={status === "live"}>{stateLabel}</StatusBadge>
-        <label>
-          {t("servers.logs.tail")}
+        <div className="servers-check-row">
+          <span>{t("servers.logs.tail")}</span>
           <Select
             className="servers-log-tail"
+            aria-label={t("servers.logs.tail")}
             value={String(tail)}
             onChange={(event) => setTail(Number(event.target.value))}
           >
@@ -122,7 +124,7 @@ export function LogStreamPanel({ serverId, source, target, title, onClose }: Pro
               <option key={value} value={value}>{value}</option>
             ))}
           </Select>
-        </label>
+        </div>
         <Button size="small" variant="quiet" onClick={() => setPaused((value) => !value)}>
           {paused ? t("servers.logs.resume") : t("servers.logs.pause")}
         </Button>
@@ -155,7 +157,9 @@ export function LogStreamPanel({ serverId, source, target, title, onClose }: Pro
         {status === "failed" ? (
           <Button size="small" variant="secondary" onClick={reconnect}>{t("common.retry")}</Button>
         ) : null}
-        <Button size="small" variant="quiet" onClick={onClose}>{t("common.close")}</Button>
+        {embedded ? null : (
+          <Button size="small" variant="quiet" onClick={onClose}>{t("common.close")}</Button>
+        )}
       </div>
 
       {error ? <p className="servers-note" role="alert">{error}</p> : null}

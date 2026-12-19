@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Cardo.Platform.Security;
 using Cardo.ServerControl.Contracts;
 using Cardo.ServerControl.Infrastructure;
@@ -12,6 +13,7 @@ namespace Cardo.ServerControl.Endpoints;
 /// <summary>服务器管理面端点；所有写操作写 <c>platform.audit_events</c>。</summary>
 public static class ServerEndpoints
 {
+    private static readonly JsonSerializerOptions SseJsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly string Read = PermissionPolicies.For(CardoPermissions.ServersRead);
     private static readonly string Write = PermissionPolicies.For(CardoPermissions.ServersWrite);
 
@@ -36,7 +38,9 @@ public static class ServerEndpoints
             .RequireAuthorization(Write)
             .RequireSensitiveOperation(SensitiveOperationLevels.Mfa);
         servers.MapGet("/{id:guid}/telemetry", TelemetryAsync).RequireAuthorization(Read);
+        servers.MapGet("/{id:guid}/telemetry/interfaces", TelemetryInterfacesAsync).RequireAuthorization(Read);
         servers.MapGet("/{id:guid}/telemetry/live", TelemetryLiveAsync).RequireAuthorization(Read);
+        servers.MapGet("/{id:guid}/telemetry/live/stream", TelemetryLiveStreamAsync).RequireAuthorization(Read);
         servers.MapGet("/{id:guid}/agent/certificate", CertificateAsync).RequireAuthorization(Read);
     }
 
@@ -122,6 +126,13 @@ public static class ServerEndpoints
         CancellationToken cancellationToken)
         => Results.Ok(await telemetry.GetAsync(id, window, cancellationToken));
 
+    private static async Task<IResult> TelemetryInterfacesAsync(
+        Guid id,
+        string? window,
+        ServerTelemetryService telemetry,
+        CancellationToken cancellationToken)
+        => Results.Ok(await telemetry.GetInterfacesAsync(id, window, cancellationToken));
+
     private static IResult TelemetryLiveAsync(
         Guid id,
         ServerTelemetryService telemetry,
@@ -129,6 +140,71 @@ public static class ServerEndpoints
     {
         watch.Touch(id);
         return Results.Ok(telemetry.GetLive(id));
+    }
+
+    private static async Task TelemetryLiveStreamAsync(
+        Guid id,
+        HttpContext context,
+        ServerTelemetryService telemetry,
+        ServerTelemetryWatchService watch,
+        CancellationToken cancellationToken)
+    {
+        watch.Touch(id);
+        var (initial, subscription, lastRow) = telemetry.SubscribeLive(id);
+        using (subscription)
+        {
+            context.Response.StatusCode = StatusCodes.Status200OK;
+            context.Response.ContentType = "text/event-stream";
+            context.Response.Headers.CacheControl = "no-cache";
+            context.Response.Headers["X-Accel-Buffering"] = "no";
+            await context.Response.WriteAsync(
+                $"event: snapshot\ndata: {JsonSerializer.Serialize(initial, SseJsonOptions)}\n\n",
+                cancellationToken);
+            await context.Response.Body.FlushAsync(cancellationToken);
+
+            var prev = lastRow;
+            var lastKeepAlive = DateTimeOffset.UtcNow;
+            try
+            {
+                while (!cancellationToken.IsCancellationRequested)
+                {
+                    using var tickCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    tickCts.CancelAfter(TimeSpan.FromSeconds(15));
+                    try
+                    {
+                        var row = await subscription.Reader.ReadAsync(tickCts.Token);
+                        watch.Touch(id);
+                        telemetry.TouchLiveViewer(id);
+                        var sample = ServerTelemetryService.ToLiveSample(row, prev);
+                        prev = row;
+                        await context.Response.WriteAsync(
+                            $"event: sample\ndata: {JsonSerializer.Serialize(sample, SseJsonOptions)}\n\n",
+                            cancellationToken);
+                        await context.Response.Body.FlushAsync(cancellationToken);
+                        lastKeepAlive = DateTimeOffset.UtcNow;
+                    }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        if (DateTimeOffset.UtcNow - lastKeepAlive >= TimeSpan.FromSeconds(14))
+                        {
+                            watch.Touch(id);
+                            telemetry.TouchLiveViewer(id);
+                            await context.Response.WriteAsync(": ping\n\n", cancellationToken);
+                            await context.Response.Body.FlushAsync(cancellationToken);
+                            lastKeepAlive = DateTimeOffset.UtcNow;
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // 客户端断开连接。
+            }
+            catch (IOException)
+            {
+                // 客户端写入途中断开。
+            }
+        }
     }
 
     private static async Task<IResult> CertificateAsync(

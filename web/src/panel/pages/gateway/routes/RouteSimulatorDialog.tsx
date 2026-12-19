@@ -1,4 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { routesApi } from "@/panel/api";
 import type { GatewayRoute } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
 import { StatusBadge } from "@/shared/components/ui/Feedback";
@@ -9,10 +11,12 @@ import { useGatewayLabels } from "../shared/gatewayFormat";
 import { simulateRouteMatch } from "./routeSimulator";
 
 export function RouteSimulatorDialog({
+  deploymentId,
   routes,
   onOpenRoute,
   onClose,
 }: {
+  deploymentId?: string;
   routes: GatewayRoute[];
   onOpenRoute: (routeId: string) => void;
   onClose: () => void;
@@ -23,9 +27,17 @@ export function RouteSimulatorDialog({
   const [host, setHost] = useState("api.example.com");
   const [path, setPath] = useState("/");
 
+  const allRoutes = useQuery({
+    queryKey: ["gateway-routes", "simulator", deploymentId],
+    queryFn: () => routesApi.list(deploymentId!, { page: 1, pageSize: 200 }),
+    enabled: Boolean(deploymentId),
+    staleTime: 15_000,
+  });
+
+  const candidateRoutes = allRoutes.data?.items ?? routes;
   const result = useMemo(
-    () => simulateRouteMatch(routes, { method, host, path }),
-    [routes, method, host, path],
+    () => simulateRouteMatch(candidateRoutes, { method, host, path }),
+    [candidateRoutes, method, host, path],
   );
 
   return (

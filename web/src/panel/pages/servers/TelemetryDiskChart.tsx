@@ -13,7 +13,7 @@ export function TelemetryDiskChart({ disks }: { disks: readonly ServerDiskUsage[
 
   const option = useMemo<EChartsCoreOption>(() => ({
     animation: false,
-    grid: { left: 8, right: 56, top: 8, bottom: 8, containLabel: true },
+    grid: { left: 8, right: 132, top: 8, bottom: 8, containLabel: true },
     tooltip: {
       trigger: "item",
       backgroundColor: palette.surface,
@@ -28,7 +28,8 @@ export function TelemetryDiskChart({ disks }: { disks: readonly ServerDiskUsage[
           return "";
         }
 
-        return `${escapeHtml(disk.mount)}<br/>${formatBytes(disk.usedBytes)} / ${formatBytes(disk.totalBytes)}`
+        const device = disk.device ? `<br/><span style="color:${palette.muted}">${escapeHtml(disk.device)}</span>` : "";
+        return `${escapeHtml(disk.mount)}${device}<br/>${formatBytes(disk.usedBytes)} / ${formatBytes(disk.totalBytes)}`
           + ` · ${formatPercent(diskPercent(disk))}`;
       },
     },
@@ -66,7 +67,14 @@ export function TelemetryDiskChart({ disks }: { disks: readonly ServerDiskUsage[
         position: "right",
         color: palette.ink,
         fontSize: 11,
-        formatter: "{c}%",
+        formatter: (params: unknown) => {
+          const item = params as { dataIndex?: number; value?: number };
+          const disk = item.dataIndex == null ? undefined : disks[item.dataIndex];
+          if (!disk) {
+            return `${item.value ?? 0}%`;
+          }
+          return `${item.value ?? 0}% · ${formatBytes(disk.usedBytes)} / ${formatBytes(disk.totalBytes)}`;
+        },
       },
     }],
   }), [disks, palette]);
@@ -76,12 +84,15 @@ export function TelemetryDiskChart({ disks }: { disks: readonly ServerDiskUsage[
   return (
     <div className="telemetry-disks">
       <h3>{t("servers.telemetry.chart.disks")}</h3>
-      <EChartsView
-        option={option}
-        height={height}
-        label={t("servers.telemetry.chart.disks")}
-        className="telemetry-disks__chart"
-      />
+      <div className="telemetry-disks__scroll">
+        <EChartsView
+          option={option}
+          height={height}
+          label={t("servers.telemetry.chart.disks")}
+          className="telemetry-disks__chart"
+          resetKey={`disks-${disks.length}`}
+        />
+      </div>
       <table className="sr-only">
         <caption>{t("servers.telemetry.chart.disks")}</caption>
         <thead>

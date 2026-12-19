@@ -108,12 +108,14 @@ export function ServerEnrollDialog({ server, onClose }: {
             <p className="servers-mono">{formatDateTime(token.expiresAt, lang)}</p>
           </div>
 
-          <div className="f-field">
-            <span className="f-field__label">{t("servers.enroll.panel")}</span>
+          <div className="f-field f-span-2">
+            <div className="f-field__label-row">
+              <span className="f-field__label">{t("servers.enroll.panel")}</span>
+            </div>
             <p className="servers-mono">{token.panelUrl}</p>
           </div>
 
-          <div className="f-field">
+          <div className="f-field f-span-2">
             <div className="f-field__label-row">
               <span className="f-field__label">{t("servers.enroll.command")} · Bash</span>
               <CopyButton value={enrollCommand(server, token)} />
@@ -121,7 +123,7 @@ export function ServerEnrollDialog({ server, onClose }: {
             <pre className="servers-log-pre">{enrollCommand(server, token)}</pre>
           </div>
 
-          <div className="f-field">
+          <div className="f-field f-span-2">
             <div className="f-field__label-row">
               <span className="f-field__label">{t("servers.enroll.command")} · PowerShell</span>
               <CopyButton value={enrollCommandPowerShell(server, token)} />

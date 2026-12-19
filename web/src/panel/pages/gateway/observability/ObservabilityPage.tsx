@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -7,36 +7,56 @@ import { WorkspaceHeading, WorkspaceSection } from "@/shared/components/layout/F
 import { Summary } from "@/shared/components/layout/Summary";
 import { Button } from "@/shared/components/ui/Button";
 import { SummarySkeleton, TableSkeleton } from "@/shared/components/ui/Feedback";
-import { TimeSeriesChart } from "@/shared/components/ui/TimeSeriesChart";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
-import { formatRate } from "./observabilityFormat";
 import { AlertsPanel } from "./AlertsPanel";
+import { GatewayDetailSection, type ObsWindow } from "./GatewayDetailSection";
 import { GatewayMetricsTable } from "./GatewayMetricsTable";
+import { useGatewayLiveStream } from "./useGatewayLiveStream";
+import "../../realtime/LiveObservePage.css";
 import "./ObservabilityPage.css";
 
 export function ObservabilityPage() {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const { notify } = useToast();
   const navigate = useNavigate();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [windowKey, setWindowKey] = useState<ObsWindow>("1h");
+  const [instanceId, setInstanceId] = useState("");
+  const [routeDraft, setRouteDraft] = useState("");
+  const [routeFilter, setRouteFilter] = useState("");
 
   const overview = useQuery({
     queryKey: ["observability-overview"],
     queryFn: observabilityApi.overview,
+    placeholderData: keepPreviousData,
     refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
   const alerts = useQuery({
     queryKey: ["observability-alerts"],
-    queryFn: () => observabilityApi.alerts({ page: 1, pageSize: 20 }),
+    queryFn: () => observabilityApi.alerts({ page: 1, pageSize: 15 }),
+    placeholderData: keepPreviousData,
     refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
-  const series = useQuery({
-    queryKey: ["observability-series", selectedId],
-    queryFn: () => observabilityApi.series(selectedId!, 24),
-    enabled: Boolean(selectedId),
-    staleTime: 30_000,
+
+  const isLive = windowKey === "live";
+  const detailed = useQuery({
+    queryKey: ["observability-gateway-metrics", selectedId, windowKey, instanceId, routeFilter],
+    queryFn: () =>
+      observabilityApi.gatewayMetrics(selectedId!, {
+        window: isLive ? "15m" : windowKey,
+        instanceId: instanceId || undefined,
+        route: routeFilter || undefined,
+      }),
+    enabled: Boolean(selectedId) && !isLive,
+    placeholderData: keepPreviousData,
+    refetchInterval: !isLive ? 15_000 : false,
+    refetchIntervalInBackground: false,
   });
+
+  const liveStream = useGatewayLiveStream(selectedId, isLive);
 
   useEffect(() => {
     if (!selectedId && overview.data?.gateways.length) {
@@ -53,9 +73,7 @@ export function ObservabilityPage() {
       notify("success", t("obs.collectDone"));
       void overview.refetch();
       void alerts.refetch();
-      if (selectedId) {
-        void series.refetch();
-      }
+      if (selectedId && !isLive) void detailed.refetch();
     },
     onError: (err) => notify("error", `${t("obs.collectFailed")} ${errorMessage(err)}`),
   });
@@ -63,24 +81,6 @@ export function ObservabilityPage() {
   const counts = overview.data?.counts;
   const gateways = overview.data?.gateways ?? [];
   const selected = gateways.find((item) => item.deploymentId === selectedId) ?? null;
-  const points = series.data?.items ?? [];
-  const times = points.map((point) => Date.parse(point.bucketAt));
-  const chartSeries = [
-    {
-      id: "requests",
-      label: t("obs.series.requests"),
-      values: points.map((point) => point.requests),
-      tone: "ink" as const,
-      format: (value: number) => formatRate(value),
-    },
-    {
-      id: "denied",
-      label: t("obs.series.denied"),
-      values: points.map((point) => point.denied),
-      tone: "accent" as const,
-      format: (value: number) => formatRate(value),
-    },
-  ];
 
   return (
     <div className="workspace-page obs-page">
@@ -117,58 +117,54 @@ export function ObservabilityPage() {
       )}
 
       <WorkspaceSection title={t("obs.health.title")} description={t("obs.health.subtitle")}>
-        {overview.isLoading ? (
+        {!overview.data && overview.isLoading ? (
           <TableSkeleton label={t("common.loading")} columns={8} rows={4} />
         ) : (
-          <GatewayMetricsTable items={gateways} selectedId={selectedId} onSelect={setSelectedId} />
+          <GatewayMetricsTable
+            items={gateways}
+            selectedId={selectedId}
+            onSelect={(id) => {
+              setSelectedId(id);
+              setInstanceId("");
+            }}
+          />
         )}
       </WorkspaceSection>
 
       <WorkspaceSection
-        title={t("obs.series.title")}
-        description={selected ? selected.name : t("obs.series.select")}
+        title={selected ? selected.name : t("obs.series.title")}
+        description={selected ? undefined : t("obs.series.select")}
       >
         {!selected ? (
           <p className="obs-muted">{t("obs.series.select")}</p>
-        ) : series.isLoading ? (
-          <TableSkeleton label={t("common.loading")} columns={2} rows={2} />
-        ) : points.length === 0 ? (
-          <p className="obs-muted">{t("obs.series.empty")}</p>
         ) : (
-          <div className="obs-chart">
-            <div className="obs-chart-legend">
-              <span><i className="obs-swatch obs-swatch--c-ink" />{t("obs.series.requests")}</span>
-              <span><i className="obs-swatch obs-swatch--accent" />{t("obs.series.denied")}</span>
-            </div>
-            <TimeSeriesChart
-              times={times}
-              series={chartSeries}
-              maxGapMs={5 * 60_000}
-              ariaLabel={`${t("obs.series.title")}。${t("obs.series.requests")} / ${t("obs.series.denied")}`}
-              axisLabels={[t("obs.series.axisStart"), t("obs.series.axisMid"), t("obs.series.axisNow")]}
-              formatTime={(time) => new Date(time).toLocaleTimeString(
-                lang === "zh" ? "zh-CN" : "en-GB",
-                { hour: "2-digit", minute: "2-digit" },
-              )}
-              formatTick={(value) => formatRate(value)}
-            />
-          </div>
+          <GatewayDetailSection
+            selectedId={selected.deploymentId}
+            windowKey={windowKey}
+            onWindowChange={setWindowKey}
+            instanceId={instanceId}
+            onInstanceChange={setInstanceId}
+            routeDraft={routeDraft}
+            onRouteDraftChange={setRouteDraft}
+            routeFilter={routeFilter}
+            onApplyRoute={() => setRouteFilter(routeDraft.trim())}
+            metricsData={detailed.data}
+            detailedLoading={detailed.isLoading}
+            liveFrames={liveStream.frames}
+            liveLatest={liveStream.latest}
+            liveStatus={liveStream.status}
+          />
         )}
       </WorkspaceSection>
 
       <WorkspaceSection
         title={t("obs.alerts.title")}
-        description={alerts.data
-          ? `${alerts.data.openCritical} ${t("obs.summary.critical")} · ${alerts.data.openWarning} ${t("obs.summary.warning")}`
-          : undefined}
+        description={alerts.data ? `${alerts.data.openCritical} ${t("obs.summary.critical")} · ${alerts.data.openWarning} ${t("obs.summary.warning")}` : undefined}
       >
-        {alerts.isLoading ? (
+        {!alerts.data && alerts.isLoading ? (
           <TableSkeleton label={t("common.loading")} columns={2} rows={3} />
         ) : (
-          <AlertsPanel
-            alerts={alerts.data?.items ?? []}
-            onViewAudit={(query) => navigate(`/security-audit?${query}`)}
-          />
+          <AlertsPanel alerts={alerts.data?.items ?? []} onViewAudit={(query) => navigate(`/audit?${query}`)} />
         )}
       </WorkspaceSection>
     </div>

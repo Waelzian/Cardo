@@ -47,6 +47,7 @@ export function NativeResourceImportDialog({
         <>
           <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
           <Button
+            variant="primary"
             busy={importOne.isPending}
             disabled={resourceId.trim().length === 0}
             onClick={() => {

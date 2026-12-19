@@ -1,9 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { appsApi } from "@/panel/api";
 import { Pagination } from "@/shared/components/layout/Pagination";
 import { Summary } from "@/shared/components/layout/Summary";
+import { ActionMenu } from "@/shared/components/ui/ActionMenu";
 import { Button } from "@/shared/components/ui/Button";
 import { FreeformDeployDialog } from "./freeform/FreeformDeployDialog";
 import { Select } from "@/shared/components/ui/FormControls";
@@ -52,6 +53,7 @@ export function AppStorePage() {
       page,
       pageSize: PAGE_SIZE,
     }),
+    placeholderData: keepPreviousData,
     staleTime: 15_000,
   });
 
@@ -75,18 +77,20 @@ export function AppStorePage() {
         {(canDeploy || canWrite) && (
           <div className="f-workspace-actions">
             {canDeploy && (
-              <Button variant="quiet" onClick={() => setFreeformOpen(true)}>
+              <Button variant="secondary" onClick={() => setFreeformOpen(true)}>
                 {t("freeform.entry")}
               </Button>
             )}
             {canWrite && (
               <>
-                <Button variant="quiet" onClick={() => setComposeOpen(true)}>
-                  {t("apps.importCompose")}
-                </Button>
-                <Button variant="quiet" onClick={() => setPublishOpen(true)}>
-                  {t("apps.upload")}
-                </Button>
+                <ActionMenu
+                  label={t("common.actions")}
+                  ariaLabel={t("common.actions")}
+                  items={[
+                    { key: "compose", label: t("apps.importCompose"), onSelect: () => setComposeOpen(true) },
+                    { key: "upload", label: t("apps.upload"), onSelect: () => setPublishOpen(true) },
+                  ]}
+                />
                 <Button variant="primary" onClick={() => setQuickOpen(true)}>
                   {t("apps.newApp")}
                 </Button>
@@ -131,7 +135,7 @@ export function AppStorePage() {
         </span>
       </div>
 
-      {list.isLoading ? (
+      {!list.data && list.isLoading ? (
         <TableSkeleton rows={6} label={t("common.loading")} columns={4} />
       ) : list.isError && !list.data ? (
         <div className="f-load-error" role="alert">
@@ -142,7 +146,7 @@ export function AppStorePage() {
         <AppStoreGrid
           rows={list.data?.items ?? []}
           canDeploy={canDeploy}
-          onOpen={(id) => navigate(`/apps/packages/${id}`)}
+          onOpen={(id) => navigate(`/apps/packages/${id}${deployQuery}`)}
           onDeploy={(id) => navigate(`/apps/packages/${id}/deploy${deployQuery}`)}
         />
       )}

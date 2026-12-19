@@ -55,3 +55,23 @@ export interface ServerEnrollmentToken {
   panelUrl: string;
   serverCertificateSha256: string | null;
 }
+
+export interface ServerInterfacePoint {
+  sampledAt: string;
+  rxBytesSec: number;
+  txBytesSec: number;
+}
+
+export interface ServerInterfaceSummary {
+  iface: string;
+  rxBytesSec: number;
+  txBytesSec: number;
+  rxTotalBytes: number;
+  txTotalBytes: number;
+  points: ServerInterfacePoint[];
+}
+
+export interface ServerInterfacesResponse {
+  window: string;
+  interfaces: ServerInterfaceSummary[];
+}

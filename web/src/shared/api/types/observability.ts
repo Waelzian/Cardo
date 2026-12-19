@@ -121,3 +121,93 @@ export interface ObservabilityOverview {
   gateways: GatewayObservabilityItem[];
   recentAlerts: PlatformAlert[];
 }
+
+export interface GatewayInstanceRef {
+  id: string;
+  name: string;
+}
+
+export interface GatewayAuthReasonItem {
+  reason: string;
+  count: number;
+}
+
+export interface GatewayRouteMetricItem {
+  route: string;
+  service: string;
+  qps: number;
+  errorRate: number;
+  p95Ms: number;
+}
+
+export interface GatewayDetailedPoint {
+  timestamp: string;
+  qps: number;
+  status2xx: number;
+  status3xx: number;
+  status4xx: number;
+  status5xx: number;
+  p50Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+  ingressBps: number;
+  egressBps: number;
+  authRequests: number;
+  authDenied: number;
+}
+
+export interface GatewayDetailedMetricsResponse {
+  deploymentId: string;
+  window: string;
+  stepSeconds: number;
+  vmAvailable: boolean;
+  qps: number;
+  totalRequests: number;
+  status2xx: number;
+  status3xx: number;
+  status4xx: number;
+  status5xx: number;
+  errorRate: number;
+  p50Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+  ingressBps: number;
+  egressBps: number;
+  activeConnections: number;
+  instances: GatewayInstanceRef[];
+  points: GatewayDetailedPoint[];
+  topRoutes: GatewayRouteMetricItem[];
+  authReasons: GatewayAuthReasonItem[];
+}
+
+export interface GatewayLiveRoutePoint {
+  route: string;
+  qps: number;
+  errorRate: number;
+}
+
+export interface GatewayLiveFrame {
+  timestamp: string;
+  qps: number;
+  status2xx: number;
+  status3xx: number;
+  status4xx: number;
+  status5xx: number;
+  p95Ms: number;
+  ingressBps: number;
+  egressBps: number;
+  activeConnections: number;
+  authDenied: number;
+  topRoutes: GatewayLiveRoutePoint[];
+  degraded: boolean;
+}
+
+export interface LogHistogramBucket {
+  timestamp: string;
+  count: number;
+}
+
+export interface LogHistogramResponse {
+  stepSeconds: number;
+  buckets: LogHistogramBucket[];
+}

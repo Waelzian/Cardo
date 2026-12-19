@@ -12,6 +12,54 @@ import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatDateTime } from "@/shared/lib/format";
 import { hasPermission } from "@/shared/lib/permissions";
+import "../identity/shared/IdentityWorkspace.css";
+import "./ServersWorkspace.css";
+
+export function updateStageLabel(stage: number | string, lang: "zh" | "en"): string {
+  if (typeof stage === "number") {
+    if (lang === "en") {
+      switch (stage) {
+        case 0: return "Canary (1)";
+        case 1: return "Batch (10%)";
+        case 2: return "Full rollout";
+        default: return `Stage ${stage}`;
+      }
+    }
+    switch (stage) {
+      case 0: return "灰度 (1 台)";
+      case 1: return "分批 (10%)";
+      case 2: return "全量";
+      default: return `第 ${stage + 1} 批`;
+    }
+  }
+  const normalized = stage.trim().toLowerCase();
+  const batchMatch = normalized.match(/^batch[_-]?(\d+)$/);
+  if (batchMatch) {
+    return lang === "en" ? `Batch ${batchMatch[1]}` : `第 ${batchMatch[1]} 批`;
+  }
+  if (lang === "en") {
+    switch (normalized) {
+      case "canary": return "Canary";
+      case "batch": return "Batch";
+      case "all":
+      case "full": return "All";
+      case "done":
+      case "completed": return "Completed";
+      case "paused": return "Paused";
+      default: return stage || "—";
+    }
+  }
+  switch (normalized) {
+    case "canary": return "灰度";
+    case "batch": return "分批";
+    case "all":
+    case "full": return "全量";
+    case "done":
+    case "completed": return "已完成";
+    case "paused": return "已暂停";
+    default: return stage || "—";
+  }
+}
 
 export function AgentUpdateJobPage() {
   const { t, lang } = useI18n();
@@ -40,22 +88,28 @@ export function AgentUpdateJobPage() {
   const row = job.data;
   const canResume = hasPermission(user, "servers.write");
   if (job.isLoading) {
-    return <p className="f-muted">{t("common.loading")}</p>;
+    return (
+      <div className="workspace-page servers-workspace">
+        <p className="f-muted">{t("common.loading")}</p>
+      </div>
+    );
   }
 
   if (job.isError || !row) {
     return (
-      <div className="f-load-error" role="alert">
-        <h2>{t("common.loadFailed")}</h2>
-        <p>{errorMessage(job.error)}</p>
-        <Button size="small" onClick={() => { void job.refetch(); }}>{t("common.retry")}</Button>
+      <div className="workspace-page servers-workspace">
+        <div className="f-load-error" role="alert">
+          <h2>{t("common.loadFailed")}</h2>
+          <p>{errorMessage(job.error)}</p>
+          <Button size="small" onClick={() => { void job.refetch(); }}>{t("common.retry")}</Button>
+        </div>
       </div>
     );
   }
 
   const columns: ResourceColumn<AgentUpdateTarget>[] = [
     { key: "server", label: t("servers.table.name"), rowHeader: true, cell: (item) => item.serverName },
-    { key: "stage", label: t("servers.updates.stage"), cell: (item) => item.stage },
+    { key: "stage", label: t("servers.updates.stage"), cell: (item) => updateStageLabel(item.stage, lang) },
     { key: "status", label: t("servers.ops.status"),
       cell: (item) => <StatusBadge tone={targetTone(item.status)}>{t(targetKey(item.status))}</StatusBadge> },
     { key: "started", label: t("servers.tasks.startedAt"),
@@ -87,8 +141,8 @@ export function AgentUpdateJobPage() {
       <Summary
         name="agent-update-job"
         items={[
-          { label: t("servers.ops.status"), value: <StatusBadge tone={jobTone(row.status)}>{t(jobKey(row.status))}</StatusBadge> },
-          { label: t("servers.updates.stage"), value: row.stage },
+          { label: t("servers.ops.status"), value: t(jobKey(row.status)) },
+          { label: t("servers.updates.stage"), value: updateStageLabel(row.stage, lang) },
           { label: t("servers.tasks.total"), value: row.targets.length },
           { label: t("servers.tasks.succeeded"), value: row.targets.filter((x) => x.status === "succeeded").length },
         ]}
@@ -122,15 +176,6 @@ function targetKey(status: string): "servers.updates.target.pending" | "servers.
     case "failed": return "servers.updates.target.failed";
     case "skipped": return "servers.updates.target.skipped";
     default: return "servers.updates.target.pending";
-  }
-}
-
-function jobTone(status: string): "neutral" | "success" | "warning" | "danger" | "info" {
-  switch (status) {
-    case "running": return "info";
-    case "paused": return "warning";
-    case "completed": return "success";
-    default: return "danger";
   }
 }
 

@@ -2,7 +2,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import { DeploymentScopeProvider } from "@/panel/hooks/deploymentScope";
 import { EnvironmentScopeProvider } from "@/panel/hooks/environmentScope";
 import { useSession } from "@/panel/hooks/panelSession";
-import { modules, hasSubnav } from "@/panel/routing";
+import { modules, hasSubnav, needsDeploymentScope } from "@/panel/routing";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
 import { Rail } from "./Rail";
@@ -16,9 +16,7 @@ export function AppShell() {
   const { user, unavailable, logout } = useSession();
   const { t } = useI18n();
   const can = (permission: string) => hasPermission(user, permission);
-  const gatewayScope = can("gateway.read")
-    && ((pathname.startsWith("/gateway") && pathname !== "/gateway/registry")
-      || (pathname === "/certificates/bindings" && can("certificates.read")));
+  const gatewayScope = can("gateway.read") && needsDeploymentScope(pathname);
   const subnav = hasSubnav(pathname, can);
   const module = modules.find((item) => item.match(pathname));
 

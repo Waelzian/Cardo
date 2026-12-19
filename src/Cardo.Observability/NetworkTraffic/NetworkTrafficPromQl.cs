@@ -164,6 +164,12 @@ internal static class NetworkTrafficPromQl
             parts.Add($"direction=\"{dir}\"");
         }
 
+        var iface = ObserverMetricsClient.SanitizeLabelValue(filter.Iface, 64);
+        if (iface.Length > 0)
+        {
+            parts.Add($"iface=\"{iface}\"");
+        }
+
         return parts.Count == 0 ? string.Empty : "{" + string.Join(",", parts) + "}";
     }
 }

@@ -2,6 +2,7 @@ import { queryString, request } from "@/shared/api/http";
 import type {
   NetworkTrafficFlowsResponse,
   NetworkTrafficOverview,
+  NetworkTrafficScopesResponse,
   NetworkTrafficSeriesResponse,
   NetworkTrafficStatus,
   TrafficGroupBy,
@@ -14,6 +15,9 @@ export type NetworkTrafficQueryParams = {
   port?: string;
   direction?: string;
   serviceName?: string;
+  serverId?: string;
+  iface?: string;
+  source?: "auto" | "ebpf" | "agent";
 };
 
 export type NetworkTrafficFlowsParams = NetworkTrafficQueryParams & {
@@ -21,9 +25,10 @@ export type NetworkTrafficFlowsParams = NetworkTrafficQueryParams & {
   limit?: number;
 };
 
-/** 基于 eBPF + VictoriaMetrics 的全量网络流量（L4/L7/长连接）查询与分类聚合接口。 */
+/** 网络流量查询（eBPF 细粒度流 + 节点网卡回退）与范围枚举接口。 */
 export const networkTrafficApi = {
   status: () => request<NetworkTrafficStatus>("/api/observability/traffic/status"),
+  scopes: () => request<NetworkTrafficScopesResponse>("/api/observability/traffic/scopes"),
   overview: (params: NetworkTrafficQueryParams) =>
     request<NetworkTrafficOverview>(`/api/observability/traffic/overview${queryString(params)}`),
   series: (params: NetworkTrafficQueryParams) =>

@@ -51,8 +51,7 @@ export function PlatformHealthBanner() {
       <ul className="shell-health-list">
         {failing.map((check) => (
           <li key={check.name}>
-            <code>{check.code}</code>
-            <span>{check.message ?? check.name}</span>
+            <span title={check.code}>{check.message ?? check.name}</span>
             {check.remediation ? (
               <span className="shell-health-fix">
                 {t("health.banner.remediation", { text: check.remediation })}

@@ -73,16 +73,23 @@ export function NetworkTrafficFlowsTable({ groupBy, onGroupByChange, items }: Pr
                 <th>{t("networkTraffic.table.endpoint")}</th>
                 <th>{t("networkTraffic.table.protocol")}</th>
                 <th>{t("networkTraffic.table.direction")}</th>
-                <th>{t("networkTraffic.table.rate")}</th>
-                <th>{t("networkTraffic.table.total")}</th>
+                <th>{isService ? t("networkTraffic.table.rateReq") : t("networkTraffic.table.rate")}</th>
+                <th>{isService ? t("networkTraffic.table.totalReq") : t("networkTraffic.table.total")}</th>
                 <th>{t("networkTraffic.table.share")}</th>
               </tr>
             </thead>
             <tbody>
-              {items.map((item) => (
+              {items.map((item) => {
+                const endpoint = formatEndpoint(item, groupBy);
+                const dirLabel = item.direction === "inbound"
+                  ? t("networkTraffic.dir.inbound")
+                  : item.direction === "outbound"
+                    ? t("networkTraffic.dir.outbound")
+                    : t("networkTraffic.dir.all");
+                return (
                 <tr key={item.key}>
                   <td className="nt-mono">
-                    {formatEndpoint(item, groupBy)}
+                    <span className="nt-endpoint-clamp" title={endpoint}>{endpoint}</span>
                     {item.longLived ? (
                       <span className="nt-badge nt-badge--long">{t("networkTraffic.table.longLived")}</span>
                     ) : null}
@@ -98,7 +105,7 @@ export function NetworkTrafficFlowsTable({ groupBy, onGroupByChange, items }: Pr
                           ? "nt-badge--out"
                           : ""}`}
                     >
-                      {item.direction}
+                      {dirLabel}
                     </span>
                   </td>
                   <td className="nt-mono">
@@ -116,7 +123,8 @@ export function NetworkTrafficFlowsTable({ groupBy, onGroupByChange, items }: Pr
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

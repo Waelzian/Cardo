@@ -1,9 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { errorMessage, serversApi } from "@/panel/api";
 import type { AgentRelease, AgentUpdateJob } from "@/shared/api/types";
-import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
+import { WorkspaceHeading, WorkspaceSection } from "@/shared/components/layout/FocusWorkspace";
 import { ResourceTable, type ResourceColumn } from "@/shared/components/layout/ResourceTable";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
@@ -16,6 +16,9 @@ import { formatDateTime } from "@/shared/lib/format";
 import { hasPermission } from "@/shared/lib/permissions";
 import { AgentReleaseUploadDialog } from "./AgentReleaseUploadDialog";
 import { AgentUpdatePushDialog } from "./AgentUpdatePushDialog";
+import { updateStageLabel } from "./AgentUpdateJobPage";
+import "../identity/shared/IdentityWorkspace.css";
+import "./ServersWorkspace.css";
 
 export function AgentUpdatesPage() {
   const { t, lang } = useI18n();
@@ -32,7 +35,9 @@ export function AgentUpdatesPage() {
   const jobs = useQuery({
     queryKey: ["agent-update-jobs"],
     queryFn: () => serversApi.agentUpdateJobs(50),
+    placeholderData: keepPreviousData,
     refetchInterval: 10_000,
+    refetchIntervalInBackground: false,
   });
   const servers = useQuery({ queryKey: ["servers-list"], queryFn: () => serversApi.listAll() });
 
@@ -49,8 +54,12 @@ export function AgentUpdatesPage() {
   const releaseRows = releases.data ?? [];
   const jobRows = jobs.data?.items ?? [];
 
-  if (releases.isLoading) {
-    return <TableSkeleton label={t("common.loading")} columns={6} />;
+  if (!releases.data && releases.isLoading) {
+    return (
+      <div className="workspace-page servers-workspace">
+        <TableSkeleton label={t("common.loading")} columns={6} />
+      </div>
+    );
   }
 
   const releaseColumns: ResourceColumn<AgentRelease>[] = [
@@ -78,7 +87,7 @@ export function AgentUpdatesPage() {
     { key: "scope", label: t("servers.updates.scope"), cell: (row) => row.scopeValue ?? t("servers.updates.scopeAll") },
     { key: "status", label: t("servers.ops.status"),
       cell: (row) => <StatusBadge tone={jobTone(row.status)}>{t(jobKey(row.status))}</StatusBadge> },
-    { key: "stage", label: t("servers.updates.stage"), cell: (row) => row.stage },
+    { key: "stage", label: t("servers.updates.stage"), cell: (row) => updateStageLabel(row.stage, lang) },
     { key: "progress", label: t("servers.tasks.result"),
       cell: (row) => `${row.targets.filter((x) => x.status === "succeeded" || x.status === "skipped").length}/${row.targets.length}` },
     { key: "actions", label: t("servers.actions"),
@@ -91,30 +100,25 @@ export function AgentUpdatesPage() {
         title={t("servers.updates.title")}
         description={t("servers.updates.subtitle")}
         actions={
-          <>
-            <Button variant="quiet" onClick={() => navigate("/nodes")}>{t("servers.tasks.back")}</Button>
-            {canWrite ? <Button variant="primary" onClick={() => setUploadOpen(true)}>{t("servers.updates.upload")}</Button> : null}
-          </>
+          canWrite ? <Button variant="primary" onClick={() => setUploadOpen(true)}>{t("servers.updates.upload")}</Button> : null
         }
       />
 
-      <section aria-label={t("servers.updates.releases")}>
-        <h2>{t("servers.updates.releases")}</h2>
+      <WorkspaceSection title={t("servers.updates.releases")}>
         {releaseRows.length === 0 ? (
-          <EmptyState title={t("servers.updates.noReleases")} description={t("servers.updates.noReleasesHint")} />
+          <EmptyState plain title={t("servers.updates.noReleases")} description={t("servers.updates.noReleasesHint")} />
         ) : (
           <ResourceTable caption={t("servers.updates.releases")} rows={releaseRows} columns={releaseColumns} rowKey={(row) => row.id} />
         )}
-      </section>
+      </WorkspaceSection>
 
-      <section aria-label={t("servers.updates.jobs")} style={{ marginBlockStart: "var(--c-space-8)" }}>
-        <h2>{t("servers.updates.jobs")}</h2>
+      <WorkspaceSection title={t("servers.updates.jobs")}>
         {jobRows.length === 0 ? (
-          <EmptyState title={t("servers.updates.noJobs")} />
+          <EmptyState plain title={t("servers.updates.noJobs")} />
         ) : (
           <ResourceTable caption={t("servers.updates.jobs")} rows={jobRows} columns={jobColumns} rowKey={(row) => row.id} />
         )}
-      </section>
+      </WorkspaceSection>
 
       {uploadOpen ? (
         <AgentReleaseUploadDialog

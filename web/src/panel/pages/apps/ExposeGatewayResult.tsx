@@ -2,6 +2,7 @@ import { Button } from "@/shared/components/ui/Button";
 import { Modal } from "@/shared/components/ui/Modal";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import type { GatewayExposureResult } from "@/shared/api/types";
+import "../servers/containers/containers.css";
 
 /** 一键暴露结果：明确区分已提交发布与仅创建草稿。 */
 export function ExposeGatewayResult({ result, onClose, onOpenRoute }: {

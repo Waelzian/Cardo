@@ -41,7 +41,7 @@ export const gatewayEnvironmentsZh = {
   "gateway.environments.stream.unsupported": "未启用",
   "gateway.environments.stream.unknown": "未知",
   "gateway.environments.offline": "下线网关实例",
-  "gateway.environments.offlineConfirm": "下线该网关实例？网关不可达时会直接拒绝，不会假装下线。",
+  "gateway.environments.offlineConfirm": "确认下线该网关节点？若节点当前不可达，操作将被中止。",
   "gateway.environments.offlineDone": "网关实例已下线。",
   "gateway.environments.deregister": "注销外部网关",
   "gateway.environments.deregisterConfirm": "注销该外部网关？平台只移除登记，不访问网关管理接口，也不删除网关上的资源。",

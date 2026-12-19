@@ -9,6 +9,6 @@ export const savePackageZh = {
   "savePackage.versionHint": "留空自动提升次版本号。",
   "savePackage.submit": "保存为应用包",
   "savePackage.done": "已注册为应用商店包。",
-  "savePackage.created": "应用包 {{slug}} {{version}} 已创建。",
+  "savePackage.created": "应用包 {slug} {version} 已创建。",
   "savePackage.releaseNotes": "由部署另存生成",
 } as const;

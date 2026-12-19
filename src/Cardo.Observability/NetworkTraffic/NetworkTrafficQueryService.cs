@@ -1,4 +1,5 @@
 using Cardo.Shared.Abstractions;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Cardo.Observability.NetworkTraffic;
@@ -8,6 +9,7 @@ namespace Cardo.Observability.NetworkTraffic;
 /// </summary>
 public sealed partial class NetworkTrafficQueryService(
     ObserverMetricsClient client,
+    IServiceScopeFactory scopeFactory,
     IClock clock,
     ILogger<NetworkTrafficQueryService> logger)
 {
@@ -141,6 +143,11 @@ public sealed partial class NetworkTrafficQueryService(
     {
         var status = await GetStatusAsync(cancellationToken);
         var window = NetworkTrafficPromQl.NormalizeWindow(windowRaw);
+        if (UseAgentSource(filter, status.Available))
+        {
+            return await GetAgentOverviewAsync(window, filter, cancellationToken);
+        }
+
         if (!status.Available)
         {
             return EmptyOverview(status, window);
@@ -205,7 +212,9 @@ public sealed partial class NetworkTrafficQueryService(
             Math.Round(l7P95Ms, 2),
             byProtocol,
             byPort,
-            byService);
+            byService,
+            "ebpf",
+            BuildScopeLabel(filter, "ebpf"));
     }
 
     private static (double In, double Out) SplitDirection(IReadOnlyList<PromVectorSample> samples)

@@ -1,6 +1,6 @@
 import type { MessageKey } from "@/shared/i18n/messages";
 
-export type TelemetryWindowKey = "10m" | "30m" | "1h" | "6h" | "24h";
+export type TelemetryWindowKey = "live" | "10m" | "30m" | "1h" | "6h" | "24h";
 
 export type TelemetryWindowOption = {
   key: TelemetryWindowKey;
@@ -9,6 +9,7 @@ export type TelemetryWindowOption = {
 };
 
 export const TELEMETRY_WINDOWS: readonly TelemetryWindowOption[] = [
+  { key: "live", labelKey: "servers.telemetry.window.live", minutes: 5 },
   { key: "10m", labelKey: "servers.telemetry.window.10m", minutes: 10 },
   { key: "30m", labelKey: "servers.telemetry.window.30m", minutes: 30 },
   { key: "1h", labelKey: "servers.telemetry.window.1h", minutes: 60 },

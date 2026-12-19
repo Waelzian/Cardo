@@ -2,7 +2,7 @@ import type { exposeZh } from "./expose.zh";
 
 export const exposeEn: Record<keyof typeof exposeZh, string> = {
   "expose.title": "Expose to gateway",
-  "expose.subtitle": "Create an upstream and route for {{name}}; publishing is attempted immediately.",
+  "expose.subtitle": "Create an upstream and route for {name}; publishing is attempted immediately.",
   "expose.gateway": "Gateway instance",
   "expose.gatewayNone": "Select a gateway",
   "expose.port": "Target port",
@@ -43,8 +43,8 @@ export const exposeEn: Record<keyof typeof exposeZh, string> = {
   "expose.relatedTitle": "Related gateway routes",
   "expose.containerHint": "Use \"Expose to gateway\" on a container row to publish by port.",
   "expose.probe": "Test connectivity",
-  "expose.probeOk": "Reachable · {{ms}}ms ({{via}})",
-  "expose.probeFailed": "Unreachable ({{via}}): {{reason}}",
+  "expose.probeOk": "Reachable · {ms}ms ({via})",
+  "expose.probeFailed": "Unreachable ({via}): {reason}",
   "expose.probeViaAgent": "via gateway agent",
   "expose.probeViaControlPlane": "via control plane",
 };

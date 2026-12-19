@@ -175,20 +175,21 @@
 .f-resource-table code {
   font-family: var(--c-font-mono);
   font-size: var(--c-text-sm);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .f-resource-table small { display: block; color: var(--c-muted); font-size: var(--c-text-2xs); line-height: 1.4; }
 
-/* 摘要仪表板：白色内容板上的 1px 发丝网格，换行后也不会出现悬空边框。 */
+/* 摘要仪表板：白色内容板上的发丝网格，换行后不露灰底空块。 */
 .f-summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-  gap: 1px;
+  gap: 0;
   margin: 0 0 var(--c-rhythm-block);
   overflow: hidden;
   border: 1px solid var(--c-border);
   border-radius: var(--c-radius-panel);
-  background: var(--c-border);
+  background: var(--c-surface);
   box-shadow: var(--c-shadow-card);
   animation: m-fade-in var(--c-duration) var(--c-ease);
 }
@@ -197,7 +198,10 @@
   min-inline-size: 0;
   padding: var(--c-space-3) var(--c-space-4);
   background: var(--c-surface);
-  box-shadow: var(--c-edge-light);
+  box-shadow:
+    inset -1px 0 0 var(--c-border-subtle),
+    inset 0 -1px 0 var(--c-border-subtle),
+    var(--c-edge-light);
 }
 .f-summary > div::before {
   content: "";
@@ -216,6 +220,7 @@
   font-size: var(--c-text-xl);
   font-weight: var(--c-weight-strong);
   line-height: 1.25;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 

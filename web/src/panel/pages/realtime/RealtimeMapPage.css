@@ -1219,6 +1219,30 @@
   }
 }
 
+@media (max-width: 1440px), (max-height: 860px) {
+  .rtm-hud--kpi {
+    inline-size: min(260px, calc(100% - 2 * var(--c-space-4)));
+  }
+
+  .rtm-hud--telemetry {
+    inline-size: min(276px, calc(100% - 2 * var(--c-space-4)));
+  }
+
+  .rtm-rank {
+    max-block-size: 120px;
+  }
+
+  .rtm-feed {
+    inline-size: min(280px, calc(100% - 2 * var(--c-space-4)));
+  }
+}
+
+@media (max-width: 1360px) {
+  .rtm-legend > .rtm-legend__hint {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rtm-live-dot {
     animation: none;

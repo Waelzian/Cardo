@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -12,6 +12,9 @@ import { EmptyState, StatusBadge, TableSkeleton } from "@/shared/components/ui/F
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatDateTime } from "@/shared/lib/format";
+import { useSession } from "@/panel/hooks/panelSession";
+import { hasPermission } from "@/shared/lib/permissions";
+import { FreeformDeployDialog } from "./freeform/FreeformDeployDialog";
 import { useAppLabels } from "./appsFormat";
 import "../identity/shared/IdentityWorkspace.css";
 import "./AppStoreWorkspace.css";
@@ -20,11 +23,14 @@ const PAGE_SIZE = 25;
 
 export function AppDeploymentsPage() {
   const { t, lang } = useI18n();
+  const { user } = useSession();
   const labels = useAppLabels();
   const navigate = useNavigate();
+  const canDeploy = hasPermission(user, "apps.deploy");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
+  const [freeformOpen, setFreeformOpen] = useState(false);
   const debounced = useDebouncedValue(search.trim(), 250);
 
   const list = useQuery({
@@ -35,6 +41,7 @@ export function AppDeploymentsPage() {
       page,
       pageSize: PAGE_SIZE,
     }),
+    placeholderData: keepPreviousData,
     staleTime: 10_000,
   });
 
@@ -45,7 +52,7 @@ export function AppDeploymentsPage() {
       rowHeader: true,
       cell: (row) => (
         <div className="workspace-record">
-          <button type="button" className="workspace-record-link" onClick={() => navigate(`/nodes/deployments/${row.id}`)}>
+          <button type="button" className="workspace-record-link" onClick={() => navigate(`/apps/deployments/${row.id}`)}>
             {row.name}
             <ChevronRight size={16} aria-hidden="true" />
           </button>
@@ -85,7 +92,7 @@ export function AppDeploymentsPage() {
   ];
 
   const items = list.data?.items ?? [];
-  const body = list.isLoading ? (
+  const body = !list.data && list.isLoading ? (
     <TableSkeleton label={t("common.loading")} columns={6} />
   ) : list.isError && !list.data ? (
     <div className="f-load-error" role="alert">
@@ -110,6 +117,16 @@ export function AppDeploymentsPage() {
           <h1>{t("apps.deployments.title")}</h1>
           <p>{t("apps.deployments.subtitle")}</p>
         </div>
+        {canDeploy ? (
+          <div className="f-workspace-actions">
+            <Button variant="secondary" onClick={() => setFreeformOpen(true)}>
+              {t("freeform.entry")}
+            </Button>
+            <Button variant="primary" onClick={() => navigate("/apps/store")}>
+              {t("apps.detail.deploy")}
+            </Button>
+          </div>
+        ) : null}
       </header>
 
       <div className="workspace-toolbar apps-toolbar">
@@ -141,6 +158,10 @@ export function AppDeploymentsPage() {
           <Pagination page={page} pageSize={PAGE_SIZE} total={list.data.total} onPage={setPage} />
         </div>
       )}
+
+      {freeformOpen ? (
+        <FreeformDeployDialog onClose={() => setFreeformOpen(false)} />
+      ) : null}
     </div>
   );
 }

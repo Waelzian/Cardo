@@ -6,6 +6,7 @@ import { Modal } from "@/shared/components/ui/Modal";
 import { formatBytes, formatPercent } from "../serverFormat";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { UseExposures } from "./UseExposures";
+import "../../apps/AppStoreWorkspace.css";
 
 /** 容器详情：Inspect 全量视图 + 5s 资源快照 + 关联网关路由。 */
 export function ContainerDetailModal({ serverId, containerId, onClose }: {

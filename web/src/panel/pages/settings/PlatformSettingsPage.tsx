@@ -9,6 +9,7 @@ import { hasPermission } from "@/shared/lib/permissions";
 import { BreakGlassCard } from "./BreakGlassCard";
 import { ControlSettingsForm } from "./ControlSettingsForm";
 import { AlertChannelsSection } from "./AlertChannelsSection";
+import { PlatformInfoPanel } from "../identity/settings/PlatformInfoPanel";
 import "../identity/shared/IdentityWorkspace.css";
 
 export function PlatformSettingsPage() {
@@ -46,6 +47,8 @@ export function PlatformSettingsPage() {
       {settings.data ? <AlertChannelsSection canWrite={canWrite} /> : null}
 
       {canManageBreakGlass ? <BreakGlassCard /> : null}
+
+      <PlatformInfoPanel />
     </div>
   );
 }

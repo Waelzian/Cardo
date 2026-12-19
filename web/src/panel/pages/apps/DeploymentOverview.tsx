@@ -1,28 +1,21 @@
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatDateTime } from "@/shared/lib/format";
 import type { AppDeploymentDetail } from "@/shared/api/types";
-import { Button } from "@/shared/components/ui/Button";
-import { StatusBadge } from "@/shared/components/ui/Feedback";
-import { useAppLabels } from "./appsFormat";
 
-export function DeploymentOverview({ detail, canExpose, onExpose }: {
+export function DeploymentOverview({ detail }: {
   detail: AppDeploymentDetail;
-  canExpose: boolean;
-  onExpose: () => void;
+  canExpose?: boolean;
+  onExpose?: () => void;
 }) {
   const { t, lang } = useI18n();
-  const labels = useAppLabels();
   const { summary, config, secretKeys, lastCheck } = detail;
 
   return (
     <div className="f-stack">
       <dl className="apps-meta">
-        <div><dt>{t("apps.deployments.detail.package")}</dt><dd>{summary.packageName} <span className="mono">{summary.packageVersion}</span></dd></div>
-        <div><dt>{t("apps.deployments.detail.node")}</dt><dd>{summary.nodeName}</dd></div>
         <div><dt>{t("apps.deployments.detail.target")}</dt><dd className="mono">{summary.targetRevisionNumber ?? "—"}</dd></div>
         <div><dt>{t("apps.deployments.detail.applied")}</dt><dd className="mono">{summary.appliedRevisionNumber ?? "—"}</dd></div>
-        <div><dt>{t("apps.deployments.table.status")}</dt><dd><StatusBadge tone={labels.statusTone(summary.status)}>{labels.status(summary.status)}</StatusBadge></dd></div>
-        <div><dt>{t("apps.deployments.table.health")}</dt><dd><StatusBadge tone={labels.healthTone(summary.health)}>{labels.health(summary.health)}</StatusBadge></dd></div>
+        <div><dt>{t("apps.deployments.table.updated")}</dt><dd className="mono">{formatDateTime(summary.updatedAt, lang)}</dd></div>
       </dl>
 
       <section className="apps-section" aria-labelledby="deployment-ports">
@@ -35,14 +28,7 @@ export function DeploymentOverview({ detail, canExpose, onExpose }: {
               return `${port.containerName}/${port.portName} ${bind}→${port.containerPort}/${port.protocol}`;
             }).join(" · ")}
         </p>
-        {canExpose && summary.ports.length > 0 ? (
-          <div className="apps-section-foot">
-            <Button size="small" variant="secondary" onClick={onExpose}>
-              {t("apps.expose.action")}
-            </Button>
-            <span className="f-field__hint">{t("apps.expose.portsHint")}</span>
-          </div>
-        ) : null}
+        <p className="f-field__hint">{t("apps.expose.portsHint")}</p>
       </section>
 
       <section className="apps-section" aria-labelledby="deployment-config">

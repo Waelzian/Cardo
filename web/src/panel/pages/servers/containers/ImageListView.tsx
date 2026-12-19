@@ -14,6 +14,7 @@ import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatDateTime } from "@/shared/lib/format";
 import { formatBytes } from "../serverFormat";
 import { hasPermission } from "@/shared/lib/permissions";
+import "../../apps/ExposeToGatewayDialog.css";
 
 export function ImageListView({ server }: { server: Server }) {
   const { t, lang } = useI18n();
@@ -88,7 +89,7 @@ export function ImageListView({ server }: { server: Server }) {
         <EmptyState title={t("containers.images.empty")} />
       ) : (
         <div className="containers-table" role="table">
-          <div className="containers-row containers-row--head" role="row">
+          <div className="containers-row containers-row--5 containers-row--head" role="row">
             <span role="columnheader">{t("containers.images.tag")}</span>
             <span role="columnheader">{t("containers.images.size")}</span>
             <span role="columnheader">{t("containers.images.created")}</span>
@@ -96,7 +97,7 @@ export function ImageListView({ server }: { server: Server }) {
             <span role="columnheader" className="containers-row__actions">{t("servers.actions")}</span>
           </div>
           {items.map((image) => (
-            <div key={image.id} className="containers-row" role="row">
+            <div key={image.id} className="containers-row containers-row--5" role="row">
               <span role="cell" className="mono containers-image" title={image.id}>
                 {image.tags.length === 0 ? "<none>" : image.tags.join(", ")}
               </span>

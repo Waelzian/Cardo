@@ -2,13 +2,19 @@ import type { AppDeploymentDetail } from "@/shared/api/types";
 import { ResourceTable, type ResourceColumn } from "@/shared/components/layout/ResourceTable";
 import { EmptyState, StatusBadge } from "@/shared/components/ui/Feedback";
 import { useI18n } from "@/shared/i18n/I18nProvider";
+import {
+  containerHealthLabel,
+  containerHealthTone,
+  containerStateLabel,
+  containerStateTone,
+} from "../servers/containers/containerFormat";
 
 export function DeploymentContainers({ detail }: { detail: AppDeploymentDetail }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const containers = detail.lastCheck?.containers ?? [];
 
   if (containers.length === 0) {
-    return <EmptyState title={t("apps.deployments.detail.containers")} description={t("apps.deployments.detail.noContainers")} />;
+    return <EmptyState plain title={t("apps.deployments.detail.containers")} description={t("apps.deployments.detail.noContainers")} />;
   }
 
   const columns: ResourceColumn<(typeof containers)[number]>[] = [
@@ -21,16 +27,24 @@ export function DeploymentContainers({ detail }: { detail: AppDeploymentDetail }
     {
       key: "state",
       label: t("apps.deployments.table.status"),
-      cell: (row) => <StatusBadge tone={row.state === "running" ? "success" : "warning"}>{row.state}</StatusBadge>,
+      cell: (row) => (
+        <StatusBadge tone={containerStateTone(row.state)}>
+          {containerStateLabel(row.state, lang)}
+        </StatusBadge>
+      ),
     },
     {
       key: "health",
       label: t("apps.deployments.table.health"),
-      cell: (row) => row.health ?? "—",
+      cell: (row) => row.health ? (
+        <StatusBadge tone={containerHealthTone(row.health)}>
+          {containerHealthLabel(row.health, lang)}
+        </StatusBadge>
+      ) : "—",
     },
     {
       key: "image",
-      label: t("apps.deployments.detail.package"),
+      label: t("servers.inventory.image"),
       cell: (row) => <span className="mono apps-truncate" title={row.image}>{row.image}</span>,
     },
     {

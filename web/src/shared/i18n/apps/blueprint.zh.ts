@@ -27,7 +27,7 @@ export const blueprintZh = {
   "apps.blueprint.port.listen": "监听端口",
   "apps.blueprint.port.container": "容器端口",
   "apps.blueprint.port.protocol": "协议",
-  "apps.blueprint.port.host": "默认 Host 端口",
+  "apps.blueprint.port.host": "默认宿主机端口",
   "apps.blueprint.storage": "存储与文件",
   "apps.blueprint.volume.name": "卷名",
   "apps.blueprint.volume.path": "容器路径",

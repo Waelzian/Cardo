@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { serversApi } from "@/panel/api";
@@ -11,6 +11,8 @@ import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatDateTime } from "@/shared/lib/format";
 import { CommandStatusBadge } from "./ServerBits";
 import { actionKey } from "./serverFormat";
+import "../identity/shared/IdentityWorkspace.css";
+import "./ServersWorkspace.css";
 
 export function ServerTasksPage() {
   const { t, lang } = useI18n();
@@ -20,7 +22,9 @@ export function ServerTasksPage() {
   const tasks = useQuery({
     queryKey: ["server-tasks", cursor ?? "first"],
     queryFn: () => serversApi.tasks(50, cursor),
+    placeholderData: keepPreviousData,
     refetchInterval: 10_000,
+    refetchIntervalInBackground: false,
   });
 
   const items = tasks.data?.items ?? [];
@@ -47,11 +51,6 @@ export function ServerTasksPage() {
       <WorkspaceHeading
         title={t("servers.tasks.title")}
         description={t("servers.tasks.subtitle")}
-        actions={
-          <Button variant="quiet" onClick={() => navigate("/nodes")}>
-            {t("servers.tasks.back")}
-          </Button>
-        }
       />
 
       <div className="workspace-toolbar">

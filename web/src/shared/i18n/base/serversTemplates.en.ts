@@ -16,7 +16,7 @@ export const serversTemplatesEn: Record<keyof typeof serversTemplatesZh, string>
   "servers.templates.deleteTitle": "Delete template",
   "servers.templates.deleteConfirm": "Issued commands are unaffected. Delete:",
   "servers.cron.title": "Cron jobs",
-  "servers.cron.description": "Manages only /etc/cron.d/cardo-* managed files; system jobs are never modified.",
+  "servers.cron.description": "Manages only platform-managed cron jobs; system jobs are never modified.",
   "servers.cron.create": "New cron job",
   "servers.cron.createTitle": "New cron job",
   "servers.cron.editTitle": "Edit cron job",
@@ -43,6 +43,6 @@ export const serversTemplatesEn: Record<keyof typeof serversTemplatesZh, string>
   "servers.cron.deleteTitle": "Delete cron job",
   "servers.cron.deleteConfirm": "The job will stop running. Delete:",
   "servers.cron.empty": "No managed cron jobs",
-  "servers.cron.emptyHint": "Creating one writes /etc/cron.d/cardo-<id>.",
+  "servers.cron.emptyHint": "Created jobs are isolated and do not affect existing system cron jobs.",
   "servers.tasks.retried": "Retry task for failed targets created.",
 };

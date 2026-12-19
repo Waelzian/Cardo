@@ -116,7 +116,7 @@ export function RegistryDetailView({
               <dd>
                 <Link
                   className="workspace-record-link"
-                  to={`/nodes/deployments/${entry.sourceAppDeploymentId}`}
+                  to={`/apps/deployments/${entry.sourceAppDeploymentId}`}
                 >
                   {t("gateway.registry.detail.sourceAppOpen")}
                 </Link>

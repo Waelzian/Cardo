@@ -299,7 +299,7 @@ Agent 的构建、入网与运行说明见 `agent/README.md`。网关代理与�
 - 只读约束：`read_only` 在控制面与代理双层生效；只读节点不参与应用部署，只读代理拒绝文件写入、容器变更、应用部署、自更新以及网关配置/插件写操作并返回 `read_only`，只读查询与文件读取不受影响。容器日志单次超过 1MiB 时以 `truncated` 错误帧结束并在接口响应中标记。
 - 观测与告警语义：遥测批次在目标持久化成功后才确认序号，失败返回 `retry`；超出服务端时间窗口的样本丢弃并计入 `cardo_server_telemetry_dropped_total{reason="clock_skew"}`。审计事件统一携带 `request_id`（`cardo.trace_id`），网关日志游标按 `(occurredAt, id)` 稳定翻页；指标与告警只汇总成功抓取，无数据或抓取失败不会自动解除已有告警，通知失败会在后续评估中重试。
 - 默认值：`GET /api/servers/defaults` 提供服务端表单默认值；网关新建向导默认 `managed`、两步收集基本信息与实例端点，可稍后由代理登记。
-- 服务器遥测默认按服务端下发的 15 秒采集/上报策略运行；详情页查看时下发 1 秒采样查看租约，租约结束后自动恢复默认频率。在线状态由协议 v4 `SessionHeartbeat` 驱动，与遥测写入解耦。
+- 服务器遥测默认按服务端下发的 15 秒采集/上报策略运行；详情页切换到「1s 实时」时下发 1 秒采样查看租约（`Server:Telemetry:WatchReportIntervalMs` 默认 `1000`），并经 SSE `GET /api/servers/{id}/telemetry/live/stream` 推送增量样本，租约结束后自动恢复默认频率。在线状态由协议 v4 `SessionHeartbeat` 驱动，与遥测写入解耦。
 
 ### Cardo Observer 轻量观测底座
 
@@ -339,10 +339,15 @@ cd observer && go run ./cmd/sample-gen -target http://127.0.0.1:4318 -vm http://
 ```
 
 #### 3. 面板功能与控制面适配器映射
+
+面板观测入口独立为「观测」模块（`/observe/*`）：`/observe/gateways`（网关指标）、`/observe/network`（网络流量）、`/observe/realtime`（实时地图）、`/observe/logs`（日志）、`/observe/traces`（链路）、`/observe/alerts`（统一告警）。旧路径（如 `/audit/live`）保留带查询参数的重定向。所有观测页采用双轨数据：15 秒持久化冷路径（VictoriaMetrics/Logs/Traces）用于历史区间，按需开启的 1 秒 SSE 热路径用于实时观察；刷新为增量合并（`keepPreviousData` + ECharts 增量 `setOption` + SSE 环形缓冲），不整页重载。
+
 - **网关日志与网关审计**：`ObserverGatewayLogStore` 经 `observe-gateway /query/logs/*` 访问 VictoriaLogs，游标按 `(occurredAt, id)` 稳定分页，缺失时间戳或非法 JSON 行跳过并向调用方返回 warning；`RealtimeTrafficStore.Observer` 并行执行 3 条 `stats_query` 为实时大屏提供 1 秒聚合帧。APISIX `cardo-auth-logger` 直接向 `/ingest/gateway/{logs,stream}` 投递。
-- **全量网络流量（eBPF + PromQL）**：`deploy/observer/ebpf/beyla.yaml` 仅针对 Cardo 业务端口（`5080,5081,9080,9280,9088,8080`）启用发现（严禁在开发机/共享宿主使用 `open_ports: "1-65535"`，避免 `pid: host` 下扫描无关进程 ELF 二进制导致持续读盘），并通过 OTLP/HTTP 将 `beyla_network_flow_bytes_total`（10s 周期刷出，覆盖 L4/L7 与进行中长连接）和 L7 RED 指标写入 VictoriaMetrics；`NetworkTrafficQueryService` 与 `NetworkTrafficEndpoints`（`/api/observability/traffic/{status,overview,series,flows}`）提供按连接流、端口、协议、来源 IP 与 L7 服务的实时带宽与趋势聚合，并在 `RealtimeTrafficHub` 大屏摘要中补充入/出站实时带宽。Windows / macOS 或未启动 eBPF 容器时自动降级展示引导提示。
-- **服务器遥测**：默认 `Server:Telemetry:Store=observer` 与 `ReadStore=observer`，`ServerMetricObserverStore` 批量写入 `observe-gateway`，`ObserverServerMetricReader` 按 PromQL 查询并还原真实网卡、磁盘与磁盘 IO；`postgres` 仅作为平台内置表存储选项。批次在持久化成功后才向 Agent 确认序号，失败返回 `retry`；超窗样本丢弃并计入 `cardo_server_telemetry_dropped_total{reason="clock_skew"}`；控制面保留 10 分钟 1 秒内存实时缓冲。
-- **实时日志、链路与网络流量（`/audit/live`）**：`ObserverStreamEndpoints` 提供 `/api/observability/logs/{query,tail}`（SSE 零缓冲转发）与 `/api/observability/traces*`，与「网络流量」页签共同服务于实时运维排查；支持来源/关键词过滤、500 条环形缓冲（后台页签自动暂停）及分布式 Span 耗时瀑布图；上游错误在面板显式展示。
+- **网关指标（按实例/路由）**：`GatewayMetricCollector` 默认每 `15s`（最小 `5s`，`Observability:GatewayMetrics:IntervalSeconds`）按实例抓取 APISIX `/apisix/prometheus/metrics`，由 `GatewayMetricObserverWriter` 写入 `observe-gateway /ingest/gateway/metrics`（`cardo_gw_http_requests_total`、`cardo_gw_http_latency_bucket`、`cardo_gw_bandwidth_bytes_total`、`cardo_gw_connections`、`cardo_gw_auth_requests_total`，带 `deployment_id/instance_id/route/service` 标签，单次最多 200 个路由-服务组合）；PG 汇总表继续服务平台告警。`GatewayMetricsQueryService` 提供 `GET /api/observability/gateways/{id}/metrics`（QPS、状态码分布、P50/P95/P99、带宽、连接数、Top 路由，VM 不可用时回退 PG 并标记 `vmAvailable: false`）；`GatewayLiveWatchHub` 提供 `GET /api/observability/gateways/{id}/live` 1 秒 SSE 直抓（每部署最多 20 个查看者，不写库）。
+- **全量网络流量（eBPF + PromQL）**：`deploy/observer/ebpf/beyla.yaml` 仅针对 Cardo 业务端口（`5080,5081,9080,9280,9088,8080`）启用发现（严禁在开发机/共享宿主使用 `open_ports: "1-65535"`，避免 `pid: host` 下扫描无关进程 ELF 二进制导致持续读盘），并通过 OTLP/HTTP 将 `beyla_network_flow_bytes_total`（10s 周期刷出，覆盖 L4/L7 与进行中长连接）和 L7 RED 指标写入 VictoriaMetrics；`NetworkTrafficQueryService` 与 `NetworkTrafficEndpoints`（`/api/observability/traffic/{status,overview,series,flows}`）提供按连接流、端口、协议、来源 IP 与 L7 服务的实时带宽与趋势聚合，并在 `RealtimeTrafficHub` 大屏摘要中补充入/出站实时带宽。Beyla 启用 `attributes.instance_id.dns` 以便按主机归因。流量接口支持 `serverId`、`iface` 与 `source=auto|ebpf|agent` 过滤，`GET /api/observability/traffic/scopes` 返回可选作用域；Windows / macOS、未启动 eBPF 容器或按网卡查询时自动回落到 Agent 上报的 `cardo_server_net_iface_{rx,tx}_bytes_total{server_id,iface}`，图表标注数据来源。实时地图 SSE 支持 `gatewayId` 过滤（内存过滤，不增加 VictoriaLogs 查询）。
+- **服务器遥测**：默认 `Server:Telemetry:Store=observer` 与 `ReadStore=observer`，`ServerMetricObserverStore` 批量写入 `observe-gateway`（含每网卡计数器，按名称排序、单节点最多 32 块），`ObserverServerMetricReader` 按 PromQL 查询并还原真实网卡、磁盘与磁盘 IO；`GET /api/servers/{id}/telemetry/interfaces` 返回逐网卡速率与汇总（VM 不可用时回退内存实时缓冲）；`postgres` 仅作为平台内置表存储选项。批次在持久化成功后才向 Agent 确认序号，失败返回 `retry`；超窗样本丢弃并计入 `cardo_server_telemetry_dropped_total{reason="clock_skew"}`；控制面保留 10 分钟 1 秒内存实时缓冲。
+- **日志与链路（`/observe/logs`、`/observe/traces`）**：`ObserverStreamEndpoints` 提供 `/api/observability/logs/{query,tail}`（SSE 零缓冲转发，结构化过滤由 `ObserverStreamQueryBuilder` 生成受控 LogsQL）、`GET /api/observability/logs/histogram`（按时间分桶的日志量直方图）、`/api/observability/traces`（支持 `operation`、`minDurationMs`、`errorOnly`）与 `GET /api/observability/traces/{traceId}`（8–64 位十六进制直查）；面板提供 500 条环形缓冲（后台页签自动暂停）、Span 父子缩进瀑布图与 Span 详情；上游错误显式展示。
+- **统一告警（`/observe/alerts`）**：`vmalert` Webhook 推送的 firing/resolved 事件以 `vmalert:*` 类型持久化到平台告警事件表，与平台内置评估告警统一查询（`source=all|platform|vmalert`，按当前环境过滤）；节点指标规则在同页第二个页签维护。
 - **平台告警与网关健康**：网关指标与告警只汇总成功抓取，窗口内无成功抓取或抓取失败会产生 `gateway_scrape_failed`；无数据或不可用键不会自动解除已有告警，通知失败会在后续评估与恢复事件中重试。网关健康同时探测数据面端口与 Admin 插件可读性，失败或超时标记为 `unknown` 并记录健康变更时间。
 
 #### 4. `observe-gateway (:4318)` 端点参考
@@ -353,7 +358,8 @@ cd observer && go run ./cmd/sample-gen -target http://127.0.0.1:4318 -vm http://
 | 写入 | `POST /ingest/gateway/logs` | 网关访问与鉴权审计日志（JSON / NDJSON） | VictoriaLogs `/insert/jsonline` |
 | 写入 | `POST /ingest/gateway/stream` | 网关实时访问流（JSON / NDJSON） | VictoriaLogs `/insert/jsonline` |
 | 写入 | `POST /ingest/containers/logs` | 主机与容器日志（JSON / NDJSON） | VictoriaLogs `/insert/jsonline` |
-| 写入 | `POST /ingest/servers/metrics` | 服务器遥测样本（转 `cardo_server_*`） | VictoriaMetrics `/api/v1/import/prometheus` |
+| 写入 | `POST /ingest/servers/metrics` | 服务器遥测样本（转 `cardo_server_*`，含逐网卡 `cardo_server_net_iface_*`） | VictoriaMetrics `/api/v1/import/prometheus` |
+| 写入 | `POST /ingest/gateway/metrics` | 网关按实例/路由指标快照（转 `cardo_gw_*`） | VictoriaMetrics `/api/v1/import/prometheus` |
 | 写入 | `POST /api/v1/write` | Remote Write 协议透传 | VictoriaMetrics `/api/v1/write` |
 | 查询 | `GET/POST /query/metrics/*` | PromQL 即时/范围查询 | VictoriaMetrics |
 | 查询 | `GET/POST /query/logs/*` | LogsQL 查询、`stats_query` 与 `/tail` 实时流 | VictoriaLogs |

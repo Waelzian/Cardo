@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fieldError, workspacesApi, type ProjectSummary } from "@/panel/api";
+import { errorMessage, fieldError, workspacesApi, type ProjectSummary } from "@/panel/api";
 import { Button } from "@/shared/components/ui/Button";
 import { FormField, Input } from "@/shared/components/ui/FormControls";
 import { Modal } from "@/shared/components/ui/Modal";
@@ -78,6 +78,10 @@ export function ProjectFormDialog({ project, onClose, onSaved }: Props) {
         <FormField id="project-desc" label={t("workspaces.description")}>
           <Input value={description} onChange={(event) => setDescription(event.target.value)} maxLength={500} />
         </FormField>
+
+        {error && !fieldError(error, "slug") && !fieldError(error, "name") ? (
+          <p className="f-form-error f-span-2" role="alert">{errorMessage(error)}</p>
+        ) : null}
       </div>
     </Modal>
   );

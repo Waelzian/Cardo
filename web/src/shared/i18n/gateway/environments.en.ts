@@ -43,7 +43,7 @@ export const gatewayEnvironmentsEn: Record<keyof typeof gatewayEnvironmentsZh, s
   "gateway.environments.stream.unsupported": "Unavailable",
   "gateway.environments.stream.unknown": "Unknown",
   "gateway.environments.offline": "Take gateway instance offline",
-  "gateway.environments.offlineConfirm": "Take this gateway instance offline? It is blocked when APISIX is unreachable; there is no pretend offline.",
+  "gateway.environments.offlineConfirm": "Take this gateway instance offline? The operation is aborted if the instance is unreachable.",
   "gateway.environments.offlineDone": "Gateway instance taken offline.",
   "gateway.environments.deregister": "Deregister external gateway",
   "gateway.environments.deregisterConfirm": "Deregister this external gateway? Cardo removes the registration only, does not call the Admin API, and does not delete data-plane resources.",

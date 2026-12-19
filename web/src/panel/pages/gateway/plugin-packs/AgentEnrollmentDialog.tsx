@@ -87,6 +87,7 @@ export function AgentEnrollmentDialog({
         {!token ? (
           <div className="f-dialog-actions">
             <Button
+              variant="primary"
               busy={create.isPending}
               disabled={name.trim().length === 0}
               onClick={() => create.mutate()}

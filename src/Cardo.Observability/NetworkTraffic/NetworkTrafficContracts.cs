@@ -23,7 +23,9 @@ public sealed record NetworkTrafficOverview(
     double L7P95Ms,
     IReadOnlyList<TrafficBreakdownItem> ByProtocol,
     IReadOnlyList<TrafficBreakdownItem> ByPort,
-    IReadOnlyList<TrafficBreakdownItem> ByService);
+    IReadOnlyList<TrafficBreakdownItem> ByService,
+    string SourceMode = "ebpf",
+    string ScopeLabel = "");
 
 public sealed record TrafficBreakdownItem(
     string Key,
@@ -38,7 +40,9 @@ public sealed record NetworkTrafficSeriesResponse(
     bool Available,
     string Window,
     int StepSeconds,
-    IReadOnlyList<NetworkTrafficSeriesPoint> Points);
+    IReadOnlyList<NetworkTrafficSeriesPoint> Points,
+    string SourceMode = "ebpf",
+    string ScopeLabel = "");
 
 public sealed record NetworkTrafficSeriesPoint(
     DateTimeOffset Timestamp,
@@ -72,7 +76,20 @@ public sealed record NetworkTrafficFilter(
     string? Protocol = null,
     string? Port = null,
     string? Direction = null,
-    string? Service = null);
+    string? Service = null,
+    string? ServerId = null,
+    string? Iface = null,
+    string? Source = null);
+
+public sealed record TrafficNodeScope(Guid Id, string Name, IReadOnlyList<string> Interfaces);
+
+public sealed record TrafficGatewayScope(Guid Id, string Name);
+
+public sealed record NetworkTrafficScopesResponse(
+    IReadOnlyList<TrafficNodeScope> Nodes,
+    IReadOnlyList<TrafficGatewayScope> Gateways,
+    IReadOnlyList<string> EbpfInterfaces,
+    bool EbpfAvailable);
 
 public sealed record RealtimeEbpfSnapshot(
     double BytesInPerSec,

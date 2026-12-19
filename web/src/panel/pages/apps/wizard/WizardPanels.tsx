@@ -29,9 +29,9 @@ export function VersionPanel({ wizard }: { wizard: Wizard }) {
       </FormField>
       <dl className="apps-meta">
         <div><dt>{t("apps.wizard.reviewPackage")}</dt><dd>{wizard.summary.name}</dd></div>
-        <div><dt>slug</dt><dd className="mono">{wizard.summary.slug}</dd></div>
+        <div><dt>{t("apps.detail.slug")}</dt><dd className="mono">{wizard.summary.slug}</dd></div>
         <div><dt>{t("apps.table.source")}</dt><dd>{t(`apps.source.${wizard.summary.source}`)}</dd></div>
-        <div><dt>{t("apps.wizard.reviewNode")}</dt><dd>{wizard.manifest.spec.constraints.os} / {wizard.manifest.spec.constraints.arch.join(", ")}</dd></div>
+        <div><dt>{t("apps.wizard.platform")}</dt><dd>{wizard.manifest.spec.constraints.os} / {wizard.manifest.spec.constraints.arch.join(", ")}</dd></div>
       </dl>
       <VersionNotes version={wizard.versions.find((item) => item.id === wizard.versionId)} />
     </div>

@@ -1,26 +1,17 @@
-import { Pause, Play, RefreshCw, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage, observerLiveApi, type LiveLogEntry, type LiveLogSource } from "@/panel/api";
-import { Button } from "@/shared/components/ui/Button";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { LiveLogDetailModal } from "./LiveLogDetailModal";
-
-const MAX_LOG_BUFFER = 500;
-type LogFacet = "all" | "5xx" | "4xx" | "deny";
-
-const SOURCES: readonly { key: LiveLogSource; labelKey: "liveObserve.logs.all" | "liveObserve.logs.gateway" | "liveObserve.logs.stream" | "liveObserve.logs.container" }[] = [
-  { key: "all", labelKey: "liveObserve.logs.all" },
-  { key: "gateway_log", labelKey: "liveObserve.logs.gateway" },
-  { key: "gateway_stream", labelKey: "liveObserve.logs.stream" },
-  { key: "container", labelKey: "liveObserve.logs.container" },
-];
-
-const FACETS: readonly { key: LogFacet; labelKey: "liveObserve.logs.facet.all" | "liveObserve.logs.facet.5xx" | "liveObserve.logs.facet.4xx" | "liveObserve.logs.facet.deny" }[] = [
-  { key: "all", labelKey: "liveObserve.logs.facet.all" },
-  { key: "5xx", labelKey: "liveObserve.logs.facet.5xx" },
-  { key: "4xx", labelKey: "liveObserve.logs.facet.4xx" },
-  { key: "deny", labelKey: "liveObserve.logs.facet.deny" },
-];
+import {
+  MAX_LOG_BUFFER,
+  formatTs,
+  resolveSeverity,
+  type LogFacet,
+  type SeqLogEntry,
+} from "./liveLogsHelpers";
+import { LiveLogsHistogram } from "./LiveLogsHistogram";
+import { LiveLogsToolbar } from "./LiveLogsToolbar";
 
 export function LiveLogsPane({
   initialQuery = "",
@@ -30,15 +21,20 @@ export function LiveLogsPane({
   onOpenTrace?: (traceId: string) => void;
 }) {
   const { t } = useI18n();
+  const seqRef = useRef(1);
   const [source, setSource] = useState<LiveLogSource>("all");
   const [facet, setFacet] = useState<LogFacet>("all");
   const [minutes, setMinutes] = useState(60);
   const [draft, setDraft] = useState(initialQuery);
   const [query, setQuery] = useState(initialQuery);
+  const [gatewayDraft, setGatewayDraft] = useState("");
+  const [clientIpDraft, setClientIpDraft] = useState("");
+  const [traceIdDraft, setTraceIdDraft] = useState("");
+  const [applied, setApplied] = useState({ gatewayId: "", clientIp: "", traceId: "" });
   const [live, setLive] = useState(true);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [rows, setRows] = useState<LiveLogEntry[]>([]);
+  const [rows, setRows] = useState<SeqLogEntry[]>([]);
   const [selected, setSelected] = useState<LiveLogEntry | null>(null);
   const [hidden, setHidden] = useState(() => document.hidden);
 
@@ -54,12 +50,46 @@ export function LiveLogsPane({
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, []);
 
+  const statusClass = facet === "2xx" || facet === "4xx" || facet === "5xx" ? facet : undefined;
+  const filterParams = useMemo(
+    () => ({
+      source,
+      q: query || undefined,
+      gatewayId: applied.gatewayId || undefined,
+      clientIp: applied.clientIp || undefined,
+      traceId: applied.traceId || undefined,
+      statusClass,
+    }),
+    [applied.clientIp, applied.gatewayId, applied.traceId, query, source, statusClass],
+  );
+
+  const histogram = useQuery({
+    queryKey: ["observer-logs-histogram", filterParams, minutes],
+    queryFn: () => observerLiveApi.logsHistogram({ ...filterParams, minutes }),
+    placeholderData: keepPreviousData,
+    refetchInterval: live && !hidden ? 15_000 : false,
+    refetchIntervalInBackground: false,
+  });
+
+  const applyFilters = () => {
+    setQuery(draft.trim());
+    setApplied({
+      gatewayId: gatewayDraft.trim(),
+      clientIp: clientIpDraft.trim(),
+      traceId: traceIdDraft.trim(),
+    });
+  };
+
   async function loadRecent() {
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await observerLiveApi.queryLogs({ source, q: query || undefined, minutes, limit: 150 });
-      setRows((res.items ?? []).slice(0, MAX_LOG_BUFFER));
+      const res = await observerLiveApi.queryLogs({ ...filterParams, minutes, limit: 150 });
+      const stamped = (res.items ?? []).slice(0, MAX_LOG_BUFFER).map((item) => ({
+        ...item,
+        _seq: seqRef.current++,
+      }));
+      setRows(stamped);
       if (res.error) setLoadError(res.error);
     } catch (err) {
       setLoadError(errorMessage(err));
@@ -70,16 +100,16 @@ export function LiveLogsPane({
 
   useEffect(() => {
     void loadRecent();
-  }, [source, query, minutes]);
+  }, [filterParams, minutes]);
 
   useEffect(() => {
     if (!live || hidden) return;
-    const url = observerLiveApi.tailLogsUrl({ source, q: query || undefined });
-    const es = new EventSource(url, { withCredentials: true });
+    const es = new EventSource(observerLiveApi.tailLogsUrl(filterParams), { withCredentials: true });
     es.addEventListener("log", (evt) => {
       try {
         const entry = JSON.parse((evt as MessageEvent<string>).data) as LiveLogEntry;
-        setRows((prev) => [entry, ...prev].slice(0, MAX_LOG_BUFFER));
+        const stamped: SeqLogEntry = { ...entry, _seq: seqRef.current++ };
+        setRows((prev) => [stamped, ...prev].slice(0, MAX_LOG_BUFFER));
         setLoadError(null);
       } catch {
         // 忽略非 JSON 行。
@@ -96,63 +126,50 @@ export function LiveLogsPane({
       }
     });
     return () => es.close();
-  }, [source, query, live, hidden]);
+  }, [filterParams, live, hidden]);
 
-  const filteredRows = useMemo(() => rows.filter((row) => matchesFacet(row, facet)), [rows, facet]);
+  const filteredRows = useMemo(
+    () => (facet === "deny" ? rows.filter((r) => String(r.result ?? "").toLowerCase() === "deny" || Number(r.status) === 401 || Number(r.status) === 403) : rows),
+    [rows, facet],
+  );
+
+  const sourceLabel = (raw: string) => {
+    if (raw === "gateway_log") return t("liveObserve.logs.gateway");
+    if (raw === "gateway_stream") return t("liveObserve.logs.stream");
+    if (raw === "container") return t("liveObserve.logs.container");
+    return raw;
+  };
 
   return (
     <div>
-      <div className="live-obs-toolbar">
-        <div className="live-obs-pills" role="group">
-          {SOURCES.map((item) => (
-            <button key={item.key} type="button" className="live-obs-pill"
-              aria-pressed={source === item.key} onClick={() => setSource(item.key)}>
-              {t(item.labelKey)}
-            </button>
-          ))}
-        </div>
+      <LiveLogsToolbar
+        source={source}
+        onSourceChange={setSource}
+        minutes={minutes}
+        onMinutesChange={setMinutes}
+        draft={draft}
+        onDraftChange={setDraft}
+        gatewayDraft={gatewayDraft}
+        onGatewayDraftChange={setGatewayDraft}
+        clientIpDraft={clientIpDraft}
+        onClientIpDraftChange={setClientIpDraft}
+        traceIdDraft={traceIdDraft}
+        onTraceIdDraftChange={setTraceIdDraft}
+        facet={facet}
+        onFacetChange={setFacet}
+        loading={loading}
+        live={live}
+        hidden={hidden}
+        count={filteredRows.length}
+        onApply={applyFilters}
+        onToggleLive={() => setLive((v) => !v)}
+        onClear={() => setRows([])}
+      />
 
-        <select className="live-obs-select" aria-label={t("liveObserve.logs.window")}
-          value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
-          <option value={15}>15m</option>
-          <option value={60}>1h</option>
-          <option value={360}>6h</option>
-          <option value={1440}>24h</option>
-        </select>
-
-        <input className="live-obs-input" value={draft} onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") setQuery(draft.trim()); }}
-          placeholder={t("liveObserve.logs.searchPlaceholder")} />
-
-        <Button size="small" onClick={() => setQuery(draft.trim())} disabled={loading}>
-          <RefreshCw size={14} aria-hidden="true" />
-          {t("liveObserve.logs.refresh")}
-        </Button>
-        <Button size="small" onClick={() => setLive((v) => !v)}>
-          {live ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
-          {live ? t("liveObserve.logs.togglePause") : t("liveObserve.logs.toggleLive")}
-        </Button>
-        <Button size="small" onClick={() => setRows([])}>
-          <Trash2 size={14} aria-hidden="true" />
-          {t("liveObserve.logs.clear")}
-        </Button>
-      </div>
-
-      <div className="live-obs-subbar">
-        <div className="live-obs-pills" role="group">
-          {FACETS.map((item) => (
-            <button key={item.key} type="button" className="live-obs-pill"
-              aria-pressed={facet === item.key} onClick={() => setFacet(item.key)}>
-              {t(item.labelKey)}
-            </button>
-          ))}
-        </div>
-        <span className="live-obs-meta">
-          <i className={`live-obs-live-dot${live && !hidden ? " live-obs-live-dot--on" : ""}`} aria-hidden="true" />
-          {live && !hidden ? t("liveObserve.logs.streaming") : t("liveObserve.logs.paused")} ·{" "}
-          {t("liveObserve.logs.count", { count: filteredRows.length })}
-        </span>
-      </div>
+      <LiveLogsHistogram
+        buckets={histogram.data?.buckets ?? []}
+        resetKey={`${source}-${minutes}-${statusClass ?? "all"}-${query}-${applied.gatewayId}-${applied.clientIp}-${applied.traceId}`}
+      />
 
       {loadError ? <p className="live-obs-error" role="alert">{t("common.loadFailed")} · {loadError}</p> : null}
 
@@ -165,27 +182,21 @@ export function LiveLogsPane({
           <span>{t("liveObserve.logs.col.message")}</span>
         </div>
         {filteredRows.length === 0 ? (
-          <div className="live-log-empty">
-            {loadError ? t("common.loadFailed") : t("liveObserve.logs.empty")}
-          </div>
+          <div className="live-log-empty">{loadError ? t("common.loadFailed") : t("liveObserve.logs.empty")}</div>
         ) : (
-          filteredRows.map((row, idx) => {
+          filteredRows.map((row) => {
             const ts = formatTs(row._time ?? (row.occurred_at as string | undefined));
             const src = String(row.source ?? "unknown");
             const sev = resolveSeverity(row);
             const target = String(row.container_name ?? row.gateway_id ?? row.server_id ?? "—");
             const msg = String(row.message ?? row._msg ?? row.path ?? row.request_path ?? "");
-            const rowTone = sev.cls === "live-log-badge--err"
-              ? "live-log-row--err"
-              : sev.cls === "live-log-badge--warn"
-                ? "live-log-row--warn"
-                : "";
+            const rowTone = sev.cls === "live-log-badge--err" ? "live-log-row--err" : sev.cls === "live-log-badge--warn" ? "live-log-row--warn" : "";
             return (
-              <div key={`${ts}-${idx}`} className={`live-log-row live-log-row--clickable ${rowTone}`}
+              <div key={row._seq} className={`live-log-row live-log-row--clickable ${rowTone}`}
                 role="button" tabIndex={0} onClick={() => setSelected(row)}
                 onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelected(row); } }}>
                 <span className="live-log-time">{ts}</span>
-                <span className="live-log-badge">{src}</span>
+                <span className="live-log-badge">{sourceLabel(src)}</span>
                 <span className={`live-log-badge ${sev.cls}`}>{sev.text}</span>
                 <span className="live-log-target" title={target}>{target}</span>
                 <span className="live-log-msg">{msg}</span>
@@ -196,38 +207,16 @@ export function LiveLogsPane({
       </div>
 
       {selected ? (
-        <LiveLogDetailModal entry={selected} onClose={() => setSelected(null)}
-          onFilterIp={(ip) => { setDraft(ip); setQuery(ip); }}
-          onOpenTrace={onOpenTrace} />
+        <LiveLogDetailModal
+          entry={selected}
+          onClose={() => setSelected(null)}
+          onFilterIp={(ip) => {
+            setClientIpDraft(ip);
+            setApplied((cur) => ({ ...cur, clientIp: ip }));
+          }}
+          onOpenTrace={onOpenTrace}
+        />
       ) : null}
     </div>
   );
-}
-
-function matchesFacet(row: LiveLogEntry, facet: LogFacet): boolean {
-  if (facet === "all") return true;
-  const status = Number(row.status);
-  if (facet === "5xx") return Number.isFinite(status) && status >= 500 && status < 600;
-  if (facet === "4xx") return Number.isFinite(status) && status >= 400 && status < 500;
-  return String(row.result ?? "").toLowerCase() === "deny" || status === 401 || status === 403;
-}
-
-function formatTs(raw?: string): string {
-  if (!raw) return "—";
-  const d = new Date(raw);
-  return Number.isNaN(d.getTime()) ? raw : d.toLocaleTimeString([], { hour12: false, fractionalSecondDigits: 2 });
-}
-
-function resolveSeverity(row: LiveLogEntry): { text: string; cls: string } {
-  const statusNum = Number(row.status);
-  if (Number.isFinite(statusNum) && statusNum > 0) {
-    return {
-      text: `${statusNum}`,
-      cls: statusNum >= 500 ? "live-log-badge--err" : statusNum >= 400 ? "live-log-badge--warn" : "",
-    };
-  }
-  const lvl = String(row.level ?? "info").toLowerCase();
-  if (lvl === "error" || lvl === "fatal") return { text: lvl, cls: "live-log-badge--err" };
-  if (lvl === "warn" || lvl === "warning") return { text: lvl, cls: "live-log-badge--warn" };
-  return { text: lvl, cls: "" };
 }

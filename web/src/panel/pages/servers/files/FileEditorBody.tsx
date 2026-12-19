@@ -5,6 +5,8 @@ import type { ServerFileContent } from "@/shared/api/types";
 import { Button } from "@/shared/components/ui/Button";
 import { FormSkeleton } from "@/shared/components/ui/Feedback";
 import { useI18n } from "@/shared/i18n/I18nProvider";
+import { useTheme } from "@/shared/theme/theme";
+import { formatBytes } from "../serverFormat";
 
 export function FileEditorBody({
   loading,
@@ -42,6 +44,7 @@ export function FileEditorBody({
   onCancelConflict: () => void;
 }) {
   const { t } = useI18n();
+  const theme = useTheme();
 
   if (loading) {
     return <FormSkeleton label={t("common.loading")} fields={4} columns={1} />;
@@ -81,8 +84,8 @@ export function FileEditorBody({
       {error ? <p className="f-form-error" role="alert">{error}</p> : null}
       <CodeMirror
         value={text}
-        height="520px"
-        theme="dark"
+        height="min(52vh, 520px)"
+        theme={theme === "night" ? "dark" : "light"}
         extensions={language}
         readOnly={readOnly}
         basicSetup={{ lineNumbers: true, foldGutter: true, highlightActiveLine: !readOnly }}
@@ -90,7 +93,7 @@ export function FileEditorBody({
       />
       <p className="f-field__hint">
         {t("servers.editor.meta", {
-          size: data.size,
+          size: formatBytes(data.size),
           sha: data.sha256?.slice(0, 12) ?? "—",
           encoding: data.encoding || "utf-8",
         })}

@@ -62,7 +62,7 @@ export function CronPanel({ server }: { server: Server }) {
     { key: "schedule", label: t("servers.cron.schedule"),
       cell: (row) => <span className="servers-mono">{row.schedule}</span> },
     { key: "command", label: t("servers.cron.command"),
-      cell: (row) => <span className="servers-mono">{row.command}</span> },
+      cell: (row) => <span className="servers-mono servers-cmd-clamp" title={row.command}>{row.command}</span> },
     { key: "enabled", label: t("servers.cron.state"),
       cell: (row) => (
         <StatusBadge tone={row.enabled ? "success" : "neutral"}>

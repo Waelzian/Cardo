@@ -59,6 +59,11 @@ public sealed class ServerMetricObserverStore(
             net_tx_bytes_sec = x.Sample.NetTxBytesSec,
             net_rx_bytes_total = x.Sample.NetRxBytesTotal,
             net_tx_bytes_total = x.Sample.NetTxBytesTotal,
+            networks = ServerMetricMapping.ParseNetworks(x.Sample.Networks)
+                .ToDictionary(
+                    kv => kv.Key,
+                    kv => new { rx_bytes = kv.Value.RxBytes, tx_bytes = kv.Value.TxBytes },
+                    StringComparer.Ordinal),
             disk_io_read_bytes = x.Sample.DiskIoReadBytes,
             disk_io_write_bytes = x.Sample.DiskIoWriteBytes,
             disks = ServerMetricMapping.ParseDisks(x.Sample.Disks).Select(disk => new

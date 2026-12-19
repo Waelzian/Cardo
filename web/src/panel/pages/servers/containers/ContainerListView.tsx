@@ -17,11 +17,17 @@ import { supportsCapability } from "../serverCapabilities";
 import { isOnline } from "../serverFormat";
 import { ContainerDetailModal } from "./ContainerDetailModal";
 import { ContainerExecDialog } from "./ContainerExecDialog";
+import {
+  containerHealthLabel,
+  containerHealthTone,
+  containerStateLabel,
+  containerStateTone,
+} from "./containerFormat";
 
 type Action = "start" | "stop" | "restart" | "pause" | "unpause";
 
 export function ContainerListView({ server }: { server: Server }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { notify } = useToast();
   const { user } = useSession();
   const canOperate = hasPermission(user, "servers.operate")
@@ -112,28 +118,29 @@ export function ContainerListView({ server }: { server: Server }) {
           return (
             <div key={container.id} className="containers-row" role="row">
               <span role="cell" className="containers-name">
-                <button type="button" className="containers-name__button" onClick={() => setInspectId(container.id)}>
+                <button type="button" className="containers-name__button" title={container.name}
+                  onClick={() => setInspectId(container.id)}>
                   {container.name}
                 </button>
                 <small className="mono">{container.id.slice(0, 12)}</small>
               </span>
-              <span role="cell">
-                <StatusBadge tone={running ? "success" : paused ? "warning" : "neutral"}>
-                  {container.state}
+              <span role="cell" className="containers-status">
+                <StatusBadge tone={containerStateTone(container.state)}>
+                  {containerStateLabel(container.state, lang)}
                 </StatusBadge>
                 {container.health && container.health !== "" ? (
-                  <StatusBadge tone={container.health === "healthy" ? "success" : container.health === "unhealthy" ? "danger" : "neutral"}>
-                    {container.health}
+                  <StatusBadge tone={containerHealthTone(container.health)}>
+                    {containerHealthLabel(container.health, lang)}
                   </StatusBadge>
                 ) : null}
               </span>
               <span role="cell" className="mono containers-image" title={container.image}>{container.image}</span>
-              <span role="cell" className="mono containers-ports">
+              <span role="cell" className="mono containers-ports" title={container.ports.map((port) => `${port.hostPort}:${port.containerPort}/${port.protocol}`).join(" ")}>
                 {container.ports.length === 0
                   ? "—"
                   : container.ports.map((port) => `${port.hostPort}:${port.containerPort}/${port.protocol}`).join(" ")}
               </span>
-              <span role="cell" className="mono">{container.stack || "—"}</span>
+              <span role="cell" className="mono containers-stack" title={container.stack || undefined}>{container.stack || "—"}</span>
               <span role="cell" className="containers-row__actions">
                 <IconButton label={t("containers.action.logs")} onClick={() => setLogsId(container.id)}
                   icon={<ScrollText size={15} aria-hidden="true" />} />
@@ -175,8 +182,8 @@ export function ContainerListView({ server }: { server: Server }) {
       ) : null}
 
       {logsId ? (
-        <Modal title={t("containers.action.logs")} wide onClose={() => setLogsId(null)}>
-          <LogStreamPanel serverId={server.id} source="container" target={logsId}
+        <Modal title={`${t("containers.action.logs")} · ${logsId.slice(0, 12)}`} wide onClose={() => setLogsId(null)}>
+          <LogStreamPanel embedded serverId={server.id} source="container" target={logsId}
             title={logsId.slice(0, 12)} onClose={() => setLogsId(null)} />
         </Modal>
       ) : null}

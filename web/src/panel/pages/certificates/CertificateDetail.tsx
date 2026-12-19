@@ -142,12 +142,18 @@ export function CertificateDetail({
           <p className="f-muted">{t("certificates.detail.noMaterial")}</p>
         ) : (
           <ul className="workspace-list">
-            {certificate.materials.map((material, index) => (
-              <li key={`${material.keyFingerprint}-${index}`}>
-                <span className="mono">{material.keyFingerprint}</span>
-                <small className="mono">{material.cert.split("\n")[0]}</small>
-              </li>
-            ))}
+            {certificate.materials.map((material, index) => {
+              const certBlocks = (material.cert.match(/-----BEGIN CERTIFICATE-----/g) ?? []).length;
+              const sizeBytes = new TextEncoder().encode(material.cert).length;
+              return (
+                <li key={`${material.keyFingerprint}-${index}`}>
+                  <span className="mono">{material.keyFingerprint}</span>
+                  <small className="f-muted">
+                    {t("certificates.detail.pemSummary", { count: certBlocks || 1, bytes: sizeBytes })}
+                  </small>
+                </li>
+              );
+            })}
           </ul>
         )}
       </WorkspaceSection>

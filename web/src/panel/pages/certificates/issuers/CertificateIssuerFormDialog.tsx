@@ -34,7 +34,7 @@ export function CertificateIssuerFormDialog({ issuer, onClose, onSaved }: {
   const [provider, setProvider] = useState(issuer?.provider ?? "cloudflare");
   const [directoryMode, setDirectoryMode] = useState<DirectoryMode>(initialMode);
   const [customDirectory, setCustomDirectory] = useState(
-    initialMode === "custom" ? (issuer?.acmeDirectory ?? "https://localhost:14000/dir") : "",
+    initialMode === "custom" ? (issuer?.acmeDirectory ?? "") : "",
   );
   const [accountEmail, setAccountEmail] = useState(issuer?.accountEmail ?? "");
   const [renewalLeadDays, setRenewalLeadDays] = useState(issuer?.renewalLeadDays ?? 30);
@@ -133,7 +133,7 @@ export function CertificateIssuerFormDialog({ issuer, onClose, onSaved }: {
           <FormField id="issuer-custom-directory" label={t("settings.certificateIssuers.customDirectory")}
             hint={t("settings.certificateIssuers.customDirectoryHint")}>
             <Input value={customDirectory} onChange={(event) => setCustomDirectory(event.target.value)}
-              placeholder="https://localhost:14000/dir" />
+              placeholder="https://acme.example.com/directory" />
           </FormField>
         ) : null}
 

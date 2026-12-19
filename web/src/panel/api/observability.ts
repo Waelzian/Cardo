@@ -1,6 +1,8 @@
 import { queryString, request } from "@/shared/api/http";
 import type {
+  GatewayDetailedMetricsResponse,
   GatewaySeriesResponse,
+  LogHistogramResponse,
   ObservabilityOverview,
   PlatformAlertPage,
   SecurityAuditPage,
@@ -37,15 +39,24 @@ export type AlertQueryParams = {
   state?: string;
   kind?: string;
   severity?: string;
+  source?: "all" | "platform" | "vmalert";
   page?: number;
   pageSize?: number;
 };
 
-/** 网关观测：概览、趋势、告警与手动触发采集/评估。 */
+/** 网关观测：概览、精细化指标、1s 实时流、告警与手动触发采集/评估。 */
 export const observabilityApi = {
   overview: () => request<ObservabilityOverview>("/api/observability/overview"),
-  series: (deploymentId: string, hours = 24) =>
-    request<GatewaySeriesResponse>(`/api/observability/gateways/${deploymentId}/series?hours=${hours}`),
+  series: (deploymentId: string, hours = 24, instanceId?: string) =>
+    request<GatewaySeriesResponse>(
+      `/api/observability/gateways/${deploymentId}/series${queryString({ hours, instanceId })}`,
+    ),
+  gatewayMetrics: (deploymentId: string, params: { window?: string; instanceId?: string; route?: string }) =>
+    request<GatewayDetailedMetricsResponse>(
+      `/api/observability/gateways/${deploymentId}/metrics${queryString(params)}`,
+    ),
+  gatewayLiveUrl: (deploymentId: string) =>
+    `/api/observability/gateways/${deploymentId}/live`,
   alerts: (params: AlertQueryParams) =>
     request<PlatformAlertPage>(`/api/observability/alerts${queryString(params)}`),
   collect: () => request<{ collected: boolean }>("/api/observability/gateways/collect", { method: "POST" }),
@@ -85,13 +96,41 @@ export type JaegerTrace = {
   processes?: Record<string, { serviceName: string }>;
 };
 
+export type LiveLogQueryParams = {
+  source: LiveLogSource;
+  q?: string;
+  gatewayId?: string;
+  routeId?: string;
+  serverId?: string;
+  containerName?: string;
+  level?: string;
+  statusClass?: string;
+  clientIp?: string;
+  traceId?: string;
+  minutes?: number;
+  limit?: number;
+};
+
+export type TraceQueryParams = {
+  service?: string;
+  operation?: string;
+  minDurationMs?: number;
+  errorOnly?: boolean;
+  limit?: number;
+  lookback?: string;
+};
+
 /** 实时日志流 (SSE) 与链路追踪查询。 */
 export const observerLiveApi = {
-  queryLogs: (params: { source: LiveLogSource; q?: string; minutes?: number; limit?: number }) =>
+  queryLogs: (params: LiveLogQueryParams) =>
     request<{ items: LiveLogEntry[]; error?: string }>(`/api/observability/logs/query${queryString(params)}`),
-  tailLogsUrl: (params: { source: LiveLogSource; q?: string }) =>
+  logsHistogram: (params: Omit<LiveLogQueryParams, "limit">) =>
+    request<LogHistogramResponse>(`/api/observability/logs/histogram${queryString(params)}`),
+  tailLogsUrl: (params: Omit<LiveLogQueryParams, "minutes" | "limit">) =>
     `/api/observability/logs/tail${queryString(params)}`,
   traceServices: () => request<{ data: string[]; error?: string }>("/api/observability/traces/services"),
-  listTraces: (params: { service?: string; limit?: number; lookback?: string }) =>
+  listTraces: (params: TraceQueryParams) =>
     request<{ data: JaegerTrace[]; error?: string }>(`/api/observability/traces${queryString(params)}`),
+  getTrace: (traceId: string) =>
+    request<{ data: JaegerTrace[]; error?: string }>(`/api/observability/traces/${encodeURIComponent(traceId)}`),
 };

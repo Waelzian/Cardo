@@ -37,7 +37,7 @@ public sealed class ServerTelemetryOptions
     /// <summary>查看租约下的高分辨率采集/上报周期。</summary>
     public int WatchSampleIntervalMs { get; set; } = 1_000;
 
-    public int WatchReportIntervalMs { get; set; } = 2_000;
+    public int WatchReportIntervalMs { get; set; } = 1_000;
 
     /// <summary>查看租约有效期（秒）；前端轮询实时接口续约。</summary>
     public int WatchLeaseSeconds { get; set; } = 45;

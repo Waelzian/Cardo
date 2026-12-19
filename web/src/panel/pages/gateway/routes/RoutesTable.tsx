@@ -39,7 +39,7 @@ export function RoutesTable({ rows, selectedId, onSelect, onCreate }: {
     { key: "protection", label: t("gateway.routes.table.protection"), cell: (row) => (
       <>
         <StatusBadge>{labels.protection(row.protection)}</StatusBadge>
-        {row.consumerBinding && <small className="routes-binding">
+        {row.consumerBinding && <small className="routes-binding-sub">
           {row.consumerBinding.consumerGroupName ?? row.consumerBinding.consumerNames.join(", ")}
         </small>}
       </>

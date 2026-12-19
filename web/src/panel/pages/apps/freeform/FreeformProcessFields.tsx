@@ -63,43 +63,6 @@ export function FreeformProcessFields({ state, set }: {
       <Section title={t("freeform.section.service")}>
         <Toggle id="ff-onboot" label={t("freeform.enableOnBoot")} checked={state.enableOnBoot}
           onChange={(value) => patch({ enableOnBoot: value })} />
-        <Text id="ff-kill" label={t("freeform.killSignal")} mono
-          value={state.killSignal} onChange={(value) => patch({ killSignal: value })} placeholder="SIGTERM" />
-        <Text id="ff-stop" label={t("freeform.timeoutStop")} mono
-          value={state.timeoutStopSeconds} onChange={(value) => patch({ timeoutStopSeconds: value })} />
-        <Text id="ff-delay" label={t("freeform.restartDelay")} mono
-          value={state.restartDelaySeconds} onChange={(value) => patch({ restartDelaySeconds: value })} />
-        <Text id="ff-after" label="After" mono value={state.after}
-          onChange={(value) => patch({ after: value })} placeholder="docker.service, network-online.target" />
-        <Text id="ff-requires" label="Requires" mono value={state.requires}
-          onChange={(value) => patch({ requires: value })} />
-        <Text id="ff-reload" label="ExecReload" mono value={state.execReload}
-          onChange={(value) => patch({ execReload: value })} placeholder="/usr/bin/app -reload" />
-      </Section>
-
-      <Section title={t("freeform.section.limits")}>
-        <Text id="ff-cpuquota" label="CPUQuota" mono value={state.cpuQuota}
-          onChange={(value) => patch({ cpuQuota: value })} placeholder="150%" />
-        <Text id="ff-memmax" label="MemoryMax" mono value={state.memoryMax}
-          onChange={(value) => patch({ memoryMax: value })} placeholder="512M" />
-        <Text id="ff-memhigh" label="MemoryHigh" mono value={state.memoryHigh}
-          onChange={(value) => patch({ memoryHigh: value })} placeholder="400M" />
-        <Text id="ff-tasks" label="TasksMax" mono value={state.tasksMax}
-          onChange={(value) => patch({ tasksMax: value })} />
-        <Text id="ff-nofile" label="LimitNOFILE" mono value={state.limitNOFILE}
-          onChange={(value) => patch({ limitNOFILE: value })} />
-        <Toggle id="ff-nnp" label="NoNewPrivileges" checked={state.noNewPrivileges}
-          onChange={(value) => patch({ noNewPrivileges: value })} />
-        <SelectField id="ff-protect" label="ProtectSystem" value={state.protectSystem}
-          onChange={(value) => patch({ protectSystem: value })}>
-          <option value="">{t("freeform.none")}</option>
-          <option value="strict">strict</option>
-          <option value="full">full</option>
-          <option value="yes">yes</option>
-        </SelectField>
-        <Text id="ff-rw" label="ReadWritePaths" mono value={state.readWritePaths}
-          onChange={(value) => patch({ readWritePaths: value })}
-          hint={t("freeform.readWritePathsHint")} />
       </Section>
 
       <Section title={t("freeform.section.data")}>
@@ -107,8 +70,8 @@ export function FreeformProcessFields({ state, set }: {
           onChange={(value) => patch({ dataDirs: value })} hint={t("freeform.dataDirsHint")} />
         <SelectField id="ff-logmode" label={t("freeform.logMode")} value={state.logMode}
           onChange={(value) => patch({ logMode: value as "journal" | "file" })}>
-          <option value="journal">journal</option>
-          <option value="file">file</option>
+          <option value="journal">{t("freeform.logMode.journal")}</option>
+          <option value="file">{t("freeform.logMode.file")}</option>
         </SelectField>
         {state.logMode === "file" ? (
           <>
@@ -119,6 +82,51 @@ export function FreeformProcessFields({ state, set }: {
           </>
         ) : null}
       </Section>
+
+      <details className="freeform-advanced">
+        <summary>{t("freeform.advanced")}</summary>
+        <div className="freeform-advanced__body">
+          <Section title={t("freeform.section.serviceAdvanced")}>
+            <Text id="ff-kill" label={t("freeform.killSignal")} mono
+              value={state.killSignal} onChange={(value) => patch({ killSignal: value })} placeholder="SIGTERM" />
+            <Text id="ff-stop" label={t("freeform.timeoutStop")} mono
+              value={state.timeoutStopSeconds} onChange={(value) => patch({ timeoutStopSeconds: value })} />
+            <Text id="ff-delay" label={t("freeform.restartDelay")} mono
+              value={state.restartDelaySeconds} onChange={(value) => patch({ restartDelaySeconds: value })} />
+            <Text id="ff-after" label={t("freeform.after")} mono value={state.after}
+              onChange={(value) => patch({ after: value })} placeholder="docker.service, network-online.target" />
+            <Text id="ff-requires" label={t("freeform.requires")} mono value={state.requires}
+              onChange={(value) => patch({ requires: value })} />
+            <Text id="ff-reload" label={t("freeform.execReload")} mono value={state.execReload}
+              onChange={(value) => patch({ execReload: value })} placeholder="/usr/bin/app -reload" />
+          </Section>
+
+          <Section title={t("freeform.section.limits")}>
+            <Text id="ff-cpuquota" label={t("freeform.cpuQuota")} mono value={state.cpuQuota}
+              onChange={(value) => patch({ cpuQuota: value })} placeholder="150%" />
+            <Text id="ff-memmax" label={t("freeform.memoryMax")} mono value={state.memoryMax}
+              onChange={(value) => patch({ memoryMax: value })} placeholder="512M" />
+            <Text id="ff-memhigh" label={t("freeform.memoryHigh")} mono value={state.memoryHigh}
+              onChange={(value) => patch({ memoryHigh: value })} placeholder="400M" />
+            <Text id="ff-tasks" label={t("freeform.tasksMax")} mono value={state.tasksMax}
+              onChange={(value) => patch({ tasksMax: value })} />
+            <Text id="ff-nofile" label={t("freeform.limitNOFILE")} mono value={state.limitNOFILE}
+              onChange={(value) => patch({ limitNOFILE: value })} />
+            <Toggle id="ff-nnp" label={t("freeform.noNewPrivileges")} checked={state.noNewPrivileges}
+              onChange={(value) => patch({ noNewPrivileges: value })} />
+            <SelectField id="ff-protect" label={t("freeform.protectSystem")} value={state.protectSystem}
+              onChange={(value) => patch({ protectSystem: value })}>
+              <option value="">{t("freeform.none")}</option>
+              <option value="strict">{t("freeform.protect.strict")}</option>
+              <option value="full">{t("freeform.protect.full")}</option>
+              <option value="yes">{t("freeform.protect.yes")}</option>
+            </SelectField>
+            <Text id="ff-rw" label={t("freeform.readWritePaths")} mono value={state.readWritePaths}
+              onChange={(value) => patch({ readWritePaths: value })}
+              hint={t("freeform.readWritePathsHint")} />
+          </Section>
+        </div>
+      </details>
     </>
   );
 }

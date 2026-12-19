@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  errorMessage,
   fieldError,
   workspacesApi,
   type EnvironmentSummary,
@@ -124,15 +125,19 @@ export function EnvironmentFormDialog({ projectId, environment, onClose, onSaved
           <Input value={description} onChange={(event) => setDescription(event.target.value)} maxLength={500} />
         </FormField>
 
-        <label style={{ display: "flex", alignItems: "center", gap: "var(--c-space-2)" }}>
+        <label className="f-check-option">
           <Checkbox checked={requireApproval} onChange={(event) => setRequireApproval(event.target.checked)} />
           <span>{t("workspaces.requireApproval")}</span>
         </label>
 
-        <label style={{ display: "flex", alignItems: "center", gap: "var(--c-space-2)" }}>
+        <label className="f-check-option">
           <Checkbox checked={requireMfa} onChange={(event) => setRequireMfa(event.target.checked)} />
           <span>{t("workspaces.requireMfa")}</span>
         </label>
+
+        {error && !fieldError(error, "slug") && !fieldError(error, "name") && !fieldError(error, "tier") ? (
+          <p className="f-form-error f-span-2" role="alert">{errorMessage(error)}</p>
+        ) : null}
       </div>
     </Modal>
   );

@@ -22,6 +22,8 @@ export const wizardEn: Record<keyof typeof wizardZh, string> = {
   "apps.wizard.hostIp": "Bind IP",
   "apps.wizard.hostIpLoopback": "Loopback only",
   "apps.wizard.hostIpPublic": "All interfaces (0.0.0.0)",
+  "apps.wizard.hostIpSpecific": "Specific interface",
+  "apps.wizard.platform": "Platform",
   "apps.wizard.resources": "Container resource overrides",
   "apps.wizard.resourcesHint": "Optional: tune CPU cores and memory limit (MiB) for this node.",
   "apps.wizard.cpus": "CPU cores",

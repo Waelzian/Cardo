@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { EChartsCoreOption } from "echarts/core";
 import type { NetworkTrafficSeriesPoint } from "@/shared/api/types";
 import { EChartsView } from "@/shared/components/ui/EChartsView";
@@ -10,6 +10,7 @@ import { formatBps, formatTimeTick } from "./trafficFormat";
 type Props = {
   points: NetworkTrafficSeriesPoint[];
   stepSeconds: number;
+  resetKey: string;
 };
 
 type TooltipItem = {
@@ -19,12 +20,15 @@ type TooltipItem = {
   data?: [number, number];
 };
 
-export function NetworkTrafficChart({ points, stepSeconds }: Props) {
+export function NetworkTrafficChart({ points, stepSeconds, resetKey }: Props) {
   const { t } = useI18n();
   const palette = useChartPalette();
+  const [mode, setMode] = useState<"bw" | "l7">("bw");
 
   const inboundLabel = t("networkTraffic.chart.inbound");
   const outboundLabel = t("networkTraffic.chart.outbound");
+  const rpsLabel = t("networkTraffic.chart.l7Rps");
+  const p95Label = t("networkTraffic.chart.l7P95");
 
   const maxVal = useMemo(
     () => points.reduce((acc, p) => Math.max(acc, p.bytesInPerSec, p.bytesOutPerSec), 0),
@@ -32,6 +36,43 @@ export function NetworkTrafficChart({ points, stepSeconds }: Props) {
   );
 
   const option = useMemo<EChartsCoreOption>(() => {
+    if (mode === "l7") {
+      const rpsData: Array<[number, number]> = [];
+      const p95Data: Array<[number, number]> = [];
+      for (const p of points) {
+        const ts = Date.parse(p.timestamp);
+        if (!Number.isFinite(ts)) continue;
+        rpsData.push([ts, Math.max(0, p.l7Rps)]);
+        p95Data.push([ts, Math.max(0, p.l7P95Ms)]);
+      }
+
+      return {
+        animation: false,
+        grid: { left: 56, right: 56, top: 14, bottom: 24 },
+        tooltip: {
+          trigger: "axis",
+          backgroundColor: palette.surface,
+          borderColor: palette.border,
+          borderWidth: 1,
+          textStyle: { color: palette.ink, fontSize: 12 },
+        },
+        xAxis: {
+          type: "time",
+          boundaryGap: false,
+          axisLine: { lineStyle: { color: palette.border } },
+          axisLabel: { color: palette.muted, fontSize: 11, hideOverlap: true, formatter: (val: number) => formatTimeTick(new Date(val).toISOString()) },
+        },
+        yAxis: [
+          { type: "value", min: 0, axisLabel: { color: palette.muted, fontSize: 11 }, splitLine: { lineStyle: { color: palette.grid } } },
+          { type: "value", min: 0, axisLabel: { color: palette.muted, fontSize: 11, formatter: (v: number) => `${v}ms` }, splitLine: { show: false } },
+        ],
+        series: [
+          { name: rpsLabel, type: "line", yAxisIndex: 0, showSymbol: false, data: rpsData, lineStyle: { width: 2, color: palette.accent }, itemStyle: { color: palette.accent } },
+          { name: p95Label, type: "line", yAxisIndex: 1, showSymbol: false, data: p95Data, lineStyle: { width: 2, color: palette.warning }, itemStyle: { color: palette.warning } },
+        ],
+      };
+    }
+
     const inData: Array<[number, number]> = [];
     const outData: Array<[number, number]> = [];
     for (const p of points) {
@@ -151,24 +192,36 @@ export function NetworkTrafficChart({ points, stepSeconds }: Props) {
         },
       ],
     };
-  }, [inboundLabel, outboundLabel, palette, points]);
+  }, [inboundLabel, mode, outboundLabel, p95Label, palette, points, rpsLabel]);
 
   return (
     <section className="nt-card">
       <div className="nt-card__head">
         <h3 className="nt-card__title">{t("networkTraffic.chart.title")}</h3>
         <div className="nt-chart__legend">
-          <span className="nt-legend-item">
-            <i className="nt-swatch nt-swatch--in" aria-hidden="true" />
-            {inboundLabel}
-          </span>
-          <span className="nt-legend-item">
-            <i className="nt-swatch nt-swatch--out" aria-hidden="true" />
-            {outboundLabel}
-          </span>
+          <div className="live-obs-pills" role="group">
+            <button type="button" className="live-obs-pill" aria-pressed={mode === "bw"} onClick={() => setMode("bw")}>
+              {t("networkTraffic.chart.modeBandwidth")}
+            </button>
+            <button type="button" className="live-obs-pill" aria-pressed={mode === "l7"} onClick={() => setMode("l7")}>
+              {t("networkTraffic.chart.modeL7")}
+            </button>
+          </div>
+          {mode === "bw" ? (
+            <>
+              <span className="nt-legend-item">
+                <i className="nt-swatch nt-swatch--in" aria-hidden="true" />
+                {inboundLabel}
+              </span>
+              <span className="nt-legend-item">
+                <i className="nt-swatch nt-swatch--out" aria-hidden="true" />
+                {outboundLabel}
+              </span>
+            </>
+          ) : null}
           <span className="nt-meta">
             {t("networkTraffic.chart.step", { seconds: stepSeconds })}
-            {maxVal > 0 ? ` · max ${formatBps(maxVal)}` : ""}
+            {mode === "bw" && maxVal > 0 ? ` · max ${formatBps(maxVal)}` : ""}
           </span>
         </div>
       </div>
@@ -176,7 +229,7 @@ export function NetworkTrafficChart({ points, stepSeconds }: Props) {
       {points.length < 2 ? (
         <p className="nt-empty">{t("networkTraffic.chart.empty")}</p>
       ) : (
-        <EChartsView option={option} height={210} label={t("networkTraffic.chart.title")} />
+        <EChartsView option={option} resetKey={`${resetKey}-${mode}`} height={210} label={t("networkTraffic.chart.title")} />
       )}
     </section>
   );

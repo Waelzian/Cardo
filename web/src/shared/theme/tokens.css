@@ -54,11 +54,11 @@
   --c-control-touch: 44px;
   --c-content-max: 1600px;
 
-  --c-radius-ctrl-xs: 2px;
-  --c-radius-ctrl: 2px;
-  --c-radius-ctrl-sm: 4px;
-  --c-radius-panel: 4px;
-  --c-radius-modal: 6px;
+  --c-radius-ctrl-xs: 4px;
+  --c-radius-ctrl: 6px;
+  --c-radius-ctrl-sm: 6px;
+  --c-radius-panel: 8px;
+  --c-radius-modal: 12px;
 
   /* 动效：按压 80 / 行 100 / 退场 120 / 状态 150 / 进场 180 / 位移 200 / 焦点 480 */
   --c-duration-instant: 80ms;
@@ -87,21 +87,21 @@
   --c-rail-active-ink: #ffffff;
   --c-rail-active-indicator: #38bdf8;
 
-  --c-subnav-bg: #edf0f4;
-  --c-subnav-border: #d2d8e0;
+  --c-subnav-bg: #f1f4f9;
+  --c-subnav-border: #dce2ea;
   --c-subnav-ink: #475261;
   --c-subnav-group-ink: #697586;
   --c-subnav-active-bg: #ffffff;
   --c-subnav-active-ink: #0f141c;
 
-  --c-canvas: #f5f7fa;
+  --c-canvas: #f6f8fb;
   --c-surface: #ffffff;
   --c-surface-subtle: #f0f3f7;
   --c-surface-hover: #ebf0f5;
 
-  --c-border: #d2d8e0;
-  --c-border-subtle: #e3e8ee;
-  --c-border-strong: #8c97a6;
+  --c-border: #dbe1ea;
+  --c-border-subtle: #e9eef5;
+  --c-border-strong: #9aa5b4;
 
   --c-ink: #0f141c;
   --c-ink-secondary: #364152;
@@ -127,10 +127,25 @@
   --c-err-ink: #82071e;
   --c-err-dot: #cf222e;
 
+  --c-danger-bg: var(--c-err-bg);
+  --c-danger-border: var(--c-err-border);
+  --c-danger-ink: var(--c-err-ink);
+  --c-danger-solid: #cf222e;
+  --c-danger-solid-hover: #a40e26;
+  --c-danger-solid-ink: #ffffff;
+
   --c-info-bg: #e8f3ff;
   --c-info-border: #a6cefa;
   --c-info-ink: #0a4999;
   --c-info-dot: #0969da;
+
+  /* 图表语义与多曲线色板（日间校准） */
+  --c-chart-1: #0969da;
+  --c-chart-2: #1a7f37;
+  --c-chart-3: #d97706;
+  --c-chart-4: #7c3aed;
+  --c-chart-5: #0891b2;
+  --c-chart-6: #db2777;
 
   --c-shadow-overlay: 0 0 0 1px #d2d8e0, 0 12px 28px rgb(15 20 28 / 14%);
 
@@ -151,38 +166,38 @@
   --c-edge-light: inset 0 1px 0 rgb(255 255 255 / 70%);
 }
 
-/* 夜间：精密海图 */
+/* 夜间：冷灰曜石 */
 :root[data-theme="night"],
 [data-theme="night"] {
   color-scheme: dark;
 
-  --c-rail-bg: #060b13;
-  --c-rail-border: rgb(56 189 248 / 14%);
-  --c-rail-ink: #647b9c;
-  --c-rail-ink-hover: #cbd5e1;
-  --c-rail-active-bg: #112036;
+  --c-rail-bg: #080c14;
+  --c-rail-border: rgb(148 163 184 / 14%);
+  --c-rail-ink: #7f91aa;
+  --c-rail-ink-hover: #e2e8f0;
+  --c-rail-active-bg: #172133;
   --c-rail-active-ink: #38bdf8;
   --c-rail-active-indicator: #38bdf8;
 
-  --c-subnav-bg: #0b1320;
-  --c-subnav-border: #1a2c47;
-  --c-subnav-ink: #8ca3c4;
-  --c-subnav-group-ink: #5a7294;
-  --c-subnav-active-bg: #14243d;
-  --c-subnav-active-ink: #f0f7ff;
+  --c-subnav-bg: #0e1420;
+  --c-subnav-border: #1d293d;
+  --c-subnav-ink: #94a6be;
+  --c-subnav-group-ink: #647791;
+  --c-subnav-active-bg: #172235;
+  --c-subnav-active-ink: #f0f5fa;
 
-  --c-canvas: #09101c;
-  --c-surface: #0f1a2b;
-  --c-surface-subtle: #152338;
-  --c-surface-hover: #192a42;
+  --c-canvas: #0b0f17;
+  --c-surface: #121824;
+  --c-surface-subtle: #182030;
+  --c-surface-hover: #1e283b;
 
-  --c-border: #1e3252;
-  --c-border-subtle: #16263e;
-  --c-border-strong: #32507d;
+  --c-border: #253247;
+  --c-border-subtle: #1b2536;
+  --c-border-strong: #3a4c69;
 
-  --c-ink: #e6f0fa;
-  --c-ink-secondary: #b8c9de;
-  --c-muted: #7c94b5;
+  --c-ink: #edf2f7;
+  --c-ink-secondary: #c0ccd9;
+  --c-muted: #8496ad;
 
   --c-accent: #38bdf8;
   --c-accent-hover: #7dd3fc;
@@ -204,20 +219,35 @@
   --c-err-ink: #fda4af;
   --c-err-dot: #f43f5e;
 
+  --c-danger-bg: var(--c-err-bg);
+  --c-danger-border: var(--c-err-border);
+  --c-danger-ink: var(--c-err-ink);
+  --c-danger-solid: #e11d48;
+  --c-danger-solid-hover: #f43f5e;
+  --c-danger-solid-ink: #ffffff;
+
   --c-info-bg: rgb(56 189 248 / 14%);
   --c-info-border: rgb(56 189 248 / 34%);
   --c-info-ink: #7dd3fc;
   --c-info-dot: #38bdf8;
 
-  --c-shadow-overlay: 0 0 0 1px #253d63, 0 16px 36px rgb(2 6 14 / 65%);
+  /* 图表语义与多曲线色板（夜间校准） */
+  --c-chart-1: #38bdf8;
+  --c-chart-2: #34d399;
+  --c-chart-3: #fbbf24;
+  --c-chart-4: #a78bfa;
+  --c-chart-5: #22d3ee;
+  --c-chart-6: #fb7185;
 
-  --c-grid-line: rgb(56 189 248 / 3.8%);
-  --c-grid-line-major: rgb(56 189 248 / 7%);
-  --c-canvas-glow: rgb(56 189 248 / 6%);
+  --c-shadow-overlay: 0 0 0 1px #2d3b52, 0 16px 36px rgb(2 6 14 / 65%);
+
+  --c-grid-line: rgb(148 163 184 / 4%);
+  --c-grid-line-major: rgb(148 163 184 / 7.5%);
+  --c-canvas-glow: rgb(56 189 248 / 4.5%);
 
   --c-accent-grad: linear-gradient(180deg, #52c8f8 0%, #27aee2 100%);
   --c-accent-glow: rgb(56 189 248 / 20%);
-  --c-rail-grad: linear-gradient(180deg, #0a1120 0%, #060b13 100%);
+  --c-rail-grad: linear-gradient(180deg, #0d1320 0%, #080c14 100%);
 
   --c-shadow-card: 0 1px 2px rgb(0 0 0 / 30%), 0 2px 10px rgb(0 0 0 / 22%);
   --c-shadow-raise: 0 2px 6px rgb(0 0 0 / 34%), 0 10px 24px rgb(0 0 0 / 36%);

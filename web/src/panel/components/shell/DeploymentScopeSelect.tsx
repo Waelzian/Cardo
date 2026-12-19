@@ -1,5 +1,6 @@
 import { useLocation } from "react-router-dom";
 import { useDeploymentScope } from "@/panel/hooks/deploymentScope";
+import { needsDeploymentScope } from "@/panel/routing";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { Select } from "@/shared/components/ui/FormControls";
 import "./TopBar.css";
@@ -18,10 +19,7 @@ export function DeploymentScopeSelect() {
   const { pathname } = useLocation();
   const scope = useDeploymentScope();
 
-  const scoped = (pathname.startsWith("/gateway") && !pathname.startsWith("/gateway/registry"))
-    || pathname === "/certificates/bindings";
-
-  if (!scoped) {
+  if (!needsDeploymentScope(pathname)) {
     return null;
   }
 

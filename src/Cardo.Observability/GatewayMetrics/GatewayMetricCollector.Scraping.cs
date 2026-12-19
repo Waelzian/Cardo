@@ -118,7 +118,7 @@ public sealed partial class GatewayMetricCollector
 
             // 空响应/HTML 错误页不能当真实计数器：否则基线被归零，下一次成功抓取
             // 会把全部累计值当成单轮增量，产生巨幅尖峰和误告警。
-            if (!PrometheusGatewayParser.TryParse(body, out var counters))
+            if (!PrometheusGatewayParser.TryParseSnapshot(body, out var snapshot))
             {
                 await store.AddAsync(
                     target.DeploymentId,
@@ -135,13 +135,26 @@ public sealed partial class GatewayMetricCollector
                 return;
             }
 
+            await observerWriter.WriteAsync(
+                target.DeploymentId,
+                target.InstanceId,
+                clock.UtcNow,
+                snapshot,
+                cancellationToken);
+
+            var counters = snapshot.Counters;
             var hasPrevious = _lastCounters.TryGetValue(target.InstanceId, out var previous);
-            var delta = hasPrevious ? ComputeDelta(previous!, counters) : GatewayMetricDelta.Zero;
+            var delta = snapshot.HasAuthMetrics && hasPrevious
+                ? ComputeDelta(previous!, counters)
+                : GatewayMetricDelta.Zero;
 
             await store.AddAsync(target.DeploymentId, target.InstanceId, bucketAt, delta, true, null, cancellationToken);
 
             // 基线只在落库成功后推进；写入失败时保留旧基线，下一轮增量不会丢失。
-            _lastCounters[target.InstanceId] = counters;
+            if (snapshot.HasAuthMetrics)
+            {
+                _lastCounters[target.InstanceId] = counters;
+            }
             metrics.Increment(
                 "cardo_gateway_metric_scrapes_total",
                 "Gateway metric scrapes",

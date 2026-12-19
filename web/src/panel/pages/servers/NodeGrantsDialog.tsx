@@ -8,37 +8,9 @@ import { Checkbox, FormField, Input, Select } from "@/shared/components/ui/FormC
 import { Modal } from "@/shared/components/ui/Modal";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
+import { parseBindPaths, parseQuotaInput, tierLabelKey } from "./nodeGrantsFormat";
 
 type Props = { nodeId: string; nodeName: string; onClose: () => void };
-
-function parseBindPaths(text: string): string[] {
-  return text.split(/[\r\n,]+/).map((s) => s.trim()).filter(Boolean);
-}
-
-type QuotaKind = "int" | "float";
-
-function parseQuotaInput(text: string, kind: QuotaKind): { value: number | null; error: boolean } {
-  const trimmed = text.trim();
-  if (!trimmed) {
-    return { value: null, error: false };
-  }
-
-  if (kind === "int") {
-    if (!/^\d+$/.test(trimmed)) {
-      return { value: null, error: true };
-    }
-    const value = Number(trimmed);
-    return Number.isSafeInteger(value)
-      ? { value, error: false }
-      : { value: null, error: true };
-  }
-
-  if (!/^\d+(?:\.\d+)?$/.test(trimmed)) {
-    return { value: null, error: true };
-  }
-  const value = Number(trimmed);
-  return Number.isFinite(value) ? { value, error: false } : { value: null, error: true };
-}
 
 export function NodeGrantsDialog({ nodeId, nodeName, onClose }: Props) {
   const { t } = useI18n();
@@ -108,9 +80,14 @@ export function NodeGrantsDialog({ nodeId, nodeName, onClose }: Props) {
     setAllowHostNetwork(row.allowHostNetwork);
     setAllowProcessApps(row.allowProcessApps);
     setBindPaths(row.allowedBindPaths.join(", "));
-    setMaxDeployments(row.maxDeployments ? String(row.maxDeployments) : "");
-    setMaxCpuCores(row.maxCpuCores ? String(row.maxCpuCores) : "");
-    setMaxMemoryMiB(row.maxMemoryBytes ? String(Math.round(row.maxMemoryBytes / (1024 * 1024))) : "");
+    setMaxDeployments(row.maxDeployments != null ? String(row.maxDeployments) : "");
+    setMaxCpuCores(row.maxCpuCores != null ? String(row.maxCpuCores) : "");
+    setMaxMemoryMiB(row.maxMemoryBytes != null ? String(Math.round(row.maxMemoryBytes / (1024 * 1024))) : "");
+  }
+
+  function tierLabel(tier: string): string {
+    const key = tierLabelKey(tier);
+    return key ? t(key) : tier;
   }
 
   const columns: ResourceColumn<NodeGrantSummary>[] = [
@@ -121,7 +98,7 @@ export function NodeGrantsDialog({ nodeId, nodeName, onClose }: Props) {
       cell: (row) => (
         <div>
           <strong>{row.projectName} / {row.environmentName}</strong>
-          <div className="f-field__hint">{row.environmentTier}</div>
+          <div className="f-field__hint">{tierLabel(row.environmentTier)}</div>
         </div>
       ),
     },
@@ -129,10 +106,14 @@ export function NodeGrantsDialog({ nodeId, nodeName, onClose }: Props) {
       key: "sandbox",
       label: t("servers.grants.sandbox"),
       cell: (row) => (
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--c-space-1)" }}>
-          <div style={{ display: "flex", gap: "var(--c-space-2)", flexWrap: "wrap" }}>
-            <StatusBadge tone={row.allowHostNetwork ? "warning" : "neutral"}>HostNet</StatusBadge>
-            <StatusBadge tone={row.allowProcessApps ? "warning" : "neutral"}>Process</StatusBadge>
+        <div className="servers-grants-sandbox">
+          <div className="servers-grants-badges">
+            {row.allowHostNetwork ? (
+              <StatusBadge tone="warning">{t("servers.grants.allowHostNet")}</StatusBadge>
+            ) : null}
+            {row.allowProcessApps ? (
+              <StatusBadge tone="warning">{t("servers.grants.allowProcess")}</StatusBadge>
+            ) : null}
           </div>
           <div className="f-field__hint">
             {row.allowedBindPaths.length > 0 ? row.allowedBindPaths.join(", ") : t("servers.grants.noBinds")}
@@ -144,9 +125,9 @@ export function NodeGrantsDialog({ nodeId, nodeName, onClose }: Props) {
       key: "quota",
       label: t("servers.grants.quotas"),
       cell: (row) => (
-        <div className="f-field__hint">
-          {row.maxDeployments ?? "∞"} app · {row.maxCpuCores ?? "∞"} CPU ·{" "}
-          {row.maxMemoryBytes ? `${Math.round(row.maxMemoryBytes / (1024 * 1024))} MiB` : "∞"}
+        <div className="f-field__hint servers-mono">
+          {row.maxDeployments ?? "∞"} {t("nav.apps")} · {row.maxCpuCores ?? "∞"} CPU ·{" "}
+          {row.maxMemoryBytes != null ? `${Math.round(row.maxMemoryBytes / (1024 * 1024))} MiB` : "∞"}
         </div>
       ),
     },
@@ -154,7 +135,7 @@ export function NodeGrantsDialog({ nodeId, nodeName, onClose }: Props) {
       key: "actions",
       label: t("common.actions"),
       cell: (row) => (
-        <div style={{ display: "flex", gap: "var(--c-space-2)" }}>
+        <div className="workspace-inline-actions">
           <Button size="small" variant="quiet" onClick={() => fillFromRow(row)}>{t("common.edit")}</Button>
           <Button size="small" variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(row.environmentId)}>
             {t("common.delete")}
@@ -172,12 +153,12 @@ export function NodeGrantsDialog({ nodeId, nodeName, onClose }: Props) {
       onClose={onClose}
       footer={<Button variant="quiet" onClick={onClose}>{t("common.close")}</Button>}
     >
-      <div className="f-form-grid" style={{ marginBlockEnd: "var(--c-space-4)" }}>
+      <div className="f-form-grid servers-grants-grid">
         <FormField id="node-grant-env" label={t("gateway.grants.environment")}>
           <Select value={environmentId} onChange={(e) => setEnvironmentId(e.target.value)}>
             <option value="">—</option>
             {(envOptions.data ?? []).map((env) => (
-              <option key={env.id} value={env.id}>{env.projectName} / {env.name} ({env.tier})</option>
+              <option key={env.id} value={env.id}>{env.projectName} / {env.name} ({tierLabel(env.tier)})</option>
             ))}
           </Select>
         </FormField>
@@ -210,15 +191,17 @@ export function NodeGrantsDialog({ nodeId, nodeName, onClose }: Props) {
           <Input value={maxMemoryMiB} onChange={(e) => setMaxMemoryMiB(e.target.value)} placeholder="4096" />
         </FormField>
 
-        <div style={{ display: "flex", gap: "var(--c-space-4)", alignItems: "center", flexWrap: "wrap" }}>
-          <label style={{ display: "flex", alignItems: "center", gap: "var(--c-space-2)" }}>
-            <Checkbox checked={allowHostNetwork} onChange={(e) => setAllowHostNetwork(e.target.checked)} />
-            <span>{t("servers.grants.allowHostNet")}</span>
-          </label>
-          <label style={{ display: "flex", alignItems: "center", gap: "var(--c-space-2)" }}>
-            <Checkbox checked={allowProcessApps} onChange={(e) => setAllowProcessApps(e.target.checked)} />
-            <span>{t("servers.grants.allowProcess")}</span>
-          </label>
+        <div className="f-span-2 servers-grants-actions">
+          <div className="servers-grants-toggles">
+            <label className="f-check-option">
+              <Checkbox checked={allowHostNetwork} onChange={(e) => setAllowHostNetwork(e.target.checked)} />
+              <span>{t("servers.grants.allowHostNet")}</span>
+            </label>
+            <label className="f-check-option">
+              <Checkbox checked={allowProcessApps} onChange={(e) => setAllowProcessApps(e.target.checked)} />
+              <span>{t("servers.grants.allowProcess")}</span>
+            </label>
+          </div>
           <Button
             variant="primary"
             busy={upsert.isPending}

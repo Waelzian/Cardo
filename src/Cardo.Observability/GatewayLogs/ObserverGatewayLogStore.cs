@@ -158,6 +158,7 @@ public sealed partial class ObserverGatewayLogStore(
           .Append(inclusiveEnd ? "]" : ')');
 
         AppendExact(sb, "event_type", q.Action);
+        AppendExact(sb, "actor_id", q.ActorId);
         AppendExact(sb, "result", q.Result);
         AppendExact(sb, "gateway_id", q.GatewayId);
         AppendExact(sb, "route_id", q.RouteId);

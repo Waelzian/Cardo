@@ -35,10 +35,12 @@ export type {
   JaegerSpan,
   JaegerTrace,
   LiveLogEntry,
+  LiveLogQueryParams,
   LiveLogSource,
   SecurityAuditQueryParams,
+  TraceQueryParams,
 } from "./observability";
-export { realtimeMapApi, realtimeMapStreamUrl } from "./realtime";
+export { realtimeMapApi, realtimeMapStreamUrl, realtimeMapStreamUrlFor } from "./realtime";
 export { networkTrafficApi } from "./traffic";
 export type { NetworkTrafficFlowsParams, NetworkTrafficQueryParams } from "./traffic";
 export {

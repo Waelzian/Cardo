@@ -192,3 +192,20 @@ public sealed record ServerTelemetryResponse(
     int BucketSeconds,
     ServerMetricSampleResponse? Latest,
     IReadOnlyList<ServerMetricSampleResponse> Samples);
+
+public sealed record ServerInterfacePointResponse(
+    DateTimeOffset SampledAt,
+    double RxBytesSec,
+    double TxBytesSec);
+
+public sealed record ServerInterfaceSummaryResponse(
+    string Iface,
+    double RxBytesSec,
+    double TxBytesSec,
+    long RxTotalBytes,
+    long TxTotalBytes,
+    IReadOnlyList<ServerInterfacePointResponse> Points);
+
+public sealed record ServerInterfacesResponse(
+    string Window,
+    IReadOnlyList<ServerInterfaceSummaryResponse> Interfaces);

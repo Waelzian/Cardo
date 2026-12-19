@@ -15,8 +15,10 @@ export type ChartPalette = {
   surface: string;
   canvas: string;
   ok: string;
+  info: string;
   warning: string;
   danger: string;
+  series: readonly string[];
 };
 
 const DAY_FALLBACK: ChartPalette = {
@@ -24,27 +26,31 @@ const DAY_FALLBACK: ChartPalette = {
   accentSoft: "rgb(9 105 218 / 8%)",
   ink: "#0f141c",
   muted: "#5b6777",
-  border: "#d2d8e0",
-  grid: "#e3e8ee",
+  border: "#dbe1ea",
+  grid: "#e9eef5",
   surface: "#ffffff",
-  canvas: "#f5f7fa",
+  canvas: "#f6f8fb",
   ok: "#1a7f37",
+  info: "#0969da",
   warning: "#d29922",
   danger: "#cf222e",
+  series: ["#0969da", "#1a7f37", "#d97706", "#7c3aed", "#0891b2", "#db2777"],
 };
 
 const NIGHT_FALLBACK: ChartPalette = {
   accent: "#38bdf8",
   accentSoft: "rgb(56 189 248 / 12%)",
-  ink: "#e6f0fa",
-  muted: "#7c94b5",
-  border: "#1e3252",
-  grid: "#16263e",
-  surface: "#0f1a2b",
-  canvas: "#09101c",
+  ink: "#edf2f7",
+  muted: "#8496ad",
+  border: "#253247",
+  grid: "#1b2536",
+  surface: "#121824",
+  canvas: "#0b0f17",
   ok: "#10b981",
+  info: "#38bdf8",
   warning: "#f59e0b",
   danger: "#f43f5e",
+  series: ["#38bdf8", "#34d399", "#fbbf24", "#a78bfa", "#22d3ee", "#fb7185"],
 };
 
 export function readChartPalette(): ChartPalette {
@@ -64,8 +70,10 @@ export function readChartPalette(): ChartPalette {
     surface: read("--c-surface", fallback.surface),
     canvas: read("--c-canvas", fallback.canvas),
     ok: read("--c-ok-dot", fallback.ok),
+    info: read("--c-info-dot", fallback.info),
     warning: read("--c-warn-dot", fallback.warning),
     danger: read("--c-err-dot", fallback.danger),
+    series: fallback.series.map((color, index) => read(`--c-chart-${index + 1}`, color)),
   };
 }
 

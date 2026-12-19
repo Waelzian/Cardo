@@ -60,28 +60,46 @@ public static class ServerMetricMapping
 
     public static (long Rx, long Tx) SumNetworks(string json)
     {
+        var networks = ParseNetworks(json);
+        ulong rx = 0;
+        ulong tx = 0;
+        foreach (var item in networks.Values)
+        {
+            rx += (ulong)Math.Max(0, item.RxBytes);
+            tx += (ulong)Math.Max(0, item.TxBytes);
+        }
+
+        return ((long)Math.Min(rx, long.MaxValue), (long)Math.Min(tx, long.MaxValue));
+    }
+
+    public static IReadOnlyDictionary<string, (long RxBytes, long TxBytes)> ParseNetworks(string json)
+    {
         try
         {
             var networks = JsonSerializer.Deserialize<Dictionary<string, NetworkPayload>>(json, JsonOptions);
-            if (networks is null)
+            if (networks is null || networks.Count == 0)
             {
-                return (0, 0);
+                return new Dictionary<string, (long, long)>(StringComparer.Ordinal);
             }
 
-            ulong rx = 0;
-            ulong tx = 0;
-
-            foreach (var item in networks.Values)
+            var result = new Dictionary<string, (long, long)>(networks.Count, StringComparer.Ordinal);
+            foreach (var (name, item) in networks)
             {
-                rx += item.RxBytes;
-                tx += item.TxBytes;
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    continue;
+                }
+
+                result[name.Trim()] = (
+                    (long)Math.Min(item.RxBytes, long.MaxValue),
+                    (long)Math.Min(item.TxBytes, long.MaxValue));
             }
 
-            return ((long)Math.Min(rx, long.MaxValue), (long)Math.Min(tx, long.MaxValue));
+            return result;
         }
         catch (JsonException)
         {
-            return (0, 0);
+            return new Dictionary<string, (long, long)>(StringComparer.Ordinal);
         }
     }
 

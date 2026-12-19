@@ -120,7 +120,8 @@ public sealed partial class SecurityAuditService
                     query.RouteId,
                     query.RequestId,
                     query.Status,
-                    query.Reason),
+                    query.Reason,
+                    query.ActorId?.ToString("D")),
                 cancellationToken),
             _ => throw BusinessErrorException.Invalid("invalid_source", "未知的审计来源。"),
         };

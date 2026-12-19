@@ -9,6 +9,7 @@ import {
   TooltipComponent,
 } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
+import { useTheme } from "@/shared/theme/theme";
 
 echarts.use([
   BarChart,
@@ -26,15 +27,19 @@ type Props = {
   height: number;
   label: string;
   className?: string;
+  /** 当系列结构或窗口标识变化时才整图重置；常规数据更新走增量合并避免闪烁和打断 Tooltip。 */
+  resetKey?: string | number;
 };
 
 /**
  * 轻量 ECharts 容器：负责实例生命周期、容器尺寸变化与渲染器注册。
- * option 变化时整体替换，主题切换后颜色与新尺寸都能立即生效。
+ * 常规刷新采用增量合并更新，仅在主题切换或 resetKey 变化时全量重置。
  */
-export function EChartsView({ option, height, label, className }: Props) {
+export function EChartsView({ option, height, label, className, resetKey }: Props) {
+  const theme = useTheme();
   const elementRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<EChartsType | null>(null);
+  const lastResetRef = useRef<string | null>(null);
 
   useEffect(() => {
     const element = elementRef.current;
@@ -44,6 +49,7 @@ export function EChartsView({ option, height, label, className }: Props) {
 
     const chart = echarts.init(element, undefined, { renderer: "canvas" });
     chartRef.current = chart;
+    lastResetRef.current = null;
     const observer = new ResizeObserver(() => chart.resize());
     observer.observe(element);
 
@@ -51,12 +57,21 @@ export function EChartsView({ option, height, label, className }: Props) {
       observer.disconnect();
       chart.dispose();
       chartRef.current = null;
+      lastResetRef.current = null;
     };
   }, []);
 
   useEffect(() => {
-    chartRef.current?.setOption(option, { notMerge: true });
-  }, [option]);
+    const chart = chartRef.current;
+    if (!chart) {
+      return;
+    }
+
+    const currentResetKey = `${theme}::${resetKey ?? ""}`;
+    const shouldReset = lastResetRef.current !== currentResetKey;
+    chart.setOption(option, shouldReset ? { notMerge: true } : { notMerge: false, lazyUpdate: true });
+    lastResetRef.current = currentResetKey;
+  }, [option, theme, resetKey]);
 
   return (
     <div

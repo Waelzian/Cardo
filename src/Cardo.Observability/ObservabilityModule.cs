@@ -45,6 +45,8 @@ public static class ObservabilityModule
         services.AddHttpClient("observability-alert-webhook");
 
         services.AddSingleton<GatewayMetricRollupStore>();
+        services.AddSingleton<GatewayMetricObserverWriter>();
+        services.AddSingleton<GatewayLiveWatchHub>();
         services.AddSingleton<GatewayMetricCollector>();
         services.AddHostedService(sp => sp.GetRequiredService<GatewayMetricCollector>());
 
@@ -54,6 +56,7 @@ public static class ObservabilityModule
         services.AddScoped<PlatformAlertNotifier>();
         services.AddScoped<PlatformAlertStore>();
         services.AddScoped<ObservabilityQueryService>();
+        services.AddScoped<GatewayMetricsQueryService>();
         services.AddSingleton<PlatformAlertEvaluator>();
         services.AddHostedService(sp => sp.GetRequiredService<PlatformAlertEvaluator>());
 

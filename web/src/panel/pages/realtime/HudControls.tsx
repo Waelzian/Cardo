@@ -25,6 +25,9 @@ type Props = {
   onToggleImmersive: () => void;
   onOpenObserve: () => void;
   connection: RealtimeConnection;
+  gatewayOptions?: Array<{ id: string; name: string }>;
+  gatewayId?: string;
+  onGatewayChange?: (gatewayId: string) => void;
 };
 
 /** 地图右上角的浮层控制条；沉浸模式下依然保留，作为唯一退出入口。 */
@@ -39,12 +42,29 @@ export function HudControls({
   onToggleImmersive,
   onOpenObserve,
   connection,
+  gatewayOptions = [],
+  gatewayId = "",
+  onGatewayChange,
 }: Props) {
   const { t } = useI18n();
 
   return (
     <div className="rtm-hud rtm-hud--controls" role="toolbar" aria-label={t("realtime.hud.controls")}>
       <ConnectionBadge state={connection} />
+
+      {onGatewayChange && gatewayOptions.length > 0 ? (
+        <select
+          className="rtm-hud__btn"
+          aria-label={t("obs.table.gateway")}
+          value={gatewayId}
+          onChange={(e) => onGatewayChange(e.target.value)}
+        >
+          <option value="">{t("networkTraffic.scope.allNodes")}</option>
+          {gatewayOptions.map((g) => (
+            <option key={g.id} value={g.id}>{g.name}</option>
+          ))}
+        </select>
+      ) : null}
 
       <div className="rtm-hud__group" role="group" aria-label={t("realtime.aria.view")}>
         <button

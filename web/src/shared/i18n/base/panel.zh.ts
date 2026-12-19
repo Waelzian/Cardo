@@ -1,6 +1,6 @@
 export const panelZh = {
   "panelLogin.title": "登录 Cardo 控制台",
-  "panelLogin.subtitle": "使用组织身份登录。浏览器不会接触访问令牌。",
+  "panelLogin.subtitle": "使用组织统一身份登录控制台。",
   "panelLogin.idpButton": "使用 Cardo IdP 登录",
   "panelLogin.expired": "会话已过期，请重新登录。",
   "panelLogin.configFailed": "无法读取登录配置，请确认控制面服务正常。",

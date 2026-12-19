@@ -1,63 +1,46 @@
-import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
-import { FocusTabs, type FocusTabItem } from "@/shared/components/ui/FocusTabs";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { LiveLogsPane } from "./LiveLogsPane";
 import { NetworkTrafficPane } from "./NetworkTrafficPane";
 import { TraceExplorerPane } from "./TraceExplorerPane";
 import "./LiveObservePage.css";
 
-type LiveTab = "logs" | "traces" | "traffic";
+export type ObserveSection = "logs" | "traces" | "traffic";
 
-function parseTab(raw: string | null): LiveTab {
-  if (raw === "traces" || raw === "traffic") return raw;
-  return "logs";
-}
-
-export function LiveObservePage() {
+export function ObserveSectionPage({ section }: { section: ObserveSection }) {
   const { t } = useI18n();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [tab, setTab] = useState<LiveTab>(() => parseTab(searchParams.get("tab")));
-  const [traceId, setTraceId] = useState(() => searchParams.get("trace") ?? "");
   const initialQuery = searchParams.get("q") ?? "";
+  const initialTraceId = searchParams.get("trace") ?? "";
 
-  useEffect(() => {
-    const paramTab = searchParams.get("tab");
-    if (paramTab === "logs" || paramTab === "traces" || paramTab === "traffic") {
-      setTab(paramTab);
-    }
-    const paramTrace = searchParams.get("trace");
-    if (paramTrace) {
-      setTraceId(paramTrace);
-    }
-  }, [searchParams]);
-
-  const tabs: readonly FocusTabItem<LiveTab>[] = [
-    { key: "logs", label: t("liveObserve.tabs.logs") },
-    { key: "traces", label: t("liveObserve.tabs.traces") },
-    { key: "traffic", label: t("liveObserve.tabs.traffic") },
-  ];
+  const heading = section === "logs"
+    ? { title: t("liveObserve.logs.title"), description: t("liveObserve.logs.subtitle") }
+    : section === "traces"
+      ? { title: t("liveObserve.traces.title"), description: t("liveObserve.traces.subtitle") }
+      : { title: t("networkTraffic.title"), description: t("networkTraffic.subtitle") };
 
   return (
     <div className="workspace-page live-obs-page">
-      <WorkspaceHeading title={t("liveObserve.title")} description={t("liveObserve.subtitle")} />
-      <FocusTabs items={tabs} value={tab} onChange={setTab} ariaLabel={t("liveObserve.title")} />
-      <div className="live-obs-panel" style={{ marginTop: "16px" }}>
-        {tab === "logs" ? (
+      <WorkspaceHeading title={heading.title} description={heading.description} />
+      <div className="live-obs-panel">
+        {section === "logs" ? (
           <LiveLogsPane
             initialQuery={initialQuery}
-            onOpenTrace={(id) => {
-              setTraceId(id);
-              setTab("traces");
-            }}
+            onOpenTrace={(id) => navigate(`/observe/traces?trace=${encodeURIComponent(id)}`)}
           />
-        ) : tab === "traces" ? (
-          <TraceExplorerPane initialTraceId={traceId} />
+        ) : section === "traces" ? (
+          <TraceExplorerPane initialTraceId={initialTraceId} />
         ) : (
           <NetworkTrafficPane />
         )}
       </div>
     </div>
   );
+}
+
+/** 兼容导出：默认展示日志检索视图。 */
+export function LiveObservePage() {
+  return <ObserveSectionPage section="logs" />;
 }

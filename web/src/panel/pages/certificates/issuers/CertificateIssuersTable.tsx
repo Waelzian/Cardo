@@ -58,7 +58,7 @@ export function CertificateIssuersTable({ rows, testingId, canWrite, onEdit, onT
       cell: (issuer) => (
         <div className="workspace-record">
           <b>{issuer.name}</b>
-          <small className="mono">{issuer.id.slice(0, 8)}</small>
+          <small>{issuer.accountEmail}</small>
         </div>
       ),
     },
@@ -76,9 +76,15 @@ export function CertificateIssuersTable({ rows, testingId, canWrite, onEdit, onT
       label: t("settings.certificateIssuers.directory"),
       cell: (issuer) => issuerDirectoryLabel(issuer.acmeDirectory, t),
     },
-    { key: "email", label: t("settings.certificateIssuers.accountEmail"), cell: (issuer) => issuer.accountEmail },
-    { key: "lead", label: t("settings.certificateIssuers.renewalLeadDays"), cell: (issuer) => issuer.renewalLeadDays },
-    { key: "count", label: t("settings.certificateIssuers.certificateCount"), cell: (issuer) => issuer.certificateCount },
+    {
+      key: "stats",
+      label: t("settings.certificateIssuers.certificateCount"),
+      cell: (issuer) => (
+        <span className="mono">
+          {issuer.certificateCount} · {t("gateway.certificates.leadDays", { days: issuer.renewalLeadDays })}
+        </span>
+      ),
+    },
     {
       key: "credentials",
       label: t("settings.certificateIssuers.credentials"),

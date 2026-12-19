@@ -1,7 +1,5 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
-using Cardo.Data.Entities;
+using Cardo.Data;
 using Cardo.Observability.Infrastructure;
 using Cardo.Platform.Notifications;
 using Microsoft.AspNetCore.Builder;
@@ -15,7 +13,7 @@ namespace Cardo.Observability.Alerts;
 /// <summary>
 /// 接收 vmalert / Alertmanager 格式的告警推送并转发到已配置的多渠道告警通知器。
 /// </summary>
-public static class VmAlertWebhookEndpoints
+public static partial class VmAlertWebhookEndpoints
 {
     public static void MapVmAlertWebhookEndpoints(this IEndpointRouteBuilder app)
     {
@@ -25,6 +23,7 @@ public static class VmAlertWebhookEndpoints
 
     private static async Task<IResult> ReceiveAsync(
         HttpContext context,
+        CardoDbContext db,
         IOptionsMonitor<GatewayLogStoreOptions> logStoreOptions,
         AlertChannelDispatcher dispatcher,
         ILoggerFactory loggerFactory,
@@ -58,6 +57,7 @@ public static class VmAlertWebhookEndpoints
             var dispatched = 0;
             var failures = new List<string>();
 
+            var messages = new List<AlertNotificationMessage>(alerts.Count);
             foreach (var item in alerts)
             {
                 if (item.ValueKind != JsonValueKind.Object)
@@ -66,6 +66,17 @@ public static class VmAlertWebhookEndpoints
                 }
 
                 var message = MapAlert(item, now);
+                messages.Add(message);
+                await PersistVmAlertAsync(db, item, message, now, cancellationToken);
+            }
+
+            if (messages.Count > 0)
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+
+            foreach (var message in messages)
+            {
                 var result = await dispatcher.DispatchAsync(message, cancellationToken);
                 dispatched += result.Attempted;
                 if (result.Errors.Count > 0)
@@ -161,87 +172,5 @@ public static class VmAlertWebhookEndpoints
             ResolvedAt: resolved ? (endsAt is { Year: > 1 } ? endsAt : now) : null,
             Fields: fields,
             Detail: item.Clone());
-    }
-
-    private static (string SubjectType, string SubjectName) ResolveSubject(
-        Dictionary<string, string> labels,
-        string fallback)
-    {
-        if (labels.TryGetValue("server_id", out var serverId) && !string.IsNullOrWhiteSpace(serverId))
-        {
-            return ("server", serverId);
-        }
-
-        if (labels.TryGetValue("gateway_id", out var gatewayId) && !string.IsNullOrWhiteSpace(gatewayId))
-        {
-            return ("gateway", gatewayId);
-        }
-
-        if (labels.TryGetValue("instance", out var instance) && !string.IsNullOrWhiteSpace(instance))
-        {
-            return ("instance", instance);
-        }
-
-        if (labels.TryGetValue("job", out var job) && !string.IsNullOrWhiteSpace(job))
-        {
-            return ("job", job);
-        }
-
-        return ("observer", fallback);
-    }
-
-    private static string NormalizeSeverity(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return AlertChannelSeverities.Warning;
-        }
-
-        var normalized = raw.Trim().ToLowerInvariant();
-        return AlertChannelSeverities.IsValid(normalized) ? normalized : AlertChannelSeverities.Warning;
-    }
-
-    private static Dictionary<string, string> ReadStringMap(JsonElement root, string property)
-    {
-        var map = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (!root.TryGetProperty(property, out var obj) || obj.ValueKind != JsonValueKind.Object)
-        {
-            return map;
-        }
-
-        foreach (var entry in obj.EnumerateObject())
-        {
-            if (entry.Value.ValueKind == JsonValueKind.String)
-            {
-                map[entry.Name] = entry.Value.GetString() ?? string.Empty;
-            }
-        }
-
-        return map;
-    }
-
-    private static string? ReadString(JsonElement root, string property)
-        => root.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
-
-    private static DateTimeOffset? ReadDateTime(JsonElement root, string property)
-        => root.TryGetProperty(property, out var value)
-           && value.ValueKind == JsonValueKind.String
-           && DateTimeOffset.TryParse(value.GetString(), out var parsed)
-            ? parsed
-            : null;
-
-    private static bool IsAuthorized(string authorizationHeader, string expectedToken)
-    {
-        if (!authorizationHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        var presented = authorizationHeader[7..].Trim();
-        var left = SHA256.HashData(Encoding.UTF8.GetBytes(presented));
-        var right = SHA256.HashData(Encoding.UTF8.GetBytes(expectedToken));
-        return CryptographicOperations.FixedTimeEquals(left, right);
     }
 }

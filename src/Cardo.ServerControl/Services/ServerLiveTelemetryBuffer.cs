@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Threading.Channels;
 using Cardo.ServerControl.Stores;
 
 namespace Cardo.ServerControl.Services;
@@ -22,8 +23,44 @@ public sealed class ServerLiveTelemetryBuffer : IDisposable
 
     private readonly ConcurrentDictionary<Guid, ServerWindow> _windows = new();
     private readonly ConcurrentDictionary<Guid, DateTime> _viewers = new();
+    private readonly ConcurrentDictionary<Guid, List<Channel<ServerMetricRow>>> _subscribers = new();
     private readonly Timer _janitor;
     private long _lastPruneTicks;
+
+    public ServerLiveSubscription Subscribe(Guid serverId)
+    {
+        TouchViewer(serverId);
+        var channel = Channel.CreateBounded<ServerMetricRow>(new BoundedChannelOptions(32)
+        {
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleReader = true,
+            SingleWriter = false,
+        });
+
+        var list = _subscribers.GetOrAdd(serverId, _ => []);
+        lock (list)
+        {
+            list.Add(channel);
+        }
+
+        return new ServerLiveSubscription(this, serverId, channel);
+    }
+
+    internal void Unsubscribe(Guid serverId, Channel<ServerMetricRow> channel)
+    {
+        if (!_subscribers.TryGetValue(serverId, out var list))
+        {
+            channel.Writer.TryComplete();
+            return;
+        }
+
+        lock (list)
+        {
+            list.Remove(channel);
+        }
+
+        channel.Writer.TryComplete();
+    }
 
     public ServerLiveTelemetryBuffer()
     {
@@ -59,6 +96,7 @@ public sealed class ServerLiveTelemetryBuffer : IDisposable
         var cutoff = now - Retention;
         var latestAllowed = now + FutureAllowance;
 
+        var accepted = new List<ServerMetricRow>();
         lock (window.Samples)
         {
             foreach (var sample in samples)
@@ -69,9 +107,27 @@ public sealed class ServerLiveTelemetryBuffer : IDisposable
                 }
 
                 window.Samples[sample.SampledAt] = sample;
+                accepted.Add(sample);
             }
 
             TrimLocked(window.Samples, cutoff);
+        }
+
+        if (accepted.Count > 0 && _subscribers.TryGetValue(serverId, out var listeners))
+        {
+            List<Channel<ServerMetricRow>> snapshot;
+            lock (listeners)
+            {
+                snapshot = listeners.ToList();
+            }
+
+            foreach (var sample in accepted)
+            {
+                foreach (var listener in snapshot)
+                {
+                    listener.Writer.TryWrite(sample);
+                }
+            }
         }
 
         PruneIfDue();
@@ -166,5 +222,30 @@ public sealed class ServerLiveTelemetryBuffer : IDisposable
         }
     }
 
-    public void Dispose() => _janitor.Dispose();
+    public void Dispose()
+    {
+        _janitor.Dispose();
+        foreach (var (_, list) in _subscribers)
+        {
+            lock (list)
+            {
+                foreach (var channel in list)
+                {
+                    channel.Writer.TryComplete();
+                }
+
+                list.Clear();
+            }
+        }
+    }
+}
+
+public sealed class ServerLiveSubscription(
+    ServerLiveTelemetryBuffer owner,
+    Guid serverId,
+    Channel<ServerMetricRow> channel) : IDisposable
+{
+    public ChannelReader<ServerMetricRow> Reader => channel.Reader;
+
+    public void Dispose() => owner.Unsubscribe(serverId, channel);
 }

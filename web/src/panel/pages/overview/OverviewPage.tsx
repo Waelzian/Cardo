@@ -10,6 +10,7 @@ import { formatDateTime, formatUptime, shortDatabaseVersion } from "@/shared/lib
 import { hasPermission } from "@/shared/lib/permissions";
 import { BuildVersion, MetaItem, OverviewRow, OverviewSkeleton, SituationCard } from "./OverviewParts";
 import { OverviewTopology } from "./OverviewTopology";
+import { collectDeployments } from "./useTopologyData";
 import "./OverviewPage.css";
 
 export function OverviewPage() {
@@ -29,10 +30,10 @@ export function OverviewPage() {
     staleTime: 30_000,
   });
 
-  // 与拓扑图共用缓存键，避免重复请求。
+  // 与拓扑图共用缓存键和查询函数，避免重复请求。
   const appDeployments = useQuery({
-    queryKey: ["app-deployments", "overview-topology"],
-    queryFn: () => appsApi.deployments.list({ pageSize: 50 }),
+    queryKey: ["overview-topology", "deployments"],
+    queryFn: collectDeployments,
     enabled: canApps,
     staleTime: 30_000,
   });
@@ -58,7 +59,7 @@ export function OverviewPage() {
   const active = identity?.activeUsers ?? 0;
   const activeRatio = total === 0 ? "—" : `${Math.round((active / total) * 100)}%`;
 
-  const appsTotal = appDeployments.data?.total ?? 0;
+  const appsTotal = appDeployments.data?.length ?? 0;
   const appsRunning = runningDeployments.data?.total ?? 0;
   const nodesTotal = servers?.totalServers ?? 0;
   const nodesOnline = servers?.onlineServers ?? 0;
@@ -73,7 +74,7 @@ export function OverviewPage() {
         title={t("overview.title")}
         description={t("overview.subtitle")}
         actions={!user?.breakGlass && canGateway ? (
-          <Link className="f-button f-button--quiet f-button--small" to="/audit/realtime">
+          <Link className="f-button f-button--quiet f-button--small" to="/observe/realtime">
             {t("nav.realtimeMap")}<ArrowUpRight size={16} aria-hidden="true" />
           </Link>
         ) : null}
@@ -117,7 +118,7 @@ export function OverviewPage() {
                 value={appsRunning}
                 hint={t("overview.situation.appsHint", { total: appsTotal })}
                 tone={appsTotal > 0 && appsRunning === 0 ? "danger" : appsRunning < appsTotal ? "warn" : "ok"}
-                to="/nodes/deployments"
+                to="/apps/deployments"
               />
             ) : null}
             {canGateway ? (

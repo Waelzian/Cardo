@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { appsApi, errorMessage } from "@/panel/api";
 import type { AppManifestView, AppPackageVersionSummary } from "@/shared/api/types";
 import { ResourceTable, type ResourceColumn } from "@/shared/components/layout/ResourceTable";
@@ -22,6 +22,9 @@ import "./AppStoreWorkspace.css";
 
 export function AppPackageDetailPage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const nodeId = searchParams.get("nodeId");
+  const deployQuery = nodeId ? `?nodeId=${encodeURIComponent(nodeId)}` : "";
   const { t, lang } = useI18n();
   const { user } = useSession();
   const { notify } = useToast();
@@ -64,7 +67,7 @@ export function AppPackageDetailPage() {
       notify("success", t("apps.detail.delete"));
       queryClient.invalidateQueries({ queryKey: ["app-packages"] });
       queryClient.invalidateQueries({ queryKey: ["app-store-summary"] });
-      navigate("/apps");
+      navigate("/apps/store");
     },
     onError: (err) => notify("error", errorMessage(err)),
   });
@@ -75,7 +78,7 @@ export function AppPackageDetailPage() {
   if (!detail.data) {
     return (
       <div className="workspace-page apps-workspace">
-        <Link className="apps-back" to="/apps">
+        <Link className="apps-back" to="/apps/store">
           <ArrowLeft size={16} aria-hidden="true" /> {t("apps.detail.back")}
         </Link>
         <LoadError
@@ -123,7 +126,7 @@ export function AppPackageDetailPage() {
 
   return (
     <div className="workspace-page apps-workspace">
-      <Link className="apps-back" to="/apps">
+      <Link className="apps-back" to="/apps/store">
         <ArrowLeft size={16} aria-hidden="true" /> {t("apps.detail.back")}
       </Link>
 
@@ -145,7 +148,7 @@ export function AppPackageDetailPage() {
       </header>
 
       <dl className="apps-meta">
-        <div><dt>slug</dt><dd className="mono">{summary.slug}</dd></div>
+        <div><dt>{t("apps.detail.slug")}</dt><dd className="mono">{summary.slug}</dd></div>
         <div><dt>{t("apps.table.version")}</dt><dd className="mono">{summary.currentVersion ?? "—"}</dd></div>
         <div><dt>{t("apps.card.category")}</dt><dd>{t(categoryKey(category))}</dd></div>
         <div><dt>{t("apps.table.source")}</dt><dd>{t(summary.source === "builtin" ? "apps.source.builtin" : "apps.source.uploaded")}</dd></div>
@@ -187,7 +190,7 @@ export function AppPackageDetailPage() {
               </div>
             </dl>
             {canDeploy ? (
-              <Button variant="primary" onClick={() => navigate(`/apps/packages/${summary.id}/deploy`)}>
+              <Button variant="primary" onClick={() => navigate(`/apps/packages/${summary.id}/deploy${deployQuery}`)}>
                 {t("apps.detail.deploy")}
               </Button>
             ) : (

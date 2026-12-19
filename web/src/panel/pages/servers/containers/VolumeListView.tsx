@@ -73,7 +73,7 @@ export function VolumeListView({ server }: { server: Server }) {
         <EmptyState title={t("containers.volumes.empty")} />
       ) : (
         <div className="containers-table" role="table">
-          <div className="containers-row containers-row--head" role="row">
+          <div className="containers-row containers-row--5 containers-row--head" role="row">
             <span role="columnheader">{t("containers.volumes.name")}</span>
             <span role="columnheader">{t("containers.volumes.driver")}</span>
             <span role="columnheader">{t("containers.volumes.usedBy")}</span>
@@ -81,8 +81,8 @@ export function VolumeListView({ server }: { server: Server }) {
             <span role="columnheader" className="containers-row__actions">{t("servers.actions")}</span>
           </div>
           {items.map((volume) => (
-            <div key={volume.name} className="containers-row" role="row">
-              <span role="cell" className="mono">{volume.name}</span>
+            <div key={volume.name} className="containers-row containers-row--5" role="row">
+              <span role="cell" className="mono containers-image" title={volume.name}>{volume.name}</span>
               <span role="cell" className="mono">{volume.driver}</span>
               <span role="cell" className="mono">{volume.refCount > 0 ? volume.usedBy.join(", ") : "—"}</span>
               <span role="cell" className="mono containers-image" title={volume.mountpoint}>{volume.mountpoint}</span>

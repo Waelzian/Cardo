@@ -207,6 +207,21 @@
   font-variant-numeric: tabular-nums;
 }
 
+.nt-scope-caption {
+  margin: 0;
+  color: var(--c-muted);
+  font-size: var(--c-text-xs);
+}
+
+.nt-endpoint-clamp {
+  display: inline-block;
+  max-inline-size: min(44ch, 34vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
 .nt-badge {
   display: inline-flex;
   align-items: center;

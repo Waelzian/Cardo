@@ -4,7 +4,6 @@ import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatClock } from "@/shared/lib/format";
 import { formatBytes, formatPercent, formatRate } from "./serverFormat";
 import { TelemetryDiskChart } from "./TelemetryDiskChart";
-import { TelemetryGauges } from "./TelemetryGauges";
 import { TelemetryMetricPanel } from "./TelemetryMetricPanel";
 import { TelemetryTrendChart } from "./TelemetryTrendChart";
 import {
@@ -25,6 +24,7 @@ export function TelemetryBody({
   toMs,
   formatTime,
   gapMs,
+  windowKey,
 }: {
   latest: ServerMetricSample;
   cores?: number;
@@ -34,6 +34,7 @@ export function TelemetryBody({
   toMs: number;
   formatTime: (time: number) => string;
   gapMs: number;
+  windowKey: string;
 }) {
   const { t, lang } = useI18n();
   const latestMemory = memoryPercent(latest);
@@ -96,24 +97,18 @@ export function TelemetryBody({
     timeDomain: [fromMs, toMs] as const,
     formatTime,
     gapMs,
+    resetKey: windowKey,
   };
+  const maxLoad = Math.max(0, ...samples.map((sample) => sample.load1));
+  const showLoadRef = Boolean(coreLabel && cores && maxLoad >= cores * 0.4);
 
   return (
     <>
-      <TelemetryGauges
-        cpuPercent={latest.cpuUsedPercent}
-        cpuTone={cpuTone}
-        cores={cores}
-        memoryPercent={latestMemory}
-        memoryTone={memoryTone}
-        memoryUsedBytes={latest.memoryUsedBytes}
-        memoryTotalBytes={latest.memoryTotalBytes}
-      />
-
       <div className="telemetry-grid">
         <TelemetryMetricPanel
           title={t("servers.telemetry.chart.cpu")}
           value={formatPercent(latest.cpuUsedPercent)}
+          detail={coreLabel}
           tone={cpuTone}
           badge={cpuTone === "danger" ? t("servers.telemetry.chart.high") : undefined}
         >
@@ -173,7 +168,7 @@ export function TelemetryBody({
             {...trendProps}
             series={loadSeries}
             formatTick={loadTick}
-            reference={coreLabel && cores ? { value: cores, label: coreLabel } : undefined}
+            reference={showLoadRef && coreLabel && cores ? { value: cores, label: coreLabel } : undefined}
             ariaLabel={chartLabel(t("servers.telemetry.chart.load"), latest.load1.toFixed(2))}
           />
         </TelemetryMetricPanel>

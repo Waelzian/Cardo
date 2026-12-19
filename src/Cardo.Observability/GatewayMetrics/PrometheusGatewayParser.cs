@@ -1,25 +1,26 @@
-using System.Globalization;
-
 namespace Cardo.Observability.GatewayMetrics;
 
-public sealed record GatewayCounters(
-    double Requests,
-    double Allowed,
-    double Denied,
-    IReadOnlyDictionary<string, double> Reasons,
-    double RefreshOk,
-    double RefreshFail,
-    double RefreshLocked,
-    double BreakerOpen,
-    double MappingWriteFailed);
-
-public static class PrometheusGatewayParser
+public static partial class PrometheusGatewayParser
 {
+    private const int MaxRouteServicePairs = 200;
+
     /// <summary>
     /// 解析 APISIX Prometheus 文本。返回 false 表示响应不像指标数据（空响应、HTML 错误页等），
     /// 调用方必须保留上一次基线，不能把全 0 当成真实计数器重置。
     /// </summary>
     public static bool TryParse(string body, out GatewayCounters counters)
+    {
+        if (!TryParseSnapshot(body, out var snapshot))
+        {
+            counters = snapshot.Counters;
+            return false;
+        }
+
+        counters = snapshot.Counters;
+        return snapshot.HasAuthMetrics;
+    }
+
+    public static bool TryParseSnapshot(string body, out GatewayScrapeSnapshot snapshot)
     {
         double requests = 0;
         double allowed = 0;
@@ -31,6 +32,31 @@ public static class PrometheusGatewayParser
         double mappingWriteFailed = 0;
         var reasons = new Dictionary<string, double>(StringComparer.Ordinal);
         var sawCardoMetric = false;
+        var sawApisixMetric = false;
+
+        var httpStatus = new List<GatewayHttpStatusSample>();
+        var latencyBuckets = new List<GatewayLatencyBucketSample>();
+        var bandwidth = new List<GatewayBandwidthSample>();
+        var connections = new List<GatewayConnectionSample>();
+        var authRequests = new List<GatewayAuthRequestSample>();
+        var routePairs = new HashSet<string>(StringComparer.Ordinal);
+
+        bool TrackRoute(string route, string service)
+        {
+            var key = route + "\0" + service;
+            if (routePairs.Contains(key))
+            {
+                return true;
+            }
+
+            if (routePairs.Count >= MaxRouteServicePairs)
+            {
+                return false;
+            }
+
+            routePairs.Add(key);
+            return true;
+        }
 
         foreach (var rawLine in body.Split('\n'))
         {
@@ -45,6 +71,11 @@ public static class PrometheusGatewayParser
                 continue;
             }
 
+            if (name.StartsWith("apisix_", StringComparison.Ordinal))
+            {
+                sawApisixMetric = true;
+            }
+
             if (name.StartsWith("apisix_cardo_auth_", StringComparison.Ordinal))
             {
                 sawCardoMetric = true;
@@ -54,21 +85,23 @@ public static class PrometheusGatewayParser
             {
                 case "apisix_cardo_auth_requests_total":
                     requests += value;
-                    if (labels.GetValueOrDefault("result") == "allow")
+                    var authResult = labels.GetValueOrDefault("result") ?? string.Empty;
+                    if (authResult == "allow")
                     {
                         allowed += value;
                     }
-                    else if (labels.GetValueOrDefault("result") == "deny")
+                    else if (authResult == "deny")
                     {
                         denied += value;
                     }
 
-                    var reason = labels.GetValueOrDefault("reason");
+                    var reason = labels.GetValueOrDefault("reason") ?? string.Empty;
                     if (!string.IsNullOrWhiteSpace(reason))
                     {
                         reasons[reason] = reasons.GetValueOrDefault(reason) + value;
                     }
 
+                    authRequests.Add(new GatewayAuthRequestSample(authResult, reason, value));
                     break;
 
                 case "apisix_cardo_auth_refresh_total":
@@ -95,10 +128,57 @@ public static class PrometheusGatewayParser
                 case "apisix_cardo_auth_mapping_write_failed_total":
                     mappingWriteFailed += value;
                     break;
+
+                case "apisix_http_status":
+                {
+                    var route = labels.GetValueOrDefault("route") ?? string.Empty;
+                    var service = labels.GetValueOrDefault("service") ?? string.Empty;
+                    if (TrackRoute(route, service))
+                    {
+                        var code = labels.GetValueOrDefault("code") ?? "0";
+                        httpStatus.Add(new GatewayHttpStatusSample(code, route, service, value));
+                    }
+
+                    break;
+                }
+
+                case "apisix_http_latency_bucket":
+                {
+                    var route = labels.GetValueOrDefault("route") ?? string.Empty;
+                    var service = labels.GetValueOrDefault("service") ?? string.Empty;
+                    var le = labels.GetValueOrDefault("le") ?? "+Inf";
+                    var type = labels.GetValueOrDefault("type") ?? "request";
+                    if (type == "request" && TrackRoute(route, service))
+                    {
+                        latencyBuckets.Add(new GatewayLatencyBucketSample(le, route, service, value));
+                    }
+
+                    break;
+                }
+
+                case "apisix_bandwidth":
+                {
+                    var route = labels.GetValueOrDefault("route") ?? string.Empty;
+                    var service = labels.GetValueOrDefault("service") ?? string.Empty;
+                    var type = labels.GetValueOrDefault("type") ?? "egress";
+                    if (TrackRoute(route, service))
+                    {
+                        bandwidth.Add(new GatewayBandwidthSample(type, route, service, value));
+                    }
+
+                    break;
+                }
+
+                case "apisix_nginx_http_current_connections":
+                {
+                    var state = labels.GetValueOrDefault("state") ?? "active";
+                    connections.Add(new GatewayConnectionSample(state, value));
+                    break;
+                }
             }
         }
 
-        counters = new GatewayCounters(
+        var counters = new GatewayCounters(
             requests,
             allowed,
             denied,
@@ -109,119 +189,15 @@ public static class PrometheusGatewayParser
             breakerOpen,
             mappingWriteFailed);
 
-        return sawCardoMetric;
-    }
+        snapshot = new GatewayScrapeSnapshot(
+            counters,
+            sawCardoMetric,
+            httpStatus,
+            latencyBuckets,
+            bandwidth,
+            connections,
+            authRequests);
 
-    /// <summary>
-    /// Prometheus 行格式为 <c>name{labels} value [timestamp]</c> 或 <c>name value [timestamp]</c>。
-    /// 只取紧跟样本后的数值字段，忽略可选时间戳；标签值内的空格不影响解析。
-    /// </summary>
-    private static bool TryParseSample(
-        string line,
-        out string name,
-        out Dictionary<string, string> labels,
-        out double value)
-    {
-        name = string.Empty;
-        labels = new Dictionary<string, string>(StringComparer.Ordinal);
-        value = 0;
-
-        var brace = line.IndexOf('{');
-
-        if (brace >= 0)
-        {
-            var close = line.LastIndexOf('}');
-            if (close <= brace)
-            {
-                return false;
-            }
-
-            name = line[..brace];
-            labels = ParseLabels(line[(brace + 1)..close]);
-
-            var rest = line[(close + 1)..].TrimStart();
-            if (rest.Length == 0)
-            {
-                return false;
-            }
-
-            var end = rest.IndexOf(' ');
-            var token = end < 0 ? rest : rest[..end];
-            return double.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
-        }
-
-        var fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (fields.Length < 2)
-        {
-            return false;
-        }
-
-        name = fields[0];
-        return double.TryParse(fields[1], NumberStyles.Float, CultureInfo.InvariantCulture, out value);
-    }
-
-    private static Dictionary<string, string> ParseLabels(string input)
-    {
-        var labels = new Dictionary<string, string>(StringComparer.Ordinal);
-        var index = 0;
-
-        while (index < input.Length)
-        {
-            var equals = input.IndexOf('=', index);
-            if (equals < 0)
-            {
-                break;
-            }
-
-            var key = input[index..equals].Trim();
-            var quoteStart = input.IndexOf('"', equals + 1);
-            if (quoteStart < 0)
-            {
-                break;
-            }
-
-            var builder = new System.Text.StringBuilder();
-            var cursor = quoteStart + 1;
-            var closed = false;
-
-            while (cursor < input.Length)
-            {
-                var ch = input[cursor];
-
-                if (ch == '\\' && cursor + 1 < input.Length)
-                {
-                    builder.Append(input[cursor + 1]);
-                    cursor += 2;
-                    continue;
-                }
-
-                if (ch == '"')
-                {
-                    closed = true;
-                    cursor++;
-                    break;
-                }
-
-                builder.Append(ch);
-                cursor++;
-            }
-
-            if (!closed)
-            {
-                break;
-            }
-
-            labels[key] = builder.ToString();
-
-            var comma = input.IndexOf(',', cursor);
-            if (comma < 0)
-            {
-                break;
-            }
-
-            index = comma + 1;
-        }
-
-        return labels;
+        return sawApisixMetric || sawCardoMetric;
     }
 }

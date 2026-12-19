@@ -184,7 +184,7 @@ export function useDeployWizard(detail: AppPackageDetail) {
     },
     onSuccess: (deployment) => {
       notify("success", t("apps.wizard.created"));
-      navigate(`/nodes/deployments/${deployment.summary.id}`);
+      navigate(`/apps/deployments/${deployment.summary.id}`);
     },
     onError: (err) => {
       setError(errorMessage(err));

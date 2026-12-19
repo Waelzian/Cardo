@@ -90,7 +90,7 @@ export function AppDeploymentDetailPage() {
   if (!detail.data) {
     return (
       <div className="workspace-page apps-workspace">
-        <Link className="apps-back" to="/nodes/deployments">
+        <Link className="apps-back" to="/apps/deployments">
           <ArrowLeft size={16} aria-hidden="true" /> {t("apps.deployments.detail.back")}
         </Link>
         <LoadError

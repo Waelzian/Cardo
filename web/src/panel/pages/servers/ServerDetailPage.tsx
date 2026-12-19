@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { errorMessage, serversApi } from "@/panel/api";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
+import { ActionMenu, type ActionMenuItem } from "@/shared/components/ui/ActionMenu";
 import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
-import { DetailSkeleton } from "@/shared/components/ui/Feedback";
+import { DetailSkeleton, StatusBadge } from "@/shared/components/ui/Feedback";
 import { LoadError } from "@/shared/components/ui/LoadError";
 import { FocusTabs, type FocusTabItem } from "@/shared/components/ui/FocusTabs";
 import { useToast } from "@/shared/components/ui/Toast";
@@ -15,10 +16,10 @@ import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
 import { AgentStatusBadge, ReadOnlyBadge } from "./ServerBits";
 import { NodeGrantsDialog } from "./NodeGrantsDialog";
-import { ServerCapabilitySummary } from "./ServerCapabilitySummary";
 import { ServerEnrollDialog } from "./ServerEnrollDialog";
 import { ServerFormDialog } from "./ServerFormDialog";
-import { ServerNetworkPanel } from "./ServerNetworkPanel";
+import { ServerHeroStrip } from "./ServerHeroStrip";
+import { isOnline } from "./serverFormat";
 import { ServerAppsTab } from "./tabs/ServerAppsTab";
 import { ServerFilesTab } from "./tabs/ServerFilesTab";
 import { ServerInventoryTab } from "./tabs/ServerInventoryTab";
@@ -68,6 +69,7 @@ export function ServerDetailPage() {
     queryFn: () => serversApi.get(serverId!),
     enabled: Boolean(serverId),
     refetchInterval: 20_000,
+    refetchIntervalInBackground: false,
   });
 
   const remove = useMutation({
@@ -87,7 +89,7 @@ export function ServerDetailPage() {
     return <NotFound />;
   }
 
-  if (detail.isError) {
+  if (detail.isError && !detail.data) {
     return (
       <div className="workspace-page servers-workspace">
         <LoadError title={t("servers.detail.notFound")} onRetry={() => { void detail.refetch(); }} />
@@ -104,6 +106,7 @@ export function ServerDetailPage() {
   }
 
   const server = detail.data;
+  const online = isOnline(server);
   const tabs: FocusTabItem<ServerTab>[] = [
     { key: "telemetry", label: t("servers.tabs.telemetry") },
     { key: "apps", label: t("servers.tabs.apps") },
@@ -115,6 +118,30 @@ export function ServerDetailPage() {
     { key: "security", label: t("servers.tabs.security") },
   ];
 
+  const menuItems: ActionMenuItem[] = [];
+  if (canManageGrants) {
+    menuItems.push({
+      key: "grants",
+      label: t("servers.grants.manage"),
+      onSelect: () => setGrantsOpen(true),
+    });
+  }
+  if (canWrite && online) {
+    menuItems.push({
+      key: "enroll",
+      label: t("servers.enroll.create"),
+      onSelect: () => setEnroll(true),
+    });
+  }
+  if (canWrite) {
+    menuItems.push({
+      key: "delete",
+      label: t("common.delete"),
+      danger: true,
+      onSelect: () => setConfirmDelete(true),
+    });
+  }
+
   return (
     <div className="workspace-page servers-workspace">
       <Link className="f-button f-button--quiet f-button--small servers-back" to="/nodes">
@@ -123,52 +150,40 @@ export function ServerDetailPage() {
 
       <WorkspaceHeading
         title={server.name}
-        description={(
-          <>
-            {server.hostname ?? server.displayAddress ?? t("servers.notConfigured")}
-            {" · "}
-            {t("servers.runtime.docker")}: {server.agent?.dockerAvailable
-              ? `${server.agent.dockerVersion ?? "—"} (${server.agent.dockerOs ?? "—"})`
-              : t("servers.runtime.dockerUnavailable")}
-          </>
-        )}
+        description={server.hostname ?? server.displayAddress ?? t("servers.notConfigured")}
         status={(
           <div className="workspace-tags">
             <AgentStatusBadge server={server} />
             <ReadOnlyBadge readOnly={server.readOnly} />
-            {server.maintenanceMode && (
-              <span className="f-status-badge f-status-badge--warning">{t("servers.form.maintenance")}</span>
-            )}
+            {server.maintenanceMode ? (
+              <StatusBadge tone="warning">{t("servers.form.maintenance")}</StatusBadge>
+            ) : null}
           </div>
         )}
         actions={
           <>
-            {canManageGrants ? (
-              <Button variant="quiet" onClick={() => setGrantsOpen(true)}>{t("servers.grants.manage")}</Button>
+            {canWrite && !online ? (
+              <Button variant="primary" onClick={() => setEnroll(true)}>
+                {t("servers.enroll.create")}
+              </Button>
             ) : null}
             {canWrite ? (
-              <>
-                <Button variant="secondary" onClick={() => setForm(true)}>{t("common.edit")}</Button>
-                <Button variant="primary" onClick={() => setEnroll(true)}>
-                  {t("servers.enroll.create")}
-                </Button>
-                <Button variant="danger" onClick={() => setConfirmDelete(true)}>
-                  {t("common.delete")}
-                </Button>
-              </>
+              <Button variant="secondary" onClick={() => setForm(true)}>
+                {t("common.edit")}
+              </Button>
+            ) : null}
+            {menuItems.length > 0 ? (
+              <ActionMenu
+                label={t("servers.hero.moreActions")}
+                ariaLabel={`${server.name} ${t("servers.hero.moreActions")}`}
+                items={menuItems}
+              />
             ) : null}
           </>
         }
       />
 
-      <dl className="f-meta" aria-label={t("servers.detail.networks")}>
-        <NetworkSpec label={t("servers.form.privateIp")} value={server.privateIp} />
-        <NetworkSpec label={t("servers.form.tunnelIp")} value={server.tunnelIp} />
-        <NetworkSpec label={t("servers.form.publicIp")} value={server.publicIp} />
-      </dl>
-
-      <ServerCapabilitySummary server={server} />
-      <ServerNetworkPanel server={server} />
+      <ServerHeroStrip server={server} />
 
       <FocusTabs items={tabs} value={tab} onChange={setTab} ariaLabel={t("servers.title")} />
 
@@ -222,19 +237,6 @@ function NotFound() {
           {t("servers.detail.back")}
         </Link>
       </div>
-    </div>
-  );
-}
-
-function NetworkSpec({ label, value }: { label: string; value: string | null }) {
-  const { t } = useI18n();
-
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd className={value ? "servers-mono" : "servers-empty-hint"}>
-        {value ?? t("servers.notConfigured")}
-      </dd>
     </div>
   );
 }

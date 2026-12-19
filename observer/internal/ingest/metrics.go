@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -19,28 +20,35 @@ type DiskSample struct {
 	UsedBytes  uint64 `json:"used_bytes"`
 }
 
+// NetworkSample holds cumulative RX/TX byte counters for a single interface.
+type NetworkSample struct {
+	RxBytes uint64 `json:"rx_bytes"`
+	TxBytes uint64 `json:"tx_bytes"`
+}
+
 // ServerSample mirrors Cardo server telemetry sample fields.
 type ServerSample struct {
-	ServerID             string       `json:"server_id"`
-	SampledAt            string       `json:"sampled_at"`
-	CPUPercent           *float64     `json:"cpu_percent"`
-	MemoryUsedBytes      *uint64      `json:"memory_used_bytes"`
-	MemoryTotalBytes     *uint64      `json:"memory_total_bytes"`
-	MemoryAvailableBytes *uint64      `json:"memory_available_bytes"`
-	SwapUsedBytes        *uint64      `json:"swap_used_bytes"`
-	Load1m               *float64     `json:"load_1m"`
-	Load5m               *float64     `json:"load_5m"`
-	Load15m              *float64     `json:"load_15m"`
-	NetRxBytesSec        *float64     `json:"net_rx_bytes_sec"`
-	NetTxBytesSec        *float64     `json:"net_tx_bytes_sec"`
-	NetRxBytesTotal      *uint64      `json:"net_rx_bytes_total"`
-	NetTxBytesTotal      *uint64      `json:"net_tx_bytes_total"`
-	DiskIoReadBytes      *uint64      `json:"disk_io_read_bytes"`
-	DiskIoWriteBytes     *uint64      `json:"disk_io_write_bytes"`
-	Disks                []DiskSample `json:"disks"`
-	DiskMaxUsedPercent   *float64     `json:"disk_max_used_percent"`
-	UptimeSeconds        *uint64      `json:"uptime_seconds"`
-	ProcessCount         *uint32      `json:"process_count"`
+	ServerID             string                   `json:"server_id"`
+	SampledAt            string                   `json:"sampled_at"`
+	CPUPercent           *float64                 `json:"cpu_percent"`
+	MemoryUsedBytes      *uint64                  `json:"memory_used_bytes"`
+	MemoryTotalBytes     *uint64                  `json:"memory_total_bytes"`
+	MemoryAvailableBytes *uint64                  `json:"memory_available_bytes"`
+	SwapUsedBytes        *uint64                  `json:"swap_used_bytes"`
+	Load1m               *float64                 `json:"load_1m"`
+	Load5m               *float64                 `json:"load_5m"`
+	Load15m              *float64                 `json:"load_15m"`
+	NetRxBytesSec        *float64                 `json:"net_rx_bytes_sec"`
+	NetTxBytesSec        *float64                 `json:"net_tx_bytes_sec"`
+	NetRxBytesTotal      *uint64                  `json:"net_rx_bytes_total"`
+	NetTxBytesTotal      *uint64                  `json:"net_tx_bytes_total"`
+	Networks             map[string]NetworkSample `json:"networks"`
+	DiskIoReadBytes      *uint64                  `json:"disk_io_read_bytes"`
+	DiskIoWriteBytes     *uint64                  `json:"disk_io_write_bytes"`
+	Disks                []DiskSample             `json:"disks"`
+	DiskMaxUsedPercent   *float64                 `json:"disk_max_used_percent"`
+	UptimeSeconds        *uint64                  `json:"uptime_seconds"`
+	ProcessCount         *uint32                  `json:"process_count"`
 }
 
 // MetricsHandler ingests Cardo server telemetry and Prometheus remote write into VictoriaMetrics.
@@ -244,6 +252,25 @@ func writeSamplePromLines(buf *bytes.Buffer, s ServerSample, tsMs int64) int {
 		fmt.Fprintf(buf, "cardo_server_disk_total_bytes{%s} %d %d\n", labels, disk.TotalBytes, tsMs)
 		fmt.Fprintf(buf, "cardo_server_disk_used_bytes{%s} %d %d\n", labels, disk.UsedBytes, tsMs)
 		count += 2
+	}
+	if len(s.Networks) > 0 {
+		ifaces := make([]string, 0, len(s.Networks))
+		for iface := range s.Networks {
+			if strings.TrimSpace(iface) != "" {
+				ifaces = append(ifaces, iface)
+			}
+		}
+		sort.Strings(ifaces)
+		if len(ifaces) > 32 {
+			ifaces = ifaces[:32]
+		}
+		for _, iface := range ifaces {
+			nic := s.Networks[iface]
+			labels := fmt.Sprintf("server_id=%q,iface=%q", id, escapeLabel(iface))
+			fmt.Fprintf(buf, "cardo_server_net_iface_rx_bytes_total{%s} %d %d\n", labels, nic.RxBytes, tsMs)
+			fmt.Fprintf(buf, "cardo_server_net_iface_tx_bytes_total{%s} %d %d\n", labels, nic.TxBytes, tsMs)
+			count += 2
+		}
 	}
 	return count
 }

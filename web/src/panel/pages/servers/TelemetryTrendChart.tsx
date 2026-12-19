@@ -17,6 +17,7 @@ type Props = {
   ariaLabel: string;
   height?: number;
   reference?: { value: number; label: string };
+  resetKey?: string;
 };
 
 type TooltipItem = {
@@ -50,6 +51,7 @@ export function TelemetryTrendChart({
   ariaLabel,
   height = 176,
   reference,
+  resetKey,
 }: Props) {
   const palette = useChartPalette();
 
@@ -59,7 +61,7 @@ export function TelemetryTrendChart({
 
     return {
       animation: false,
-      grid: { left: 44, right: 10, top: 12, bottom: 22 },
+      grid: { left: 10, right: 12, top: 12, bottom: 22, containLabel: true },
       tooltip: {
         trigger: "axis",
         backgroundColor: palette.surface,
@@ -174,5 +176,13 @@ export function TelemetryTrendChart({
     };
   }, [domain, formatTick, formatTime, gapMs, palette, reference, series, timeDomain, times]);
 
-  return <EChartsView option={option} height={height} label={ariaLabel} className="telemetry-trend" />;
+  return (
+    <EChartsView
+      option={option}
+      height={height}
+      label={ariaLabel}
+      className="telemetry-trend"
+      resetKey={resetKey}
+    />
+  );
 }

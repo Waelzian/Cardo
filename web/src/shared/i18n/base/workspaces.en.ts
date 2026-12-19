@@ -1,5 +1,5 @@
 export const workspacesEn = {
-  "nav.environments": "Spaces",
+  "nav.environments": "Envs",
   "nav.environmentsTitle": "Projects & environments",
   "top.scopeEnv": "Env",
   "workspaces.noEnv": "No environment",

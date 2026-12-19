@@ -83,14 +83,26 @@ export function UpstreamFormDialog({
       }
     >
       <UpstreamCoreFields state={state} patch={patch} nameError={fieldError(error, "name")} />
-      <UpstreamHealthFields state={state} patch={patch} />
-      <UpstreamTlsFields
-        state={state}
-        patch={patch}
-        clientCertificates={clientCertList}
-        hasExistingCa={Boolean(cluster?.hasTlsCaCerts)}
-        clientCertInvalid={clientCertInvalid}
-      />
+      <details
+        className="f-details"
+        open={Boolean(cluster && (state.healthCheckEnabled || state.passiveHealthCheckEnabled))}
+      >
+        <summary>{t("gateway.upstreams.form.healthSection")}</summary>
+        <UpstreamHealthFields state={state} patch={patch} />
+      </details>
+      <details
+        className="f-details"
+        open={Boolean(cluster && (state.tlsVerify !== "" || state.tlsClientCertBindingId || cluster.hasTlsCaCerts))}
+      >
+        <summary>{t("gateway.upstreams.form.tlsSection")}</summary>
+        <UpstreamTlsFields
+          state={state}
+          patch={patch}
+          clientCertificates={clientCertList}
+          hasExistingCa={Boolean(cluster?.hasTlsCaCerts)}
+          clientCertInvalid={clientCertInvalid}
+        />
+      </details>
     </Modal>
   );
 }

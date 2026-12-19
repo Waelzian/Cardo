@@ -23,8 +23,8 @@
 .routes-workspace .f-resource-table th, .routes-workspace .f-resource-table td { overflow-wrap: anywhere; }
 .routes-workspace .f-resource-table code { white-space: normal; }
 .routes-record { display: grid; justify-items: start; gap: var(--c-space-1); }
-.routes-record small, .routes-binding { color: var(--c-muted); }
-.routes-binding { display: block; margin-block-start: var(--c-space-1); }
+.routes-record small, .routes-binding-sub { color: var(--c-muted); }
+.routes-binding-sub { display: block; margin-block-start: var(--c-space-1); }
 .routes-record-link {
   display: inline-flex;
   align-items: center;

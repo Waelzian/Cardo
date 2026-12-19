@@ -80,7 +80,7 @@ export function homePathFor(user: SessionIdentity | null | undefined): string {
   }
 
   if (hasPermission(user, PERMISSIONS.appsRead)) {
-    return "/apps";
+    return "/apps/deployments";
   }
 
   if (hasPermission(user, PERMISSIONS.gatewayRead)) {

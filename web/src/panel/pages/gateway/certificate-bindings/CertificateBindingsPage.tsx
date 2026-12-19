@@ -18,6 +18,7 @@ import { hasPermission } from "@/shared/lib/permissions";
 import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
 import { BindingFormDialog } from "./BindingFormDialog";
 import { CertificateBindingsTable } from "./CertificateBindingsTable";
+import "../../identity/shared/IdentityWorkspace.css";
 
 const PAGE_SIZE = 25;
 

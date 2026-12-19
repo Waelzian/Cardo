@@ -58,6 +58,7 @@ export function PluginInstallDialog({
         <>
           <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
           <Button
+            variant="primary"
             busy={install.isPending}
             disabled={!packId || !versionId}
             onClick={() => install.mutate()}

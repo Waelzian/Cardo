@@ -23,7 +23,7 @@ type Draft = {
 
 const EMPTY: Draft = {
   name: "",
-  category: "服务",
+  category: "",
   action: "service.restart",
   defaultTarget: "",
   description: "",

@@ -7,7 +7,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-inline-size: 0;
   max-inline-size: 100%;
+  overflow: hidden;
   padding: 2px 8px;
   border: 1px solid var(--badge-border);
   border-radius: var(--c-radius-ctrl);
@@ -58,8 +60,49 @@
   --badge-ink: var(--c-err-ink);
 }
 
+.f-status-badge__label {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .f-status-badge--info {
   --badge-bg: var(--c-info-bg);
   --badge-border: var(--c-info-border);
   --badge-ink: var(--c-info-ink);
+}
+
+/* 通用标签（无状态圆点）：用于角色、标签、协议等非状态元信息。 */
+.f-tag {
+  --tag-bg: var(--c-surface-subtle);
+  --tag-border: var(--c-border);
+  --tag-ink: var(--c-ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 1px 7px;
+  border: 1px solid var(--tag-border);
+  border-radius: var(--c-radius-ctrl-xs);
+  background: var(--tag-bg);
+  color: var(--tag-ink);
+  font: 500 var(--c-text-2xs)/1.45 var(--c-font-sans, sans-serif);
+  white-space: nowrap;
+}
+
+.f-tag--mono { font-family: var(--c-font-mono); }
+
+.f-tag--info {
+  --tag-bg: var(--c-info-bg);
+  --tag-border: var(--c-info-border);
+  --tag-ink: var(--c-info-ink);
+}
+
+.f-tag--accent {
+  --tag-bg: var(--c-accent-subtle);
+  --tag-border: color-mix(in srgb, var(--c-accent) 30%, var(--c-border));
+  --tag-ink: var(--c-accent);
 }

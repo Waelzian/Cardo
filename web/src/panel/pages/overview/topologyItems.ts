@@ -48,7 +48,7 @@ export function buildEntryItem(t: Translate, realtime: RealtimeMapState): Topolo
     subtitle: t("overview.topology.entryMeta"),
     tone: !connected ? "idle" : fiveRatio >= 0.2 || blockRatio >= 0.5 ? "danger" : fiveRatio >= 0.05 || blockRatio >= 0.2 ? "warn" : "ok",
     badge: connected ? `${formatQps(summary.totalQps)} req/s` : "—",
-    path: "/audit/realtime",
+    path: "/observe/realtime",
     details: [
       { label: t("realtime.summary.totalQps"), value: connected ? formatQps(summary.totalQps) : "—", mono: true },
       { label: t("realtime.summary.blockedQps"), value: connected ? formatQps(summary.blockedQps) : "—", mono: true },
@@ -144,7 +144,7 @@ export function buildAppItem(t: Translate, app: AppDeploymentSummary): TopologyI
     subtitle: `${app.packageName} ${app.packageVersion}`,
     tone: appTone(app.status, app.health),
     badge: app.ports[0] ? `:${app.ports[0].hostPort}` : app.packageVersion,
-    path: `/nodes/deployments/${app.id}`,
+    path: `/apps/deployments/${app.id}`,
     details: [
       { label: t("overview.topology.status"), value: text(t, APP_STATUS, app.status, "apps.health.unknown") },
       { label: t("apps.blueprint.health"), value: text(t, APP_HEALTH, app.health, "apps.health.unknown") },

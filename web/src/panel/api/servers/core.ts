@@ -9,6 +9,7 @@ import type {
   ServerFileOpResult,
   SaveServerFileResponse,
   ServerFileTransfer,
+  ServerInterfacesResponse,
   ServerListResponse,
   ServerMetricSample,
   ServerPayload,
@@ -55,8 +56,12 @@ export const serversCoreApi = {
   remove: (id: string) => request<void>(serverPath(id), { method: "DELETE" }),
   telemetry: (id: string, window = "10m") =>
     request<ServerTelemetry>(serverPath(id, `/telemetry${queryString({ window })}`)),
+  interfaces: (id: string, window = "1h") =>
+    request<ServerInterfacesResponse>(serverPath(id, `/telemetry/interfaces${queryString({ window })}`)),
   telemetryLive: (id: string) =>
     request<ServerMetricSample[]>(serverPath(id, "/telemetry/live")),
+  telemetryLiveStreamUrl: (id: string) =>
+    serverPath(id, "/telemetry/live/stream"),
   certificate: (id: string) =>
     request<ServerAgentCertificate | null>(serverPath(id, "/agent/certificate")),
   createEnrollmentToken: (id: string) =>

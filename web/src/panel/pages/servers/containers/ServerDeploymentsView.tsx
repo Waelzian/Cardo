@@ -72,7 +72,7 @@ export function ServerDeploymentsView({ server }: { server: Server }) {
         title={t("servers.apps.empty")}
         description={t("servers.apps.emptyHint")}
         action={(
-          <Button variant="secondary" onClick={() => navigate(`/apps?nodeId=${server.id}`)}>
+          <Button variant="secondary" onClick={() => navigate(`/apps/store?nodeId=${server.id}`)}>
             {t("servers.apps.browse")}
           </Button>
         )}
@@ -85,7 +85,7 @@ export function ServerDeploymentsView({ server }: { server: Server }) {
       {items.map((row) => (
         <li key={row.id} className="node-app">
           <div className="node-app__main">
-            <button type="button" className="node-app__name" onClick={() => navigate(`/nodes/deployments/${row.id}`)}>
+            <button type="button" className="node-app__name" onClick={() => navigate(`/apps/deployments/${row.id}`)}>
               {row.name}
             </button>
             <p className="node-app__meta">

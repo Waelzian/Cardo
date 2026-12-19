@@ -52,6 +52,7 @@ export const commonZh = {
   "common.total": "共",
   "common.page": "第",
   "common.pageOf": "页，共",
+  "common.pageOfTotal": "第 {page} / {pages} 页",
   "common.pages": "页",
   "common.previous": "上一页",
   "common.nextPage": "下一页",

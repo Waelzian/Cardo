@@ -4,7 +4,7 @@ export const gatewayNavigationEn: Record<keyof typeof gatewayNavigationZh, strin
   "nav.gateway": "Gateway",
   "gateway.draft.saved": "Draft saved",
   "gateway.draft.goPublish": "Go to publish →",
-  "nav.gatewayApplications": "Applications",
+  "nav.gatewayApplications": "App groups",
   "nav.gatewayRoutes": "Access rules",
   "nav.gatewayUpstreams": "Upstreams",
   "nav.gatewayConsumers": "Callers",
@@ -15,7 +15,7 @@ export const gatewayNavigationEn: Record<keyof typeof gatewayNavigationZh, strin
   "gateway.deployment": "Gateway instance",
   "gateway.noDeployment": "No gateway instance",
   "gateway.noDeploymentHint": "Create a gateway instance before adding applications, access rules, or upstreams.",
-  "nav.gatewayRegistry": "Gateway registry",
+  "nav.gatewayRegistry": "Gateway clusters",
   "nav.gatewayPluginPacks": "Plugin packs",
   "nav.gatewayNativeResources": "Native resources",
 };

@@ -50,7 +50,7 @@ export function SigningKeysPage() {
   const summary = [
     { label: t("keys.summary.total"), value: all.length },
     { label: t("keys.summary.active"), value: active },
-    { label: t("keys.summary.next"), value: retiring },
+    { label: t("keys.retiring"), value: retiring },
     { label: t("keys.summary.retired"), value: retired },
   ];
 

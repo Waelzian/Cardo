@@ -27,6 +27,8 @@ public static class ObservabilityEndpoints
         group.MapGet("/overview", GetOverviewAsync);
         group.MapGet("/gateways", GetGatewaysAsync);
         group.MapGet("/gateways/{deploymentId:guid}/series", GetSeriesAsync);
+        group.MapGet("/gateways/{deploymentId:guid}/metrics", GetGatewayMetricsAsync);
+        group.MapGet("/gateways/{deploymentId:guid}/live", StreamGatewayLiveAsync);
         group.MapGet("/alerts", ListAlertsAsync);
         group.MapPost("/gateways/collect", CollectAsync);
         group.MapPost("/alerts/evaluate", EvaluateAsync);
@@ -88,10 +90,58 @@ public static class ObservabilityEndpoints
             instanceId,
             cancellationToken));
 
+    private static async Task<IResult> GetGatewayMetricsAsync(
+        Guid deploymentId,
+        string? window,
+        Guid? instanceId,
+        string? route,
+        GatewayMetricsQueryService service,
+        CancellationToken cancellationToken)
+        => Results.Ok(await service.GetDetailedMetricsAsync(
+            deploymentId,
+            window,
+            instanceId,
+            route,
+            cancellationToken));
+
+    private static async Task StreamGatewayLiveAsync(
+        Guid deploymentId,
+        HttpContext context,
+        GatewayLiveWatchHub hub,
+        CancellationToken cancellationToken)
+    {
+        using var subscription = hub.Subscribe(deploymentId);
+        context.Response.StatusCode = StatusCodes.Status200OK;
+        context.Response.ContentType = "text/event-stream";
+        context.Response.Headers.CacheControl = "no-cache";
+        context.Response.Headers["X-Accel-Buffering"] = "no";
+        await context.Response.Body.FlushAsync(cancellationToken);
+
+        var jsonOptions = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        try
+        {
+            await foreach (var frame in subscription.Reader.ReadAllAsync(cancellationToken))
+            {
+                var payload = System.Text.Json.JsonSerializer.Serialize(frame, jsonOptions);
+                await context.Response.WriteAsync($"event: frame\ndata: {payload}\n\n", cancellationToken);
+                await context.Response.Body.FlushAsync(cancellationToken);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // 客户端断开。
+        }
+        catch (IOException)
+        {
+            // 写入途中断开。
+        }
+    }
+
     private static async Task<IResult> ListAlertsAsync(
         string? state,
         string? kind,
         string? severity,
+        string? source,
         int? page,
         int? pageSize,
         PlatformAlertStore store,
@@ -100,6 +150,7 @@ public static class ObservabilityEndpoints
             state,
             kind,
             severity,
+            source,
             page ?? 1,
             pageSize ?? 25,
             cancellationToken));

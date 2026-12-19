@@ -33,29 +33,34 @@ export function ExposeProbeControl({
     : t("expose.probeViaControlPlane");
 
   return (
-    <div className="f-row" style={{ gap: "var(--c-space-3)", flexWrap: "wrap", alignItems: "center" }}>
-      <Button
-        type="button"
-        size="small"
-        variant="secondary"
-        busy={mutation.isPending}
-        disabled={!canProbe}
-        onClick={() => {
-          if (!canProbe) return;
-          mutation.mutate({ id: gatewayId, host: host!, port: port! });
-        }}
-      >
-        {t("expose.probe")}
-      </Button>
-      {data ? (
-        <StatusBadge tone={data.reachable ? "success" : "danger"}>
-          {data.reachable
-            ? t("expose.probeOk", { ms: data.latencyMs, via: viaLabel })
-            : t("expose.probeFailed", { via: viaLabel, reason: data.error ?? "error" })}
-        </StatusBadge>
+    <div className="f-stack">
+      <div className="f-dialog-actions">
+        <Button
+          type="button"
+          size="small"
+          variant="secondary"
+          busy={mutation.isPending}
+          disabled={!canProbe}
+          onClick={() => {
+            if (!canProbe) return;
+            mutation.mutate({ id: gatewayId, host: host!, port: port! });
+          }}
+        >
+          {t("expose.probe")}
+        </Button>
+        {data?.reachable ? (
+          <StatusBadge tone="success">
+            {t("expose.probeOk", { ms: data.latencyMs, via: viaLabel })}
+          </StatusBadge>
+        ) : null}
+      </div>
+      {data && !data.reachable ? (
+        <p className="f-form-error" role="alert">
+          {t("expose.probeFailed", { via: viaLabel, reason: data.error ?? "error" })}
+        </p>
       ) : null}
       {mutation.isError ? (
-        <StatusBadge tone="danger">{errorMessage(mutation.error)}</StatusBadge>
+        <p className="f-form-error" role="alert">{errorMessage(mutation.error)}</p>
       ) : null}
     </div>
   );

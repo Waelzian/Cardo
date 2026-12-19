@@ -65,6 +65,7 @@ export const serversFilesEn: Record<keyof typeof serversFilesZh, string> = {
   "servers.files.rename": "Rename",
   "servers.files.delete": "Delete",
   "servers.files.refresh": "Refresh",
+  "servers.files.search": "Filter filenames in current folder…",
   "servers.files.name": "Name",
   "servers.files.size": "Size",
   "servers.files.modified": "Modified",

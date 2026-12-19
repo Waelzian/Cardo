@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { realtimeMapStreamUrl } from "@/panel/api";
+import { realtimeMapStreamUrlFor } from "@/panel/api";
 import type {
   RealtimeGatewayLoad,
   RealtimeTopIp,
@@ -60,7 +60,7 @@ const ATTACK_WINDOW_SECONDS = 10 * 60;
 /** 60 秒趋势窗口：SSE 每帧一个点，约 1Hz。 */
 export const HISTORY_WINDOW_POINTS = 60;
 
-export function useRealtimeMapStream(enabled: boolean): RealtimeMapState {
+export function useRealtimeMapStream(enabled: boolean, gatewayId?: string): RealtimeMapState {
   const [state, setState] = useState<RealtimeMapState>({
     summary: EMPTY_SUMMARY,
     arcs: [],
@@ -171,7 +171,7 @@ export function useRealtimeMapStream(enabled: boolean): RealtimeMapState {
         connection: attempt === 0 ? "connecting" : "reconnecting",
       }));
 
-      const next = new EventSource(realtimeMapStreamUrl);
+      const next = new EventSource(realtimeMapStreamUrlFor(gatewayId));
       source = next;
 
       next.addEventListener("open", () => {
@@ -226,7 +226,7 @@ export function useRealtimeMapStream(enabled: boolean): RealtimeMapState {
       source?.close();
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [enabled]);
+  }, [enabled, gatewayId]);
 
   return state;
 }

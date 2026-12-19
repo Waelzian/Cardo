@@ -100,18 +100,19 @@ export function UpstreamCoreFields({ state, patch, nameError }: {
           </FormField>
         ) : null}
 
-        <FormField id="gateway-cluster-connect" label={t("gateway.upstreams.form.timeouts")}>
-          <div className="f-input-row">
-            <Input type="number" step="0.001" value={state.connectTimeout}
-              aria-label={t("gateway.upstreams.form.connect")}
-              onChange={(event) => patch({ connectTimeout: Number(event.target.value) })} />
-            <Input type="number" step="0.001" value={state.sendTimeout}
-              aria-label={t("gateway.upstreams.form.send")}
-              onChange={(event) => patch({ sendTimeout: Number(event.target.value) })} />
-            <Input type="number" step="0.001" value={state.readTimeout}
-              aria-label={t("gateway.upstreams.form.read")}
-              onChange={(event) => patch({ readTimeout: Number(event.target.value) })} />
-          </div>
+        <FormField id="gateway-cluster-connect" label={`${t("gateway.upstreams.form.connect")} (s)`}>
+          <Input id="gateway-cluster-connect" type="number" step="0.001" value={state.connectTimeout}
+            onChange={(event) => patch({ connectTimeout: Number(event.target.value) })} />
+        </FormField>
+
+        <FormField id="gateway-cluster-send" label={`${t("gateway.upstreams.form.send")} (s)`}>
+          <Input id="gateway-cluster-send" type="number" step="0.001" value={state.sendTimeout}
+            onChange={(event) => patch({ sendTimeout: Number(event.target.value) })} />
+        </FormField>
+
+        <FormField id="gateway-cluster-read" label={`${t("gateway.upstreams.form.read")} (s)`}>
+          <Input id="gateway-cluster-read" type="number" step="0.001" value={state.readTimeout}
+            onChange={(event) => patch({ readTimeout: Number(event.target.value) })} />
         </FormField>
 
         <FormField id="gateway-cluster-retries" label={t("gateway.upstreams.form.retries")}>

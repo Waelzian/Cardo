@@ -60,10 +60,11 @@ public static class RealtimeMapEndpoints
 
     private static async Task StreamAsync(
         HttpContext context,
+        string? gatewayId,
         RealtimeTrafficHub hub,
         CancellationToken cancellationToken)
     {
-        using var subscription = hub.Subscribe();
+        using var subscription = hub.Subscribe(gatewayId);
 
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.ContentType = "text/event-stream";

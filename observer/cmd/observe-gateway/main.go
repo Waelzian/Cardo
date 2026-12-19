@@ -53,6 +53,7 @@ func main() {
 	mux.Handle("POST /ingest/gateway/stream", ingestGuard(http.HandlerFunc(logs.GatewayStream)))
 	mux.Handle("POST /ingest/containers/logs", ingestGuard(http.HandlerFunc(logs.ContainerLogs)))
 	mux.Handle("POST /ingest/servers/metrics", ingestGuard(http.HandlerFunc(metrics.ServerMetrics)))
+	mux.Handle("POST /ingest/gateway/metrics", ingestGuard(http.HandlerFunc(metrics.GatewayMetrics)))
 	mux.Handle("POST /api/v1/write", ingestGuard(http.HandlerFunc(metrics.RemoteWrite)))
 
 	// Cardo control-plane query prefixes: /query/{metrics,logs,traces}/... -> engine APIs.

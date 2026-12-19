@@ -1,19 +1,20 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { errorMessage, serversApi } from "@/panel/api";
+import { serversApi } from "@/panel/api";
 import type { Server, ServerFileEntry } from "@/shared/api/types";
-import { EmptyState, TableSkeleton } from "@/shared/components/ui/Feedback";
+import { Input } from "@/shared/components/ui/FormControls";
+import { EmptyState } from "@/shared/components/ui/Feedback";
 import { useToast } from "@/shared/components/ui/Toast";
 import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
 import { TabError } from "../ServerBits";
-import { ServerFilesTable } from "../ServerFilesTable";
 import { FilesDialogs } from "../files/FilesDialogs";
 import { FilesToolbar } from "../files/FilesToolbar";
+import { ServerFilesDropZone } from "../files/ServerFilesDropZone";
 import { TransferHistoryPanel } from "../files/TransferHistoryPanel";
 import { defaultBrowsePath, isRootPath, normalizePath, parentPath } from "../files/pathUtils";
-import { fromDataTransfer, fromFileList, type UploadItem } from "../files/uploadTree";
+import { fromFileList, type UploadItem } from "../files/uploadTree";
 import { activeRootFor, crumbsFor, isAtRoot, normalizedRoots } from "../files/serverFilesView";
 import { useFileUploadQueue } from "../files/useFileUploadQueue";
 import { useFileOperations, type FilePrompt } from "../files/useFileOperations";
@@ -36,12 +37,13 @@ export function ServerFilesTab({ server }: { server: Server }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [prompt, setPrompt] = useState<FilePrompt | null>(null);
   const [editing, setEditing] = useState<ServerFileEntry | null>(null);
-  const [dragOver, setDragOver] = useState(false);
+  const [query, setQuery] = useState("");
   const queue = useFileUploadQueue(server.id, path);
 
   useEffect(() => {
     setPath(normalizePath(server.agent?.filesRoots?.[0] ?? defaultBrowsePath()));
     setSelected(new Set());
+    setQuery("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [server.id]);
 
@@ -96,7 +98,11 @@ export function ServerFilesTab({ server }: { server: Server }) {
     );
   }
 
-  const rows = files.data?.entries ?? [];
+  const allRows = files.data?.entries ?? [];
+  const trimmedQuery = query.trim().toLowerCase();
+  const rows = trimmedQuery
+    ? allRows.filter((entry) => entry.name.toLowerCase().includes(trimmedQuery))
+    : allRows;
   const normPath = normalizePath(path);
   const activeRoot = activeRootFor(normPath, roots);
   const atRoot = isAtRoot(normPath, activeRoot);
@@ -138,8 +144,8 @@ export function ServerFilesTab({ server }: { server: Server }) {
         progress={queue.progress}
         selectionCount={selected.size}
         total={rows.length}
-        onNavigate={(next) => { setPath(normalizePath(next)); setSelected(new Set()); }}
-        onUp={() => { setPath(atRoot ? activeRoot : parentPath(normPath)); setSelected(new Set()); }}
+        onNavigate={(next) => { setPath(normalizePath(next)); setSelected(new Set()); setQuery(""); }}
+        onUp={() => { setPath(atRoot ? activeRoot : parentPath(normPath)); setSelected(new Set()); setQuery(""); }}
         onRefresh={() => { void files.refetch(); }}
         onMkdir={() => setPrompt({ kind: "mkdir" })}
         onFilesSelected={(list) => {
@@ -165,6 +171,18 @@ export function ServerFilesTab({ server }: { server: Server }) {
         onCompress={() => ops.setCompressPaths(selectedEntries.map((entry) => entry.path))}
       />
 
+      {allRows.length > 0 ? (
+        <div className="servers-toolbar">
+          <Input
+            type="search"
+            aria-label={t("servers.files.search")}
+            placeholder={t("servers.files.search")}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
+      ) : null}
+
       {offline ? (
         <p className="servers-note" role="status">{t("servers.files.offline")}</p>
       ) : !canWrite ? (
@@ -176,45 +194,23 @@ export function ServerFilesTab({ server }: { server: Server }) {
         <p className="servers-note" role="status">{t("servers.files.truncated")}</p>
       ) : null}
 
-      <section
-        aria-busy={files.isFetching}
-        className={dragOver ? "servers-drop-zone servers-drop-zone--active" : "servers-drop-zone"}
-        onDragOver={(event) => {
-          event.preventDefault();
-          if (!canWrite || queue.busy) { return; }
-          setDragOver(true);
-        }}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={(event) => {
-          event.preventDefault();
-          setDragOver(false);
-          if (!canWrite || queue.busy) { return; }
-          void fromDataTransfer(event.dataTransfer.items)
-            .then(uploadItems)
-            .catch((error) => notify("error", errorMessage(error)));
-        }}
-      >
-        {files.isLoading ? (
-          <TableSkeleton label={t("common.loading")} columns={6} />
-        ) : rows.length === 0 ? (
-          <EmptyState title={t("servers.files.empty")} description={t("servers.files.emptyHint")} />
-        ) : (
-          <ServerFilesTable
-            serverId={server.id}
-            rows={rows}
-            canWrite={canWrite}
-            selected={selected}
-            onToggle={toggle}
-            onOpen={(entry) => { setPath(normalizePath(entry.path)); setSelected(new Set()); }}
-            onEdit={setEditing}
-            onRename={(entry) => setPrompt({ kind: "rename", entry })}
-            onDelete={ops.setPendingDelete}
-            onChmod={(entry) => ops.setChmodTarget({ paths: [entry.path], label: entry.name })}
-            onExtract={(entry) => setPrompt({ kind: "extract", entry })}
-          />
-        )}
-        {dragOver ? <p className="servers-drop-hint">{t("servers.files.dropHint")}</p> : null}
-      </section>
+      <ServerFilesDropZone
+        serverId={server.id}
+        rows={rows}
+        loading={files.isLoading}
+        fetching={files.isFetching}
+        canWrite={canWrite}
+        uploadBusy={queue.busy}
+        selected={selected}
+        onUploadItems={uploadItems}
+        onToggle={toggle}
+        onOpen={(entry) => { setPath(normalizePath(entry.path)); setSelected(new Set()); setQuery(""); }}
+        onEdit={setEditing}
+        onRename={(entry) => setPrompt({ kind: "rename", entry })}
+        onDelete={ops.setPendingDelete}
+        onChmod={(entry) => ops.setChmodTarget({ paths: [entry.path], label: entry.name })}
+        onExtract={(entry) => setPrompt({ kind: "extract", entry })}
+      />
 
       {ops.uploadResult ? (
         <div className="servers-transfer">

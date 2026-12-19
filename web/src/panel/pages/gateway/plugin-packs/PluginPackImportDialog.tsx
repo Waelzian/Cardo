@@ -47,6 +47,7 @@ export function PluginPackImportDialog({
         <>
           <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
           <Button
+            variant="primary"
             busy={importPack.isPending}
             disabled={!manifest.trim()}
             onClick={() => {

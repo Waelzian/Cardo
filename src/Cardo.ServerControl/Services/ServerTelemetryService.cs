@@ -18,6 +18,7 @@ public sealed partial class ServerTelemetryService(
     ServerAgentRuntimeStore runtime,
     ServerLiveTelemetryBuffer live,
     IServerMetricReader metrics,
+    ServerMetricObserverStore observerStore,
     ServerTelemetryIngestQueue ingest,
     ServerAgentStateBuffer agentStates,
     ServerAgentCapabilityBuffer capabilityBuffer,

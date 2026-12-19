@@ -81,14 +81,14 @@ export function LiveLogDetailModal({
     >
       <div className="f-stack">
         <dl className="f-meta">
-          <div><dt>Time</dt><dd className="mono">{time}</dd></div>
-          <div><dt>Source</dt><dd className="mono">{source}</dd></div>
-          <div><dt>Status / Level</dt><dd className="mono">{status}</dd></div>
-          <div><dt>Client IP</dt><dd className="mono">{clientIp ?? "—"}</dd></div>
-          <div><dt>Request</dt><dd className="mono">{method || path ? `${method ?? ""} ${path ?? ""}`.trim() : "—"}</dd></div>
-          <div><dt>Route</dt><dd className="mono">{route ?? "—"}</dd></div>
-          <div><dt>Latency</dt><dd className="mono">{latency ? `${latency} ms` : "—"}</dd></div>
-          <div><dt>Trace / Request ID</dt><dd className="mono">{traceId ?? "—"}</dd></div>
+          <div><dt>{t("liveObserve.logs.detail.time")}</dt><dd className="mono">{time}</dd></div>
+          <div><dt>{t("liveObserve.logs.detail.source")}</dt><dd className="mono">{source}</dd></div>
+          <div><dt>{t("liveObserve.logs.detail.status")}</dt><dd className="mono">{status}</dd></div>
+          <div><dt>{t("liveObserve.logs.detail.clientIp")}</dt><dd className="mono">{clientIp ?? "—"}</dd></div>
+          <div><dt>{t("liveObserve.logs.detail.request")}</dt><dd className="mono">{method || path ? `${method ?? ""} ${path ?? ""}`.trim() : "—"}</dd></div>
+          <div><dt>{t("liveObserve.logs.detail.route")}</dt><dd className="mono">{route ?? "—"}</dd></div>
+          <div><dt>{t("liveObserve.logs.detail.latency")}</dt><dd className="mono">{latency ? `${latency} ms` : "—"}</dd></div>
+          <div><dt>{t("liveObserve.logs.detail.traceId")}</dt><dd className="mono">{traceId ?? "—"}</dd></div>
         </dl>
         <div>
           <p className="f-field__hint">{t("liveObserve.logs.detail.raw")}</p>

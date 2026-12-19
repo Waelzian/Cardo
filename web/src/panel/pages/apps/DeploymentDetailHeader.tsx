@@ -1,6 +1,7 @@
 import { ArrowLeft, Network } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { AppDeploymentSummary, DeploymentSummary } from "@/shared/api/types";
+import { ActionMenu, type ActionMenuItem } from "@/shared/components/ui/ActionMenu";
 import { Button } from "@/shared/components/ui/Button";
 import { StatusBadge } from "@/shared/components/ui/Feedback";
 import { useI18n } from "@/shared/i18n/I18nProvider";
@@ -47,9 +48,28 @@ export function DeploymentDetailHeader({
     ? gatewayLabels.health(autoGateway.lastHealthStatus)
     : null;
 
+  const menuItems: ActionMenuItem[] = [];
+  if (canWrite) {
+    menuItems.push({ key: "save", label: t("savePackage.action"), onSelect: onSave });
+  }
+  if (canDeploy && hasApplied) {
+    menuItems.push(
+      { key: "upgrade", label: t("apps.operation.upgrade"), onSelect: () => onAction("upgrade") },
+      { key: "rollback", label: t("apps.operation.rollback"), onSelect: () => onAction("rollback") },
+    );
+  }
+  if (canDeploy) {
+    menuItems.push({
+      key: "remove",
+      label: t("apps.operation.remove"),
+      danger: true,
+      onSelect: () => onAction("remove"),
+    });
+  }
+
   return (
     <>
-      <Link className="apps-back" to="/nodes/deployments">
+      <Link className="apps-back" to="/apps/deployments">
         <ArrowLeft size={16} aria-hidden="true" /> {t("apps.deployments.detail.back")}
       </Link>
 
@@ -88,18 +108,6 @@ export function DeploymentDetailHeader({
             {t("apps.expose.action")}
           </Button>
         ) : null}
-        {canWrite ? (
-          <Button variant="quiet" size="small" onClick={onSave}>
-            {t("savePackage.action")}
-          </Button>
-        ) : null}
-        {canDeploy && hasApplied && (
-          <>
-            <Button variant="quiet" size="small" onClick={() => onAction("upgrade")}>{t("apps.operation.upgrade")}</Button>
-            <Button variant="quiet" size="small" onClick={() => onAction("reconfigure")}>{t("apps.operation.reconfigure")}</Button>
-            <Button variant="quiet" size="small" onClick={() => onAction("rollback")}>{t("apps.operation.rollback")}</Button>
-          </>
-        )}
         {canDeploy && summary.status === "stopped" && (
           <Button variant="quiet" size="small" busy={simpleBusy} onClick={onStart}>
             {t("apps.operation.start")}
@@ -110,9 +118,18 @@ export function DeploymentDetailHeader({
             {t("apps.operation.stop")}
           </Button>
         )}
-        {canDeploy && (
-          <Button variant="danger" size="small" onClick={() => onAction("remove")}>{t("apps.operation.remove")}</Button>
+        {canDeploy && hasApplied && (
+          <Button variant="quiet" size="small" onClick={() => onAction("reconfigure")}>
+            {t("apps.operation.reconfigure")}
+          </Button>
         )}
+        {menuItems.length > 0 ? (
+          <ActionMenu
+            label={t("common.actions")}
+            ariaLabel={`${summary.name} ${t("common.actions")}`}
+            items={menuItems}
+          />
+        ) : null}
       </div>
     </>
   );

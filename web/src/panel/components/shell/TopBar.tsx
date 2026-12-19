@@ -1,6 +1,14 @@
 import { ChevronRight } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
-import { findActiveGroup, findActiveItem, findModule, moduleHome, settingsItem } from "@/panel/routing";
+import {
+  findActiveGroup,
+  findActiveItem,
+  findModule,
+  moduleHome,
+  needsDeploymentScope,
+  needsEnvironmentScope,
+  settingsItem,
+} from "@/panel/routing";
 import { LanguageToggle } from "@/shared/components/LanguageToggle";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { useSession } from "@/panel/hooks/panelSession";
@@ -8,22 +16,6 @@ import { hasPermission } from "@/shared/lib/permissions";
 import { DeploymentScopeSelect } from "./DeploymentScopeSelect";
 import { EnvironmentScopeSelect } from "./EnvironmentScopeSelect";
 import "./TopBar.css";
-
-const scopePaths = new Set([
-  "/gateway/applications",
-  "/gateway/routes",
-  "/gateway/upstreams",
-  "/gateway/consumers",
-  "/gateway/global-plugins",
-  "/gateway/plugin-packs",
-  "/gateway/native-resources",
-  "/gateway/releases",
-  "/gateway/drift",
-]);
-
-const scopedPaths = new Set([
-  "/certificates/bindings",
-]);
 
 export function TopBar() {
   const { t } = useI18n();
@@ -35,8 +27,8 @@ export function TopBar() {
   const item = findActiveItem(pathname);
   const settingsActive = pathname === settingsItem.to;
   const environmentsActive = pathname === "/environments";
-  const showDeploymentScope = (module?.id === "gateway" && scopePaths.has(pathname))
-    || scopedPaths.has(pathname);
+  const showEnvironmentScope = needsEnvironmentScope(pathname);
+  const showDeploymentScope = needsDeploymentScope(pathname);
 
   return (
     <>
@@ -69,10 +61,12 @@ export function TopBar() {
         </span>
       </nav>
 
-      <div className="shell-toolbar-context shell-toolbar-context--multi">
-        <EnvironmentScopeSelect />
-        {showDeploymentScope ? <DeploymentScopeSelect /> : null}
-      </div>
+      {showEnvironmentScope || showDeploymentScope ? (
+        <div className="shell-toolbar-context shell-toolbar-context--multi">
+          {showEnvironmentScope ? <EnvironmentScopeSelect /> : null}
+          {showDeploymentScope ? <DeploymentScopeSelect /> : null}
+        </div>
+      ) : null}
 
       <LanguageToggle />
     </>

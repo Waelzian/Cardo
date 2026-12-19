@@ -226,6 +226,7 @@ function RoutesWorkspace({
       )}
       {simulatorOpen && (
         <RouteSimulatorDialog
+          deploymentId={deploymentId}
           routes={rows}
           onOpenRoute={(id) => {
             setSelectedId(id);

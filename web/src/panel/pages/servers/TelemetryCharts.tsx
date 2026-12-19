@@ -13,6 +13,18 @@ import { TelemetryBody } from "./TelemetryBody";
 import { TelemetryHeader } from "./TelemetryHeader";
 import "./TelemetryCharts.css";
 
+function formatAxisTime(time: number, lang: "zh" | "en", showDate: boolean): string {
+  if (!showDate) {
+    return formatClock(time, lang);
+  }
+  const date = new Date(time);
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  const dd = String(date.getDate()).padStart(2, "0");
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mi = String(date.getMinutes()).padStart(2, "0");
+  return `${mm}-${dd} ${hh}:${mi}`;
+}
+
 export function TelemetryCharts({ data, cores, windowKey, onWindowChange }: {
   data?: ServerTelemetry;
   cores?: number;
@@ -43,7 +55,8 @@ export function TelemetryCharts({ data, cores, windowKey, onWindowChange }: {
     ? Math.max(0, Math.round((referenceMs - latestAt) / 1000))
     : null;
   const stale = ageSeconds != null && ageSeconds > Math.max(reportInterval * 3, 60);
-  const formatTime = (time: number) => formatClock(time, lang);
+  const showDate = windowKey === "24h" || (toMs - fromMs) >= 12 * 3_600_000;
+  const formatTime = (time: number) => formatAxisTime(time, lang, showDate);
   const gapMs = Math.max(bucketSeconds, reportInterval) * 3_000;
 
   const header = (
@@ -80,6 +93,7 @@ export function TelemetryCharts({ data, cores, windowKey, onWindowChange }: {
         toMs={toMs}
         formatTime={formatTime}
         gapMs={gapMs}
+        windowKey={windowKey}
       />
     </div>
   );

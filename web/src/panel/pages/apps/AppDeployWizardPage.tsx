@@ -34,7 +34,7 @@ export function AppDeployWizardPage() {
   if (!detail.data) {
     return (
       <div className="workspace-page apps-workspace">
-        <Link className="apps-back" to="/apps">
+        <Link className="apps-back" to="/apps/store">
           <ArrowLeft size={16} aria-hidden="true" /> {t("apps.detail.back")}
         </Link>
         <LoadError

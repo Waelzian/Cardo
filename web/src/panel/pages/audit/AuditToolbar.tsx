@@ -123,15 +123,17 @@ export function AuditToolbar({
         </>
       )}
 
-      <Button type="submit" busy={loading}>
-        <Search size={16} aria-hidden="true" />{t("audit.filter.apply")}
-      </Button>
-      <Button variant="quiet" onClick={onReset} disabled={loading}>
-        <RotateCcw size={16} aria-hidden="true" />{t("audit.filter.reset")}
-      </Button>
-      <a className="f-button f-button--secondary audit-export" href={exportHref}>
-        <Download size={16} aria-hidden="true" />{t("audit.export")}
-      </a>
+      <div className="audit-toolbar__actions">
+        <Button type="submit" busy={loading}>
+          <Search size={16} aria-hidden="true" />{t("audit.filter.apply")}
+        </Button>
+        <Button variant="quiet" onClick={onReset} disabled={loading}>
+          <RotateCcw size={16} aria-hidden="true" />{t("audit.filter.reset")}
+        </Button>
+        <a className="f-button f-button--secondary audit-export" href={exportHref}>
+          <Download size={16} aria-hidden="true" />{t("audit.export")}
+        </a>
+      </div>
     </form>
   );
 }

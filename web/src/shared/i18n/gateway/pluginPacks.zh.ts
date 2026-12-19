@@ -157,7 +157,7 @@ export const gatewayPluginPacksZh = {
   "gateway.pluginPacks.enrollAgentHint": "入网码 15 分钟内有效且只能使用一次；入网后代理获得 90 天有效的客户端证书。",
   "gateway.pluginPacks.createEnrollmentToken": "生成入网码",
   "gateway.pluginPacks.enrollmentCreated": "入网码已生成。",
-  "gateway.pluginPacks.enrollmentCommandHint": "在网关主机执行（Windows 可先构建 cardo-agent.exe）：",
+  "gateway.pluginPacks.enrollmentCommandHint": "在网关主机执行以下入网命令：",
   "gateway.pluginPacks.enrollmentExpires": "过期时间",
   "gateway.pluginPacks.downloadCa": "下载 CA 证书",
   "gateway.pluginPacks.streamTitle": "四层监听 · {name}",

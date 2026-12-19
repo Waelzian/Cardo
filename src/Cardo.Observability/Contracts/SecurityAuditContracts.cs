@@ -102,4 +102,5 @@ public sealed record GatewayLogQuery(
     string? RouteId,
     string? RequestId,
     int? Status,
-    string? Reason);
+    string? Reason,
+    string? ActorId = null);

@@ -11,7 +11,7 @@ export type ActionMenuItem = {
   disabled?: boolean;
 };
 
-type Anchor = { top: number; right: number };
+type Anchor = { top?: number; bottom?: number; right: number };
 
 /**
  * 行内「更多」菜单：把超过两个的表格行操作收进一个 32px 触发器。
@@ -80,8 +80,14 @@ export function ActionMenu({ label, ariaLabel, items }: {
       return;
     }
 
+    const estimatedHeight = Math.min(items.length * 32 + 12, 320);
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const openUpward = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
+
     setAnchor({
-      top: rect.bottom + 4,
+      top: openUpward ? undefined : rect.bottom + 4,
+      bottom: openUpward ? window.innerHeight - rect.top + 4 : undefined,
       right: Math.max(8, window.innerWidth - rect.right),
     });
     setOpen(true);
@@ -109,7 +115,7 @@ export function ActionMenu({ label, ariaLabel, items }: {
           role="menu"
           id={menuId}
           ref={listRef}
-          style={{ top: anchor.top, right: anchor.right }}
+          style={{ top: anchor.top, bottom: anchor.bottom, right: anchor.right }}
         >
           {items.map((item) => (
             <button

@@ -26,7 +26,7 @@ export function Pagination({ page, pageSize, total, onPage }: Props) {
       >
         <ChevronLeft size={16} strokeWidth={1.5} aria-hidden="true" />
       </button>
-      <span>{t("common.page")} {page} / {pages}</span>
+      <span>{t("common.pageOfTotal", { page, pages })}</span>
       <button
         type="button"
         onClick={() => onPage(page + 1)}

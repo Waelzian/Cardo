@@ -69,8 +69,15 @@ export function DeploymentActionFields({
           <legend>{t("apps.wizard.ports")}</legend>
           <p className="f-field__hint">{t("apps.wizard.portHint")}</p>
           {ports.map((row, index) => {
-            const trimmedIp = row.hostIp.trim();
-            const isPublic = trimmedIp === "" || trimmedIp === "0.0.0.0" || trimmedIp === "::";
+            const trimmedIp = row.hostIp.trim().toLowerCase();
+            const isAll = trimmedIp === "" || trimmedIp === "0.0.0.0" || trimmedIp === "::";
+            const isLoopback = trimmedIp === "127.0.0.1" || trimmedIp === "::1" || trimmedIp === "localhost";
+            const badgeTone = isAll ? "warning" : isLoopback ? "success" : "info";
+            const badgeText = isAll
+              ? t("apps.wizard.hostIpPublic")
+              : isLoopback
+                ? t("apps.wizard.hostIpLoopback")
+                : t("apps.wizard.hostIpSpecific");
             return (
               <FormField
                 key={row.key}
@@ -101,9 +108,7 @@ export function DeploymentActionFields({
                       setPorts((current) => current.map((item, i) => i === index ? { ...item, hostPort: value } : item));
                     }}
                   />
-                  <StatusBadge tone={isPublic ? "warning" : "success"}>
-                    {isPublic ? t("apps.wizard.hostIpPublic") : t("apps.wizard.hostIpLoopback")}
-                  </StatusBadge>
+                  <StatusBadge tone={badgeTone}>{badgeText}</StatusBadge>
                 </div>
               </FormField>
             );

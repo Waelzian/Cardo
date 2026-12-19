@@ -2,7 +2,7 @@ import { ChevronRight } from "lucide-react";
 import type { Server } from "@/shared/api/types";
 import { ResourceTable, type ResourceColumn } from "@/shared/components/layout/ResourceTable";
 import { Button } from "@/shared/components/ui/Button";
-import { EmptyState } from "@/shared/components/ui/Feedback";
+import { EmptyState, Tag } from "@/shared/components/ui/Feedback";
 import { Checkbox } from "@/shared/components/ui/FormControls";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatRelative } from "@/shared/lib/format";
@@ -81,20 +81,25 @@ export function ServersTable({ rows, canWrite, canBatch, selected, onToggle, onO
     {
       key: "tags",
       label: t("servers.table.tags"),
-      cell: (server) => (server.tags.length === 0
-        ? <span className="servers-empty-hint">—</span>
-        : <div className="workspace-tags">{server.tags.map((tag) => (
-          <span className="servers-tag" key={tag}>{tag}</span>
-        ))}</div>),
+      cell: (server) => {
+        if (server.tags.length === 0) {
+          return <span className="servers-empty-hint">—</span>;
+        }
+        const visible = server.tags.slice(0, 3);
+        const extra = server.tags.length - visible.length;
+        return (
+          <div className="workspace-tags">
+            {visible.map((tag) => <Tag key={tag}>{tag}</Tag>)}
+            {extra > 0 ? <Tag title={server.tags.join(", ")}>+{extra}</Tag> : null}
+          </div>
+        );
+      },
     },
     {
       key: "actions",
       label: t("servers.actions"),
       cell: (server) => (
         <div className="workspace-inline-actions">
-          <Button size="small" variant="quiet" onClick={() => onOpen(server.id)}>
-            {t("servers.open")}
-          </Button>
           {canWrite ? (
             <>
               <Button size="small" variant="quiet" onClick={() => onEdit(server)}>
@@ -104,7 +109,11 @@ export function ServersTable({ rows, canWrite, canBatch, selected, onToggle, onO
                 {t("servers.enroll.create")}
               </Button>
             </>
-          ) : null}
+          ) : (
+            <Button size="small" variant="quiet" onClick={() => onOpen(server.id)}>
+              {t("servers.open")}
+            </Button>
+          )}
         </div>
       ),
     },

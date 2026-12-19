@@ -23,7 +23,7 @@ async function collectGateways(): Promise<GatewayRegistryEntry[]> {
   return items;
 }
 
-async function collectDeployments(): Promise<AppDeploymentSummary[]> {
+export async function collectDeployments(): Promise<AppDeploymentSummary[]> {
   const items: AppDeploymentSummary[] = [];
   for (let page = 1; page <= MAX_PAGES; page += 1) {
     const response = await appsApi.deployments.list({ page, pageSize: 100 });

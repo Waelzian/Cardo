@@ -12,6 +12,7 @@ import { useToast } from "@/shared/components/ui/Toast";
 import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
+import "../../apps/ExposeToGatewayDialog.css";
 
 export function NetworkListView({ server }: { server: Server }) {
   const { t } = useI18n();
@@ -84,7 +85,7 @@ export function NetworkListView({ server }: { server: Server }) {
         <EmptyState title={t("containers.networks.empty")} />
       ) : (
         <div className="containers-table" role="table">
-          <div className="containers-row containers-row--head" role="row">
+          <div className="containers-row containers-row--5 containers-row--head" role="row">
             <span role="columnheader">{t("containers.networks.name")}</span>
             <span role="columnheader">{t("containers.networks.driver")}</span>
             <span role="columnheader">{t("containers.networks.subnet")}</span>
@@ -92,8 +93,8 @@ export function NetworkListView({ server }: { server: Server }) {
             <span role="columnheader" className="containers-row__actions">{t("servers.actions")}</span>
           </div>
           {items.map((network) => (
-            <div key={network.id} className="containers-row" role="row">
-              <span role="cell" className="mono">{network.name}{network.internal ? " (internal)" : ""}</span>
+            <div key={network.id} className="containers-row containers-row--5" role="row">
+              <span role="cell" className="mono containers-image" title={network.name}>{network.name}{network.internal ? " (internal)" : ""}</span>
               <span role="cell" className="mono">{network.driver}</span>
               <span role="cell" className="mono">{network.subnet || "—"}{network.gateway ? ` · ${network.gateway}` : ""}</span>
               <span role="cell" className="mono containers-image" title={network.containers.map((c) => c.name).join(", ")}>

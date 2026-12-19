@@ -9,6 +9,7 @@ import { useToast } from "@/shared/components/ui/Toast";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { closeOrphanTicket } from "../terminalTicket";
 import { TerminalView } from "../TerminalView";
+import "../../apps/ExposeToGatewayDialog.css";
 
 type Active = { url: string; ticket: string };
 

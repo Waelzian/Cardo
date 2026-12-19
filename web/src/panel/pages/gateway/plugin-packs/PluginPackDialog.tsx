@@ -88,6 +88,7 @@ export function PluginPackDialog({
         <>
           <Button variant="quiet" onClick={onClose}>{t("common.cancel")}</Button>
           <Button
+            variant="primary"
             busy={save.isPending}
             disabled={!name.trim() || !displayName.trim() || !packageVersion.trim() || positions.length === 0}
             onClick={() => {

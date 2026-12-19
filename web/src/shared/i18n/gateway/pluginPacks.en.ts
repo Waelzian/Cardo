@@ -159,7 +159,7 @@ export const gatewayPluginPacksEn: Record<keyof typeof gatewayPluginPacksZh, str
   "gateway.pluginPacks.enrollAgentHint": "The token is valid for 15 minutes and single-use; the agent receives a 90-day client certificate.",
   "gateway.pluginPacks.createEnrollmentToken": "Create enrollment token",
   "gateway.pluginPacks.enrollmentCreated": "Enrollment token created.",
-  "gateway.pluginPacks.enrollmentCommandHint": "Run on the APISIX host (build cardo-agent.exe on Windows first):",
+  "gateway.pluginPacks.enrollmentCommandHint": "Run the following enrollment command on the gateway host:",
   "gateway.pluginPacks.enrollmentExpires": "Expires",
   "gateway.pluginPacks.downloadCa": "Download CA certificate",
   "gateway.pluginPacks.streamTitle": "L4 listeners · {name}",

@@ -62,7 +62,7 @@ export function AgentReleaseUploadDialog({ onClose, onUploaded }: Props) {
             <option value="windows">windows</option>
           </Select>
         </FormField>
-        <FormField id="release-arch" label={t("servers.updates.arch")}>
+        <FormField id="release-arch" label={t("servers.updates.arch")} className="f-span-2">
           <Select value={arch} onChange={(event) => setArch(event.target.value)}>
             <option value="amd64">amd64</option>
             <option value="arm64">arm64</option>
@@ -70,7 +70,7 @@ export function AgentReleaseUploadDialog({ onClose, onUploaded }: Props) {
         </FormField>
         <FormField id="release-file" label={t("servers.updates.file")} className="f-span-2">
           <input
-            className="f-control"
+            className="f-control servers-file-input"
             type="file"
             onChange={(event) => setFile(event.target.files?.[0] ?? null)}
           />

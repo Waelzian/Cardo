@@ -129,6 +129,25 @@
   gap: 6px;
 }
 
+.f-chart__swatch {
+  display: inline-block;
+  flex: none;
+  inline-size: 14px;
+  block-size: 2px;
+  border-radius: 1px;
+  background: var(--c-accent);
+}
+.f-chart__swatch--accent { background: var(--c-accent); }
+.f-chart__swatch--ink { background: var(--c-ink); }
+.f-chart__swatch--muted { background: var(--c-muted); }
+.f-chart__swatch--dash {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--c-muted) 0 4px,
+    transparent 4px 7px
+  );
+}
+
 .telemetry-panel__reading {
   display: flex;
   flex-wrap: wrap;
@@ -211,6 +230,11 @@
 
 .telemetry-disks__chart {
   margin-block-start: var(--c-space-1);
+}
+
+.telemetry-disks__scroll {
+  max-block-size: 320px;
+  overflow-y: auto;
 }
 
 .f-echart {

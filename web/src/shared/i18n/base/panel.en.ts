@@ -2,7 +2,7 @@ import type { panelZh } from "./panel.zh";
 
 export const panelEn: Record<keyof typeof panelZh, string> = {
   "panelLogin.title": "Sign in to Cardo",
-  "panelLogin.subtitle": "Use your organization identity. The browser never sees access tokens.",
+  "panelLogin.subtitle": "Sign in to the console with your organization identity.",
   "panelLogin.idpButton": "Sign in with Cardo IdP",
   "panelLogin.expired": "Your session expired. Sign in again.",
   "panelLogin.configFailed": "Login configuration is unavailable. Check the control-plane service.",

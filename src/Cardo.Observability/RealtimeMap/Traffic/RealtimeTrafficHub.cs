@@ -22,17 +22,20 @@ public sealed class RealtimeTrafficHub(
     IOptions<RealtimeMapOptions> options,
     ILogger<RealtimeTrafficHub> logger) : IDisposable
 {
+    private sealed record SubscriberEntry(Channel<RealtimeTrafficFrame> Channel, string? GatewayId);
+
     private readonly RealtimeMapOptions _options = options.Value;
     private readonly object _gate = new();
-    private readonly List<Channel<RealtimeTrafficFrame>> _subscribers = [];
+    private readonly List<SubscriberEntry> _subscribers = [];
 
     private CancellationTokenSource? _loopCts;
     private long _ticks;
     private DateTimeOffset? _lastTickAt;
     private string? _lastError;
 
-    public RealtimeSubscription Subscribe()
+    public RealtimeSubscription Subscribe(string? gatewayId = null)
     {
+        var filterGw = string.IsNullOrWhiteSpace(gatewayId) ? null : gatewayId.Trim();
         lock (_gate)
         {
             if (!_options.Enabled)
@@ -59,7 +62,7 @@ public sealed class RealtimeTrafficHub(
                     SingleWriter = false,
                 });
 
-            _subscribers.Add(channel);
+            _subscribers.Add(new SubscriberEntry(channel, filterGw));
 
             if (_subscribers.Count == 1)
             {
@@ -74,7 +77,8 @@ public sealed class RealtimeTrafficHub(
     {
         lock (_gate)
         {
-            if (!_subscribers.Remove(channel))
+            var removed = _subscribers.RemoveAll(s => ReferenceEquals(s.Channel, channel));
+            if (removed == 0)
             {
                 return;
             }
@@ -172,9 +176,10 @@ public sealed class RealtimeTrafficHub(
                 {
                     _ticks++;
                     _lastTickAt = DateTimeOffset.UtcNow;
-                    foreach (var channel in _subscribers)
+                    foreach (var entry in _subscribers)
                     {
-                        channel.Writer.TryWrite(frame);
+                        var outbound = entry.GatewayId is null ? frame : FilterFrame(frame, entry.GatewayId);
+                        entry.Channel.Writer.TryWrite(outbound);
                     }
                 }
             }
@@ -197,14 +202,57 @@ public sealed class RealtimeTrafficHub(
         return await nodeCache.GetAsync(provider, cancellationToken);
     }
 
+    private static RealtimeTrafficFrame FilterFrame(RealtimeTrafficFrame frame, string gatewayId)
+    {
+        var arcs = frame.Arcs
+            .Where(a => string.Equals(a.DstGatewayId, gatewayId, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var routes = frame.TopRoutes
+            .Where(r => string.Equals(r.GatewayId, gatewayId, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var gateways = frame.Gateways
+            .Where(g => string.Equals(g.GatewayId, gatewayId, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var topIps = arcs
+            .GroupBy(a => a.SrcIp, StringComparer.Ordinal)
+            .Select(g =>
+            {
+                var first = g.First();
+                var qps = g.Sum(x => x.Count);
+                var blocked = g.Where(x => x.IsAttack).Sum(x => x.Count);
+                return new RealtimeTopIp(first.SrcIp, first.SrcLabel, first.SrcCountry, first.SrcIsCn, first.SrcIsPrivate, qps, blocked, blocked > 0);
+            })
+            .OrderByDescending(x => x.Qps)
+            .Take(8)
+            .ToList();
+
+        var totalQps = arcs.Sum(a => a.Count);
+        var blockedQps = arcs.Where(a => a.IsAttack).Sum(a => a.Count);
+        var summary = frame.Summary with
+        {
+            TotalQps = totalQps,
+            BlockedQps = blockedQps,
+            Arcs = arcs.Count,
+        };
+
+        return frame with
+        {
+            Summary = summary,
+            Arcs = arcs,
+            TopRoutes = routes,
+            TopIps = topIps,
+            Gateways = gateways,
+        };
+    }
+
     public void Dispose()
     {
         lock (_gate)
         {
             StopLoopLocked();
-            foreach (var channel in _subscribers)
+            foreach (var entry in _subscribers)
             {
-                channel.Writer.TryComplete();
+                entry.Channel.Writer.TryComplete();
             }
 
             _subscribers.Clear();

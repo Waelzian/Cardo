@@ -4,10 +4,12 @@ import { SetupGate } from "@/panel/components/SetupGate";
 import { useSession } from "@/panel/hooks/panelSession";
 import { PanelLoginPage } from "@/panel/pages/auth/PanelLoginPage";
 import { SetupPage } from "@/panel/pages/setup/SetupPage";
+import { appRoutes } from "@/panel/routing/appRoutes";
 import { gatewayRoutes } from "@/panel/routing/gatewayRoutes";
 import { identityRoutes } from "@/panel/routing/identityRoutes";
 import { legacyRoutes } from "@/panel/routing/legacyRoutes";
 import { nodeRoutes } from "@/panel/routing/nodeRoutes";
+import { observeRoutes } from "@/panel/routing/observeRoutes";
 import {
   PanelGate,
   PanelIndex,
@@ -40,7 +42,9 @@ export default function App() {
         <Route element={<RequirePanelAuth />}>
           <Route element={<PanelGate />}>
             <Route path="/" element={<PanelIndex />} />
+            {observeRoutes}
             {nodeRoutes}
+            {appRoutes}
             {gatewayRoutes}
             {identityRoutes}
             {legacyRoutes}

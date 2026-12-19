@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { Server, ServerServiceInfo } from "@/shared/api/types";
+import { Pagination } from "@/shared/components/layout/Pagination";
 import { ResourceTable, type ResourceColumn } from "@/shared/components/layout/ResourceTable";
 import { ActionMenu, type ActionMenuItem } from "@/shared/components/ui/ActionMenu";
 import { EmptyState, StatusBadge } from "@/shared/components/ui/Feedback";
+import { Input, Select } from "@/shared/components/ui/FormControls";
+import { Modal } from "@/shared/components/ui/Modal";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { useSession } from "@/panel/hooks/panelSession";
 import { hasPermission } from "@/shared/lib/permissions";
@@ -10,7 +13,26 @@ import { ServiceDetailDialog } from "./ServiceDetailDialog";
 import { LogStreamPanel } from "../logs/LogStreamPanel";
 import { useServerCommand } from "../useServerCommand";
 
-/** Systemd 服务管家：生命周期、开机自启、详情与实时日志直达。 */
+const PAGE_SIZE = 50;
+
+function serviceStatusKey(status: string): "servers.inventory.status.running" | "servers.inventory.status.stopped" | "servers.inventory.status.failed" | "servers.inventory.status.unknown" {
+  const normalized = status.toLowerCase();
+  if (normalized === "running" || normalized === "active") return "servers.inventory.status.running";
+  if (normalized === "failed") return "servers.inventory.status.failed";
+  if (normalized === "exited" || normalized === "inactive" || normalized === "stopped" || normalized === "dead") {
+    return "servers.inventory.status.stopped";
+  }
+  return "servers.inventory.status.unknown";
+}
+
+function serviceTone(status: string): "success" | "danger" | "neutral" {
+  const key = serviceStatusKey(status);
+  if (key === "servers.inventory.status.running") return "success";
+  if (key === "servers.inventory.status.failed") return "danger";
+  return "neutral";
+}
+
+/** Systemd 服务管家：支持搜索、状态筛选、分页、详情与弹窗实时日志。 */
 export function ServicesSection({ server, services, canOperate }: {
   server: Server;
   services: ServerServiceInfo[];
@@ -19,6 +41,9 @@ export function ServicesSection({ server, services, canOperate }: {
   const { t } = useI18n();
   const { user } = useSession();
   const command = useServerCommand(server.id);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [page, setPage] = useState(1);
   const [detailUnit, setDetailUnit] = useState<string | null>(null);
   const [logUnit, setLogUnit] = useState<string | null>(null);
   const canLogs = hasPermission(user, "servers.read");
@@ -26,6 +51,26 @@ export function ServicesSection({ server, services, canOperate }: {
   function run(action: string, unit: string) {
     command.mutate({ action, target: unit });
   }
+
+  const filtered = useMemo(() => {
+    const keyword = search.trim().toLowerCase();
+    return services.filter((row) => {
+      if (statusFilter !== "all") {
+        const key = serviceStatusKey(row.status);
+        if (statusFilter === "running" && key !== "servers.inventory.status.running") return false;
+        if (statusFilter === "stopped" && key !== "servers.inventory.status.stopped") return false;
+        if (statusFilter === "failed" && key !== "servers.inventory.status.failed") return false;
+      }
+      if (!keyword) return true;
+      return row.name.toLowerCase().includes(keyword)
+        || (row.displayName ?? "").toLowerCase().includes(keyword)
+        || (row.description ?? "").toLowerCase().includes(keyword);
+    });
+  }, [services, search, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pageRows = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   const columns: ResourceColumn<ServerServiceInfo>[] = [
     {
@@ -45,15 +90,19 @@ export function ServicesSection({ server, services, canOperate }: {
       key: "status",
       label: t("servers.inventory.serviceStatus"),
       cell: (row) => (
-        <StatusBadge tone={row.status === "running" ? "success" : row.status === "failed" ? "danger" : "neutral"}>
-          {row.status}
+        <StatusBadge tone={serviceTone(row.status)}>
+          {t(serviceStatusKey(row.status))}
         </StatusBadge>
       ),
     },
     {
       key: "description",
       label: t("servers.inventory.description"),
-      cell: (row) => <span className="servers-mono">{row.description || "—"}</span>,
+      cell: (row) => (
+        <span className="servers-cmd-clamp" title={row.description || undefined}>
+          {row.description || "—"}
+        </span>
+      ),
     },
     {
       key: "actions",
@@ -81,35 +130,58 @@ export function ServicesSection({ server, services, canOperate }: {
         }
 
         return items.length > 0
-          ? <ActionMenu label={t("servers.actions")} items={items} />
+          ? <ActionMenu label={t("servers.actions")} ariaLabel={`${t("servers.actions")} ${row.name}`} items={items} />
           : <span className="servers-empty-hint">—</span>;
       },
     },
   ];
 
-  if (logUnit) {
-    return (
-      <LogStreamPanel
-        serverId={server.id}
-        source="systemd"
-        target={logUnit}
-        title={`${t("servers.logs.systemdTitle")} · ${logUnit}`}
-        onClose={() => setLogUnit(null)}
-      />
-    );
-  }
-
   return (
     <>
-      {services.length === 0 ? (
-        <EmptyState title={t("servers.inventory.noServices")} />
-      ) : (
-        <ResourceTable
-          caption={t("servers.inventory.services")}
-          rows={services}
-          columns={columns}
-          rowKey={(row) => row.name}
+      <div className="servers-toolbar">
+        <Input
+          type="search"
+          className="servers-grow"
+          value={search}
+          placeholder={t("servers.inventory.searchPlaceholder")}
+          aria-label={t("servers.inventory.searchPlaceholder")}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            setPage(1);
+          }}
         />
+        <Select
+          value={statusFilter}
+          aria-label={t("servers.inventory.serviceStatus")}
+          onChange={(event) => {
+            setStatusFilter(event.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="all">{t("servers.inventory.filterAll")}</option>
+          <option value="running">{t("servers.inventory.status.running")}</option>
+          <option value="stopped">{t("servers.inventory.status.stopped")}</option>
+          <option value="failed">{t("servers.inventory.status.failed")}</option>
+        </Select>
+        <span className="workspace-toolbar-count">{filtered.length}</span>
+      </div>
+
+      {filtered.length === 0 ? (
+        <EmptyState plain title={t("servers.inventory.noServices")} />
+      ) : (
+        <>
+          <ResourceTable
+            caption={t("servers.inventory.services")}
+            rows={pageRows}
+            columns={columns}
+            rowKey={(row) => row.name}
+          />
+          {filtered.length > PAGE_SIZE ? (
+            <div className="workspace-list-foot">
+              <Pagination page={safePage} pageSize={PAGE_SIZE} total={filtered.length} onPage={setPage} />
+            </div>
+          ) : null}
+        </>
       )}
 
       {detailUnit ? (
@@ -118,6 +190,23 @@ export function ServicesSection({ server, services, canOperate }: {
           unit={detailUnit}
           onClose={() => setDetailUnit(null)}
         />
+      ) : null}
+
+      {logUnit ? (
+        <Modal
+          title={`${t("servers.logs.systemdTitle")} · ${logUnit}`}
+          wide
+          onClose={() => setLogUnit(null)}
+        >
+          <LogStreamPanel
+            embedded
+            serverId={server.id}
+            source="systemd"
+            target={logUnit}
+            title={`${t("servers.logs.systemdTitle")} · ${logUnit}`}
+            onClose={() => setLogUnit(null)}
+          />
+        </Modal>
       ) : null}
     </>
   );

@@ -19,6 +19,8 @@ import { hasPermission } from "@/shared/lib/permissions";
 import { CommandDetailDialog } from "./ops/CommandDetailDialog";
 import { CommandStatusBadge } from "./ServerBits";
 import { actionKey } from "./serverFormat";
+import "../identity/shared/IdentityWorkspace.css";
+import "./ServersWorkspace.css";
 
 export function ServerTaskDetailPage() {
   const { t, lang } = useI18n();

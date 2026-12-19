@@ -121,7 +121,7 @@ export function ServerFormDialog({ server, onClose, onSaved }: {
           <Input value={state.hostname} onChange={(event) => patch({ hostname: event.target.value })} />
         </FormField>
 
-        <FormField id="server-address" label={t("servers.form.address")}>
+        <FormField id="server-address" label={t("servers.form.address")} className="f-span-2">
           <Input value={state.address} onChange={(event) => patch({ address: event.target.value })} />
         </FormField>
 
@@ -155,7 +155,12 @@ export function ServerFormDialog({ server, onClose, onSaved }: {
             onChange={(event) => patch({ publicIp: event.target.value })} />
         </FormField>
 
-        <FormField id="server-tags" label={t("servers.form.tags")} hint={t("servers.form.tagsHint")}>
+        <FormField
+          id="server-tags"
+          label={t("servers.form.tags")}
+          hint={t("servers.form.tagsHint")}
+          className={server ? undefined : "f-span-2"}
+        >
           <Input value={state.tags} onChange={(event) => patch({ tags: event.target.value })} />
         </FormField>
 

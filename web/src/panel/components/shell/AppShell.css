@@ -313,9 +313,9 @@
 }
 
 .shell-health-banner--danger {
-  border-color: var(--c-danger-border, var(--c-warn-border));
-  background: var(--c-danger-bg, var(--c-warn-bg));
-  color: var(--c-danger-ink, var(--c-warn-ink));
+  border-color: var(--c-err-border);
+  background: var(--c-err-bg);
+  color: var(--c-err-ink);
 }
 
 .shell-health-list {

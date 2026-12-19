@@ -12,6 +12,7 @@ import { FreeformContainerFields } from "./FreeformContainerFields";
 import { FreeformProcessFields } from "./FreeformProcessFields";
 import { emptyFreeform, toFreeformPayload, type FreeformState } from "./freeformModel";
 import { Area, Section, SelectField, Text } from "./fields";
+import "../../servers/containers/containers.css";
 
 /** 自由部署：结构化表单直接编译为 manifest 并部署，不要求先发布应用包。 */
 export function FreeformDeployDialog({ defaultNodeId, onClose }: {
@@ -61,7 +62,7 @@ export function FreeformDeployDialog({ defaultNodeId, onClose }: {
         footer={(
           <>
             <Button variant="quiet" onClick={onClose}>{t("common.close")}</Button>
-            <Button variant="primary" onClick={() => { onClose(); navigate(`/nodes/deployments/${result.deploymentId}`); }}>
+            <Button variant="primary" onClick={() => { onClose(); navigate(`/apps/deployments/${result.deploymentId}`); }}>
               {t("freeform.openDeployment")}
             </Button>
           </>
@@ -133,9 +134,9 @@ export function FreeformDeployDialog({ defaultNodeId, onClose }: {
           <SelectField id="ff-health" label={t("freeform.healthType")} value={state.healthType}
             onChange={(value) => patch({ healthType: value as FreeformState["healthType"] })}>
             <option value="none">{t("freeform.none")}</option>
-            <option value="command">command</option>
-            <option value="http">http</option>
-            <option value="tcp">tcp</option>
+            <option value="command">{t("freeform.health.command")}</option>
+            <option value="http">{t("freeform.health.http")}</option>
+            <option value="tcp">{t("freeform.health.tcp")}</option>
           </SelectField>
           {state.healthType === "command" ? (
             <Text id="ff-health-command" label={t("freeform.healthCommand")} mono

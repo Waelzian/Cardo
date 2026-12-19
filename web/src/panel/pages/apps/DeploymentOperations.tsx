@@ -54,7 +54,7 @@ export function DeploymentOperations({ detail, canApprove, canCancel, onApprove,
                 {operation.steps.map((step) => (
                   <li key={step.sequence}>
                     <span className="mono">{String(step.sequence).padStart(2, "0")}</span>
-                    <span>{step.phase}</span>
+                    <span>{operationPhaseLabel(step.phase, lang)}</span>
                     <span>{labels.stepStatus(step.status)}</span>
                     {step.message && <span className="f-field__hint">{step.message}</span>}
                   </li>
@@ -85,4 +85,36 @@ export function DeploymentOperations({ detail, canApprove, canCancel, onApprove,
       ))}
     </ol>
   );
+}
+
+function operationPhaseLabel(phase: string, lang: "zh" | "en"): string {
+  const normalized = phase.toLowerCase();
+  if (lang === "en") {
+    switch (normalized) {
+      case "pull": return "Pull image";
+      case "prepare": return "Prepare";
+      case "config": return "Write config";
+      case "create": return "Create container";
+      case "start": return "Start";
+      case "stop": return "Stop";
+      case "remove": return "Remove";
+      case "health":
+      case "verify": return "Health check";
+      case "rollback": return "Rollback";
+      default: return phase;
+    }
+  }
+  switch (normalized) {
+    case "pull": return "拉取镜像";
+    case "prepare": return "环境准备";
+    case "config": return "写入配置";
+    case "create": return "创建实例";
+    case "start": return "启动";
+    case "stop": return "停止";
+    case "remove": return "移除";
+    case "health":
+    case "verify": return "健康检查";
+    case "rollback": return "回滚";
+    default: return phase;
+  }
 }

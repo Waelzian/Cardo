@@ -89,7 +89,7 @@ export function IssuerCredentialFields({
       </p>
 
       {provider === "cloudflare" ? (
-        <FormField id="issuer-cloudflare-token" label="API token" hint={required ? t("common.required") : undefined}>
+        <FormField id="issuer-cloudflare-token" label={t("settings.certificateIssuers.cred.apiToken")} hint={required ? t("common.required") : undefined}>
           <Input
             type="password"
             autoComplete="new-password"
@@ -101,7 +101,7 @@ export function IssuerCredentialFields({
 
       {provider === "aliyun" || provider === "route53" ? (
         <>
-          <FormField id="issuer-key-id" label="AccessKey ID" hint={required ? t("common.required") : undefined}>
+          <FormField id="issuer-key-id" label={t("settings.certificateIssuers.cred.accessKeyId")} hint={required ? t("common.required") : undefined}>
             <Input
               value={value.accessKeyId}
               autoComplete="off"
@@ -110,7 +110,9 @@ export function IssuerCredentialFields({
           </FormField>
           <FormField
             id="issuer-key-secret"
-            label={provider === "route53" ? "Secret Access Key" : "AccessKey Secret"}
+            label={provider === "route53"
+              ? t("settings.certificateIssuers.cred.secretAccessKey")
+              : t("settings.certificateIssuers.cred.accessKeySecret")}
             hint={required ? t("common.required") : undefined}
           >
             <Input
@@ -124,7 +126,7 @@ export function IssuerCredentialFields({
       ) : null}
 
       {provider === "route53" ? (
-        <FormField id="issuer-route53-region" label="Region" hint="us-east-1">
+        <FormField id="issuer-route53-region" label={t("settings.certificateIssuers.cred.region")} hint="us-east-1">
           <Input
             value={value.region}
             placeholder="us-east-1"
@@ -135,14 +137,14 @@ export function IssuerCredentialFields({
 
       {provider === "dnspod" ? (
         <>
-          <FormField id="issuer-dnspod-id" label="SecretId" hint={required ? t("common.required") : undefined}>
+          <FormField id="issuer-dnspod-id" label={t("settings.certificateIssuers.cred.secretId")} hint={required ? t("common.required") : undefined}>
             <Input
               value={value.secretId}
               autoComplete="off"
               onChange={(event) => patch({ secretId: event.target.value })}
             />
           </FormField>
-          <FormField id="issuer-dnspod-key" label="SecretKey" hint={required ? t("common.required") : undefined}>
+          <FormField id="issuer-dnspod-key" label={t("settings.certificateIssuers.cred.secretKey")} hint={required ? t("common.required") : undefined}>
             <Input
               type="password"
               autoComplete="new-password"
@@ -154,7 +156,7 @@ export function IssuerCredentialFields({
       ) : null}
 
       {provider === "webhook" ? (
-        <FormField id="issuer-webhook-token" label="Bearer Token">
+        <FormField id="issuer-webhook-token" label={t("settings.certificateIssuers.cred.bearerToken")}>
           <Input
             type="password"
             autoComplete="new-password"
@@ -166,7 +168,9 @@ export function IssuerCredentialFields({
 
       <FormField
         id="issuer-endpoint"
-        label={provider === "webhook" ? "Webhook URL" : t("settings.certificateIssuers.endpoint")}
+        label={provider === "webhook"
+          ? t("settings.certificateIssuers.cred.webhookUrl")
+          : t("settings.certificateIssuers.endpoint")}
         hint={provider === "webhook"
           ? (required ? t("common.required") : undefined)
           : t("settings.certificateIssuers.endpointHint")}

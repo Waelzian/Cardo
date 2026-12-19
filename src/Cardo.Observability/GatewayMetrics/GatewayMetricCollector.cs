@@ -23,6 +23,7 @@ public sealed partial class GatewayMetricCollector(
     IServiceScopeFactory scopeFactory,
     IHttpClientFactory httpClientFactory,
     GatewayMetricRollupStore store,
+    GatewayMetricObserverWriter observerWriter,
     NpgsqlDataSource dataSource,
     CardoMetrics metrics,
     BackgroundServiceHealthRegistry backgroundHealth,
@@ -162,7 +163,7 @@ public sealed partial class GatewayMetricCollector(
             return;
         }
 
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(Math.Max(10, _options.IntervalSeconds)));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(Math.Max(5, _options.IntervalSeconds)));
 
         do
         {

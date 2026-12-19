@@ -12,6 +12,7 @@ import { useToast } from "@/shared/components/ui/Toast";
 import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
+import { containerStateLabel, containerStateTone } from "./containerFormat";
 
 const SAMPLE = `services:
   web:
@@ -25,13 +26,13 @@ volumes:
 `;
 
 export function StackListView({ server }: { server: Server }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { user } = useSession();
   const { notify } = useToast();
   const canOperate = hasPermission(user, "servers.operate")
     && server.status === "active"
     && !server.readOnly;
-  const [editor, setEditor] = useState<{ name: string; yaml: string } | null>(null);
+  const [editor, setEditor] = useState<{ name: string; yaml: string; isEdit?: boolean } | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [remove, setRemove] = useState<ServerStackSummary | null>(null);
 
@@ -120,7 +121,7 @@ export function StackListView({ server }: { server: Server }) {
                     <Play size={13} aria-hidden="true" />{t("apps.operation.start")}
                   </Button>
                   <Button size="small" variant="quiet" disabled={!canOperate}
-                    onClick={() => setEditor({ name: stack.name, yaml: "" })}>
+                    onClick={() => setEditor({ name: stack.name, yaml: "", isEdit: true })}>
                     {t("common.edit")}
                   </Button>
                   <Button size="small" variant="danger" disabled={!canOperate}
@@ -136,8 +137,8 @@ export function StackListView({ server }: { server: Server }) {
                     <span className="mono f-field__hint">{service.image}</span>
                     {service.containers.map((container) => (
                       <StatusBadge key={container.id}
-                        tone={container.state === "running" ? "success" : "neutral"}>
-                        {container.name}: {container.state}
+                        tone={containerStateTone(container.state)}>
+                        {container.name}: {containerStateLabel(container.state, lang)}
                       </StatusBadge>
                     ))}
                   </li>
@@ -169,7 +170,10 @@ export function StackListView({ server }: { server: Server }) {
               <Input value={editor.name} placeholder="shop"
                 onChange={(event) => setEditor({ ...editor, name: event.target.value })} />
             </FormField>
-            <FormField id="stack-yaml" label="Compose YAML" required>
+            {editor.isEdit ? (
+              <p className="f-notice" role="status">{t("containers.stacks.editHint")}</p>
+            ) : null}
+            <FormField id="stack-yaml" label={t("containers.stacks.yamlLabel")} required>
               <textarea className="mono containers-yaml" rows={16} spellCheck={false}
                 value={editor.yaml}
                 onChange={(event) => setEditor({ ...editor, yaml: event.target.value })} />

@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./ExposeToGatewayDialog.css";
@@ -36,6 +36,7 @@ export function ExposeGatewayDialog({ source, onClose }: { source: ExposeSource;
   const { t } = useI18n();
   const { notify } = useToast();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [gatewayId, setGatewayId] = useState("");
   const [portIndex, setPortIndex] = useState(0);
   const [protocol, setProtocol] = useState<"http" | "tcp" | "udp">(
@@ -115,6 +116,8 @@ export function ExposeGatewayDialog({ source, onClose }: { source: ExposeSource;
     }),
     onSuccess: (value) => {
       setResult(value);
+      void queryClient.invalidateQueries({ queryKey: ["deployment-exposures"] });
+      void queryClient.invalidateQueries({ queryKey: ["exposures"] });
       if (value.published) {
         notify("success", t("expose.published"));
       } else {

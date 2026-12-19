@@ -155,31 +155,34 @@ export function ControlSettingsForm({ data, canWrite }: Props) {
         ) : null}
       </WorkspaceSection>
 
-      <WorkspaceSection title={t("settings.platformAlerts")}>
-        <div className="f-form-grid">
-          <FormField id="platform-alerts-enabled" label={t("settings.platformAlertsEnabled")}>
-            <Checkbox checked={platformAlertEnabled}
-              onChange={(event) => setPlatformAlertEnabled(event.target.checked)}
-              disabled={!canWrite} />
-          </FormField>
-          <FormField id="platform-alert-recipients" label={t("settings.platformAlertsRecipients")}
-            hint={t("settings.platformAlertsRecipientsHint")} className="f-span-2">
-            <Textarea rows={2} value={platformAlertRecipients}
-              onChange={(event) => setPlatformAlertRecipients(event.target.value)}
-              disabled={!canWrite || !platformAlertEnabled}
-              placeholder="ops@example.com, security@example.com" />
-          </FormField>
-          <FormField id="platform-alert-webhook" label={t("settings.platformAlertsWebhook")}
-            hint={t("settings.platformAlertsWebhookHint")} className="f-span-2">
-            <Input type="url" value={platformAlertWebhook}
-              onChange={(event) => setPlatformAlertWebhook(event.target.value)}
-              disabled={!canWrite || !platformAlertEnabled}
-              placeholder="https://hooks.example.com/cardo" />
-          </FormField>
-        </div>
-        {platformAlertEnabled && !smtpEnabled && !platformAlertWebhook.trim()
-          ? <p className="f-field__hint">{t("settings.platformAlertsRequired")}</p> : null}
-      </WorkspaceSection>
+      <details className="f-details" open={data.platformAlerts.enabled}>
+        <summary>{t("settings.platformAlertsLegacySummary")}</summary>
+        <WorkspaceSection title={t("settings.platformAlerts")}>
+          <div className="f-form-grid">
+            <FormField id="platform-alerts-enabled" label={t("settings.platformAlertsEnabled")}>
+              <Checkbox checked={platformAlertEnabled}
+                onChange={(event) => setPlatformAlertEnabled(event.target.checked)}
+                disabled={!canWrite} />
+            </FormField>
+            <FormField id="platform-alert-recipients" label={t("settings.platformAlertsRecipients")}
+              hint={t("settings.platformAlertsRecipientsHint")} className="f-span-2">
+              <Textarea rows={2} value={platformAlertRecipients}
+                onChange={(event) => setPlatformAlertRecipients(event.target.value)}
+                disabled={!canWrite || !platformAlertEnabled}
+                placeholder="ops@example.com, security@example.com" />
+            </FormField>
+            <FormField id="platform-alert-webhook" label={t("settings.platformAlertsWebhook")}
+              hint={t("settings.platformAlertsWebhookHint")} className="f-span-2">
+              <Input type="url" value={platformAlertWebhook}
+                onChange={(event) => setPlatformAlertWebhook(event.target.value)}
+                disabled={!canWrite || !platformAlertEnabled}
+                placeholder="https://hooks.example.com/cardo" />
+            </FormField>
+          </div>
+          {platformAlertEnabled && !smtpEnabled && !platformAlertWebhook.trim()
+            ? <p className="f-field__hint">{t("settings.platformAlertsRequired")}</p> : null}
+        </WorkspaceSection>
+      </details>
 
       {canWrite ? (
         <div className="f-workspace-footer">

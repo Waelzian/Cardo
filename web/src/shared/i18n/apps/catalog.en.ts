@@ -40,6 +40,7 @@ export const catalogEn: Record<keyof typeof catalogZh, string> = {
   "apps.source.uploaded": "Published",
   "apps.detail.back": "Back to App Store",
   "apps.detail.loadError": "Could not load the app package",
+  "apps.detail.slug": "Slug",
   "apps.detail.versions": "Versions",
   "apps.detail.manifest": "Manifest",
   "apps.detail.signature": "Platform signature",

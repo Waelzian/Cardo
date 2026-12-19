@@ -23,12 +23,12 @@ export function DeploymentRevisions({ detail }: { detail: AppDeploymentDetail })
     },
     {
       key: "reason",
-      label: t("apps.deployments.table.status"),
+      label: t("apps.deployments.detail.reason"),
       cell: (row) => t(`apps.operation.${row.reason}` as never),
     },
     {
       key: "source",
-      label: t("apps.operation.rollback"),
+      label: t("apps.deployments.detail.sourceRevision"),
       cell: (row) => <span className="mono">{row.sourceRevisionId ? `#${versions.get(row.sourceRevisionId) ?? "?"}` : "—"}</span>,
     },
     {

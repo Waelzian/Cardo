@@ -17,10 +17,6 @@ export function FreeformContainerFields({ state, set }: {
       <Section title={t("freeform.section.image")}>
         <Text id="ff-image" label={t("freeform.image")} required mono
           value={state.image} onChange={(value) => patch({ image: value })} placeholder="nginx:1.27-alpine" />
-        <Text id="ff-registry" label={t("containers.images.registry")}
-          value={state.registryServer} onChange={(value) => patch({ registryServer: value })} />
-        <Text id="ff-registry-user" label={t("containers.images.username")}
-          value={state.registryUsername} onChange={(value) => patch({ registryUsername: value })} />
       </Section>
 
       <Section title={t("freeform.section.ports")} description={t("freeform.portsHint")}>
@@ -105,23 +101,35 @@ export function FreeformContainerFields({ state, set }: {
           onChange={(value) => patch({ memoryMb: value })} placeholder="512" />
         <SelectField id="ff-restart" label={t("freeform.restartPolicy")} value={state.restartPolicy}
           onChange={(value) => patch({ restartPolicy: value })}>
-          <option value="unless-stopped">unless-stopped</option>
-          <option value="always">always</option>
-          <option value="on-failure">on-failure</option>
-          <option value="no">no</option>
+          <option value="unless-stopped">{t("freeform.restart.unlessStopped")}</option>
+          <option value="always">{t("freeform.restart.always")}</option>
+          <option value="on-failure">{t("freeform.restart.onFailure")}</option>
+          <option value="no">{t("freeform.restart.no")}</option>
         </SelectField>
-        <Text id="ff-network" label={t("freeform.networkMode")} value={state.networkMode}
-          onChange={(value) => patch({ networkMode: value })} placeholder="bridge" />
-        <Toggle id="ff-ro-root" label={t("freeform.readOnlyRootfs")} checked={state.readOnlyRootfs}
-          onChange={(value) => patch({ readOnlyRootfs: value })} />
       </Section>
 
-      <Section title={t("freeform.section.hooks")} description={t("freeform.hooksHint")}>
-        <Area id="ff-post" label={t("freeform.postStart")} rows={2} value={state.postStart}
-          onChange={(value) => patch({ postStart: value })} placeholder="wget -qO- http://127.0.0.1:8080/ready" />
-        <Area id="ff-pre" label={t("freeform.preStop")} rows={2} value={state.preStop}
-          onChange={(value) => patch({ preStop: value })} placeholder="nginx -s quit" />
-      </Section>
+      <details className="freeform-advanced">
+        <summary>{t("freeform.advanced")}</summary>
+        <div className="freeform-advanced__body">
+          <Section title={t("freeform.section.registry")}>
+            <Text id="ff-registry" label={t("containers.images.registry")}
+              value={state.registryServer} onChange={(value) => patch({ registryServer: value })} />
+            <Text id="ff-registry-user" label={t("containers.images.username")}
+              value={state.registryUsername} onChange={(value) => patch({ registryUsername: value })} />
+            <Text id="ff-network" label={t("freeform.networkMode")} value={state.networkMode}
+              onChange={(value) => patch({ networkMode: value })} placeholder="bridge" />
+            <Toggle id="ff-ro-root" label={t("freeform.readOnlyRootfs")} checked={state.readOnlyRootfs}
+              onChange={(value) => patch({ readOnlyRootfs: value })} />
+          </Section>
+
+          <Section title={t("freeform.section.hooks")} description={t("freeform.hooksHint")}>
+            <Area id="ff-post" label={t("freeform.postStart")} rows={2} value={state.postStart}
+              onChange={(value) => patch({ postStart: value })} placeholder="wget -qO- http://127.0.0.1:8080/ready" />
+            <Area id="ff-pre" label={t("freeform.preStop")} rows={2} value={state.preStop}
+              onChange={(value) => patch({ preStop: value })} placeholder="nginx -s quit" />
+          </Section>
+        </div>
+      </details>
     </>
   );
 }

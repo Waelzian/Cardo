@@ -1,6 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
-import { driftApi, errorMessage } from "@/panel/api";
 import type { DriftItem } from "@/shared/api/types";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
 import { Summary } from "@/shared/components/layout/Summary";
@@ -8,7 +6,6 @@ import { Button } from "@/shared/components/ui/Button";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { SummarySkeleton, TableSkeleton } from "@/shared/components/ui/Feedback";
 import { FocusTabs } from "@/shared/components/ui/FocusTabs";
-import { useToast } from "@/shared/components/ui/Toast";
 import { useDeploymentScope } from "@/panel/hooks/deploymentScope";
 import { useEnvironmentScope } from "@/panel/hooks/environmentScope";
 import { useSession } from "@/panel/hooks/panelSession";
@@ -18,6 +15,7 @@ import { GatewayScopeEmpty } from "../shared/GatewayScopeEmpty";
 import { DriftDetailView } from "./DriftDetailView";
 import { DriftTable } from "./DriftTable";
 import { ReconcileRunsTable } from "./ReconcileRunsTable";
+import { useDriftQueries } from "./useDriftQueries";
 import "../../identity/shared/IdentityWorkspace.css";
 
 type Tab = "reports" | "runs";
@@ -25,11 +23,9 @@ type View = { kind: "list" } | { kind: "detail"; id: string };
 
 export function DriftPage() {
   const { t } = useI18n();
-  const { notify } = useToast();
   const { user } = useSession();
   const scope = useDeploymentScope();
   const envScope = useEnvironmentScope();
-  const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("reports");
   const [view, setView] = useState<View>({ kind: "list" });
   const [confirm, setConfirm] = useState(false);
@@ -43,16 +39,13 @@ export function DriftPage() {
   const canReconcile = canPublish && deployment?.capabilities.reconcile !== false;
   const external = deployment?.kind === "external";
 
-  const reports = useQuery({
-    queryKey: ["gateway-drift", scope.depId],
-    queryFn: () => driftApi.list(scope.depId!, { pageSize: 100 }),
-    enabled: Boolean(scope.depId),
-    refetchInterval: 30_000,
-  });
-  const runs = useQuery({
-    queryKey: ["gateway-reconcile-runs", scope.depId],
-    queryFn: () => driftApi.runs(scope.depId!, { pageSize: 50 }),
-    enabled: Boolean(scope.depId) && tab === "runs",
+  const { reports, runs, checkNow, reconcile, disposition, fix } = useDriftQueries({
+    depId: scope.depId,
+    tab,
+    onReconcileDone: () => setConfirm(false),
+    onReconcileError: () => setConfirm(false),
+    onFixDone: () => setOrphanItem(null),
+    onFixError: () => setOrphanItem(null),
   });
 
   const rows = reports.data?.items ?? [];
@@ -63,65 +56,6 @@ export function DriftPage() {
   const missing = items.filter((item) => item.type === "missing").length;
   const modified = items.filter((item) => item.type === "modified").length;
   const orphan = items.filter((item) => item.type === "orphan").length;
-
-  const reconcile = useMutation({
-    mutationFn: () => driftApi.reconcile(scope.depId!),
-    onSuccess: () => {
-      notify("success", t("gateway.drift.reconcileDone"));
-      setConfirm(false);
-      queryClient.invalidateQueries({ queryKey: ["gateway-drift"] });
-      queryClient.invalidateQueries({ queryKey: ["gateway-reconcile-runs"] });
-      queryClient.invalidateQueries({ queryKey: ["gateway-deployments"] });
-      queryClient.invalidateQueries({ queryKey: ["gateway-changeset"] });
-    },
-    onError: (err) => {
-      setConfirm(false);
-      notify("error", errorMessage(err));
-    },
-  });
-
-  const disposition = useMutation({
-    mutationFn: ({ item, action }: { item: DriftItem; action: "accept" | "ignore" }) =>
-      driftApi.createDisposition(scope.depId!, {
-        kind: item.kind,
-        resourceId: item.resourceId,
-        itemType: item.type,
-        observedHash: item.observedHash ?? item.expectedHash ?? "",
-        action,
-        note: null,
-        expiresAt: action === "ignore"
-          ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
-          : null,
-      }),
-    onSuccess: () => {
-      notify("success", t("gateway.drift.dispositionDone"));
-      queryClient.invalidateQueries({ queryKey: ["gateway-drift"] });
-    },
-    onError: (err) => notify("error", errorMessage(err)),
-  });
-
-  const fix = useMutation({
-    mutationFn: ({ item, deleteOrphan }: { item: DriftItem; deleteOrphan?: boolean }) =>
-      driftApi.fix(scope.depId!, {
-        kind: item.kind,
-        resourceId: item.resourceId,
-        itemType: item.type,
-        observedHash: item.observedHash ?? item.expectedHash ?? "",
-        deleteOrphan,
-      }),
-    onSuccess: () => {
-      notify("success", t("gateway.drift.fixDone"));
-      setOrphanItem(null);
-      queryClient.invalidateQueries({ queryKey: ["gateway-drift"] });
-      queryClient.invalidateQueries({ queryKey: ["gateway-reconcile-runs"] });
-      queryClient.invalidateQueries({ queryKey: ["gateway-deployments"] });
-      queryClient.invalidateQueries({ queryKey: ["gateway-changeset"] });
-    },
-    onError: (err) => {
-      setOrphanItem(null);
-      notify("error", errorMessage(err));
-    },
-  });
 
   useLayoutEffect(() => {
     if (!moveFocus.current || !pane.current) return;
@@ -182,7 +116,17 @@ export function DriftPage() {
         />
       ) : (
         <>
-          <WorkspaceHeading title={t("gateway.drift.title")} description={t("gateway.drift.subtitle")} />
+          <WorkspaceHeading
+            title={t("gateway.drift.title")}
+            description={t("gateway.drift.subtitle")}
+            actions={
+              canWrite ? (
+                <Button variant="secondary" busy={checkNow.isPending} onClick={() => checkNow.mutate()}>
+                  {t("gateway.drift.checkNow")}
+                </Button>
+              ) : null
+            }
+          />
           {envScope.current ? (
             <p className="f-notice" role="note">
               {t("gateway.scope.driftBanner", { project: envScope.current.projectName, env: envScope.current.name })}
