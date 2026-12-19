@@ -26,7 +26,7 @@ services:
       - ../observer/ebpf/beyla.yaml:/etc/beyla/config.yaml:ro
       - /sys/kernel/security:/sys/kernel/security:ro
     cpus: 0.5
-    mem_limit: 160m
+    mem_limit: 256m
     pids_limit: 128
     logging:
       driver: json-file

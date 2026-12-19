@@ -135,12 +135,14 @@ public partial class AddWorkspacesAndEnvironments : Migration
             schema: "platform",
             table: "projects",
             columns: ["id", "slug", "name", "description", "is_default", "created_at_utc", "updated_at_utc"],
+            columnTypes: ["uuid", "character varying(64)", "character varying(100)", "character varying(500)", "boolean", "timestamp with time zone", "timestamp with time zone"],
             values: [DefaultWorkspaceId, "default", "Default", "默认项目空间，承接平台存量资源。", true, SeedTimestamp, SeedTimestamp]);
 
         migrationBuilder.InsertData(
             schema: "platform",
             table: "environments",
             columns: ["id", "project_id", "slug", "name", "tier", "description", "is_default", "created_at_utc", "updated_at_utc"],
+            columnTypes: ["uuid", "uuid", "character varying(64)", "character varying(100)", "character varying(16)", "character varying(500)", "boolean", "timestamp with time zone", "timestamp with time zone"],
             values: [DefaultWorkspaceId, DefaultWorkspaceId, "default", "Default", "production", "默认运行环境。", true, SeedTimestamp, SeedTimestamp]);
 
         foreach (var (schema, table, indexName) in ScopedTables)

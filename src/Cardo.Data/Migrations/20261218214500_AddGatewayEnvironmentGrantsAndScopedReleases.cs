@@ -44,8 +44,8 @@ public partial class AddGatewayEnvironmentGrantsAndScopedReleases : Migration
                 table.ForeignKey(
                     name: "fk_environment_grants_gateway_deployments_deployment_id",
                     column: x => x.deployment_id,
-                    principalSchema: "gateway",
-                    principalTable: "deployments",
+                    principalSchema: "control",
+                    principalTable: "gateway_deployments",
                     principalColumn: "id",
                     onDelete: ReferentialAction.Cascade);
             });
@@ -98,7 +98,7 @@ public partial class AddGatewayEnvironmentGrantsAndScopedReleases : Migration
                 ARRAY['*']::text[], ARRAY[]::text[],
                 TRUE, TRUE,
                 NOW(), NOW(), NULL
-            FROM gateway.deployments
+            FROM control.gateway_deployments
             WHERE deleted_at IS NULL
             ON CONFLICT (deployment_id, environment_id) DO NOTHING;
 

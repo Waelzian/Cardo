@@ -39,7 +39,7 @@ cardo-agent run --data-dir /var/lib/cardo-agent
 
 能力开关由控制面板下发：`read_only`、`files_enabled`、`terminal_enabled`。收到 `SessionAck` 前一律按只读处理。在线修改能力通过 `SessionConfigUpdate` 实时生效。`read_only` 在代理侧强制执行：拒绝文件写入、容器变更、应用部署、自更新、定时任务修改、终端打开与网关配置/插件写操作并返回 `read_only`；只读查询、列表与文件读取不受影响。
 
-代理在握手与遥测中只上报实际探测到的能力（`capabilities`）：`systemd` / `cron` 依赖可用的 D-Bus 与可写 `/etc/cron.d`，`container-ops` / `app-deploy` 依赖可连接的 Docker Engine，`process-deploy` 依赖 Linux root + systemd 或 Windows 管理员权限。缺失能力不会广告，控制面据此禁用入口并显示原因码与修复建议。
+代理在握手与遥测中只上报实际探测到的能力（`capabilities`）：`systemd` / `cron` 依赖可用的 D-Bus 与可写 `/etc/cron.d`，`container-ops` / `app-deploy` 依赖可连接的 Docker Engine，`process-deploy` 依赖 Linux root + systemd 或 Windows 管理员权限。缺失能力不会广告，控制面据此禁用入口并显示原因码与修复建议。服务器 Agent 同时自动探测并分类上报多网卡地址（`lan` / `tunnel` / `public`），供控制面在异构网络拓扑下识别可达端点。
 
 ### 控制流与数据通道
 
@@ -136,7 +136,15 @@ cardo-agent run --data-dir C:\ProgramData\Cardo\Agent
 
 网关代理与服务器代理通过 gRPC `AgentControl` 连接面板（网关使用 `roles=["gateway"]`；服务器协商 `protocolVersion=4`，在 `Session` 上发送 `SessionHeartbeat` 并结构化上报能力清单）；`/agent/v1` 仅保留一次性入网与插件包下载，遥测采集策略由 `SessionAck` 与 `TelemetryPolicy` 下发（默认 15 秒，查看租约 1 秒）。
 
-网关代理只执行固定命令（`plugin.install/uninstall/rollback/verify/reload`、`stream.applyProfile/verify`、`status`），不提供任意 shell。配置修改前会备份 `config.yaml` 与受管插件文件，失败时恢复。
+网关代理只执行固定命令（`plugin.install/uninstall/rollback/verify/reload`、`stream.applyProfile/verify`、`status`）以及反向中继即时命令（`apisix.admin`、`apisix.metrics`、`network.probe`），不提供任意 shell。配置修改前会备份 `config.yaml` 与受管插件文件，失败时恢复。
+
+### 反向中继通信（`agent-relay://<agentId>`）
+
+当网关位于 NAT、隧道或仅允许出站的防火墙后时，面板中的 `Admin URL` 仍保持 `http://` 或 `https://` 作为离线回退；只要实例绑定的 `cardo-agent` 在线，控制面（`GatewayAdminEndpointSelector`）会自动优先经双向 gRPC `Session` 以内部协议 `agent-relay://<agentId>` 转发即时命令，无需入站暴露 APISIX Admin API：
+
+- `apisix.admin`：仅允许 `apisix/admin/` 前缀路径；代理处于 `read_only` 模式时拒绝写方法（`PUT/POST/PATCH/DELETE`）并返回 `read_only`。
+- `apisix.metrics`：由代理就近抓取本地 APISIX `/apisix/prometheus/metrics` 并回传控制面。
+- `network.probe`：在网关节点侧探测目标 `host:port` TCP 连通性与耗时，用于发布前预检。
 
 ### 协议生命周期与重连
 

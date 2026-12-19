@@ -158,6 +158,31 @@ cardo-agent enroll --panel https://<面板地址>:5443 --token <token> \
 ```
 
 - 端口段未发布时四层监听预检返回 `port_not_published`；只读实例返回 `plugins_read_only`/`config_read_only`，面板会禁用对应操作并显示原因码。
+- **反向中继通信（`agent-relay://<agentId>`）**：`Admin URL` 仍填写 `http://` 或 `https://` 地址作为离线回退；当实例绑定的 `cardo-agent` 在线时，`GatewayAdminEndpointSelector` 会自动优先经双向 gRPC `Session` 使用 `agent-relay://<agentId>` 转发即时命令 `apisix.admin`、`apisix.metrics` 与 `network.probe`，穿透 NAT、隧道或仅允许出站的防火墙，无需手工修改 URL。
+
+### 本地模拟真实环境
+
+在 `deploy/secrets/cardo.env` 就绪后，可组合以下编排构建分层模拟环境（本机 Agent 数据目录与文件沙箱统一置于 `.local-sim/`，已被 `.gitignore` 忽略）：
+
+```bash
+set -a; . deploy/secrets/cardo.env; set +a
+# 1. 基础依赖、观测底座与示例上游（创建 cardo 网络）
+docker compose --env-file deploy/secrets/cardo.env \
+  -f deploy/compose/postgres.yaml \
+  -f deploy/compose/redis.yaml \
+  -f deploy/compose/mailpit.yaml \
+  -f deploy/compose/observer.yaml \
+  -f deploy/compose/m2.yaml up -d --build
+# 2. 可管理 APISIX（配合 agent-relay://）与可选 ACME 演练（Pebble + DNS Mock）
+docker compose --env-file deploy/secrets/cardo.env \
+  -f deploy/compose/gateway-managed.yaml \
+  -f deploy/compose/m25.yaml --profile acme-mock up -d --build
+# 3. Linux 旁路 eBPF 流量采集（仅采集 Cardo 业务端口）
+docker compose --env-file deploy/secrets/cardo.env \
+  -f deploy/compose/ebpf-flow.yaml up -d
+```
+
+随后按上方方式启动 `Cardo.IdpHost` 与 `Cardo.Host`，并在 `.local-sim/agents/` 隔离目录下运行 `cardo-agent` 模拟完整能力节点、只读节点与可管理网关代理；验收结束后使用相同 `-f` 列表执行 `down` 清理容器。
 
 ### 网关接入（内置 APISIX 应用）
 
@@ -282,7 +307,7 @@ Agent 的构建、入网与运行说明见 `agent/README.md`。网关代理与�
 
 #### 1. 读写隔离、存储引擎与实时性
 - **读写分离与安全边界**：外部写入统一走 `/ingest/*` 与 `/v1/*`（`OBSERVE_INGEST_TOKEN`），控制面查询与 `vmalert` 走 `/query/*`（`OBSERVE_M2M_TOKEN`）；浏览器仅访问 `Cardo.Host`，不直连底层存储端口。
-- **低时延参数**：VictoriaMetrics 已启用 `-search.latencyOffset=5s`、`-search.maxQueryDuration=15s`（新写入或抓取指标 5 秒内可查，默认保留 `30d`）；VictoriaLogs 通过 `observe-gateway` 启用 `FlushInterval = -1` 零缓冲流式转发 `/select/logsql/tail`（默认保留 `30d`）；VictoriaTraces 保留 `14d`；`vmalert` 每 `30s` 评估一次 [rules.yaml](deploy/observer/alerts/rules.yaml) 规则。
+- **低时延参数**：VictoriaMetrics 已启用 `-search.latencyOffset=5s`、`-search.maxQueryDuration=15s`（新写入或抓取指标 5 秒内可查，默认保留 `30d`）；VictoriaLogs 通过 `observe-gateway` 启用 `FlushInterval = -1` 零缓冲流式转发 `/select/logsql/tail`（默认保留 `30d`）；VictoriaTraces 保留 `14d`；`vmalert` 每 `30s` 评估一次 [rules.yaml](deploy/observer/alerts/rules.yaml) 规则，并通过 Webhook（`/api/internal/alerts/vmalert`）向 `Cardo.Host` 推送告警事件。
 
 | 容器服务 | 镜像 / 构建源 | 内存上限 / 缓存上限 | 默认回环端口 |
 |---|---|---|---|
@@ -291,7 +316,7 @@ Agent 的构建、入网与运行说明见 `agent/README.md`。网关代理与�
 | `victoriatraces` | `victoriametrics/victoria-traces:v0.5.0` | `192m` / `128MiB` | `127.0.0.1:10428`, `:4317` |
 | `vmalert` | `victoriametrics/vmalert:v1.132.0` | `64m` / — | 内部 `:8880` |
 | `observe-gateway` | `deploy/images/observe-gateway.Dockerfile` | `64m` / — | `127.0.0.1:4318` |
-| `ebpf-flow`（可选） | `grafana/beyla:2.1.0`（仅 Linux 内核 ≥ 5.8） | `160m` / — | `network_mode: host` → `:4318` |
+| `ebpf-flow`（可选） | `grafana/beyla:2.1.0`（仅 Linux 内核 ≥ 5.8） | `256m` / — | `network_mode: host` → `:4318` |
 
 #### 2. 启动、停止与模拟数据回填
 默认本地主编排通过 `-f deploy/compose/observer.yaml` 启用（共享 `cardo` 网络，APISIX `cardo-auth-logger` 直接向 `http://observe-gateway:4318` 投递）：
@@ -315,7 +340,7 @@ cd observer && go run ./cmd/sample-gen -target http://127.0.0.1:4318 -vm http://
 
 #### 3. 面板功能与控制面适配器映射
 - **网关日志与网关审计**：`ObserverGatewayLogStore` 经 `observe-gateway /query/logs/*` 访问 VictoriaLogs，游标按 `(occurredAt, id)` 稳定分页，缺失时间戳或非法 JSON 行跳过并向调用方返回 warning；`RealtimeTrafficStore.Observer` 并行执行 3 条 `stats_query` 为实时大屏提供 1 秒聚合帧。APISIX `cardo-auth-logger` 直接向 `/ingest/gateway/{logs,stream}` 投递。
-- **全量网络流量（eBPF + PromQL）**：`deploy/observer/ebpf/beyla.yaml` 通过 OTLP/HTTP 将 `beyla_network_flow_bytes_total`（10s 周期刷出，覆盖 L4/L7 与进行中长连接）和 L7 RED 指标写入 VictoriaMetrics；`NetworkTrafficQueryService` 与 `NetworkTrafficEndpoints`（`/api/observability/traffic/{status,overview,series,flows}`）提供按连接流、端口、协议、来源 IP 与 L7 服务的实时带宽与趋势聚合，并在 `RealtimeTrafficHub` 大屏摘要中补充入/出站实时带宽。Windows / macOS 或未启动 eBPF 容器时自动降级展示引导提示。
+- **全量网络流量（eBPF + PromQL）**：`deploy/observer/ebpf/beyla.yaml` 仅针对 Cardo 业务端口（`5080,5081,9080,9280,9088,8080`）启用发现（严禁在开发机/共享宿主使用 `open_ports: "1-65535"`，避免 `pid: host` 下扫描无关进程 ELF 二进制导致持续读盘），并通过 OTLP/HTTP 将 `beyla_network_flow_bytes_total`（10s 周期刷出，覆盖 L4/L7 与进行中长连接）和 L7 RED 指标写入 VictoriaMetrics；`NetworkTrafficQueryService` 与 `NetworkTrafficEndpoints`（`/api/observability/traffic/{status,overview,series,flows}`）提供按连接流、端口、协议、来源 IP 与 L7 服务的实时带宽与趋势聚合，并在 `RealtimeTrafficHub` 大屏摘要中补充入/出站实时带宽。Windows / macOS 或未启动 eBPF 容器时自动降级展示引导提示。
 - **服务器遥测**：默认 `Server:Telemetry:Store=observer` 与 `ReadStore=observer`，`ServerMetricObserverStore` 批量写入 `observe-gateway`，`ObserverServerMetricReader` 按 PromQL 查询并还原真实网卡、磁盘与磁盘 IO；`postgres` 仅作为平台内置表存储选项。批次在持久化成功后才向 Agent 确认序号，失败返回 `retry`；超窗样本丢弃并计入 `cardo_server_telemetry_dropped_total{reason="clock_skew"}`；控制面保留 10 分钟 1 秒内存实时缓冲。
 - **实时日志、链路与网络流量（`/audit/live`）**：`ObserverStreamEndpoints` 提供 `/api/observability/logs/{query,tail}`（SSE 零缓冲转发）与 `/api/observability/traces*`，与「网络流量」页签共同服务于实时运维排查；支持来源/关键词过滤、500 条环形缓冲（后台页签自动暂停）及分布式 Span 耗时瀑布图；上游错误在面板显式展示。
 - **平台告警与网关健康**：网关指标与告警只汇总成功抓取，窗口内无成功抓取或抓取失败会产生 `gateway_scrape_failed`；无数据或不可用键不会自动解除已有告警，通知失败会在后续评估与恢复事件中重试。网关健康同时探测数据面端口与 Admin 插件可读性，失败或超时标记为 `unknown` 并记录健康变更时间。

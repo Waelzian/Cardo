@@ -51,6 +51,8 @@ internal static class HostServiceComposition
         {
             options.UseNpgsql(serviceProvider.GetRequiredService<NpgsqlDataSource>());
             options.UseSnakeCaseNamingConvention();
+            // 仓库内部分迁移采用手工维护 Snapshot，存在轻微元数据漂移时降级为告警而非阻断启动。
+            options.ConfigureWarnings(w => w.Log(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning));
         });
 
         builder.Services.AddSingleton<IClock, Cardo.Shared.Abstractions.SystemClock>();

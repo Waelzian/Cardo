@@ -497,6 +497,9 @@ src/Cardo.Host/data/
 # 本地开发密钥、DB 口令与 Data Protection 证书（tools/dev-secrets.ps1 生成）
 deploy/secrets/
 
+# 本地模拟真实环境的 Agent 数据目录与文件沙箱（不入库）
+.local-sim/
+
 # ZCode 会话产物
 .zcode/
 

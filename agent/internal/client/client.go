@@ -104,8 +104,11 @@ func New(panelURL, fingerprint, certFile, keyFile string) (*Client, error) {
 
 	// 续期后下次握手必须使用新证书；回调读取指针，避免重启进程。
 	tlsConfig.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
-		// 入网阶段还没有客户端证书：返回空表示不提供证书，而不是握手失败。
-		return httpClient.certificate.Load(), nil
+		// 入网阶段还没有客户端证书：必须返回非 nil 空证书，否则 Go crypto/tls TLS 1.3 握手会触发空指针 panic。
+		if cert := httpClient.certificate.Load(); cert != nil {
+			return cert, nil
+		}
+		return &tls.Certificate{}, nil
 	}
 
 	return httpClient, nil
