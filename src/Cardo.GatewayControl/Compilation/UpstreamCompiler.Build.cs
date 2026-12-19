@@ -162,8 +162,7 @@ public static partial class UpstreamCompiler
         body["labels"] = CompileJson.Labels(GatewayLabels.For(
             SnapshotResourceKinds.Upstream,
             cluster.DeploymentId,
-            cluster.Id,
-            cluster.EnvironmentId));
+            cluster.Id));
 
         return context.Add(
             SnapshotResourceKinds.Upstream,

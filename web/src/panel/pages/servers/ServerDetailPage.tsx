@@ -15,7 +15,6 @@ import { useSession } from "@/panel/hooks/panelSession";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { hasPermission } from "@/shared/lib/permissions";
 import { AgentStatusBadge, ReadOnlyBadge } from "./ServerBits";
-import { NodeGrantsDialog } from "./NodeGrantsDialog";
 import { ServerEnrollDialog } from "./ServerEnrollDialog";
 import { ServerFormDialog } from "./ServerFormDialog";
 import { ServerHeroStrip } from "./ServerHeroStrip";
@@ -51,16 +50,13 @@ export function ServerDetailPage() {
   const [tab, setTab] = useState<ServerTab>("telemetry");
   const [form, setForm] = useState(false);
   const [enroll, setEnroll] = useState(false);
-  const [grantsOpen, setGrantsOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const canWrite = hasPermission(user, "servers.write");
-  const canManageGrants = hasPermission(user, "platform.admin");
 
   useEffect(() => {
     setTab("telemetry");
     setForm(false);
     setEnroll(false);
-    setGrantsOpen(false);
     setConfirmDelete(false);
   }, [serverId]);
 
@@ -119,13 +115,6 @@ export function ServerDetailPage() {
   ];
 
   const menuItems: ActionMenuItem[] = [];
-  if (canManageGrants) {
-    menuItems.push({
-      key: "grants",
-      label: t("servers.grants.manage"),
-      onSelect: () => setGrantsOpen(true),
-    });
-  }
   if (canWrite && online) {
     menuItems.push({
       key: "enroll",
@@ -209,9 +198,6 @@ export function ServerDetailPage() {
       ) : null}
 
       {enroll ? <ServerEnrollDialog key={server.id} server={server} onClose={() => setEnroll(false)} /> : null}
-      {grantsOpen ? (
-        <NodeGrantsDialog key={server.id} nodeId={server.id} nodeName={server.name} onClose={() => setGrantsOpen(false)} />
-      ) : null}
 
       {confirmDelete ? (
         <ConfirmDialog

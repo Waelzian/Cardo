@@ -20,7 +20,6 @@ public sealed class ConsumerGroupService(
     PluginSecretService pluginSecrets,
     PluginPolicyService pluginPolicies,
     Background.CredentialSyncService credentialSync,
-    IEnvironmentContext envContext,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -33,7 +32,7 @@ public sealed class ConsumerGroupService(
 
         var source = db.GatewayConsumerGroups
             .Include(x => x.Consumers)
-            .Where(x => x.DeploymentId == deploymentId && x.EnvironmentId == envContext.EnvironmentId);
+            .Where(x => x.DeploymentId == deploymentId);
 
         if (query.NormalizedSearch is { } search)
         {
@@ -84,7 +83,7 @@ public sealed class ConsumerGroupService(
 
         if (await db.GatewayConsumerGroups.AnyAsync(
                 x => x.DeploymentId == deploymentId
-                     && x.EnvironmentId == envContext.EnvironmentId
+
                      && x.Name == name,
                 cancellationToken))
         {
@@ -95,7 +94,6 @@ public sealed class ConsumerGroupService(
         var group = new GatewayConsumerGroup
         {
             Id = Guid.CreateVersion7(),
-            EnvironmentId = envContext.EnvironmentId,
             DeploymentId = deploymentId,
             Name = name,
             Description = GatewayValidation.OptionalText(request.Description, 500, "消费者组描述"),
@@ -148,7 +146,6 @@ public sealed class ConsumerGroupService(
 
         if (await db.GatewayConsumerGroups.AnyAsync(
                 x => x.DeploymentId == group.DeploymentId
-                     && x.EnvironmentId == group.EnvironmentId
                      && x.Name == name
                      && x.Id != id,
                 cancellationToken))
@@ -236,7 +233,7 @@ public sealed class ConsumerGroupService(
         => await db.GatewayConsumerGroups
                .Include(x => x.Consumers)
                .FirstOrDefaultAsync(
-                   x => x.Id == id && x.EnvironmentId == envContext.EnvironmentId,
+                   x => x.Id == id,
                    cancellationToken)
            ?? throw BusinessErrorException.NotFound("消费者组");
 

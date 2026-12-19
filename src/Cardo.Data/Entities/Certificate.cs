@@ -39,9 +39,8 @@ public sealed class Certificate
 {
     public Guid Id { get; set; }
 
-    public Guid EnvironmentId { get; set; } = Cardo.Shared.WorkspaceDefaults.DefaultEnvironmentId;
 
-    /// <summary>环境内唯一名称；同一证书可绑定多个网关。</summary>
+    /// <summary>平台内唯一名称；同一证书可绑定多个网关。</summary>
     public string Name { get; set; } = string.Empty;
 
     /// <summary>取值见 <see cref="CertificateSources"/>。</summary>

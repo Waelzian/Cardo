@@ -1,6 +1,5 @@
 import { Outlet, useLocation } from "react-router-dom";
 import { DeploymentScopeProvider } from "@/panel/hooks/deploymentScope";
-import { EnvironmentScopeProvider } from "@/panel/hooks/environmentScope";
 import { useSession } from "@/panel/hooks/panelSession";
 import { modules, hasSubnav, needsDeploymentScope } from "@/panel/routing";
 import { useI18n } from "@/shared/i18n/I18nProvider";
@@ -21,8 +20,7 @@ export function AppShell() {
   const module = modules.find((item) => item.match(pathname));
 
   return (
-    <EnvironmentScopeProvider>
-      <DeploymentScopeProvider enabled={gatewayScope}>
+    <DeploymentScopeProvider enabled={gatewayScope}>
         <ShellFrame
           hasSubnav={subnav}
           moduleLabel={module ? t(module.labelKey) : undefined}
@@ -44,7 +42,6 @@ export function AppShell() {
           <PlatformHealthBanner />
           <Outlet />
         </ShellFrame>
-      </DeploymentScopeProvider>
-    </EnvironmentScopeProvider>
+    </DeploymentScopeProvider>
   );
 }

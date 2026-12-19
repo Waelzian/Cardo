@@ -15,7 +15,6 @@ namespace Cardo.GatewayControl.Services;
 public sealed class ApisixCertificateTarget(
     CardoDbContext db,
     GatewayCertificatePushService push,
-    IEnvironmentContext envContext,
     IClock clock,
     ILogger<ApisixCertificateTarget> logger) : ICertificateTarget
 {
@@ -64,8 +63,7 @@ public sealed class ApisixCertificateTarget(
             .Include(x => x.Deployment)
             .AsNoTracking()
             .Where(x => x.Deployment != null
-                        && x.Deployment.DeletedAt == null
-                        && (!envContext.IsResolved || x.EnvironmentId == envContext.EnvironmentId))
+                        && x.Deployment.DeletedAt == null)
             .Select(x => new { x.Usage, x.Status })
             .ToListAsync(cancellationToken);
 

@@ -90,7 +90,6 @@ public static class GatewayControlModule
         services.AddSingleton<ClusterLeaseStore>();
 
         services.AddScoped<DeploymentService>();
-        services.AddScoped<GatewayGrantService>();
         services.AddScoped<GatewayInstanceService>();
         services.AddScoped<GatewayInstanceCapabilityService>();
         services.AddScoped<DeploymentProbeService>();
@@ -166,7 +165,6 @@ public static class GatewayControlModule
         app.MapGatewayProbeEndpoints();
         app.MapRoutePolicyEndpoints();
         app.MapDeploymentEndpoints();
-        app.MapGatewayGrantEndpoints();
         app.MapInstanceEndpoints();
         app.MapRegistryEndpoints();
         app.MapApplicationEndpoints();

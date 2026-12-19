@@ -172,14 +172,6 @@ public sealed class ChangesetService(
     /// </summary>
     private static void Normalize(JsonObject root)
     {
-        foreach (var (_, property, _) in Collections)
-        {
-            if (root[property] is JsonArray arr)
-            {
-                foreach (var item in arr.OfType<JsonObject>()) item.Remove("environmentId");
-            }
-        }
-
         if (root["certificates"] is JsonArray certificates)
         {
             foreach (var item in certificates.OfType<JsonObject>())

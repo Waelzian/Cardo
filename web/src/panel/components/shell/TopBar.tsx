@@ -6,7 +6,6 @@ import {
   findModule,
   moduleHome,
   needsDeploymentScope,
-  needsEnvironmentScope,
   settingsItem,
 } from "@/panel/routing";
 import { LanguageToggle } from "@/shared/components/LanguageToggle";
@@ -14,7 +13,6 @@ import { useI18n } from "@/shared/i18n/I18nProvider";
 import { useSession } from "@/panel/hooks/panelSession";
 import { hasPermission } from "@/shared/lib/permissions";
 import { DeploymentScopeSelect } from "./DeploymentScopeSelect";
-import { EnvironmentScopeSelect } from "./EnvironmentScopeSelect";
 import "./TopBar.css";
 
 export function TopBar() {
@@ -26,8 +24,6 @@ export function TopBar() {
   const group = findActiveGroup(pathname);
   const item = findActiveItem(pathname);
   const settingsActive = pathname === settingsItem.to;
-  const environmentsActive = pathname === "/environments";
-  const showEnvironmentScope = needsEnvironmentScope(pathname);
   const showDeploymentScope = needsDeploymentScope(pathname);
 
   return (
@@ -53,18 +49,15 @@ export function TopBar() {
             )
           ) : settingsActive ? (
             <span aria-current="page">{t(settingsItem.labelKey)}</span>
-          ) : environmentsActive ? (
-            <span aria-current="page">{t("nav.environmentsTitle")}</span>
           ) : (
             <span aria-current="page">{t("notFound.title")}</span>
           )}
         </span>
       </nav>
 
-      {showEnvironmentScope || showDeploymentScope ? (
-        <div className="shell-toolbar-context shell-toolbar-context--multi">
-          {showEnvironmentScope ? <EnvironmentScopeSelect /> : null}
-          {showDeploymentScope ? <DeploymentScopeSelect /> : null}
+      {showDeploymentScope ? (
+        <div className="shell-toolbar-context">
+          <DeploymentScopeSelect />
         </div>
       ) : null}
 

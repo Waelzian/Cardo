@@ -13,7 +13,6 @@ namespace Cardo.Apps.Services;
 /// <summary>应用放置：单节点手动选择或按标签选择，过滤 OS/架构/Docker/维护状态。</summary>
 public sealed class AppPlacementService(
     INodeDirectory nodes,
-    IEnvironmentContext envContext,
     CardoDbContext db)
 {
     public async Task<AppPlacementResponse> ListAsync(
@@ -23,12 +22,6 @@ public sealed class AppPlacementService(
         CancellationToken cancellationToken)
     {
         var candidates = await nodes.ListPlacementCandidatesAsync(tags, cancellationToken);
-        if (envContext.IsResolved && !envContext.IsPlatformAdmin)
-        {
-            var grantedIds = await GrantedNodeIdsAsync(cancellationToken);
-            candidates = candidates.Where(x => grantedIds.Contains(x.Id)).ToList();
-        }
-
         var counts = await DeploymentCountsAsync(cancellationToken);
 
         var items = candidates
@@ -63,14 +56,6 @@ public sealed class AppPlacementService(
 
             var node = await nodes.GetNodeAsync(nodeId.Value, cancellationToken)
                        ?? throw BusinessErrorException.NotFound("节点");
-            if (envContext.IsResolved
-                && !envContext.IsPlatformAdmin
-                && !await db.NodeEnvironmentGrants.AnyAsync(
-                    x => x.NodeId == node.Id && x.EnvironmentId == envContext.EnvironmentId,
-                    cancellationToken))
-            {
-                throw BusinessErrorException.Forbidden("node_grant_required", "当前环境尚未获得该节点的部署授权。");
-            }
 
             var reasons = Evaluate(node, tags, runtime, requiredArch);
             if (reasons.Count > 0)
@@ -90,12 +75,6 @@ public sealed class AppPlacementService(
         }
 
         var candidates = await nodes.ListPlacementCandidatesAsync(tags, cancellationToken);
-        if (envContext.IsResolved && !envContext.IsPlatformAdmin)
-        {
-            var grantedIds = await GrantedNodeIdsAsync(cancellationToken);
-            candidates = candidates.Where(x => grantedIds.Contains(x.Id)).ToList();
-        }
-
         var counts = await DeploymentCountsAsync(cancellationToken);
         var eligible = candidates
             .Where(x => Evaluate(x, tags, runtime, requiredArch).Count == 0)
@@ -112,14 +91,6 @@ public sealed class AppPlacementService(
 
         return eligible;
     }
-
-    private async Task<HashSet<Guid>> GrantedNodeIdsAsync(CancellationToken cancellationToken)
-        => (await db.NodeEnvironmentGrants
-                .AsNoTracking()
-                .Where(x => x.EnvironmentId == envContext.EnvironmentId)
-                .Select(x => x.NodeId)
-                .ToListAsync(cancellationToken))
-            .ToHashSet();
 
     public static IReadOnlyList<string> Evaluate(
         AppNodePlacement node,

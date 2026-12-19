@@ -23,13 +23,11 @@ public sealed partial class AppDeploymentOperationsService(
     AppDeploymentPlanner planner,
     AppDeploymentStateService state,
     AppPackageVersionVerifier verifier,
-    NodeSandboxPolicy sandbox,
     AppDeploymentDispatcher dispatcher,
     INodeDirectory nodes,
     AuditEventWriter audit,
     IClock clock,
     IOptions<AppStoreOptions> options,
-    IEnvironmentContext envContext,
     IEnumerable<IAppDeploymentLifecycleObserver> lifecycleObservers,
     ILogger<AppDeploymentOperationsService> logger)
 {
@@ -165,13 +163,7 @@ public sealed partial class AppDeploymentOperationsService(
             targetRevision,
             action == AppOperationActions.Upgrade ? request.PackageVersionId : null,
             cancellationToken);
-        var requiresApproval = isSystem
-                               || (envContext.IsResolved
-                                   && envContext.RequireApprovalForDeploy
-                                   && action is AppOperationActions.Install
-                                       or AppOperationActions.Upgrade
-                                       or AppOperationActions.Rollback
-                                       or AppOperationActions.Remove);
+        var requiresApproval = isSystem;
         var status = requiresApproval ? AppOperationStatuses.PendingApproval : AppOperationStatuses.Queued;
 
         var operation = new AppDeploymentOperation

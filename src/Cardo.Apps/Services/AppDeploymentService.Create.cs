@@ -26,7 +26,7 @@ public sealed partial class AppDeploymentService
         }
 
         if (await db.AppDeployments.AnyAsync(
-                x => x.DeletedAt == null && x.EnvironmentId == envContext.EnvironmentId && x.Name == name,
+                x => x.DeletedAt == null && x.Name == name,
                 cancellationToken))
         {
             throw BusinessErrorException.Conflict("deployment_name_exists", $"部署名称 {name} 已存在。");
@@ -48,13 +48,11 @@ public sealed partial class AppDeploymentService
             manifest.Spec.Constraints.Arch,
             cancellationToken);
         EnsureConstraints(manifest, node);
-        await sandbox.ValidateAsync(node.Id, manifest, excludeDeploymentId: null, cancellationToken);
 
         var deploymentId = Guid.CreateVersion7();
         var deployment = new AppDeployment
         {
             Id = deploymentId,
-            EnvironmentId = envContext.EnvironmentId,
             Name = name,
             PackageId = package.Id,
             NodeId = node.Id,
@@ -91,8 +89,7 @@ public sealed partial class AppDeploymentService
         await planner.EnsurePortsAvailableAsync(node.Id, prepared.Ports, null, cancellationToken);
 
         deployment.TargetRevisionId = prepared.Revision.Id;
-        var requiresApproval = manifest.Metadata.System
-                               || (envContext.IsResolved && envContext.RequireApprovalForDeploy);
+        var requiresApproval = manifest.Metadata.System;
         deployment.Status = requiresApproval
             ? AppDeploymentStatuses.PendingApproval
             : AppDeploymentStatuses.Deploying;

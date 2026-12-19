@@ -19,7 +19,6 @@ public sealed partial class ClusterService(
     CardoDbContext db,
     DeploymentService deployments,
     ICertificateQuery certificates,
-    IEnvironmentContext envContext,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -33,7 +32,7 @@ public sealed partial class ClusterService(
         var source = db.GatewayUpstreamClusters
             .Include(x => x.Destinations)
             .Include(x => x.TlsClientCertificateBinding)
-            .Where(x => x.DeploymentId == deploymentId && x.EnvironmentId == envContext.EnvironmentId);
+            .Where(x => x.DeploymentId == deploymentId);
 
         if (query.NormalizedSearch is { } search)
         {
@@ -76,7 +75,6 @@ public sealed partial class ClusterService(
         var cluster = new GatewayUpstreamCluster
         {
             Id = Guid.CreateVersion7(),
-            EnvironmentId = envContext.EnvironmentId,
             DeploymentId = deploymentId,
             CreatedAt = now,
             UpdatedAt = now,
@@ -181,6 +179,6 @@ public sealed partial class ClusterService(
         => await db.GatewayUpstreamClusters
                .Include(x => x.Destinations)
                .Include(x => x.TlsClientCertificateBinding)
-               .FirstOrDefaultAsync(x => x.Id == id && x.EnvironmentId == envContext.EnvironmentId, cancellationToken)
+               .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
            ?? throw BusinessErrorException.NotFound("上游集群");
 }

@@ -3,7 +3,6 @@ export {
   request,
   requestStepUp,
   requestText,
-  setEnvironmentHeaderProvider,
   setForbiddenHandler,
   setStepUpHandler,
   setUnauthorizedHandler,

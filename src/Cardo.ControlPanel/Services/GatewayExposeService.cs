@@ -25,7 +25,6 @@ public sealed partial class GatewayExposeService
     private readonly RouteService routes;
     private readonly ReleaseService releases;
     private readonly AuditEventWriter audit;
-    private readonly IEnvironmentContext envContext;
     private readonly ILogger<GatewayExposeService> logger;
 
     public GatewayExposeService(
@@ -35,7 +34,6 @@ public sealed partial class GatewayExposeService
         RouteService routes,
         ReleaseService releases,
         AuditEventWriter audit,
-        IEnvironmentContext envContext,
         ILogger<GatewayExposeService> logger)
     {
         this.db = db;
@@ -44,7 +42,6 @@ public sealed partial class GatewayExposeService
         this.routes = routes;
         this.releases = releases;
         this.audit = audit;
-        this.envContext = envContext;
         this.logger = logger;
     }
 
@@ -131,8 +128,7 @@ public sealed partial class GatewayExposeService
             .AsNoTracking()
             .Include(x => x.Application)
             .Include(x => x.UpstreamCluster)
-            .Where(x => x.EnvironmentId == envContext.EnvironmentId
-                        && x.SourceType == sourceType
+            .Where(x => x.SourceType == sourceType
                         && x.SourceId == sourceId)
             .OrderByDescending(x => x.CreatedAt)
             .Take(100)
@@ -181,7 +177,7 @@ public sealed partial class GatewayExposeService
         var route = await db.GatewayRoutes
                         .AsNoTracking()
                         .FirstOrDefaultAsync(
-                            x => x.Id == routeId && x.EnvironmentId == envContext.EnvironmentId,
+                            x => x.Id == routeId,
                             cancellationToken)
                     ?? throw BusinessErrorException.NotFound("网关路由");
 

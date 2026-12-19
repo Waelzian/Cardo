@@ -22,7 +22,6 @@ public sealed partial class PluginMetadataService(
     CardoDbContext db,
     DeploymentService deployments,
     PluginPolicyService pluginPolicies,
-    IEnvironmentContext envContext,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -69,11 +68,6 @@ public sealed partial class PluginMetadataService(
         CancellationToken cancellationToken)
     {
         await deployments.FindAsync(deploymentId, cancellationToken);
-        if (envContext.IsResolved && !envContext.IsPlatformAdmin)
-        {
-            throw BusinessErrorException.Forbidden("platform_admin_required", "共享物理网关的插件元数据仅平台管理员可修改。");
-        }
-
         var policy = await pluginPolicies.GetAsync(deploymentId, cancellationToken);
 
         if (!policy.MetadataSchemas.TryGetValue(plugin, out var schema)
@@ -165,11 +159,6 @@ public sealed partial class PluginMetadataService(
         CancellationToken cancellationToken)
     {
         await deployments.FindAsync(deploymentId, cancellationToken);
-        if (envContext.IsResolved && !envContext.IsPlatformAdmin)
-        {
-            throw BusinessErrorException.Forbidden("platform_admin_required", "共享物理网关的插件元数据仅平台管理员可修改。");
-        }
-
         var row = await db.GatewayPluginMetadata
             .FirstOrDefaultAsync(
                 x => x.DeploymentId == deploymentId && x.PluginName == plugin,

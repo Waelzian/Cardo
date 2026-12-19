@@ -23,8 +23,7 @@ public static class SensitiveOperationLevels
 /// </param>
 public sealed record SensitiveOperationMetadata(
     string Level,
-    bool PlatformOnly = true,
-    bool OnlyWhenEnvironmentRequiresMfa = false);
+    bool PlatformOnly = true);
 
 /// <summary><see cref="CardoDefaults.SensitivePolicy"/> 的标记需求。</summary>
 public sealed class SensitiveOperationRequirement : IAuthorizationRequirement;
@@ -62,15 +61,4 @@ public static class SensitiveEndpointExtensions
         return builder;
     }
 
-    /// <summary>仅当当前请求所处环境启用“高危发布需 MFA”治理策略时校验近期 MFA。</summary>
-    public static TBuilder RequireEnvironmentMfa<TBuilder>(this TBuilder builder)
-        where TBuilder : IEndpointConventionBuilder
-    {
-        builder.WithMetadata(new SensitiveOperationMetadata(
-            SensitiveOperationLevels.Mfa,
-            PlatformOnly: false,
-            OnlyWhenEnvironmentRequiresMfa: true));
-        builder.RequireAuthorization(CardoDefaults.SensitivePolicy);
-        return builder;
-    }
 }

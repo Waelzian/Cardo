@@ -17,11 +17,9 @@ namespace Cardo.GatewayControl.Services;
 public sealed partial class GatewayCertificateBindingService(
     CardoDbContext db,
     DeploymentService deployments,
-    GatewayGrantService grants,
     ICertificateQuery certificates,
     GatewayCertificateBindingUsageService usage,
     GatewayCertificatePushService push,
-    IEnvironmentContext envContext,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -36,7 +34,7 @@ public sealed partial class GatewayCertificateBindingService(
         await deployments.FindAsync(deploymentId, cancellationToken);
 
         var data = db.GatewayCertificateBindings
-            .Where(x => x.DeploymentId == deploymentId && x.EnvironmentId == envContext.EnvironmentId);
+            .Where(x => x.DeploymentId == deploymentId);
 
         if (!string.IsNullOrWhiteSpace(usageFilter))
         {
@@ -99,7 +97,7 @@ public sealed partial class GatewayCertificateBindingService(
 
         var rows = await db.GatewayCertificateBindings
             .AsNoTracking()
-            .Where(x => x.DeploymentId == deploymentId && x.EnvironmentId == envContext.EnvironmentId)
+            .Where(x => x.DeploymentId == deploymentId)
             .Select(x => new { x.Usage, x.Status })
             .ToListAsync(cancellationToken);
 

@@ -20,7 +20,6 @@ public static class GatewayBaseline
                 .Select(x => new JsonObject
                 {
                     ["id"] = x.Id.ToString(),
-                    ["environmentId"] = x.EnvironmentId.ToString(),
                     ["name"] = x.Name,
                     ["description"] = x.Description,
                     ["resourceIdentifier"] = x.ResourceIdentifier,
@@ -31,7 +30,6 @@ public static class GatewayBaseline
                 .Select(x => new JsonObject
                 {
                     ["id"] = x.Id.ToString(),
-                    ["environmentId"] = x.EnvironmentId.ToString(),
                     ["applicationId"] = x.ApplicationId.ToString(),
                     ["kind"] = x.Kind,
                     ["name"] = x.Name,
@@ -71,7 +69,6 @@ public static class GatewayBaseline
                 .Select(x => new JsonObject
                 {
                     ["id"] = x.Id.ToString(),
-                    ["environmentId"] = x.EnvironmentId.ToString(),
                     ["name"] = x.Name,
                     ["description"] = x.Description,
                     ["scheme"] = x.Scheme,
@@ -132,7 +129,6 @@ public static class GatewayBaseline
                     return new JsonObject
                     {
                         ["id"] = binding.Id.ToString(),
-                        ["environmentId"] = binding.EnvironmentId.ToString(),
                         ["certificateId"] = binding.CertificateId.ToString(),
                         ["name"] = binding.Name,
                         ["usage"] = binding.Usage,
@@ -151,7 +147,6 @@ public static class GatewayBaseline
                 .Select(x => new JsonObject
                 {
                     ["id"] = x.Id.ToString(),
-                    ["environmentId"] = x.EnvironmentId.ToString(),
                     ["username"] = x.Username,
                     ["displayName"] = x.DisplayName,
                     ["enabled"] = x.Enabled,
@@ -162,7 +157,6 @@ public static class GatewayBaseline
                 .Select(x => new JsonObject
                 {
                     ["id"] = x.Id.ToString(),
-                    ["environmentId"] = x.EnvironmentId.ToString(),
                     ["name"] = x.Name,
                     ["description"] = x.Description,
                     ["plugins"] = JsonNode.Parse(x.Plugins),

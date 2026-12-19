@@ -10,17 +10,6 @@ export function needsDeploymentScope(pathname: string): boolean {
     || pathname === "/certificates/bindings";
 }
 
-/** 仅在后端实际消费 X-Cardo-Environment 的页面展示顶栏环境选择器。 */
-export function needsEnvironmentScope(pathname: string): boolean {
-  return pathname === "/nodes"
-    || pathname.startsWith("/nodes/")
-    || pathname === "/apps"
-    || pathname.startsWith("/apps/")
-    || pathname.startsWith("/gateway/")
-    || pathname === "/certificates/bindings"
-    || pathname === "/observe/gateways";
-}
-
 export function itemMatches(item: NavItem, pathname: string): boolean {
   return item.match ? item.match(pathname) : pathname === item.to;
 }

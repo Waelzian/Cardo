@@ -19,8 +19,7 @@ public sealed class FreeformDeploymentService(
     CardoDbContext db,
     AppPackageService packages,
     AppDeploymentService deployments,
-    AppPackageVersionVerifier verifier,
-    IEnvironmentContext envContext)
+    AppPackageVersionVerifier verifier)
 {
     private static readonly Regex SlugRegex = new("^[a-z0-9][a-z0-9-]{1,80}$", RegexOptions.CultureInvariant);
 
@@ -87,9 +86,7 @@ public sealed class FreeformDeploymentService(
         var deployment = await db.AppDeployments
                              .AsNoTracking()
                              .FirstOrDefaultAsync(
-                                 x => x.Id == deploymentId
-                                      && x.DeletedAt == null
-                                      && x.EnvironmentId == envContext.EnvironmentId,
+                                 x => x.Id == deploymentId && x.DeletedAt == null,
                                  cancellationToken)
                          ?? throw BusinessErrorException.NotFound("应用部署");
 

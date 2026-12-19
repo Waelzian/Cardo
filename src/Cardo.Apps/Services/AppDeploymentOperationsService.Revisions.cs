@@ -56,7 +56,6 @@ public sealed partial class AppDeploymentOperationsService
 
         var node = await LoadNodeAsync(deployment, cancellationToken);
         EnsureManifestOnNode(manifest, node);
-        await sandbox.ValidateAsync(deployment.NodeId, manifest, deployment.Id, cancellationToken);
         await planner.EnsureDependenciesAsync(manifest, deployment.NodeId, deployment.PackageId, cancellationToken);
 
         var (previousConfig, previousSecrets, previousPorts, previousResources) =
@@ -107,7 +106,6 @@ public sealed partial class AppDeploymentOperationsService
         var manifest = verified.Manifest;
         var node = await LoadNodeAsync(deployment, cancellationToken);
         EnsureManifestOnNode(manifest, node);
-        await sandbox.ValidateAsync(deployment.NodeId, manifest, deployment.Id, cancellationToken);
         await planner.EnsureDependenciesAsync(manifest, deployment.NodeId, deployment.PackageId, cancellationToken);
         var (previousConfig, previousSecrets, previousPorts, previousResources) =
             await PreviousInputsAsync(target, cancellationToken);
@@ -164,7 +162,6 @@ public sealed partial class AppDeploymentOperationsService
         var manifest = verified.Manifest;
         var node = await LoadNodeAsync(deployment, cancellationToken);
         EnsureManifestOnNode(manifest, node);
-        await sandbox.ValidateAsync(deployment.NodeId, manifest, deployment.Id, cancellationToken);
         await planner.EnsureDependenciesAsync(manifest, deployment.NodeId, deployment.PackageId, cancellationToken);
 
         var prepared = planner.PrepareRollback(

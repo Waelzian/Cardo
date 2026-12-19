@@ -9,7 +9,6 @@ namespace Cardo.Observability.Observability;
 /// <summary>精细化网关指标查询：联合 VictoriaMetrics（HTTP 状态码/延迟分位/带宽/路由）与 PG auth rollup reason 计数。</summary>
 public sealed partial class GatewayMetricsQueryService(
     CardoDbContext db,
-    IEnvironmentContext envContext,
     ObserverMetricsClient promClient,
     IClock clock)
 {
@@ -20,15 +19,6 @@ public sealed partial class GatewayMetricsQueryService(
         string? routeRaw,
         CancellationToken cancellationToken)
     {
-        if (envContext.IsResolved
-            && !envContext.IsPlatformAdmin
-            && !await db.GatewayEnvironmentGrants.AnyAsync(
-                g => g.DeploymentId == deploymentId && g.EnvironmentId == envContext.EnvironmentId,
-                cancellationToken))
-        {
-            throw BusinessErrorException.NotFound("网关部署");
-        }
-
         var window = NormalizeWindow(windowRaw);
         var (span, stepSeconds, rateWindow) = ResolveSpec(window);
         var to = clock.UtcNow;

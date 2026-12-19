@@ -8,7 +8,6 @@ import { RolesPage } from "@/panel/pages/identity/roles/RolesPage";
 import { ScopesPage } from "@/panel/pages/identity/scopes/ScopesPage";
 import { SettingsPage } from "@/panel/pages/identity/settings/SettingsPage";
 import { UsersPage } from "@/panel/pages/identity/users/UsersPage";
-import { EnvironmentsPage } from "@/panel/pages/environments/EnvironmentsPage";
 import { PlatformSettingsPage } from "@/panel/pages/settings/PlatformSettingsPage";
 import { Guard } from "./RouteGuards";
 
@@ -85,10 +84,6 @@ export const identityRoutes = (
           <SecurityAuditPage />
         </Guard>
       }
-    />
-    <Route
-      path="/environments"
-      element={<EnvironmentsPage />}
     />
     <Route
       path="/settings"

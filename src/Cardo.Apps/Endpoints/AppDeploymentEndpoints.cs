@@ -25,11 +25,9 @@ public static class AppDeploymentEndpoints
         deployments.MapGet("/{id:guid}", GetAsync).RequireAuthorization(Read);
         deployments.MapGet("/{id:guid}/operations", ListOperationsAsync).RequireAuthorization(Read);
         deployments.MapPost(string.Empty, CreateAsync)
-            .RequireAuthorization(Deploy)
-            .RequireEnvironmentMfa();
+            .RequireAuthorization(Deploy);
         deployments.MapPost("/{id:guid}/operations", RequestOperationAsync)
-            .RequireAuthorization(Deploy)
-            .RequireEnvironmentMfa();
+            .RequireAuthorization(Deploy);
         deployments.MapPost("/{id:guid}/check", CheckAsync).RequireAuthorization(Deploy);
 
         var operations = app.MapGroup("/api/apps/operations");

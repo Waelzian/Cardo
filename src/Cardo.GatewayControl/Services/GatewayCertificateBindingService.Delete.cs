@@ -14,7 +14,7 @@ public sealed partial class GatewayCertificateBindingService
     {
         var deploymentId = await db.GatewayCertificateBindings
             .AsNoTracking()
-            .Where(x => x.Id == id && x.EnvironmentId == envContext.EnvironmentId)
+            .Where(x => x.Id == id)
             .Select(x => (Guid?)x.DeploymentId)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw BusinessErrorException.NotFound("证书绑定");

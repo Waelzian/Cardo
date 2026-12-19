@@ -20,10 +20,8 @@ namespace Cardo.GatewayControl.Services;
 public sealed partial class DeploymentService(
     CardoDbContext db,
     DeploymentCredentialProtector protector,
-    GatewayGrantService grants,
     IGatewayDataPlane apisix,
     IGatewayAdminEndpointSelector adminEndpoints,
-    IEnvironmentContext envContext,
     IOptions<CardoAuthOptions> cardoAuthOptions,
     AuditEventWriter audit,
     IClock clock)
@@ -40,12 +38,6 @@ public sealed partial class DeploymentService(
             .Include(x => x.HostNode)
             .Include(x => x.Credential)
             .Where(x => x.DeletedAt == null);
-
-        if (envContext.IsResolved && !envContext.IsPlatformAdmin)
-        {
-            source = source.Where(x => db.GatewayEnvironmentGrants.Any(
-                g => g.DeploymentId == x.Id && g.EnvironmentId == envContext.EnvironmentId));
-        }
 
         if (search is not null)
         {
@@ -194,11 +186,6 @@ public sealed partial class DeploymentService(
                 _ => BusinessErrorException.Conflict("duplicate_deployment", "已存在同名部署。"),
             };
         }
-
-        await grants.EnsureDefaultGrantAsync(
-            deployment.Id,
-            envContext.IsResolved ? envContext.EnvironmentId : WorkspaceDefaults.DefaultEnvironmentId,
-            cancellationToken);
 
         await WriteAuditAsync("gateway.deployment.created", deployment.Id, actor, cancellationToken);
         return (await GetAsync(deployment.Id, cancellationToken)).Summary;

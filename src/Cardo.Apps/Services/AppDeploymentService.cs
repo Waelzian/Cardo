@@ -19,13 +19,11 @@ public sealed partial class AppDeploymentService(
     AppDeploymentPlanner planner,
     AppPackageVersionVerifier verifier,
     AppPlacementService placement,
-    NodeSandboxPolicy sandbox,
     AppDeploymentDispatcher dispatcher,
     INodeAgentGateway agentGateway,
     AuditEventWriter audit,
     IClock clock,
     IOptions<AppStoreOptions> options,
-    IEnvironmentContext envContext,
     ILogger<AppDeploymentService> logger)
 {
     public async Task<AppDeploymentListResponse> ListAsync(
@@ -48,7 +46,7 @@ public sealed partial class AppDeploymentService(
 
         var query = db.AppDeployments
             .AsNoTracking()
-            .Where(x => x.DeletedAt == null && x.EnvironmentId == envContext.EnvironmentId);
+            .Where(x => x.DeletedAt == null);
         if (nodeId is not null)
         {
             query = query.Where(x => x.NodeId == nodeId);
@@ -92,7 +90,7 @@ public sealed partial class AppDeploymentService(
         var deployment = await db.AppDeployments
                              .AsNoTracking()
                              .FirstOrDefaultAsync(
-                                 x => x.Id == id && x.DeletedAt == null && x.EnvironmentId == envContext.EnvironmentId,
+                                 x => x.Id == id && x.DeletedAt == null,
                                  cancellationToken)
                          ?? throw BusinessErrorException.NotFound("应用部署");
 

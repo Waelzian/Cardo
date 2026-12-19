@@ -29,17 +29,11 @@ public sealed class GatewayCertificateBindingConfiguration : IEntityTypeConfigur
         entity.Property(x => x.Status).HasMaxLength(20).IsRequired();
         entity.Property(x => x.LastError).HasMaxLength(1000);
 
-        entity.HasIndex(x => new { x.EnvironmentId, x.DeploymentId, x.Name }).IsUnique();
+        entity.HasIndex(x => new { x.DeploymentId, x.Name }).IsUnique();
         entity.HasIndex(x => new { x.DeploymentId, x.CertificateId, x.Usage }).IsUnique();
-        entity.HasIndex(x => x.EnvironmentId);
         entity.HasIndex(x => x.DeploymentId);
         entity.HasIndex(x => x.CertificateId);
         entity.HasIndex(x => x.Status);
-
-        entity.HasOne<WorkspaceEnvironment>()
-            .WithMany()
-            .HasForeignKey(x => x.EnvironmentId)
-            .OnDelete(DeleteBehavior.Restrict);
 
         entity.HasOne(x => x.Deployment)
             .WithMany()

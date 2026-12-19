@@ -20,7 +20,6 @@ public sealed class GlobalPluginService(
     DeploymentService deployments,
     PluginSecretService pluginSecrets,
     PluginPolicyService pluginPolicies,
-    IEnvironmentContext envContext,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -48,11 +47,6 @@ public sealed class GlobalPluginService(
         CancellationToken cancellationToken)
     {
         await deployments.FindAsync(deploymentId, cancellationToken);
-        if (envContext.IsResolved && !envContext.IsPlatformAdmin)
-        {
-            throw BusinessErrorException.Forbidden("platform_admin_required", "共享物理网关的全局插件仅平台管理员可修改。");
-        }
-
         var policy = await pluginPolicies.GetAsync(deploymentId, cancellationToken);
         var schemas = policy.HttpSchemas;
         var plugins = PluginValidator.ValidateAndNormalize(

@@ -59,7 +59,6 @@ public sealed partial class ReleaseService
             Status = ReleaseStatuses.Queued,
             Source = SnapshotSources.Publish,
             Scope = ReleaseScopes.Full,
-            ScopeEnvironmentId = envContext.IsResolved ? envContext.EnvironmentId : null,
             PreviousReleaseId = deployment.AppliedReleaseId,
             ChangeCount = diff.Count,
             Diff = JsonSerializer.Serialize(new { items = diff }, JsonWeb),
@@ -124,13 +123,6 @@ public sealed partial class ReleaseService
                 "只有全量收敛快照可以作为回滚目标；系统发布只覆盖证书或凭据。");
         }
 
-        if (envContext.IsResolved
-            && !envContext.IsPlatformAdmin
-            && target.ScopeEnvironmentId != envContext.EnvironmentId)
-        {
-            throw BusinessErrorException.Forbidden("release_environment_forbidden", "只能回滚当前环境发起的发布。");
-        }
-
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         await db.Database.ExecuteSqlRawAsync(
@@ -148,20 +140,8 @@ public sealed partial class ReleaseService
             : null;
         var current = currentApplied?.Version;
         var now = clock.UtcNow;
-        Guid? rollbackEnvId = envContext.IsResolved ? target.ScopeEnvironmentId ?? envContext.EnvironmentId : target.ScopeEnvironmentId;
         var rollbackSnapshotId = target.SnapshotId.Value;
         var rollbackVersion = target.Version;
-
-        if (envContext.IsResolved && rollbackEnvId is { } envId)
-        {
-            var merged = await GatewayScopedCompilationHelper.BuildRollbackAsync(
-                db, protector, target.SnapshotId.Value, currentApplied?.SnapshotId, envId, envContext.IsPlatformAdmin, cancellationToken);
-            var nextVersion = (await db.ConfigSnapshots.Where(x => x.DeploymentId == deploymentId).MaxAsync(x => (long?)x.Version, cancellationToken) ?? 0) + 1;
-            var mergedSnapshot = BuildSnapshot(deploymentId, nextVersion, SnapshotSources.Rollback, merged, now, actor.Id);
-            db.ConfigSnapshots.Add(mergedSnapshot);
-            rollbackSnapshotId = mergedSnapshot.Id;
-            rollbackVersion = nextVersion;
-        }
 
         var release = new GatewayRelease
         {
@@ -172,7 +152,6 @@ public sealed partial class ReleaseService
             Status = ReleaseStatuses.Queued,
             Source = SnapshotSources.Rollback,
             Scope = ReleaseScopes.Full,
-            ScopeEnvironmentId = rollbackEnvId,
             TargetReleaseId = target.Id,
             PreviousReleaseId = deployment.AppliedReleaseId,
             ChangeCount = 0,
@@ -219,10 +198,6 @@ public sealed partial class ReleaseService
                       ?? throw BusinessErrorException.NotFound("发布");
 
         await deployments.FindAsync(deploymentId, cancellationToken);
-        if (envContext.IsResolved && !envContext.IsPlatformAdmin && release.ScopeEnvironmentId != envContext.EnvironmentId)
-        {
-            throw BusinessErrorException.Forbidden("release_environment_forbidden", "只能取消当前环境发起的发布。");
-        }
 
         if (release.Status == ReleaseStatuses.Queued)
         {

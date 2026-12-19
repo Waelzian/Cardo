@@ -31,7 +31,6 @@ public sealed class GatewayRoute
 {
     public Guid Id { get; set; }
 
-    public Guid EnvironmentId { get; set; } = Cardo.Shared.WorkspaceDefaults.DefaultEnvironmentId;
 
     public Guid DeploymentId { get; set; }
 

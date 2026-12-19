@@ -7,8 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Cardo.Observability.Alerts;
 
-/// <summary>平台与 vmalert 告警查询；支持按来源与环境范围过滤。</summary>
-public sealed class PlatformAlertStore(CardoDbContext db, IEnvironmentContext envContext)
+/// <summary>平台与 vmalert 告警查询；支持按来源过滤。</summary>
+public sealed class PlatformAlertStore(CardoDbContext db)
 {
     public async Task<PlatformAlertPage> ListAsync(
         string? state,
@@ -29,24 +29,6 @@ public sealed class PlatformAlertStore(CardoDbContext db, IEnvironmentContext en
         else if (srcNorm == "platform")
         {
             source = source.Where(x => !x.Kind.StartsWith("vmalert:"));
-        }
-
-        if (envContext.IsResolved && !envContext.IsPlatformAdmin)
-        {
-            var envId = envContext.EnvironmentId;
-            var visibleGw = await db.GatewayEnvironmentGrants
-                .AsNoTracking()
-                .Where(g => g.EnvironmentId == envId)
-                .Select(g => g.DeploymentId.ToString())
-                .ToListAsync(cancellationToken);
-            var visibleCerts = await db.Certificates
-                .AsNoTracking()
-                .Where(c => c.EnvironmentId == envId)
-                .Select(c => c.Id.ToString())
-                .ToListAsync(cancellationToken);
-            source = source.Where(x =>
-                (x.SubjectType != "gateway" || visibleGw.Contains(x.SubjectId))
-                && (x.SubjectType != "certificate" || visibleCerts.Contains(x.SubjectId)));
         }
 
         if (!string.IsNullOrWhiteSpace(state))

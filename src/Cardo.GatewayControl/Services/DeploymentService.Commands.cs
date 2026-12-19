@@ -208,17 +208,6 @@ public sealed partial class DeploymentService
                .FirstOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, cancellationToken)
            ?? throw BusinessErrorException.NotFound("网关部署");
 
-        if (envContext.IsResolved
-            && !envContext.IsPlatformAdmin
-            && !await db.GatewayEnvironmentGrants.AnyAsync(
-                g => g.DeploymentId == id && g.EnvironmentId == envContext.EnvironmentId,
-                cancellationToken))
-        {
-            throw BusinessErrorException.Forbidden(
-                "gateway_grant_required",
-                "当前环境未被授权访问该物理网关。");
-        }
-
         return deployment;
     }
 }

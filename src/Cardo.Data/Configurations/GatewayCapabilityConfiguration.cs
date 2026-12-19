@@ -13,14 +13,8 @@ public sealed class GatewayConsumerConfiguration : IEntityTypeConfiguration<Gate
         entity.Property(x => x.Username).HasMaxLength(64).IsRequired();
         entity.Property(x => x.DisplayName).HasMaxLength(100).IsRequired();
 
-        entity.HasIndex(x => new { x.EnvironmentId, x.DeploymentId, x.Username }).IsUnique();
-        entity.HasIndex(x => x.EnvironmentId);
+        entity.HasIndex(x => new { x.DeploymentId, x.Username }).IsUnique();
         entity.HasIndex(x => x.ConsumerGroupId);
-
-        entity.HasOne<WorkspaceEnvironment>()
-            .WithMany()
-            .HasForeignKey(x => x.EnvironmentId)
-            .OnDelete(DeleteBehavior.Restrict);
 
         entity.HasOne(x => x.Deployment)
             .WithMany()
@@ -46,13 +40,7 @@ public sealed class GatewayConsumerGroupConfiguration : IEntityTypeConfiguration
         entity.Property(x => x.Description).HasMaxLength(500);
         entity.Property(x => x.Plugins).HasColumnType("jsonb").IsRequired();
 
-        entity.HasIndex(x => new { x.EnvironmentId, x.DeploymentId, x.Name }).IsUnique();
-        entity.HasIndex(x => x.EnvironmentId);
-
-        entity.HasOne<WorkspaceEnvironment>()
-            .WithMany()
-            .HasForeignKey(x => x.EnvironmentId)
-            .OnDelete(DeleteBehavior.Restrict);
+        entity.HasIndex(x => new { x.DeploymentId, x.Name }).IsUnique();
 
         entity.HasOne(x => x.Deployment)
             .WithMany()

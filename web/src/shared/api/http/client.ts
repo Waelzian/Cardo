@@ -13,12 +13,10 @@ export interface StepUpRequirement {
 type UnauthorizedHandler = (path: string) => void;
 type StepUpHandler = (requirement: StepUpRequirement) => Promise<boolean>;
 type ForbiddenHandler = () => void;
-type EnvironmentHeaderProvider = () => string | null;
 
 let onUnauthorized: UnauthorizedHandler | null = null;
 let onStepUpRequired: StepUpHandler | null = null;
 let onForbidden: ForbiddenHandler | null = null;
-let getEnvironmentHeader: EnvironmentHeaderProvider | null = null;
 
 export function setUnauthorizedHandler(handler: UnauthorizedHandler | null) {
   onUnauthorized = handler;
@@ -30,10 +28,6 @@ export function setStepUpHandler(handler: StepUpHandler | null) {
 
 export function setForbiddenHandler(handler: ForbiddenHandler | null) {
   onForbidden = handler;
-}
-
-export function setEnvironmentHeaderProvider(provider: EnvironmentHeaderProvider | null) {
-  getEnvironmentHeader = provider;
 }
 
 /** 供绕过 request() 的流式端点（如文件上传）复用二次验证流程。 */
@@ -165,11 +159,6 @@ async function send(path: string, init: RequestInit, timeoutMs = DEFAULT_TIMEOUT
 
   const headers = new Headers(init.headers);
   headers.set("X-Requested-With", REQUESTED_WITH);
-  const environmentId = getEnvironmentHeader?.();
-  if (environmentId && !headers.has("X-Cardo-Environment")) {
-    headers.set("X-Cardo-Environment", environmentId);
-  }
-
   if (
     init.body !== undefined
     && !(init.body instanceof FormData)

@@ -157,9 +157,7 @@ public sealed partial class CertificateInventoryService
         CancellationToken cancellationToken)
     {
         var exists = await db.Certificates.AnyAsync(
-            x => x.EnvironmentId == envContext.EnvironmentId
-                 && x.Name == name
-                 && (excludeId == null || x.Id != excludeId),
+            x => x.Name == name && (excludeId == null || x.Id != excludeId),
             cancellationToken);
 
         if (exists)

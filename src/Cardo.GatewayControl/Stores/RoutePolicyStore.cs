@@ -7,12 +7,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Cardo.GatewayControl.Stores;
 
 /// <summary>gateway.route_policies 的读写。Phase 2 起仅作编辑态读模型，不再供网关运行时查询。</summary>
-public sealed class RoutePolicyStore(CardoDbContext db, IEnvironmentContext envContext)
+public sealed class RoutePolicyStore(CardoDbContext db)
 {
     public async Task<IReadOnlyList<GatewayRoutePolicy>> ListAsync(CancellationToken cancellationToken)
         => await db.GatewayRoutePolicies
             .AsNoTracking()
-            .Where(x => x.EnvironmentId == envContext.EnvironmentId)
             .OrderBy(x => x.RouteId)
             .ToListAsync(cancellationToken);
 
@@ -20,7 +19,7 @@ public sealed class RoutePolicyStore(CardoDbContext db, IEnvironmentContext envC
         => db.GatewayRoutePolicies
             .AsNoTracking()
             .FirstOrDefaultAsync(
-                x => x.RouteId == routeId && x.EnvironmentId == envContext.EnvironmentId,
+                x => x.RouteId == routeId,
                 cancellationToken);
 
     public async Task<GatewayRoutePolicy> UpsertAsync(
@@ -33,10 +32,6 @@ public sealed class RoutePolicyStore(CardoDbContext db, IEnvironmentContext envC
         if (existing is null)
         {
             db.GatewayRoutePolicies.Add(policy);
-        }
-        else if (existing.EnvironmentId != policy.EnvironmentId)
-        {
-            throw BusinessErrorException.Conflict("route_policy_conflict", "该路由 ID 已被其他环境占用。");
         }
         else
         {
@@ -56,7 +51,7 @@ public sealed class RoutePolicyStore(CardoDbContext db, IEnvironmentContext envC
     {
         var existing = await db.GatewayRoutePolicies
             .FirstOrDefaultAsync(
-                x => x.RouteId == routeId && x.EnvironmentId == envContext.EnvironmentId,
+                x => x.RouteId == routeId,
                 cancellationToken);
 
         if (existing is null)

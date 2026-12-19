@@ -50,7 +50,6 @@ public sealed class CertificateOrder
 {
     public Guid Id { get; set; }
 
-    public Guid EnvironmentId { get; set; } = Cardo.Shared.WorkspaceDefaults.DefaultEnvironmentId;
 
     public Guid CertificateId { get; set; }
 

@@ -14,7 +14,6 @@ namespace Cardo.ServerControl.Services;
 /// <summary>告警规则的读写、校验与审计。规则变更不重算历史事件。</summary>
 public sealed class AlertRuleService(
     CardoDbContext db,
-    IEnvironmentContext envContext,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -22,7 +21,6 @@ public sealed class AlertRuleService(
     {
         var rows = await db.AlertRules
             .AsNoTracking()
-            .Where(x => x.EnvironmentId == envContext.EnvironmentId)
             .OrderByDescending(x => x.Enabled)
             .ThenBy(x => x.Name)
             .ToListAsync(cancellationToken);
@@ -40,7 +38,6 @@ public sealed class AlertRuleService(
         var rule = new AlertRule
         {
             Id = Guid.CreateVersion7(),
-            EnvironmentId = envContext.EnvironmentId,
             CreatedByUserId = actor.Id,
             CreatedByName = ServerCommandSupport.Trim(actor.Name, 128),
             CreatedAt = now,
@@ -67,7 +64,7 @@ public sealed class AlertRuleService(
         CancellationToken cancellationToken)
     {
         var rule = await db.AlertRules.FirstOrDefaultAsync(
-                       x => x.Id == id && x.EnvironmentId == envContext.EnvironmentId,
+                       x => x.Id == id,
                        cancellationToken)
                    ?? throw BusinessErrorException.NotFound("告警规则");
 
@@ -87,7 +84,7 @@ public sealed class AlertRuleService(
     public async Task DeleteAsync(Guid id, Actor actor, CancellationToken cancellationToken)
     {
         var rule = await db.AlertRules.FirstOrDefaultAsync(
-                       x => x.Id == id && x.EnvironmentId == envContext.EnvironmentId,
+                       x => x.Id == id,
                        cancellationToken)
                    ?? throw BusinessErrorException.NotFound("告警规则");
 

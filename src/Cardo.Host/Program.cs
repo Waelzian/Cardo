@@ -92,7 +92,6 @@ app.UseMiddleware<RequestGuardMiddleware>();
 app.UseCors();
 app.UseRateLimiter();
 app.UseAuthentication();
-app.UseMiddleware<EnvironmentContextMiddleware>();
 app.UseAuthorization();
 
 app.MapCardoHealth();

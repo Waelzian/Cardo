@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useDeploymentScope } from "@/panel/hooks/deploymentScope";
-import { useEnvironmentScope } from "@/panel/hooks/environmentScope";
 import { useSession } from "@/panel/hooks/panelSession";
 import { WorkspaceHeading } from "@/shared/components/layout/FocusWorkspace";
 import { SummarySkeleton } from "@/shared/components/ui/Feedback";
@@ -20,7 +19,6 @@ export function ReleasesPage() {
   const { t } = useI18n();
   const { user } = useSession();
   const scope = useDeploymentScope();
-  const envScope = useEnvironmentScope();
   const [tab, setTab] = useState<ReleasesTab>("changes");
   const [view, setView] = useState<View>({ kind: "list" });
   const [page, setPage] = useState(1);
@@ -81,11 +79,6 @@ export function ReleasesPage() {
   return (
     <div className="workspace-page">
       <WorkspaceHeading title={t("gateway.releases.title")} description={t("gateway.releases.subtitle")} />
-      {envScope.current ? (
-        <p className="f-notice" role="note">
-          {t("gateway.scope.banner", { project: envScope.current.projectName, env: envScope.current.name })}
-        </p>
-      ) : null}
       {external ? <p className="f-notice" role="note">{t("gateway.releases.externalNotice")}</p> : null}
       <FocusTabs items={tabs} value={tab} onChange={changeTab} ariaLabel={t("gateway.releases.title")} />
 

@@ -39,12 +39,6 @@ public sealed class GatewayReleaseConfiguration : IEntityTypeConfiguration<Gatew
         entity.HasIndex(x => new { x.DeploymentId, x.CreatedAt });
         entity.HasIndex(x => new { x.Status, x.CreatedAt });
         entity.HasIndex(x => x.RetryOf);
-        entity.HasIndex(x => x.ScopeEnvironmentId);
-
-        entity.HasOne<WorkspaceEnvironment>()
-            .WithMany()
-            .HasForeignKey(x => x.ScopeEnvironmentId)
-            .OnDelete(DeleteBehavior.SetNull);
 
         entity.HasOne(x => x.Snapshot)
             .WithMany()

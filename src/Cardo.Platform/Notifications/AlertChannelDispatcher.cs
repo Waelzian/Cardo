@@ -20,19 +20,11 @@ public sealed class AlertChannelDispatcher(
 
     public async Task<AlertChannelDispatchResult> DispatchAsync(
         AlertNotificationMessage message,
-        CancellationToken cancellationToken,
-        Guid? environmentId = null)
+        CancellationToken cancellationToken)
     {
-        var query = db.AlertNotificationChannels
+        var channels = await db.AlertNotificationChannels
             .AsNoTracking()
-            .Where(x => x.Enabled);
-
-        if (environmentId is { } envId)
-        {
-            query = query.Where(x => x.EnvironmentId == envId);
-        }
-
-        var channels = await query
+            .Where(x => x.Enabled)
             .OrderBy(x => x.Name)
             .ToListAsync(cancellationToken);
 

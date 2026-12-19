@@ -21,7 +21,6 @@ public sealed class GatewayCompilationService(
     PluginPolicyService pluginPolicies,
     ICertificateQuery certificates,
     GatewaySecretProtector protector,
-    IEnvironmentContext envContext,
     IOptions<CardoAuthOptions> options,
     IOptions<GatewayLogOptions> logOptions,
     IClock clock)
@@ -35,57 +34,49 @@ public sealed class GatewayCompilationService(
                                  cancellationToken)
                          ?? throw BusinessErrorException.NotFound("网关部署");
 
-        var scoped = envContext.IsResolved;
-        var targetEnvId = envContext.EnvironmentId;
-        var includeGlobal = !scoped || envContext.IsPlatformAdmin;
-
         var applications = await db.GatewayApplications
-            .Where(x => x.DeploymentId == deploymentId && (!scoped || x.EnvironmentId == targetEnvId))
+            .Where(x => x.DeploymentId == deploymentId)
             .ToListAsync(cancellationToken);
 
         var routes = await db.GatewayRoutes
-            .Where(x => x.DeploymentId == deploymentId && (!scoped || x.EnvironmentId == targetEnvId))
+            .Where(x => x.DeploymentId == deploymentId)
             .ToListAsync(cancellationToken);
 
         var routeIds = routes.Select(x => x.Id).ToHashSet();
         var bindings = await db.GatewayRouteConsumerBindings
             .Where(x => db.GatewayRoutes.Any(
-                r => r.Id == x.RouteId && r.DeploymentId == deploymentId && (!scoped || r.EnvironmentId == targetEnvId)))
+                r => r.Id == x.RouteId && r.DeploymentId == deploymentId))
             .ToListAsync(cancellationToken);
 
         var clusters = await db.GatewayUpstreamClusters
             .Include(x => x.Destinations)
-            .Where(x => x.DeploymentId == deploymentId && (!scoped || x.EnvironmentId == targetEnvId))
+            .Where(x => x.DeploymentId == deploymentId)
             .ToListAsync(cancellationToken);
 
         var certificateBindings = await db.GatewayCertificateBindings
-            .Where(x => x.DeploymentId == deploymentId && (!scoped || x.EnvironmentId == targetEnvId))
+            .Where(x => x.DeploymentId == deploymentId)
             .ToListAsync(cancellationToken);
 
         var consumers = await db.GatewayConsumers
-            .Where(x => x.DeploymentId == deploymentId && (!scoped || x.EnvironmentId == targetEnvId))
+            .Where(x => x.DeploymentId == deploymentId)
             .ToListAsync(cancellationToken);
 
         var consumerGroups = await db.GatewayConsumerGroups
-            .Where(x => x.DeploymentId == deploymentId && (!scoped || x.EnvironmentId == targetEnvId))
+            .Where(x => x.DeploymentId == deploymentId)
             .ToListAsync(cancellationToken);
 
         var credentials = await db.GatewayConsumerCredentials
             .Include(x => x.Secrets)
             .Where(x => db.GatewayConsumers.Any(
-                c => c.Id == x.ConsumerId && c.DeploymentId == deploymentId && (!scoped || c.EnvironmentId == targetEnvId)))
+                c => c.Id == x.ConsumerId && c.DeploymentId == deploymentId))
             .ToListAsync(cancellationToken);
 
-        var globalPlugins = includeGlobal
-            ? await db.GatewayGlobalPlugins.FirstOrDefaultAsync(x => x.DeploymentId == deploymentId, cancellationToken)
-            : null;
-
-        var pluginMetadata = includeGlobal
-            ? await db.GatewayPluginMetadata
-                .Where(x => x.DeploymentId == deploymentId)
-                .OrderBy(x => x.PluginName)
-                .ToListAsync(cancellationToken)
-            : [];
+        var globalPlugins = await db.GatewayGlobalPlugins
+            .FirstOrDefaultAsync(x => x.DeploymentId == deploymentId, cancellationToken);
+        var pluginMetadata = await db.GatewayPluginMetadata
+            .Where(x => x.DeploymentId == deploymentId)
+            .OrderBy(x => x.PluginName)
+            .ToListAsync(cancellationToken);
 
         var resources = (await catalog.ListAsync(cancellationToken))
             .ToDictionary(x => x.Identifier, x => x, StringComparer.Ordinal);
@@ -150,20 +141,16 @@ public sealed class GatewayCompilationService(
             }
         }
 
-        var resourcePatches = includeGlobal
-            ? await db.GatewayResourcePatches
-                .AsNoTracking()
-                .Where(x => x.DeploymentId == deploymentId)
-                .ToListAsync(cancellationToken)
-            : [];
+        var resourcePatches = await db.GatewayResourcePatches
+            .AsNoTracking()
+            .Where(x => x.DeploymentId == deploymentId)
+            .ToListAsync(cancellationToken);
 
-        var nativeResources = includeGlobal
-            ? await db.GatewayNativeResources
-                .Include(x => x.Secrets)
-                .AsNoTracking()
-                .Where(x => x.DeploymentId == deploymentId)
-                .ToListAsync(cancellationToken)
-            : [];
+        var nativeResources = await db.GatewayNativeResources
+            .Include(x => x.Secrets)
+            .AsNoTracking()
+            .Where(x => x.DeploymentId == deploymentId)
+            .ToListAsync(cancellationToken);
 
         var nativeSecrets = new Dictionary<Guid, IReadOnlyList<NativeSecretValue>>();
 
@@ -190,7 +177,7 @@ public sealed class GatewayCompilationService(
             nativeSecrets[native.Id] = values;
         }
 
-        var envCompiled = compiler.Compile(new GatewayCompileInput(
+        var compiled = compiler.Compile(new GatewayCompileInput(
             deploymentId,
             deployment.Name,
             deployment.IdentityMode,
@@ -223,15 +210,6 @@ public sealed class GatewayCompilationService(
             nativeSecrets,
             clock.UtcNow));
 
-        return scoped
-            ? await GatewayScopedCompilationHelper.MergeWithAppliedAsync(
-                db,
-                protector,
-                deployment.AppliedReleaseId,
-                targetEnvId,
-                includeGlobal,
-                envCompiled,
-                cancellationToken)
-            : envCompiled;
+        return compiled;
     }
 }

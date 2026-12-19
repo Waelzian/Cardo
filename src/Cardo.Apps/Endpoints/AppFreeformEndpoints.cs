@@ -20,8 +20,7 @@ public static class AppFreeformEndpoints
         var deployments = app.MapGroup("/api/apps/deployments");
 
         deployments.MapPost("/freeform", CreateFreeformAsync)
-            .RequireAuthorization(Deploy)
-            .RequireEnvironmentMfa();
+            .RequireAuthorization(Deploy);
 
         deployments.MapPost("/{id:guid}/save-as-package", SaveAsPackageAsync)
             .RequireAuthorization(Write)

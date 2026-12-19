@@ -17,7 +17,6 @@ public sealed class ApplicationService(
     CardoDbContext db,
     DeploymentService deployments,
     IResourceCatalog catalog,
-    IEnvironmentContext envContext,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -29,7 +28,7 @@ public sealed class ApplicationService(
         await deployments.FindAsync(deploymentId, cancellationToken);
 
         var source = db.GatewayApplications
-            .Where(x => x.DeploymentId == deploymentId && x.EnvironmentId == envContext.EnvironmentId);
+            .Where(x => x.DeploymentId == deploymentId);
 
         if (query.NormalizedSearch is { } search)
         {
@@ -86,7 +85,6 @@ public sealed class ApplicationService(
         var application = new GatewayApplication
         {
             Id = Guid.CreateVersion7(),
-            EnvironmentId = envContext.EnvironmentId,
             DeploymentId = deploymentId,
             Name = name,
             Description = GatewayValidation.OptionalText(request.Description, 500, "应用描述"),
@@ -173,13 +171,13 @@ public sealed class ApplicationService(
 
     internal async Task<GatewayApplication> FindAsync(Guid id, CancellationToken cancellationToken)
         => await db.GatewayApplications.FirstOrDefaultAsync(
-               x => x.Id == id && x.EnvironmentId == envContext.EnvironmentId, cancellationToken)
+               x => x.Id == id, cancellationToken)
            ?? throw BusinessErrorException.NotFound("业务应用");
 
     private async Task EnsureNameAvailableAsync(Guid deploymentId, Guid? excludeId, string name, CancellationToken cancellationToken)
     {
         var exists = await db.GatewayApplications.AnyAsync(
-            x => x.DeploymentId == deploymentId && x.EnvironmentId == envContext.EnvironmentId && x.Name == name && (excludeId == null || x.Id != excludeId),
+            x => x.DeploymentId == deploymentId && x.Name == name && (excludeId == null || x.Id != excludeId),
             cancellationToken);
 
         if (exists)

@@ -14,7 +14,6 @@ public sealed class ConsumerService(
     CardoDbContext db,
     DeploymentService deployments,
     Background.CredentialSyncService credentialSync,
-    IEnvironmentContext envContext,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -28,7 +27,7 @@ public sealed class ConsumerService(
         var source = db.GatewayConsumers
             .Include(x => x.ConsumerGroup)
             .Include(x => x.Credentials)
-            .Where(x => x.DeploymentId == deploymentId && x.EnvironmentId == envContext.EnvironmentId);
+            .Where(x => x.DeploymentId == deploymentId);
 
         if (query.NormalizedSearch is { } search)
         {
@@ -78,7 +77,7 @@ public sealed class ConsumerService(
 
         if (await db.GatewayConsumers.AnyAsync(
                 x => x.DeploymentId == deploymentId
-                     && x.EnvironmentId == envContext.EnvironmentId
+
                      && x.Username == username,
                 cancellationToken))
         {
@@ -89,7 +88,6 @@ public sealed class ConsumerService(
         var consumer = new GatewayConsumer
         {
             Id = Guid.CreateVersion7(),
-            EnvironmentId = envContext.EnvironmentId,
             DeploymentId = deploymentId,
             Username = username,
             DisplayName = displayName,
@@ -190,7 +188,7 @@ public sealed class ConsumerService(
                .Include(x => x.ConsumerGroup)
                .Include(x => x.Credentials)
                .FirstOrDefaultAsync(
-                   x => x.Id == id && x.EnvironmentId == envContext.EnvironmentId,
+                   x => x.Id == id,
                    cancellationToken)
            ?? throw BusinessErrorException.NotFound("消费者");
 
@@ -206,7 +204,7 @@ public sealed class ConsumerService(
 
         var group = await db.GatewayConsumerGroups
                         .FirstOrDefaultAsync(
-                            x => x.Id == groupId && x.EnvironmentId == envContext.EnvironmentId,
+                            x => x.Id == groupId,
                             cancellationToken)
                     ?? throw BusinessErrorException.NotFound("消费者组");
 

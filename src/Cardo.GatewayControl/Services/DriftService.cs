@@ -22,7 +22,6 @@ namespace Cardo.GatewayControl.Services;
 public sealed partial class DriftService(
     CardoDbContext db,
     DeploymentService deployments,
-    IEnvironmentContext envContext,
     DeploymentCredentialStore credentials,
     IGatewayAdminEndpointSelector adminEndpoints,
     ApisixObservedReader observedReader,

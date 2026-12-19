@@ -21,10 +21,8 @@ public sealed partial class GatewayCertificateBindingService
         await GatewayLocking.LockConfigurationAndDeploymentAsync(db, deploymentId, cancellationToken);
 
         var deployment = await deployments.FindAsync(deploymentId, cancellationToken);
-        var grant = await grants.RequireGrantAsync(
-            deploymentId, envContext.EnvironmentId, envContext.IsPlatformAdmin, cancellationToken);
         if (!await db.Certificates.AnyAsync(
-                x => x.Id == request.CertificateId && x.EnvironmentId == envContext.EnvironmentId,
+                x => x.Id == request.CertificateId,
                 cancellationToken))
         {
             throw BusinessErrorException.NotFound("证书");
@@ -39,7 +37,6 @@ public sealed partial class GatewayCertificateBindingService
             : GatewayValidation.RequiredText(request.Name, 100, "绑定名称");
 
         EnsureCertificateUsable(certificate, deployment);
-        GatewayGrantPolicy.EnsureCertificateBindingAllowed(grant, values.Usage, values.Snis);
         await EnsureNameAvailableAsync(deploymentId, null, name, cancellationToken);
 
         if (values.Usage == CertificateUsages.Server)
@@ -51,7 +48,6 @@ public sealed partial class GatewayCertificateBindingService
         var binding = new GatewayCertificateBinding
         {
             Id = Guid.CreateVersion7(),
-            EnvironmentId = envContext.EnvironmentId,
             DeploymentId = deploymentId,
             CertificateId = certificate.Id,
             Name = name,
@@ -98,7 +94,7 @@ public sealed partial class GatewayCertificateBindingService
     {
         var deploymentId = await db.GatewayCertificateBindings
             .AsNoTracking()
-            .Where(x => x.Id == id && x.EnvironmentId == envContext.EnvironmentId)
+            .Where(x => x.Id == id)
             .Select(x => (Guid?)x.DeploymentId)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw BusinessErrorException.NotFound("证书绑定");
@@ -108,8 +104,6 @@ public sealed partial class GatewayCertificateBindingService
 
         var binding = await FindAsync(id, cancellationToken);
         var deployment = await deployments.FindAsync(binding.DeploymentId, cancellationToken);
-        var grant = await grants.RequireGrantAsync(
-            binding.DeploymentId, envContext.EnvironmentId, envContext.IsPlatformAdmin, cancellationToken);
 
         if (binding.Status == CertificateBindingStatuses.Syncing)
         {
@@ -124,7 +118,7 @@ public sealed partial class GatewayCertificateBindingService
         var certificateChanged = certificateId != binding.CertificateId;
         if (certificateChanged
             && !await db.Certificates.AnyAsync(
-                x => x.Id == certificateId && x.EnvironmentId == envContext.EnvironmentId,
+                x => x.Id == certificateId,
                 cancellationToken))
         {
             throw BusinessErrorException.NotFound("证书");
@@ -151,7 +145,6 @@ public sealed partial class GatewayCertificateBindingService
             : GatewayValidation.RequiredText(request.Binding.Name, 100, "绑定名称");
 
         Cardo.Certificates.Infrastructure.CertificateRowVersion.Apply(db, binding, request.Version);
-        GatewayGrantPolicy.EnsureCertificateBindingAllowed(grant, values.Usage, values.Snis);
         await EnsureNameAvailableAsync(binding.DeploymentId, id, name, cancellationToken);
         await usage.EnsureUpdateAllowedAsync(binding, values.Snis, values.Usage, cancellationToken);
 

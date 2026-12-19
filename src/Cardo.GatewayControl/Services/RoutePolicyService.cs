@@ -20,7 +20,6 @@ public sealed class RoutePolicyService(
     RoutePolicyStore store,
     CardoDbContext db,
     IResourceCatalog catalog,
-    IEnvironmentContext envContext,
     AuditEventWriter audit,
     IClock clock)
 {
@@ -109,7 +108,6 @@ public sealed class RoutePolicyService(
         var policy = new GatewayRoutePolicy
         {
             RouteId = routeId,
-            EnvironmentId = envContext.EnvironmentId,
             Protection = protection,
             ResourceIdentifier = resourceIdentifier,
             MethodScopes = Serialize(methodScopes),

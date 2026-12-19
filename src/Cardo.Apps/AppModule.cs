@@ -33,7 +33,6 @@ public static class AppModule
         services.AddScoped<AppArtifactService>();
 
         services.AddScoped<AppPlacementService>();
-        services.AddScoped<NodeSandboxPolicy>();
         services.AddScoped<AppDeploymentPlanner>();
         services.AddScoped<AppDeploymentStateService>();
         services.AddScoped<AppDeploymentDispatcher>();

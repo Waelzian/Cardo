@@ -35,10 +35,10 @@ public sealed partial class DriftService
             report.DetectedAt,
             report.ResolvedAt,
             report.Summary,
-            ParseItems(report.Items, envContext),
+            ParseItems(report.Items),
             convergence);
 
-    private static IReadOnlyList<DriftItemResponse> ParseItems(string json, IEnvironmentContext envContext)
+    private static IReadOnlyList<DriftItemResponse> ParseItems(string json)
     {
         try
         {
@@ -50,14 +50,8 @@ public sealed partial class DriftService
                     x["type"]?.GetValue<string>() ?? string.Empty,
                     x["expectedHash"]?.GetValue<string>(),
                     x["observedHash"]?.GetValue<string>(),
-                    x["modifiedIndex"]?.GetValue<long>(),
-                    Guid.TryParse(x["environmentId"]?.GetValue<string>(), out var envId) ? envId : null))
+                    x["modifiedIndex"]?.GetValue<long>()))
                 .ToList();
-
-            if (envContext.IsResolved && !envContext.IsPlatformAdmin)
-            {
-                return items.Where(x => x.EnvironmentId == envContext.EnvironmentId).ToList();
-            }
 
             return items;
         }

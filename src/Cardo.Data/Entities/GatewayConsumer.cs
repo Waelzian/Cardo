@@ -8,7 +8,6 @@ public sealed class GatewayConsumer
 {
     public Guid Id { get; set; }
 
-    public Guid EnvironmentId { get; set; } = Cardo.Shared.WorkspaceDefaults.DefaultEnvironmentId;
 
     public Guid DeploymentId { get; set; }
 
@@ -39,7 +38,6 @@ public sealed class GatewayConsumerGroup
 {
     public Guid Id { get; set; }
 
-    public Guid EnvironmentId { get; set; } = Cardo.Shared.WorkspaceDefaults.DefaultEnvironmentId;
 
     public Guid DeploymentId { get; set; }
 

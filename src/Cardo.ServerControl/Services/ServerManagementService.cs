@@ -14,7 +14,6 @@ namespace Cardo.ServerControl.Services;
 /// <summary>服务器管理面：增删改查、入网 token 与代理证书撤销。</summary>
 public sealed partial class ServerManagementService(
     CardoDbContext db,
-    NodeGrantService grants,
     ServerAgentRuntimeStore runtime,
     ServerAgentCertificateService certificates,
     ServerAgentSessionHub hub,
@@ -53,7 +52,6 @@ public sealed partial class ServerManagementService(
         };
 
         db.Servers.Add(server);
-        grants.AddDefaultGrant(server.Id, actor.Id, now);
 
         try
         {

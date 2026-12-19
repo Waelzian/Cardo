@@ -50,7 +50,6 @@ public static class ServerControlModule
         services.AddScoped<INodeAgentGateway, NodeAgentGateway>();
         services.AddScoped<ServerAgentCertificateService>();
         services.AddScoped<ServerManagementService>();
-        services.AddScoped<NodeGrantService>();
         services.AddScoped<ServerEnrollmentService>();
         services.AddScoped<ServerTelemetryService>();
         services.AddScoped<ServerInventoryService>();
@@ -124,7 +123,6 @@ public static class ServerControlModule
     public static IEndpointRouteBuilder MapServerControlEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapServerEndpoints();
-        app.MapNodeGrantEndpoints();
         app.MapServerAgentEnrollEndpoints();
         app.MapServerOpsEndpoints();
         app.MapServerTaskEndpoints();

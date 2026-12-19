@@ -6,7 +6,6 @@ import { RegistryFormDialog } from "./RegistryFormDialog";
 import { RegistryListView } from "./RegistryListView";
 import { CredentialsDialog } from "./CredentialsDialog";
 import { DeploymentFormDialog } from "./DeploymentFormDialog";
-import { DeploymentGrantsDialog } from "./DeploymentGrantsDialog";
 import { DeploymentWizardDialog } from "./DeploymentWizardDialog";
 import { PAGE_SIZE, useRegistryPage } from "./useRegistryPage";
 import "../../identity/shared/IdentityWorkspace.css";
@@ -33,14 +32,11 @@ export function RegistryPage() {
     setEditId,
     credentialsId,
     setCredentialsId,
-    grantsTarget,
-    setGrantsTarget,
     offlineTarget,
     setOfflineTarget,
     checkResult,
     canWrite,
     canPublish,
-    canManageGrants,
     summary,
     list,
     detail,
@@ -80,10 +76,8 @@ export function RegistryPage() {
             onEdit={() => setEditId(selected.id)}
             onEditRegistration={() => setFormOpen(true)}
             onCredentials={() => setCredentialsId(selected.id)}
-            onGrants={() => setGrantsTarget({ id: selected.id, name: selected.name })}
             onOffline={() => setOfflineTarget(selected)}
             canPublish={canPublish}
-            canManageGrants={canManageGrants}
           />
         ) : <DetailSkeleton label={t("common.loading")} />
       ) : waitingForDep ? (
@@ -156,14 +150,6 @@ export function RegistryPage() {
             setCredentialsId(null);
             invalidate();
           }}
-        />
-      ) : null}
-
-      {grantsTarget ? (
-        <DeploymentGrantsDialog
-          deploymentId={grantsTarget.id}
-          deploymentName={grantsTarget.name}
-          onClose={() => setGrantsTarget(null)}
         />
       ) : null}
 

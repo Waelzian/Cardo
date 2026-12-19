@@ -13,8 +13,8 @@ import "./RegistryPage.css";
 
 export function RegistryDetailView({
   entry, canWrite, probing, checking, checkResult,
-  onBack, onProbe, onCheckDrift, onEdit, onEditRegistration, onCredentials, onGrants, onOffline,
-  canPublish, canManageGrants,
+  onBack, onProbe, onCheckDrift, onEdit, onEditRegistration, onCredentials, onOffline,
+  canPublish,
 }: {
   entry: GatewayRegistryEntry;
   canWrite: boolean;
@@ -27,10 +27,8 @@ export function RegistryDetailView({
   onEdit: () => void;
   onEditRegistration: () => void;
   onCredentials: () => void;
-  onGrants: () => void;
   onOffline: () => void;
   canPublish: boolean;
-  canManageGrants: boolean;
 }) {
   const { t, lang } = useI18n();
   const labels = useGatewayLabels();
@@ -49,9 +47,6 @@ export function RegistryDetailView({
         status={<GatewayStatusBadge status={health.status}>{health.label}</GatewayStatusBadge>}
         actions={
           <>
-            {canManageGrants ? (
-              <Button variant="quiet" onClick={onGrants}>{t("gateway.grants.manage")}</Button>
-            ) : null}
             {canWrite ? (
               <>
                 <Button variant="secondary" onClick={onProbe} busy={probing}>

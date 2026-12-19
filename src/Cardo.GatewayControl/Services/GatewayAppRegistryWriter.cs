@@ -17,7 +17,6 @@ namespace Cardo.GatewayControl.Services;
 public sealed partial class GatewayAppRegistryWriter(
     CardoDbContext db,
     DeploymentCredentialProtector protector,
-    GatewayGrantService grants,
     GatewaySidecarEnrollmentService sidecar,
     AuditEventWriter audit,
     IClock clock,
@@ -133,12 +132,5 @@ public sealed partial class GatewayAppRegistryWriter(
             actorType: "system");
 
         await sidecar.TryEnsureForDeploymentAsync(deployment, cancellationToken);
-
-        var envId = await db.AppDeployments
-            .AsNoTracking()
-            .Where(x => x.Id == runtime.AppDeploymentId)
-            .Select(x => (Guid?)x.EnvironmentId)
-            .FirstOrDefaultAsync(cancellationToken) ?? WorkspaceDefaults.DefaultEnvironmentId;
-        await grants.EnsureDefaultGrantAsync(deployment.Id, envId, cancellationToken);
     }
 }

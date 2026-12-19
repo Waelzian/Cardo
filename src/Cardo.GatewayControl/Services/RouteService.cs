@@ -22,13 +22,11 @@ namespace Cardo.GatewayControl.Services;
 public sealed partial class RouteService(
     CardoDbContext db,
     DeploymentService deployments,
-    GatewayGrantService grants,
     RouteBindingService bindings,
     PluginSecretService pluginSecrets,
     PluginPolicyService pluginPolicies,
     IResourceCatalog catalog,
     ICertificateQuery certificates,
-    IEnvironmentContext envContext,
     AuditEventWriter audit,
     IClock clock,
     ILogger<RouteService> logger)
@@ -49,7 +47,7 @@ public sealed partial class RouteService(
                 .ThenInclude(x => x.Consumer)
             .Include(x => x.ConsumerBindings)
                 .ThenInclude(x => x.ConsumerGroup)
-            .Where(x => x.DeploymentId == deploymentId && x.EnvironmentId == envContext.EnvironmentId);
+            .Where(x => x.DeploymentId == deploymentId);
 
         if (applicationId is { } appId)
         {
@@ -98,12 +96,9 @@ public sealed partial class RouteService(
         CancellationToken cancellationToken)
     {
         var deployment = await deployments.FindAsync(deploymentId, cancellationToken);
-        var grant = await grants.RequireGrantAsync(
-            deploymentId, envContext.EnvironmentId, envContext.IsPlatformAdmin, cancellationToken);
-
         var application = await db.GatewayApplications
                               .FirstOrDefaultAsync(
-                                  x => x.Id == request.ApplicationId && x.EnvironmentId == envContext.EnvironmentId,
+                                  x => x.Id == request.ApplicationId,
                                   cancellationToken)
                           ?? throw BusinessErrorException.NotFound("业务应用");
 
@@ -125,19 +120,15 @@ public sealed partial class RouteService(
             policy,
             deployment.IdentityMode);
 
-        GatewayGrantPolicy.EnsureRouteAllowed(grant, values.Kind, values.Hosts, values.Paths);
-
         await EnsureNameAvailableAsync(application.Id, null, values.Name, cancellationToken);
 
         var siblings = await LoadSiblingsAsync(deploymentId, cancellationToken);
-        RouteRules.EnsureNoBlockingConflict(
-            null, values, siblings, request.Enabled, envContext.EnvironmentId);
+        RouteRules.EnsureNoBlockingConflict(null, values, siblings, request.Enabled);
 
         var now = clock.UtcNow;
         var route = new GatewayRoute
         {
             Id = Guid.CreateVersion7(),
-            EnvironmentId = envContext.EnvironmentId,
             DeploymentId = deploymentId,
             CreatedAt = now,
             UpdatedAt = now,
@@ -181,12 +172,9 @@ public sealed partial class RouteService(
     {
         var route = await FindAsync(id, cancellationToken);
         var deployment = await deployments.FindAsync(route.DeploymentId, cancellationToken);
-        var grant = await grants.RequireGrantAsync(
-            route.DeploymentId, envContext.EnvironmentId, envContext.IsPlatformAdmin, cancellationToken);
-
         var application = await db.GatewayApplications
                               .FirstOrDefaultAsync(
-                                  x => x.Id == request.Route.ApplicationId && x.EnvironmentId == envContext.EnvironmentId,
+                                  x => x.Id == request.Route.ApplicationId,
                                   cancellationToken)
                           ?? throw BusinessErrorException.NotFound("业务应用");
 
@@ -208,13 +196,10 @@ public sealed partial class RouteService(
             policy,
             deployment.IdentityMode);
 
-        GatewayGrantPolicy.EnsureRouteAllowed(grant, values.Kind, values.Hosts, values.Paths);
-
         await EnsureNameAvailableAsync(application.Id, id, values.Name, cancellationToken);
 
         var siblings = await LoadSiblingsAsync(route.DeploymentId, cancellationToken);
-        RouteRules.EnsureNoBlockingConflict(
-            id, values, siblings, request.Route.Enabled, envContext.EnvironmentId);
+        RouteRules.EnsureNoBlockingConflict(id, values, siblings, request.Route.Enabled);
 
         RowVersion.Apply(db, route, request.Version);
         Apply(route, values, clock.UtcNow);

@@ -124,7 +124,7 @@ public sealed partial class AppDeploymentOperationsService
         CancellationToken cancellationToken)
         => await db.AppDeployments
                .FirstOrDefaultAsync(
-                   x => x.Id == id && x.DeletedAt == null && x.EnvironmentId == envContext.EnvironmentId,
+                   x => x.Id == id && x.DeletedAt == null,
                    cancellationToken)
            ?? throw BusinessErrorException.NotFound("应用部署");
 
@@ -136,9 +136,7 @@ public sealed partial class AppDeploymentOperationsService
                             .FirstOrDefaultAsync(
                                 x => x.Id == id
                                      && db.AppDeployments.Any(
-                                         d => d.Id == x.DeploymentId
-                                              && d.DeletedAt == null
-                                              && d.EnvironmentId == envContext.EnvironmentId),
+                                         d => d.Id == x.DeploymentId && d.DeletedAt == null),
                                 cancellationToken)
                         ?? throw BusinessErrorException.NotFound("部署操作");
 
